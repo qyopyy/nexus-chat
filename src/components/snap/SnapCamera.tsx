@@ -877,7 +877,13 @@ export default function SnapCamera({
       stop();
       recordSnap();
       shotIdRef.current = crypto.randomUUID();
-      setShot({ file, url: URL.createObjectURL(file), video, durationMs });
+      let url = "";
+      try {
+        url = URL.createObjectURL(file);
+      } catch {
+        /* the preview can fail on a very full phone; the upload below doesn't need it */
+      }
+      setShot({ file, url, video, durationMs });
       if (prefsRef.current.downloadCopy) downloadFile(file);
       if (prefsRef.current.autoSave) void begin(file, durationMs);
       else setPhase("idle");
@@ -1034,7 +1040,22 @@ export default function SnapCamera({
     }
     const chunks: Blob[] = [];
     const t0 = Date.now();
-    rec.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
+    // recordings live in memory only (never on the phone's storage), so cap the size to keep the page alive
+    const memCap = (isIos ? 250 : 800) * 1024 * 1024;
+    let held = 0;
+    rec.ondataavailable = (e) => {
+      if (e.data.size === 0) return;
+      chunks.push(e.data);
+      held += e.data.size;
+      if (held > memCap && rec.state === "recording") {
+        toast("Stopped here to keep your phone running smoothly. Uploading what you recorded.");
+        stopRecording();
+      }
+    };
+    rec.onerror = () => {
+      toast("The phone couldn't keep recording. Uploading what was captured.", "error");
+      if (rec.state === "recording") stopRecording();
+    };
     rec.onstop = () => {
       cancelAnimationFrame(rafRef.current);
       if (tickRef.current) clearInterval(tickRef.current);
@@ -1068,7 +1089,7 @@ export default function SnapCamera({
       setRecMs(ms);
       if (ms >= prefsRef.current.maxVideoSec * 1000) stopRecording();
     }, 250);
-  }, [avatarOn, avatarReady, ready, effect, ratio, ratioDef.r, q.videoH, q.videoBps, fx.css, facing, finish, stopRecording]);
+  }, [avatarOn, avatarReady, ready, effect, ratio, ratioDef.r, q.videoH, q.videoBps, fx.css, facing, finish, stopRecording, isIos]);
 
   const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const run = useCallback(async () => {
