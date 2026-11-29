@@ -15,6 +15,7 @@ import NameTag from "@/components/ui/NameTag";
 import NotificationPanel, { NotificationBellButton } from "@/components/chat/NotificationPanel";
 import StatusTray from "@/components/chat/StatusTray";
 import DeviceBar from "@/components/phone/DeviceBar";
+import GuideLauncher from "@/components/guide/GuideSheet";
 import type { ChatListItem } from "@/lib/types";
 import { emptySearchCopy, listPreviewAuthor } from "@/lib/hundred";
 
@@ -129,6 +130,7 @@ export default function HomeSidebar() {
         </button>
       </div>
       <DeviceBar />
+      <GuideLauncher />
 
       {/* Telegram folder tabs */}
       <div className="flex gap-1 overflow-x-auto border-b border-black/20 px-2">
