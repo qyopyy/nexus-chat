@@ -1200,7 +1200,8 @@ export default function SnapCamera({
   }, [mode, flashOn, torchOk, facing, avatarOn, startRecording, takePhoto]);
 
   /** iPhone: hand the shot to the real Camera app (its own focus, zoom, HDR, Night mode and lenses). */
-  const nativeOn = isIos && prefs.nativeCamera && !avatarOn;
+  // Always the Nexus camera (photos and videos are captured and uploaded in-app); the old "open the iPhone Camera" route is retired.
+  const nativeOn = false as boolean;
   const shoot = () => {
     if (recording) return stopRecording();
     if (nativeOn) {

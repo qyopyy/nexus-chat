@@ -38,9 +38,23 @@ export default function StorageLimits() {
     if (!o.error) setOv(o.data as Overview);
   }, []);
 
+  const [stamp, setStamp] = useState<number | null>(null);
   useEffect(() => {
-    const t = setTimeout(() => void load(q), 250);
+    const t = setTimeout(() => void load(q).then(() => setStamp(Date.now())), 250);
     return () => clearTimeout(t);
+  }, [q, load]);
+
+  // live: refresh every 4 seconds while this tab is showing (usage changes the moment someone uploads or deletes)
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === "visible") void load(q).then(() => setStamp(Date.now()));
+    };
+    const t = setInterval(tick, 4000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, [q, load]);
 
   const run = async (fn: () => PromiseLike<{ error: unknown }>, ok: string) => {
@@ -61,6 +75,10 @@ export default function StorageLimits() {
 
   return (
     <div className="space-y-3">
+      <div className="flex items-center gap-2 text-xs text-sub">
+        <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400/70" /><span className="relative inline-flex size-2 rounded-full bg-emerald-400" /></span>
+        Live · updates every few seconds{stamp ? ` · ${new Date(stamp).toLocaleTimeString()}` : ""}
+      </div>
       <div className="grid grid-cols-3 gap-2 text-center text-sm">
         <Stat label="Default for free users" value={ov ? sizeText(ov.default_bytes) : "…"} />
         <Stat label="Stored in total" value={ov ? sizeText(Number(ov.total_bytes)) : "…"} />

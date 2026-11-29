@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
+import { vaultLimitLabel, vaultUsage, fmtBytes } from "@/lib/protect";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/store/app";
 import { checkForUpdateNow } from "@/lib/liveUpdate";
 import { mfaForgetThisDevice, mfaTrustedUntil } from "@/lib/mfa";
 import { trustUntilLabel } from "@/lib/mfaTrust";
 import { GRID_STYLES, hashPin, validPin, type SnapPrefs } from "@/lib/snapPrefs";
-import { isIOSDevice } from "@/lib/snapDevice";
 import { clearSnapLocalData, getPin, resetPrefs, savePin, setPrefs, usePrefs } from "@/lib/snapPrefsStore";
 import { cn } from "@/lib/utils";
 
@@ -105,14 +106,12 @@ export default function SnapSettings({ onClose }: { onClose: () => void }) {
         <span className="size-10" />
       </header>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-safe-2 text-sm">
+        <StorageGroup />
         <Group title="Camera">
           <Switch label="Tap to focus" hint="Tap the picture to focus and set exposure" on={p.tapFocus} onChange={(v) => set("tapFocus", v)} />
           <Switch label="Exposure slider" hint="Brightness slider after you tap (if your camera allows it)" on={p.exposureSlider} onChange={(v) => set("exposureSlider", v)} />
           <Switch label="Hold to lock focus" hint="Press and hold the picture to lock focus and exposure" on={p.focusLock} onChange={(v) => set("focusLock", v)} />
           <Switch label="Pinch and wheel zoom" hint="Smooth pinch on the phone, mouse wheel on a computer" on={p.pinchZoom} onChange={(v) => set("pinchZoom", v)} />
-          {typeof navigator !== "undefined" && isIOSDevice(navigator.userAgent, navigator.platform, navigator.maxTouchPoints) && (
-            <Switch label="Use the iPhone Camera app" hint="Off = the Nexus Snap camera (effects, avatar, timer, zoom dial). On = the shutter opens the real iPhone Camera instead." on={p.nativeCamera} onChange={(v) => set("nativeCamera", v)} />
-          )}
           <Switch label="Enhance zoomed photos" hint="When you zoom in digitally, the photo is enlarged in gentle steps and its edges are sharpened so it stays crisp. Done on your phone, nothing is uploaded." on={p.zoomEnhance} onChange={(v) => set("zoomEnhance", v)} />
           <Switch label="Keyboard shutter" hint="Space or Enter takes the photo on a computer or with a Bluetooth remote" on={p.keyboardShutter} onChange={(v) => set("keyboardShutter", v)} />
           <Switch label="Date stamp on photos" hint="Prints the date and time in the corner of each photo" on={p.dateStamp} onChange={(v) => set("dateStamp", v)} />
@@ -268,5 +267,45 @@ function Button({ onClick, danger, disabled, children }: { onClick: () => void; 
     <button type="button" onClick={onClick} disabled={disabled} className={cn("w-full rounded-2xl px-4 py-3 text-center font-semibold disabled:opacity-50", danger ? "bg-rose-600/80 hover:bg-rose-600" : "bg-white/10 hover:bg-white/15")}>
       {children}
     </button>
+  );
+}
+
+/** How much of your Nexus Drive the Snaps use, live. Admins also get a shortcut to manage everyone's storage. */
+function StorageGroup() {
+  const [u, setU] = useState<{ used: number; limit: number; files: number } | null>(null);
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const load = () => void vaultUsage().then((x) => live && setU(x)).catch(() => undefined);
+    load();
+    const t = setInterval(load, 5000);
+    void supabase.rpc("my_rank").then(({ data }) => live && setAdmin(Number(data) >= 3));
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, []);
+  const unlimited = !!u && u.limit >= 109951162777600 * 0.5;
+  const ratio = u && !unlimited ? Math.min(1, u.used / u.limit) : 0;
+  return (
+    <Group title="Storage">
+      <div className="rounded-2xl bg-white/5 p-3">
+        <div className="flex items-baseline justify-between">
+          <b>{u ? fmtBytes(u.used) : "…"}</b>
+          <span className="text-xs text-white/60">of {u ? vaultLimitLabel(u.limit) : "…"} · {u?.files ?? 0} files</span>
+        </div>
+        {!unlimited && (
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full rounded-full" style={{ width: `${Math.max(2, ratio * 100)}%`, background: ratio >= 1 ? "#fb7185" : ratio > 0.85 ? "#fbbf24" : "#34d399" }} />
+          </div>
+        )}
+        <p className="mt-2 text-xs text-white/50">Snaps upload straight to Nexus Drive and are not kept on this phone.</p>
+        {admin && (
+          <Link href="/admin/storage" className="mt-3 inline-block rounded-full bg-white px-3 py-1.5 text-xs font-bold text-black">
+            Manage everyone&apos;s storage
+          </Link>
+        )}
+      </div>
+    </Group>
   );
 }
