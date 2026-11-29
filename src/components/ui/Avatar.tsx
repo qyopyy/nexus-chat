@@ -63,7 +63,7 @@ export default function Avatar({
         )}
         style={{ background: img ? undefined : `linear-gradient(135deg, ${bg}, ${bg}cc)`, fontSize: size * 0.38 }}
       >
-        {img ? <img src={img} alt="" className="size-full object-cover" /> : initials(label)}
+        {img ? <img src={img} alt="" loading="lazy" decoding="async" className="size-full object-cover" /> : initials(label)}
       </div>
       {showStatus && (
         <span

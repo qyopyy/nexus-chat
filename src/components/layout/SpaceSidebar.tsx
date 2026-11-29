@@ -85,7 +85,7 @@ export default function SpaceSidebar({ spaceId }: { spaceId: string }) {
           <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg text-[11px] font-black text-white" style={{ background: space.icon_color }}>
             {space.icon_url ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={space.icon_url} alt="" className="size-full object-cover" />
+              <img src={space.icon_url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
             ) : (
               space.name.slice(0, 2).toUpperCase()
             )}

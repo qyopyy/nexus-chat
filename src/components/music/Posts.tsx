@@ -286,7 +286,7 @@ export function PostCard({ post, page, onRemoved }: { post: ArtistPost; page?: A
               <img src={post.media_url} alt="" className="max-h-[480px] w-full object-cover" loading="lazy" />
             </a>
           ) : post.media_type?.startsWith("video/") ? (
-            <video src={post.media_url} controls playsInline className="max-h-[480px] w-full bg-black" />
+            <video src={post.media_url} controls playsInline preload="metadata" className="max-h-[480px] w-full bg-black" />
           ) : (
             <audio src={post.media_url} controls className="w-full" />
           )}

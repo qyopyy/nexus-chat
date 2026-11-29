@@ -406,7 +406,7 @@ export default function ServerRail() {
               >
                 {sp.icon_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={sp.icon_url} alt="" className={cn("size-12 rounded-[inherit] object-cover", quiet && "opacity-55")} />
+                  <img src={sp.icon_url} alt="" loading="lazy" decoding="async" className={cn("size-12 rounded-[inherit] object-cover", quiet && "opacity-55")} />
                 ) : (
                   <span className={cn("text-base font-semibold", quiet && "opacity-55")}>{initials(sp.name)}</span>
                 )}

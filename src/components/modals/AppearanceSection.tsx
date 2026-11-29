@@ -8,6 +8,8 @@ import { setPref, usePrefs } from "@/lib/prefs";
 import { BG_ANIMS, FONT_GROUPS, FONTS, THEME_GROUPS, THEMES, parseDiscordThemeCss, type ThemeColors } from "@/lib/theme";
 import { supabase, errorText } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+import { getPerfMode, isLiteNow, onPerfChange, setPerfMode } from "@/lib/perfClient";
+import type { PerfMode } from "@/lib/perf";
 
 const ACCENTS = ["#2aabee", "#5865f2", "#ff4da6", "#eb459e", "#ed4245", "#faa61a", "#3ba55d", "#1abc9c", "#9b59b6", "#ff8a5b", "#ff71ce", "#ffffff"];
 
@@ -33,6 +35,45 @@ function Range({ value, min, max, step, onChange, fmt }: { value: number; min: n
         style={{ ["--fill" as string]: `${((value - min) / (max - min)) * 100}%` }}
       />
       <span className="w-14 text-right text-sm text-sub tabular-nums">{fmt(value)}</span>
+    </div>
+  );
+}
+
+function PerfPicker() {
+  const [mode, setMode] = useState<PerfMode>("auto");
+  const [lite, setLite] = useState(false);
+  useEffect(() => {
+    const read = () => {
+      setMode(getPerfMode());
+      setLite(isLiteNow());
+    };
+    read();
+    return onPerfChange(() => setTimeout(read, 0));
+  }, []);
+  const opts: { id: PerfMode; label: string }[] = [
+    { id: "auto", label: "Auto" },
+    { id: "lite", label: "Lite" },
+    { id: "full", label: "Full" },
+  ];
+  return (
+    <div className="mb-4">
+      <div className="mb-1 text-sm font-semibold text-txt">Performance</div>
+      <div className="mb-2 text-xs text-sub">
+        Lite turns off blur glass, looping decorations and the video wallpaper so Nexus runs smoothly on slower laptops and phones.
+        Auto picks for you{mode === "auto" ? ` — right now: ${lite ? "Lite" : "Full"}` : ""}.
+      </div>
+      <div className="flex gap-2">
+        {opts.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            onClick={() => setPerfMode(o.id)}
+            className={"min-h-10 flex-1 rounded-lg px-3 py-2 text-sm font-semibold " + (mode === o.id ? "bg-accent text-white" : "bg-side text-sub hover:text-txt")}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -351,6 +392,7 @@ export default function AppearanceSection() {
       </div>
       <Switch label="Message bubbles" hint="Rounded chat bubbles with tails (Discord / Telegram style). Off = flatter rows." checked={a.messageBubbles !== false} onChange={(v) => setAppearance({ messageBubbles: v })} />
       <Switch label="Compact mode" hint="Tighter spacing between message groups." checked={a.compact} onChange={(v) => setAppearance({ compact: v })} />
+      <PerfPicker />
       <Switch label="Reduce motion" hint="Stops animated name colors, avatar decorations and transitions." checked={a.reduceMotion} onChange={(v) => setAppearance({ reduceMotion: v })} />
 
       <div className="mt-8">

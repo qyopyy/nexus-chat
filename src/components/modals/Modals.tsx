@@ -9,9 +9,12 @@ import { inviteLink } from "@/lib/spaceExtras";
 import { cn } from "@/lib/utils";
 import Modal, { Button } from "@/components/ui/Modal";
 import Avatar from "@/components/ui/Avatar";
-import SettingsModal from "./SettingsModal";
-import PremiumModal from "@/components/premium/PremiumModal";
-import DiscoverModal from "@/components/space/DiscoverModal";
+import { lazyHub } from "@/components/ui/lazyHub";
+
+// big dialogs download the first time they open, not with the app
+const SettingsModal = lazyHub(() => import("./SettingsModal"));
+const PremiumModal = lazyHub(() => import("@/components/premium/PremiumModal"));
+const DiscoverModal = lazyHub(() => import("@/components/space/DiscoverModal"));
 
 export default function Modals() {
   const modal = useApp((s) => s.modal);

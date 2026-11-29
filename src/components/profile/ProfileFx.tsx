@@ -44,7 +44,7 @@ export function EffectCanvas({ effect, accent = "#5865F2", seed }: { effect?: Pr
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (!effect || effect === "none") return;
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.perf === "lite";
     const cv = ref.current!;
     const ctx = cv.getContext("2d")!;
     let W = 0, H = 0; // prettier-ignore

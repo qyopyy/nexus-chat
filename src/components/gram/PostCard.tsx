@@ -166,6 +166,7 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
             poster={mediaUrl(m.poster)}
             controls
             playsInline
+            preload="metadata"
             loop
             controlsList={myRank() >= 1 ? undefined : "nodownload"}
             className="max-h-[78dvh] w-full object-contain"

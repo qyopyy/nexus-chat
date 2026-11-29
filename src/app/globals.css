@@ -773,3 +773,35 @@ html.streamer .sensitive:hover { filter: none; }
 @media (prefers-reduced-motion: reduce) { .wump-look::before { animation: none !important; } }
 @keyframes wump-pulse { 0% { transform: scale(.92); opacity: .7; } 100% { transform: scale(1.35); opacity: 0; } }
 @keyframes wump-orb { 0%, 100% { box-shadow: 0 0 0 0 var(--wump-orb, rgba(14,165,233,.5)); } 50% { box-shadow: 0 0 0 12px transparent; } }
+
+/* ---- performance ----
+   Lite mode (auto on weak devices / forced in Settings → Appearance → Performance) removes the things that cost
+   the most GPU/CPU: live blur of what's behind panels, big blurred glows, endless decorative animations and the
+   video wallpaper. Layout and colours stay the same. */
+html[data-perf="lite"] *,
+html[data-perf="lite"] *::before,
+html[data-perf="lite"] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-perf="lite"] .auth-orb { filter: none; animation: none; opacity: .22; }
+html[data-perf="lite"] .site-orb,
+html[data-perf="lite"] .site-float,
+html[data-perf="lite"] .site-gradient-text,
+html[data-perf="lite"] .site-spin,
+html[data-perf="lite"] .ink-sparkles,
+html[data-perf="lite"] .name-owner,
+html[data-perf="lite"] .name-vip,
+html[data-perf="lite"] .name-admin,
+html[data-perf="lite"] .verified-glow,
+html[data-perf="lite"] .wump-look::before,
+html[data-perf="lite"] [class*="deco-"]::before,
+html[data-perf="lite"] [class*="deco-"]::after { animation: none !important; }
+html[data-perf="lite"] .deco-fire::before { filter: none; }
+html[data-perf="lite"] .verified-glow { filter: none; }
+html[data-perf="lite"] #nexus-bg-video { display: none; }
+html[data-perf="lite"].glass body::before { filter: brightness(var(--app-bg-dim, .75)); }
+/* a background tab shouldn't keep animating */
+html[data-hidden] *,
+html[data-hidden] *::before,
+html[data-hidden] *::after { animation-play-state: paused !important; }

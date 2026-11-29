@@ -121,7 +121,7 @@ function Attachment({ m, mine }: { m: Message; mine: boolean }) {
   if (type.startsWith("video/")) {
     return (
       <div className="relative max-w-full">
-        <video src={url} controls playsInline className="max-h-[min(52vh,280px)] max-w-full rounded-xl min-[400px]:max-h-[min(60vh,360px)]" />
+        <video src={url} controls playsInline preload="metadata" className="max-h-[min(52vh,280px)] max-w-full rounded-xl min-[400px]:max-h-[min(60vh,360px)]" />
         <AttachDownloadButton
           url={url}
           name={name}

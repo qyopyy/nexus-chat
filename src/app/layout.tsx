@@ -3,6 +3,7 @@ import ThemeBoot from "@/components/ThemeBoot";
 import FitBoot from "@/components/FitBoot";
 import ScaleBoot from "@/components/ScaleBoot";
 import ScrollBoot from "@/components/ScrollBoot";
+import PerfBoot from "@/components/PerfBoot";
 import { Analytics } from "@vercel/analytics/next";
 import { SITE } from "@/lib/seo";
 import "./globals.css";
@@ -96,6 +97,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <ScaleBoot />
         <ScrollBoot />
+        <PerfBoot />
         <Analytics />
       </body>
     </html>

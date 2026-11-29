@@ -49,7 +49,7 @@ export default function StorageLimits() {
     const tick = () => {
       if (document.visibilityState === "visible") void load(q).then(() => setStamp(Date.now()));
     };
-    const t = setInterval(tick, 4000);
+    const t = setInterval(() => { if (!document.hidden) tick(); }, 4000);
     document.addEventListener("visibilitychange", tick);
     return () => {
       clearInterval(t);

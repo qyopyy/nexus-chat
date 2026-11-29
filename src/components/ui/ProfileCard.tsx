@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { Aperture, Award, Ban, Copy, Download, ExternalLink, Eye, Flag, Gavel, Globe, Heart, MessageCircle, Phone, QrCode, Share2, ShieldCheck } from "lucide-react";
 import { blockUser, loadBlocks, unblockUser, useIsBlocked } from "@/lib/blocks";
 import { openReport } from "@/lib/adminTools";
-import QRCode from "qrcode";
 import { openGram, publicProfileUrl } from "@/lib/gram";
 import { useApp, openModal, toast } from "@/store/app";
 import { openDM } from "@/lib/data";
@@ -374,7 +373,8 @@ function ProfileShare({ username, links }: { username: string; links: ProfileLin
       return;
     }
     let alive = true;
-    void QRCode.toDataURL(profileUrl, { margin: 1, width: 200, color: { dark: "#111318", light: "#ffffff" } })
+    void import("qrcode")
+      .then((m) => ((m as unknown as { default?: typeof m }).default ?? m).toDataURL(profileUrl, { margin: 1, width: 200, color: { dark: "#111318", light: "#ffffff" } }))
       .then((url) => {
         if (alive) setQrData(url);
       })

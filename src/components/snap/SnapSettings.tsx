@@ -278,7 +278,7 @@ function StorageGroup() {
     let live = true;
     const load = () => void vaultUsage().then((x) => live && setU(x)).catch(() => undefined);
     load();
-    const t = setInterval(load, 5000);
+    const t = setInterval(() => { if (!document.hidden) load(); }, 5000);
     void supabase.rpc("my_rank").then(({ data }) => live && setAdmin(Number(data) >= 3));
     return () => {
       live = false;
