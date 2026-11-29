@@ -7,6 +7,10 @@ import type { CapacitorConfig } from "@capacitor/cli";
 // Prefer the production domain; NEXUS_URL overrides for staging builds.
 const url = process.env.NEXUS_URL || "https://nexusproject.cc";
 
+// CI sets NEXUS_BGRUNNER=1 only when the background-runner plugin was installed and patched in,
+// so a build without it never references the plugin.
+const bgRunner = process.env.NEXUS_BGRUNNER === "1";
+
 const config: CapacitorConfig = {
   // Must match App Store Connect Bundle ID (Nexus - hu.qyopy.nexus.B44X8B76QR)
   appId: "hu.qyopy.nexus.B44X8B76QR",
@@ -56,6 +60,19 @@ const config: CapacitorConfig = {
     webContentsDebuggingEnabled: false,
   },
   plugins: {
+    ...(bgRunner
+      ? {
+          // Reports battery every ~15 min while Nexus is closed (www/runners/battery.js)
+          BackgroundRunner: {
+            label: "hu.qyopy.nexus.battery",
+            src: "runners/battery.js",
+            event: "battery",
+            repeat: true,
+            interval: 15,
+            autoStart: true,
+          },
+        }
+      : {}),
     Haptics: {},
     Geolocation: {},
     PushNotifications: { presentationOptions: ["badge", "sound", "alert"] },
