@@ -1,18 +1,16 @@
 "use client";
 // Nexus KRÉTA on this device: the sign-in (kept here, never on Nexus servers), the last data, and the chosen look.
 import { create } from "zustand";
-import { codeFromPasted, loginUrl, makePkce, type KretaConfig } from "./auth";
 import { demoData } from "./demo";
 import { cleanTheme, DEFAULT_THEME_ID, THEMES, themeById, type KTheme } from "./themes";
 import { EMPTY_DATA, type KretaData, type Lesson } from "./types";
-import { addDays, weekStart } from "./week";
+import { addDays, weekStart, ymd } from "./week";
 
 type Session = { access: string; refresh: string; expiresAt: number; institute: string; keep: boolean };
 const SESSION_KEY = "nx.kreta.session";
 const CACHE_KEY = "nx.kreta.cache";
 const THEME_KEY = "nx.kreta.theme";
 const CUSTOM_KEY = "nx.kreta.custom";
-const VERIFIER_KEY = "nx.kreta.pkce";
 
 const store = (keep: boolean) => (keep ? localStorage : sessionStorage);
 function read<T>(key: string, keep?: boolean): T | null {
@@ -40,6 +38,9 @@ function wipe(...keys: string[]) {
     }
 }
 
+/** Mondays whose timetable is already in memory, so flipping weeks does not ask KRÉTA twice. */
+const fetchedWeeks = new Set<string>();
+
 type Status = "idle" | "loading" | "ready" | "error";
 type State = {
   ready: boolean;
@@ -52,8 +53,7 @@ type State = {
   themeId: string;
   custom: KTheme | null;
   init: () => void;
-  startLogin: () => Promise<string>;
-  finishLogin: (pasted: string, keep: boolean) => Promise<boolean>;
+  login: (username: string, password: string, institute: string, keep: boolean) => Promise<boolean>;
   enterDemo: () => void;
   refresh: () => Promise<void>;
   loadWeek: (anyDayInWeek: string) => Promise<void>;
@@ -62,7 +62,9 @@ type State = {
   setCustom: (t: KTheme) => void;
 };
 
-async function post<T>(url: string, body: unknown): Promise<{ ok: boolean; status: number; json: T & { error?: string } }> {
+type TokenRes = { tokens?: { access: string; refresh: string; expiresAt: number; institute: string } };
+type PostRes<T> = { ok: boolean; status: number; json: T & { error?: string } };
+async function post<T>(url: string, body: unknown): Promise<PostRes<T>> {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const json = (await r.json().catch(() => ({}))) as T & { error?: string };
   return { ok: r.ok, status: r.status, json };
@@ -75,7 +77,7 @@ export const useKreta = create<State>((set, get) => {
     if (!s) return null;
     if (!force && s.expiresAt - Date.now() > 60_000) return s;
     if (!s.refresh) return null;
-    const r = await post<{ tokens?: { access: string; refresh: string; expiresAt: number; institute: string } }>("/api/kreta/token", { refresh: s.refresh, institute: s.institute });
+    const r = await post<TokenRes>("/api/kreta/token", { refresh: s.refresh, institute: s.institute });
     if (!r.ok || !r.json.tokens) return null;
     const t = r.json.tokens;
     const next: Session = { access: t.access, refresh: t.refresh || s.refresh, expiresAt: t.expiresAt, institute: t.institute || s.institute, keep: s.keep };
@@ -134,38 +136,19 @@ export const useKreta = create<State>((set, get) => {
       });
       if (ok) void get().refresh();
     },
-    startLogin: async () => {
-      let cfg: KretaConfig | null = null;
-      try {
-        cfg = ((await (await fetch("/api/kreta/config")).json()) as { config?: KretaConfig }).config ?? null;
-      } catch {
-        cfg = null;
-      }
-      if (!cfg) throw new Error("Could not start the sign-in.");
-      const { verifier, challenge } = await makePkce();
-      try {
-        sessionStorage.setItem(VERIFIER_KEY, verifier);
-      } catch {
-        throw new Error("This browser blocks storage, so the sign-in cannot continue.");
-      }
-      return loginUrl(cfg, challenge);
-    },
-    finishLogin: async (pasted, keep) => {
-      const code = codeFromPasted(pasted);
-      let verifier: string | null = null;
-      try {
-        verifier = sessionStorage.getItem(VERIFIER_KEY);
-      } catch {
-        verifier = null;
-      }
-      if (!code) return set({ error: "That does not look like the address KRÉTA sent you to. Copy the whole address from the address bar." }), false;
-      if (!verifier) return set({ error: "Start the sign-in again with the button above, then paste the new address." }), false;
+    login: async (username, password, institute, keep) => {
       set({ status: "loading", error: null });
-      const r = await post<{ tokens?: { access: string; refresh: string; expiresAt: number; institute: string } }>("/api/kreta/token", { code, verifier });
+      let r: PostRes<TokenRes>;
+      try {
+        r = await post<TokenRes>("/api/kreta/login", { username, password, institute });
+      } catch {
+        return set({ status: "idle", error: "Could not reach Nexus. Check your connection." }), false;
+      }
       if (!r.ok || !r.json.tokens) return set({ status: "idle", error: r.json.error ?? "Sign-in failed." }), false;
       const t = r.json.tokens;
       const session: Session = { access: t.access, refresh: t.refresh, expiresAt: t.expiresAt, institute: t.institute, keep };
-      wipe(SESSION_KEY, CACHE_KEY, VERIFIER_KEY);
+      wipe(SESSION_KEY, CACHE_KEY);
+      fetchedWeeks.clear();
       write(SESSION_KEY, session, keep);
       set({ session, demo: false, data: EMPTY_DATA, error: null });
       await get().refresh();
@@ -177,30 +160,49 @@ export const useKreta = create<State>((set, get) => {
       const s = get().session;
       if (!s) return;
       set({ status: "loading", error: null });
-      const r = await call({});
+      let r: Awaited<ReturnType<typeof call>>;
+      try {
+        r = await call({});
+      } catch {
+        r = { error: "Could not reach Nexus. Check your connection." };
+      }
       if (!r.data) {
         if (r.expired) get().signOut();
         return set({ status: get().data.at ? "ready" : "error", error: r.error ?? "Could not reach KRÉTA." });
       }
       const { partial, ...data } = r.data;
-      // keep weeks the student already looked at
-      const known = new Map<string, Lesson>(get().data.lessons.map((l) => [l.id, l]));
+      // the fresh answer replaces its own window; weeks looked at earlier stay
+      const today = ymd(new Date());
+      const lo = addDays(today, -7);
+      const hi = addDays(today, 14);
+      const known = new Map<string, Lesson>(get().data.lessons.filter((l) => l.date < lo || l.date > hi).map((l) => [l.id, l]));
       for (const l of data.lessons) known.set(l.id, l);
       const merged: KretaData = { ...data, lessons: [...known.values()] };
+      fetchedWeeks.add(weekStart(today));
+      fetchedWeeks.add(weekStart(addDays(today, 7)));
       write(CACHE_KEY, merged, s.keep);
       set({ data: merged, status: "ready", partial: partial ?? [], error: null });
     },
     loadWeek: async (day) => {
       if (get().demo || !get().session) return;
       const from = weekStart(day);
-      const r = await call({ from, to: addDays(from, 6), lessonsOnly: true });
+      if (fetchedWeeks.has(from)) return;
+      let r: Awaited<ReturnType<typeof call>>;
+      try {
+        r = await call({ from, to: addDays(from, 6), lessonsOnly: true });
+      } catch {
+        return;
+      }
       if (!r.data) return void set({ error: r.error ?? null });
-      const known = new Map<string, Lesson>(get().data.lessons.map((l) => [l.id, l]));
+      fetchedWeeks.add(from);
+      const to = addDays(from, 6);
+      const known = new Map<string, Lesson>(get().data.lessons.filter((l) => l.date < from || l.date > to).map((l) => [l.id, l]));
       for (const l of r.data.lessons) known.set(l.id, l);
       set({ data: { ...get().data, lessons: [...known.values()] } });
     },
     signOut: () => {
-      wipe(SESSION_KEY, CACHE_KEY, VERIFIER_KEY);
+      wipe(SESSION_KEY, CACHE_KEY);
+      fetchedWeeks.clear();
       set({ session: null, demo: false, data: EMPTY_DATA, status: "idle", partial: [] });
     },
     setTheme: (id) => {

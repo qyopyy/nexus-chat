@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { parseAbsences, parseGrades, parseHomework, parseLessons, parseStudent, parseTests } from "./parse.ts";
 import { bySubject, counts, distribution, halfYearOf, inPeriod, overallAverage, roundedMark, runningAverage, schoolYearStart, weightedAverage, whatNeeded } from "./grades.ts";
 import { codeFromPasted, cleanInstitute, instituteFromToken, jwtClaims, loginUrl, makePkce, DEFAULT_CONFIG } from "./auth.ts";
-import { cleanTheme, contrast, isHex, KSUBI99, themeById, themeVars, THEMES, DEFAULT_THEME_ID, onColor } from "./themes.ts";
+import { cleanTheme, contrast, isHex, KSUBI99, NOIR, themeById, themeVars, THEMES, DEFAULT_THEME_ID, onColor } from "./themes.ts";
 import { demoData } from "./demo.ts";
 import { addDays, weekDays, weekStart, ymd, daysBetween } from "./week.ts";
 
@@ -137,16 +137,17 @@ test("token claims and institute code are validated", () => {
   assert.equal(instituteFromToken(`${b({})}.${b({ "kreta:institute_code": "x.evil.com" })}.x`), null);
 });
 test("themes: Ksubi 99 is the default, custom themes are sanitised", () => {
-  assert.equal(DEFAULT_THEME_ID, "ksubi99");
-  assert.equal(themeById(undefined).id, "ksubi99");
-  assert.equal(themeById("nope").id, "ksubi99");
+  assert.equal(DEFAULT_THEME_ID, "noir");
+  assert.equal(themeById(undefined).id, "noir");
+  assert.equal(themeById("nope").id, "noir");
+  assert.ok(THEMES.some((t) => t.id === "ksubi99"));
   assert.equal(themeById("paper").light, true);
   assert.ok(THEMES.length >= 7 && new Set(THEMES.map((t) => t.id)).size === THEMES.length);
   const c = cleanTheme({ bg: "#112233", accent: "red", radius: 99, font: "comic", name: "<b>Mine</b>", texture: "grid" });
   assert.equal(c.bg, "#112233");
-  assert.equal(c.accent, KSUBI99.accent);
+  assert.equal(c.accent, NOIR.accent);
   assert.equal(c.radius, 28);
-  assert.equal(c.font, KSUBI99.font);
+  assert.equal(c.font, NOIR.font);
   assert.equal(c.name, "bMine/b");
   assert.equal(c.texture, "grid");
   assert.equal(themeById("custom", c).bg, "#112233");
@@ -185,5 +186,119 @@ test("Hungarian strings keep their placeholders", () => {
     const b = (hu.match(/\{\w+\}/g) ?? []).sort().join();
     assert.equal(b, a, en);
     assert.ok(hu.trim().length > 0);
+  }
+});
+
+import { cleanPassword, cleanUsername, codeFromLocation, cookieHeader, extractRvt, isIdpLocation, loginForm, parseSchools, returnUrl, takeCookies } from "./login.ts";
+test("login page helpers", () => {
+  assert.equal(extractRvt('<form><input name="__RequestVerificationToken" type="hidden" value="abc_DEF-123" /></form>'), "abc_DEF-123");
+  assert.equal(extractRvt('<input type="hidden" value="zzz" name="__RequestVerificationToken">'), "zzz");
+  assert.equal(extractRvt("<p>nothing</p>"), null);
+  const jar = new Map<string, string>();
+  takeCookies(jar, ["a=1; path=/; secure", "b=2; HttpOnly", "a=3; path=/"]);
+  assert.equal(cookieHeader(jar), "a=3; b=2");
+  takeCookies(jar, ["b=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/"]);
+  assert.equal(cookieHeader(jar), "a=3");
+  const ru = returnUrl(DEFAULT_CONFIG, "chal", "non", "st");
+  assert.ok(ru.startsWith("/connect/authorize/callback?prompt=login"));
+  assert.ok(ru.includes("code_challenge=chal") && ru.includes("client_id=kreta-ellenorzo-student-mobile-ios"));
+  const form = new URLSearchParams(loginForm({ returnUrl: ru, username: "u s", password: "p&w=1", institute: "klik1", rvt: "r" }));
+  assert.equal(form.get("Password"), "p&w=1");
+  assert.equal(form.get("InstituteCode"), "klik1");
+  assert.equal(form.get("loginType"), "InstituteLogin");
+  assert.equal(form.get("ReturnUrl"), ru);
+});
+
+test("only the real redirect gives up a code", () => {
+  const ok = `${DEFAULT_CONFIG.redirectUri}?code=ABCDEFGH12345&state=x`;
+  assert.equal(codeFromLocation(ok, DEFAULT_CONFIG), "ABCDEFGH12345");
+  assert.equal(codeFromLocation("https://evil.example/ellenorzo-student/prod/oauthredirect?code=ABCDEFGH12345", DEFAULT_CONFIG), null);
+  assert.equal(codeFromLocation("/connect/authorize/callback?x=1", DEFAULT_CONFIG), null);
+  assert.equal(codeFromLocation("not a url", DEFAULT_CONFIG), null);
+  assert.ok(isIdpLocation("/connect/authorize/callback?x"));
+  assert.ok(isIdpLocation("https://idp.e-kreta.hu/x"));
+  assert.ok(!isIdpLocation("https://idp.e-kreta.hu.evil.com/x"));
+  assert.ok(!isIdpLocation(DEFAULT_CONFIG.redirectUri));
+});
+
+test("credentials are checked before they go anywhere", () => {
+  assert.equal(cleanUsername(" 72012345678 "), "72012345678");
+  assert.equal(cleanUsername("a"), null);
+  assert.equal(cleanUsername("bad\nname"), null);
+  assert.equal(cleanPassword("hunter2 with spaces "), "hunter2 with spaces ");
+  assert.equal(cleanPassword(""), null);
+  assert.equal(cleanPassword("x".repeat(201)), null);
+});
+
+test("school finder page is parsed", () => {
+  const html = `<ul><li><a href="#" class="x" data-val="klik035345001">Kossuth Lajos Gimn&aacute;zium &amp; Szakk&ouml;z&eacute;piskola</a></li><li><a data-val="klik0353">Másik   Iskola</a></li><li><a data-val="bad code!">x</a></li><li><a href="/">no code</a></li><li><a data-val="KLIK035345001">dup</a></li></ul>`;
+  const s = parseSchools(html);
+  assert.equal(s.length, 2);
+  assert.equal(s[0].code, "klik035345001");
+  assert.ok(s[0].name.startsWith("Kossuth Lajos Gimn"));
+  assert.equal(s[1].name, "Másik Iskola");
+  assert.deepEqual(parseSchools("<html></html>"), []);
+});
+
+import { passwordLogin, KretaError, loadAll } from "./server.ts";
+const jwt = (claims: Record<string, unknown>) => `${Buffer.from("{}").toString("base64url")}.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.${"s".repeat(30)}`;
+
+function fakeKreta(opts: { goodPassword: string }) {
+  const calls: { url: string; method: string; cookie: string; body: string }[] = [];
+  const fetchMock = async (url: string | URL, init: RequestInit = {}) => {
+    const u = String(url);
+    const headers = (init.headers ?? {}) as Record<string, string>;
+    calls.push({ url: u, method: init.method ?? "GET", cookie: headers.Cookie ?? "", body: String(init.body ?? "") });
+    const res = (status: number, body: string, h: Record<string, string> = {}, cookies: string[] = []) => {
+      const r = new Response(body, { status, headers: h });
+      (r.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie = () => cookies;
+      return r;
+    };
+    if (u.startsWith("https://idp.e-kreta.hu/Account/Login")) return res(200, '<form><input name="__RequestVerificationToken" value="RVT1" /></form>', {}, ["csrf=abc; path=/", "sess=1; path=/"]);
+    if (u === "https://idp.e-kreta.hu/account/login") {
+      const form = new URLSearchParams(String(init.body));
+      if (form.get("Password") !== opts.goodPassword || form.get("__RequestVerificationToken") !== "RVT1" || !headers.Cookie?.includes("csrf=abc")) return res(200, "<form>wrong</form>");
+      return res(302, "", { location: form.get("ReturnUrl") ?? "" }, ["auth=ok; path=/"]);
+    }
+    if (u.startsWith("https://idp.e-kreta.hu/connect/authorize/callback")) {
+      if (!headers.Cookie?.includes("auth=ok")) return res(302, "", { location: "/Account/Login" });
+      return res(302, "", { location: "https://mobil.e-kreta.hu/ellenorzo-student/prod/oauthredirect?code=CODE12345678&state=kreten_student_mobile" });
+    }
+    if (u === "https://idp.e-kreta.hu/connect/token") {
+      const f = new URLSearchParams(String(init.body));
+      assert.equal(f.get("grant_type"), "authorization_code");
+      assert.equal(f.get("code"), "CODE12345678");
+      assert.ok(/^[A-Za-z0-9_-]{43,128}$/.test(f.get("code_verifier") ?? ""));
+      return res(200, JSON.stringify({ access_token: jwt({ "kreta:institute_code": "klik035345001", exp: 4102444800 }), refresh_token: "r".repeat(40), expires_in: 3000 }));
+    }
+    if (u.startsWith("https://klik035345001.e-kreta.hu/ellenorzo/V3/Sajat/")) {
+      if (u.includes("Ertekelesek")) return res(200, JSON.stringify([{ Uid: "g1", Tantargy: { Nev: "Matematika" }, Tema: "Dolgozat", Mod: { Nev: "Írásbeli témazáró" }, Tipus: { Nev: "evkozi_jegy_ertekeles" }, SzamErtek: 5, SulyErtekelesszazalekban: 100, KeszitesDatuma: "2026-10-01T00:00:00Z", RogzitesDatuma: "2026-10-01T10:00:00Z", ErtekelesSzazalekban: 100 }]));
+      if (u.includes("TanuloAdatlap")) return res(200, JSON.stringify({ Nev: "Teszt Elek", IntezmenyNev: "Teszt Iskola", SzuletesiDatum: "2010-01-01T00:00:00Z" }));
+      return res(200, "[]");
+    }
+    return res(404, "no");
+  };
+  return { fetchMock, calls };
+}
+
+test("sign-in follows KRÉTA's own login and never leaves its hosts", async () => {
+  const real = globalThis.fetch;
+  const { fetchMock, calls } = fakeKreta({ goodPassword: "s3cret!" });
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+  try {
+    const t = await passwordLogin("72012345678", "s3cret!", "klik035345001");
+    assert.equal(t.institute, "klik035345001");
+    assert.ok(t.access.split(".").length === 3 && t.refresh.length === 40);
+    assert.ok(calls.every((c) => /^https:\/\/(idp|klik035345001)\.e-kreta\.hu\//.test(c.url)), "only KRÉTA hosts are contacted");
+    assert.ok(!calls.some((c) => new URL(c.url).hostname === "mobil.e-kreta.hu"));
+    // the password only ever goes into the login form post
+    assert.deepEqual(calls.filter((c) => c.body.includes("s3cret")).map((c) => c.url), ["https://idp.e-kreta.hu/account/login"]);
+    await assert.rejects(() => passwordLogin("72012345678", "nope", "klik035345001"), (e: unknown) => e instanceof KretaError && e.status === 401 && /Wrong username/.test(e.message));
+    const all = await loadAll("klik035345001", t.access, new Date(2026, 10, 9));
+    assert.equal(all.student?.name, "Teszt Elek");
+    assert.equal(all.grades.length, 1);
+    assert.equal(all.grades[0].value, 5);
+  } finally {
+    globalThis.fetch = real;
   }
 });

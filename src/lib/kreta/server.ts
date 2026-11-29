@@ -1,6 +1,7 @@
 // Server side of Nexus KRÉTA: talks to e-KRÉTA on the student's behalf, keeps nothing and logs nothing.
 // It only ever contacts idp.e-kreta.hu and {school code}.e-kreta.hu (the code is letters and digits only).
-import { cleanInstitute, DEFAULT_CONFIG, expiresAt, instituteFromToken, type KretaConfig } from "./auth";
+import { cleanInstitute, DEFAULT_CONFIG, expiresAt, instituteFromToken, makePkce, STATE, type KretaConfig } from "./auth";
+import { codeFromLocation, cookieHeader, extractRvt, isIdpLocation, loginForm, LOGIN_PAGE, LOGIN_POST, parseSchools, returnUrl, takeCookies, type Jar, type School } from "./login";
 import { parseAbsences, parseGrades, parseHomework, parseLessons, parseStudent, parseTests } from "./parse";
 import { addDays, ymd } from "./week";
 import type { KretaData } from "./types";
@@ -52,6 +53,66 @@ async function tokenCall(form: Record<string, string>): Promise<Tokens> {
   if (!TOKEN_RE.test(access) || !institute) throw new KretaError("KRÉTA answered, but not with a student sign-in.", 502);
   return { access, refresh, institute, expiresAt: expiresAt(access, typeof j?.expires_in === "number" ? j.expires_in : 3000) };
 }
+function setCookiesOf(res: Response): string[] {
+  const h = res.headers as Headers & { getSetCookie?: () => string[] };
+  if (typeof h.getSetCookie === "function") return h.getSetCookie();
+  const one = res.headers.get("set-cookie");
+  return one ? one.split(/,(?=\s*[A-Za-z0-9_.-]+=)/) : [];
+}
+async function idp(path: string, jar: Jar, init: RequestInit = {}): Promise<Response> {
+  const headers: Record<string, string> = { "User-Agent": UA, Accept: "text/html,application/xhtml+xml,application/json", ...((init.headers as Record<string, string>) ?? {}) };
+  if (jar.size) headers.Cookie = cookieHeader(jar);
+  let res: Response;
+  try {
+    res = await fetch(path.startsWith("http") ? path : `${IDP}${path}`, { ...init, headers, redirect: "manual", cache: "no-store", signal: timeout() });
+  } catch {
+    throw new KretaError("KRÉTA did not answer. Try again in a minute.", 502);
+  }
+  takeCookies(jar, setCookiesOf(res));
+  return res;
+}
+
+/** Sign in with the student's own username, password and school, exactly as the KRÉTA web login does. Nothing is stored or logged. */
+export async function passwordLogin(username: string, password: string, institute: string, cfg = kretaConfig()): Promise<Tokens> {
+  const jar: Jar = new Map();
+  const { verifier, challenge } = await makePkce();
+  const nonce = (await makePkce()).challenge;
+  const back = returnUrl(cfg, challenge, nonce, STATE);
+  const page = await idp(`${LOGIN_PAGE}?ReturnUrl=${encodeURIComponent(back)}`, jar);
+  if (!page.ok) throw new KretaError("KRÉTA is having trouble right now.", 502);
+  const rvt = extractRvt(await page.text());
+  if (!rvt) throw new KretaError("KRÉTA changed its sign-in page. Nexus needs an update.", 502);
+  const post = await idp(LOGIN_POST, jar, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: IDP, Referer: `${IDP}${LOGIN_PAGE}` }, body: loginForm({ returnUrl: back, username, password, institute, rvt }) });
+  // a wrong username, password or school shows the form again instead of redirecting
+  if (post.status !== 302 && post.status !== 301 && post.status !== 303) {
+    if (post.status === 429) throw new KretaError("KRÉTA asked us to slow down. Try again in a minute.", 429);
+    throw new KretaError("Wrong username, password or school.", 401);
+  }
+  let next = post.headers.get("location") ?? "";
+  let code: string | null = null;
+  for (let hop = 0; hop < 5 && !code; hop++) {
+    code = codeFromLocation(next, cfg);
+    if (code) break;
+    if (!isIdpLocation(next)) break;
+    const res = await idp(next, jar);
+    next = res.headers.get("location") ?? "";
+    if (!next) break;
+  }
+  if (!code) throw new KretaError("Wrong username, password or school.", 401);
+  return exchangeCode(code, verifier, cfg);
+}
+
+/** School finder for the sign-in screen. */
+export async function findSchools(q: string): Promise<School[]> {
+  try {
+    const res = await fetch(`https://intezmenykereso.e-kreta.hu/instituteSelector/${encodeURIComponent(q)}?showOnlyLive=true`, { headers: { "User-Agent": UA, Accept: "text/html" }, redirect: "manual", cache: "no-store", signal: timeout() });
+    if (!res.ok) return [];
+    return parseSchools(await res.text());
+  } catch {
+    return [];
+  }
+}
+
 export const exchangeCode = (code: string, verifier: string, cfg = kretaConfig()) =>
   tokenCall({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: cfg.redirectUri, client_id: cfg.clientId });
 export const refreshTokens = (refresh: string, institute: string | null, cfg = kretaConfig()) =>
