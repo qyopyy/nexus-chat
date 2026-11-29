@@ -25,6 +25,13 @@ import NavHud from "./NavHud";
 import CarPrompt from "./CarPrompt";
 import SpotifyPanel from "./SpotifyPanel";
 import { FriendsLayer } from "./friendsLayer";
+import { TransitController, type TransitSel, type TransitStatus } from "./transitLayer";
+import TransitPanel from "./TransitPanel";
+import { DEFAULT_TRANSIT, loadTransit, saveTransit, type TransitPrefs } from "@/lib/transit/prefs";
+import { loadFavs, type Fav } from "@/lib/transit/favs";
+import { syncAlerts } from "@/lib/transit/notify";
+import { KIND_INFO, MODE_EMOJI, isKind, type LineKind } from "@/lib/transit/types";
+import { useT } from "@/lib/i18n/store";
 import { useMapFriends } from "./useMapFriends";
 import { act, useSpotifyNow } from "./spotifyNow";
 
@@ -91,6 +98,7 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
   const poiMarkers = useRef<Mk[]>([]);
   const homeMarker = useRef<Mk | null>(null);
   const friendLayer = useRef<FriendsLayer | null>(null);
+  const transitLayer = useRef<TransitController | null>(null);
   const lines = useRef<{ casing: Line; line: Line; done: Line | null } | null>(null);
   const meRef = useRef<LL | null>(null);
   const selRef = useRef<Place | null>(null);
@@ -121,6 +129,13 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
   const [home, setHome] = useState<Home | null>(null);
   const [petTick, setPetTick] = useState(0);
   const [spotifyOpen, setSpotifyOpen] = useState(false);
+  const t = useT();
+  const [transit, setTransit] = useState<TransitPrefs>(DEFAULT_TRANSIT);
+  const [transitOpen, setTransitOpen] = useState(false);
+  const [transitSel, setTransitSel] = useState<TransitSel | null>(null);
+  const [transitDraft, setTransitDraft] = useState<{ kind: LineKind; ref: string; stop: string } | null>(null);
+  const [transitStatus, setTransitStatus] = useState<TransitStatus>({ timetable: false, realtime: false, error: null, built: null, trains: 0, stops: 0, zoomHint: false });
+  const [tFavs, setTFavs] = useState<Fav[]>([]);
   const [carPrompt, setCarPrompt] = useState(false);
   const [cands, setCands] = useState<WumpRoute[]>([]);
   const [candIdx, setCandIdx] = useState(0);
@@ -266,6 +281,49 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
   useEffect(() => {
     friendLayer.current?.set(friends.pins);
   }, [friends.pins, ready]);
+
+  // ---- public transport: stops, stations and live-moving trains, trams, buses and ferries
+  useEffect(() => {
+    setTransit(loadTransit());
+    setTFavs(loadFavs());
+  }, []);
+  const transitModes = transit.modes.join(",");
+  useEffect(() => {
+    if (!ready || !L.current || !map.current || !transit.on) {
+      setTransitSel(null);
+      return;
+    }
+    const ctl = new TransitController(L.current, map.current, transit.modes, { onPick: (x) => setTransitSel(x), onStatus: setTransitStatus });
+    transitLayer.current = ctl;
+    ctl.start();
+    return () => {
+      ctl.destroy();
+      transitLayer.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, transit.on]);
+  useEffect(() => {
+    transitLayer.current?.setModes(transitModes ? (transitModes.split(",") as TransitPrefs["modes"]) : []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transitModes]);
+  useEffect(() => {
+    transitLayer.current?.select(transitSel?.kind === "train" ? transitSel.train.id : null);
+  }, [transitSel]);
+  // favourite-line alerts: refresh what is scheduled when the map opens and every 30 minutes while it stays open
+  useEffect(() => {
+    if (!tFavs.length) return;
+    void syncAlerts(tFavs);
+    const id = window.setInterval(() => void syncAlerts(tFavs), 30 * 60_000);
+    return () => window.clearInterval(id);
+  }, [tFavs]);
+  const setTransitPrefs = (p: TransitPrefs) => {
+    setTransit(p);
+    saveTransit(p);
+  };
+  const openTransitFor = (kind: string, ref: string, stop: string) => {
+    setTransitDraft({ kind: isKind(kind) ? kind : "bus-day", ref, stop });
+    setTransitOpen(true);
+  };
 
   // while friends are on we keep a light location watch (navigation has its own, more exact one)
   useEffect(() => {
@@ -1067,6 +1125,10 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
               <Layers className={cn("size-5", style === "satellite" || style === "hybrid" ? "text-[var(--m-accent)]" : "")} />
             </button>
             <span className="mx-2 h-px bg-[var(--m-line)]" />
+            <button type="button" onClick={() => setTransitOpen(true)} aria-label={t("Transit")} aria-pressed={transit.on} className="grid size-11 place-items-center active:bg-white/10">
+              <span className={cn("text-xl leading-none", transit.on ? "" : "opacity-70 grayscale")}>🚆</span>
+            </button>
+            <span className="mx-2 h-px bg-[var(--m-line)]" />
             <button type="button" onClick={() => setSpotifyOpen(true)} aria-label="Spotify" className="grid size-11 place-items-center active:bg-white/10">
               <Music className={cn("size-5", nowTrack?.playing ? "text-[#1db954]" : "")} />
             </button>
@@ -1492,6 +1554,65 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
           onClearHome={() => saveHome(null)}
           onSignIn={() => (onSignIn ? onSignIn() : say("Sign in from the Nexus app first"))}
         />
+      )}
+      {transitOpen && (
+        <TransitPanel
+          prefs={transit}
+          onPrefs={setTransitPrefs}
+          status={transitStatus}
+          favs={tFavs}
+          onFavs={setTFavs}
+          draft={transitDraft}
+          onClose={() => {
+            setTransitOpen(false);
+            setTransitDraft(null);
+          }}
+        />
+      )}
+      {transit.on && transitSel && !navOn && !transitOpen && (
+        <div className={cn("absolute inset-x-3 z-[650] rounded-3xl p-4", glass)} style={{ bottom: "calc(env(safe-area-inset-bottom) + 16px)" }}>
+          <button type="button" onClick={() => setTransitSel(null)} aria-label={t("Close")} className="absolute top-3 right-3 grid size-8 place-items-center rounded-full bg-[var(--m-card)] active:scale-95">
+            <X className="size-4" />
+          </button>
+          {transitSel.kind === "train" ? (
+            <>
+              <div className="flex items-center gap-3 pr-9">
+                <span className="grid h-10 min-w-10 place-items-center rounded-xl px-2 text-sm font-extrabold text-white" style={{ background: transitSel.train.color }}>{transitSel.train.ref}</span>
+                <div className="min-w-0">
+                  <div className="truncate text-[15px] font-bold">{MODE_EMOJI[transitSel.train.mode]} {isKind(transitSel.train.kind) ? t(KIND_INFO[transitSel.train.kind].label) : transitSel.train.kind}{transitSel.train.headsign ? ` → ${transitSel.train.headsign}` : ""}</div>
+                  <div className="truncate text-xs text-[var(--m-sub)]">
+                    {transitSel.train.phase === "stopped" ? t("Stopped at {name}", { name: transitSel.train.from ?? "—" }) : transitSel.train.phase === "before" ? t("Waiting to depart from {name}", { name: transitSel.train.from ?? "—" }) : t("Moving") + (transitSel.train.next ? ` · ${t("next {name} {time}", { name: transitSel.train.next.name, time: transitSel.train.next.at })}` : "")}
+                    {transitSel.train.delay != null && transitSel.train.delay >= 3 ? ` · ${t("{min} min late", { min: transitSel.train.delay })}` : ""}
+                  </div>
+                </div>
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={() => openTransitFor(transitSel.train.kind, transitSel.train.ref, "")} className="flex-1 rounded-full bg-[var(--m-accent)] py-2.5 text-sm font-bold text-[var(--m-on-accent)] active:scale-[.98]">★ {t("Favourite this line")}</button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const p = transitLayer.current?.position(transitSel.train.id);
+                    if (p) (map.current as unknown as { flyTo?: (c: [number, number], z?: number) => void })?.flyTo?.(p, Math.max(15, (map.current as unknown as { getZoom?: () => number })?.getZoom?.() ?? 15));
+                  }}
+                  className="rounded-full bg-[var(--m-card)] px-4 py-2.5 text-sm font-bold active:scale-[.98]"
+                >
+                  {t("Find")}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="pr-9">
+                <div className="truncate text-[15px] font-bold">{MODE_EMOJI[transitSel.stop.mode]} {transitSel.stop.name}</div>
+                <div className="truncate text-xs text-[var(--m-sub)]">{transitSel.stop.refs.length ? t("Lines: {list}", { list: transitSel.stop.refs.slice(0, 14).join(", ") }) : transitSel.stop.operator ?? t("Stop")}</div>
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={() => openTransitFor("bus-day", transitSel.stop.refs[0] ?? "", transitSel.stop.name)} className="flex-1 rounded-full bg-[var(--m-accent)] py-2.5 text-sm font-bold text-[var(--m-on-accent)] active:scale-[.98]">★ {t("Alert me about a line here")}</button>
+                <button type="button" onClick={() => void pick(transitSel.stop.lat, transitSel.stop.lng, transitSel.stop.name, "", false)} className="rounded-full bg-[var(--m-card)] px-4 py-2.5 text-sm font-bold active:scale-[.98]">{t("Directions")}</button>
+              </div>
+            </>
+          )}
+        </div>
       )}
       {carPrompt && <CarPrompt bias={prefs.routeBias} ev={prefs.ev} onDone={closeCarPrompt} onSkip={() => closeCarPrompt()} />}
       {spotifyOpen && <SpotifyPanel signedIn={signedIn} onNeedSignIn={() => (onSignIn ? onSignIn() : say("Sign in from the Nexus app first"))} onClose={() => setSpotifyOpen(false)} />}

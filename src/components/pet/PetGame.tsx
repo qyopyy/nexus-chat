@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PetStage } from "./PetStage";
+import { useT } from "@/lib/i18n/store";
 import type { AccId } from "@/lib/pet/petArt";
 import type { PetLook } from "@/lib/pet/petLook";
 
@@ -11,6 +12,7 @@ const DURATION = 20_000;
 
 /** 20 seconds of catching toys. Faster the longer you last. onDone gets the number caught. */
 export function PetGame({ look, accs, name, onDone, onClose }: { look: PetLook; accs: AccId[]; name: string; onDone: (score: number) => void; onClose: () => void }) {
+  const t = useT();
   const [phase, setPhase] = useState<"ready" | "play" | "over">("ready");
   const [toys, setToys] = useState<Toy[]>([]);
   const [score, setScore] = useState(0);
@@ -90,20 +92,20 @@ export function PetGame({ look, accs, name, onDone, onClose }: { look: PetLook; 
         {phase === "ready" && (
           <div className="absolute inset-0 grid place-items-center bg-black/50 p-6 text-center">
             <div>
-              <div className="text-2xl font-extrabold">Play with {name}!</div>
-              <p className="mx-auto mt-2 max-w-xs text-sm text-white/70">Tap the toys before they disappear. More catches means more XP and coins.</p>
-              <button onClick={() => { sent.current = false; setScore(0); setPhase("play"); }} className="mt-5 rounded-2xl bg-gradient-to-r from-pink-500 to-orange-400 px-8 py-3 text-lg font-extrabold">Start</button>
+              <div className="text-2xl font-extrabold">{t("Play with {name}!", { name })}</div>
+              <p className="mx-auto mt-2 max-w-xs text-sm text-white/70">{t("Tap the toys before they disappear. More catches means more XP and coins.")}</p>
+              <button onClick={() => { sent.current = false; setScore(0); setPhase("play"); }} className="mt-5 rounded-2xl bg-gradient-to-r from-pink-500 to-orange-400 px-8 py-3 text-lg font-extrabold">{t("Start")}</button>
             </div>
           </div>
         )}
         {phase === "over" && (
           <div className="absolute inset-0 grid place-items-center bg-black/55 p-6 text-center">
             <div>
-              <div className="text-3xl font-extrabold">{score >= 20 ? "Amazing! 🏆" : score >= 10 ? "Great job! 🎉" : "Nice try!"}</div>
-              <div className="mt-1 text-white/80">{score} caught · +{4 + Math.min(60, score)} XP</div>
+              <div className="text-3xl font-extrabold">{score >= 20 ? t("Amazing! 🏆") : score >= 10 ? t("Great job! 🎉") : t("Nice try!")}</div>
+              <div className="mt-1 text-white/80">{t("{n} caught · +{xp} XP", { n: score, xp: 4 + Math.min(60, score) })}</div>
               <div className="mt-5 flex justify-center gap-2">
-                <button onClick={() => { sent.current = false; setScore(0); setPhase("ready"); }} className="rounded-2xl bg-white/15 px-5 py-3 font-bold">Again</button>
-                <button onClick={onClose} className="rounded-2xl bg-gradient-to-r from-pink-500 to-orange-400 px-6 py-3 font-extrabold">Done</button>
+                <button onClick={() => { sent.current = false; setScore(0); setPhase("ready"); }} className="rounded-2xl bg-white/15 px-5 py-3 font-bold">{t("Again")}</button>
+                <button onClick={onClose} className="rounded-2xl bg-gradient-to-r from-pink-500 to-orange-400 px-6 py-3 font-extrabold">{t("Done")}</button>
               </div>
             </div>
           </div>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { petSvg, type AccId, type Mood } from "@/lib/pet/petArt";
 import { PetStage } from "./PetStage";
+import { useT } from "@/lib/i18n/store";
 import type { PetLook } from "@/lib/pet/petLook";
 
 type Pose = { x: number; y: number; s: number };
@@ -12,6 +13,7 @@ export function PetAR({ look, mood, accs, name, onPhoto, onPet, onClose }: { loo
   const box = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
+  const t = useT();
   const [facing, setFacing] = useState<"environment" | "user">("environment");
   const [cam, setCam] = useState<"loading" | "ok" | "off">("loading");
   const [pose, setPose] = useState<Pose>({ x: 0.5, y: 0.68, s: 1 });
@@ -143,33 +145,33 @@ export function PetAR({ look, mood, accs, name, onPhoto, onPet, onClose }: { loo
     a.download = file.name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    setNote("Photo saved to your downloads");
+    setNote(t("Photo saved to your downloads"));
     setTimeout(() => setNote(null), 2500);
-  }, [accs, cam, facing, look, mood, name, onPhoto, pose]);
+  }, [accs, cam, facing, look, mood, name, onPhoto, pose, t]);
 
   return (
     <div className="nxp fixed inset-0 z-[80] flex flex-col bg-black text-white">
       <div ref={box} className="relative flex-1 touch-none overflow-hidden" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         <video ref={video} playsInline muted autoPlay className="absolute inset-0 size-full object-cover" style={{ transform: facing === "user" ? "scaleX(-1)" : undefined, display: cam === "ok" ? "block" : "none" }} />
         {cam !== "ok" && <div className="absolute inset-0 bg-gradient-to-b from-[#3b2f6b] to-[#14172e]" />}
-        {cam === "off" && <div className="absolute inset-x-6 top-24 rounded-2xl bg-black/60 p-3 text-center text-sm">Camera not available, so {name} is on a plain backdrop. Allow camera access in your browser or phone settings to see the room.</div>}
+        {cam === "off" && <div className="absolute inset-x-6 top-24 rounded-2xl bg-black/60 p-3 text-center text-sm">{t("Camera not available, so {name} is on a plain backdrop. Allow camera access in your browser or phone settings to see the room.", { name })}</div>}
         <div className="absolute" style={{ left: `${pose.x * 100}%`, top: `${pose.y * 100}%`, width: `${SIZE * pose.s * 100}%`, aspectRatio: "1", transform: "translate(-50%,-90%)" }}>
           <PetStage look={look} mood={mood} accs={accs} onPoke={onPet} />
         </div>
         {flash && <div className="absolute inset-0 bg-white/80" />}
         {note && <div className="absolute inset-x-0 bottom-28 mx-auto w-fit rounded-full bg-black/70 px-4 py-2 text-sm">{note}</div>}
-        <div className="pointer-events-none absolute inset-x-0 top-[max(64px,calc(env(safe-area-inset-top)+52px))] text-center text-xs text-white/80 drop-shadow">Drag to move · pinch to resize · tap to pet</div>
+        <div className="pointer-events-none absolute inset-x-0 top-[max(64px,calc(env(safe-area-inset-top)+52px))] text-center text-xs text-white/80 drop-shadow">{t("Drag to move · pinch to resize · tap to pet")}</div>
       </div>
       <div className="absolute inset-x-0 top-0 flex items-center justify-between px-4 pt-[max(12px,env(safe-area-inset-top))]">
-        <button onClick={onClose} className="rounded-full bg-black/50 px-3 py-1.5 text-sm font-bold backdrop-blur">✕ Close</button>
-        <button onClick={() => setFacing((f) => (f === "environment" ? "user" : "environment"))} className="rounded-full bg-black/50 px-3 py-1.5 text-sm font-bold backdrop-blur">🔄 Flip</button>
+        <button onClick={onClose} className="rounded-full bg-black/50 px-3 py-1.5 text-sm font-bold backdrop-blur">{t("✕ Close")}</button>
+        <button onClick={() => setFacing((f) => (f === "environment" ? "user" : "environment"))} className="rounded-full bg-black/50 px-3 py-1.5 text-sm font-bold backdrop-blur">{t("🔄 Flip")}</button>
       </div>
       <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-6 bg-gradient-to-t from-black/70 to-transparent pb-[max(20px,env(safe-area-inset-bottom))] pt-10">
-        <button onClick={() => setPose((p) => ({ ...p, s: Math.max(0.35, p.s - 0.15) }))} className="grid size-11 place-items-center rounded-full bg-white/15 text-xl font-bold backdrop-blur" aria-label="Smaller">−</button>
-        <button onClick={snap} className="grid size-[72px] place-items-center rounded-full border-4 border-white bg-white/20 active:scale-95" aria-label="Take photo">
+        <button onClick={() => setPose((p) => ({ ...p, s: Math.max(0.35, p.s - 0.15) }))} className="grid size-11 place-items-center rounded-full bg-white/15 text-xl font-bold backdrop-blur" aria-label={t("Smaller")}>−</button>
+        <button onClick={snap} className="grid size-[72px] place-items-center rounded-full border-4 border-white bg-white/20 active:scale-95" aria-label={t("Take photo")}>
           <span className="size-14 rounded-full bg-white" />
         </button>
-        <button onClick={() => setPose((p) => ({ ...p, s: Math.min(2.6, p.s + 0.15) }))} className="grid size-11 place-items-center rounded-full bg-white/15 text-xl font-bold backdrop-blur" aria-label="Bigger">+</button>
+        <button onClick={() => setPose((p) => ({ ...p, s: Math.min(2.6, p.s + 0.15) }))} className="grid size-11 place-items-center rounded-full bg-white/15 text-xl font-bold backdrop-blur" aria-label={t("Bigger")}>+</button>
       </div>
     </div>
   );

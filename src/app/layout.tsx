@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import ThemeBoot from "@/components/ThemeBoot";
+import LangBoot from "@/components/LangBoot";
 import FitBoot from "@/components/FitBoot";
 import ScaleBoot from "@/components/ScaleBoot";
 import ScrollBoot from "@/components/ScrollBoot";
@@ -92,6 +93,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <FitBoot />
         <ThemeBoot />
+        <LangBoot />
       </head>
       <body>
         {children}

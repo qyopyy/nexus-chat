@@ -12,6 +12,7 @@ import { trustUntilLabel } from "@/lib/mfaTrust";
 import { GRID_STYLES, hashPin, validPin, type SnapPrefs } from "@/lib/snapPrefs";
 import { clearSnapLocalData, getPin, resetPrefs, savePin, setPrefs, usePrefs } from "@/lib/snapPrefsStore";
 import { cn } from "@/lib/utils";
+import LanguagePicker from "@/components/LanguagePicker";
 
 /** Settings, privacy and location for Nexus Snap. Everything is saved on this device the moment you change it. */
 export default function SnapSettings({ onClose }: { onClose: () => void }) {
@@ -191,6 +192,12 @@ export default function SnapSettings({ onClose }: { onClose: () => void }) {
           <Switch label="Show front/back label" on={p.cameraBadge} onChange={(v) => set("cameraBadge", v)} />
           <Switch label="Show hint line" on={p.showHints} onChange={(v) => set("showHints", v)} />
           <Switch label="Reduce motion" hint="No flash or pulsing" on={p.reduceMotion} onChange={(v) => set("reduceMotion", v)} />
+        </Group>
+
+        <Group title="Language">
+          <div className="rounded-2xl bg-white/5 p-3">
+            <LanguagePicker />
+          </div>
         </Group>
 
         <Group title="App">

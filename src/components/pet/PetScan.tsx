@@ -5,6 +5,7 @@ import { ChevronLeft, Loader2 } from "lucide-react";
 import { cleanLook, colourName, lookFromPixels, PATTERNS, PATTERN_LABEL, type Pattern, type PetLook, type Species } from "@/lib/pet/petLook";
 import { cleanName } from "@/lib/pet/petCore";
 import { PetStage } from "./PetStage";
+import { useT, useTr } from "@/lib/i18n/store";
 
 const SIZE = 96;
 
@@ -52,6 +53,8 @@ export function PetScan({ initialPhoto, invite, existing, onBack, onAdopt }: { i
   const [step, setStep] = useState<"pick" | "scan" | "result">("pick");
   const [photo, setPhoto] = useState<string | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
+  const t = useT();
+  const tr = useTr();
   const [look, setLook] = useState<PetLook>(() => cleanLook({ species: existing?.species ?? "cat" }));
   const [name, setName] = useState(existing?.name ?? "");
   const [err, setErr] = useState<string | null>(null);
@@ -103,13 +106,13 @@ export function PetScan({ initialPhoto, invite, existing, onBack, onAdopt }: { i
     <div className="nxp flex h-full min-h-0 flex-col overflow-y-auto bg-gradient-to-b from-[#1b1636] to-[#0e1226] text-white">
       <div className="flex items-center gap-2 px-3 pb-1 pt-3">
         {onBack && (
-          <button onClick={onBack} className="grid size-9 place-items-center rounded-full bg-white/10 active:bg-white/20" aria-label="Back">
+          <button onClick={onBack} className="grid size-9 place-items-center rounded-full bg-white/10 active:bg-white/20" aria-label={t("Back")}>
             <ChevronLeft className="size-5" />
           </button>
         )}
-        <h2 className="text-lg font-extrabold">{existing ? `New look for ${existing.name}` : "Adopt a pet"}</h2>
+        <h2 className="text-lg font-extrabold">{existing ? t("New look for {name}", { name: existing.name }) : t("Adopt a pet")}</h2>
       </div>
-      {invite && step === "pick" && <div className="mx-4 mt-1 rounded-2xl bg-pink-500/15 px-3 py-2 text-sm text-pink-100">🎉 <b>{invite}</b> invited you to Nexus Pet. Scan your own cat or dog to start.</div>}
+      {invite && step === "pick" && <div className="mx-4 mt-1 rounded-2xl bg-pink-500/15 px-3 py-2 text-sm text-pink-100">🎉 <b>{invite}</b> {t("invited you to Nexus Pet. Scan your own cat or dog to start.")}</div>}
 
       {step === "pick" && (
         <div className="flex flex-1 flex-col items-center gap-4 px-5 pb-8 pt-4">
@@ -119,18 +122,18 @@ export function PetScan({ initialPhoto, invite, existing, onBack, onAdopt }: { i
                 <div className="mx-auto h-24 w-24">
                   <PetStage look={{ ...look, species: s }} mood={species === s ? "happy" : "content"} accs={[]} />
                 </div>
-                <div className="mt-1 font-bold">{s === "cat" ? "Cat" : "Dog"}</div>
+                <div className="mt-1 font-bold">{s === "cat" ? t("Cat") : t("Dog")}</div>
               </button>
             ))}
           </div>
-          <p className="max-w-sm text-center text-sm text-white/70">Take a photo of your {species}. Nexus Pet reads its colours and markings and builds a cartoon version of it. It is a stylised look-alike, not a 3D scan.</p>
-          {err && <div className="rounded-xl bg-red-500/20 px-3 py-2 text-sm text-red-100">{err}</div>}
+          <p className="max-w-sm text-center text-sm text-white/70">{t("Take a photo of your {species}. Nexus Pet reads its colours and markings and builds a cartoon version of it. It is a stylised look-alike, not a 3D scan.", { species: t(species) })}</p>
+          {err && <div className="rounded-xl bg-red-500/20 px-3 py-2 text-sm text-red-100">{tr(err)}</div>}
           <div className="grid w-full max-w-sm gap-2">
             <button onClick={() => cam.current?.click()} className="rounded-2xl bg-gradient-to-r from-pink-500 to-orange-400 py-3.5 text-base font-extrabold shadow-lg active:scale-[.98]">
-              📷 Take a photo
+              {t("📷 Take a photo")}
             </button>
             <button onClick={() => file.current?.click()} className="rounded-2xl bg-white/10 py-3 font-bold active:bg-white/20">
-              🖼️ Choose from gallery
+              {t("🖼️ Choose from gallery")}
             </button>
             <button
               onClick={() => {
@@ -141,12 +144,12 @@ export function PetScan({ initialPhoto, invite, existing, onBack, onAdopt }: { i
               }}
               className="py-2 text-sm text-white/60 underline underline-offset-4"
             >
-              No photo? Design it by hand
+              {t("No photo? Design it by hand")}
             </button>
           </div>
           <input ref={cam} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
           <input ref={file} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
-          <p className="max-w-sm text-center text-[11px] text-white/40">The photo stays on this device. Only a tiny thumbnail is kept for your pet&apos;s profile.</p>
+          <p className="max-w-sm text-center text-[11px] text-white/40">{t("The photo stays on this device. Only a tiny thumbnail is kept for your pet's profile.")}</p>
         </div>
       )}
 
@@ -164,8 +167,8 @@ export function PetScan({ initialPhoto, invite, existing, onBack, onAdopt }: { i
             <style>{`@keyframes nxp-scan{from{top:2%}to{top:96%}}`}</style>
           </div>
           <div className="text-center">
-            <div className="font-extrabold">Scanning…</div>
-            <div className="text-sm text-white/60">Reading fur colours and markings</div>
+            <div className="font-extrabold">{t("Scanning…")}</div>
+            <div className="text-sm text-white/60">{t("Reading fur colours and markings")}</div>
           </div>
         </div>
       )}
@@ -181,36 +184,36 @@ export function PetScan({ initialPhoto, invite, existing, onBack, onAdopt }: { i
           </div>
           {scanned && (
             <div className="rounded-2xl bg-white/10 px-4 py-2 text-center text-sm">
-              <b className="capitalize">{colourName(look.fur)}</b> {species} · {PATTERN_LABEL[look.pattern]}
-              <div className="text-[11px] text-white/50">That&apos;s my best guess from the photo. Adjust anything below.</div>
+              <b className="capitalize">{tr(colourName(look.fur))}</b> {t(species)} · {tr(PATTERN_LABEL[look.pattern])}
+              <div className="text-[11px] text-white/50">{t("That's my best guess from the photo. Adjust anything below.")}</div>
             </div>
           )}
           <div className="w-full max-w-sm">
-            <div className="mb-1 text-xs font-bold uppercase tracking-wide text-white/50">Coat</div>
+            <div className="mb-1 text-xs font-bold uppercase tracking-wide text-white/50">{t("Coat")}</div>
             <div className="flex flex-wrap gap-2">
               {PRESETS.map((p) => (
-                <button key={p.label} onClick={() => preset(p)} aria-label={p.label} className="size-9 rounded-full border-2 border-white/30" style={{ background: `linear-gradient(135deg,${p.fur} 55%,${p.belly} 55%)` }} />
+                <button key={p.label} onClick={() => preset(p)} aria-label={tr(p.label)} className="size-9 rounded-full border-2 border-white/30" style={{ background: `linear-gradient(135deg,${p.fur} 55%,${p.belly} 55%)` }} />
               ))}
               <label className="grid size-9 cursor-pointer place-items-center rounded-full border-2 border-dashed border-white/40 text-xs">
                 🎨
                 <input type="color" value={look.fur} className="sr-only" onChange={(e) => setLook((l) => cleanLook({ ...l, fur: e.target.value, fur2: l.pattern === "solid" ? l.fur2 : l.fur2 }))} />
               </label>
             </div>
-            <div className="mb-1 mt-3 text-xs font-bold uppercase tracking-wide text-white/50">Markings</div>
+            <div className="mb-1 mt-3 text-xs font-bold uppercase tracking-wide text-white/50">{t("Markings")}</div>
             <div className="flex flex-wrap gap-2">
               {PATTERNS.map((p: Pattern) => (
                 <button key={p} onClick={() => setLook((l) => cleanLook({ ...l, pattern: p }))} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${look.pattern === p ? "bg-pink-500" : "bg-white/10"}`}>
-                  {PATTERN_LABEL[p]}
+                  {tr(PATTERN_LABEL[p])}
                 </button>
               ))}
             </div>
-            <div className="mb-1 mt-3 text-xs font-bold uppercase tracking-wide text-white/50">Name</div>
+            <div className="mb-1 mt-3 text-xs font-bold uppercase tracking-wide text-white/50">{t("Name")}</div>
             <input value={name} maxLength={16} onChange={(e) => setName(e.target.value)} placeholder={species === "cat" ? "Mochi" : "Buddy"} className="w-full rounded-2xl bg-white/10 px-4 py-3 text-base font-bold outline-none ring-pink-400 focus:ring-2" />
           </div>
           <div className="mt-2 flex w-full max-w-sm gap-2">
-            <button onClick={() => setStep("pick")} className="rounded-2xl bg-white/10 px-4 py-3 font-bold">Redo</button>
+            <button onClick={() => setStep("pick")} className="rounded-2xl bg-white/10 px-4 py-3 font-bold">{t("Redo")}</button>
             <button onClick={() => onAdopt(species, cleanName(name, species), look, avatar)} className="flex-1 rounded-2xl bg-gradient-to-r from-pink-500 to-orange-400 py-3 text-base font-extrabold shadow-lg active:scale-[.98]">
-              {existing ? "Save new look" : `Adopt ${name.trim() || (species === "cat" ? "Mochi" : "Buddy")} 💖`}
+              {existing ? t("Save new look") : t("Adopt {name} 💖", { name: name.trim() || (species === "cat" ? "Mochi" : "Buddy") })}
             </button>
           </div>
         </div>

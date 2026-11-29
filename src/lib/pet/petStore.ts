@@ -7,6 +7,8 @@ import type { AccId } from "./petArt";
 import type { Species } from "./petLook";
 import { schedule } from "./petNotify";
 import { nextReminders } from "./petRemind";
+import { useLang } from "@/lib/i18n/store";
+import { translateText } from "@/lib/i18n/core";
 
 const KEY = "nx.pet.v1";
 
@@ -48,7 +50,9 @@ function persist(p: C.PetState | null) {
     const l = C.levelInfo(p.xp).level;
     savePetBadge({ emoji: p.species === "cat" ? "🐱" : "🐶", name: p.name, level: l });
   } else savePetBadge(null);
-  void schedule(p ? nextReminders(p, Date.now()) : []);
+  const L = useLang.getState();
+  const tx = (m: string) => translateText(m, L.dict, L.matchers);
+  void schedule((p ? nextReminders(p, Date.now()) : []).map((r) => ({ ...r, title: tx(r.title), body: tx(r.body) })));
 }
 
 export const usePet = create<Store>((set, get) => {

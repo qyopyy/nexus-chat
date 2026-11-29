@@ -16,6 +16,7 @@ import { bannerBackground, bannerStyle, normalizeHex } from "@/lib/profileLook";
 import ColorPick from "@/components/ui/ColorPick";
 import { DECORATIONS, roleRank } from "@/lib/theme";
 import AppearanceSection from "./AppearanceSection";
+import LanguagePicker from "@/components/LanguagePicker";
 import { ArtistAlertsBlock, NotificationPrefsBlock } from "./ExtraSettings";
 import AdminPanel from "./AdminPanel";
 import ProfileExtras from "./ProfileExtras";
@@ -227,7 +228,14 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
         </div>
         <div className={cn("px-4 py-6 pb-safe-2 sm:block sm:px-10 sm:py-14", home && "hidden", section === "vavatar" ? "max-w-[1040px]" : "max-w-[740px]")}>
           {section === "account" && <AccountSection />}
-          {section === "appearance" && <AppearanceSection />}
+          {section === "appearance" && (
+            <>
+              <div className="mb-5 rounded-xl bg-white/5 p-3">
+                <LanguagePicker />
+              </div>
+              <AppearanceSection />
+            </>
+          )}
           {section === "admin" && isStaff && <AdminPanel focusUser={focusUser} />}
           {section === "devmode" && isAdmin && (
             <>

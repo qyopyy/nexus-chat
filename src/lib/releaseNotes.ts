@@ -6,8 +6,28 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.9.2",
+  version: "1.9.3",
   items: [
+    {
+      title: "Trains, trams, buses and ferries on Nexus Map",
+      body: "Map → the 🚆 button. See stations, bus stops and tram stops, and watch trains, city trains (S and HÉV), metro, trams, trolleybuses, buses and ferries move live with a little model of each. They start, run and stop along the timetable, and use the operator's live feed where one is connected. Tap a vehicle or stop for details.",
+    },
+    {
+      title: "Alerts for your favourite lines",
+      body: "Add a line by type and number (InterCity, regional, S-line, HÉV, tram, day bus, night bus 9xx, express, Volán…), optionally with a stop, and pick how many minutes before. In the iPhone and Android apps the alert arrives even when Nexus is closed; in a browser only while it is open.",
+    },
+    {
+      title: "Nexus Pet",
+      body: "Apps → Nexus Pet, or the 🐾 in Snap. Take a photo of your cat or dog and get a cartoon version to feed, play with, dress up and see in AR. Daily quests, badges, reminders, and it waits at your house on Nexus Map.",
+    },
+    {
+      title: "Magyar és még 40 nyelv",
+      body: "Nexus Pet, the Map settings and the transit panel are now in Hungarian. Settings (Nexus, Map, Pet and Snap) has a Language switcher with 40+ languages; other languages are translated by AI the first time you pick them, then remembered on your device. More screens are being translated step by step.",
+    },
+    {
+      title: "Nexus Map, much more",
+      body: "Friends on the map, an EV mode with arrival battery, satellite view, your house, themes that follow your Nexus theme, Spotify controls while you drive, and a standalone Nexus Map app for iPhone and Android.",
+    },
     {
       title: "Remember this device for 30 days",
       body: "When Nexus asks for your 2FA code you can tick Remember this device. That phone or computer skips the code for 30 days. Skip it on a shared device; Snap settings has a button to forget it.",
