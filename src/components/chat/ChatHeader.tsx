@@ -3,8 +3,9 @@
 import { useChatFx } from "@/lib/chatFx";
 import { TypingAnim } from "./TypingBubbles";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Hash, Image as ImageIcon, Maximize2, MessageSquare, Phone, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { LucideIcon } from "lucide-react";
+import { Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Hash, Image as ImageIcon, Maximize2, MessageSquare, MoreHorizontal, Phone, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
 import ChatScratch from "./ChatScratch";
 import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
@@ -17,12 +18,15 @@ import { cn } from "@/lib/utils";
 import Avatar, { statusLabel } from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import { useIsMobile } from "@/lib/useMobile";
+import { fitCount } from "@/lib/uiFit";
 import BotsPanel from "./BotsPanel";
 import ChatSearch from "./ChatSearch";
 import SavedMessages from "./SavedMessages";
 import E2eeBadge from "./E2eeBadge";
 
 const WALLPAPER_MAX_BYTES = 2 * 1024 * 1024;
+
+type Action = { id: string; label: string; Icon: LucideIcon; run: () => void; active?: boolean };
 
 export default function ChatHeader({
   conversationId,
@@ -40,6 +44,11 @@ export default function ChatHeader({
   const [scratch, setScratch] = useState(false);
   const [wallpaperMenu, setWallpaperMenu] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const leftRef = useRef<HTMLDivElement>(null);
+  const [moreMenu, setMoreMenu] = useState(false);
+  const [fit, setFit] = useState(99); // how many toolbar buttons fit; the rest go into the ⋯ menu
+  const [wide, setWide] = useState(false);
   const wallpaper = useSyncExternalStore(
     subscribeChatWallpapers,
     () => getChatWallpaper(conversationId),
@@ -103,31 +112,122 @@ export default function ChatHeader({
     return () => window.removeEventListener("keydown", onKey);
   }, [kind]);
 
-  return (
-    <header className="chat-header flex h-14 shrink-0 items-center gap-3 border-b border-black/25 bg-chat/90 px-3 shadow-sm backdrop-blur-xl max-md:gap-2 max-md:border-white/[.06] max-md:pl-0.5">
-      <button
-        onClick={() => {
-          haptic.light();
-          useApp.setState({ mobileSidebar: true });
-        }}
-        className="flex shrink-0 items-center text-accent active:opacity-50 md:hidden"
-        aria-label="Back"
-      >
-        <ChevronLeft className="size-8" strokeWidth={2.2} />
-        {otherUnread > 0 && <span className="-ml-1 min-w-[22px] rounded-full bg-accent px-1.5 text-center text-[13px] leading-[22px] font-bold text-white">{otherUnread}</span>}
-      </button>
+  const actions: Action[] = [];
+  if (canCall && !inThisCall) {
+    actions.push({ id: "voice", label: "Start voice call", Icon: Phone, run: () => void startCall(conversationId) });
+    actions.push({ id: "video", label: "Start video call", Icon: Video, run: () => void startCall(conversationId, { video: true }) });
+  }
+  if (inThisCall) actions.push({ id: "stage", label: stageExpanded ? "Show chat" : "Expand call", Icon: stageExpanded ? MessageSquare : Maximize2, active: !stageExpanded, run: onToggleStage });
+  if (kind !== "voice") {
+    actions.push({
+      id: "mute",
+      label: muted ? "Unmute notifications" : "Mute notifications",
+      Icon: muted ? BellOff : Bell,
+      active: muted,
+      run: () => {
+        haptic.light();
+        toggleMute(conversationId);
+      },
+    });
+    actions.push({ id: "search", label: "Find in chat", Icon: Search, run: () => setSearch(true) });
+    actions.push({ id: "saved", label: "Saved messages", Icon: Bookmark, run: () => setSaved(true) });
+    actions.push({ id: "scratch", label: "Scratch note", Icon: StickyNote, run: () => setScratch(true) });
+    actions.push({
+      id: "snooze",
+      label: "Snooze notifications",
+      Icon: Clock,
+      run: () => {
+        haptic.light();
+        void snoozeConversation(conversationId, 60).then(() => toast("Snoozed for 1 hour", "success"), (error: Error) => toast(error.message, "error"));
+      },
+    });
+    actions.push({ id: "bots", label: "Bots & webhooks", Icon: Bot, run: () => setBots(true) });
+    actions.push({
+      id: "wallpaper",
+      label: "Chat wallpaper",
+      Icon: ImageIcon,
+      active: !!wallpaper || wallpaperMenu,
+      run: () => {
+        haptic.light();
+        setMoreMenu(false);
+        setWallpaperMenu((v) => !v);
+      },
+    });
+    if (wide) actions.push({ id: "members", label: showMembers ? "Hide member list" : "Show member list", Icon: Users, active: showMembers, run: () => useApp.setState({ showMembers: !showMembers }) });
+  }
+  const count = Math.min(fit, actions.length);
+  const shown = count >= actions.length ? actions : actions.slice(0, count);
+  const hidden = count >= actions.length ? [] : actions.slice(count);
+  const nActions = actions.length;
 
-      {kind === "dm" && chat?.other_user_id ? (
-        <button onClick={(e) => openProfileCard(chat.other_user_id!, e)} className="shrink-0 rounded-full active:scale-95" aria-label="View profile">
-          <Avatar userId={chat.other_user_id} size={38} showStatus ringClass="ring-chat" />
+  // Fit the toolbar to the real header width (any phone, rotation, split view, interface size) — never overflows
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const measure = () => {
+      const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const cs = getComputedStyle(header);
+      const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      const gap = parseFloat(cs.columnGap) || 0;
+      const left = leftRef.current?.getBoundingClientRect().width ?? 0;
+      const avail = header.clientWidth - pad - left - gap * 2 - root * 7; // keep ~7rem for the name
+      setFit(fitCount(avail, root * 2.25, root * 0.25, nActions));
+      setWide(window.innerWidth >= 1024);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(header);
+    if (leftRef.current) ro.observe(leftRef.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [nActions, otherUnread]);
+
+  useEffect(() => {
+    setMoreMenu(false);
+  }, [conversationId]);
+
+  // tap anywhere outside the toolbar / menus closes them
+  useEffect(() => {
+    if (!moreMenu && !wallpaperMenu) return;
+    const close = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest?.("[data-htool]")) return;
+      setMoreMenu(false);
+      setWallpaperMenu(false);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [moreMenu, wallpaperMenu]);
+
+  return (
+    <header ref={headerRef} className="chat-header relative flex h-14 shrink-0 items-center gap-3 border-b border-black/25 bg-chat/90 px-3 shadow-sm backdrop-blur-xl max-md:gap-2 max-md:border-white/[.06] max-md:pl-0.5">
+      <div ref={leftRef} className="flex shrink-0 items-center gap-3 max-md:gap-2">
+        <button
+          onClick={() => {
+            haptic.light();
+            useApp.setState({ mobileSidebar: true });
+          }}
+          className="flex shrink-0 items-center text-accent active:opacity-50 md:hidden"
+          aria-label="Back"
+        >
+          <ChevronLeft className="size-8" strokeWidth={2.2} />
+          {otherUnread > 0 && <span className="-ml-1 min-w-[22px] rounded-full bg-accent px-1.5 text-center text-[13px] leading-[22px] font-bold text-white">{otherUnread}</span>}
         </button>
-      ) : kind === "group" ? (
-        <Avatar name={title} color="#2aabee" size={36} />
-      ) : kind === "voice" ? (
-        <Volume2 className="size-6 text-sub" />
-      ) : (
-        <Hash className="size-6 text-sub" />
-      )}
+
+        {kind === "dm" && chat?.other_user_id ? (
+          <button onClick={(e) => openProfileCard(chat.other_user_id!, e)} className="shrink-0 rounded-full active:scale-95" aria-label="View profile">
+            <Avatar userId={chat.other_user_id} size={38} showStatus ringClass="ring-chat" />
+          </button>
+        ) : kind === "group" ? (
+          <Avatar name={title} color="#2aabee" size={36} />
+        ) : kind === "voice" ? (
+          <Volume2 className="size-6 text-sub" />
+        ) : (
+          <Hash className="size-6 text-sub" />
+        )}
+      </div>
 
       <div className="min-w-0 flex-1 leading-tight">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -140,153 +240,101 @@ export default function ChatHeader({
         {subtitle && <div className="truncate text-xs">{subtitle}</div>}
       </div>
 
-      <div className="flex items-center gap-1">
-        {canCall && !inThisCall && (
-          <>
-            <HeaderBtn label="Start voice call" onClick={() => void startCall(conversationId)}>
-              <Phone className="size-5" />
-            </HeaderBtn>
-            <HeaderBtn label="Start video call" onClick={() => void startCall(conversationId, { video: true })}>
-              <Video className="size-5" />
-            </HeaderBtn>
-          </>
-        )}
-        {inThisCall && (
-          <HeaderBtn label={stageExpanded ? "Show chat" : "Expand call"} onClick={onToggleStage} active={!stageExpanded}>
-            {stageExpanded ? <MessageSquare className="size-5" /> : <Maximize2 className="size-5" />}
+      <div data-htool className="flex shrink-0 items-center gap-1">
+        {shown.map((a) => (
+          <HeaderBtn key={a.id} label={a.label} active={a.active} onClick={a.run}>
+            <a.Icon className="size-5" />
           </HeaderBtn>
-        )}
-        {kind !== "voice" && (
-          <HeaderBtn
-            label={muted ? "Unmute notifications" : "Mute notifications"}
-            active={muted}
-            onClick={() => {
-              haptic.light();
-              toggleMute(conversationId);
-            }}
-          >
-            {muted ? <BellOff className="size-5" /> : <Bell className="size-5" />}
-          </HeaderBtn>
-        )}
-        {kind !== "voice" && (
-          <HeaderBtn
-            label="Snooze notifications"
-            onClick={() => {
-              haptic.light();
-              void snoozeConversation(conversationId, 60).then(() => toast("Snoozed for 1 hour", "success"), (error: Error) => toast(error.message, "error"));
-            }}
-          >
-            <Clock className="size-5" />
-          </HeaderBtn>
-        )}
-        {kind !== "voice" && (
-          <HeaderBtn label="Find in chat" onClick={() => setSearch(true)}>
-            <Search className="size-5" />
-          </HeaderBtn>
-        )}
-        {kind !== "voice" && (
-          <HeaderBtn label="Scratch note" onClick={() => setScratch(true)}>
-            <StickyNote className="size-5" />
-          </HeaderBtn>
-        )}
-        {kind !== "voice" && (
-          <HeaderBtn label="Saved messages" onClick={() => setSaved(true)}>
-            <Bookmark className="size-5" />
-          </HeaderBtn>
-        )}
-        {kind !== "voice" && (
-          <HeaderBtn label="Bots & webhooks" onClick={() => setBots(true)}>
-            <Bot className="size-5" />
-          </HeaderBtn>
-        )}
-        {kind !== "voice" && (
-          <div className="relative">
-            <HeaderBtn
-              label="Chat wallpaper"
-              active={!!wallpaper || wallpaperMenu}
-              onClick={() => {
-                haptic.light();
-                setWallpaperMenu((v) => !v);
-              }}
-            >
-              <ImageIcon className="size-5" />
-            </HeaderBtn>
-            {wallpaperMenu && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setWallpaperMenu(false)} />
-                <div className="absolute top-11 right-0 z-50 w-56 animate-pop rounded-2xl bg-menu p-1.5 shadow-2xl ring-1 ring-white/10">
-                  <button
-                    type="button"
-                    className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-hover"
-                    onClick={() => {
-                      setWallpaperMenu(false);
-                      const url = window.prompt("Wallpaper image URL", wallpaper?.startsWith("data:") ? "" : wallpaper ?? "");
-                      if (url === null) return;
-                      const trimmed = url.trim();
-                      if (!trimmed) {
-                        clearChatWallpaper(conversationId);
-                        toast("Wallpaper cleared", "info");
-                        return;
-                      }
-                      setChatWallpaper(conversationId, trimmed);
-                      toast("Wallpaper set for this chat", "success");
-                    }}
-                  >
-                    Set from URL
-                  </button>
-                  <button
-                    type="button"
-                    className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-hover"
-                    onClick={() => {
-                      setWallpaperMenu(false);
-                      fileRef.current?.click();
-                    }}
-                  >
-                    Upload image
-                  </button>
-                  {wallpaper && (
-                    <button
-                      type="button"
-                      className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-dnd hover:bg-hover"
-                      onClick={() => {
-                        setWallpaperMenu(false);
-                        clearChatWallpaper(conversationId);
-                        toast("Wallpaper cleared", "info");
-                      }}
-                    >
-                      Clear wallpaper
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = "";
-                if (!f) return;
-                if (!f.type.startsWith("image/")) return toast("Pick an image file", "error");
-                if (f.size > WALLPAPER_MAX_BYTES) return toast("Max 2 MB for chat wallpapers", "error");
-                void fileToDataUrl(f)
-                  .then((dataUrl) => {
-                    setChatWallpaper(conversationId, dataUrl);
-                    toast("Wallpaper set for this chat", "success");
-                  })
-                  .catch(() => toast("Could not read that image", "error"));
-              }}
-            />
-          </div>
-        )}
-        {kind !== "voice" && (
-          <HeaderBtn label={showMembers ? "Hide member list" : "Show member list"} active={showMembers} onClick={() => useApp.setState({ showMembers: !showMembers })} className="hidden lg:grid">
-            <Users className="size-5" />
+        ))}
+        {hidden.length > 0 && (
+          <HeaderBtn label="More" active={moreMenu} onClick={() => setMoreMenu((v) => !v)}>
+            <MoreHorizontal className="size-5" />
           </HeaderBtn>
         )}
       </div>
+      {moreMenu && (
+        <div data-htool className="absolute top-[calc(100%-0.25rem)] right-2 z-50 max-h-[70vh] w-60 animate-pop overflow-y-auto rounded-2xl bg-menu p-1.5 shadow-2xl ring-1 ring-white/10">
+          {hidden.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-hover"
+              onClick={() => {
+                setMoreMenu(false);
+                a.run();
+              }}
+            >
+              <a.Icon className={cn("size-5 shrink-0", a.active ? "text-accent" : "text-sub")} />
+              <span className="truncate">{a.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {wallpaperMenu && (
+        <div data-htool className="absolute top-[calc(100%-0.25rem)] right-2 z-50 w-56 animate-pop rounded-2xl bg-menu p-1.5 shadow-2xl ring-1 ring-white/10">
+          <button
+            type="button"
+            className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-hover"
+            onClick={() => {
+              setWallpaperMenu(false);
+              const url = window.prompt("Wallpaper image URL", wallpaper?.startsWith("data:") ? "" : wallpaper ?? "");
+              if (url === null) return;
+              const trimmed = url.trim();
+              if (!trimmed) {
+                clearChatWallpaper(conversationId);
+                toast("Wallpaper cleared", "info");
+                return;
+              }
+              setChatWallpaper(conversationId, trimmed);
+              toast("Wallpaper set for this chat", "success");
+            }}
+          >
+            Set from URL
+          </button>
+          <button
+            type="button"
+            className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-hover"
+            onClick={() => {
+              setWallpaperMenu(false);
+              fileRef.current?.click();
+            }}
+          >
+            Upload image
+          </button>
+          {wallpaper && (
+            <button
+              type="button"
+              className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-dnd hover:bg-hover"
+              onClick={() => {
+                setWallpaperMenu(false);
+                clearChatWallpaper(conversationId);
+                toast("Wallpaper cleared", "info");
+              }}
+            >
+              Clear wallpaper
+            </button>
+          )}
+        </div>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (!f) return;
+          if (!f.type.startsWith("image/")) return toast("Pick an image file", "error");
+          if (f.size > WALLPAPER_MAX_BYTES) return toast("Max 2 MB for chat wallpapers", "error");
+          void fileToDataUrl(f)
+            .then((dataUrl) => {
+              setChatWallpaper(conversationId, dataUrl);
+              toast("Wallpaper set for this chat", "success");
+            })
+            .catch(() => toast("Could not read that image", "error"));
+        }}
+      />
       {bots && <BotsPanel conversationId={conversationId} spaceId={channel?.space_id} open onClose={() => setBots(false)} />}
       <ChatSearch conversationId={conversationId} open={search} onClose={() => setSearch(false)} />
       <SavedMessages open={saved} onClose={() => setSaved(false)} />

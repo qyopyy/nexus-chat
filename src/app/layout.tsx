@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import ThemeBoot from "@/components/ThemeBoot";
+import FitBoot from "@/components/FitBoot";
+import ScaleBoot from "@/components/ScaleBoot";
 import { Analytics } from "@vercel/analytics/next";
 import { SITE } from "@/lib/seo";
 import "./globals.css";
@@ -86,10 +88,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <FitBoot />
         <ThemeBoot />
       </head>
       <body>
         {children}
+        <ScaleBoot />
         <Analytics />
       </body>
     </html>
