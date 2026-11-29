@@ -1,0 +1,208 @@
+name: iOS app (.ipa)
+
+# Builds an unsigned Nexus.ipa — install it with Sideloadly / AltStore using your Apple ID.
+# App Store / Transporter uploads require a separately signed Xcode Archive (embedded.mobileprovision).
+# Triggers: Actions → Run workflow, or any push to main that touches mobile/.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Live site the app opens (leave empty to use the NEXUS_URL repo variable)"
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/ipa.yml"
+      - ".github/scripts/fix-ios-framework-ids.sh"
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/ipa.yml"
+      - ".github/scripts/fix-ios-framework-ids.sh"
+
+permissions:
+  contents: write
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      NEXUS_URL: ${{ github.event.inputs.url || vars.NEXUS_URL || 'https://nexusproject.cc' }}
+      BUNDLE_ID: hu.qyopy.nexus.B44X8B76QR
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
+
+      - name: Create iOS project
+        run: |
+          echo "App will open: $NEXUS_URL"
+          echo "Bundle ID: $BUNDLE_ID"
+          npx cap add ios
+          if npm install --no-save --legacy-peer-deps --no-audit --no-fund @capacitor/background-runner@latest && python3 scripts/enable-background-runner.py ios; then
+            export NEXUS_BGRUNNER=1; echo "Background battery reporter: on"
+          else
+            rm -rf node_modules/@capacitor/background-runner; echo "Background battery reporter: off (plugin not installed)"
+          fi
+          npx cap sync ios
+          ls ios/App
+
+      - name: Read app version
+        run: echo "APP_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+
+      - name: Permissions, icon and app settings
+        run: |
+          # Shared privacy purpose strings (ITMS-90683) — same script Capgo builds use
+          python3 scripts/patch-ios-info-plist.py ios/App/App/Info.plist
+          PLIST=ios/App/App/Info.plist
+          pb() { /usr/libexec/PlistBuddy -c "$1" "$PLIST" 2>/dev/null || true; }
+          pb "Set :CFBundleDisplayName Nexus"
+          pb "Add :CFBundleDisplayName string Nexus"
+          pb "Set :CFBundleName Nexus"
+          pb "Add :CFBundleName string Nexus"
+          pb "Set :CFBundleIdentifier ${BUNDLE_ID}"
+          pb "Add :CFBundleIdentifier string ${BUNDLE_ID}"
+          pb "Add :UIStatusBarStyle string UIStatusBarStyleLightContent"
+          pb "Add :UIViewControllerBasedStatusBarAppearance bool false"
+          pb "Set :UIUserInterfaceStyle Dark"
+          pb "Add :UIUserInterfaceStyle string Dark"
+          pb "Set :CFBundleShortVersionString ${APP_VERSION}"
+          pb "Add :CFBundleShortVersionString string ${APP_VERSION}"
+          pb "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}"
+          pb "Add :CFBundleVersion string ${GITHUB_RUN_NUMBER}"
+          # Human-readable strings (not App Store listing — paste listing from app-store-listing.txt)
+          pb "Set :NSHumanReadableCopyright © 2026 qyopy"
+          pb "Add :NSHumanReadableCopyright string © 2026 qyopy"
+
+          # Opaque App Store icons via sips + committed icon-1024-opaque.png (no pip/Pillow)
+          test -f resources/icon-1024-opaque.png || test -f resources/icon-1024.png
+          ICONSET=ios/App/App/Assets.xcassets/AppIcon.appiconset
+          python3 scripts/prepare-app-icons.py "$ICONSET"
+          test -f "$ICONSET/AppIcon-1024.png"
+          file "$ICONSET/AppIcon-1024.png"
+          ls -la "$ICONSET"
+          plutil -p "$PLIST" | head -80
+
+      - name: Build (unsigned)
+        run: |
+          cd ios/App
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          # Do NOT pass PRODUCT_BUNDLE_IDENTIFIER — it stamps every framework (Sideloadly DuplicateIdentifier).
+          # Capacitor appId + post-build PlistBuddy set the App target id.
+          xcodebuild $TARGET -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/App.xcarchive" archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            MARKETING_VERSION="${APP_VERSION}" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            | tail -40
+          test -d build/App.xcarchive/Products/Applications/App.app
+
+      - name: Package IPA
+        run: |
+          cd ios/App
+          APP=build/App.xcarchive/Products/Applications/App.app
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier ${BUNDLE_ID}" "$APP/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string ${BUNDLE_ID}" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Nexus" "$APP/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Nexus" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleName Nexus" "$APP/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :CFBundleName string Nexus" "$APP/Info.plist"
+
+          # Confirm compiled assets / marketing icon made it into the .app
+          if [ -f "$APP/Assets.car" ]; then
+            echo "Assets.car present ($(wc -c < "$APP/Assets.car") bytes)"
+          else
+            echo "WARNING: Assets.car missing — icon may not show"
+          fi
+          # Copy opaque 1024 into the bundle for visibility when asset catalog is thin
+          mkdir -p "$APP/AppIcon.appiconset"
+          cp -f ../../resources/icon-1024-opaque.png "$APP/AppIcon.appiconset/AppIcon-1024.png" 2>/dev/null || true
+          cp -f App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png "$APP/AppIcon.appiconset/AppIcon-1024.png" 2>/dev/null || true
+
+          # Sideloadly: uniquify Cordova / Capacitor plugin framework ids
+          # NOTE: Do NOT stamp PRODUCT_BUNDLE_IDENTIFIER onto frameworks here.
+          bash "$GITHUB_WORKSPACE/.github/scripts/fix-ios-framework-ids.sh" "$APP"
+
+          # Explicit note: unsigned → no embedded.mobileprovision (App Store will reject 90174)
+          if [ -f "$APP/embedded.mobileprovision" ]; then
+            echo "Unexpected: provisioning profile present in unsigned build"
+          else
+            echo "No embedded.mobileprovision (expected for Sideloadly IPA — use Actions → iOS App Store (signed) for ASC)"
+          fi
+          {
+            printf '%s\n' 'This Nexus.ipa is UNSIGNED (Sideloadly / AltStore only).'
+            printf '%s\n' ''
+            printf '%s\n' 'Transporter will fail with:'
+            printf '%s\n' '  Missing Provisioning Profile (90174)'
+            printf '%s\n' ''
+            printf '%s\n' 'For App Store Connect / Transporter run:'
+            printf '%s\n' '  Actions → “iOS App Store (signed)”'
+            printf '%s\n' 'and upload Nexus-AppStore.ipa (tag ios-appstore-N) instead.'
+          } > ../../TRANSPORTER_DO_NOT_USE.txt
+
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry ../../Nexus.ipa Payload
+          ls -lh ../../Nexus.ipa
+          # Show identity for release notes
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Payload/App.app/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Payload/App.app/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Payload/App.app/Info.plist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nexus-ipa
+          path: mobile/Nexus.ipa
+
+      - name: Upload Capgo shell bundle
+        if: github.event_name != 'pull_request'
+        env:
+          CAPGO_API_KEY: ${{ secrets.CAPGO_API_KEY }}
+        run: |
+          if [ -z "$CAPGO_API_KEY" ]; then
+            echo "CAPGO_API_KEY secret not set — skipping Capgo upload"
+            exit 0
+          fi
+          npx --yes @capgo/cli@latest bundle upload "${BUNDLE_ID}" \
+            -a "$CAPGO_API_KEY" \
+            --channel production \
+            --bundle "1.${GITHUB_RUN_NUMBER}" \
+            --comment "GitHub Actions ios-${GITHUB_RUN_NUMBER} · ${NEXUS_URL}" \
+            || echo "::warning::Capgo upload failed (shell still ships via IPA + live site)"
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ios-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" Nexus.ipa \
+            app-store-listing.txt \
+            TRANSPORTER_ISSUES.txt \
+            TRANSPORTER_DO_NOT_USE.txt \
+            resources/icon-1024-opaque.png \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Nexus iOS ${APP_VERSION} (build ${GITHUB_RUN_NUMBER})" \
+            --notes "Nexus iOS ${GITHUB_RUN_NUMBER} · bundle ${BUNDLE_ID}
+
+          Icon: opaque 1024 App Store marketing icon embedded (see icon-1024-opaque.png).
+          Listing copy: app-store-listing.txt (paste into App Store Connect).
+
+          ⛔ Sideloadly / unsigned IPA — Transporter will fail with Missing Provisioning Profile (90174).
+          For App Store / Transporter: Actions → “iOS App Store (signed)” → Nexus-AppStore.ipa
+          (see TRANSPORTER_ISSUES.txt / TRANSPORTER_DO_NOT_USE.txt).
+
+          Opens: ${NEXUS_URL}
+          Live UI: Vercel web deploy (server.url) — no IPA rebuild needed for chat/features.
+          Wump on this account: trails, arrive/leave alerts, meetups + ETA, map nudges (web deploy + migration 20261110183000).
+          Capgo: production channel OTA for the offline Capacitor shell (https://console.capgo.app/app/${BUNDLE_ID}).
+          Website downloads: https://nexusproject.cc → Apps → iOS apps (.ipa)"
