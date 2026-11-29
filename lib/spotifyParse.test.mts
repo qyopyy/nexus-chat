@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { classifyError, fmtMs, parsePlaylist, parseState, parseTrack, parseTrackEntries, playBody } from "./spotifyParse.ts";
+
+const track = { id: "t1", uri: "spotify:track:t1", name: "Song", duration_ms: 185000, explicit: true, artists: [{ name: "A" }, { name: "B" }], album: { name: "Alb", images: [{ url: "big", width: 640 }, { url: "mid", width: 300 }, { url: "small", width: 64 }] } };
+
+test("track parsing", () => {
+  const t = parseTrack(track)!;
+  assert.equal(t.artists, "A, B");
+  assert.equal(t.image, "mid");
+  assert.equal(t.explicit, true);
+  assert.equal(parseTrack({ ...track, type: "episode" }), null);
+  assert.equal(parseTrack(null), null);
+  assert.equal(parseTrack({ ...track, is_local: true })!.playable, false);
+});
+test("entries accept track, item and bare shapes; skip nulls/episodes", () => {
+  const page = { total: 5, next: "x", items: [{ track }, { item: { ...track, id: "t2", uri: "spotify:track:t2" } }, { track: null }, { item: { ...track, type: "episode" } }, { ...track, id: "t3", uri: "spotify:track:t3" }] };
+  const r = parseTrackEntries(page);
+  assert.deepEqual(r.tracks.map((t) => t.id), ["t1", "t2", "t3"]);
+  assert.equal(r.total, 5);
+  assert.equal(r.next, true);
+  assert.deepEqual(parseTrackEntries(undefined), { tracks: [], total: 0, next: false });
+});
+test("playlist parsing: old and new total field, ownership", () => {
+  const a = parsePlaylist({ id: "p", name: "Mix", owner: { id: "me", display_name: "Me" }, tracks: { total: 12 }, images: [{ url: "i", width: null }] }, "me")!;
+  assert.equal(a.total, 12);
+  assert.equal(a.mine, true);
+  const b = parsePlaylist({ id: "q", name: "Other", owner: { id: "x" }, items: { total: 3 } }, "me")!;
+  assert.equal(b.total, 3);
+  assert.equal(b.mine, false);
+  assert.equal(b.uri, "spotify:playlist:q");
+  assert.equal(parsePlaylist({}, null), null);
+});
+test("state", () => {
+  assert.equal(parseState(null), null);
+  const s = parseState({ is_playing: true, progress_ms: 1000, item: track, device: { id: "d", name: "Phone", type: "Smartphone", is_active: true, volume_percent: 40 }, shuffle_state: true, context: { uri: "spotify:playlist:p" } })!;
+  assert.equal(s.playing, true);
+  assert.equal(s.device!.name, "Phone");
+  assert.equal(s.contextUri, "spotify:playlist:p");
+});
+test("errors are classified", () => {
+  assert.equal(classifyError(403, { error: { status: 403, message: "Player command failed: Premium required", reason: "PREMIUM_REQUIRED" } }), "premium");
+  assert.equal(classifyError(404, { error: { message: "Player command failed: No active device found", reason: "NO_ACTIVE_DEVICE" } }), "nodevice");
+  assert.equal(classifyError(403, { error: { message: "Insufficient client scope" } }), "scope");
+  assert.equal(classifyError(403, { error: { message: "User not registered in the Developer Dashboard" } }), "dev");
+  assert.equal(classifyError(401, {}), "auth");
+  assert.equal(classifyError(429, {}), "limit");
+  assert.equal(classifyError(500, null), "other");
+});
+test("play body and time", () => {
+  assert.deepEqual(playBody({ context: "spotify:playlist:p", offsetUri: "spotify:track:t1" }), { context_uri: "spotify:playlist:p", offset: { uri: "spotify:track:t1" } });
+  assert.deepEqual(playBody({ uris: ["a", "b"], offsetUri: "zzz" }), { uris: ["a", "b"] });
+  assert.deepEqual(playBody({ uris: ["a", "b"], offsetUri: "b" }), { uris: ["a", "b"], offset: { uri: "b" } });
+  assert.equal(playBody({ uris: Array(300).fill("x") }).uris instanceof Array, true);
+  assert.equal(fmtMs(185000), "3:05");
+  assert.equal(fmtMs(-5), "0:00");
+});
