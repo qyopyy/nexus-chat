@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Heart, Send, ShieldCheck } from "lucide-react";
+import { ArrowDown, Bell, BellOff, Heart, Send, ShieldCheck, Type } from "lucide-react";
 import { useApp } from "@/store/app";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
 import { banLiveUser, deleteLiveMessage, sendLiveChat, setLiveChatOn, setLiveMod, toggleLiveLike, unbanLiveUser, useLive } from "@/lib/live";
 import { TIMEOUTS, compactCount, isRemoved } from "@/lib/liveCore";
+import { CHAT_SIZE_CLASS, PING_KEY, loadChatSize, loadFlag, nextChatSize, playPing, saveChatSize, saveFlag, type ChatSize } from "@/lib/liveExtras";
 
 /** Heart button + counter; hearts float up whenever the count goes up (yours or anyone's). */
 export function LiveLike({ className }: { className?: string }) {
@@ -62,10 +63,30 @@ export default function LiveChatPanel({ className, maxHeight = "38dvh" }: { clas
   const stick = useRef(true);
   const chatOn = stream?.chat_on !== false;
   const isHost = role === "host";
+  const [size, setSize] = useState<ChatSize>("m");
+  const [ping, setPing] = useState(false);
+  const [behind, setBehind] = useState(false);
+  const lastLen = useRef(chat.length);
+
+  // text size and the ping choice are remembered on this device (read after mount so the server and phone agree)
+  useEffect(() => {
+    setSize(loadChatSize());
+    setPing(loadFlag(PING_KEY, false));
+  }, []);
+
+  // a soft beep for the host when someone else writes
+  useEffect(() => {
+    const grew = chat.length > lastLen.current;
+    lastLen.current = chat.length;
+    if (!grew || !isHost || !ping) return;
+    const last = chat[chat.length - 1];
+    if (last && last.author_id !== me && !isRemoved(last)) playPing();
+  }, [chat, isHost, ping, me]);
 
   useEffect(() => {
     const el = box.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
+    else if (el) setBehind(true);
   }, [chat.length]);
 
   const send = async () => {
@@ -79,7 +100,36 @@ export default function LiveChatPanel({ className, maxHeight = "38dvh" }: { clas
   };
 
   return (
-    <div className={cn("flex min-h-0 flex-col", className)}>
+    <div className={cn("relative flex min-h-0 flex-col", className)}>
+      <div className="mb-1 flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            const n = nextChatSize(size);
+            setSize(n);
+            saveChatSize(n);
+          }}
+          aria-label={`Chat text size: ${size === "s" ? "small" : size === "m" ? "medium" : "large"}. Tap to change`}
+          className="inline-flex h-8 items-center gap-1 rounded-full bg-white/15 px-2.5 text-[11px] font-semibold text-white active:scale-95"
+        >
+          <Type className="size-3.5" /> {size === "s" ? "S" : size === "m" ? "M" : "L"}
+        </button>
+        {isHost && (
+          <button
+            type="button"
+            onClick={() => {
+              setPing(!ping);
+              saveFlag(PING_KEY, !ping);
+              if (!ping) playPing();
+            }}
+            aria-label={ping ? "Turn message sound off" : "Turn message sound on"}
+            aria-pressed={ping}
+            className={cn("grid size-8 place-items-center rounded-full text-white active:scale-95", ping ? "bg-white text-black" : "bg-white/15")}
+          >
+            {ping ? <Bell className="size-3.5" /> : <BellOff className="size-3.5" />}
+          </button>
+        )}
+      </div>
       {canMod && isHost && (
         <div className="mb-1 flex items-center gap-2 text-[11px] text-white/80">
           <ShieldCheck className="size-3.5 text-emerald-400" /> You can remove messages and mute or ban people.
@@ -93,6 +143,7 @@ export default function LiveChatPanel({ className, maxHeight = "38dvh" }: { clas
         onScroll={(e) => {
           const el = e.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          if (stick.current) setBehind(false);
         }}
         className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-1 [mask-image:linear-gradient(to_bottom,transparent,#000_14%)]"
         style={{ maxHeight }}
@@ -106,7 +157,7 @@ export default function LiveChatPanel({ className, maxHeight = "38dvh" }: { clas
           const mine = m.author_id === me;
           const expanded = open === m.id && canMod && !mine && m.author_id !== stream?.host_id;
           return (
-            <div key={m.id} className="rounded-xl bg-black/40 px-2.5 py-1.5 text-sm text-white">
+            <div key={m.id} className={cn("rounded-xl bg-black/40 px-2.5 py-1.5 text-white", CHAT_SIZE_CLASS[size])}>
               <button
                 type="button"
                 disabled={!canMod || mine || removed}
@@ -134,6 +185,20 @@ export default function LiveChatPanel({ className, maxHeight = "38dvh" }: { clas
           );
         })}
       </div>
+      {behind && (
+        <button
+          type="button"
+          onClick={() => {
+            const el = box.current;
+            if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+            stick.current = true;
+            setBehind(false);
+          }}
+          className="absolute right-2 bottom-16 z-10 inline-flex h-8 items-center gap-1 rounded-full bg-white px-3 text-xs font-bold text-black shadow active:scale-95"
+        >
+          <ArrowDown className="size-3.5" /> New messages
+        </button>
+      )}
       <form
         className="mt-2 flex items-center gap-2"
         onSubmit={(e) => {

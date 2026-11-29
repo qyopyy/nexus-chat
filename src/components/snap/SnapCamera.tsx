@@ -88,7 +88,8 @@ import { statusLabel } from "@/lib/snapDrop";
 import { snapAsFile, type SnapUser } from "@/lib/snapShare";
 import SnapDrop from "./SnapDrop";
 import SnapVoice from "./SnapVoice";
-import { Act, Sheet, copyText } from "./SnapUi";
+import { Act, PanelBox, Sheet, copyText } from "./SnapUi";
+import { loadRecentCaptions, quickCaptions, rememberCaption } from "@/lib/liveExtras";
 
 type Mode = "photo" | "video";
 type Shot = { file: File; url: string; video: boolean; durationMs: number | null; /** recorded straight to the cloud: there is no local file, the preview streams from Nexus Drive */ live?: boolean };
@@ -192,6 +193,8 @@ export default function SnapCamera({
   const [compact, setCompact] = useState(() => typeof window !== "undefined" && isCompactHeight(window.innerHeight));
   const [settings, setSettings] = useState(false);
   const [liveOpen, setLiveOpen] = useState(false);
+  const [recentCaps, setRecentCaps] = useState<string[]>([]);
+  useEffect(() => setRecentCaps(loadRecentCaptions()), []);
   const [profileOpen, setProfileOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [tipsOpen, setTipsOpen] = useState(false);
@@ -259,6 +262,11 @@ export default function SnapCamera({
   const [shot, setShot] = useState<Shot | null>(null);
   const shotRef = useRef<Shot | null>(null);
   shotRef.current = shot;
+  // a caption that went into a photo is worth offering again
+  useEffect(() => {
+    if (shot && caption) setRecentCaps(rememberCaption(caption));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shot]);
   const [phase, setPhase] = useState<"idle" | "saving" | "queued" | "done" | "failed">("idle");
   const [progress, setProgress] = useState(0);
   const [failMsg, setFailMsg] = useState("");
@@ -1495,7 +1503,7 @@ export default function SnapCamera({
                 </span>
               )}
             </div>
-            <div className={cn("absolute top-3 z-10 flex flex-col", prefs.leftHanded ? "left-2" : "right-2", compact ? "gap-1.5" : "gap-2")}>
+            <div className={cn("absolute top-3 z-10 flex max-h-[calc(100%-1.5rem)] flex-col overflow-y-auto overscroll-contain [scrollbar-width:none]", prefs.leftHanded ? "left-2" : "right-2", compact ? "gap-1.5" : "gap-2")}>
               {!avatarOn && (
                 <Tool label={flashOn ? "Flash on" : "Flash off"} on={flashOn} onClick={pick.flash}>
                   {flashOn ? <Zap className="size-5" /> : <ZapOff className="size-5" />}
@@ -1584,7 +1592,8 @@ export default function SnapCamera({
           />
           <div className={cn("relative z-20 px-4 pb-safe-2", compact ? "pt-1.5" : "pt-3")}>
             {panel === "effects" && (
-              <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1 text-[11px]">
+              <PanelBox title="Effects" onClose={() => setPanel(null)}>
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
                 <button type="button" onClick={() => pick.surprise()} className="shrink-0 rounded-full bg-gradient-to-r from-fuchsia-500 to-amber-400 px-3 py-1.5 font-bold text-black">
                   🎲 Surprise me
                 </button>
@@ -1595,16 +1604,37 @@ export default function SnapCamera({
                   </button>
                 ))}
               </div>
+              </PanelBox>
             )}
             {panel === "caption" && (
-              <div className="mb-3 space-y-2 rounded-2xl bg-white/5 p-3 text-[11px]">
-                <input
-                  value={caption}
-                  onChange={(e) => setCaption(cleanCaption(e.target.value.slice(0, CAPTION_MAX)))}
-                  placeholder="Add a caption (photos)"
-                  maxLength={CAPTION_MAX}
-                  className="w-full rounded-full bg-white/10 px-4 py-2 text-sm outline-none placeholder:text-white/40 focus:bg-white/15"
-                />
+              <PanelBox title="Text, stickers and frames" onClose={() => setPanel(null)}>
+                <div className="relative">
+                  <input
+                    value={caption}
+                    onChange={(e) => setCaption(cleanCaption(e.target.value.slice(0, CAPTION_MAX)))}
+                    onBlur={() => caption && setRecentCaps(rememberCaption(caption))}
+                    placeholder="Add a caption (photos)"
+                    maxLength={CAPTION_MAX}
+                    enterKeyHint="done"
+                    className="w-full rounded-full bg-white/10 py-2 pl-4 pr-20 text-sm outline-none placeholder:text-white/40 focus:bg-white/15"
+                  />
+                  <span className="pointer-events-none absolute top-1/2 right-10 -translate-y-1/2 text-[10px] tabular-nums text-white/40">{caption.length}/{CAPTION_MAX}</span>
+                  {caption && (
+                    <button type="button" onClick={() => setCaption("")} aria-label="Clear caption" className="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-full bg-white/15">
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+                <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Caption ideas">
+                  {[...recentCaps, ...quickCaptions(new Date().getHours())]
+                    .filter((t, i, a) => a.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i)
+                    .filter((t) => t.length <= CAPTION_MAX)
+                    .map((t) => (
+                      <button key={t} type="button" onClick={() => setCaption(cleanCaption(t))} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 font-semibold text-white/80 active:bg-white/20">
+                        {t}
+                      </button>
+                    ))}
+                </div>
                 {flags.captions && (
                   <>
                     <Row label="Style">
@@ -1688,10 +1718,10 @@ export default function SnapCamera({
                   </button>
                 </div>
                 <p className="text-white/40">Captions, stickers and frames are burned into photos.</p>
-              </div>
+              </PanelBox>
             )}
             {panel === "settings" && (
-              <div className="mb-3 space-y-2 rounded-2xl bg-white/5 p-3 text-[11px]">
+              <PanelBox title="Quality and ratio" onClose={() => setPanel(null)}>
                 <Row label="Quality">
                   <Chip on={prefs.autoQuality && !prefs.dataSaver} onClick={() => setPrefs({ autoQuality: true, dataSaver: false })} disabled={recording}>
                     Auto
@@ -1737,7 +1767,7 @@ export default function SnapCamera({
                     </Chip>
                   ))}
                 </Row>
-              </div>
+              </PanelBox>
             )}
 
             {!recording && (

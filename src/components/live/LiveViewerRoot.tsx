@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { Eye, Volume2, VolumeX } from "lucide-react";
+import { Eye, Maximize, MessageCircle, Minimize, PictureInPicture2, Share2, Volume2, VolumeX } from "lucide-react";
 import { supabase, isConfigured } from "@/lib/supabase";
 import { useApp } from "@/store/app";
 import { loadProfiles } from "@/lib/data";
@@ -10,7 +10,10 @@ import AuthScreen from "@/components/AuthScreen";
 import SetupScreen from "@/components/SetupScreen";
 import Toasts from "@/components/ui/Toasts";
 import LiveChatPanel, { LiveLike } from "./LiveChatPanel";
-import { leaveLive, useLive, watchLive } from "@/lib/live";
+import { leaveLive, toggleLiveLike, useLive, watchLive } from "@/lib/live";
+import { VIEWER_MUTED_KEY, formatElapsed, loadFlag, saveFlag } from "@/lib/liveExtras";
+import { useWakeLock } from "@/lib/useWakeLock";
+import { liveLink } from "@/lib/liveCore";
 import { compactCount } from "@/lib/liveCore";
 
 type Info = { id: string; title: string; status: "live" | "ended"; likes: number; host: string; host_username: string };
@@ -83,8 +86,61 @@ function Player({ err, info }: { err: string | null; info: Info }) {
   const remote = useLive((s) => s.remote);
   const viewers = useLive((s) => s.viewers);
   const video = useRef<HTMLVideoElement>(null);
-  const [muted, setMuted] = useState(true);
+  const [muted, setMutedState] = useState(true);
+  const [chatOpen, setChatOpen] = useState(true);
+  const [full, setFull] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const lastTap = useRef(0);
   const ended = stream?.status === "ended" || (!stream && info.status === "ended");
+  const canPip = typeof document !== "undefined" && "pictureInPictureEnabled" in document && (document as Document & { pictureInPictureEnabled: boolean }).pictureInPictureEnabled;
+  const canFull = typeof document !== "undefined" && !!document.documentElement.requestFullscreen;
+  useWakeLock(!ended && !!remote);
+
+  // sound stays the way the viewer left it (browsers still need one tap the first time)
+  const setMuted = (v: boolean | ((m: boolean) => boolean)) =>
+    setMutedState((m) => {
+      const n = typeof v === "function" ? v(m) : v;
+      saveFlag(VIEWER_MUTED_KEY, n);
+      return n;
+    });
+  useEffect(() => {
+    setMutedState(loadFlag(VIEWER_MUTED_KEY, true));
+  }, []);
+  useEffect(() => {
+    const t = setInterval(() => !document.hidden && setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    const h = () => setFull(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", h);
+    return () => document.removeEventListener("fullscreenchange", h);
+  }, []);
+
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else void document.documentElement.requestFullscreen().catch(() => {});
+  };
+  const pip = () => {
+    const v = video.current;
+    if (!v) return;
+    if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
+    else void v.requestPictureInPicture().catch(() => {});
+  };
+  const share = async () => {
+    const url = liveLink(window.location.origin, info.id);
+    try {
+      if (navigator.share) await navigator.share({ title: stream?.title ?? info.title, url });
+      else await navigator.clipboard.writeText(url);
+    } catch {
+      /* cancelled */
+    }
+  };
+  // double-tap the picture to send a like
+  const tapVideo = () => {
+    const t = Date.now();
+    if (t - lastTap.current < 320 && !useLive.getState().liked) void toggleLiveLike();
+    lastTap.current = t;
+  };
 
   useEffect(() => {
     const v = video.current;
@@ -97,7 +153,7 @@ function Player({ err, info }: { err: string | null; info: Info }) {
 
   return (
     <div className="fixed inset-0 flex flex-col bg-black text-white" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
-      <video ref={video} playsInline autoPlay muted={muted} className="absolute inset-0 size-full object-contain" />
+      <video ref={video} playsInline autoPlay muted={muted} onClick={tapVideo} className="absolute inset-0 size-full object-contain" />
       {!remote && !ended && (
         <div className="absolute inset-0 grid place-items-center text-sm text-white/70">
           <div className="text-center">
@@ -120,6 +176,11 @@ function Player({ err, info }: { err: string | null; info: Info }) {
         <span className="flex items-center gap-1 rounded-full bg-black/45 px-2.5 py-1 text-xs font-semibold">
           <Eye className="size-3.5" /> {compactCount(viewers)}
         </span>
+        {!ended && stream?.started_at && (
+          <span className="rounded-full bg-black/45 px-2.5 py-1 text-xs font-semibold tabular-nums" aria-label="Live for">
+            {formatElapsed(now - Date.parse(stream.started_at))}
+          </span>
+        )}
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold drop-shadow">{stream?.title ?? info.title}</div>
           <div className="truncate text-xs text-white/70">{info.host}</div>
@@ -134,15 +195,39 @@ function Player({ err, info }: { err: string | null; info: Info }) {
         </button>
       )}
       <div className="relative z-10 mt-auto px-3 pb-3">
-        <div className="pointer-events-none absolute right-3 bottom-[calc(100%-3.5rem)]">
-          <div className="pointer-events-auto">
+        <div className="pointer-events-none absolute right-3 bottom-full mb-1">
+          <div className="pointer-events-auto flex flex-col items-center gap-2">
+            {canFull && (
+              <SideBtn label={full ? "Exit full screen" : "Full screen"} onClick={toggleFull}>
+                {full ? <Minimize className="size-5" /> : <Maximize className="size-5" />}
+              </SideBtn>
+            )}
+            {canPip && (
+              <SideBtn label="Picture in picture" onClick={pip}>
+                <PictureInPicture2 className="size-5" />
+              </SideBtn>
+            )}
+            <SideBtn label="Share link" onClick={() => void share()}>
+              <Share2 className="size-5" />
+            </SideBtn>
+            <SideBtn label={chatOpen ? "Hide chat" : "Show chat"} on={chatOpen} onClick={() => setChatOpen((v) => !v)}>
+              <MessageCircle className="size-5" />
+            </SideBtn>
             <LiveLike />
           </div>
         </div>
-        <LiveChatPanel className="pr-16" maxHeight="36dvh" />
+        {chatOpen && <LiveChatPanel maxHeight="32dvh" />}
       </div>
       <Toasts />
     </div>
+  );
+}
+
+function SideBtn({ label, onClick, on, children }: { label: string; onClick: () => void; on?: boolean; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={`grid size-11 place-items-center rounded-full active:scale-90 ${on ? "bg-white text-black" : "bg-black/45 text-white"}`}>
+      {children}
+    </button>
   );
 }
 
