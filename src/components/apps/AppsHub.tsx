@@ -28,6 +28,7 @@ import {
   HardDrive,
   Link2,
   MapPin,
+  Phone,
   Megaphone,
   Piano,
   Pipette,
@@ -46,6 +47,7 @@ import { studioGo } from "@/store/studio";
 import { cn } from "@/lib/utils";
 import ImageStudio from "./ImageStudio";
 import SnapCamera from "@/components/snap/SnapCamera";
+import NexusMap from "@/components/nexusmap/NexusMap";
 import PdfEditor from "./PdfEditor";
 import MusicCheck from "./MusicCheck";
 import QrMaker from "./QrMaker";
@@ -83,6 +85,8 @@ import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 
 type ToolId =
   | "snap"
+  | "map"
+  | "call"
   | "bump"
   | "browser"
   | "linkbio"
@@ -141,6 +145,24 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#ff3b4e,#7a0a1c 55%,#0a0204)",
     emoji: "📸",
     Icon: Camera,
+  },
+  {
+    id: "map",
+    name: "Nexus Map",
+    tag: "OpenStreetMap · directions · share a pin",
+    desc: "Search places, see what's nearby, get walking, bike and driving directions, save places and share a pin. Built on OpenStreetMap.",
+    bg: "linear-gradient(135deg,#22c55e,#0ea5e9 55%,#1e3a8a)",
+    emoji: "🗺️",
+    Icon: MapPin,
+  },
+  {
+    id: "call",
+    name: "Nexus Call",
+    tag: "Call Nexus users · real phone numbers",
+    desc: "A separate phone-style calling app: keypad, people, recents and a map. Real phone numbers need the owner's Twilio set-up.",
+    bg: "linear-gradient(135deg,#34d399,#059669 55%,#022c22)",
+    emoji: "📞",
+    Icon: Phone,
   },
   {
     id: "bump",
@@ -510,6 +532,24 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
     return (
       <div className="flex h-full min-h-0 flex-col bg-[#0b1220]">
         <BrowserHub mobile={mobile} onBack={backToGrid} />
+      </div>
+    );
+  }
+  if (tool === "map") {
+    return (
+      <div className="relative h-full min-h-0 flex-1">
+        <NexusMap onBack={backToGrid} />
+      </div>
+    );
+  }
+  if (tool === "call") {
+    return (
+      <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 bg-[#04120d] p-6 text-center">
+        <div className="grid size-20 place-items-center rounded-3xl text-4xl" style={{ background: "linear-gradient(135deg,#34d399,#059669 55%,#022c22)" }}>📞</div>
+        <h2 className="text-xl font-extrabold">Nexus Call</h2>
+        <p className="max-w-sm text-sm text-sub">Call anyone on Nexus with voice or video, keep recents, and dial real phone numbers when the owner has switched that on.</p>
+        <a href="/call/app" className="rounded-full bg-accent px-6 py-3 font-bold text-white">Open Nexus Call</a>
+        <button onClick={backToGrid} className="text-sm text-sub hover:text-txt">Back</button>
       </div>
     );
   }

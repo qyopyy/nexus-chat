@@ -1,0 +1,3 @@
+Nexus Call IPA — separate Sideloadly / AltStore build (bundle hu.qyopy.call).
+Loads https://nexusproject.cc/call/app live: call Nexus people with voice or video, a keypad for real phone numbers
+(owner only until changed), recents and the Nexus Map. Rebuild only when the Capacitor config, permissions or icon change.
