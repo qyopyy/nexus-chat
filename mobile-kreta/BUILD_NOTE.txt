@@ -1,0 +1,6 @@
+Nexus KRÉTA apps — separate builds (bundle / package hu.qyopy.kreta).
+  iPhone:  Actions → "Nexus KRÉTA iOS app (.ipa)"   → NexusKreta.ipa (Sideloadly / AltStore)
+  Android: Actions → "Nexus KRÉTA Android app (.apk)" → NexusKreta.apk (allow "Install unknown apps")
+Both load https://nexusproject.cc/kreta live, so app updates arrive without rebuilding.
+Sign in inside the app with your e-KRÉTA username, password and school. The sign-in stays on the phone.
+Rebuild only when the Capacitor config, permissions or icon change.
