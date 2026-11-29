@@ -569,12 +569,12 @@ export default function Vault() {
             {preview.f.mime?.startsWith("audio/") || isAudio(preview.f) ? (
               <VaultAudioPreview url={preview.url} title={displayName(preview.f)} artist={preview.f.artist} />
             ) : preview.f.mime?.startsWith("video/") ? (
-              <video src={preview.url} controls autoPlay className="max-h-[75vh] w-full rounded-xl bg-black" />
+              <video src={preview.url} controls autoPlay className="max-h-[75dvh] w-full rounded-xl bg-black" />
             ) : preview.f.mime?.startsWith("image/") ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={preview.url} alt="" className="max-h-[80vh] w-full rounded-xl object-contain" />
+              <img src={preview.url} alt="" className="max-h-[80dvh] w-full rounded-xl object-contain" />
             ) : (
-              <iframe src={preview.url} title={preview.f.name} className="h-[80vh] w-full rounded-xl bg-white" />
+              <iframe src={preview.url} title={preview.f.name} className="h-[80dvh] w-full rounded-xl bg-white" />
             )}
           </div>
         </div>
@@ -659,7 +659,7 @@ function EditDialog({ f, onClose, onSaved }: { f: VaultFile; onClose: () => void
 
   return (
     <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-chat p-5" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl bg-chat p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2">
           <h3 className="min-w-0 flex-1 truncate text-lg font-bold">File details</h3>
           <button onClick={onClose} className="grid size-8 place-items-center rounded-full hover:bg-hover" aria-label="Close">
@@ -742,7 +742,7 @@ export function ShareDialog({ f, shares, onClose, onChange }: { f: VaultFile; sh
   const audio = isAudio(f);
   return (
     <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-chat p-5" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl bg-chat p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <h3 className="truncate text-lg font-bold">Share “{displayName(f)}”</h3>

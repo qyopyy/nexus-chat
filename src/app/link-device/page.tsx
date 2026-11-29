@@ -70,7 +70,7 @@ export default function LinkDevicePage(){
   },[pair,phase,finish]);
 
   return (
-    <main className="min-h-screen bg-[#07090f] px-4 py-12 text-[#f5f5fb]">
+    <main className="min-h-dvh bg-[#07090f] px-4 py-12 text-[#f5f5fb]">
       <div className="mx-auto max-w-lg">
         <Link href="/login" className="text-sm text-[#9aa3b8] hover:text-white">← Nexus sign in</Link>
         <div className="mt-8 rounded-[2rem] border border-white/10 bg-[#111622] p-7 shadow-2xl sm:p-10">

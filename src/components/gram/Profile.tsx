@@ -162,7 +162,7 @@ export default function Profile({ username }: { username: string }) {
       {edit && <EditProfile onClose={() => (setEdit(false), load())} />}
       {list && (
         <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/60 sm:items-center" onClick={() => setList(null)}>
-          <div className="max-h-[75vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-chat p-4 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+          <div className="max-h-[75dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-chat p-4 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-2 flex items-center">
               <span className="flex-1 font-bold capitalize">{list.which}</span>
               <button onClick={() => setList(null)} className="grid size-8 place-items-center rounded-full hover:bg-hover" aria-label="Close">
@@ -248,7 +248,7 @@ export function EditProfile({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-[86] flex items-end justify-center bg-black/70 sm:items-center" onClick={onClose}>
-      <div className="max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-chat sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[94dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-chat sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="relative h-36 overflow-hidden" style={{ background: me?.banner_url ? undefined : `linear-gradient(135deg, ${me?.avatar_color ?? "#5865f2"}, #12062b)` }}>
           {me?.banner_url && (
             // eslint-disable-next-line @next/next/no-img-element

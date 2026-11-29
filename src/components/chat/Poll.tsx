@@ -197,7 +197,7 @@ export function PollCreator({ conversationId, onClose }: { conversationId: strin
   };
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/60 sm:items-center" onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-chat p-5 pb-safe-4 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-chat p-5 pb-safe-4 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center">
           <ChartColumn className="mr-2 size-5 text-accent" />
           <span className="flex-1 text-lg font-bold">Create a poll</span>

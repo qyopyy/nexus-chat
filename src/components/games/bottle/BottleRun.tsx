@@ -394,7 +394,7 @@ export default function BottleRun({ onBack, mobile }: { onBack: () => void; mobi
                 </button>
               ))}
             </div>
-            <div className="max-h-[52vh] space-y-2 overflow-y-auto pr-1">
+            <div className="max-h-[52dvh] space-y-2 overflow-y-auto pr-1">
               {tab === "upgrades" &&
                 B.UPGRADES.map((u) => {
                   const l = B.lvl(save, u.id);
@@ -445,7 +445,7 @@ export default function BottleRun({ onBack, mobile }: { onBack: () => void; mobi
                 </button>
               ))}
             </div>
-            <div className="max-h-[52vh] space-y-2 overflow-y-auto pr-1">
+            <div className="max-h-[52dvh] space-y-2 overflow-y-auto pr-1">
               {B.QUESTS.filter((q) => q.main === (qtab === "main")).map((q) => {
                 const st = save.quests.status[q.id];
                 const giver = town.current.npcs.find((n) => n.id === q.giver);

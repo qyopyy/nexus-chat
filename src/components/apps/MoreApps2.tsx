@@ -317,7 +317,7 @@ export function LyricLab({ onBack, mobile }: P) {
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder={"Write your verse here…\nThe number on the left counts syllables per line."}
-              className="min-h-[50vh] flex-1 resize-y rounded-xl bg-black/25 px-3 py-2 font-mono text-[15px] leading-[1.6rem] outline-none focus:ring-2 focus:ring-accent/60"
+              className="min-h-[50dvh] flex-1 resize-y rounded-xl bg-black/25 px-3 py-2 font-mono text-[15px] leading-[1.6rem] outline-none focus:ring-2 focus:ring-accent/60"
               spellCheck
             />
           </div>

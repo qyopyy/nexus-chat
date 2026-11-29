@@ -884,7 +884,7 @@ export default function FlappyHappy({ onBack, mobile }: { onBack: () => void; mo
 
       {settingsOpen && (
         <div className="absolute inset-0 z-40 grid place-items-center bg-black/60 p-6 backdrop-blur-sm" onClick={() => setSettingsOpen(false)}>
-          <div className="max-h-[85vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-[#0b1220] p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="max-h-[85dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-[#0b1220] p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 text-sm font-semibold tracking-wide">Settings</div>
             <label className="mb-3 block text-xs text-slate-400">
               Display name

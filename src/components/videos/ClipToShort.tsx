@@ -133,7 +133,7 @@ export default function ClipToShort({ v, onClose }: { v: Video; onClose: () => v
   const maxLen = Math.max(3, Math.min(60, Math.floor(dur - start)));
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/70 sm:items-center" onClick={() => !busy && onClose()}>
-      <div className="max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-t-3xl bg-chat p-4 pb-safe-4 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[94dvh] w-full max-w-3xl overflow-y-auto rounded-t-3xl bg-chat p-4 pb-safe-4 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center gap-2">
           <Scissors className="size-5 text-accent" />
           <span className="flex-1 text-lg font-bold">Make a Short</span>

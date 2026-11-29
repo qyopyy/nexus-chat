@@ -193,7 +193,7 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare }: { item: Pl
                   playsInline
                   loop={loop}
                   preload="metadata"
-                  className="max-h-[68vh] w-full rounded-2xl bg-black"
+                  className="max-h-[68dvh] w-full rounded-2xl bg-black"
                   onLoadedMetadata={onLoaded}
                   onTimeUpdate={onTime}
                   onProgress={onTime}
@@ -262,9 +262,9 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare }: { item: Pl
           </>
         ) : media === "image" && src ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt={name} className="max-h-[78vh] w-full rounded-2xl object-contain" />
+          <img src={src} alt={name} className="max-h-[78dvh] w-full rounded-2xl object-contain" />
         ) : media === "pdf" && src ? (
-          <iframe src={src} title={name} className="h-[78vh] w-full rounded-2xl bg-white" />
+          <iframe src={src} title={name} className="h-[78dvh] w-full rounded-2xl bg-white" />
         ) : (
           <div className="grid place-items-center gap-3 rounded-2xl bg-white/10 p-10 text-center text-sm">
             <FileText className="size-10 text-white/60" />

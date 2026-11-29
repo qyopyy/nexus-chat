@@ -91,7 +91,7 @@ export default function Create() {
 
   return (
     <div className="fixed inset-0 z-[88] flex items-end justify-center bg-black/70 sm:items-center" onClick={close}>
-      <div className="flex max-h-[94vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-chat sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+      <div className="flex max-h-[94dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-chat sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center border-b border-line/60 px-4 py-3">
           <div className="flex-1 font-bold">{remixOf ? "Remix" : "Create"}</div>
           <button onClick={close} className="grid size-8 place-items-center rounded-full hover:bg-hover" aria-label="Close">
@@ -127,7 +127,7 @@ export default function Create() {
           ) : (
             <div className={cn("grid gap-2", files.length > 1 ? "grid-cols-3" : "grid-cols-1")}>
               {files.map((f, k) => (
-                <div key={k} className={cn("relative overflow-hidden rounded-xl bg-black", files.length > 1 ? "aspect-square" : kind === "post" ? "max-h-[50vh]" : "mx-auto aspect-[9/16] max-h-[50vh]")}>
+                <div key={k} className={cn("relative overflow-hidden rounded-xl bg-black", files.length > 1 ? "aspect-square" : kind === "post" ? "max-h-[50dvh]" : "mx-auto aspect-[9/16] max-h-[50dvh]")}>
                   {mediaKind(f) === "video" ? (
                     <video src={urls[k]} muted autoPlay loop playsInline className="h-full w-full object-contain" />
                   ) : (

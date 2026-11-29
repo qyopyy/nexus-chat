@@ -220,7 +220,7 @@ export default function BotsPanel({
       </div>
 
       {tab === "directory" && (
-        <div className="max-h-[55vh] space-y-2 overflow-y-auto">
+        <div className="max-h-[55dvh] space-y-2 overflow-y-auto">
           <p className="px-1 text-xs text-sub">Official bots + community bots. Open a link, copy invite, or add to a server.</p>
           {[...systemBots, ...community.map((b) => ({ kind: "community" as const, id: b.id, slug: b.slug, name: b.name, description: b.description, color: b.color, commands: b.commands }))].map((b) => (
             <div key={b.slug} className="rounded-xl border border-line/70 p-3">
@@ -295,7 +295,7 @@ export default function BotsPanel({
       )}
 
       {tab === "commands" && (
-        <div className="max-h-[55vh] space-y-1 overflow-y-auto">
+        <div className="max-h-[55dvh] space-y-1 overflow-y-auto">
           {COMMANDS.map((c) => (
             <button key={c.cmd + c.hint} onClick={() => void run(c.cmd)} className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-hover">
               <span className="text-xl">{c.emoji}</span>
@@ -311,7 +311,7 @@ export default function BotsPanel({
       )}
 
       {tab === "create" && (
-        <div className="max-h-[55vh] space-y-3 overflow-y-auto">
+        <div className="max-h-[55dvh] space-y-3 overflow-y-auto">
           <p className="text-xs text-sub">Anyone can create a bot. Add slash replies with {"{user}"}, {"{args}"}, {"{bot}"} placeholders. Invite it to a server so those commands work in channels.</p>
           <label className="block text-xs font-bold text-sub uppercase">
             Name
@@ -396,7 +396,7 @@ export default function BotsPanel({
       )}
 
       {tab === "server" && (
-        <div className="max-h-[55vh] space-y-3 overflow-y-auto">
+        <div className="max-h-[55dvh] space-y-3 overflow-y-auto">
           <p className="text-xs text-sub">Server staff can invite official or community bots. Installed community bots respond to their custom commands in that server.</p>
           {pendingInvite && (
             <div className="rounded-xl border border-accent/40 bg-accent/10 p-3">
@@ -482,7 +482,7 @@ export default function BotsPanel({
           {hooks.length === 0 ? (
             <p className="py-4 text-center text-sm text-sub">No webhooks in this chat yet.</p>
           ) : (
-            <div className="max-h-[40vh] space-y-2 overflow-y-auto">
+            <div className="max-h-[40dvh] space-y-2 overflow-y-auto">
               {hooks.map((h) => (
                 <div key={h.id} className="rounded-xl border border-line/70 p-2.5">
                   <div className="flex items-center gap-2">

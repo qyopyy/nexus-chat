@@ -68,7 +68,7 @@ export default function ChatSearch({
           </button>
         )}
       </div>
-      <div className="max-h-[50vh] space-y-1 overflow-y-auto">
+      <div className="max-h-[50dvh] space-y-1 overflow-y-auto">
         {busy && <p className="py-6 text-center text-sm text-sub">Searching…</p>}
         {!busy && q.trim().length >= 2 && hits.length === 0 && <p className="py-6 text-center text-sm text-sub">No matches</p>}
         {!busy &&

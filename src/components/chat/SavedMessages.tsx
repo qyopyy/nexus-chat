@@ -42,7 +42,7 @@ export default function SavedMessages({ open, onClose }: { open: boolean; onClos
 
   return (
     <Modal open={open} onClose={onClose} title="Saved messages" subtitle="Starred from any chat" className="max-w-lg">
-      <div className="max-h-[55vh] space-y-1 overflow-y-auto">
+      <div className="max-h-[55dvh] space-y-1 overflow-y-auto">
         {busy && <p className="py-8 text-center text-sm text-sub">Loading…</p>}
         {!busy && rows.length === 0 && (
           <div className="py-10 text-center">

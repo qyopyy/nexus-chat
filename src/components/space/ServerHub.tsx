@@ -54,7 +54,7 @@ export default function ServerHub({ spaceId, onClose, initial = "home" }: { spac
     : `linear-gradient(135deg, ${space.icon_color}88, transparent)`;
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 sm:items-center" onClick={onClose}>
-      <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-chat sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-chat sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="relative shrink-0 overflow-hidden px-5 pt-5 pb-3" style={{ background: headerBg }}>
           {space.banner_url && (
             // eslint-disable-next-line @next/next/no-img-element

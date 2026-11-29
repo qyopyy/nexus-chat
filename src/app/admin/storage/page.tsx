@@ -23,7 +23,7 @@ export default function AdminStoragePage() {
     );
   }
   return (
-    <main className="min-h-dvh bg-chat px-4 py-6 text-txt">
+    <main className="min-h-dvh bg-chat px-4 py-6 pb-24 text-txt">
       <div className="mx-auto max-w-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h1 className="text-xl font-bold">Storage management</h1>

@@ -72,7 +72,7 @@ export default function BrowserSettings({
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 sm:items-center" onClick={onClose}>
       <div
-        className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-[#111827] shadow-2xl ring-1 ring-white/10 sm:rounded-3xl"
+        className="max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-[#111827] shadow-2xl ring-1 ring-white/10 sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-white/10 bg-[#111827]/95 px-4 py-3 backdrop-blur">

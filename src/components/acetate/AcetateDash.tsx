@@ -540,7 +540,7 @@ function AccountSheet(props: {
   }, []);
   return (
     <div className="fixed inset-0 z-50 grid place-items-end bg-black/60 p-3 sm:place-items-center" onClick={props.onClose}>
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl p-4" style={{ background: "var(--ac-bg)", color: "var(--ac-text)" }} onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl p-4" style={{ background: "var(--ac-bg)", color: "var(--ac-text)" }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="flex-1 text-center text-lg font-bold">Account</h2>
           <button type="button" className="rounded-full px-3 py-1 text-sm font-bold" style={{ background: "var(--ac-card)" }} onClick={props.onClose}>Done</button>

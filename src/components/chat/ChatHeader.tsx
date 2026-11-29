@@ -253,7 +253,7 @@ export default function ChatHeader({
         )}
       </div>
       {moreMenu && (
-        <div data-htool className="absolute top-[calc(100%-0.25rem)] right-2 z-50 max-h-[70vh] w-60 animate-pop overflow-y-auto rounded-2xl bg-menu p-1.5 shadow-2xl ring-1 ring-white/10">
+        <div data-htool className="absolute top-[calc(100%-0.25rem)] right-2 z-50 max-h-[70dvh] w-60 animate-pop overflow-y-auto rounded-2xl bg-menu p-1.5 shadow-2xl ring-1 ring-white/10">
           {hidden.map((a) => (
             <button
               key={a.id}

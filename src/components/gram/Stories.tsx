@@ -184,7 +184,7 @@ export function StoryViewer() {
   const mine = author === meId;
   return (
     <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black">
-      <div className="relative h-full w-full max-w-[480px] overflow-hidden bg-black sm:h-[92vh] sm:rounded-2xl">
+      <div className="relative h-full w-full max-w-[480px] overflow-hidden bg-black sm:h-[92dvh] sm:rounded-2xl">
         {s &&
           (s.media.type === "video" ? (
             <>

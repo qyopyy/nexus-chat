@@ -812,7 +812,7 @@ export default function BrowserHub({
         )}
 
         {view.kind === "web" && (
-          <div className="flex h-full min-h-[70vh] flex-col">
+          <div className="flex h-full min-h-[70dvh] flex-col">
             <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2 text-[11px] text-white/50">
               <Shield className={cn("size-3.5", shieldsActive ? "text-orange-300" : "text-white/30")} />
               <span className="min-w-0 flex-1 truncate">

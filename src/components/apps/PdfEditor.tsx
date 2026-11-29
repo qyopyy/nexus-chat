@@ -495,7 +495,7 @@ export default function PdfEditor({ onBack, mobile }: { onBack: () => void; mobi
                 <h2 className="font-bold">Pages</h2>
                 <span className="text-xs text-sub">{order.length}</span>
               </div>
-              <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
+              <div className="max-h-[60dvh] space-y-2 overflow-y-auto pr-1">
                 {order.map((page, index) => (
                   <button
                     key={`${page}-${index}`}

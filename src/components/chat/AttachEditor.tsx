@@ -332,7 +332,7 @@ function ImageAttachEditor({ file, onClose, onApply }: { file: File; onClose: ()
             ))}
           </div>
           {tab === "frame" ? (
-            <div className="max-h-[38vh] space-y-2 overflow-y-auto overscroll-contain pb-1 min-[400px]:space-y-3 min-[400px]:pb-2 sm:max-h-none">
+            <div className="max-h-[38dvh] space-y-2 overflow-y-auto overscroll-contain pb-1 min-[400px]:space-y-3 min-[400px]:pb-2 sm:max-h-none">
               <div className="flex gap-1 overflow-x-auto pb-0.5 min-[400px]:flex-wrap min-[400px]:gap-1.5">
                 {ASPECTS.map((a) => (
                   <button
@@ -376,7 +376,7 @@ function ImageAttachEditor({ file, onClose, onApply }: { file: File; onClose: ()
               )}
             </div>
           ) : (
-            <div className="max-h-[38vh] space-y-2 overflow-y-auto overscroll-contain pb-1 min-[400px]:space-y-3 min-[400px]:pb-2 sm:max-h-none">
+            <div className="max-h-[38dvh] space-y-2 overflow-y-auto overscroll-contain pb-1 min-[400px]:space-y-3 min-[400px]:pb-2 sm:max-h-none">
               <div className="flex gap-1 overflow-x-auto pb-1 min-[400px]:gap-1.5">
                 {IMG_FILTERS.map((p) => (
                   <button

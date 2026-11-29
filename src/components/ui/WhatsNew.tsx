@@ -44,7 +44,7 @@ export default function WhatsNew({
       <div
         role="dialog"
         aria-labelledby="whats-new-title"
-        className="max-h-[86vh] w-full max-w-md overflow-y-auto rounded-3xl bg-chat p-5 text-txt shadow-2xl ring-1 ring-white/10"
+        className="max-h-[86dvh] w-full max-w-md overflow-y-auto rounded-3xl bg-chat p-5 text-txt shadow-2xl ring-1 ring-white/10"
         onClick={(event) => event.stopPropagation()}
       >
         <p className="text-xs font-bold tracking-[0.16em] text-accent uppercase">What's new</p>

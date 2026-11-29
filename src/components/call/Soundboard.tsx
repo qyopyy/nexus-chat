@@ -76,7 +76,7 @@ export function SoundboardPanel({ onClose, className }: { onClose?: () => void; 
       </div>
       {!inCall && <p className="mb-2 rounded-lg bg-white/5 px-2.5 py-1.5 text-xs text-sub">Not in a call — sounds only play for you (preview).</p>}
 
-      <div className="max-h-[46vh] overflow-y-auto pr-0.5">
+      <div className="max-h-[46dvh] overflow-y-auto pr-0.5">
         <div className="mb-1 flex items-center text-[11px] font-bold tracking-wide text-sub uppercase">
           <span className="flex-1">Your sounds</span>
           {!!mine?.length && (

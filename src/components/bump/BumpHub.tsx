@@ -695,7 +695,7 @@ export default function BumpHub({
             {!friendIds.length ? (
               <p className="py-8 text-center text-sm text-sub">Add Nexus friends first, then share your {WUMP} pin.</p>
             ) : (
-              <ul className="max-h-[50vh] space-y-1 overflow-y-auto">
+              <ul className="max-h-[50dvh] space-y-1 overflow-y-auto">
                 {friendIds.map((id) => (
                   <li key={id}>
                     <button

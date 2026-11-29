@@ -104,6 +104,15 @@ body {
   overflow: hidden;
 }
 
+/* normal pages (not the app screens) scroll with the finger; ScrollBoot sets data-doc on <html> for them */
+html[data-doc] body {
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: auto;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
 /* ---- custom background (modded-Discord "glass" look) ---- */
 html.glass { background: #000; }
 html.glass body::before {

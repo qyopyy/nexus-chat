@@ -53,7 +53,7 @@ function download(name: string, text: string, type: string) {
 function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 sm:items-center" onClick={onClose}>
-      <div className={cn("max-h-[90vh] w-full overflow-y-auto rounded-t-3xl bg-chat pb-safe-2 shadow-xl sm:rounded-3xl", wide ? "sm:max-w-xl" : "sm:max-w-md")} onClick={(e) => e.stopPropagation()}>
+      <div className={cn("max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-chat pb-safe-2 shadow-xl sm:rounded-3xl", wide ? "sm:max-w-xl" : "sm:max-w-md")} onClick={(e) => e.stopPropagation()}>
         <div className="sticky top-0 z-10 flex items-center justify-between bg-chat px-4 py-3">
           <b>{title}</b>
           <button onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-full bg-hover">

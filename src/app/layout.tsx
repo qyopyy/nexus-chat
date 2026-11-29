@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import ThemeBoot from "@/components/ThemeBoot";
 import FitBoot from "@/components/FitBoot";
 import ScaleBoot from "@/components/ScaleBoot";
+import ScrollBoot from "@/components/ScrollBoot";
 import { Analytics } from "@vercel/analytics/next";
 import { SITE } from "@/lib/seo";
 import "./globals.css";
@@ -94,6 +95,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <ScaleBoot />
+        <ScrollBoot />
         <Analytics />
       </body>
     </html>

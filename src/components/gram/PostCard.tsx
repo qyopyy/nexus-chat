@@ -168,11 +168,11 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
             playsInline
             loop
             controlsList={myRank() >= 1 ? undefined : "nodownload"}
-            className="max-h-[78vh] w-full object-contain"
+            className="max-h-[78dvh] w-full object-contain"
           />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={mediaUrl(m.path)} alt={m.alt || post.caption || "NexusGram post"} loading="lazy" draggable={false} className="max-h-[78vh] w-full object-contain" style={m.w && m.h ? { aspectRatio: `${m.w}/${m.h}` } : undefined} />
+          <img src={mediaUrl(m.path)} alt={m.alt || post.caption || "NexusGram post"} loading="lazy" draggable={false} className="max-h-[78dvh] w-full object-contain" style={m.w && m.h ? { aspectRatio: `${m.w}/${m.h}` } : undefined} />
         )}
         <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
           {(() => {
@@ -348,7 +348,7 @@ export function CommentsSheet({ post, onClose }: { post: Post; onClose: () => vo
   useEffect(() => void comments(post.id).then(setRows), [post.id]);
   return (
     <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/60 sm:items-center" onClick={onClose}>
-      <div className="flex max-h-[80vh] w-full max-w-lg flex-col rounded-t-3xl bg-chat sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+      <div className="flex max-h-[80dvh] w-full max-w-lg flex-col rounded-t-3xl bg-chat sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center border-b border-line/60 px-4 py-3">
           <div className="flex-1 text-center font-bold">Comments</div>
           <button onClick={onClose} className="grid size-8 place-items-center rounded-full hover:bg-hover" aria-label="Close">

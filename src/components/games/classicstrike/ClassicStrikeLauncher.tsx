@@ -333,7 +333,7 @@ function InviteSheet({ code, game, title, onClose }: { code: string; game: RoomG
   };
   return (
     <div className="fixed inset-0 z-[80] grid place-items-end bg-black/60 sm:place-items-center" onClick={onClose}>
-      <div className="max-h-[70vh] w-full overflow-y-auto rounded-t-3xl bg-[#14110e] p-4 pb-safe-4 text-white sm:max-w-sm sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[70dvh] w-full overflow-y-auto rounded-t-3xl bg-[#14110e] p-4 pb-safe-4 text-white sm:max-w-sm sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 text-lg font-bold">Invite friends</div>
         {ids.length === 0 && <p className="text-sm text-white/60">Add friends first — or copy the link and send it anywhere.</p>}
         {ids.map((id) => (

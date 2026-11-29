@@ -72,7 +72,7 @@ export function PeopleVolumeButton({ mobile }: { mobile?: boolean }) {
         <SlidersHorizontal className="size-4 text-accent" /> Volume per person
       </div>
       <p className="mt-0.5 mb-2 text-xs text-sub">Only changes what you hear. Boost a quiet friend up to 400% — Nexus keeps it from distorting.</p>
-      <div className="max-h-[56vh] space-y-2 overflow-y-auto">
+      <div className="max-h-[56dvh] space-y-2 overflow-y-auto">
         {ids.length === 0 ? <p className="py-6 text-center text-sm text-sub">No one else is here yet.</p> : ids.map((id) => <PersonRow key={id} id={id} />)}
       </div>
     </div>

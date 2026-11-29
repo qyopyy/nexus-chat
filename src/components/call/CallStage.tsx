@@ -111,7 +111,7 @@ export default function CallStage({
   const useSpotlight = !!focusedTile && (speakerMode || !!focused);
 
   return (
-    <section className={cn("relative flex shrink-0 flex-col bg-black", expanded ? "min-h-0 flex-1" : "h-[46vh] min-h-[280px]")}>
+    <section className={cn("relative flex shrink-0 flex-col bg-black", expanded ? "min-h-0 flex-1" : "h-[46dvh] min-h-[280px]")}>
       <SoundToast />
       <ReactionsOverlay />
       {/* top bar */}

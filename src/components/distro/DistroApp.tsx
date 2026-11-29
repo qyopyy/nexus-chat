@@ -625,7 +625,7 @@ function Palette({ releases, onGo, onClose, reviewer, staff }: { releases: DistR
             <X className="size-4 text-[var(--dx-muted)]" />
           </button>
         </div>
-        <div className="max-h-[50vh] overflow-y-auto p-1">
+        <div className="max-h-[50dvh] overflow-y-auto p-1">
           {items.map((x, k) => (
             <button key={x.key} onMouseEnter={() => setI(k)} onClick={x.run} className={cn("flex h-10 w-full items-center gap-3 px-3 text-left text-[14px]", k === i ? "bg-[var(--dx-active)]" : "")}>
               <span className="min-w-0 flex-1 truncate">{x.label}</span>

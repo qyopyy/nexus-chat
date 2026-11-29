@@ -56,7 +56,7 @@ export function PlayButton({ mobile }: { mobile?: boolean }) {
           </button>
         </div>
       )}
-      <div className="mt-2 max-h-[52vh] space-y-1.5 overflow-y-auto">
+      <div className="mt-2 max-h-[52dvh] space-y-1.5 overflow-y-auto">
         {PLAY_LIST.map((g) => {
           const meta = GAME_NAMES[g.id];
           return (

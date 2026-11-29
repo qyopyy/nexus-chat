@@ -57,7 +57,7 @@ export function ComposerPlus({ conversationId, phoneItems }: { conversationId: s
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute bottom-12 left-0 z-50 max-h-[62vh] w-72 max-w-[calc(100vw-1rem)] animate-pop overflow-y-auto overscroll-contain rounded-2xl bg-menu p-1.5 shadow-2xl ring-1 ring-white/10">
+          <div className="absolute bottom-12 left-0 z-50 max-h-[62dvh] w-72 max-w-[calc(100vw-1rem)] animate-pop overflow-y-auto overscroll-contain rounded-2xl bg-menu p-1.5 shadow-2xl ring-1 ring-white/10">
             {phoneItems && <div className="min-[521px]:hidden">{phoneItems(item)}</div>}
             {item("🥁", "Start a Jam", "A beat everyone in this chat edits live", () => void startJam(conversationId))}
             {item("🎹", "FL Studio lab", "Shortcuts, scales, MIDI export for producers", () => {
@@ -148,7 +148,7 @@ function BumpSharePicker({
         {!friends.length ? (
           <p className="py-8 text-center text-sm text-sub">Add a friend first, then share your Wump pin with them.</p>
         ) : (
-          <ul className="max-h-[50vh] space-y-1 overflow-y-auto">
+          <ul className="max-h-[50dvh] space-y-1 overflow-y-auto">
             {friends.map((id) => (
               <li key={id}>
                 <button

@@ -25,7 +25,7 @@ export default function NotificationPanel({ mobile }: { mobile?: boolean }) {
   if (!open) return null;
 
   return (
-    <div className={cn("absolute z-40 flex flex-col overflow-hidden rounded-2xl border border-line bg-side shadow-2xl", mobile ? "inset-x-3 top-14 max-h-[70vh]" : "top-12 right-3 w-[360px] max-h-[min(70vh,520px)]")}>
+    <div className={cn("absolute z-40 flex flex-col overflow-hidden rounded-2xl border border-line bg-side shadow-2xl", mobile ? "inset-x-3 top-14 max-h-[70dvh]" : "top-12 right-3 w-[360px] max-h-[min(70vh,520px)]")}>
       <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
         <Bell className="size-4 text-accent" />
         <div className="min-w-0 flex-1">

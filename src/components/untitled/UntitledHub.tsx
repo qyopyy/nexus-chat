@@ -968,7 +968,7 @@ function ProfileView({ username }: { username: string }) {
 
       {list && (
         <div className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4" onClick={() => setList(null)}>
-          <div className="max-h-[70vh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-[#1a1714] p-4" onClick={(e) => e.stopPropagation()}>
+          <div className="max-h-[70dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-[#1a1714] p-4" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 text-sm font-semibold capitalize">{list.which}</div>
             {list.ids.length === 0 ? (
               <p className="text-sm text-[#8a8478]">Nobody here yet.</p>

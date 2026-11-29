@@ -90,7 +90,7 @@ export function ScoreChallengeInvite({ game, score, dark = true, onDone }: { gam
 export function ScoreChallengeSheet({ game, score, onClose }: { game: SoloScoreGame; score: number; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-[80] grid place-items-end bg-black/60 sm:place-items-center" onClick={onClose}>
-      <div className="max-h-[70vh] w-full overflow-y-auto rounded-t-3xl bg-[#14141f] p-4 pb-safe-4 text-white sm:max-w-sm sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[70dvh] w-full overflow-y-auto rounded-t-3xl bg-[#14141f] p-4 pb-safe-4 text-white sm:max-w-sm sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center gap-2">
           <Swords className="size-5 text-[#ffd400]" />
           <span className="flex-1 text-lg font-bold">Challenge a friend</span>

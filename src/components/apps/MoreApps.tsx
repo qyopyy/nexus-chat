@@ -378,7 +378,7 @@ export function QuickNotes({ onBack, mobile }: P) {
           <button onClick={() => setCur(null)} className="text-sm font-semibold text-accent">
             ← All notes
           </button>
-          <textarea autoFocus value={active.text} onChange={(e) => save(notes.map((n) => (n.id === active.id ? { ...n, text: e.target.value, at: Date.now() } : n)))} rows={14} className={cn(field, "min-h-[50vh] resize-y")} placeholder="Write anything…" />
+          <textarea autoFocus value={active.text} onChange={(e) => save(notes.map((n) => (n.id === active.id ? { ...n, text: e.target.value, at: Date.now() } : n)))} rows={14} className={cn(field, "min-h-[50dvh] resize-y")} placeholder="Write anything…" />
           <button onClick={() => (save(notes.filter((n) => n.id !== active.id)), setCur(null))} className="text-sm font-semibold text-dnd">
             Delete note
           </button>

@@ -50,7 +50,7 @@ type Sort = "new" | "name" | "size";
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 sm:items-center" onClick={onClose}>
-      <div className="max-h-[90vh] w-full overflow-y-auto rounded-t-3xl bg-chat pb-safe-2 shadow-xl sm:max-w-md sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl bg-chat pb-safe-2 shadow-xl sm:max-w-md sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <div className="sticky top-0 flex items-center justify-between bg-chat px-4 py-3">
           <b>{title}</b>
           <button onClick={onClose} aria-label="Close" className="grid size-8 place-items-center rounded-full bg-hover">

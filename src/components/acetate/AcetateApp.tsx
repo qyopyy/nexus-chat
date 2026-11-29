@@ -1179,7 +1179,7 @@ function ShareSheet({
   }, [expiry]);
   return (
     <div className="fixed inset-0 z-40 grid place-items-end bg-black/50 sm:place-items-center" onClick={onClose}>
-      <div className="max-h-[86vh] w-full overflow-y-auto rounded-t-3xl bg-[#1a1612] p-5 sm:max-w-md sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[86dvh] w-full overflow-y-auto rounded-t-3xl bg-[#1a1612] p-5 sm:max-w-md sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <h2 className="font-serif text-2xl">Share {target.title}</h2>
         <p className="mt-1 text-sm text-[#a3988c]">Anyone with the link can play, without a Nexus account. Unlisted links are just harder to stumble on.</p>
         <div className="mt-4 flex gap-2">
@@ -1252,7 +1252,7 @@ function NexusSheet({
   }, []);
   return (
     <div className="fixed inset-0 z-50 grid place-items-end bg-black/60 sm:place-items-center" onClick={onClose}>
-      <div className="max-h-[70vh] w-full overflow-y-auto rounded-t-3xl bg-[#1a1612] p-5 sm:max-w-md sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[70dvh] w-full overflow-y-auto rounded-t-3xl bg-[#1a1612] p-5 sm:max-w-md sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
         <h2 className="font-serif text-2xl">Send to a chat</h2>
         <p className="mt-1 text-sm text-[#a3988c]">{title} plays inline in the Nexus conversation.</p>
         <ul className="mt-3 space-y-1">

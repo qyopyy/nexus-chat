@@ -143,7 +143,7 @@ export default function OwnerDesk({ userId }: { userId?: string }) {
 
   return (
     <main className="min-h-dvh bg-chat text-txt">
-      <div className="mx-auto max-w-5xl px-4 py-6">
+      <div className="mx-auto max-w-5xl px-4 py-6 pb-24">
         <div className="flex items-center justify-between gap-3">
           <div>
             <p className="text-xs font-bold tracking-[0.18em] text-accent uppercase">Nexus</p>
@@ -151,9 +151,9 @@ export default function OwnerDesk({ userId }: { userId?: string }) {
           </div>
           <Link href="/" className="text-sm text-sub">Close</Link>
         </div>
-        <nav className="mt-4 flex flex-wrap gap-2">
+        <nav className="sticky top-0 z-10 -mx-4 mt-3 flex gap-2 overflow-x-auto bg-chat/95 px-4 py-2 backdrop-blur [scrollbar-width:none]">
           {TABS.map((item) => (
-            <button key={item} type="button" onClick={() => { setTab(item); if (item === "Moderation") void supabase.rpc("admin_moderation_queue").then(({ data }) => setQueue(data as Queue)); if (item === "Storage") void supabase.rpc("admin_storage_top", { p_limit: 20 }).then(({ data }) => setFiles((data ?? []) as FileRow[])); if (item === "Audit") void supabase.from("admin_actions").select("*").order("id", { ascending: false }).limit(40).then(({ data }) => setAudit((data ?? []) as Audit[])); }} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${tab === item ? "bg-accent text-white" : "bg-side text-sub"}`}>{item}</button>
+            <button key={item} type="button" onClick={() => { setTab(item); if (item === "Moderation") void supabase.rpc("admin_moderation_queue").then(({ data }) => setQueue(data as Queue)); if (item === "Storage") void supabase.rpc("admin_storage_top", { p_limit: 20 }).then(({ data }) => setFiles((data ?? []) as FileRow[])); if (item === "Audit") void supabase.from("admin_actions").select("*").order("id", { ascending: false }).limit(40).then(({ data }) => setAudit((data ?? []) as Audit[])); }} className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${tab === item ? "bg-accent text-white" : "bg-side text-sub"}`}>{item}</button>
           ))}
         </nav>
 

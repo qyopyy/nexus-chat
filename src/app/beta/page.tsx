@@ -18,7 +18,7 @@ export default async function BetaPage() {
   const links = await fetchTfLinks();
   const apps = TF_APPS.filter((a) => links[a.id]);
   return (
-    <main className="min-h-screen bg-[#0b0c0f] text-white">
+    <main className="min-h-dvh bg-[#0b0c0f] text-white">
       <div className="mx-auto max-w-xl px-5 py-12 sm:py-16">
         <a href={SITE.url} className="text-sm font-medium text-white/45 hover:text-white">
           Nexus
