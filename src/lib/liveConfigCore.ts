@@ -20,6 +20,8 @@ export const LIVE_DEFS: readonly LiveDef[] = [
   { key: "snap.daily_prompt", kind: "text", def: "", max: 100, label: "Daily prompt", hint: "A photo idea shown on the camera (empty = none)" },
   { key: "snap.event_caption", kind: "text", def: "", max: 60, label: "Event caption", hint: "Added to every photo that has no caption of its own (empty = none)" },
   { key: "snap.watermark", kind: "text", def: "", max: 30, label: "Photo watermark", hint: "Small corner mark on every Snap photo, such as @nexus (empty = none)" },
+  { key: "ui.phone_scale", kind: "choice", def: 100, options: [85, 90, 95, 100, 105, 110, 115, 120], label: "Phone interface size (%)", hint: "Makes icons, text and buttons bigger or smaller on every phone, live. 100 = normal" },
+  { key: "ui.auto_fit", kind: "bool", def: true, label: "Fit every phone automatically", hint: "Small phones get slightly smaller, big phones slightly bigger, so the layout always fits" },
   { key: "nexus.max_voice_sec", kind: "choice", def: 300, options: [60, 120, 300, 600], label: "Longest voice message (seconds)", hint: "Applies to chat voice messages" },
 ];
 

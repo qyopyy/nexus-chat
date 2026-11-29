@@ -55,6 +55,13 @@ async function writeLocation(loc: DeviceLocation) {
     .eq("device_id", thisDeviceId());
 }
 
+/** One fresh high-accuracy fix, written now (only when this device shares its location). */
+export async function refreshLocationNow() {
+  if (!locatorOptIn()) return;
+  const loc = await getDeviceLocation({ highAccuracy: true, timeoutMs: 12000 });
+  await writeLocation(loc);
+}
+
 /** Foreground on the web. The installed app can keep the watch running with the system location permission. */
 export function useLocatorReporter(userId: string | null) {
   useEffect(() => {

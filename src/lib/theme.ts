@@ -589,9 +589,10 @@ export function paint(
   } else if (link) {
     link.remove();
   }
-  // default size on very narrow phones (≤340px) steps down one notch so layouts don't crowd; a chosen size is respected
+  // your chosen size × the screen fit (phone model, owner's live size): window.__nxMul is kept current by FitBoot / ScaleBoot
   const base = a.uiScale || 16;
-  root.style.fontSize = (base === 16 && typeof window !== "undefined" && window.innerWidth <= 340 ? 15 : base) + "px";
+  const mul = (typeof window !== "undefined" && (window as unknown as { __nxMul?: number }).__nxMul) || 1;
+  root.style.fontSize = Math.round(base * mul * 100) / 100 + "px";
   root.style.setProperty("--msg-size", (a.messageSize || 15) + "px");
   root.classList.toggle("msg-bubbles", a.messageBubbles !== false);
   root.classList.toggle("msg-flat", a.messageBubbles === false);

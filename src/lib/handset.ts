@@ -233,6 +233,13 @@ export async function refreshHandset() {
   if (!userId) return null;
   const row = await readBattery();
   await writeHandset(row.battery, row.charging, row.full_in_sec);
+  // "Locate now" from a computer: also publish a fresh position when this phone shares its location
+  try {
+    const { refreshLocationNow } = await import("./locator");
+    await refreshLocationNow();
+  } catch {
+    /* location is optional */
+  }
   return row;
 }
 
