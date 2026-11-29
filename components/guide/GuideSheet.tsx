@@ -1,0 +1,186 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ArrowUp, Compass, Sparkles, X } from "lucide-react";
+import { openModal, useApp, type ModalKind } from "@/store/app";
+import { roleRank } from "@/lib/theme";
+import { sendCommand } from "@/lib/phoneLink";
+import { myDevices } from "@/lib/locator";
+import { askGuide, starter, type GuideAction, type GuideReply } from "@/lib/guideIndex";
+import { cn } from "@/lib/utils";
+
+type Msg = { id: number; from: "me" | "ai"; text: string; reply?: GuideReply };
+
+const OPEN_EVENT = "nexus:guide";
+export const openGuide = () => window.dispatchEvent(new Event(OPEN_EVENT));
+
+/** The home-screen card + the Ctrl/⌘+J shortcut + the chat sheet. */
+export default function GuideLauncher() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const on = () => setOpen(true);
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        setOpen((v) => !v);
+      }
+    };
+    window.addEventListener(OPEN_EVENT, on);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener(OPEN_EVENT, on);
+      window.removeEventListener("keydown", key);
+    };
+  }, []);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title="Nexus Guide (Ctrl/⌘ J)"
+        className="mx-2 mt-2 flex w-[calc(100%-1rem)] items-center gap-2 rounded-2xl bg-rail px-3 py-2 text-left text-sm text-sub transition hover:bg-hover hover:text-txt"
+      >
+        <span className="grid size-7 place-items-center rounded-full bg-accent text-white">
+          <Sparkles className="size-4" />
+        </span>
+        <span className="flex-1 truncate">Ask Nexus Guide — where is…?</span>
+        <kbd className="hidden rounded bg-black/20 px-1.5 text-[0.7rem] sm:block">⌘J</kbd>
+      </button>
+      {open && <GuideSheet onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+async function ringPhone(): Promise<string> {
+  const list = await myDevices();
+  const phone = list.find((h) => h.kind === "phone") ?? list.find((h) => h.kind !== "computer");
+  if (!phone) return "No phone is linked yet. Open Phone Link on your phone first.";
+  await sendCommand(phone.device_id, "ring");
+  return `Ringing ${phone.label || "your phone"}…`;
+}
+
+function GuideSheet({ onClose }: { onClose: () => void }) {
+  const router = useRouter();
+  const staff = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null) >= 2);
+  const [msgs, setMsgs] = useState<Msg[]>(() => [
+    { id: 0, from: "ai", text: "Hi, I'm the Nexus Guide. Ask where anything is, tell me to open it, or give me a goal — I'll ask what I need.", reply: { kind: "chat", text: "", hits: [], choices: starter(false), actions: [] } },
+  ]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  const seq = useRef(1);
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [msgs]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
+
+  const say = (from: "me" | "ai", t: string, reply?: GuideReply) => setMsgs((m) => [...m.slice(-40), { id: seq.current++, from, text: t, reply }]);
+
+  const run = async (a: GuideAction) => {
+    try {
+      if (a.kind === "route") {
+        onClose();
+        router.push(a.to);
+      } else if (a.kind === "hub") {
+        onClose();
+        useApp.setState({ hub: (a.hub || null) as never, ...(a.hub ? {} : { conversationId: null }) });
+      } else if (a.kind === "modal") {
+        onClose();
+        openModal(a.modal as ModalKind);
+      } else {
+        setBusy(true);
+        say("ai", await ringPhone());
+      }
+    } catch (e) {
+      say("ai", e instanceof Error ? e.message : "That didn't work. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const send = (raw: string) => {
+    const q = raw.trim();
+    if (!q || busy) return;
+    setText("");
+    say("me", q);
+    const r = askGuide(q, { staff });
+    say("ai", r.text, r);
+    // a clear command runs itself
+    if (r.kind === "do" && r.actions[0]) void run(r.actions[0]);
+  };
+
+  return (
+    <div className="fixed inset-0 z-[85] grid place-items-end bg-black/60 sm:place-items-center" onClick={onClose}>
+      <div className="flex h-[85dvh] w-full max-w-lg animate-pop flex-col overflow-hidden rounded-t-3xl bg-menu text-txt shadow-2xl ring-1 ring-white/10 sm:h-[36rem] sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2 px-4 pt-4 pb-2">
+          <span className="grid size-8 place-items-center rounded-full bg-accent text-white">
+            <Compass className="size-4" />
+          </span>
+          <h2 className="flex-1 text-lg font-bold">Nexus Guide</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full text-sub hover:bg-hover">
+            <X className="size-5" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-3">
+          {msgs.map((m, i) => {
+            const last = i === msgs.length - 1;
+            const r = m.reply;
+            return (
+              <div key={m.id} className={cn("flex flex-col gap-1.5", m.from === "me" ? "items-end" : "items-start")}>
+                {m.text && (
+                  <div className={cn("max-w-[88%] rounded-2xl px-3 py-2 text-sm whitespace-pre-wrap", m.from === "me" ? "bg-accent text-white" : "bg-rail")}>{m.text}</div>
+                )}
+                {last && r && r.kind !== "do" && r.actions.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {r.actions.map((a) => (
+                      <button key={a.label} type="button" onClick={() => void run(a)} className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-white">
+                        {a.label} →
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {last && r?.choices && r.choices.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {r.choices.map((c) => (
+                      <button key={c} type="button" onClick={() => send(c)} className="rounded-full bg-rail px-3 py-1 text-xs font-medium text-sub ring-1 ring-white/10 hover:text-txt">
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <div ref={end} />
+        </div>
+        <form
+          className="flex items-center gap-2 border-t border-white/10 p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(text);
+          }}
+        >
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Where is… / open… / ring my phone"
+            maxLength={300}
+            autoFocus
+            className="min-w-0 flex-1 rounded-full bg-rail px-4 py-2 text-sm outline-none placeholder:text-sub"
+          />
+          <button type="submit" disabled={!text.trim() || busy} aria-label="Send" className="grid size-9 place-items-center rounded-full bg-accent text-white disabled:opacity-40">
+            <ArrowUp className="size-5" />
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+
