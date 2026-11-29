@@ -1326,7 +1326,9 @@ export default function SnapCamera({
     if (!target || !saved || !shot) return;
     setSendingTo(true);
     try {
-      const st = await dropTo(target, shot.live ? await snapAsFile(saved.vault) : shot.file, saved.vault, expiry);
+      const file = shot.live ? await snapAsFile(saved.vault) : shot.file;
+      if (!file) throw new Error("Couldn't load the video to send it. Use Share link instead.");
+      const st = await dropTo(target, file, saved.vault, expiry);
       toast(statusLabel(st, target.display_name || target.username), "success");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't send.", "error");
@@ -1857,7 +1859,11 @@ export default function SnapCamera({
         </Sheet>
       )}
       {toUser && saved && <SnapShareSheet file={saved.vault} expiry={expiry} onClose={() => setToUser(false)} />}
-      {drop && saved && shot && <SnapDrop file={saved.vault} expiry={expiry} getFile={async () => (shot.live ? await snapAsFile(saved.vault) : shot.file) as File} onClose={() => setDrop(false)} />}
+      {drop && saved && shot && <SnapDrop file={saved.vault} expiry={expiry} getFile={async () => {
+        const f = shot.live ? await snapAsFile(saved.vault) : shot.file;
+        if (!f) throw new Error("Couldn't load the video.");
+        return f;
+      }} onClose={() => setDrop(false)} />}
       {screenLight && <div className="pointer-events-none absolute inset-0 z-[45] bg-white" />}
       {editor && (
         <SnapAvatarEditor
