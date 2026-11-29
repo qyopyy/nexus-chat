@@ -1,0 +1,39 @@
+name: Web build check
+
+# Runs after "Fix upload layout" has tidied an upload, so it checks the repaired code
+# (not the raw upload, which is always flat and always red).
+on:
+  workflow_run:
+    workflows: ["Fix upload layout"]
+    types: [completed]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://fcnabeudhdlugruqzezn.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_ecL4KcIP0BqzxZeqJ4gLAA_YPT3ogtk
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || '' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Type-check
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Save lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-lock
+          path: package-lock.json
