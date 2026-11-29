@@ -341,7 +341,7 @@ export default function AppearanceSection() {
       </div>
       <div className="mb-6 grid gap-6 sm:grid-cols-2">
         <div>
-          <Label hint="Scales the whole interface.">UI zoom</Label>
+          <Label hint="Scales the whole interface, on top of the automatic phone fit.">UI zoom</Label>
           <Range value={a.uiScale} min={13} max={19} step={1} onChange={(v) => setAppearance({ uiScale: v })} fmt={(v) => `${Math.round((v / 16) * 100)}%`} />
         </div>
         <div>
