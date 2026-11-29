@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Camera, ChevronLeft, Download, Grid3x3, Images, Lightbulb, Link2, MessageSquarePlus, Mic, MicOff, PersonStanding, Radar, RefreshCw, RotateCcw, Search, Send, Settings as SettingsIcon, Share2, Shirt, SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserPlus, Video, X, Zap, ZapOff } from "lucide-react";
 import { toast, useApp, conversationTitle, openModal } from "@/store/app";
 import { sendMessage } from "@/lib/data";
-import { removeVault, type VaultFile, type VaultShare } from "@/lib/protect";
+import { removeVault, vaultUrl, type VaultFile, type VaultShare } from "@/lib/protect";
+import { ensureLiveTested, estimateBytes, liveMode, startLiveSnap, type LiveSnap } from "@/lib/snapLive";
+import { TusUnsupported } from "@/lib/tusLive";
 import SnapUploadCard from "./SnapUploadCard";
 import { enqueueSnap, isOnline, onSnapUploaded, retrySnap, sendSnapNow, snapQueueInfo, startSnapQueue, subscribeSnapQueue } from "@/lib/snapQueue";
 import {
@@ -82,13 +84,13 @@ import { recordSnap, startReminders } from "@/lib/snapSocialNet";
 import SnapFace from "./SnapFace";
 import { dropTo } from "@/lib/snapDropNet";
 import { statusLabel } from "@/lib/snapDrop";
-import type { SnapUser } from "@/lib/snapShare";
+import { snapAsFile, type SnapUser } from "@/lib/snapShare";
 import SnapDrop from "./SnapDrop";
 import SnapVoice from "./SnapVoice";
 import { Act, Sheet, copyText } from "./SnapUi";
 
 type Mode = "photo" | "video";
-type Shot = { file: File; url: string; video: boolean; durationMs: number | null };
+type Shot = { file: File; url: string; video: boolean; durationMs: number | null; /** recorded straight to the cloud: there is no local file, the preview streams from Nexus Drive */ live?: boolean };
 type FocusCaps = { focusModes: string[]; exposureModes: string[]; exposure: { min: number; max: number; step: number } | null };
 
 function locate(mode: SnapPrefs["geoTag"]): Promise<{ lat: number; lng: number } | null> {
@@ -259,6 +261,8 @@ export default function SnapCamera({
   const [progress, setProgress] = useState(0);
   const [failMsg, setFailMsg] = useState("");
   const shotIdRef = useRef("");
+  const liveRef = useRef<LiveSnap | null>(null);
+  const [liveOn, setLiveOn] = useState(false);
   const camIdRef = useRef<string | null>(null);
   const [camTick, setCamTick] = useState(0);
   const [cams, setCams] = useState<{ id: string; label: string }[]>([]);
@@ -398,6 +402,10 @@ export default function SnapCamera({
     micRef.current?.();
     micRef.current = null;
     setCountdown(null);
+    if (liveRef.current) {
+      void liveRef.current.abort(); // the camera was closed mid-recording: don't leave a half file in Nexus Drive
+      liveRef.current = null;
+    }
     const r = recRef.current;
     recRef.current = null;
     if (r && r.state !== "inactive") {
@@ -975,6 +983,40 @@ export default function SnapCamera({
     if (r && r.state !== "inactive") r.stop();
   }, []);
 
+  /** the recording already went up while it ran: finalize it and show the result (the preview streams from Nexus Drive) */
+  const finishLive = useCallback(
+    async (l: LiveSnap, name: string, mime: string, ms: number) => {
+      stop();
+      recordSnap();
+      const seq = ++saveSeq.current;
+      const live = () => seq === saveSeq.current;
+      shotIdRef.current = crypto.randomUUID();
+      setShot({ file: new File([], name, { type: mime }), url: "", video: true, durationMs: ms, live: true });
+      setPhase("saving");
+      setProgress(0.97);
+      setFailMsg("");
+      setSaved(null);
+      try {
+        const pr = prefsRef.current;
+        const geo = await locate(pr.geoTag);
+        geoRef.current = geo;
+        setLastGeo(geo);
+        const r = await l.finish({ durationMs: ms, note: snapNote(geo), expiryHours: expiry, maxDownloads: pr.maxDownloads || null, download: pr.linkDownload });
+        if (!live()) return;
+        const url = await vaultUrl(r.vault);
+        setShot((s) => (s ? { ...s, url: url ?? "" } : s));
+        setSaved({ vault: r.vault, share: r.share, link: r.link });
+        setPhase("done");
+        if (pr.autoCopyLink) void copyText(r.link).then((ok) => ok && toast("Link copied", "success"));
+      } catch (e) {
+        if (!live()) return;
+        setFailMsg(e instanceof Error ? e.message : "The upload didn't finish.");
+        setPhase("failed");
+      }
+    },
+    [stop, expiry],
+  );
+
   const startRecording = useCallback(async () => {
     const av = avatarOn ? avatarRef.current : null;
     const stream = streamRef.current;
@@ -1040,11 +1082,46 @@ export default function SnapCamera({
     }
     const chunks: Blob[] = [];
     const t0 = Date.now();
+    const recMime = baseMime(rec.mimeType || fmt?.mime || "video/webm");
+    const recExt = recMime.includes("mp4") ? "mp4" : recMime.includes("quicktime") ? "mov" : "webm";
+    const recName = snapFileName(new Date(), av ? "user" : facing, recExt);
+    // live upload: send the video to Nexus Drive while recording, so almost nothing is held in memory or on the phone
+    let live: LiveSnap | null = null;
+    if (liveMode() === "ok") {
+      try {
+        live = await startLiveSnap({
+          name: recName,
+          mime: recMime,
+          estBytes: estimateBytes(prefsRef.current.maxVideoSec, q.videoBps + 510_000),
+          note: null,
+          onStall: () => {
+            toast("The connection is too slow to keep up. Stopping and uploading what was recorded.", "error");
+            stopRecording();
+          },
+        });
+      } catch (e) {
+        if (!(e instanceof TusUnsupported)) {
+          // a real answer from the server (for example: storage full). Don't record something that can't be saved.
+          cancelAnimationFrame(rafRef.current);
+          micRef.current?.();
+          micRef.current = null;
+          toast(e instanceof Error ? e.message : "Couldn't start the upload.", "error");
+          return;
+        }
+        live = null; // storage here can't do live upload: record normally
+      }
+    }
+    liveRef.current = live;
+    setLiveOn(!!live);
     // recordings live in memory only (never on the phone's storage), so cap the size to keep the page alive
     const memCap = (isIos ? 250 : 800) * 1024 * 1024;
     let held = 0;
     rec.ondataavailable = (e) => {
       if (e.data.size === 0) return;
+      if (live) {
+        live.push(e.data); // straight out to the cloud, not kept here
+        return;
+      }
       chunks.push(e.data);
       held += e.data.size;
       if (held > memCap && rec.state === "recording") {
@@ -1064,15 +1141,21 @@ export default function SnapCamera({
       micRef.current?.();
       micRef.current = null;
       const ms = Date.now() - t0;
-      const mime = baseMime(rec.mimeType || fmt?.mime || "video/webm");
+      setLiveOn(false);
+      if (live) {
+        const l = live;
+        liveRef.current = null;
+        void finishLive(l, recName, recMime, ms);
+        return;
+      }
+      const mime = recMime;
       const blob = new Blob(chunks, { type: mime });
       if (blob.size === 0) {
         setRecMs(null);
         toast("Nothing was recorded. Try again.", "error");
         return;
       }
-      const ext = mime.includes("mp4") ? "mp4" : mime.includes("quicktime") ? "mov" : "webm";
-      finish(new File([blob], snapFileName(new Date(), av ? "user" : facing, ext), { type: mime }), true, ms);
+      finish(new File([blob], recName, { type: mime }), true, ms);
     };
     recRef.current = rec;
     rec.start(1000);
@@ -1089,7 +1172,7 @@ export default function SnapCamera({
       setRecMs(ms);
       if (ms >= prefsRef.current.maxVideoSec * 1000) stopRecording();
     }, 250);
-  }, [avatarOn, avatarReady, ready, effect, ratio, ratioDef.r, q.videoH, q.videoBps, fx.css, facing, finish, stopRecording, isIos]);
+  }, [avatarOn, avatarReady, ready, effect, ratio, ratioDef.r, q.videoH, q.videoBps, fx.css, facing, finish, finishLive, stopRecording, isIos]);
 
   const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const run = useCallback(async () => {
@@ -1168,6 +1251,7 @@ export default function SnapCamera({
 
   // the queue keeps running in the background; show its state and pick up a finished upload
   useEffect(() => {
+    void ensureLiveTested(); // one small background check that this storage can take a recording while it is still running
     startSnapQueue();
     const off = subscribeSnapQueue(() => setQInfo(snapQueueInfo()));
     const on = () => setQInfo(snapQueueInfo());
@@ -1231,7 +1315,8 @@ export default function SnapCamera({
 
   const sendHere = async (convId: string, asLink: boolean) => {
     if (!shot) return;
-    await sendMessage(convId, asLink && saved ? sendText(snapShareText(saved.link, shot.video ? "video" : "image"), geoRef.current, prefsRef.current.locationInSend) : "", asLink ? null : shot.file);
+    const link = (asLink || shot.live) && saved;
+    await sendMessage(convId, link ? sendText(snapShareText(saved.link, shot.video ? "video" : "image"), geoRef.current, prefsRef.current.locationInSend) : "", asLink || shot.live ? null : shot.file);
     toast("Sent", "success");
     setPicker(false);
     onClose?.();
@@ -1241,7 +1326,7 @@ export default function SnapCamera({
     if (!target || !saved || !shot) return;
     setSendingTo(true);
     try {
-      const st = await dropTo(target, shot.file, saved.vault, expiry);
+      const st = await dropTo(target, shot.live ? await snapAsFile(saved.vault) : shot.file, saved.vault, expiry);
       toast(statusLabel(st, target.display_name || target.username), "success");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't send.", "error");
@@ -1309,6 +1394,7 @@ export default function SnapCamera({
             <span className="inline-flex items-center gap-2 rounded-full bg-rose-600/95 px-3 py-1 text-xs tabular-nums shadow-lg ring-1 ring-white/25">
               <span className="size-2 animate-pulse rounded-full bg-white" />
               {formatDuration(recMs ?? 0)}
+              {liveOn && <span className="opacity-90">· ☁️ live</span>}
             </span>
           ) : !shot && myProfile ? (
             <span className="inline-flex max-w-full items-center gap-1.5">
@@ -1699,7 +1785,7 @@ export default function SnapCamera({
         <>
           <div className="relative min-h-0 flex-1 bg-[#0a0a10]">
             {shot.video ? (
-              <video src={shot.url} controls playsInline autoPlay loop className="h-full w-full object-contain" />
+              <video src={shot.url || undefined} controls playsInline autoPlay loop className="h-full w-full object-contain" />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={shot.url} alt="Your photo" className="h-full w-full object-contain" />
@@ -1711,13 +1797,13 @@ export default function SnapCamera({
               progress={progress}
               online={isOnline()}
               name={shot.file.name}
-              bytes={shot.file.size}
+              bytes={saved?.vault.bytes ?? shot.file.size}
               length={shot.video && shot.durationMs ? formatDuration(shot.durationMs) : null}
               link={saved?.link}
               message={failMsg}
               onCopy={() => void copyLink()}
               onUpload={() => void begin(shot.file, shot.durationMs)}
-              onRetry={() => void (phase === "queued" ? retrySnap(shotIdRef.current).then(() => save(shot.file, shot.durationMs, geoRef.current)) : save(shot.file, shot.durationMs, geoRef.current))}
+              onRetry={() => void (shot.live ? retake() : phase === "queued" ? retrySnap(shotIdRef.current).then(() => save(shot.file, shot.durationMs, geoRef.current)) : save(shot.file, shot.durationMs, geoRef.current))}
             />
             <div className="grid grid-cols-4 gap-2">
               <Act icon={<RotateCcw className="size-5" />} label="Retake" onClick={retake} />
@@ -1735,8 +1821,11 @@ export default function SnapCamera({
                   icon={<MessageSquarePlus className="size-5" />}
                   label="Add to msg"
                   onClick={() => {
-                    onAttach(shot.file);
-                    onClose?.();
+                    void (shot.live ? snapAsFile(saved?.vault as VaultFile) : Promise.resolve(shot.file)).then((f) => {
+                      if (!f) return toast("Couldn't load the video. Use Share link instead.", "error");
+                      onAttach(f);
+                      onClose?.();
+                    });
                   }}
                 />
               ) : (
@@ -1768,7 +1857,7 @@ export default function SnapCamera({
         </Sheet>
       )}
       {toUser && saved && <SnapShareSheet file={saved.vault} expiry={expiry} onClose={() => setToUser(false)} />}
-      {drop && saved && shot && <SnapDrop file={saved.vault} expiry={expiry} getFile={async () => shot.file} onClose={() => setDrop(false)} />}
+      {drop && saved && shot && <SnapDrop file={saved.vault} expiry={expiry} getFile={async () => (shot.live ? await snapAsFile(saved.vault) : shot.file) as File} onClose={() => setDrop(false)} />}
       {screenLight && <div className="pointer-events-none absolute inset-0 z-[45] bg-white" />}
       {editor && (
         <SnapAvatarEditor
