@@ -101,11 +101,25 @@ function hostOf(u) {
 }
 
 // ------------------------------------------------------------------ clipboard watcher (an offscreen page reads the clipboard)
+async function hasOffscreen() {
+  try {
+    if (chrome.runtime.getContexts) return (await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] })).length > 0;
+    if (chrome.offscreen.hasDocument) return await chrome.offscreen.hasDocument();
+  } catch {
+    /* fall through */
+  }
+  return false;
+}
+
 async function syncWatcher() {
   const { watch } = await chrome.storage.local.get("watch");
-  const has = await chrome.offscreen.hasDocument?.();
-  if (watch && !has) await chrome.offscreen.createDocument({ url: "offscreen.html", reasons: ["CLIPBOARD"], justification: "Notice when you copy so it can be sent to your other devices." });
-  if (!watch && has) await chrome.offscreen.closeDocument();
+  const has = await hasOffscreen();
+  try {
+    if (watch && !has) await chrome.offscreen.createDocument({ url: "offscreen.html", reasons: ["CLIPBOARD"], justification: "Notice when you copy so it can be sent to your other devices." });
+    if (!watch && has) await chrome.offscreen.closeDocument();
+  } catch {
+    /* a second call racing the first: the document exists already */
+  }
 }
 chrome.alarms.create("keepalive", { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener(() => void syncWatcher());
