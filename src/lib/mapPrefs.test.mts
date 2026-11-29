@@ -1,7 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanPrefs, DEFAULT_PREFS, fmtDist, fmtSpeed } from "./mapPrefs.ts";
-import { allMapThemes, autoStyle, hueOf, luminance, mapThemeById, themeVars, tileFilter } from "./mapThemes.ts";
+import { register } from "node:module";
+// These modules import each other without ".ts" (the Next.js way); teach plain `node --test` to find them.
+register("data:text/javascript," + encodeURIComponent(`
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+export async function resolve(spec, ctx, next) {
+  if (spec.startsWith(".") && !/\\.[mc]?[jt]sx?$/.test(spec) && ctx.parentURL) {
+    const base = new URL(spec, ctx.parentURL);
+    for (const ext of [".ts", ".tsx", "/index.ts"]) {
+      const u = new URL(base.href + ext);
+      if (fs.existsSync(fileURLToPath(u))) return next(u.href, ctx);
+    }
+  }
+  return next(spec, ctx);
+}`));
+const { cleanPrefs, DEFAULT_PREFS, fmtDist, fmtSpeed } = await import("./mapPrefs.ts");
+const { allMapThemes, autoStyle, hueOf, luminance, mapThemeById, themeVars, tileFilter } = await import("./mapThemes.ts");
 
 test("prefs: junk becomes defaults, valid values stay", () => {
   assert.deepEqual(cleanPrefs(null), DEFAULT_PREFS);
