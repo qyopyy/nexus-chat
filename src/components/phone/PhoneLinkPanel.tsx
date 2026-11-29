@@ -164,7 +164,7 @@ export default function PhoneLinkPanel() {
                   </div>
                   <p className="mt-1 text-xs text-[#8d8880]">
                     {platformLabel(row.platform)}{row.model ? ` · ${row.model}` : ""}
-                    {row.battery != null ? ` · ${row.battery}%${row.charging ? " charging" : ""}` : " · battery hidden"}
+                    {row.battery != null ? ` · ${row.battery}%${row.charging ? " charging" : ""}${!live && row.bg_seen && Date.now() - Date.parse(row.bg_seen) < 6 * 3600_000 ? ` (${Math.max(1, Math.round((Date.now() - Date.parse(row.bg_seen)) / 60000))} min ago, app asleep)` : ""}` : " · battery hidden"}
                     {row.control_enabled ? " · control on" : " · control off"}
                     {row.focus_until && Date.parse(row.focus_until) > Date.now() ? " · focus" : ""}
                     {row.lost ? " · lost" : ""}
@@ -197,12 +197,12 @@ export default function PhoneLinkPanel() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-semibold">{online ? "Connected" : "Not answering"}</p>
-                    <p className="text-xs text-[#8d8880]">{online ? "Nexus is open on the phone, or the installed app is backgrounded." : `Last seen ${new Date(device.last_seen).toLocaleString()}. A closed Safari tab cannot be woken.`}</p>
+                    <p className="text-xs text-[#8d8880]">{online ? "Nexus is open on the phone, or the installed app is backgrounded." : `Last seen ${new Date(device.last_seen).toLocaleString()}. Reconnect sends a wake-up notification: tap it on the phone and the waiting command runs.`}</p>
                   </div>
                   <button type="button" className="rounded-full bg-[#f4f1ea] px-3 py-1.5 text-sm font-semibold text-[#070709]" onClick={() => act("ping")}>Reconnect</button>
                 </div>
                 {ping && <p className="text-xs text-[#8d8880]">Last check: {ping.status === "done" ? "the phone answered" : ping.status === "pending" ? "waiting for the phone" : "the phone did not answer"}.</p>}
-                {!device.control_enabled && <p className="text-sm text-[#e4a15a]">Turn Phone Link on in the Nexus app on that phone. Commands wait until it is on.</p>}
+                {!device.control_enabled && <p className="text-sm text-[#e4a15a]">Phone Link is off on that phone. Open Nexus there once (it switches on by itself), or turn it on under Phone Link. Commands wait until it is on.</p>}
 
                 <div>
                   <p className="text-[11px] font-semibold tracking-wide text-[#8d8880] uppercase">Quick actions</p>

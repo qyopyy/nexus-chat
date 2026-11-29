@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
-import { thisDeviceId, refreshHandset, type Handset } from "./handset";
+import { thisDeviceId, refreshHandset, isPhoneDevice, type Handset } from "./handset";
 import { useAcetatePlayer } from "./acetatePlayer";
 import { addCloudFiles, addVoiceMemo, cloudUnlocked } from "./nexusCloud";
 import { recordVoiceBlob } from "./voiceMemo";
@@ -151,6 +151,23 @@ export async function setControlEnabled(on: boolean) {
   if (!userId) throw new Error("Sign in required");
   const { error } = await supabase.from("nexus_handsets").update({ control_enabled: on }).eq("user_id", userId).eq("device_id", thisDeviceId());
   if (error) throw new Error(errorText(error));
+  // Remember an explicit "off" so the phone never switches itself back on
+  try {
+    if (on) localStorage.removeItem(CONTROL_OFF_KEY);
+    else localStorage.setItem(CONTROL_OFF_KEY, "1");
+  } catch {
+    /* private mode */
+  }
+}
+
+const CONTROL_OFF_KEY = "nexus:phonelink:off";
+
+function ownerTurnedControlOff() {
+  try {
+    return localStorage.getItem(CONTROL_OFF_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 export async function saveClipboard(direction: "to_phone" | "to_computer", body: string) {
@@ -571,7 +588,14 @@ export function usePhoneAgent(userId: string | null) {
       const row = self as (Handset & { focus_until?: string | null }) | null;
       setLost(row?.lost ? row : null);
       setPhoneFocusUntil(row?.focus_until ? Date.parse(row.focus_until) : null);
-      if (!row?.control_enabled) return;
+      if (!row) return;
+      if (!row.control_enabled) {
+        // Phone Link is on unless this phone's owner switched it off here. Phones registered
+        // before that became the default come back on by themselves.
+        if (ownerTurnedControlOff() || !isPhoneDevice()) return;
+        const { error } = await supabase.from("nexus_handsets").update({ control_enabled: true }).eq("user_id", userId).eq("device_id", mine);
+        if (error) return;
+      }
       const { data } = await supabase
         .from("nexus_handset_commands")
         .select("*")

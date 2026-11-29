@@ -9,6 +9,10 @@ export const NEXUS_RELEASE: ReleaseNote = {
   version: "1.9.4",
   items: [
     {
+      title: "Phone Link fixed",
+      body: "Ring, Vibrate, Flashlight, Play, Pause and the rest now work: phones accept commands from your own computers by default, and a sleeping phone gets a notification to tap. Battery updates the instant it changes, and the iPhone and Android apps keep reporting it in the background about every 15 minutes (iOS decides the exact timing).",
+    },
+    {
       title: "Nexus KRÉTA",
       body: "Apps → Nexus KRÉTA, also as its own iPhone and Android app. Sign in inside Nexus with your e-KRÉTA username, password and school (your password is never saved or logged). Marks with averages per subject, a what-do-I-need calculator, timetable with cancelled and substituted lessons, homework, tests and absences. New black and red look with custom themes. Unofficial; there is a demo mode to look around.",
     },

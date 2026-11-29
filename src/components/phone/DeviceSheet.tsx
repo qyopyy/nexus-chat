@@ -185,7 +185,7 @@ function PhoneTab({ d }: { d: DeviceBarData }) {
             </Btn>
           </div>
           <p className="text-xs text-sub">
-            {phone.control_enabled ? "Ring and Locate work while Nexus is open or awake on the phone. iPhone can't ring a phone that has fully closed the app." : "Turn Phone Link on in the Nexus app on the phone first. Commands wait until it is on."}
+            {phone.control_enabled ? "Ring and Locate run while Nexus is open or awake. If the phone is asleep, your command sends it a notification; tapping it runs the command. iPhone can't ring a phone that has fully closed the app." : "Phone Link is off on this phone. Open Nexus there once and it switches on, or enable it under Phone Link."}
           </p>
         </>
       )}
