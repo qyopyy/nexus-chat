@@ -1,7 +1,8 @@
 "use client";
 
-// Nexus Snap upload queue. A recording is first stored on the device (IndexedDB), then uploaded to Nexus Drive and given a share
-// link. No connection, a closed tab or a reload don't lose it: it waits and goes up by itself when the internet is back.
+// Nexus Snap upload: a recording goes straight to the cloud (Nexus Drive) and gets its share link. Nothing is saved on the device.
+// If the connection drops, the recording waits in memory only and uploads by itself when the internet is back,
+// so keep the page open until it says done (closing it loses a recording that has not uploaded yet).
 import { createShare, shareLink, uploadVault, type VaultFile, type VaultShare } from "./protect";
 import { SNAP_FOLDER } from "./snap";
 import { backoffMs, isPermanentError, nextDue, queueSummary, type QueueMeta } from "./snapQueueCore";
@@ -10,9 +11,7 @@ type Row = { meta: QueueMeta; blob: Blob; lastTry?: number };
 export type SnapSent = { id: string; vault: VaultFile; share: VaultShare; link: string };
 export type SendResult = ({ ok: true } & SnapSent) | { ok: false; permanent: boolean; message: string };
 
-const DB = "nexus-snap-queue";
-const STORE = "q";
-const mem = new Map<string, Row>(); // used when IndexedDB isn't available (private mode)
+const mem = new Map<string, Row>(); // memory only: nothing is written to the device's storage
 const inflight = new Set<string>();
 const listeners = new Set<() => void>();
 const doneListeners = new Set<(s: SnapSent) => void>();
@@ -20,52 +19,17 @@ let started = false;
 let timer: ReturnType<typeof setInterval> | null = null;
 let snapshot: QueueMeta[] = [];
 
-function openDb(): Promise<IDBDatabase | null> {
-  return new Promise((res) => {
-    try {
-      if (typeof indexedDB === "undefined") return res(null);
-      const r = indexedDB.open(DB, 1);
-      r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "meta.id" });
-      r.onsuccess = () => res(r.result);
-      r.onerror = () => res(null);
-      r.onblocked = () => res(null);
-    } catch {
-      res(null);
-    }
-  });
-}
-
-async function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T | null> {
-  const db = await openDb();
-  if (!db) return null;
-  return new Promise((res) => {
-    try {
-      const t = db.transaction(STORE, mode);
-      const rq = run(t.objectStore(STORE));
-      rq.onsuccess = () => res(rq.result ?? null);
-      rq.onerror = () => res(null);
-      t.oncomplete = () => db.close();
-    } catch {
-      res(null);
-    }
-  });
-}
-
 async function allRows(): Promise<Row[]> {
-  const fromDb = (await tx<Row[]>("readonly", (s) => s.getAll() as IDBRequest<Row[]>)) ?? [];
-  const seen = new Set(fromDb.map((r) => r.meta.id));
-  return [...fromDb, ...[...mem.values()].filter((r) => !seen.has(r.meta.id))];
+  return [...mem.values()];
 }
 async function getRow(id: string): Promise<Row | null> {
-  return mem.get(id) ?? (await tx<Row>("readonly", (s) => s.get(id) as IDBRequest<Row>));
+  return mem.get(id) ?? null;
 }
 async function putRow(row: Row) {
-  const ok = await tx("readwrite", (s) => s.put(row));
-  if (ok === null) mem.set(row.meta.id, row);
+  mem.set(row.meta.id, row);
 }
 async function delRow(id: string) {
   mem.delete(id);
-  await tx("readwrite", (s) => s.delete(id));
 }
 
 async function refresh() {
@@ -87,7 +51,7 @@ export function onSnapUploaded(fn: (s: SnapSent) => void) {
 
 export type EnqueueOpts = Omit<QueueMeta, "name" | "mime" | "bytes" | "createdAt" | "tries" | "state" | "error">;
 
-/** Store a recording on the device so it can't be lost, then (optionally) send it right away. */
+/** Hold the recording in memory (never on disk) so it can be retried if the connection drops. */
 export async function enqueueSnap(file: File, o: EnqueueOpts) {
   const prev = await getRow(o.id);
   const meta: QueueMeta = { ...o, name: file.name, mime: file.type || "video/webm", bytes: file.size, createdAt: prev?.meta.createdAt ?? Date.now(), tries: 0, state: "waiting", error: null };
@@ -112,10 +76,10 @@ async function send(row: Row, onProgress?: (p: number) => void): Promise<SendRes
 /** Upload one queued item now. Safe to call twice: a running upload is never started again. */
 export async function sendSnapNow(id: string, onProgress?: (p: number) => void): Promise<SendResult | null> {
   if (inflight.has(id)) return null;
-  const row = await getRow(id);
-  if (!row) return null;
-  inflight.add(id);
+  inflight.add(id); // claimed before any await, so a second caller can never start the same upload
   try {
+    const row = await getRow(id);
+    if (!row) return null;
     await putRow({ ...row, meta: { ...row.meta, state: "uploading" } });
     await refresh();
     const r = await send(row, onProgress);

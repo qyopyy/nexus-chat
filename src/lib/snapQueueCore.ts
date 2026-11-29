@@ -1,5 +1,5 @@
 // Nexus Snap upload queue: pure rules (no DOM, no network) so they can be tested.
-// A recording is saved on the device first, then uploaded; if the connection drops it waits and goes up by itself.
+// A recording uploads straight to the cloud; if the connection drops it waits in memory (never on disk) and goes up by itself.
 
 export type QueueState = "waiting" | "uploading" | "failed";
 
@@ -41,7 +41,7 @@ export function queueSummary(items: Pick<QueueMeta, "state" | "bytes">[], online
   if (waiting.length) {
     const n = waiting.length;
     label = !online
-      ? `${n} video${n > 1 ? "s" : ""} saved on this device. Uploads when you're back online.`
+      ? `${n} video${n > 1 ? "s" : ""} waiting for internet (nothing is saved on this device). Keep this page open.`
       : `Uploading ${n} video${n > 1 ? "s" : ""}…`;
   } else if (failed) {
     label = `${failed} upload${failed > 1 ? "s" : ""} need attention.`;
@@ -55,4 +55,14 @@ export function nextDue<T extends Pick<QueueMeta, "state" | "tries" | "createdAt
     .filter((i) => i.state === "waiting" && (!i.lastTry || now - i.lastTry >= backoffMs(i.tries - 1)))
     .sort((a, b) => a.createdAt - b.createdAt);
   return ready[0] ?? null;
+}
+
+/** Plain-language version of an upload error, with what to do next. */
+export function friendlyUploadError(message: string | null | undefined): { title: string; hint: string } {
+  const m = (message ?? "").toLowerCase();
+  if (/storage is full|vault is full/.test(m)) return { title: "Your storage is full", hint: "Ask an admin for more space, or delete some files from Nexus Drive." };
+  if (/sign in|not signed|jwt|401/.test(m)) return { title: "You're signed out", hint: "Sign in again, then tap Try again." };
+  if (/413|too large|payload/.test(m)) return { title: "This video is too large", hint: "Record a shorter clip or pick a lower quality in the camera settings." };
+  if (/403|permission|not allowed|row-level security/.test(m)) return { title: "Upload isn't allowed", hint: "Your account can't upload right now. Contact support if this keeps happening." };
+  return { title: "Couldn't upload", hint: message ? message.slice(0, 140) : "Check your connection and try again." };
 }

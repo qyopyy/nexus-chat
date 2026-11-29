@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, Check, ChevronLeft, Copy, Download, Grid3x3, Images, Lightbulb, Link2, MessageSquarePlus, Mic, MicOff, PersonStanding, Radar, RefreshCw, RotateCcw, Search, Send, Settings as SettingsIcon, Share2, Shirt, SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserPlus, Video, X, Zap, ZapOff } from "lucide-react";
+import { Camera, ChevronLeft, Download, Grid3x3, Images, Lightbulb, Link2, MessageSquarePlus, Mic, MicOff, PersonStanding, Radar, RefreshCw, RotateCcw, Search, Send, Settings as SettingsIcon, Share2, Shirt, SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserPlus, Video, X, Zap, ZapOff } from "lucide-react";
 import { toast, useApp, conversationTitle, openModal } from "@/store/app";
 import { sendMessage } from "@/lib/data";
 import { removeVault, type VaultFile, type VaultShare } from "@/lib/protect";
+import SnapUploadCard from "./SnapUploadCard";
 import { enqueueSnap, isOnline, onSnapUploaded, retrySnap, sendSnapNow, snapQueueInfo, startSnapQueue, subscribeSnapQueue } from "@/lib/snapQueue";
 import {
   SNAP_EXPIRY,
@@ -832,7 +833,7 @@ export default function SnapCamera({
       const pr = prefsRef.current;
       const id = shotIdRef.current || (shotIdRef.current = crypto.randomUUID());
       try {
-        // kept on this device first, so a dropped connection, a closed tab or a reload can't lose it
+        // straight to the cloud; held in memory only (never on the device) in case the connection drops
         await enqueueSnap(file, { id, kind: file.type.startsWith("video/") ? "video" : "artwork", durationMs, note: snapNote(geo), expiryHours: expiry, maxDownloads: pr.maxDownloads || null, download: pr.linkDownload });
         const r = await sendSnapNow(id, (p) => live() && setProgress(p));
         if (!live()) return;
@@ -1284,7 +1285,7 @@ export default function SnapCamera({
         )}
         <div className="flex-1 text-center text-sm font-extrabold tracking-wide">
           {recording ? (
-            <span className="inline-flex items-center gap-2 rounded-full bg-rose-600 px-3 py-1 text-xs">
+            <span className="inline-flex items-center gap-2 rounded-full bg-rose-600/95 px-3 py-1 text-xs tabular-nums shadow-lg ring-1 ring-white/25">
               <span className="size-2 animate-pulse rounded-full bg-white" />
               {formatDuration(recMs ?? 0)}
             </span>
@@ -1684,54 +1685,19 @@ export default function SnapCamera({
             )}
           </div>
           <div className="relative z-20 space-y-3 px-4 pb-safe-2 pt-3">
-            <div className="rounded-2xl bg-white/10 p-3 text-sm">
-              {phase === "saving" && (
-                <div>
-                  <div className="mb-1.5 flex justify-between text-xs text-white/70">
-                    <span>Saving to your Nexus Drive…</span>
-                    <span>{Math.round(progress * 100)}%</span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-white/15">
-                    <div className="h-full bg-white transition-all" style={{ width: `${Math.max(4, progress * 100)}%` }} />
-                  </div>
-                </div>
-              )}
-              {phase === "queued" && (
-                <div className="space-y-2">
-                  <p className="text-xs text-amber-200">
-                    {isOnline() ? "Saved on this device. Uploading as soon as the connection allows." : "No internet. Saved on this device. It uploads by itself when you're back online."}
-                  </p>
-                  <button type="button" onClick={() => void retrySnap(shotIdRef.current).then(() => save(shot.file, shot.durationMs, geoRef.current))} className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-black">
-                    Try now
-                  </button>
-                </div>
-              )}
-              {phase === "done" && saved && (
-                <div className="flex items-center gap-2">
-                  <Check className="size-4 shrink-0 text-emerald-400" />
-                  <span className="min-w-0 flex-1 truncate font-mono text-xs">{saved.link}</span>
-                  <button type="button" onClick={() => void copyLink()} className="grid size-8 shrink-0 place-items-center rounded-full bg-white/15" aria-label="Copy link">
-                    <Copy className="size-4" />
-                  </button>
-                </div>
-              )}
-              {phase === "idle" && !saved && (
-                <div className="flex items-center gap-2">
-                  <span className="flex-1 text-xs text-white/70">Not saved yet</span>
-                  <button type="button" onClick={() => void begin(shot.file, shot.durationMs)} className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-black">
-                    Save to Nexus Drive
-                  </button>
-                </div>
-              )}
-              {phase === "failed" && (
-                <div className="space-y-2">
-                  <p className="text-xs text-rose-300">Couldn&apos;t save to your vault: {failMsg}</p>
-                  <button type="button" onClick={() => void save(shot.file, shot.durationMs, geoRef.current)} className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-black">
-                    Try again
-                  </button>
-                </div>
-              )}
-            </div>
+            <SnapUploadCard
+              phase={phase}
+              progress={progress}
+              online={isOnline()}
+              name={shot.file.name}
+              bytes={shot.file.size}
+              length={shot.video && shot.durationMs ? formatDuration(shot.durationMs) : null}
+              link={saved?.link}
+              message={failMsg}
+              onCopy={() => void copyLink()}
+              onUpload={() => void begin(shot.file, shot.durationMs)}
+              onRetry={() => void (phase === "queued" ? retrySnap(shotIdRef.current).then(() => save(shot.file, shot.durationMs, geoRef.current)) : save(shot.file, shot.durationMs, geoRef.current))}
+            />
             <div className="grid grid-cols-4 gap-2">
               <Act icon={<RotateCcw className="size-5" />} label="Retake" onClick={retake} />
               <Act icon={<Share2 className="size-5" />} label="Share link" onClick={() => void shareSheet()} disabled={!saved} />
