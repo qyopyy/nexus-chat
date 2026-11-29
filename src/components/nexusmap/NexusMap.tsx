@@ -27,6 +27,7 @@ import SpotifyPanel from "./SpotifyPanel";
 import { FriendsLayer } from "./friendsLayer";
 import { TransitController, type TransitSel, type TransitStatus } from "./transitLayer";
 import TransitPanel from "./TransitPanel";
+import JourneyPanel from "./JourneyPanel";
 import { DEFAULT_TRANSIT, loadTransit, saveTransit, type TransitPrefs } from "@/lib/transit/prefs";
 import { loadFavs, type Fav } from "@/lib/transit/favs";
 import { syncAlerts } from "@/lib/transit/notify";
@@ -133,6 +134,7 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
   const [transit, setTransit] = useState<TransitPrefs>(DEFAULT_TRANSIT);
   const [transitOpen, setTransitOpen] = useState(false);
   const [transitSel, setTransitSel] = useState<TransitSel | null>(null);
+  const [journey, setJourney] = useState<{ from?: string } | null>(null);
   const [transitDraft, setTransitDraft] = useState<{ kind: LineKind; ref: string; stop: string } | null>(null);
   const [transitStatus, setTransitStatus] = useState<TransitStatus>({ timetable: false, realtime: false, error: null, built: null, trains: 0, stops: 0, zoomHint: false });
   const [tFavs, setTFavs] = useState<Fav[]>([]);
@@ -1563,12 +1565,18 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
           favs={tFavs}
           onFavs={setTFavs}
           draft={transitDraft}
+          onJourney={() => {
+            setTransitOpen(false);
+            setTransitDraft(null);
+            setJourney({});
+          }}
           onClose={() => {
             setTransitOpen(false);
             setTransitDraft(null);
           }}
         />
       )}
+      {journey && <JourneyPanel initialFrom={journey.from} onClose={() => setJourney(null)} />}
       {transit.on && transitSel && !navOn && !transitOpen && (
         <div className={cn("absolute inset-x-3 z-[650] rounded-3xl p-4", glass)} style={{ bottom: "calc(env(safe-area-inset-bottom) + 16px)" }}>
           <button type="button" onClick={() => setTransitSel(null)} aria-label={t("Close")} className="absolute top-3 right-3 grid size-8 place-items-center rounded-full bg-[var(--m-card)] active:scale-95">
@@ -1610,6 +1618,9 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
                 <button type="button" onClick={() => openTransitFor("bus-day", transitSel.stop.refs[0] ?? "", transitSel.stop.name)} className="flex-1 rounded-full bg-[var(--m-accent)] py-2.5 text-sm font-bold text-[var(--m-on-accent)] active:scale-[.98]">★ {t("Alert me about a line here")}</button>
                 <button type="button" onClick={() => void pick(transitSel.stop.lat, transitSel.stop.lng, transitSel.stop.name, "", false)} className="rounded-full bg-[var(--m-card)] px-4 py-2.5 text-sm font-bold active:scale-[.98]">{t("Directions")}</button>
               </div>
+              {(transitSel.stop.mode === "train" || transitSel.stop.mode === "hev" || transitSel.stop.mode === "bus") && (
+                <button type="button" onClick={() => setJourney({ from: transitSel.stop.name })} className="mt-2 w-full rounded-full bg-[var(--m-card)] py-2.5 text-sm font-bold active:scale-[.98]">🧭 {t("Journeys from here")}</button>
+              )}
             </>
           )}
         </div>

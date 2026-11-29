@@ -22,6 +22,7 @@ export default function TransitPanel({
   favs,
   onFavs,
   onClose,
+  onJourney,
   draft,
 }: {
   prefs: TransitPrefs;
@@ -30,6 +31,7 @@ export default function TransitPanel({
   favs: Fav[];
   onFavs: (f: Fav[]) => void;
   onClose: () => void;
+  onJourney?: () => void;
   /** pre-fills the add form (from a tapped vehicle or stop) */
   draft?: { kind: LineKind; ref: string; stop: string } | null;
 }) {
@@ -97,6 +99,18 @@ export default function TransitPanel({
                     : t("Vehicles move along the timetable (no live delay feed). {n} in view.", { n: status.trains })}
           </p>
         </section>
+
+        {onJourney && (
+          <section className="px-5 pb-4">
+            <button type="button" onClick={onJourney} className="flex w-full items-center justify-between rounded-2xl bg-[var(--m-card)] px-4 py-3.5 text-left active:scale-[.98]">
+              <span>
+                <span className="block text-[15px] font-bold">🧭 {t("Journey planner")}</span>
+                <span className="block text-xs text-[var(--m-sub)]">{t("Trains, buses and HÉV between any two stations, from menetrendek.hu.")}</span>
+              </span>
+              <span aria-hidden className="text-[var(--m-sub)]">›</span>
+            </button>
+          </section>
+        )}
 
         <section className="px-5 pb-4">
           <h3 className="mb-2 text-xs font-bold tracking-wider text-[var(--m-sub)] uppercase">{t("What to show")}</h3>

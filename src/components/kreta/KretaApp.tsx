@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { ArrowLeft, CalendarDays, ClipboardList, ExternalLink, GraduationCap, LogOut, Palette, RefreshCw, UserX } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { ArrowLeft, CalendarDays, ClipboardList, GraduationCap, LogOut, Palette, RefreshCw, UserX } from "lucide-react";
 import { useKreta, useTheme } from "@/lib/kreta/store";
 import { themeVars } from "@/lib/kreta/themes";
 import { ymd } from "@/lib/kreta/week";
@@ -60,8 +60,13 @@ export default function KretaApp({ onBack }: { onBack?: () => void }) {
           </button>
         )}
         <div className="min-w-0 flex-1">
-          <div className="text-xl font-black leading-none" style={{ ...head, color: "var(--k-accent)" }}>
-            KRÉTA
+          <div className="flex items-center gap-2 text-lg font-black leading-none" style={head}>
+            <span className="grid size-6 place-items-center text-[13px]" style={{ background: "var(--k-accent)", color: "var(--k-on-accent)", borderRadius: "calc(var(--k-radius) / 2)" }}>
+              N
+            </span>
+            <span>
+              Nexus <span style={{ color: "var(--k-accent)" }}>KRÉTA</span>
+            </span>
           </div>
           <div className="mt-0.5 truncate text-[11px]" style={{ color: "var(--k-sub)" }}>
             {signedIn ? (data.student ? `${data.student.name}${data.student.className ? ` · ${data.student.className}` : ""}` : demo ? k("Demo") : k("Student")) : k("Grade checker for e-KRÉTA")}
@@ -138,93 +143,133 @@ function Loading() {
 
 function Login() {
   const { k } = useK();
-  const startLogin = useKreta((s) => s.startLogin);
-  const finishLogin = useKreta((s) => s.finishLogin);
+  const login = useKreta((s) => s.login);
   const enterDemo = useKreta((s) => s.enterDemo);
   const status = useKreta((s) => s.status);
   const error = useKreta((s) => s.error);
-  const [url, setUrl] = useState<string | null>(null);
-  const [pasted, setPasted] = useState("");
+  const [schoolText, setSchoolText] = useState("");
+  const [school, setSchool] = useState<{ code: string; name: string } | null>(null);
+  const [list, setList] = useState<{ code: string; name: string }[]>([]);
+  const [user, setUser] = useState("");
+  const [pass, setPass] = useState("");
+  const [show, setShow] = useState(false);
   const [keep, setKeep] = useState(true);
   const [local, setLocal] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seq = useRef(0);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
 
-  const prepare = () => {
-    setUrl(null);
-    setLocal(null);
-    startLogin().then(setUrl, (e: unknown) => setLocal(e instanceof Error ? e.message : "Could not start the sign-in."));
+  // a school code typed by hand (klik035345001) is accepted as it is
+  const typedCode = /^[a-z]{2,6}\d{3,}[a-z0-9]*$/i.test(schoolText.trim()) ? schoolText.trim().toLowerCase() : null;
+  const code = school?.code ?? typedCode;
+
+  const typeSchool = (v: string) => {
+    setSchoolText(v);
+    setSchool(null);
+    if (timer.current) clearTimeout(timer.current);
+    if (v.trim().length < 3) return setList([]);
+    const my = ++seq.current;
+    timer.current = setTimeout(async () => {
+      try {
+        const r = (await (await fetch(`/api/kreta/schools?q=${encodeURIComponent(v.trim())}`)).json()) as { schools?: { code: string; name: string }[] };
+        if (my === seq.current) setList(r.schools ?? []);
+      } catch {
+        if (my === seq.current) setList([]);
+      }
+    }, 300);
   };
-  useEffect(prepare, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const busy = status === "loading";
+  const ready = !!code && user.trim().length >= 2 && pass.length > 0;
+  const go = async () => {
+    if (!ready || !code) return setLocal(k("Fill in your username, password and school."));
+    setLocal(null);
+    const ok = await login(user.trim(), pass, code, keep);
+    if (!ok) setPass("");
+  };
   const shown = local ?? error;
-  const btn: CSSProperties = { background: "var(--k-accent)", color: "var(--k-on-accent)", borderRadius: "var(--k-radius)", ...head };
+  const input: CSSProperties = { background: "var(--k-surface2)", borderColor: "var(--k-line)", color: "var(--k-text)", borderRadius: "var(--k-radius)" };
+  const label = "mb-1 block text-[11px] font-bold";
   return (
-    <div className="space-y-4 pt-2">
+    <form
+      className="space-y-4 pt-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void go();
+      }}
+    >
       <div>
-        <h1 className="text-4xl font-black leading-[0.95]" style={head}>
+        <h1 className="text-[40px] font-black leading-[0.95]" style={head}>
           {k("Your marks,")}
           <br />
           <span style={{ color: "var(--k-accent)" }}>{k("next gen.")}</span>
         </h1>
         <p className="mt-3 text-sm leading-snug" style={{ color: "var(--k-sub)" }}>
-          {k("Sign in with your e-KRÉTA account. You log in on KRÉTA's own page, so Nexus never sees your password.")}
+          {k("Sign in with your e-KRÉTA account to see your marks, timetable, homework and absences in one place.")}
         </p>
       </div>
 
-      <Card>
-        <div className="mb-1 text-xs font-black" style={{ ...head, color: "var(--k-accent)" }}>
-          {k("Step 1")}
+      <Card className="space-y-3">
+        <div className="relative">
+          <label className={label} style={{ color: "var(--k-sub)" }} htmlFor="k-school">
+            {k("School")}
+          </label>
+          <input id="k-school" value={school ? school.name : schoolText} onChange={(e) => typeSchool(e.target.value)} onBlur={() => setTimeout(() => setList([]), 150)} autoComplete="off" placeholder={k("Search your school or type its code")} className="w-full border px-3 py-2.5 text-sm outline-none" style={input} />
+          {list.length > 0 && (
+            <ul className="absolute inset-x-0 top-full z-20 mt-1 max-h-56 overflow-y-auto border p-1 shadow-xl" style={{ background: "var(--k-surface)", borderColor: "var(--k-line)", borderRadius: "var(--k-radius)" }}>
+              {list.map((s) => (
+                <li key={s.code}>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setSchool(s); setList([]); }} className="block w-full px-3 py-2 text-left text-xs">
+                    <span className="block font-bold">{s.name}</span>
+                    <span style={{ color: "var(--k-sub)" }}>{s.code}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!code && schoolText.trim().length >= 3 && list.length === 0 && (
+            <p className="mt-1 text-[10px]" style={{ color: "var(--k-sub)" }}>
+              {k("Pick your school from the list, or type its code (like klik035345001).")}
+            </p>
+          )}
         </div>
-        <p className="mb-3 text-xs" style={{ color: "var(--k-sub)" }}>
-          {k("Open the KRÉTA sign-in and log in as usual.")}
-        </p>
-        {url ? (
-          <a href={url} target="_blank" rel="noopener noreferrer" className="flex w-full items-center justify-center gap-2 px-4 py-3 text-sm font-black" style={btn}>
-            {k("Open KRÉTA sign-in")} <ExternalLink className="size-4" />
-          </a>
-        ) : (
-          <div className="py-3 text-center text-xs" style={{ color: "var(--k-sub)" }}>
-            {local ? <button onClick={prepare} className="font-bold underline">{k("Try again")}</button> : k("Preparing…")}
+        <div>
+          <label className={label} style={{ color: "var(--k-sub)" }} htmlFor="k-user">
+            {k("Username")}
+          </label>
+          <input id="k-user" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" autoCapitalize="off" autoCorrect="off" spellCheck={false} className="w-full border px-3 py-2.5 text-sm outline-none" style={input} />
+        </div>
+        <div>
+          <label className={label} style={{ color: "var(--k-sub)" }} htmlFor="k-pass">
+            {k("Password")}
+          </label>
+          <div className="relative">
+            <input id="k-pass" type={show ? "text" : "password"} value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="current-password" className="w-full border py-2.5 pl-3 pr-16 text-sm outline-none" style={input} />
+            <button type="button" onClick={() => setShow(!show)} className="absolute right-1 top-1/2 -translate-y-1/2 px-3 py-1 text-[11px] font-bold" style={{ color: "var(--k-sub)" }}>
+              {show ? k("Hide") : k("Show")}
+            </button>
           </div>
-        )}
-        <div className="mb-1 mt-4 text-xs font-black" style={{ ...head, color: "var(--k-accent)" }}>
-          {k("Step 2")}
         </div>
-        <p className="mb-2 text-xs" style={{ color: "var(--k-sub)" }}>
-          {k("When the page stops (it may look blank or show an error), copy the whole address from the address bar and paste it here.")}
-        </p>
-        <textarea
-          value={pasted}
-          onChange={(e) => setPasted(e.target.value)}
-          rows={3}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoCorrect="off"
-          placeholder="https://mobil.e-kreta.hu/…?code=…"
-          aria-label={k("Address from KRÉTA")}
-          className="w-full resize-none border px-3 py-2 text-xs outline-none"
-          style={{ background: "var(--k-surface2)", borderColor: "var(--k-line)", color: "var(--k-text)", borderRadius: "var(--k-radius)" }}
-        />
-        <label className="mt-2 flex items-center gap-2 text-xs">
+        <label className="flex items-center gap-2 text-xs">
           <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} style={{ accentColor: "var(--k-accent)" }} />
           {k("Keep me signed in on this device")}
         </label>
         {shown && (
-          <p className="mt-2 text-xs font-semibold" style={{ color: "var(--k-bad)" }} role="alert">
+          <p className="text-xs font-semibold" style={{ color: "var(--k-bad)" }} role="alert">
             {k(shown)}
           </p>
         )}
-        <button disabled={busy || !pasted.trim()} onClick={() => void finishLogin(pasted, keep)} className="mt-3 w-full px-4 py-3 text-sm font-black disabled:opacity-40" style={btn}>
-          {busy ? k("Signing in…") : k("Continue")}
+        <button type="submit" disabled={busy} className="w-full px-4 py-3 text-sm font-black disabled:opacity-50" style={{ background: "var(--k-accent)", color: "var(--k-on-accent)", borderRadius: "var(--k-radius)", boxShadow: "0 10px 30px -10px var(--k-accent)", ...head }}>
+          {busy ? k("Signing in…") : k("Sign in")}
         </button>
       </Card>
 
-      <button onClick={enterDemo} className="w-full border px-4 py-3 text-sm font-bold" style={{ borderColor: "var(--k-line)", borderRadius: "var(--k-radius)" }}>
+      <button type="button" onClick={enterDemo} className="w-full border px-4 py-3 text-sm font-bold" style={{ borderColor: "var(--k-line)", borderRadius: "var(--k-radius)" }}>
         {k("Try it with demo data")}
       </button>
       <p className="text-center text-[10px] leading-snug" style={{ color: "var(--k-sub)" }}>
-        {k("Unofficial and not affiliated with e-KRÉTA. Your sign-in stays on this device; Nexus only passes your requests to KRÉTA and stores nothing.")}
+        {k("Unofficial and not affiliated with e-KRÉTA. Your password goes straight to KRÉTA's own sign-in through Nexus and is never saved or logged. The sign-in stays on this device.")}
       </p>
-    </div>
+    </form>
   );
 }

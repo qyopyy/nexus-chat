@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check } from "lucide-react";
 import LanguagePicker from "@/components/LanguagePicker";
 import { useKreta } from "@/lib/kreta/store";
-import { cleanTheme, contrast, KSUBI99, THEMES, themeById, type KFont, type KTexture, type KTheme } from "@/lib/kreta/themes";
+import { cleanTheme, contrast, NOIR, THEMES, themeById, type KFont, type KTexture, type KTheme } from "@/lib/kreta/themes";
 import { Card, Chip, head, Title } from "./ui";
 import { useK } from "./useK";
 
@@ -42,13 +42,11 @@ export default function ThemePanel() {
   const setTheme = useKreta((s) => s.setTheme);
   const setCustom = useKreta((s) => s.setCustom);
   const [draft, setDraft] = useState<KTheme>(() => custom ?? { ...themeById(themeId), id: "custom", name: "My theme" });
-  useEffect(() => {
-    if (custom) setDraft(custom);
-  }, [custom]);
+  // the editor keeps what was typed (spaces included); only the saved copy is cleaned
   const patch = (p: Partial<KTheme>) => {
-    const next = cleanTheme({ ...draft, ...p, light: undefined });
-    setDraft(next);
-    setCustom(next);
+    const raw = { ...draft, ...p };
+    setDraft(raw);
+    setCustom(cleanTheme({ ...raw, light: undefined }));
   };
   const lowText = contrast(draft.bg, draft.text) < 4.5;
   const lowAccent = contrast(draft.bg, draft.accent) < 3;
@@ -66,7 +64,7 @@ export default function ThemePanel() {
       </Card>
 
       <Card>
-        <Title right={<Chip onClick={() => patch({ ...KSUBI99, id: "custom", name: draft.name })}>{k("Start from Ksubi 99")}</Chip>}>{k("Make your own")}</Title>
+        <Title right={<Chip onClick={() => patch({ ...NOIR, id: "custom", name: draft.name })}>{k("Reset to Noir")}</Chip>}>{k("Make your own")}</Title>
         <label className="mb-3 block text-xs font-bold" style={{ color: "var(--k-sub)" }}>
           {k("Name")}
           <input value={draft.name} maxLength={24} onChange={(e) => patch({ name: e.target.value })} className="mt-1 w-full border px-3 py-2 text-sm font-normal outline-none" style={{ background: "var(--k-surface2)", borderColor: "var(--k-line)", color: "var(--k-text)", borderRadius: "var(--k-radius)" }} />
@@ -102,9 +100,9 @@ export default function ThemePanel() {
               {k("Texture")}
             </div>
             <div className="flex flex-wrap gap-2">
-              {(["denim", "grain", "grid", "none"] as KTexture[]).map((x) => (
+              {(["glow", "denim", "grain", "grid", "none"] as KTexture[]).map((x) => (
                 <Chip key={x} active={draft.texture === x} onClick={() => patch({ texture: x })}>
-                  {k(x === "denim" ? "Denim" : x === "grain" ? "Grain" : x === "grid" ? "Grid" : "Plain")}
+                  {k(x === "glow" ? "Glow" : x === "denim" ? "Denim" : x === "grain" ? "Grain" : x === "grid" ? "Grid" : "Plain")}
                 </Chip>
               ))}
             </div>

@@ -5,7 +5,7 @@ export const head: CSSProperties = { fontFamily: "var(--k-head)", textTransform:
 
 export function Card({ children, className = "", style, role }: { children: ReactNode; className?: string; style?: CSSProperties; role?: string }) {
   return (
-    <div role={role} className={`border p-4 ${className}`} style={{ background: "var(--k-surface)", borderColor: "var(--k-line)", borderRadius: "var(--k-radius)", ...style }}>
+    <div role={role} className={`border p-4 ${className}`} style={{ background: "var(--k-surface)", borderColor: "var(--k-line)", borderRadius: "var(--k-radius)", boxShadow: "0 1px 0 rgba(255,255,255,.04) inset, 0 12px 28px -18px rgba(0,0,0,.8)", ...style }}>
       {children}
     </div>
   );

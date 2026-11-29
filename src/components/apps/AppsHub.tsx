@@ -173,9 +173,9 @@ const TOOLS: {
   {
     id: "kreta",
     name: "Nexus KRÉTA",
-    tag: "Grade checker · e-KRÉTA sign-in · themes",
-    desc: "Your e-KRÉTA marks, timetable, homework, tests and absences in a new look. Averages per subject, a what-do-I-need calculator, and custom themes with Ksubi 99 by default. Unofficial: you sign in on KRÉTA's own page.",
-    bg: "linear-gradient(135deg,#d4ff2a,#0b0b0c 60%,#ff4d3d)",
+    tag: "Marks · timetable · homework · themes",
+    desc: "Sign in with your e-KRÉTA account inside Nexus and see marks, timetable, homework, tests and absences in a black and red app. Averages per subject, a what-do-I-need calculator and custom themes. Also available as its own iPhone and Android app. Unofficial.",
+    bg: "linear-gradient(135deg,#e5202f,#050506 65%,#7f1d1d)",
     emoji: "🎓",
     Icon: GraduationCap,
   },

@@ -10,7 +10,11 @@ export const NEXUS_RELEASE: ReleaseNote = {
   items: [
     {
       title: "Nexus KRÉTA",
-      body: "Apps → Nexus KRÉTA. Your e-KRÉTA marks with averages per subject, a what-do-I-need calculator, timetable with cancelled and substituted lessons, homework, tests and absences. Custom themes, with Ksubi 99 as the default. You sign in on KRÉTA's own page, so Nexus never sees your password. Unofficial; there is a demo mode to look around.",
+      body: "Apps → Nexus KRÉTA, also as its own iPhone and Android app. Sign in inside Nexus with your e-KRÉTA username, password and school (your password is never saved or logged). Marks with averages per subject, a what-do-I-need calculator, timetable with cancelled and substituted lessons, homework, tests and absences. New black and red look with custom themes. Unofficial; there is a demo mode to look around.",
+    },
+    {
+      title: "Journey planner",
+      body: "Map → 🚆 → Journey planner, or tap a station and choose Journeys from here. Trains, buses and HÉV between any two stations or towns, with times, changes and fares, from menetrendek.hu.",
     },
     {
       title: "Trains, trams, buses and ferries on Nexus Map",

@@ -36,7 +36,7 @@ export default function GradesTab({ data, theme, now }: { data: KretaData; theme
         <Empty>{k("No marks in this period yet.")}</Empty>
       ) : (
         <>
-          <Card style={{ borderColor: "var(--k-accent)" }}>
+          <Card style={{ borderColor: "color-mix(in srgb, var(--k-accent) 55%, var(--k-line))", background: "linear-gradient(135deg, color-mix(in srgb, var(--k-accent) 20%, var(--k-surface)), var(--k-surface) 72%)" }}>
             <div className="flex items-end justify-between gap-3">
               <div>
                 <div className="text-[11px] font-bold" style={{ color: "var(--k-sub)", ...head }}>

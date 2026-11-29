@@ -20,7 +20,7 @@ function localize(a: Planned): Planned {
     if (!m) continue;
     const [tpl, where, time, n] = make(m).split("\u0001");
     const t = dict[tpl];
-    if (t) body = t.replace("{where}", where).replace("{time}", time).replace("{n}", n ?? "");
+    if (t) body = t.replace("{where}", () => where).replace("{time}", () => time).replace("{n}", () => n ?? "");
     break;
   }
   return { ...a, title: a.title.replace(/^(.+?) to (.+)$/, "$1 → $2"), body };
