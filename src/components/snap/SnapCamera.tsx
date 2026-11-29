@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Camera, Check, ChevronLeft, Copy, Download, Grid3x3, Images, Lightbulb, Link2, MessageSquarePlus, Mic, MicOff, PersonStanding, Radar, RefreshCw, RotateCcw, Search, Send, Settings as SettingsIcon, Share2, Shirt, SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserPlus, Video, X, Zap, ZapOff } from "lucide-react";
 import { toast, useApp, conversationTitle, openModal } from "@/store/app";
 import { sendMessage } from "@/lib/data";
-import { createShare, removeVault, shareLink, uploadVault, type VaultFile, type VaultShare } from "@/lib/protect";
+import { removeVault, type VaultFile, type VaultShare } from "@/lib/protect";
+import { enqueueSnap, isOnline, onSnapUploaded, retrySnap, sendSnapNow, snapQueueInfo, startSnapQueue, subscribeSnapQueue } from "@/lib/snapQueue";
 import {
   SNAP_EXPIRY,
   SNAP_FOLDER,
@@ -251,9 +252,16 @@ export default function SnapCamera({
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const [recMs, setRecMs] = useState<number | null>(null);
   const [shot, setShot] = useState<Shot | null>(null);
-  const [phase, setPhase] = useState<"idle" | "saving" | "done" | "failed">("idle");
+  const shotRef = useRef<Shot | null>(null);
+  shotRef.current = shot;
+  const [phase, setPhase] = useState<"idle" | "saving" | "queued" | "done" | "failed">("idle");
   const [progress, setProgress] = useState(0);
   const [failMsg, setFailMsg] = useState("");
+  const shotIdRef = useRef("");
+  const camIdRef = useRef<string | null>(null);
+  const [camTick, setCamTick] = useState(0);
+  const [cams, setCams] = useState<{ id: string; label: string }[]>([]);
+  const [qInfo, setQInfo] = useState(() => snapQueueInfo());
   const [saved, setSaved] = useState<Saved | null>(null);
   const [gallery, setGallery] = useState(false);
   const [voice, setVoice] = useState(false);
@@ -418,7 +426,9 @@ export default function SnapCamera({
       // ask for the best size first, then ease off (some phones refuse an exact size) before giving up
       const open = async (audio: boolean) => {
         let last: unknown = null;
-        for (const c of constraintLadder(f, qq, audio)) {
+        for (const c0 of constraintLadder(f, qq, audio)) {
+          // a chosen webcam replaces "front/back" with that exact device
+          const c: MediaStreamConstraints = camIdRef.current && typeof c0.video === "object" ? { ...c0, video: { ...c0.video, facingMode: undefined, deviceId: { exact: camIdRef.current } } } : c0;
           try {
             return await navigator.mediaDevices.getUserMedia(c);
           } catch (e) {
@@ -491,6 +501,11 @@ export default function SnapCamera({
         await v.play().catch(() => undefined);
       }
       setReady(true);
+      // every camera this computer or phone has (labels only appear once the camera is allowed)
+      void navigator.mediaDevices
+        .enumerateDevices()
+        .then((all) => setCams(all.filter((d) => d.kind === "videoinput").map((d, i) => ({ id: d.deviceId, label: d.label || `Camera ${i + 1}` }))))
+        .catch(() => undefined);
     },
     [stop],
   );
@@ -500,7 +515,18 @@ export default function SnapCamera({
     if (shot || gallery || voice || avatarOn) return;
     void start(facing, mode === "video", qKey);
     return stop;
-  }, [facing, mode, qKey, shot, gallery, voice, avatarOn, start, stop]);
+  }, [facing, mode, qKey, camTick, shot, gallery, voice, avatarOn, start, stop]);
+
+  /** next webcam / lens: picks the following camera in the list and restarts the preview */
+  const nextCamera = useCallback(() => {
+    if (cams.length < 2) return;
+    const cur = streamRef.current?.getVideoTracks()[0]?.getSettings().deviceId ?? camIdRef.current;
+    const i = cams.findIndex((c) => c.id === cur);
+    const next = cams[(i + 1) % cams.length];
+    camIdRef.current = next.id;
+    toast(next.label.slice(0, 40));
+    setCamTick((n) => n + 1);
+  }, [cams]);
 
   // short screens (iPhone SE, split view, landscape) get tighter controls
   useEffect(() => {
@@ -803,20 +829,25 @@ export default function SnapCamera({
       setProgress(0);
       setFailMsg("");
       setSaved(null);
+      const pr = prefsRef.current;
+      const id = shotIdRef.current || (shotIdRef.current = crypto.randomUUID());
       try {
-        const vault = await uploadVault(file, SNAP_FOLDER, (p) => live() && setProgress(p), {
-          kind: file.type.startsWith("video/") ? "video" : "artwork",
-          note: snapNote(geo),
-          duration_ms: durationMs,
-          original: true,
-        });
-        const pr = prefsRef.current;
-        const share = await createShare(vault.id, { expiresInHours: expiry, maxDownloads: pr.maxDownloads || null, password: "", download: pr.linkDownload });
-        const link = shareLink(share);
+        // kept on this device first, so a dropped connection, a closed tab or a reload can't lose it
+        await enqueueSnap(file, { id, kind: file.type.startsWith("video/") ? "video" : "artwork", durationMs, note: snapNote(geo), expiryHours: expiry, maxDownloads: pr.maxDownloads || null, download: pr.linkDownload });
+        const r = await sendSnapNow(id, (p) => live() && setProgress(p));
         if (!live()) return;
-        setSaved({ vault, share, link });
-        setPhase("done");
-        if (pr.autoCopyLink) void copyText(link).then((ok) => ok && toast("Link copied", "success"));
+        if (!r) {
+          setPhase("queued"); // an upload of this one is already running
+        } else if (r.ok) {
+          setSaved({ vault: r.vault, share: r.share, link: r.link });
+          setPhase("done");
+          if (pr.autoCopyLink) void copyText(r.link).then((ok) => ok && toast("Link copied", "success"));
+        } else if (r.permanent) {
+          setFailMsg(r.message);
+          setPhase("failed");
+        } else {
+          setPhase("queued"); // no connection yet: it stays queued and uploads by itself
+        }
       } catch (e) {
         if (!live()) return;
         setFailMsg(e instanceof Error ? e.message : "Couldn't save to your vault.");
@@ -844,6 +875,7 @@ export default function SnapCamera({
     (file: File, video: boolean, durationMs: number | null) => {
       stop();
       recordSnap();
+      shotIdRef.current = crypto.randomUUID();
       setShot({ file, url: URL.createObjectURL(file), video, durationMs });
       if (prefsRef.current.downloadCopy) downloadFile(file);
       if (prefsRef.current.autoSave) void begin(file, durationMs);
@@ -1112,6 +1144,30 @@ export default function SnapCamera({
     return () => window.removeEventListener("keydown", onKey);
   }, [keyOk, ready, avatarReady]);
 
+  // the queue keeps running in the background; show its state and pick up a finished upload
+  useEffect(() => {
+    startSnapQueue();
+    const off = subscribeSnapQueue(() => setQInfo(snapQueueInfo()));
+    const on = () => setQInfo(snapQueueInfo());
+    window.addEventListener("online", on);
+    window.addEventListener("offline", on);
+    const done = onSnapUploaded((r) => {
+      if (r.id === shotIdRef.current && shotRef.current) {
+        setSaved({ vault: r.vault, share: r.share, link: r.link });
+        setPhase("done");
+        if (prefsRef.current.autoCopyLink) void copyText(r.link).then((ok) => ok && toast("Link copied", "success"));
+      } else {
+        toast("Your snap finished uploading", "success");
+      }
+    });
+    return () => {
+      off();
+      done();
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", on);
+    };
+  }, []);
+
   const retake = () => {
     saveSeq.current++; // an upload still running no longer touches the screen
     geoRef.current = null;
@@ -1194,6 +1250,11 @@ export default function SnapCamera({
       {flags.dailyPrompt && !limits.notice && (
         <div role="status" className="pointer-events-none absolute inset-x-0 top-0 z-[34] mx-auto mt-safe-3 w-fit max-w-[92%] rounded-full bg-white/90 px-3 py-1 text-center text-xs font-bold text-black shadow-lg">
           📸 {flags.dailyPrompt}
+        </div>
+      )}
+      {qInfo.label && (
+        <div role="status" className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+3.6rem)] z-[33] mx-auto w-fit max-w-[92%] rounded-full bg-black/70 px-3 py-1 text-center text-xs font-semibold text-white ring-1 ring-white/20">
+          {isOnline() ? "☁️" : "📴"} {qInfo.label}
         </div>
       )}
       {!limits.enabled && (
@@ -1338,6 +1399,11 @@ export default function SnapCamera({
               <Tool label="Caption and frames" on={panel === "caption" || !!caption || !!sticker || overlay !== "none"} onClick={() => setPanel((p) => (p === "caption" ? null : "caption"))}>
                 <Type className="size-5" />
               </Tool>
+              {cams.length > 1 && (cams.length > 2 || !isIos) && (
+                <Tool label={`Switch camera (${cams.length})`} on={!!camIdRef.current} onClick={() => !recording && nextCamera()}>
+                  <Camera className="size-5" />
+                </Tool>
+              )}
               <Tool label="Voice messages" on={voice} onClick={() => !recording && setVoice(true)}>
                 <Mic className="size-5" />
               </Tool>
@@ -1628,6 +1694,16 @@ export default function SnapCamera({
                   <div className="h-1.5 overflow-hidden rounded-full bg-white/15">
                     <div className="h-full bg-white transition-all" style={{ width: `${Math.max(4, progress * 100)}%` }} />
                   </div>
+                </div>
+              )}
+              {phase === "queued" && (
+                <div className="space-y-2">
+                  <p className="text-xs text-amber-200">
+                    {isOnline() ? "Saved on this device. Uploading as soon as the connection allows." : "No internet. Saved on this device. It uploads by itself when you're back online."}
+                  </p>
+                  <button type="button" onClick={() => void retrySnap(shotIdRef.current).then(() => save(shot.file, shot.durationMs, geoRef.current))} className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-black">
+                    Try now
+                  </button>
                 </div>
               )}
               {phase === "done" && saved && (

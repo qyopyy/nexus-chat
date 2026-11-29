@@ -118,9 +118,9 @@ export async function uploadVault(
   file: File,
   folder: string,
   onProgress?: (p: number) => void,
-  meta?: { kind?: VaultKind; artist?: string; title?: string; note?: string; duration_ms?: number | null; /** store exactly as given (already encoded at the quality the user picked) */ original?: boolean },
+  meta?: { kind?: VaultKind; artist?: string; title?: string; note?: string; duration_ms?: number | null; /** store exactly as given (already encoded at the quality the user picked) */ original?: boolean; /** fixed id: a retry after a dropped connection reuses the same row and file */ id?: string },
 ) {
-  const id = crypto.randomUUID();
+  const id = meta?.id ?? crypto.randomUUID();
   let upload: Blob = file;
   let uploadName = file.name;
   let uploadMime = file.type || "application/octet-stream";
@@ -155,7 +155,7 @@ export async function uploadVault(
   }
   const kind = meta?.kind ?? guessVaultKind(file);
   // register first so the quota is checked before any bytes move
-  const { data: row, error } = await supabase
+  const ins = await supabase
     .from("vault_files")
     .insert({
       id,
@@ -173,7 +173,14 @@ export async function uploadVault(
     })
     .select()
     .single();
-  if (error) throw new Error(errorText(error));
+  let row = ins.data;
+  if (ins.error) {
+    const error = ins.error;
+    // a retry of the same recording: the row from the dropped attempt is still there, so just send the bytes again
+    const again = meta?.id && (error as { code?: string }).code === "23505" ? await supabase.from("vault_files").select().eq("id", id).maybeSingle() : null;
+    if (!again?.data) throw new Error(errorText(error));
+    row = again.data;
+  }
   try {
     const { data: s } = await supabase.auth.getSession();
     await new Promise<void>((res, rej) => {
@@ -189,7 +196,8 @@ export async function uploadVault(
       x.send(upload);
     });
   } catch (e) {
-    await supabase.from("vault_files").delete().eq("id", id);
+    // a fixed-id upload keeps its row so the retry reuses it; a normal one is cleaned up
+    if (!meta?.id) await supabase.from("vault_files").delete().eq("id", id);
     throw e;
   }
   return row as VaultFile;

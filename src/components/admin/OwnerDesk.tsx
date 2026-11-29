@@ -1,6 +1,7 @@
 "use client";
 
 import LiveControl from "./LiveControl";
+import StorageLimits from "./StorageLimits";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase, errorText } from "@/lib/supabase";
@@ -250,7 +251,10 @@ export default function OwnerDesk({ userId }: { userId?: string }) {
         )}
 
         {tab === "Storage" && (
-          <section className="mt-4">
+          <section className="mt-4 space-y-4">
+            <Panel title="Storage limits (Nexus Drive & Snap)">
+              <StorageLimits />
+            </Panel>
             <Panel title="Largest Acetate files">
               {files.map((file) => (
                 <div key={file.path} className="flex justify-between gap-3 border-b border-line py-2 text-sm">
