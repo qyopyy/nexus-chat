@@ -1,0 +1,367 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft } from "lucide-react";
+import * as C from "@/lib/pet/petCore";
+import { usePet } from "@/lib/pet/petStore";
+import { askPermission, notifyMode } from "@/lib/pet/petNotify";
+import { loadHome } from "@/lib/homePlace";
+import { PetStage, PET_CSS } from "./PetStage";
+import { PetScan } from "./PetScan";
+import { PetGame } from "./PetGame";
+import { PetAR } from "./PetAR";
+
+type Tab = "home" | "quests" | "shop" | "more";
+const NEEDS: { k: C.NeedKey; label: string; emoji: string; color: string }[] = [
+  { k: "hunger", label: "Food", emoji: "🍖", color: "#fb923c" },
+  { k: "happy", label: "Joy", emoji: "💗", color: "#f472b6" },
+  { k: "energy", label: "Energy", emoji: "⚡", color: "#facc15" },
+  { k: "clean", label: "Clean", emoji: "🫧", color: "#38bdf8" },
+];
+
+function Bar({ pct, color, warn = false }: { pct: number; color: string; warn?: boolean }) {
+  return (
+    <div className="h-2.5 overflow-hidden rounded-full bg-white/10">
+      <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.max(2, pct)}%`, background: warn && pct < 25 ? "#ef4444" : color }} />
+    </div>
+  );
+}
+
+export function inviteUrl(name: string, species: string, origin?: string): string {
+  const o = origin ?? (typeof window !== "undefined" ? window.location.origin : "https://nexusproject.cc");
+  return `${o}/pet?invite=${encodeURIComponent(C.cleanName(name))}&s=${species === "dog" ? "dog" : "cat"}`;
+}
+
+/** Nexus Pet. `initialPhoto` (from Nexus Snap) starts the scan straight away when there's no pet yet. */
+export function NexusPet({ onBack, initialPhoto, invite, onOpenMap }: { onBack?: () => void; initialPhoto?: Blob | string | null; invite?: string | null; onOpenMap?: () => void }) {
+  const { pet, loaded, now, toast, load, refresh } = usePet();
+  const S = usePet();
+  const [tab, setTab] = useState<Tab>("home");
+  const [food, setFood] = useState(false);
+  const [game, setGame] = useState(false);
+  const [ar, setAr] = useState(false);
+  const [bubble, setBubble] = useState(0);
+  const [confirmRelease, setConfirmRelease] = useState(false);
+  const [rename, setRename] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [mode, setMode] = useState<"native" | "page" | "none">("none");
+  const [shown, setShown] = useState<typeof toast>(null);
+  const [rescan, setRescan] = useState(false);
+  const [offer, setOffer] = useState(true);
+
+  useEffect(() => {
+    load();
+    setMode(notifyMode());
+  }, [load]);
+  useEffect(() => {
+    const t = setInterval(refresh, 20_000);
+    const v = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", v);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", v);
+    };
+  }, [refresh]);
+  useEffect(() => {
+    if (!toast) return;
+    setShown(toast);
+    const t = setTimeout(() => setShown((s) => (s?.id === toast.id ? null : s)), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const home = useMemo(() => (typeof window === "undefined" ? null : loadHome()), [tab, pet]);
+
+  if (!loaded) return <div className="grid h-full place-items-center bg-[#0e1226] text-white/60">Loading…</div>;
+  if (!pet) return <PetScan initialPhoto={initialPhoto} invite={invite} onBack={onBack} onAdopt={(sp, name, look, avatar) => S.adopt(sp, name, look, avatar)} />;
+  if (rescan) return <PetScan initialPhoto={initialPhoto} existing={{ name: pet.name, species: pet.species }} onBack={() => { setRescan(false); setOffer(false); }} onAdopt={(sp, name, look, avatar) => { S.relook(sp, name, look, avatar); setRescan(false); setOffer(false); }} />;
+
+  const mood = C.moodOf(pet, now);
+  const lv = C.levelInfo(pet.xp);
+  const napping = C.isNapping(pet, now);
+  const night = C.isNight(now);
+  const quests = pet.quests.items;
+  const ready = quests.filter((q) => q.progress >= q.goal && !q.claimed).length;
+  const says = C.say(mood, bubble + Math.floor(now / 60_000));
+
+  async function invitePeople() {
+    const url = inviteUrl(pet!.name, pet!.species);
+    const text = `Meet ${pet!.name}! I'm raising a ${pet!.species} on Nexus Pet. Scan your own and let's compare 🐾`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Nexus Pet", text, url });
+        return;
+      }
+    } catch {
+      return; // share sheet cancelled
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt("Copy this invite", `${text} ${url}`);
+    }
+  }
+  async function toggleReminders(on: boolean) {
+    if (on && !(await askPermission())) {
+      S.say({ state: pet!, ok: false, msg: "Notifications are blocked. Allow them in settings to get reminders." });
+      return;
+    }
+    S.setRemind({ on });
+  }
+  const openMap = () => (onOpenMap ? onOpenMap() : (window.location.href = "/map"));
+
+  return (
+    <div className="nxp relative flex h-full min-h-0 flex-col bg-[#0e1226] text-white">
+      <style>{PET_CSS}</style>
+      {/* header */}
+      <div className="flex items-center gap-2 px-3 pb-2 pt-[max(10px,env(safe-area-inset-top))]">
+        {onBack && (
+          <button onClick={onBack} className="grid size-9 place-items-center rounded-full bg-white/10 active:bg-white/20" aria-label="Back">
+            <ChevronLeft className="size-5" />
+          </button>
+        )}
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-base font-extrabold">{pet.name}</div>
+          <div className="text-[11px] text-white/60">{C.stageOf(lv.level)} {pet.species} · {C.ageText(pet, now)}</div>
+        </div>
+        {pet.streak.count > 0 && <div className="rounded-full bg-orange-500/20 px-2.5 py-1 text-xs font-bold text-orange-200">🔥 {pet.streak.count}</div>}
+        <div className="rounded-full bg-yellow-400/20 px-2.5 py-1 text-xs font-bold text-yellow-200">🪙 {pet.coins}</div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto pb-24">
+        {tab === "home" && (
+          <>
+            {initialPhoto && offer && (
+              <div className="mx-3 mb-2 flex items-center gap-2 rounded-2xl bg-violet-500/20 px-3 py-2 text-sm">
+                <span className="flex-1">📸 Update {pet.name}&apos;s look from your new photo?</span>
+                <button onClick={() => setRescan(true)} className="rounded-full bg-violet-500 px-3 py-1 text-xs font-extrabold">Scan</button>
+                <button onClick={() => setOffer(false)} className="px-1 text-white/60" aria-label="Dismiss">✕</button>
+              </div>
+            )}
+            {/* stage */}
+            <div className="relative mx-3 overflow-hidden rounded-3xl" style={{ background: night ? "linear-gradient(180deg,#1e1b4b,#312e81 60%,#3b2f6b)" : "linear-gradient(180deg,#7dd3fc,#bae6fd 55%,#fde68a)" }}>
+              <div className="absolute inset-x-0 bottom-0 h-16" style={{ background: night ? "#2a2552" : "#d9a066", opacity: 0.55 }} />
+              <div className="absolute right-5 top-4 text-3xl">{night ? "🌙" : "☀️"}</div>
+              <div className="relative mx-auto h-64 w-64 pt-4">
+                <PetStage look={pet.look} mood={mood} accs={pet.worn} onPoke={() => (napping ? S.wake() : (S.petIt(), setBubble((b) => b + 1)))} />
+              </div>
+              <div className="relative mx-4 mb-3 rounded-2xl bg-black/40 px-3 py-2 text-center text-sm backdrop-blur">{napping ? "Zzz… (tap to wake)" : says}</div>
+            </div>
+            {/* level */}
+            <div className="mx-4 mt-3">
+              <div className="mb-1 flex justify-between text-xs font-bold text-white/70">
+                <span>Level {lv.level}</span>
+                <span>{lv.level >= 99 ? "MAX" : `${lv.into} / ${lv.need} XP`}</span>
+              </div>
+              <Bar pct={lv.pct} color="#a78bfa" />
+            </div>
+            {/* needs */}
+            <div className="mx-4 mt-3 grid grid-cols-2 gap-x-4 gap-y-2">
+              {NEEDS.map((n) => (
+                <div key={n.k}>
+                  <div className="mb-0.5 flex justify-between text-[11px] font-semibold text-white/70">
+                    <span>{n.emoji} {n.label}</span>
+                    <span>{Math.round(pet.needs[n.k])}</span>
+                  </div>
+                  <Bar pct={pet.needs[n.k]} color={n.color} warn />
+                </div>
+              ))}
+            </div>
+            {/* actions */}
+            <div className="mx-4 mt-4 grid grid-cols-5 gap-2">
+              {[
+                { e: "🍖", l: "Feed", f: () => setFood((v) => !v) },
+                { e: "🤚", l: "Pet", f: () => (napping ? S.wake() : S.petIt()) },
+                { e: "🎾", l: "Play", f: () => (C.canPlay(pet, now) ? setGame(true) : S.say({ state: pet, ok: false, msg: napping ? `${pet.name} is napping.` : `${pet.name} is too tired to play.` })) },
+                { e: "🛁", l: "Bath", f: () => S.wash() },
+                { e: napping ? "☀️" : "😴", l: napping ? "Wake" : "Nap", f: () => (napping ? S.wake() : S.nap()) },
+              ].map((a) => (
+                <button key={a.l} onClick={a.f} className="rounded-2xl bg-white/10 py-2.5 text-center active:scale-95 active:bg-white/20">
+                  <div className="text-2xl">{a.e}</div>
+                  <div className="text-[11px] font-bold">{a.l}</div>
+                </button>
+              ))}
+            </div>
+            {food && (
+              <div className="mx-4 mt-2 grid grid-cols-3 gap-2 rounded-2xl bg-white/5 p-2">
+                {C.FOODS.map((f) => (
+                  <button key={f.id} onClick={() => { S.feed(f.id); setFood(false); }} className="rounded-xl bg-white/10 p-2 text-center active:bg-white/20">
+                    <div className="text-2xl">{f.emoji}</div>
+                    <div className="text-xs font-bold">{f.label}</div>
+                    <div className="text-[10px] text-white/60">{f.cost ? `🪙 ${f.cost}` : "free"}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="mx-4 mt-3 grid grid-cols-2 gap-2">
+              <button onClick={() => setAr(true)} className="rounded-2xl bg-gradient-to-r from-violet-500 to-fuchsia-500 py-3 text-sm font-extrabold active:scale-[.98]">📷 See {pet.name} in AR</button>
+              <button onClick={invitePeople} className="rounded-2xl bg-white/10 py-3 text-sm font-extrabold active:bg-white/20">{copied ? "Copied ✓" : "💌 Invite a friend"}</button>
+            </div>
+          </>
+        )}
+
+        {tab === "quests" && (
+          <div className="px-4 pt-1">
+            <div className="mb-2 text-sm text-white/60">New quests every day. Finish them for XP and coins.</div>
+            <div className="space-y-2">
+              {quests.map((q) => {
+                const done = q.progress >= q.goal;
+                return (
+                  <div key={q.id} className="rounded-2xl bg-white/10 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-sm font-bold">{C.QUEST_TEXT[q.kind](q.goal)}</div>
+                      <div className="shrink-0 text-xs text-white/70">{q.xp} XP · 🪙 {q.coins}</div>
+                    </div>
+                    <div className="mt-2 flex items-center gap-3">
+                      <div className="flex-1"><Bar pct={(q.progress / q.goal) * 100} color="#34d399" /></div>
+                      <div className="text-xs font-bold text-white/70">{q.progress}/{q.goal}</div>
+                      <button disabled={!done || q.claimed} onClick={() => S.claim(q.id)} className={`rounded-full px-3 py-1 text-xs font-extrabold ${q.claimed ? "bg-white/5 text-white/40" : done ? "bg-emerald-500 text-white" : "bg-white/10 text-white/40"}`}>
+                        {q.claimed ? "Claimed" : "Claim"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-4 rounded-2xl bg-orange-500/10 p-3 text-sm text-orange-100">🔥 Streak: {pet.streak.count} day{pet.streak.count === 1 ? "" : "s"}. Visit every day for a coin bonus each 7th day.</div>
+          </div>
+        )}
+
+        {tab === "shop" && (
+          <div className="px-4 pt-1">
+            <div className="mb-2 text-sm text-white/60">You have 🪙 {pet.coins}. Earn coins from quests, games and photos.</div>
+            <div className="grid grid-cols-2 gap-3">
+              {C.GEAR.map((g) => {
+                const own = pet.owned.includes(g.id);
+                const worn = pet.worn.includes(g.id);
+                return (
+                  <div key={g.id} className="rounded-2xl bg-white/10 p-3 text-center">
+                    <div className="mx-auto h-24 w-24">
+                      <PetStage look={pet.look} mood="happy" accs={[g.id]} />
+                    </div>
+                    <div className="mt-1 text-sm font-bold">{g.emoji} {g.label}</div>
+                    {own ? (
+                      <button onClick={() => S.wear(g.id, !worn)} className={`mt-2 w-full rounded-full py-1.5 text-xs font-extrabold ${worn ? "bg-white/15" : "bg-emerald-500"}`}>{worn ? "Take off" : "Wear"}</button>
+                    ) : (
+                      <button onClick={() => S.buy(g.id)} disabled={pet.coins < g.cost} className={`mt-2 w-full rounded-full py-1.5 text-xs font-extrabold ${pet.coins >= g.cost ? "bg-yellow-400 text-black" : "bg-white/10 text-white/40"}`}>🪙 {g.cost}</button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {tab === "more" && (
+          <div className="space-y-4 px-4 pt-1">
+            <section>
+              <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-white/50">Badges {pet.badges.length}/{C.BADGES.length}</h3>
+              <div className="grid grid-cols-4 gap-2">
+                {C.BADGES.map((b) => {
+                  const has = pet.badges.includes(b.id);
+                  return (
+                    <div key={b.id} title={b.hint} className={`rounded-xl p-2 text-center ${has ? "bg-white/15" : "bg-white/5 opacity-50"}`}>
+                      <div className={`text-2xl ${has ? "" : "grayscale"}`}>{b.emoji}</div>
+                      <div className="text-[10px] font-bold leading-tight">{b.label}</div>
+                      {!has && <div className="mt-0.5 text-[9px] leading-tight text-white/50">{b.hint}</div>}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+            <section className="rounded-2xl bg-white/10 p-3">
+              <h3 className="text-sm font-extrabold">🏠 {pet.name} at home</h3>
+              <p className="mt-1 text-xs text-white/60">{home ? `Your house is set to "${home.name}". ${pet.name} waits there on Nexus Map.` : "Set your house on Nexus Map (search an address or tap on the map, then Set as my house) and your pet will sit at the door."}</p>
+              <button onClick={openMap} className="mt-2 rounded-full bg-white/15 px-4 py-1.5 text-xs font-extrabold">{home ? "Open Nexus Map" : "Set my house on the map"}</button>
+            </section>
+            <section className="rounded-2xl bg-white/10 p-3">
+              <h3 className="text-sm font-extrabold">🔔 Reminders</h3>
+              <label className="mt-2 flex items-center justify-between text-sm">
+                <span>Remind me to feed and pet {pet.name}</span>
+                <input type="checkbox" className="size-5 accent-pink-500" checked={pet.remind.on} onChange={(e) => void toggleReminders(e.target.checked)} />
+              </label>
+              {pet.remind.on && (
+                <div className="mt-2 space-y-2 text-sm">
+                  <label className="flex items-center justify-between"><span>Hunger</span><input type="checkbox" className="size-5 accent-pink-500" checked={pet.remind.feed} onChange={(e) => S.setRemind({ feed: e.target.checked })} /></label>
+                  <label className="flex items-center justify-between"><span>Miss you</span><input type="checkbox" className="size-5 accent-pink-500" checked={pet.remind.pet} onChange={(e) => S.setRemind({ pet: e.target.checked })} /></label>
+                  <div className="flex items-center justify-between">
+                    <span>Quiet hours</span>
+                    <span className="flex items-center gap-1">
+                      <HourSelect v={pet.remind.quiet.from} onChange={(h) => S.setRemind({ quiet: { from: h, to: pet.remind.quiet.to } })} />
+                      <span>to</span>
+                      <HourSelect v={pet.remind.quiet.to} onChange={(h) => S.setRemind({ quiet: { from: pet.remind.quiet.from, to: h } })} />
+                    </span>
+                  </div>
+                </div>
+              )}
+              <p className="mt-2 text-[11px] text-white/50">{mode === "native" ? "In the app, reminders are scheduled on your phone and arrive even when Nexus is closed." : mode === "page" ? "In a browser, reminders only appear while this page is open. The phone app delivers them when closed." : "Reminders aren't supported in this browser."}</p>
+            </section>
+            <section className="rounded-2xl bg-white/10 p-3">
+              <h3 className="text-sm font-extrabold">💌 Invite friends</h3>
+              <p className="mt-1 text-xs text-white/60">Share a link so a friend can scan their own pet. Pets live on each person&apos;s device, so friends can&apos;t visit each other yet.</p>
+              <button onClick={invitePeople} className="mt-2 rounded-full bg-pink-500 px-4 py-1.5 text-xs font-extrabold">{copied ? "Copied ✓" : "Invite a friend"}</button>
+            </section>
+            <section className="rounded-2xl bg-white/10 p-3">
+              <h3 className="text-sm font-extrabold">✏️ Profile</h3>
+              {rename === null ? (
+                <div className="mt-2 flex gap-2">
+                  <button onClick={() => setRename(pet.name)} className="rounded-full bg-white/15 px-4 py-1.5 text-xs font-extrabold">Rename {pet.name}</button>
+                  <button onClick={() => setConfirmRelease(true)} className="rounded-full bg-red-500/20 px-4 py-1.5 text-xs font-extrabold text-red-200">Release pet…</button>
+                </div>
+              ) : (
+                <div className="mt-2 flex gap-2">
+                  <input value={rename} maxLength={16} onChange={(e) => setRename(e.target.value)} className="min-w-0 flex-1 rounded-xl bg-white/10 px-3 py-2 text-sm outline-none" />
+                  <button onClick={() => { S.rename(rename); setRename(null); }} className="rounded-xl bg-emerald-500 px-4 text-sm font-extrabold">Save</button>
+                </div>
+              )}
+              {confirmRelease && (
+                <div className="mt-3 rounded-xl bg-red-500/15 p-3 text-sm">
+                  This deletes {pet.name}, their level and items from this device. It cannot be undone.
+                  <div className="mt-2 flex gap-2">
+                    <button onClick={() => setConfirmRelease(false)} className="rounded-full bg-white/15 px-4 py-1.5 text-xs font-extrabold">Keep</button>
+                    <button onClick={() => { S.release(); setConfirmRelease(false); }} className="rounded-full bg-red-500 px-4 py-1.5 text-xs font-extrabold">Release</button>
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </div>
+
+      {/* tabs */}
+      <div className="absolute inset-x-0 bottom-0 flex border-t border-white/10 bg-[#0e1226]/95 pb-[max(6px,env(safe-area-inset-bottom))] backdrop-blur">
+        {([
+          ["home", "🏡", "Home"],
+          ["quests", "📜", "Quests"],
+          ["shop", "🛍️", "Shop"],
+          ["more", "⚙️", "More"],
+        ] as [Tab, string, string][]).map(([id, e, l]) => (
+          <button key={id} onClick={() => setTab(id)} className={`relative flex-1 py-2 text-center ${tab === id ? "text-white" : "text-white/50"}`}>
+            <div className="text-xl">{e}</div>
+            <div className="text-[10px] font-bold">{l}</div>
+            {id === "quests" && ready > 0 && <span className="absolute right-[28%] top-1 grid size-4 place-items-center rounded-full bg-pink-500 text-[10px] font-extrabold">{ready}</span>}
+          </button>
+        ))}
+      </div>
+
+      {shown && (
+        <div key={shown.id} className={`pointer-events-none absolute inset-x-4 top-16 z-10 mx-auto w-fit max-w-full rounded-full px-4 py-2 text-center text-sm font-bold shadow-xl ${shown.kind === "warn" ? "bg-red-500/90" : shown.kind === "level" ? "bg-violet-500/95" : shown.kind === "badge" ? "bg-yellow-400 text-black" : "bg-emerald-500/95"}`}>
+          {shown.text}
+        </div>
+      )}
+      {game && <PetGame look={pet.look} accs={pet.worn} name={pet.name} onDone={(s) => S.play(s)} onClose={() => setGame(false)} />}
+      {ar && <PetAR look={pet.look} mood={mood} accs={pet.worn} name={pet.name} onPhoto={() => S.photo()} onPet={() => S.petIt()} onClose={() => setAr(false)} />}
+    </div>
+  );
+}
+
+function HourSelect({ v, onChange }: { v: number; onChange: (h: number) => void }) {
+  return (
+    <select value={v} onChange={(e) => onChange(Number(e.target.value))} className="rounded-lg bg-white/10 px-1.5 py-1 text-xs">
+      {Array.from({ length: 24 }, (_, h) => (
+        <option key={h} value={h} className="text-black">{String(h).padStart(2, "0")}:00</option>
+      ))}
+    </select>
+  );
+}

@@ -1,6 +1,6 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-// Standalone Nexus Map shell: search, directions, saved places. Loads /map live, so web deploys update the app.
+// Standalone Nexus Map shell (iOS .ipa and Android .apk). Loads /map live, so web deploys update the app.
 const url = process.env.MAP_URL || process.env.NEXUS_URL || "https://nexusproject.cc/map";
 
 const config: CapacitorConfig = {

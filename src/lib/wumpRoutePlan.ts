@@ -49,7 +49,7 @@ export function osrmProfile(mode: RouteMode): "driving" | "foot" | "bike" {
 }
 
 /** Public OSRM-compatible bases. The foot/bike servers use the profile name `driving` in the path. */
-export function osrmUrl(mode: RouteMode, stops: LatLng[]): string {
+export function osrmUrl(mode: RouteMode, stops: LatLng[], alternatives = false): string {
   const host =
     mode === "walk"
       ? "https://routing.openstreetmap.de/routed-foot/route/v1/driving"
@@ -57,7 +57,7 @@ export function osrmUrl(mode: RouteMode, stops: LatLng[]): string {
         ? "https://routing.openstreetmap.de/routed-bike/route/v1/driving"
         : "https://router.project-osrm.org/route/v1/driving";
   const path = stops.map(([lat, lng]) => `${lng},${lat}`).join(";");
-  return `${host}/${path}?overview=full&geometries=geojson&steps=true`;
+  return `${host}/${path}?overview=full&geometries=geojson&steps=true${alternatives ? "&alternatives=3" : ""}`;
 }
 
 export function orsProfile(mode: RouteMode): string {

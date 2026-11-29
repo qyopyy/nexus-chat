@@ -2,7 +2,7 @@
   "name": "nexus-map-mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "Standalone Nexus Map iOS/Android shell (Capacitor). Loads /map live: search, directions and saved places.",
+  "description": "Standalone Nexus Map iOS/Android shell (Capacitor). Loads /map live: turn-by-turn, friends, Spotify, satellite and your house.",
   "scripts": {
     "sync": "npx cap sync",
     "open:ios": "npx cap open ios",

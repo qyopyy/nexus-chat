@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Camera, ChevronLeft, Download, Grid3x3, Images, Lightbulb, Link2, MessageSquarePlus, Mic, MicOff, PersonStanding, Radar, Radio, RefreshCw, RotateCcw, Search, Send, Settings as SettingsIcon, Share2, Shirt, SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserPlus, Video, X, Zap, ZapOff } from "lucide-react";
+import { NexusPet } from "@/components/pet/NexusPet";
 import { toast, useApp, conversationTitle, openModal } from "@/store/app";
 import { sendMessage } from "@/lib/data";
 import { removeVault, vaultUrl, type VaultFile, type VaultShare } from "@/lib/protect";
@@ -193,6 +194,8 @@ export default function SnapCamera({
   const [compact, setCompact] = useState(() => typeof window !== "undefined" && isCompactHeight(window.innerHeight));
   const [settings, setSettings] = useState(false);
   const [liveOpen, setLiveOpen] = useState(false);
+  const [petOpen, setPetOpen] = useState(false);
+  const [petPhoto, setPetPhoto] = useState<File | null>(null);
   const [recentCaps, setRecentCaps] = useState<string[]>([]);
   useEffect(() => setRecentCaps(loadRecentCaptions()), []);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -1545,6 +1548,9 @@ export default function SnapCamera({
               <Tool label="Go live" on={liveOpen} onClick={() => !recording && setLiveOpen(true)}>
                 <Radio className="size-5" />
               </Tool>
+              <Tool label="Nexus Pet" on={petOpen} onClick={() => !recording && (setPetPhoto(null), setPetOpen(true))}>
+                <span className="text-lg leading-none">🐾</span>
+              </Tool>
               <Tool label="Settings" on={settings} onClick={() => !recording && setSettings(true)}>
                 <SettingsIcon className="size-5" />
               </Tool>
@@ -1848,6 +1854,7 @@ export default function SnapCamera({
               <Act icon={<Share2 className="size-5" />} label="Share link" onClick={() => void shareSheet()} disabled={!saved} />
               <Act icon={<UserPlus className="size-5" />} label="To a user" onClick={() => setToUser(true)} disabled={!saved} />
               {target && <Act icon={<Send className="size-5" />} label={sendingTo ? "Sending…" : `To @${target.username}`.slice(0, 14)} onClick={() => void sendToTarget()} disabled={!saved || sendingTo} />}
+              {!shot.video && <Act icon={<span className="text-lg leading-none">🐾</span>} label="Pet scan" onClick={() => { setPetPhoto(shot.file); setPetOpen(true); }} />}
               {prefs.showDropButton && <Act icon={<Radar className="size-5" />} label="Nexus Drop" onClick={() => setDrop(true)} disabled={!saved} />}
               {chatId ? (
                 <Act icon={<Send className="size-5" />} label="Send here" onClick={() => void sendHere(chatId, false)} />
@@ -1916,6 +1923,11 @@ export default function SnapCamera({
       )}
       {settings && <SnapSettings onClose={() => setSettings(false)} />}
       {liveOpen && <SnapLive onClose={() => setLiveOpen(false)} />}
+      {petOpen && (
+        <div className="absolute inset-0 z-50 bg-[#0e1226]">
+          <NexusPet initialPhoto={petPhoto} onBack={() => setPetOpen(false)} />
+        </div>
+      )}
       {!shot && !recording && !avatarOn && (
         <div className="pointer-events-none absolute inset-x-3 z-30 space-y-2" style={{ top: "calc(env(safe-area-inset-top) + 64px)" }}>
           <AutoTip tip={tip} enabled={prefs.showHints && !panel && !profileOpen && !peopleOpen && !tipsOpen && !settings} onMore={() => setTipsOpen(true)} />

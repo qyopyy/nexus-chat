@@ -24,6 +24,8 @@ export const dynamic = "force-dynamic";
 /**
  * Directions — GET /api/wump/route?from=lat,lng&to=lat,lng&mode=walk|bike|drive&via=lat,lng|lat,lng
  *
+ * Add &alts=1 (drive, public OSRM only) to also get up to 3 alternative routes in `alts`.
+ *
  * Provider (first match):
  *   OPENROUTESERVICE_API_KEY — OpenRouteService
  *   VALHALLA_URL             — Valhalla (optional VALHALLA_API_KEY bearer)
@@ -43,13 +45,15 @@ function envProvider(): RouteProvider {
   });
 }
 
-async function fromOsrm(stops: LatLng[], mode: RouteMode): Promise<{ distance: number; duration: number; coords: LatLng[]; steps: Step[] }> {
+type Built = { distance: number; duration: number; coords: LatLng[]; steps: Step[] };
+
+async function fromOsrm(stops: LatLng[], mode: RouteMode, alternatives = false): Promise<Built & { alts?: Built[] }> {
   type OsrmStep = { distance: number; name: string; maneuver: { type: string; modifier?: string } };
   type Osrm = { code: string; routes?: { distance: number; duration: number; geometry: { coordinates: [number, number][] }; legs: { steps: OsrmStep[] }[] }[] };
-  const j = await getJson<Osrm>(osrmUrl(mode, stops), {}, 12_000);
-  const r = j.routes?.[0];
-  if (j.code !== "Ok" || !r) throw new Error("No route found between those points");
-  return {
+  const j = await getJson<Osrm>(osrmUrl(mode, stops, alternatives), {}, 12_000);
+  const all = j.routes ?? [];
+  if (j.code !== "Ok" || !all[0]) throw new Error("No route found between those points");
+  const build = (r: NonNullable<Osrm["routes"]>[number]): Built => ({
     distance: Math.round(r.distance),
     duration: Math.round(r.duration),
     coords: r.geometry.coordinates.map(([lng, lat]) => [lat, lng] as LatLng),
@@ -58,7 +62,9 @@ async function fromOsrm(stops: LatLng[], mode: RouteMode): Promise<{ distance: n
       .filter((s) => s.distance > 0 || s.maneuver.type === "arrive")
       .slice(0, 60)
       .map((s) => ({ text: maneuverText(s.maneuver.type, s.maneuver.modifier, s.name), distance: Math.round(s.distance) })),
-  };
+  });
+  const main = build(all[0]);
+  return alternatives && all.length > 1 ? { ...main, alts: all.slice(1, 4).map(build) } : main;
 }
 
 async function fromOrs(stops: LatLng[], mode: RouteMode): Promise<{ distance: number; duration: number; coords: LatLng[]; steps: Step[] }> {
@@ -145,11 +151,12 @@ export async function GET(req: NextRequest) {
   const stops = routeStops(from, to, via);
   if (stops.length < 2) return wumpJson({ error: "Pick two different points" }, 400);
   const provider = envProvider();
-  const key = `${provider}|${mode}|${stops.map((p) => p.map((n) => n.toFixed(4)).join(",")).join(";")}`;
+  const alts = req.nextUrl.searchParams.get("alts") === "1" && provider === "osrm" && mode === "drive";
+  const key = `${provider}|${mode}|${alts ? "alts|" : ""}${stops.map((p) => p.map((n) => n.toFixed(4)).join(",")).join(";")}`;
   const hit = cacheGet<WumpRoute>("wump-route", key, 10 * 60_000);
   if (hit) return wumpJson(hit, 200, 120);
   try {
-    const built = provider === "ors" ? await fromOrs(stops, mode) : provider === "valhalla" ? await fromValhalla(stops, mode) : await fromOsrm(stops, mode);
+    const built = provider === "ors" ? await fromOrs(stops, mode) : provider === "valhalla" ? await fromValhalla(stops, mode) : await fromOsrm(stops, mode, alts);
     const out: WumpRoute = { mode, provider, ...built };
     cacheSet("wump-route", key, out);
     return wumpJson(out, 200, 120);

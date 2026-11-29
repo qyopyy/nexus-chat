@@ -18,7 +18,13 @@ const SCOPES = [
   "user-library-read",
   "user-top-read",
   "playlist-read-private",
+  "playlist-read-collaborative",
   "user-follow-read",
+  // Nexus Map player: control playback on your Spotify devices (Premium) and play in the browser where that works
+  "user-modify-playback-state",
+  "streaming",
+  "user-read-email",
+  "user-read-private",
 ].join(" ");
 
 export type SpotifyLink = { name: string | null; avatar: string | null; product: string | null; share: boolean; since: string };
@@ -132,6 +138,16 @@ async function token(): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/** A fresh access token for the signed-in user (null when not connected). Used by the Nexus Map player. */
+export async function spotifyToken(): Promise<string | null> {
+  if (!useSpotifyUser.getState().connected) return null;
+  return token();
+}
+/** Forget the cached token (after a 401) so the next call fetches a new one. */
+export function dropSpotifyToken() {
+  tok = null;
 }
 
 /** GET against the Spotify Web API as the signed-in user */

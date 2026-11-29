@@ -1,3 +1,6 @@
-Nexus Map IPA — separate Sideloadly / AltStore build (bundle hu.qyopy.map).
-Loads https://nexusproject.cc/map live (search, directions, saved places; OpenStreetMap data, no sign-in needed).
+Nexus Map apps — separate builds (bundle / package hu.qyopy.map).
+  iPhone:  Actions → "Nexus Map iOS app (.ipa)"   → NexusMap.ipa (Sideloadly / AltStore)
+  Android: Actions → "Nexus Map Android app (.apk)" → NexusMap.apk (allow "Install unknown apps")
+Both load https://nexusproject.cc/map live, so map updates arrive without rebuilding.
+The map works without an account. Sign in with a Nexus account for friends on the map, sharing your location and Spotify.
 Rebuild only when the Capacitor config, permissions or icon change.

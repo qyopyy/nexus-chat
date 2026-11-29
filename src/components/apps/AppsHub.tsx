@@ -25,6 +25,7 @@ import {
   ImageUpscale,
   KeyRound,
   Globe,
+  Heart,
   HardDrive,
   Link2,
   MapPin,
@@ -48,6 +49,7 @@ import { cn } from "@/lib/utils";
 import ImageStudio from "./ImageStudio";
 import SnapCamera from "@/components/snap/SnapCamera";
 import NexusMap from "@/components/nexusmap/NexusMap";
+import { NexusPet } from "@/components/pet/NexusPet";
 import PdfEditor from "./PdfEditor";
 import MusicCheck from "./MusicCheck";
 import QrMaker from "./QrMaker";
@@ -86,6 +88,7 @@ import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 type ToolId =
   | "snap"
   | "map"
+  | "pet"
   | "call"
   | "bump"
   | "browser"
@@ -154,6 +157,15 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#22c55e,#0ea5e9 55%,#1e3a8a)",
     emoji: "🗺️",
     Icon: MapPin,
+  },
+  {
+    id: "pet",
+    name: "Nexus Pet",
+    tag: "Scan your cat or dog · quests · AR",
+    desc: "Photograph your cat or dog and get a cartoon version of it. Name it, feed it, play, level up with daily quests, dress it up and see it in AR. It also sits at your house on Nexus Map.",
+    bg: "linear-gradient(135deg,#f472b6,#fb923c 55%,#6d28d9)",
+    emoji: "🐾",
+    Icon: Heart,
   },
   {
     id: "call",
@@ -539,6 +551,13 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
     return (
       <div className="relative h-full min-h-0 flex-1">
         <NexusMap onBack={backToGrid} />
+      </div>
+    );
+  }
+  if (tool === "pet") {
+    return (
+      <div className="relative h-full min-h-0 flex-1">
+        <NexusPet onBack={backToGrid} />
       </div>
     );
   }
