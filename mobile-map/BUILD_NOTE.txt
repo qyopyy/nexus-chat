@@ -1,0 +1,3 @@
+Nexus Map IPA — separate Sideloadly / AltStore build (bundle hu.qyopy.map).
+Loads https://nexusproject.cc/map live (search, directions, saved places; OpenStreetMap data, no sign-in needed).
+Rebuild only when the Capacitor config, permissions or icon change.
