@@ -1,0 +1,24 @@
+Nexus Snap / Nexus — App Store Connect + TestFlight in two clicks
+==================================================================
+
+What is automatic
+  • Workflow "iOS App Store apps (signed)"  → builds + signs + uploads the IPA to App Store Connect
+  • Workflow "App Store Connect publish"    → description, keywords, subtitle, privacy URL, categories,
+    TestFlight text, public TestFlight link, sends the build to TestFlight review, optionally to App Review
+    (all text lives in mobile/store/listings.json — edit it, run again)
+
+One-time GitHub secrets (Settings → Secrets and variables → Actions)
+  APP_STORE_CONNECT_API_KEY_ID       634X5YPSMT
+  APP_STORE_CONNECT_ISSUER_ID        the Issuer ID on appstoreconnect.apple.com → Users and Access → Integrations
+  APP_STORE_CONNECT_API_KEY_BASE64   base64 of the .p8 file   (Mac: base64 -i AuthKey_634X5YPSMT.p8 | pbcopy)
+  APPLE_CERTIFICATE_BASE64 / _PASSWORD   the Apple Distribution .p12 (certificate + its private key)
+  APPLE_PROVISION_PROFILE_BASE64_SNAP    App Store profile for App ID "nexus-cam" (type: App Store Connect, NOT Development)
+  ASC_REVIEW_PHONE, ASC_REVIEW_DEMO_USER, ASC_REVIEW_DEMO_PASS   for App Review (phone + a test login)
+
+Order
+  1. Run "iOS App Store apps (signed)" → app = snap (upload = true)
+  2. Wait ~10–20 min for Apple to process the build
+  3. Run "App Store Connect publish" → app = snap
+  4. App Review needs screenshots: put PNG/JPG in mobile/store/snap/iphone (1290x2796) and /ipad (2048x2732),
+     then run step 3 again with "submit_review" ticked.
+  App Privacy answers and the age rating are not available through Apple's API — fill them once in App Store Connect.

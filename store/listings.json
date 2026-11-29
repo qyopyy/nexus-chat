@@ -1,0 +1,38 @@
+{
+  "snap": {
+    "app_id": "6840655836",
+    "name": "Nexus Snap",
+    "subtitle": "Snap · Save · Share instantly",
+    "keywords": "camera,photo,video,snap,share,cloud,storage,upload,record,drive,link,instant,nexus",
+    "promo": "Take a photo or record a video and it uploads to your Nexus Drive right away — with a share link ready to send.",
+    "description": "Nexus Snap is a fast, simple camera that saves everything straight to the cloud.\n\nSNAP & GO\n• Take photos and record videos with the built-in Nexus camera\n• Every shot uploads to your Nexus Drive as you capture it — no waiting, no extra steps\n• A private share link is created instantly, ready to send to anyone\n\nBUILT FOR BAD CONNECTIONS\n• Lost signal? Your shots are kept ready and upload automatically when the internet is back\n• See clearly whether a shot is saving, queued, saved or needs attention\n\nYOUR STORAGE, YOUR CONTROL\n• Everything lives in your own Nexus Drive\n• Track how much space you've used right in Settings\n• Delete or share any file whenever you like\n\nONE NEXUS ACCOUNT\n• Sign in with the same account you use on Nexus on the web and iPhone\n\nSupport: https://nexusproject.cc/contact\nPrivacy: https://nexusproject.cc/privacy",
+    "whats_new": "Faster uploads, a clearer upload status card and automatic retry when the connection comes back.",
+    "support_url": "https://nexusproject.cc/contact",
+    "marketing_url": "https://nexusproject.cc/snap",
+    "privacy_url": "https://nexusproject.cc/privacy",
+    "primary_category": "PHOTO_AND_VIDEO",
+    "secondary_category": "SOCIAL_NETWORKING",
+    "copyright": "© 2026 qyopy",
+    "beta_description": "Nexus Snap is a camera that saves every photo and video straight to your Nexus Drive and creates a share link. Please try taking photos and videos (also with Wi-Fi off, then back on) and tell us what feels slow or confusing.",
+    "beta_whats_new": "Test: take a photo, record a short video, and check it appears in Nexus Drive with a share link. Try it once with the internet off — it should upload when you're back online.",
+    "review_notes": "Nexus Snap is the camera companion of the Nexus platform (https://nexusproject.cc). Sign in with the demo account provided, allow Camera and Microphone, then use the shutter to take a photo or hold to record a video. The shot uploads to the account's Nexus Drive and a share link is created. Without internet, shots wait and upload when the connection returns."
+  },
+  "nexus": {
+    "app_id": "6831485661",
+    "name": "Nexus - Chat App",
+    "subtitle": "Chat · friends · places",
+    "keywords": "chat,friends,messaging,map,location,social,music,calls,community,voice",
+    "promo": "Stay close to friends with chat, voice, Live places on Wump, music, and more — one Nexus home on iPhone.",
+    "description": "Nexus is your social home for chatting with friends, joining communities and staying in touch — with calls, music and useful tools built in.\n\nCHAT & COMMUNITIES\n• Instant messaging with friends, groups and servers\n• Voice and video calls\n• Share photos, files and links\n• Same account on iPhone and the web\n\nMUSIC & CREATIVE TOOLS\n• Listen and discover inside Nexus\n• Nexus Link — link-in-bio pages with themes\n• Image studio, document tools, QR maker and more\n\nYOUR STORAGE\n• Nexus Drive keeps your files in the cloud with a private share link for each one\n\nPRIVACY YOU CONTROL\n• Review your privacy settings anytime at https://nexusproject.cc/privacy\n\nNexus is built by qyopy. Support: https://nexusproject.cc/contact",
+    "whats_new": "Smoother performance on older devices, better phone layouts and many fixes.",
+    "support_url": "https://nexusproject.cc/contact",
+    "marketing_url": "https://nexusproject.cc",
+    "privacy_url": "https://nexusproject.cc/privacy",
+    "primary_category": "SOCIAL_NETWORKING",
+    "secondary_category": "LIFESTYLE",
+    "copyright": "© 2026 qyopy",
+    "beta_description": "Nexus is a chat app with friends, groups, calls, music and creative tools. Please test sign-in, chatting, calls and Nexus Drive, and tell us what feels slow or broken.",
+    "beta_whats_new": "Performance and phone-layout improvements. Please test scrolling, chat and calls.",
+    "review_notes": "Sign in with the demo account provided. Nexus is a social chat platform: use Friends to start a chat, send a message, and open Settings to see Appearance and Performance options."
+  }
+}

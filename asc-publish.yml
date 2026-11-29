@@ -1,0 +1,50 @@
+name: App Store Connect publish (listing, TestFlight, review)
+
+# Fills the App Store page, TestFlight info and public link for one app from mobile/store/listings.json,
+# and can send the version to App Review. Needs the secrets listed in mobile/APP_STORE_PUBLISH.txt.
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "Which app"
+        type: choice
+        options: [snap, nexus]
+        default: snap
+      submit_review:
+        description: "Also send the App Store version to App Review (needs screenshots + review contact)"
+        type: boolean
+        default: false
+      wait_minutes:
+        description: "Minutes to wait for Apple to finish processing the newest build"
+        required: false
+        default: "20"
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet pyjwt cryptography requests
+      - name: Publish
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+          ASC_REVIEW_PHONE: ${{ secrets.ASC_REVIEW_PHONE }}
+          ASC_REVIEW_DEMO_USER: ${{ secrets.ASC_REVIEW_DEMO_USER }}
+          ASC_REVIEW_DEMO_PASS: ${{ secrets.ASC_REVIEW_DEMO_PASS }}
+        run: |
+          set -euo pipefail
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_B64; do
+            [ -z "${!v}" ] && { echo "::error::Missing secret for $v (see mobile/APP_STORE_PUBLISH.txt)"; exit 1; }
+          done
+          export ASC_KEY_P8="$(echo "$ASC_KEY_B64" | base64 -d)"
+          ARGS="--app ${{ github.event.inputs.app }} --wait $(( ${{ github.event.inputs.wait_minutes || '20' }} * 60 ))"
+          [ "${{ github.event.inputs.submit_review }}" = "true" ] && ARGS="$ARGS --submit-review"
+          python3 mobile/scripts/asc_publish.py $ARGS
