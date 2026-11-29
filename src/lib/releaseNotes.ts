@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.9.3",
+  version: "1.9.4",
   items: [
+    {
+      title: "Nexus KRÉTA",
+      body: "Apps → Nexus KRÉTA. Your e-KRÉTA marks with averages per subject, a what-do-I-need calculator, timetable with cancelled and substituted lessons, homework, tests and absences. Custom themes, with Ksubi 99 as the default. You sign in on KRÉTA's own page, so Nexus never sees your password. Unofficial; there is a demo mode to look around.",
+    },
     {
       title: "Trains, trams, buses and ferries on Nexus Map",
       body: "Map → the 🚆 button. See stations, bus stops and tram stops, and watch trains, city trains (S and HÉV), metro, trams, trolleybuses, buses and ferries move live with a little model of each. They start, run and stop along the timetable, and use the operator's live feed where one is connected. Tap a vehicle or stop for details.",

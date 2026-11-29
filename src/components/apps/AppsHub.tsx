@@ -41,6 +41,7 @@ import {
   PenLine,
   CalendarDays,
   Clock,
+  GraduationCap,
   type LucideIcon,
 } from "lucide-react";
 import { useApp } from "@/store/app";
@@ -50,6 +51,7 @@ import ImageStudio from "./ImageStudio";
 import SnapCamera from "@/components/snap/SnapCamera";
 import NexusMap from "@/components/nexusmap/NexusMap";
 import { NexusPet } from "@/components/pet/NexusPet";
+import KretaApp from "@/components/kreta/KretaApp";
 import PdfEditor from "./PdfEditor";
 import MusicCheck from "./MusicCheck";
 import QrMaker from "./QrMaker";
@@ -89,6 +91,7 @@ type ToolId =
   | "snap"
   | "map"
   | "pet"
+  | "kreta"
   | "call"
   | "bump"
   | "browser"
@@ -166,6 +169,15 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#f472b6,#fb923c 55%,#6d28d9)",
     emoji: "🐾",
     Icon: Heart,
+  },
+  {
+    id: "kreta",
+    name: "Nexus KRÉTA",
+    tag: "Grade checker · e-KRÉTA sign-in · themes",
+    desc: "Your e-KRÉTA marks, timetable, homework, tests and absences in a new look. Averages per subject, a what-do-I-need calculator, and custom themes with Ksubi 99 by default. Unofficial: you sign in on KRÉTA's own page.",
+    bg: "linear-gradient(135deg,#d4ff2a,#0b0b0c 60%,#ff4d3d)",
+    emoji: "🎓",
+    Icon: GraduationCap,
   },
   {
     id: "call",
@@ -558,6 +570,13 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
     return (
       <div className="relative h-full min-h-0 flex-1">
         <NexusPet onBack={backToGrid} />
+      </div>
+    );
+  }
+  if (tool === "kreta") {
+    return (
+      <div className="relative h-full min-h-0 flex-1">
+        <KretaApp onBack={backToGrid} />
       </div>
     );
   }
