@@ -12,6 +12,8 @@ import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { loadProfiles } from "./data";
 import { isMobileDevice, startAvatar, type AvatarEngine, type VAvatar } from "./vavatar";
+import { chatErrorText, mergeChat, nextFacing, type Facing } from "./liveCore";
+import { myRank } from "./admin";
 
 export type LiveQuality = "720p30" | "1080p30" | "1080p60" | "1440p30" | "2160p30" | "source";
 export type LiveSource = "camera" | "screen" | "both";
@@ -25,11 +27,13 @@ export type LiveStream = {
   source: LiveSource;
   status: "live" | "ended";
   viewer_peak: number;
+  like_count?: number;
+  chat_on?: boolean;
   started_at: string;
   ended_at: string | null;
 };
 
-export type LiveChatMsg = { id: number; stream_id: string; author_id: string; body: string; created_at: string };
+export type LiveChatMsg = { id: number; stream_id: string; author_id: string; body: string; created_at: string; deleted_at?: string | null };
 
 export const LIVE_QUALITIES: { id: LiveQuality; label: string; hint: string }[] = [
   { id: "720p30", label: "HD 720p", hint: "1280×720 · 30fps" },
@@ -74,6 +78,13 @@ type State = {
   /** host is sending V-Avatar instead of the real camera */
   avatarOn: boolean;
   liveList: LiveStream[];
+  /** which camera the host is sending */
+  facing: Facing;
+  canFlip: boolean;
+  liked: boolean;
+  /** host, a chat moderator of this host, or site staff */
+  canModerate: boolean;
+  mods: string[];
 };
 
 export const useLive = create<State>(() => ({
@@ -89,6 +100,11 @@ export const useLive = create<State>(() => ({
   screenOn: false,
   avatarOn: false,
   liveList: [],
+  facing: "user",
+  canFlip: false,
+  liked: false,
+  canModerate: false,
+  mods: [],
 }));
 
 let channel: RealtimeChannel | null = null;
@@ -251,8 +267,16 @@ async function attachChannel(streamId: string) {
     })
     .on("postgres_changes", { event: "INSERT", schema: "public", table: "live_chat", filter: `stream_id=eq.${streamId}` }, ({ new: row }) => {
       const msg = row as LiveChatMsg;
-      useLive.setState((s) => ({ chat: [...s.chat, msg].slice(-200) }));
+      useLive.setState((s) => ({ chat: mergeChat(s.chat, msg) }));
       void loadProfiles([msg.author_id]);
+    })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "live_chat", filter: `stream_id=eq.${streamId}` }, ({ new: row }) => {
+      const msg = row as LiveChatMsg;
+      useLive.setState((s) => ({ chat: s.chat.map((m) => (m.id === msg.id ? { ...m, body: msg.body, deleted_at: msg.deleted_at } : m)) }));
+    })
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "live_streams", filter: `id=eq.${streamId}` }, ({ new: row }) => {
+      const r = row as LiveStream;
+      useLive.setState((s) => (s.stream && s.stream.id === r.id ? { stream: { ...s.stream, like_count: r.like_count, chat_on: r.chat_on, status: r.status, viewer_peak: r.viewer_peak } } : {}));
     })
     .on("presence", { event: "sync" }, () => {
       if (useLive.getState().role === "viewer") {
@@ -419,7 +443,7 @@ export async function listLiveStreams() {
   return rows;
 }
 
-export async function goLive(opts: { title: string; category: string; quality: LiveQuality; source: LiveSource }) {
+export async function goLive(opts: { title: string; category: string; quality: LiveQuality; source: LiveSource; facing?: Facing }) {
   const me = useApp.getState().userId!;
   meId = me;
   quality = opts.quality;
@@ -435,7 +459,7 @@ export async function goLive(opts: { title: string; category: string; quality: L
   try {
     if (camOn) {
       cam = await navigator.mediaDevices.getUserMedia({
-        video: VIDEO_PRESETS[opts.quality],
+        video: { ...VIDEO_PRESETS[opts.quality], ...(opts.facing ? { facingMode: { ideal: opts.facing } } : {}) },
         audio: true,
       });
       cam.getTracks().forEach((t) => {
@@ -508,7 +532,14 @@ export async function goLive(opts: { title: string; category: string; quality: L
     camOn: !!cam,
     screenOn: !!screen,
     avatarOn: false,
+    facing: opts.facing ?? "user",
+    canFlip: false,
+    liked: false,
+    canModerate: true,
+    mods: [],
   });
+  void detectCanFlip();
+  void loadMods(me);
   await attachChannel(stream.id);
   useApp.setState({ hub: "live" });
   return stream;
@@ -544,7 +575,11 @@ export async function watchLive(streamId: string) {
     camOn: false,
     screenOn: false,
     avatarOn: false,
+    liked: false,
+    canModerate: myRank() >= 2,
+    mods: [],
   });
+  void loadViewerExtras(stream, me);
   await attachChannel(streamId);
   useApp.setState({ hub: "live" });
   return stream;
@@ -590,6 +625,11 @@ export function leaveLive() {
     camOn: true,
     screenOn: false,
     avatarOn: false,
+    facing: "user",
+    canFlip: false,
+    liked: false,
+    canModerate: false,
+    mods: [],
   });
 }
 
@@ -672,7 +712,7 @@ export async function sendLiveChat(body: string) {
   const text = body.trim().slice(0, 500);
   if (!text) return;
   const { error } = await supabase.from("live_chat").insert({ stream_id: stream.id, author_id: me, body: text });
-  if (error) toast(errorText(error), "error");
+  if (error) toast(chatErrorText(errorText(error)), "error");
 }
 
 export function openLiveHub() {
@@ -682,4 +722,118 @@ export function openLiveHub() {
 
 export function canLiveScreenShare() {
   return typeof navigator !== "undefined" && !!navigator.mediaDevices && "getDisplayMedia" in navigator.mediaDevices;
+}
+
+
+// ── Snap Live extras: camera flip, likes, moderation ────────────────────────────────
+
+async function detectCanFlip() {
+  try {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const n = devs.filter((d) => d.kind === "videoinput").length;
+    useLive.setState({ canFlip: n > 1 || isMobileDevice() });
+  } catch {
+    useLive.setState({ canFlip: isMobileDevice() });
+  }
+}
+
+/** Switch between the front and back camera while live; viewers keep watching without reconnecting. */
+export async function flipLiveCamera() {
+  const st = useLive.getState();
+  if (st.role !== "host" || !st.localCam) return;
+  if (st.avatarOn) return toast("Turn V-Avatar off to switch the camera", "error");
+  const target = nextFacing(st.facing);
+  const oldTrack = st.localCam.getVideoTracks()[0];
+  const out = ensureOutbound();
+  const open = async (f: Facing, exact: boolean) =>
+    navigator.mediaDevices.getUserMedia({
+      video: { ...VIDEO_PRESETS[quality], facingMode: exact ? { exact: f } : { ideal: f } },
+      audio: false,
+    });
+  // phones only allow one camera at a time: release the current one first, and take it back if the new one fails
+  oldTrack?.stop();
+  let fresh: MediaStream | null = null;
+  let used: Facing = target;
+  try {
+    fresh = await open(target, true).catch(() => open(target, false));
+  } catch {
+    try {
+      fresh = await open(st.facing, false);
+      used = st.facing;
+      toast("Couldn't switch camera", "error");
+    } catch {
+      toast("Camera stopped working — end the stream and start again", "error");
+      return;
+    }
+  }
+  if (!fresh) return;
+  const vt = fresh.getVideoTracks()[0]!;
+  vt.contentHint = "motion";
+  vt.enabled = st.camOn;
+  if (oldTrack) out.removeTrack(oldTrack);
+  out.addTrack(vt);
+  replaceCamVideoOnPeers(vt, oldTrack?.id);
+  const audio = st.localCam.getAudioTracks();
+  useLive.setState({ localCam: new MediaStream([vt, ...audio]), facing: used });
+}
+
+export async function toggleLiveLike() {
+  const stream = useLive.getState().stream;
+  if (!stream) return;
+  const { data, error } = await supabase.rpc("live_toggle_like", { p_stream: stream.id });
+  if (error) return toast(errorText(error), "error");
+  const r = data as { liked: boolean; count: number };
+  useLive.setState((s) => ({ liked: r.liked, stream: s.stream ? { ...s.stream, like_count: r.count } : s.stream }));
+}
+
+async function loadMods(hostId: string) {
+  const { data } = await supabase.from("live_mods").select("user_id").eq("host_id", hostId);
+  const ids = ((data ?? []) as { user_id: string }[]).map((r) => r.user_id);
+  useLive.setState({ mods: ids });
+  void loadProfiles(ids);
+}
+
+async function loadViewerExtras(stream: LiveStream, me: string) {
+  await loadMods(stream.host_id);
+  const isMod = useLive.getState().mods.includes(me) || myRank() >= 2;
+  const { data } = await supabase.from("live_likes").select("stream_id").eq("stream_id", stream.id).eq("user_id", me).maybeSingle();
+  useLive.setState({ canModerate: isMod, liked: !!data });
+}
+
+async function modCall(fn: string, args: Record<string, unknown>, done?: string) {
+  const { error } = await supabase.rpc(fn, args);
+  if (error) {
+    toast(errorText(error), "error");
+    return false;
+  }
+  if (done) toast(done, "success");
+  return true;
+}
+
+export const deleteLiveMessage = (id: number) => modCall("live_delete_msg", { p_id: id }, "Message removed");
+
+export function banLiveUser(userId: string, minutes: number | null, reason?: string) {
+  const stream = useLive.getState().stream;
+  if (!stream) return Promise.resolve(false);
+  return modCall("live_ban", { p_stream: stream.id, p_user: userId, p_minutes: minutes, p_reason: reason ?? null }, minutes === null ? "Banned from this chat" : "Muted");
+}
+
+export function unbanLiveUser(userId: string) {
+  const stream = useLive.getState().stream;
+  if (!stream) return Promise.resolve(false);
+  return modCall("live_unban", { p_stream: stream.id, p_user: userId }, "Unbanned");
+}
+
+export async function setLiveMod(userId: string, on: boolean) {
+  const ok = await modCall("live_set_mod", { p_user: userId, p_on: on }, on ? "Moderator added" : "Moderator removed");
+  if (ok) useLive.setState((s) => ({ mods: on ? [...new Set([...s.mods, userId])] : s.mods.filter((x) => x !== userId) }));
+  return ok;
+}
+
+export async function setLiveChatOn(on: boolean) {
+  const stream = useLive.getState().stream;
+  if (!stream) return false;
+  const ok = await modCall("live_set_chat", { p_stream: stream.id, p_on: on }, on ? "Chat is on" : "Chat is off");
+  if (ok) useLive.setState({ stream: { ...stream, chat_on: on } });
+  return ok;
 }

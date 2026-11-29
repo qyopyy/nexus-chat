@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, ChevronLeft, Download, Grid3x3, Images, Lightbulb, Link2, MessageSquarePlus, Mic, MicOff, PersonStanding, Radar, RefreshCw, RotateCcw, Search, Send, Settings as SettingsIcon, Share2, Shirt, SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserPlus, Video, X, Zap, ZapOff } from "lucide-react";
+import { Camera, ChevronLeft, Download, Grid3x3, Images, Lightbulb, Link2, MessageSquarePlus, Mic, MicOff, PersonStanding, Radar, Radio, RefreshCw, RotateCcw, Search, Send, Settings as SettingsIcon, Share2, Shirt, SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserPlus, Video, X, Zap, ZapOff } from "lucide-react";
 import { toast, useApp, conversationTitle, openModal } from "@/store/app";
 import { sendMessage } from "@/lib/data";
 import { removeVault, vaultUrl, type VaultFile, type VaultShare } from "@/lib/protect";
@@ -75,6 +75,7 @@ import { isIOSDevice, streamIsDead } from "@/lib/snapDevice";
 import { constraintLadder, effectiveQualityKey, isCompactHeight, isLevel, pinchDistance, pinchZoom, rollFromGravity, tapToVideoPoint, upgradeTo, type DeviceInfo } from "@/lib/snapDevice";
 import { shutterClick, timerBeep } from "@/lib/snapAudio";
 import SnapSettings from "./SnapSettings";
+import SnapLive from "./SnapLive";
 import SnapProfile from "./SnapProfile";
 import SnapPeople from "./SnapPeople";
 import { CameraNudge, StreakChip } from "./SnapSocial";
@@ -190,6 +191,7 @@ export default function SnapCamera({
   const [dev] = useState<DeviceInfo>(readDevice);
   const [compact, setCompact] = useState(() => typeof window !== "undefined" && isCompactHeight(window.innerHeight));
   const [settings, setSettings] = useState(false);
+  const [liveOpen, setLiveOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [tipsOpen, setTipsOpen] = useState(false);
@@ -521,10 +523,10 @@ export default function SnapCamera({
 
   // (re)start the camera when the side, mode or quality changes
   useEffect(() => {
-    if (shot || gallery || voice || avatarOn) return;
+    if (shot || gallery || voice || avatarOn || liveOpen) return;
     void start(facing, mode === "video", qKey);
     return stop;
-  }, [facing, mode, qKey, camTick, shot, gallery, voice, avatarOn, start, stop]);
+  }, [facing, mode, qKey, camTick, shot, gallery, voice, avatarOn, liveOpen, start, stop]);
 
   /** next webcam / lens: picks the following camera in the list and restarts the preview */
   const nextCamera = useCallback(() => {
@@ -550,7 +552,7 @@ export default function SnapCamera({
 
   // iOS stops the camera when another app (like the iPhone Camera) takes it. Bring it back when we return.
   useEffect(() => {
-    if (shot || gallery || voice || avatarOn) return;
+    if (shot || gallery || voice || avatarOn || liveOpen) return;
     const back = () => {
       if (document.visibilityState !== "visible" || recording) return;
       if (streamRef.current && streamIsDead(streamRef.current.getVideoTracks()[0])) void start(facing, mode === "video", qKey);
@@ -563,7 +565,7 @@ export default function SnapCamera({
       window.removeEventListener("focus", back);
       window.removeEventListener("pageshow", back);
     };
-  }, [shot, gallery, voice, avatarOn, recording, facing, mode, qKey, start]);
+  }, [shot, gallery, voice, avatarOn, liveOpen, recording, facing, mode, qKey, start]);
 
   // keep the screen on while the camera is open
   useEffect(() => {
@@ -1532,6 +1534,9 @@ export default function SnapCamera({
               <Tool label="Find people" on={peopleOpen || !!target} onClick={() => !recording && setPeopleOpen(true)}>
                 <Search className="size-5" />
               </Tool>
+              <Tool label="Go live" on={liveOpen} onClick={() => !recording && setLiveOpen(true)}>
+                <Radio className="size-5" />
+              </Tool>
               <Tool label="Settings" on={settings} onClick={() => !recording && setSettings(true)}>
                 <SettingsIcon className="size-5" />
               </Tool>
@@ -1880,6 +1885,7 @@ export default function SnapCamera({
         />
       )}
       {settings && <SnapSettings onClose={() => setSettings(false)} />}
+      {liveOpen && <SnapLive onClose={() => setLiveOpen(false)} />}
       {!shot && !recording && !avatarOn && (
         <div className="pointer-events-none absolute inset-x-3 z-30 space-y-2" style={{ top: "calc(env(safe-area-inset-top) + 64px)" }}>
           <AutoTip tip={tip} enabled={prefs.showHints && !panel && !profileOpen && !peopleOpen && !tipsOpen && !settings} onMore={() => setTipsOpen(true)} />

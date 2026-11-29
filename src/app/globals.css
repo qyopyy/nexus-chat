@@ -805,3 +805,12 @@ html[data-perf="lite"].glass body::before { filter: brightness(var(--app-bg-dim,
 html[data-hidden] *,
 html[data-hidden] *::before,
 html[data-hidden] *::after { animation-play-state: paused !important; }
+
+/* Snap Live: hearts that float up when somebody likes the stream */
+@keyframes live-heart {
+  0% { opacity: 0; transform: translateY(0) scale(.5); }
+  15% { opacity: 1; transform: translateY(-14px) scale(1.1); }
+  100% { opacity: 0; transform: translateY(-170px) translateX(var(--hx, 0px)) scale(1.25); }
+}
+.live-heart { animation: live-heart 1.6s ease-out forwards; pointer-events: none; }
+html[data-perf="lite"] .live-heart { animation-duration: .01s; }

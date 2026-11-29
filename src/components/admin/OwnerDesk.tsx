@@ -2,6 +2,7 @@
 
 import LiveControl from "./LiveControl";
 import StorageLimits from "./StorageLimits";
+import LiveModeration from "./LiveModeration";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase, errorText } from "@/lib/supabase";
@@ -54,7 +55,7 @@ type Queue = {
 type FileRow = { path: string; bytes: number; library: string; owner_id: string; username: string };
 type Audit = { id: number; action: string; created_at: string; actor_id: string | null; target_id: string | null; detail: unknown };
 
-const TABS = ["Overview", "People", "Moderation", "Storage", "Flags", "Audit"] as const;
+const TABS = ["Overview", "People", "Moderation", "Live", "Storage", "Flags", "Audit"] as const;
 
 export default function OwnerDesk({ userId }: { userId?: string }) {
   const [rank, setRank] = useState<number | null>(null);
@@ -246,6 +247,14 @@ export default function OwnerDesk({ userId }: { userId?: string }) {
                   {!row.revoked && <button type="button" className="text-dnd" onClick={() => confirm("Revoke this share link?") && void supabase.rpc("admin_revoke_share", { p_id: row.id })}>Revoke</button>}
                 </div>
               ))}
+            </Panel>
+          </section>
+        )}
+
+        {tab === "Live" && (
+          <section className="mt-4">
+            <Panel title="Nexus Live moderation">
+              <LiveModeration />
             </Panel>
           </section>
         )}
