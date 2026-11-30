@@ -9,6 +9,7 @@ import { setDeviceFlags, startDeviceShare } from "@/lib/locator";
 import { markItemHere, setItemPlace } from "@/lib/nexusItems";
 import { setDevicePrefs } from "@/lib/devicePrefs";
 import { AIRPODS_MODELS, airpodsModelFor, estimateHoursLeft, hoursText, itemsToCsv, sparkPoints, type Reading } from "@/lib/deviceTools";
+import { NOT_FIND_MY, PACK35, packLines, sparkPoints as packSpark } from "@/lib/pack35";
 import { cn } from "@/lib/utils";
 import type { DeviceBarData } from "./useDeviceBar";
 
@@ -147,8 +148,33 @@ export function ToolsTab({ d }: { d: DeviceBarData }) {
   const here = phone?.lat != null && phone.lng != null ? { lat: phone.lat, lng: phone.lng, acc: phone.accuracy_m ?? null } : null;
   const air = d.airpods;
 
+  const checks = packLines({
+    phones: d.rows.filter((row) => row.kind === "phone").map((row) => ({ id: row.device_id, label: row.label, battery: row.battery, charging: !!row.charging, lastSeen: row.last_seen })),
+    items: d.items.map((item) => ({ id: item.id, name: item.name, kind: item.kind, seenAt: item.seen_at, batteryL: item.battery_l, batteryR: item.battery_r, batteryC: item.battery_c, linked: !!item.linked_device_id, hasPlace: item.lat != null })),
+    history: d.history,
+    threshold: prefs.airpodsLow || 20,
+    chargeLimit: prefs.chargeLimit,
+    now: d.now,
+    lessonStart: null,
+    words: 0,
+    titles: d.items.map((item) => item.name),
+    statuses: [],
+    dropExpires: [],
+    queueSec: [],
+    links: [],
+    lastCallName: null,
+    lastCallAgo: "",
+  });
+  const spark = packSpark(d.history.map((row) => row.pct));
   return (
     <div className="space-y-3">
+      <Card title="35 checks" hint={NOT_FIND_MY}>
+        {spark && <svg viewBox="0 0 80 24" className="mb-2 h-6 w-full" aria-hidden><path d={spark} fill="none" stroke="currentColor" strokeWidth="2" /></svg>}
+        <ol className="max-h-48 space-y-1 overflow-y-auto text-xs text-sub">
+          {checks.map((line) => <li key={line.slice(0, 4)}>{line}</li>)}
+        </ol>
+        <p className="mt-2 text-[11px] text-faint">{PACK35.length} named checks across Nexus, Acetate, Distro, Untitled, Link, Call, Browser, and KRÉTA.</p>
+      </Card>
       <Card title="Alerts" hint="While Nexus is open. Saved on this device.">
         <Row label="AirPods low battery" value={prefs.airpodsLow} options={[0, 10, 20, 30] as const} fmt={(v) => (v ? `${v}%` : "Off")} onPick={(v) => setDevicePrefs({ airpodsLow: v })} />
         <Row label="Phone charge limit (tell me to unplug)" value={prefs.chargeLimit} options={[0, 80, 90] as const} fmt={(v) => (v ? `${v}%` : "Off")} onPick={(v) => setDevicePrefs({ chargeLimit: v })} />

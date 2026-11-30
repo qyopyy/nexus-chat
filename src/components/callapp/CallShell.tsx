@@ -8,6 +8,7 @@ import { friendIds } from "@/lib/data";
 import { callUser, clearRecents, findPeople, loadRecents, logRecent, type Person, type Recent } from "@/lib/callApp";
 import { usePstn } from "@/lib/pstn";
 import { cn } from "@/lib/utils";
+import { lastCallText } from "@/lib/pack35";
 import Avatar from "@/components/ui/Avatar";
 import IncomingCall from "@/components/call/IncomingCall";
 import MobileCallScreen from "@/components/call/MobileCallScreen";
@@ -178,6 +179,7 @@ function Recents({ list, onCall, onClear }: { list: Recent[]; onCall: (r: Recent
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
         <h1 className="text-2xl font-bold">Recents</h1>
+        <p className="text-xs text-white/50">{lastCallText(list[0]?.name ?? null, list[0] ? ago(list[0].at) : "")}</p>
         {list.length > 0 && (
           <button type="button" onClick={onClear} className="text-sm font-semibold text-white/55 active:text-white">
             Clear

@@ -12,6 +12,7 @@ import { useApp } from "@/store/app";
 import { Waveform } from "./AcetateBits";
 import ListenTogetherButton from "./ListenTogether";
 import { useAcetateAccountSync } from "@/lib/acetateQueueSync";
+import { queueMinutes } from "@/lib/pack35";
 
 /** Persistent player for the signed-in Acetate library. Also publishes Nexus "listening to". */
 export default function AcetatePlayerBar() {
@@ -214,6 +215,7 @@ export default function AcetatePlayerBar() {
       {queueOpen && (
         <div className="mb-2">
         <div className="mb-1 flex justify-end">
+          <span className="mr-auto text-xs text-[#a3988c]">{queueMinutes(queue.map((row) => row.duration))} min in the queue</span>
           <button type="button" className="text-xs text-[#a3988c]" onClick={() => useAcetatePlayer.getState().clearQueue()}>Clear queue</button>
         </div>
         <ol className="max-h-36 space-y-1 overflow-y-auto">

@@ -14,6 +14,7 @@ import { DEFAULT_BRAND, DX_THEMES, themeAccent, onColor, saveBrand, uploadBrandL
 import { cn } from "@/lib/utils";
 import type { DistArtist, DistRelease, DistStatus, DistTrack } from "@/lib/types";
 import { catalogHealth } from "@/lib/catalogHealth";
+import { countLive } from "@/lib/pack35";
 import { LaunchPlan, exportCatalogCsv } from "./DxExtras";
 import type { DxSection } from "./DistroApp";
 import { dxSfx, loadDxSound, setDxSound, useDxSound } from "@/lib/dxSound";
@@ -205,7 +206,7 @@ export function DxOverview({ go, releases }: { go: (s: DxSection, rel?: string |
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {(
           [
-            ["Live", "live", releases.filter((release) => release.status === "live").length],
+            ["Live", "live", countLive(releases.map((release) => release.status))],
             ["In review", "progress", releases.filter((release) => PROGRESS.includes(release.status)).length],
             ["Drafts", "draft", releases.filter((release) => release.status === "draft").length],
             ["Needs you", "needs", needs.length],

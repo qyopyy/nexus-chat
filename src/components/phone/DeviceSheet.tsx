@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BellRing, BellOff, Copy, Crosshair, ExternalLink, LocateFixed, MapPin, Plus, Search, ShieldAlert, Trash2, X } from "lucide-react";
 import PinMap from "@/components/maps/PinMap";
@@ -14,7 +14,11 @@ import { useAcetatePlayer } from "@/lib/acetatePlayer";
 import { DEVICE_PRESETS, ITEM_KINDS, agoText, clampPct, coordPlain, coordText, distanceM, distanceText, isAudioKind, kindIcon, mapLinks, nearestFirst, searchItems, tempText, weatherText } from "@/lib/deviceBar";
 import { cn } from "@/lib/utils";
 import { ToolsTab } from "./DeviceExtras";
-import { directionsLink, fmtBytes, imbalance, iphoneGuess, kindGroup, shareText, staleDays, type KindGroup } from "@/lib/deviceTools";
+import { directionsLink, fmtBytes, imbalance, iphoneGuess, kindGroup, shareText, staleDays, airpodsModelFor, type KindGroup } from "@/lib/deviceTools";
+import { NOT_FIND_MY, SHARE_HOUR_CHOICES, listenHoursLeft, placeSentence, separatedBuds, tagFreshness } from "@/lib/pack35";
+import { myItemShares, revokeItemShare, shareItemPlace, type ItemShare } from "@/lib/itemShares";
+import { circleFriends } from "@/lib/circle";
+import { useApp } from "@/store/app";
 import { updateItem } from "@/lib/nexusItems";
 import type { DeviceBarData } from "./useDeviceBar";
 
@@ -43,6 +47,62 @@ function Btn({ children, onClick, disabled, tone }: { children: React.ReactNode;
     <button type="button" disabled={disabled} onClick={onClick} className={cn("flex items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold transition active:scale-95 disabled:opacity-40", tone === "accent" ? "bg-accent text-white" : tone === "danger" ? "bg-dnd/15 text-dnd" : "bg-hover text-txt")}>
       {children}
     </button>
+  );
+}
+
+function ItemShare({ itemId }: { itemId: string }) {
+  const profiles = useApp((s) => s.profiles);
+  const [friends, setFriends] = useState<string[]>([]);
+  const [viewer, setViewer] = useState("");
+  const [hours, setHours] = useState<(typeof SHARE_HOUR_CHOICES)[number]>(8);
+  const [shares, setShares] = useState<ItemShare[]>([]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void circleFriends().then(setFriends).catch(() => setFriends([]));
+    void myItemShares(itemId).then(setShares).catch(() => setShares([]));
+  }, [itemId]);
+  return (
+    <div className="rounded-xl bg-menu p-3 text-xs">
+      <p className="font-semibold text-txt">Share this place</p>
+      <p className="mt-1 text-sub">One person can see the name and the last place until the time runs out. They do not see notes or battery.</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <select value={viewer} onChange={(e) => setViewer(e.target.value)} className="rounded-lg bg-input px-2 py-1 text-sm text-txt">
+          <option value="">Friend</option>
+          {friends.map((id) => (
+            <option key={id} value={id}>{profiles[id]?.display_name || profiles[id]?.username || "Friend"}</option>
+          ))}
+        </select>
+        <select value={hours} onChange={(e) => setHours(Number(e.target.value) as typeof hours)} className="rounded-lg bg-input px-2 py-1 text-sm text-txt">
+          {SHARE_HOUR_CHOICES.map((n) => (
+            <option key={n} value={n}>{n}h</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          disabled={busy || !viewer}
+          className="rounded-full bg-accent px-3 py-1 font-semibold text-white disabled:opacity-40"
+          onClick={() => {
+            setBusy(true);
+            void shareItemPlace(itemId, viewer, hours)
+              .then(() => myItemShares(itemId))
+              .then(setShares)
+              .then(() => toast("Place shared", "success"))
+              .catch((e: Error) => toast(e.message, "error"))
+              .finally(() => setBusy(false));
+          }}
+        >
+          Share
+        </button>
+      </div>
+      <ul className="mt-2 space-y-1">
+        {shares.filter((row) => !row.revoked).map((row) => (
+          <li key={row.id} className="flex items-center justify-between gap-2">
+            <span>{profiles[row.viewer_id]?.display_name || "Friend"} until {new Date(row.expires_at).toLocaleString()}</span>
+            <button type="button" className="text-dnd" onClick={() => void revokeItemShare(row.id).then(() => setShares((list) => list.map((item) => item.id === row.id ? { ...item, revoked: true } : item))).catch((e: Error) => toast(e.message, "error"))}>Revoke</button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -226,6 +286,7 @@ function ItemsTab({ d }: { d: DeviceBarData }) {
           </button>
         ))}
       </div>
+      <p className="rounded-xl bg-menu p-3 text-xs text-sub">{NOT_FIND_MY}</p>
       {d.itemsError && <p className="text-xs text-dnd">{d.itemsError}</p>}
       {adding && <AddForm d={d} done={() => setAdding(false)} />}
       {shown.length === 0 && !adding && <p className="rounded-xl bg-rail p-4 text-sm text-sub">{d.items.length ? "Nothing matches." : "Add AirPods, keys, a bag, a laptop — anything. Mark where it is, search for it later, and see it on the map."}</p>}
@@ -346,6 +407,26 @@ function ItemCard({ item, d }: { item: NexusItem; d: DeviceBarData }) {
             <p className="text-sm text-sub">Mark where it is so you can find it later.</p>
           )}
           {item.kind === "airpods" && imbalance(item.battery_l, item.battery_r) && <p className="rounded-xl bg-orange-500/15 p-3 text-xs text-orange-300">{imbalance(item.battery_l, item.battery_r)}</p>}
+          {item.kind === "airpods" && separatedBuds(item.battery_l, item.battery_r) && <p className="text-xs text-orange-200">The buds are far apart in charge. Put both in the case.</p>}
+          {item.kind === "airpods" && (() => {
+            const hours = listenHoursLeft(airpodsModelFor(item.name).listenH, item.battery_l, item.battery_r);
+            return hours != null ? <p className="text-xs text-sub">About {hours} h of listening left on the lower bud. That is a published estimate, not a live Apple reading.</p> : null;
+          })()}
+          <p className="text-xs text-sub">Place is {tagFreshness(spot?.at ?? null, Date.now())}. {placeSentence(item.name, item.place, agoText(spot?.at))}</p>
+          <ItemShare itemId={item.id} />
+          <label className="block text-xs text-sub">
+            Follow a Nexus phone
+            <select
+              className="mt-1 w-full rounded-lg bg-input px-2 py-1.5 text-sm text-txt"
+              value={item.linked_device_id ?? ""}
+              onChange={(e) => guard(() => updateItem(item.id, { linked_device_id: e.target.value || null }), e.target.value ? "This item now follows that phone" : "Unlinked")}
+            >
+              <option value="">Marked spot only</option>
+              {d.rows.map((row) => (
+                <option key={row.device_id} value={row.device_id}>{row.label}</option>
+              ))}
+            </select>
+          </label>
           {item.kind === "airpods" && (
             <div className="rounded-xl bg-menu p-3">
               <div className="text-xs text-sub">iPhone doesn't let apps read AirPods battery, so type what the AirPods or the case screen shows{item.battery_at ? ` (updated ${agoText(item.battery_at)})` : ""}.</div>

@@ -9,6 +9,7 @@ import { roleRank } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { sanitizeDownloadName } from "@/lib/fileSafety";
 import { linkListText } from "@/lib/linkListText";
+import { countLinks } from "@/lib/pack35";
 import { normalizeLink, PLATFORMS } from "@/lib/links";
 import {
   LINKBIO_BACKGROUNDS,
@@ -1040,7 +1041,7 @@ export default function LinkBioHub({
                     void navigator.clipboard?.writeText(text).then(() => toast("Link list copied", "success"));
                   }}
                 >
-                  Copy list
+                  Copy list ({countLinks(links)})
                 </button>
                 <button
                   type="button"
