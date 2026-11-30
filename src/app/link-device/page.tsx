@@ -83,6 +83,7 @@ export default function LinkDevicePage(){
             <div className="mt-8 text-center">
               <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-[#aab2c2]">Your one-time code</p>
               <div className="rounded-2xl border border-[#7ee0c6]/30 bg-[#070c14] p-4 font-mono text-4xl font-bold tracking-[0.16em] text-white sm:text-5xl" aria-label={`Device code ${pair.code}`}>{pair.code.slice(0,3)} {pair.code.slice(3)}</div>
+              <button type="button" className="mt-3 rounded-full border border-white/20 px-4 py-1.5 text-xs font-semibold hover:bg-white/10" onClick={() => { void navigator.clipboard?.writeText(pair.code); }}>Copy code</button>
               <p className="mt-4 text-sm text-[#aab2c2]">Expires in <span className="font-semibold tabular-nums text-white">{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")}</span></p>
               <p role="status" className="mt-3 flex items-center justify-center gap-2 text-sm text-[#7ee0c6]"><RefreshCw size={15} className="animate-spin"/> Waiting for approval…</p>
               <button type="button" className="mt-6 rounded-full border border-white/20 px-5 py-2 text-sm hover:bg-white/10" onClick={async()=>{setPhase("idle");setPair(null);try{await cancelPairing(pair);}catch{ /* expired codes remain short-lived */ }}}>Cancel</button>

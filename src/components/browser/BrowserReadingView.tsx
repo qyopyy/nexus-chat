@@ -1,7 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { BookOpen, Loader2, X } from "lucide-react";
 import type { ExtractedArticle } from "@/lib/browserReading";
+import { clampReaderScale, stepReaderScale } from "@/lib/readerScale";
+
+const SCALE_KEY = "browser.readerScale";
 
 export default function BrowserReadingView({
   article,
@@ -16,6 +20,23 @@ export default function BrowserReadingView({
   error?: string | null;
   onClose: () => void;
 }) {
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    try {
+      setScale(clampReaderScale(Number(localStorage.getItem(SCALE_KEY))));
+    } catch {
+      setScale(1);
+    }
+  }, []);
+  const changeScale = (dir: -1 | 1) => {
+    const next = stepReaderScale(scale, dir);
+    setScale(next);
+    try {
+      localStorage.setItem(SCALE_KEY, String(next));
+    } catch {
+      /* private mode keeps the size for this visit */
+    }
+  };
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#141a24]">
       <div className="flex shrink-0 items-center gap-2 border-b border-white/10 px-3 py-2">
@@ -23,6 +44,8 @@ export default function BrowserReadingView({
         <span className="min-w-0 flex-1 truncate text-[11px] font-bold tracking-wide text-white/55 uppercase">
           Reading mode
         </span>
+        <button type="button" onClick={() => changeScale(-1)} className="rounded-full bg-white/10 px-2 py-1 text-[11px] font-bold" aria-label="Smaller text">A−</button>
+        <button type="button" onClick={() => changeScale(1)} className="rounded-full bg-white/10 px-2 py-1 text-[11px] font-bold" aria-label="Larger text">A+</button>
         <button
           type="button"
           onClick={onClose}
@@ -79,7 +102,7 @@ export default function BrowserReadingView({
               <p className="mt-2 truncate text-[11px] text-white/30" style={{ fontFamily: "ui-sans-serif, system-ui, sans-serif" }}>
                 {url}
               </p>
-              <div className="mt-8 space-y-5 text-[1.125rem] leading-[1.75] text-[#e2e8f0]/92">
+              <div className="mt-8 space-y-5 text-[1.125rem] leading-[1.75] text-[#e2e8f0]/92" style={{ fontSize: `${1.125 * scale}rem` }}>
                 {article.paragraphs.length ? (
                   article.paragraphs.map((p, i) => <p key={i}>{p}</p>)
                 ) : (

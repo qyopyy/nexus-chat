@@ -40,12 +40,17 @@ export function cleanNotes(body: string | null | undefined, max = 500): string {
 export function tagMatcher(kind: string, prefix: string): (tag: string) => boolean {
   // "ios-12" is the Nexus Sideloadly build; "ios-appstore-12" is a different one and must never match it.
   const exact: Record<string, RegExp> = {
-    nexus: /^ios-\d+$/,
+    nexus: /^(?:nexus-)?ios-\d+$/,
     wump: /^wump-ios-\d+$/,
     browser: /^browser-ios-\d+$/,
     link: /^link-ios-\d+$/,
     distro: /^distro-ios-\d+$/,
     untitled: /^untitled-ios-\d+$/,
+    acetate: /^acetate-ios-\d+$/,
+    snap: /^snap-ios-\d+$/,
+    map: /^map-ios-\d+$/,
+    call: /^call-ios-\d+$/,
+    kreta: /^kreta-ios-\d+$/,
   };
   const re = exact[kind];
   return re ? (t) => re.test(t) : (t) => t.startsWith(prefix);
@@ -68,11 +73,23 @@ export type ReleasesResult = { ok: true; releases: GhRelease[] } | { ok: false; 
 export async function fetchReleases(f: Fetch, token?: string, repo = RELEASE_REPO): Promise<ReleasesResult> {
   let r;
   try {
-    r = await f(`https://api.github.com/repos/${repo}/releases?per_page=60`, { headers: headers(token, "application/vnd.github+json") });
+    r = await f(`https://api.github.com/repos/${repo}/releases?per_page=100`, { headers: headers(token, "application/vnd.github+json") });
   } catch {
     return { ok: false, error: "github_unavailable", status: 0 };
   }
-  if (r.ok) return { ok: true, releases: (await r.json()) as GhRelease[] };
+  if (r.ok) {
+    const releases = (await r.json()) as GhRelease[];
+    const next = r.headers.get("link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
+    if (next && releases.length) {
+      try {
+        const more = await f(next, { headers: headers(token, "application/vnd.github+json") });
+        if (more.ok) releases.push(...((await more.json()) as GhRelease[]));
+      } catch {
+        /* the first page is still enough to pick a recent build */
+      }
+    }
+    return { ok: true, releases };
+  }
   // a private repo answers 404 to anyone without access
   if (r.status === 404) return { ok: false, error: token ? "bad_token" : "needs_token", status: 404 };
   if (r.status === 401) return { ok: false, error: "bad_token", status: 401 };

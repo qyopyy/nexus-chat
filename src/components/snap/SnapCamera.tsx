@@ -188,6 +188,11 @@ export default function SnapCamera({
   prefsRef.current = prefs;
   const [mode, setMode] = useState<Mode>(() => getPrefs().startMode);
   const [facing, setFacing] = useState<Facing>(() => getPrefs().startFacing);
+  const flipFacing = () => setFacing((current) => {
+    const next = current === "user" ? "environment" : "user";
+    setPrefs({ startFacing: next });
+    return next;
+  });
   const [isIos, setIsIos] = useState(false);
   const nativeRef = useRef<HTMLInputElement>(null);
   const [dev] = useState<DeviceInfo>(readDevice);
@@ -785,7 +790,7 @@ export default function SnapCamera({
     const now = Date.now();
     if (prefsRef.current.doubleTapFlip && !recording && now - lastTap.current < 320) {
       lastTap.current = 0;
-      setFacing((f) => (f === "user" ? "environment" : "user"));
+      flipFacing();
       return;
     }
     lastTap.current = now;
@@ -1427,7 +1432,7 @@ export default function SnapCamera({
         {!shot && !avatarOn ? (
           <button
             type="button"
-            onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}
+            onClick={flipFacing}
             disabled={recording}
             aria-label={facing === "user" ? "Switch to back camera" : "Switch to front camera"}
             className="grid size-10 place-items-center rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-40"

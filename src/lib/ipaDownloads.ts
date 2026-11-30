@@ -16,6 +16,11 @@ export type IpaKind =
   | "browser"
   | "distro"
   | "untitled"
+  | "acetate"
+  | "snap"
+  | "map"
+  | "call"
+  | "kreta"
   | "appstore"
   | "wump-appstore"
   | "browser-appstore"
@@ -98,6 +103,41 @@ export const IPA_KIND_META: Record<
     assetHint: "Untitled.ipa",
     query: "Untitled iOS",
     bundleId: "hu.qyopy.untitled",
+  },
+  acetate: {
+    label: "Acetate (Sideloadly)",
+    tagPrefix: "acetate-ios-",
+    assetHint: "Acetate.ipa",
+    query: "Acetate iOS",
+    bundleId: "hu.qyopy.acetate",
+  },
+  snap: {
+    label: "Nexus Snap (Sideloadly)",
+    tagPrefix: "snap-ios-",
+    assetHint: "NexusSnap.ipa",
+    query: "Snap iOS",
+    bundleId: "hu.qyopy.snap",
+  },
+  map: {
+    label: "Nexus Map (Sideloadly)",
+    tagPrefix: "map-ios-",
+    assetHint: "NexusMap.ipa",
+    query: "Map iOS",
+    bundleId: "hu.qyopy.map",
+  },
+  call: {
+    label: "Nexus Call (Sideloadly)",
+    tagPrefix: "call-ios-",
+    assetHint: "NexusCall.ipa",
+    query: "Call iOS",
+    bundleId: "hu.qyopy.call",
+  },
+  kreta: {
+    label: "Nexus KRÉTA (Sideloadly)",
+    tagPrefix: "kreta-ios-",
+    assetHint: "NexusKreta.ipa",
+    query: "KRÉTA iOS",
+    bundleId: "hu.qyopy.kreta",
   },
 };
 

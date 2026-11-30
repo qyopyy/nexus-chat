@@ -172,6 +172,8 @@ function ago(at: number, now = Date.now()): string {
 }
 
 function Recents({ list, onCall, onClear }: { list: Recent[]; onCall: (r: Recent) => void; onClear: () => void }) {
+  const [dir, setDir] = useState<"all" | "in" | "out">("all");
+  const shown = dir === "all" ? list : list.filter((row) => row.dir === dir);
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
@@ -182,9 +184,16 @@ function Recents({ list, onCall, onClear }: { list: Recent[]; onCall: (r: Recent
           </button>
         )}
       </div>
+      <div className="flex gap-2 px-4 pb-2">
+        {(["all", "in", "out"] as const).map((item) => (
+          <button key={item} type="button" aria-pressed={dir === item} onClick={() => setDir(item)} className={`rounded-full px-3 py-1 text-xs font-semibold ${dir === item ? "bg-white text-black" : "bg-white/10 text-white/70"}`}>
+            {item === "all" ? "All" : item === "in" ? "Incoming" : "Outgoing"}
+          </button>
+        ))}
+      </div>
       <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
-        {list.length === 0 && <li className="px-4 py-8 text-center text-sm text-white/50">Your calls will show up here.</li>}
-        {list.map((r) => (
+        {shown.length === 0 && <li className="px-4 py-8 text-center text-sm text-white/50">{list.length === 0 ? "Your calls will show up here." : "Nothing in this filter."}</li>}
+        {shown.map((r) => (
           <li key={r.id}>
             <button type="button" onClick={() => onCall(r)} className="flex w-full items-center gap-3 rounded-2xl px-2 py-2.5 text-left active:bg-white/5">
               {r.kind === "nexus" ? <Avatar userId={r.who} size={44} /> : <span className="grid size-11 place-items-center rounded-full bg-white/10 text-xl">📞</span>}

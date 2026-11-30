@@ -19,6 +19,9 @@ import {
   type CirclePin,
 } from "@/lib/circle";
 import PinMap from "@/components/maps/PinMap";
+import { pauseActive, pauseMinutesLeft, pauseUntilFrom } from "@/lib/sharePause";
+
+const PAUSE_KEY = "locator.pauseUntil";
 
 export default function CirclePanel({ devices }: { devices: Handset[] }) {
   const me = useApp((s) => s.userId);
@@ -30,6 +33,8 @@ export default function CirclePanel({ devices }: { devices: Handset[] }) {
   const [viewer, setViewer] = useState("");
   const [subject, setSubject] = useState("self");
   const [hours, setHours] = useState(8);
+  const [pauseUntil, setPauseUntil] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   const refresh = useCallback(async () => {
     const [on, rows, visible, people] = await Promise.all([myCircleSharing(), myCircleGrants(), circlePins(), circleFriends()]);
@@ -53,10 +58,24 @@ export default function CirclePanel({ devices }: { devices: Handset[] }) {
   }, [refresh]);
 
   useEffect(() => {
-    if (!sharing) return;
+    try {
+      const raw = Number(localStorage.getItem(PAUSE_KEY));
+      if (Number.isFinite(raw) && raw > 0) setPauseUntil(raw);
+    } catch {
+      /* private mode keeps the pause until reload */
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!sharing || pauseActive(pauseUntil, Date.now())) return;
     let stop = false;
     const tick = () => {
-      if (stop || document.hidden) return;
+      if (stop || document.hidden || pauseActive(pauseUntil, Date.now())) return;
       void getDeviceLocation({ highAccuracy: true })
         .then((loc) => pingCircle(loc.lat, loc.lng, loc.accuracy))
         .catch(() => undefined);
@@ -67,7 +86,7 @@ export default function CirclePanel({ devices }: { devices: Handset[] }) {
       stop = true;
       window.clearInterval(timer);
     };
-  }, [sharing]);
+  }, [sharing, pauseUntil]);
 
   if (!me) return null;
   const name = (id: string) => profiles[id]?.display_name || profiles[id]?.username || "Friend";
@@ -75,6 +94,17 @@ export default function CirclePanel({ devices }: { devices: Handset[] }) {
   const incoming = grants.filter((row) => row.viewer_id === me && row.status === "pending");
   const located = pins.filter((pin) => pin.fresh && pin.lat != null && pin.lng != null);
   const optedDevices = devices.filter((row) => row.share_location);
+  const paused = pauseActive(pauseUntil, now);
+  const pauseLeft = pauseMinutesLeft(pauseUntil, now);
+  const setPause = (next: number | null) => {
+    setPauseUntil(next);
+    try {
+      if (next) localStorage.setItem(PAUSE_KEY, String(next));
+      else localStorage.removeItem(PAUSE_KEY);
+    } catch {
+      /* the pause still applies until this page closes */
+    }
+  };
 
   return (
     <section className="mt-8">
@@ -98,6 +128,14 @@ export default function CirclePanel({ devices }: { devices: Handset[] }) {
         />
       </label>
       <p className="mt-1 text-xs text-[#8d8880]">The personal pin updates while this page is open. On the installed app, a device with location sharing on can keep updating in the background when the system allows it.</p>
+      {sharing && (
+        <div className="mt-2 flex items-center justify-between gap-3 rounded-2xl bg-[#141414] px-4 py-3 text-sm">
+          <span>{paused ? `This device is paused for ${pauseLeft} min. Sharing stays on, and your other devices are unchanged.` : "Pause this device for an hour. Sharing stays on for your other devices."}</span>
+          <button type="button" className="shrink-0 rounded-full bg-[#7ee0c6] px-3 py-1.5 text-xs font-bold text-[#06241c]" onClick={() => setPause(paused ? null : pauseUntilFrom(Date.now()))}>
+            {paused ? "Resume" : "Pause 1 hour"}
+          </button>
+        </div>
+      )}
       <form
         className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto]"
         onSubmit={(event) => {

@@ -1,0 +1,162 @@
+name: Nexus Call iOS app (.ipa)
+
+# Standalone NexusCall.ipa (bundle hu.qyopy.call) — Sideloadly / AltStore.
+# Opens https://nexusproject.cc/call/app — call Nexus people, keypad for real numbers, recents, Nexus Map.
+# Independent of Nexus / Wump / Link / Browser IPA workflows.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Nexus Call web entry URL (leave empty for production /call/app)"
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - "mobile-call/**"
+      - ".github/workflows/call-ipa.yml"
+      - ".github/scripts/fix-ios-framework-ids.sh"
+  pull_request:
+    paths:
+      - "mobile-call/**"
+      - ".github/workflows/call-ipa.yml"
+      - ".github/scripts/fix-ios-framework-ids.sh"
+
+permissions:
+  contents: write
+
+jobs:
+  call-ipa:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: mobile-call
+    env:
+      CALL_URL: ${{ github.event.inputs.url || vars.CALL_URL || 'https://nexusproject.cc/call/app' }}
+      NEXUS_URL: ${{ github.event.inputs.url || vars.CALL_URL || 'https://nexusproject.cc/call/app' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
+
+      - name: Read app version
+        run: echo "APP_VERSION=$(node -p \"require('./package.json').version\")" >> "$GITHUB_ENV"
+
+      - name: Create iOS project
+        run: |
+          echo "Nexus Call app will open: $CALL_URL"
+          npx cap add ios
+          npx cap sync ios
+          ls ios/App
+
+      - name: Icon and app settings
+        run: |
+          PLIST=ios/App/App/Info.plist
+          pb() { /usr/libexec/PlistBuddy -c "$1" "$PLIST" 2>/dev/null || true; }
+          pb "Set :CFBundleDisplayName Nexus Call"
+          pb "Add :CFBundleDisplayName string Nexus Call"
+          pb "Add :ITSAppUsesNonExemptEncryption bool false"
+          pb "Add :UIStatusBarStyle string UIStatusBarStyleLightContent"
+          pb "Add :UIViewControllerBasedStatusBarAppearance bool false"
+          pb "Add :NSCameraUsageDescription string Nexus Call uses the camera for video calls."
+          pb "Set :NSCameraUsageDescription Nexus Call uses the camera for video calls."
+          pb "Add :NSMicrophoneUsageDescription string Nexus Call uses the microphone so people can hear you on calls."
+          pb "Add :NSLocationWhenInUseUsageDescription string Nexus Call uses your location only to show where you are on Nexus Map. It is not stored."
+          pb "Set :NSLocationWhenInUseUsageDescription Nexus Call uses your location only to show where you are on Nexus Map. It is not stored."
+          pb "Set :NSMicrophoneUsageDescription Nexus Call uses the microphone so people can hear you on calls."
+          pb "Set :UIUserInterfaceStyle Dark"
+          pb "Add :UIUserInterfaceStyle string Dark"
+          pb "Set :CFBundleShortVersionString ${APP_VERSION}"
+          pb "Add :CFBundleShortVersionString string ${APP_VERSION}"
+          pb "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}"
+          pb "Add :CFBundleVersion string ${GITHUB_RUN_NUMBER}"
+
+          test -f resources/icon-1024.png
+          ICONSET=ios/App/App/Assets.xcassets/AppIcon.appiconset
+          mkdir -p "$ICONSET"
+          cp resources/AppIcon.Contents.json "$ICONSET/Contents.json"
+          python3 - <<'PY'
+          import json, subprocess, sys
+          from pathlib import Path
+          src = Path("resources/icon-1024.png")
+          if not src.is_file():
+              sys.exit("missing resources/icon-1024.png")
+          iconset = Path("ios/App/App/Assets.xcassets/AppIcon.appiconset")
+          # Drop Capacitor/default placeholders so only our generated icons remain
+          for old in iconset.glob("*.png"):
+              old.unlink()
+          data = json.loads((iconset / "Contents.json").read_text())
+          for img in data["images"]:
+              w, h = img["size"].split("x")
+              scale = int(img["scale"].replace("x", ""))
+              px = int(round(float(w) * scale))
+              out = iconset / img["filename"]
+              subprocess.check_call(["sips", "-z", str(px), str(px), str(src), "--out", str(out)], stdout=subprocess.DEVNULL)
+              print(out.name, px)
+          missing = [i["filename"] for i in data["images"] if not (iconset / i["filename"]).is_file()]
+          if missing:
+              sys.exit(f"icon generation incomplete: {missing}")
+          print(f"AppIcon set ready ({len(data['images'])} sizes) from {src}")
+          PY
+          # Keep www splash/icon in sync for Cap web assets
+          cp resources/icon-1024.png www/icon-512.png 2>/dev/null || true
+          ls -la ios/App/App/Assets.xcassets/AppIcon.appiconset | head -30
+
+      - name: Build (unsigned)
+        run: |
+          cd ios/App
+          # Do NOT pass PRODUCT_BUNDLE_IDENTIFIER — it stamps every framework with the
+          # same id (Sideloadly DuplicateIdentifier). Capacitor appId sets the App target.
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          xcodebuild $TARGET -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/App.xcarchive" archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            MARKETING_VERSION="${APP_VERSION}" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            | tail -40
+          test -d build/App.xcarchive/Products/Applications/App.app
+
+      - name: Package IPA
+        run: |
+          cd ios/App
+          APP=build/App.xcarchive/Products/Applications/App.app
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier hu.qyopy.call" "$APP/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string hu.qyopy.call" "$APP/Info.plist"
+          # Confirm home-screen icon assets were compiled into the .app
+          if ! find "$APP" -iname '*AppIcon*' | head -5 | grep -q .; then
+            echo "::warning::No AppIcon assets found inside .app — icon may show blank on device"
+            find "$APP" -name '*.png' | head -20 || true
+          else
+            echo "AppIcon present in .app:"
+            find "$APP" -iname '*AppIcon*' | head -10
+          fi
+          bash "$GITHUB_WORKSPACE/.github/scripts/fix-ios-framework-ids.sh" "$APP"
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry ../../NexusCall.ipa Payload
+          ls -lh ../../NexusCall.ipa
+          unzip -l ../../NexusCall.ipa | grep -i 'AppIcon\|Payload/App.app' | head -20
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NexusCall-ipa
+          path: mobile-call/NexusCall.ipa
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="call-ios-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" NexusCall.ipa --repo "$GITHUB_REPOSITORY" \
+            --title "Nexus Call iOS build ${GITHUB_RUN_NUMBER}" \
+            --notes "Standalone **Nexus Call** IPA (bundle \`hu.qyopy.call\`).
+
+          Install with Sideloadly / AltStore using your Apple ID.
+          Opens: ${CALL_URL}
+
+          Separate from Nexus / Wump / Link / Browser. The screens update on web deploy."

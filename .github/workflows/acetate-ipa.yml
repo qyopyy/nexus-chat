@@ -13,6 +13,11 @@ on:
     paths:
       - "mobile-acetate/**"
       - ".github/workflows/acetate-ipa.yml"
+  push:
+    branches: [main]
+    paths:
+      - "mobile-acetate/**"
+      - ".github/workflows/acetate-ipa.yml"
 
 permissions:
   contents: write
@@ -119,3 +124,19 @@ jobs:
         with:
           name: Acetate-ipa
           path: mobile-acetate/Acetate.ipa
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="acetate-ios-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" Acetate.ipa --repo "$GITHUB_REPOSITORY" \
+            --title "Acetate iOS ${APP_VERSION} (build ${GITHUB_RUN_NUMBER})" \
+            --notes "Standalone **Acetate** IPA (bundle \`hu.qyopy.acetate\`).
+
+          Install with Sideloadly / AltStore using your Apple ID.
+          Opens: ${ACETATE_URL}
+
+          Unsigned — Transporter will reject it. The library updates from the website.
+          Distribution panel: https://panel.nexusproject.cc"

@@ -13,6 +13,7 @@ import { makeZip, saveBlob } from "@/lib/zipStore";
 import { DEFAULT_BRAND, DX_THEMES, themeAccent, onColor, saveBrand, uploadBrandLogo, useBrand, useBrandStore, type DistBrand, type DxTheme } from "@/lib/distBrand";
 import { cn } from "@/lib/utils";
 import type { DistArtist, DistRelease, DistStatus, DistTrack } from "@/lib/types";
+import { catalogHealth } from "@/lib/catalogHealth";
 import { LaunchPlan, exportCatalogCsv } from "./DxExtras";
 import type { DxSection } from "./DistroApp";
 import { dxSfx, loadDxSound, setDxSound, useDxSound } from "@/lib/dxSound";
@@ -156,6 +157,7 @@ export function DxOverview({ go, releases }: { go: (s: DxSection, rel?: string |
   }, [sum, range]);
   const max = Math.max(1, ...days.map((d) => d.v + d.c));
   const needs = releases.filter((r) => NEEDS.includes(r.status));
+  const health = useMemo(() => catalogHealth(releases), [releases]);
   const top = useMemo(() => {
     if (!stats) return [];
     const byLink: Record<string, number> = {};
@@ -224,8 +226,37 @@ export function DxOverview({ go, releases }: { go: (s: DxSection, rel?: string |
         ))}
       </div>
 
+      {(health.missingUpc.length > 0 || health.missingArt.length > 0 || health.staleDrafts.length > 0) && (
+        <Panel title="Catalog health">
+          <ul className="space-y-2 text-[14px] text-[var(--dx-sub)]">
+            {health.missingUpc.length > 0 && (
+              <li>
+                <button type="button" className="text-left text-white underline underline-offset-2" onClick={() => go("releases", health.missingUpc[0]?.id)}>
+                  {health.missingUpc.length} submitted {health.missingUpc.length === 1 ? "release is" : "releases are"} missing a UPC
+                </button>
+              </li>
+            )}
+            {health.missingArt.length > 0 && (
+              <li>
+                <button type="button" className="text-left text-white underline underline-offset-2" onClick={() => go("releases", health.missingArt[0]?.id)}>
+                  {health.missingArt.length} {health.missingArt.length === 1 ? "release has" : "releases have"} no artwork
+                </button>
+              </li>
+            )}
+            {health.staleDrafts.length > 0 && (
+              <li>
+                <button type="button" className="text-left text-white underline underline-offset-2" onClick={() => go("releases", health.staleDrafts[0]?.id)}>
+                  {health.staleDrafts.length} {health.staleDrafts.length === 1 ? "draft has" : "drafts have"} not been touched in 14 days
+                </button>
+              </li>
+            )}
+          </ul>
+        </Panel>
+      )}
+
       <Panel title="Updates">
         <ul className="space-y-2 text-[14px] text-[var(--dx-sub)]">
+          <li>Catalog health lists missing UPCs, missing artwork, and drafts idle for 14 days. Export on Releases saves the tab you are looking at.</li>
           <li>
             Distro on iPhone is a Sideloadly build.{" "}
             <a href="/ipa#distro" className="text-white underline underline-offset-2">
@@ -533,14 +564,15 @@ export function DxReleases({ releases, onReload }: { releases: DistRelease[]; on
         actions={
           <>
             <button
-              disabled={!releases.length}
+              disabled={!rows.length}
               onClick={async () => {
-                const { data } = releases.length ? await supabase.from("dist_tracks").select("*").in("release_id", releases.map((r) => r.id).slice(0, 300)) : { data: [] };
-                exportCatalogCsv(releases, (data ?? []) as DistTrack[]);
+                const ids = rows.map((r) => r.id).slice(0, 300);
+                const { data } = ids.length ? await supabase.from("dist_tracks").select("*").in("release_id", ids) : { data: [] };
+                exportCatalogCsv(rows, (data ?? []) as DistTrack[]);
               }}
               className="dx-btn"
             >
-              <Download className="size-4" /> Export CSV
+              <Download className="size-4" /> Export view
             </button>
             <button onClick={newRelease} className="dx-btn dx-btn-primary pr-0">
               New release

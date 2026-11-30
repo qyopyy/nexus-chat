@@ -161,6 +161,7 @@ function Home() {
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"new" | "title" | "listens">("new");
+  const [unheard, setUnheard] = useState(false);
   const [pins, setPins] = useState<string[]>([]);
   const [lastId, setLastId] = useState<string | null>(null);
   useEffect(() => {
@@ -209,6 +210,9 @@ function Home() {
           <option value="title">Title</option>
           <option value="listens">Most listened</option>
         </select>
+        <button type="button" aria-pressed={unheard} onClick={() => setUnheard((on) => !on)} className={`rounded-full border px-3 py-2 text-xs font-semibold ${unheard ? "border-[#c4a574] text-[#c4a574]" : "border-white/10 text-[#cfc8ba]"}`}>
+          Unheard
+        </button>
       </div>
 
       <div className="mb-4 flex items-center justify-between">
@@ -259,6 +263,7 @@ function Home() {
           projects={projects}
           query={query}
           sort={sort}
+          unheard={unheard}
           pins={pins}
           onPin={(id) => {
             const next = pins.includes(id) ? pins.filter((pin) => pin !== id) : [id, ...pins];
@@ -284,17 +289,20 @@ function CutList({
   projects,
   query,
   sort,
+  unheard,
   pins,
   onPin,
 }: {
   projects: UntitledProject[];
   query: string;
   sort: "new" | "title" | "listens";
+  unheard: boolean;
   pins: string[];
   onPin: (id: string) => void;
 }) {
   const needle = query.trim().toLowerCase();
   const shown = projects
+    .filter((project) => !unheard || project.listen_count === 0)
     .filter((project) => !needle || `${project.title} ${project.note ?? ""}`.toLowerCase().includes(needle))
     .sort((a, b) => {
       const pin = Number(pins.includes(b.id)) - Number(pins.includes(a.id));

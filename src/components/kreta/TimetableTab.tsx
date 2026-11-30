@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useKreta } from "@/lib/kreta/store";
 import type { KretaData, Lesson } from "@/lib/kreta/types";
+import { nextLesson } from "@/lib/lessonNext";
 import { addDays, dayName, hhmm, shortDate, weekDays, weekStart } from "@/lib/kreta/week";
 import { Card, Chip, Empty, head } from "./ui";
 import { useK } from "./useK";
@@ -27,9 +28,22 @@ export default function TimetableTab({ data, today }: { data: KretaData; today: 
   }, [data.lessons]);
   const lessons = byDay.get(shown) ?? [];
   const nowMs = Date.now();
+  const upcoming = nextLesson(data.lessons, nowMs);
 
   return (
     <div className="space-y-3">
+      {upcoming && (
+        <Card className="!p-3">
+          <div className="text-[11px] font-bold tracking-wide uppercase" style={{ color: "var(--k-accent)" }}>
+            {upcoming.state === "now" ? k("Now") : k("Up next")}
+          </div>
+          <div className="mt-0.5 text-sm font-bold">{upcoming.subject}</div>
+          <div className="text-[11px]" style={{ color: "var(--k-sub)" }}>
+            {hhmm(upcoming.start)}–{hhmm(upcoming.end)}
+            {upcoming.room ? ` · ${upcoming.room}` : ""}
+          </div>
+        </Card>
+      )}
       <div className="flex items-center justify-between">
         <button onClick={() => setAnchor(addDays(anchor, -7))} aria-label={k("Previous week")} className="p-2" style={{ color: "var(--k-sub)" }}>
           <ChevronLeft className="size-5" />

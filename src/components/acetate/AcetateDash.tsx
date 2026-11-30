@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Bell, Download, MoreHorizontal, Pause, Play, Plus, Search, Share2 } from "lucide-react";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
+import { sortAcetateTracks, type AcetateSort } from "@/lib/acetateSort";
 import { ACETATE_RELEASE } from "@/lib/releaseNotes";
 import { supabase } from "@/lib/supabase";
 import { toast, useApp } from "@/store/app";
@@ -88,6 +89,7 @@ export default function AcetateDash(props: {
   const [query, setQuery] = useState("");
   const [uploadName, setUploadName] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
+  const [sort, setSort] = useState<AcetateSort>("new");
   const [account, setAccount] = useState(false);
   const [bell, setBell] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
@@ -98,7 +100,10 @@ export default function AcetateDash(props: {
   const vaultTracks = props.library.tracks.filter((track) => track.owner_id === props.userId && track.library === "vault");
   const q = query.trim().toLowerCase();
   const projects = (props.screen === "vault" ? vaultProjects : shelfProjects).filter((project) => !q || project.title.toLowerCase().includes(q) || (project.note ?? "").toLowerCase().includes(q));
-  const tracks = (props.screen === "vault" ? vaultTracks : shelfTracks).filter((track) => !q || track.title.toLowerCase().includes(q) || (track.note ?? "").toLowerCase().includes(q) || (track.folder ?? "").toLowerCase().includes(q));
+  const tracks = sortAcetateTracks(
+    (props.screen === "vault" ? vaultTracks : shelfTracks).filter((track) => !q || track.title.toLowerCase().includes(q) || (track.note ?? "").toLowerCase().includes(q) || (track.folder ?? "").toLowerCase().includes(q)),
+    sort,
+  );
   const showProjects = props.screen === "vault" || chip !== "tracks";
   const showTracks = props.screen === "vault" || chip === "tracks" || (chip === "all" && projects.length === 0);
   const ownerName = props.me?.display_name || props.me?.username || "You";
@@ -185,7 +190,14 @@ export default function AcetateDash(props: {
         </div>
       )}
       {searching && props.screen !== "project" && (
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={props.screen === "vault" ? "Search the vault" : "Search"} className="mx-4 mt-3 w-[calc(100%-2rem)] rounded-2xl px-4 py-3 text-sm outline-none" style={{ background: "var(--ac-card)" }} />
+        <div className="mx-4 mt-3 flex gap-2">
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={props.screen === "vault" ? "Search the vault" : "Search"} className="min-w-0 flex-1 rounded-2xl px-4 py-3 text-sm outline-none" style={{ background: "var(--ac-card)" }} />
+          <select value={sort} aria-label="Sort tracks" onChange={(e) => setSort(e.target.value as AcetateSort)} className="rounded-2xl px-3 text-sm" style={{ background: "var(--ac-card)", color: "var(--ac-text)" }}>
+            <option value="new">Newest</option>
+            <option value="title">Title</option>
+            <option value="bpm">BPM</option>
+          </select>
+        </div>
       )}
       {props.screen !== "project" && props.screen !== "vault" && (
         <div className="flex gap-2 px-4 pt-4">

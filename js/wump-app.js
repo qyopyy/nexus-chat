@@ -90,9 +90,14 @@ export function renderSidebarChat(container) {
   container.querySelector('#sidebar-file-attach')?.addEventListener('change', (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    transcodeVideoAttachment(file, (convertedMp4Name) => {
-      store.addMessage(`Uploaded attachment (auto-converted to MP4): **${convertedMp4Name}**`);
-    });
+    void transcodeVideoAttachment(file)
+      .then((result) => {
+        const name = result?.file?.name || file.name;
+        store.addMessage(result?.converted ? `Uploaded attachment (converted to MP4): **${name}**` : `Uploaded attachment: **${name}**`);
+      })
+      .catch(() => {
+        store.addMessage(`Could not convert **${file.name}**. It was not sent as an MP4.`);
+      });
   });
 
   container.querySelector('#sidebar-chat-form')?.addEventListener('submit', (e) => {
