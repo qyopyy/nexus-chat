@@ -111,3 +111,23 @@ export function parseStreamUrl(text: string): { url: string; kind: "video" | "au
   return { url: u.toString(), kind: k === "audio" ? "audio" : "video", name };
 }
 export const isHls = (url: string) => /\.m3u8(\?|#|$)/i.test(url);
+
+export type DriveFilter = "all" | "starred" | "audio" | "video" | "image" | "pdf";
+
+export function matchDriveFile(file: { id: string; name: string; mime?: string | null }, filter: DriveFilter, starred: ReadonlySet<string>) {
+  if (filter === "all") return true;
+  if (filter === "starred") return starred.has(file.id);
+  return playableKind(file.name, file.mime) === filter;
+}
+
+/** Bytes in each top-level folder, largest first. Files at the root are grouped as Drive. */
+export function spaceRows<T extends F & { bytes: number }>(files: T[]): { name: string; bytes: number }[] {
+  const map = new Map<string, number>();
+  for (const file of files) {
+    const folder = cleanFolder(file.folder);
+    const name = folder.split("/")[0] || "Drive";
+    const bytes = Number.isFinite(file.bytes) ? file.bytes : 0;
+    map.set(name, (map.get(name) ?? 0) + bytes);
+  }
+  return [...map.entries()].map(([name, bytes]) => ({ name, bytes })).sort((a, b) => b.bytes - a.bytes || a.name.localeCompare(b.name));
+}

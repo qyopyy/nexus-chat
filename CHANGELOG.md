@@ -1,5 +1,11 @@
 # Changelog
 
+## November 30, 2026 — Mail, Drive, and the pet
+
+- Nexus 1.17.0. Nexus Mail writes a letter to a Nexus username. It lands in their chat. Drafts and sent copies stay on this device, and direct messages show in the inbox.
+- Nexus Drive can star a file, filter by audio, video, photo or PDF, and shows how much the open folder holds.
+- Nexus Pet shows a condition score, trust, and the next useful care step. Sit, Paw and Spin can be practised up to five times. The pet rests more gently between 23:00 and 06:00.
+
 ## November 30, 2026 — live vehicles, and Map for Windows and Android
 
 - Trains, HÉV and buses on the map use live positions from menetrendek.hu (MÁV, Volán and BKK). The timetable still draws a vehicle when the live feed has none nearby. A position that jumps more than about a kilometre snaps instead of sliding across the map.

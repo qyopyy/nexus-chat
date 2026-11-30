@@ -31,6 +31,10 @@ export type PetState = {
   quests: { day: string; items: Quest[] };
   badges: string[];
   remind: RemindPrefs;
+  /** 0–100. Grows when you show up, fades if you stay away. */
+  bond: number;
+  /** Trick id → mastery 0–5. */
+  tricks: Record<string, number>;
 };
 
 export const HOUR = 3_600_000;
@@ -115,6 +119,8 @@ export function newPet(species: Species, name: string, look: unknown, photo: str
     quests: { day: "", items: [] },
     badges: [],
     remind: { ...defaultRemind },
+    bond: 12,
+    tricks: {},
   };
 }
 export function cleanName(n: unknown, species: Species = "cat"): string {
@@ -168,24 +174,102 @@ export function cleanPet(raw: unknown, now = Date.now()): PetState | null {
       pet: rem.pet !== false,
       quiet: { from: Math.floor(n(q.from, 22, 0, 23)), to: Math.floor(n(q.to, 8, 0, 23)) },
     },
+    bond: Math.floor(n(r.bond, 12, 0, 100)),
+    tricks: cleanTricks(r.tricks),
   };
 }
 
+function cleanTricks(v: unknown): Record<string, number> {
+  if (!v || typeof v !== "object") return {};
+  const out: Record<string, number> = {};
+  for (const trick of TRICKS) {
+    const n = (v as Record<string, unknown>)[trick.id];
+    if (typeof n === "number" && Number.isFinite(n)) out[trick.id] = Math.max(0, Math.min(5, Math.floor(n)));
+  }
+  return out;
+}
+
 // ---- time
-/** Needs fade with real time (at most 3 days at once, so a pet is sad after a trip, never gone). */
+/** How many of the hours between two times fall in the night window (23:00–06:00). */
+export function nightHoursBetween(from: number, to: number): number {
+  const span = to - from;
+  if (span <= 0) return 0;
+  const steps = Math.min(48, Math.max(1, Math.ceil(span / HOUR)));
+  const slice = span / steps;
+  let hours = 0;
+  for (let i = 0; i < steps; i++) if (isNight(from + slice * (i + 0.5))) hours += slice / HOUR;
+  return hours;
+}
+
+/** Needs fade with real time (at most 3 days at once, so a pet is sad after a trip, never gone). Night hours are gentler. */
 export function tick(s: PetState, now: number): PetState {
   if (now <= s.last) return s;
   const hours = Math.min(MAX_AWAY_H, (now - s.last) / HOUR);
-  const nap = Math.max(0, Math.min(now, s.napUntil) - s.last) / HOUR; // hours spent napping in this span
+  const nap = Math.max(0, Math.min(now, s.napUntil) - s.last) / HOUR;
   const awake = Math.max(0, hours - nap);
+  const night = Math.min(awake, nightHoursBetween(s.last, Math.min(now, s.last + hours * HOUR)));
+  const day = Math.max(0, awake - night);
   const hungry = s.needs.hunger < 20 ? 1.6 : 1;
   const needs: Needs = {
-    hunger: clamp(s.needs.hunger - RATE.hunger * 0.5 * nap - RATE.hunger * awake),
-    happy: clamp(s.needs.happy - RATE.happy * hungry * awake - RATE.happy * 0.3 * nap),
-    energy: clamp(s.needs.energy - RATE.energy * awake + NAP_REGEN * nap + (awake > 0 && isNight(now) ? 0 : 0)),
-    clean: clamp(s.needs.clean - RATE.clean * awake),
+    hunger: clamp(s.needs.hunger - RATE.hunger * 0.5 * nap - RATE.hunger * day - RATE.hunger * 0.45 * night),
+    happy: clamp(s.needs.happy - RATE.happy * hungry * day - RATE.happy * 0.35 * night - RATE.happy * 0.3 * nap),
+    energy: clamp(s.needs.energy - RATE.energy * day - RATE.energy * 0.35 * night + NAP_REGEN * nap + 2.5 * night),
+    clean: clamp(s.needs.clean - RATE.clean * day - RATE.clean * 0.4 * night),
   };
-  return { ...s, needs, last: now };
+  const bond = clamp(s.bond - 0.15 * awake, 0, 100);
+  return { ...s, needs, bond, last: now };
+}
+
+/** One number for how the pet is doing right now. */
+export function wellbeing(n: Needs): number {
+  return Math.round(clamp(n.hunger * 0.34 + n.happy * 0.28 + n.energy * 0.2 + n.clean * 0.18));
+}
+
+export type Care = { key: NeedKey | "rest" | "bond"; title: string; detail: string };
+
+/** The single next thing worth doing, so the home screen reads like a care sheet. */
+export function carePlan(s0: PetState, now: number): Care {
+  const s = tick(s0, now);
+  if (isNapping(s, now)) return { key: "rest", title: "Let them sleep", detail: "Waking them costs a little joy." };
+  const ranked = (Object.keys(s.needs) as NeedKey[]).map((k) => [k, s.needs[k]] as const).sort((a, b) => a[1] - b[1]);
+  const [key, value] = ranked[0];
+  if (value >= 72 && s.bond < 40) return { key: "bond", title: "Spend a few quiet minutes", detail: "Trust grows when the visit is calm, not only when a bar is low." };
+  const copy: Record<NeedKey, [string, string]> = {
+    hunger: ["Offer a meal", "Food is the need that is lowest."],
+    happy: ["Play or sit with them", "Joy is the need that is lowest."],
+    energy: ["A nap would help", "Energy is the need that is lowest."],
+    clean: ["A bath is due", "Cleanliness is the need that is lowest."],
+  };
+  const [title, detail] = copy[key];
+  return { key, title, detail: value >= 80 ? "Everything is in a good range." : detail };
+}
+
+export const TRICKS: { id: string; label: string; bond: number; energy: number }[] = [
+  { id: "sit", label: "Sit", bond: 8, energy: 6 },
+  { id: "paw", label: "Paw", bond: 24, energy: 8 },
+  { id: "spin", label: "Spin", bond: 45, energy: 10 },
+];
+
+/** Practice one trick. Mastery stops at 5. Trust and energy both have to be high enough. */
+export function train(s0: PetState, trickId: string, now: number): Result {
+  const s = tick(s0, now);
+  const trick = TRICKS.find((t) => t.id === trickId);
+  if (!trick) return no(s, "Unknown trick");
+  if (isNapping(s, now)) return no(s, `${s.name} is napping.`);
+  if (s.bond < trick.bond) return no(s, `${s.name} does not trust that trick yet.`);
+  if (s.needs.energy < trick.energy) return no(s, `${s.name} is too tired to train.`);
+  const had = s.tricks[trick.id] ?? 0;
+  if (had >= 5) return no(s, `${s.name} already knows ${trick.label.toLowerCase()}.`);
+  const mastery = had + 1;
+  let n: PetState = {
+    ...s,
+    tricks: { ...s.tricks, [trick.id]: mastery },
+    bond: clamp(s.bond + 1, 0, 100),
+    needs: { ...s.needs, energy: clamp(s.needs.energy - trick.energy), happy: clamp(s.needs.happy + 4) },
+  };
+  const xp = 4 + mastery;
+  n = touch(gain(n, xp), now);
+  return done(s, n, `${s.name} learned ${trick.label.toLowerCase()} (${mastery}/5).`, xp);
 }
 export const isNight = (ms: number) => {
   const h = new Date(ms).getHours();
@@ -239,7 +323,7 @@ export function touch(s: PetState, now: number): PetState {
   const y = dayKey(now - 24 * HOUR);
   const count = s.streak.day === y ? s.streak.count + 1 : 1;
   const bonus = count > 1 && count % 7 === 0 ? 15 : 0;
-  return gain({ ...s, streak: { count, day: today } }, 0, bonus);
+  return gain({ ...s, streak: { count, day: today }, bond: clamp(s.bond + 1, 0, 100) }, 0, bonus);
 }
 
 function bump(s: PetState, kind: QuestKind, n = 1): PetState {
