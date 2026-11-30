@@ -4,6 +4,8 @@ import { BatteryCharging, BatteryFull, BatteryLow, BatteryMedium, RefreshCw, Sma
 import { supabase } from "@/lib/supabase";
 import { useApp, toast } from "@/store/app";
 import { refreshHandset, thisDeviceId, type Handset } from "@/lib/handset";
+import { batteryReport, batteryTrend, phonesBelow, sortPhones } from "@/lib/pack35";
+import { sendCommand } from "@/lib/phoneLink";
 
 function fresh(row:Handset,now:number){return now-Date.parse(row.last_seen)<90000;}
 const PREF_KEY="nexus.batterywatch.prefs";
@@ -43,13 +45,19 @@ export default function BatteryWatch({rows,refresh}:{rows:Handset[];refresh?:()=
      if(!row.charging||row.battery<95)fullSent.current.delete(id);
    }
  },[rows,now,notifyBelow,notifyCharged]);
- const phones=rows.filter(row=>row.kind==="phone");
+ const phones=sortPhones(rows.filter(row=>row.kind==="phone").map(row=>({id:row.device_id,label:row.label,battery:row.battery,charging:!!row.charging,lastSeen:row.last_seen}))).map(snap=>rows.find(row=>row.device_id===snap.id)!).filter(Boolean);
+ const lowCount=phonesBelow(phones.map(row=>({id:row.device_id,label:row.label,battery:row.battery,charging:!!row.charging,lastSeen:row.last_seen})),notifyBelow).length;
+ const trend=batteryTrend(phones.length>1?phones[phones.length-1]?.battery??null:null,phones[0]?.battery??null);
  return <section className="mt-5 rounded-3xl border border-white/10 bg-[#11161a] p-5">
    <div className="flex flex-wrap items-start justify-between gap-3">
      <div><p className="text-[11px] font-bold uppercase tracking-[.2em] text-[#7ee0c6]">Battery Watch</p><h2 className="mt-1 text-xl font-semibold">Linked phone batteries</h2><p className="mt-1 text-xs text-[#9eaaa8]">Live readings refresh when Nexus is open on the phone. Unsupported browsers show unavailable.</p></div>
+     <div className="flex flex-wrap gap-2">
      <button type="button" disabled={loading} onClick={async()=>{setLoading(true);try{await refreshHandset();refresh?.();}finally{setLoading(false);}}}
        className="flex items-center gap-2 rounded-full border border-white/15 px-3 py-2 text-xs disabled:opacity-50"><RefreshCw size={14} className={loading?"animate-spin":""}/>Refresh this device</button>
+     <button type="button" className="rounded-full border border-white/15 px-3 py-2 text-xs" onClick={()=>{const text=batteryReport(phones.map(row=>({id:row.device_id,label:row.label,battery:row.battery,charging:!!row.charging,lastSeen:row.last_seen})));void navigator.clipboard?.writeText(text).then(()=>toast("Battery report copied","success"),()=>toast(text,"info"));}}>Copy report</button>
+     </div>
    </div>
+   <p className="mt-3 text-xs text-[#9eaaa8]">{lowCount} phone{lowCount===1?"":"s"} under {notifyBelow}% · lowest-first · trend {trend}</p>
    <div className="mt-4 grid gap-3 sm:grid-cols-2">
     {phones.length===0?<p className="text-sm text-[#a8b3b0]">No phones yet. Sign in on a phone or approve a new device above.</p>:phones.map(row=>{
       const isLive=fresh(row,now),pct=row.battery;
@@ -57,6 +65,7 @@ export default function BatteryWatch({rows,refresh}:{rows:Handset[];refresh?:()=
       return <div key={row.device_id} className="rounded-2xl border border-white/10 bg-[#0b1014] p-4">
          <div className="flex items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><Icon size={21} className={row.charging?"text-[#7ee0c6]":pct!=null&&pct<=20?"text-orange-300":"text-[#b5c6cc]"}/><span className="truncate text-sm font-medium">{row.label}{row.device_id===mine?" (this device)":""}</span></div><span className={isLive?"text-xs text-[#7ee0c6]":"text-xs text-[#a1a5b0]"}>{isLive?"Online":"Offline"}</span></div>
          <div className="mt-3 flex items-end gap-2"><strong className="text-4xl tabular-nums">{pct==null?"—":`${pct}%`}</strong><span className="pb-1 text-xs text-[#a8b3b0]">{pct==null?"Unavailable":row.charging?(eta(row.full_in_sec)?`Charging · ${eta(row.full_in_sec)}`:"Charging"):"On battery"}</span></div>
+         {row.device_id!==mine ? <button type="button" className="mt-2 text-xs text-[#7ee0c6]" onClick={() => { void sendCommand(row.device_id, "battery_now").then(() => toast("Asked for a fresh battery reading", "success")).catch((e: Error) => toast(e.message, "error")); }}>Ask for battery</button> : null}
          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-label={`${row.label} battery`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct??undefined} aria-valuetext={pct==null?"Battery unavailable":`${pct} percent`}>
            {pct!=null&&<div className={`h-full rounded-full transition-all ${pct<=20?"bg-orange-400":"bg-[#7ee0c6]"}`} style={{width:`${pct}%`}}/>}
          </div>

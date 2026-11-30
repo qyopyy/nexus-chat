@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { BookOpen, Loader2, X } from "lucide-react";
 import type { ExtractedArticle } from "@/lib/browserReading";
 import { clampReaderScale, stepReaderScale } from "@/lib/readerScale";
+import { readingMinutes } from "@/lib/pack35";
 
 const SCALE_KEY = "browser.readerScale";
 
@@ -94,6 +95,9 @@ export default function BrowserReadingView({
               <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight text-[#f1f5f9] sm:text-[2rem]">
                 {article.title}
               </h1>
+              <p className="mt-2 text-xs text-white/40" style={{ fontFamily: "ui-sans-serif, system-ui, sans-serif" }}>
+                About {readingMinutes(article.paragraphs.join(" ").split(/\s+/).filter(Boolean).length)} min to read
+              </p>
               {article.byline && (
                 <p className="mt-3 text-[15px] text-white/50" style={{ fontFamily: "ui-sans-serif, system-ui, sans-serif" }}>
                   {/^by\s/i.test(article.byline) ? article.byline : `By ${article.byline}`}

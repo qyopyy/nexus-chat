@@ -21,6 +21,7 @@ import {
   type QItem,
 } from "@/lib/dropHub";
 import type { NexusDrop } from "@/lib/nexusDrop";
+import { expiringWithin } from "@/lib/pack35";
 
 type Tab = "inbox" | "received" | "sent";
 
@@ -222,6 +223,7 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
           <button type="button" onClick={() => void refreshHub()} className="ml-auto text-xs text-[#8d8880] underline">{loading ? "Refreshing…" : "Refresh"}</button>
         </div>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this list" className="mt-3 w-full rounded-2xl bg-black/30 px-4 py-2 text-sm outline-none" />
+        <p className="mt-2 text-xs text-[#8d8880]">{expiringWithin([...incoming, ...received, ...sent].map((row) => row.expires_at), Date.now(), 2 * 60 * 60 * 1000)} expiring within 2 hours</p>
         {error && <p role="alert" className="mt-3 rounded-2xl bg-[#3a2418] px-4 py-3 text-sm text-[#e4a15a]">{error}</p>}
 
         {tab === "inbox" && (

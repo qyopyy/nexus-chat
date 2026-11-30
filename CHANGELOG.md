@@ -1,5 +1,12 @@
 # Changelog
 
+## November 30, 2026 — 35 checks
+
+- Nexus 1.11.0 adds 35 named checks for Phone Link, battery, AirPods, and tags. Battery Watch sorts the lowest phone first, copies a report, and can ask another phone for a fresh percentage.
+- An item can follow a linked Nexus phone. Sharing its place is an invite that expires (1–72 hours) and can be revoked. The viewer only receives the name and the place. Migration `20261130220000_item_place_shares.sql` is not applied to the live database.
+- This is not Apple Find My, iCloud, AirTag network, or AirPods battery from Apple. Those readings are not available to Nexus.
+- Acetate shows queue minutes. Distro counts live releases with the same helper. Untitled warns on duplicate titles. Link shows how many buttons will be copied. Call names the last call. Browser estimates reading time. KRÉTA shows minutes until the next lesson. Drop counts items expiring within two hours.
+
 ## November 30, 2026
 
 - Nexus 1.10.0. The MOV/MKV converter finishes only when a real file exists. Locator can pause this device for an hour. Drop lists can be searched. The six-digit device code can be copied. Map coordinates and a Wump halfway point can be copied. Snap remembers the last camera.

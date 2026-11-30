@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { duplicateTitles } from "@/lib/pack35";
 import {
   ArrowLeft,
   ChevronDown,
@@ -251,6 +252,9 @@ function Home() {
         </button>
       )}
 
+      {projects && duplicateTitles(projects.map((project) => project.title)).length > 0 && (
+        <p className="mb-3 text-xs text-[#c4a574]">Two cuts share a title: {duplicateTitles(projects.map((project) => project.title)).join(", ")}</p>
+      )}
       {projects === null ? (
         <div className="py-16 text-center text-sm text-[#8a8478]">Loading…</div>
       ) : projects.length === 0 ? (

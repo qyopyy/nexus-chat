@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useKreta } from "@/lib/kreta/store";
 import type { KretaData, Lesson } from "@/lib/kreta/types";
 import { nextLesson } from "@/lib/lessonNext";
+import { minutesUntil } from "@/lib/pack35";
 import { addDays, dayName, hhmm, shortDate, weekDays, weekStart } from "@/lib/kreta/week";
 import { Card, Chip, Empty, head } from "./ui";
 import { useK } from "./useK";
@@ -39,6 +40,7 @@ export default function TimetableTab({ data, today }: { data: KretaData; today: 
           </div>
           <div className="mt-0.5 text-sm font-bold">{upcoming.subject}</div>
           <div className="text-[11px]" style={{ color: "var(--k-sub)" }}>
+            {upcoming.state === "next" && minutesUntil(upcoming.start, nowMs) != null ? `${minutesUntil(upcoming.start, nowMs)} min · ` : ""}
             {hhmm(upcoming.start)}–{hhmm(upcoming.end)}
             {upcoming.room ? ` · ${upcoming.room}` : ""}
           </div>

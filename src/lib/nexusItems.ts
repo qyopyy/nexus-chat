@@ -58,7 +58,7 @@ export async function addItem(input: NewItem): Promise<NexusItem> {
   return data as NexusItem;
 }
 
-export async function updateItem(id: string, patch: Partial<Pick<NexusItem, "name" | "kind" | "note" | "battery_l" | "battery_r" | "battery_c" | "battery_at">>) {
+export async function updateItem(id: string, patch: Partial<Pick<NexusItem, "name" | "kind" | "note" | "linked_device_id" | "battery_l" | "battery_r" | "battery_c" | "battery_at">>) {
   const { error } = await supabase.from("nexus_items").update(patch).eq("user_id", uid()).eq("id", id);
   if (error) throw new Error(errorText(error));
 }
