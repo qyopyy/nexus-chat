@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bestPlace, clock, errorOf, isDay, isTime, parseJourneys, parsePlaces, routesBody, stationsBody } from "./menetrend.ts";
+import { bestPlace, boardBody, clock, errorOf, isDay, isTime, parseBoard, parseJourneys, parseNearbyStops, parsePlaces, pickStop, routesBody, stationsBody, walkMinutes } from "./menetrend.ts";
+import { timetableBoard, type Timetable } from "./timetable.ts";
 
 test("places are parsed and sanitised", () => {
   const p = parsePlaces({ results: [{ lsname: "Budapest-Keleti", ls_id: "1234", network_id: 1, settlement_name: "Budapest", type: "megallo" }, { lsname: "<b>x</b>", ls_id: 0 }, { lsname: "Győr", ls_id: 9, network_id: 2, type: "telepules" }, null] });
@@ -71,4 +72,66 @@ test("errors, best match, inputs", () => {
   assert.equal(bestPlace([], "x"), null);
   assert.ok(isDay("2026-12-01") && !isDay("2026-13-40") && !isDay("x"));
   assert.ok(isTime("07:05") && !isTime("7:5") && !isTime("24:00"));
+});
+
+test("a stop pin picks the matching station and the board reads like a departure list", () => {
+  const stops = parseNearbyStops({
+    results: {
+      ls: [
+        { ls_id: 1, network_id: 1, lsname: "Szigetszentmiklós, városháza", settlement_name: "Szigetszentmiklós", gpsy: 47.345, gpsx: 19.04 },
+        { ls_id: 2, network_id: 13, lsname: "Szigetszentmiklós-Gyártelep", settlement_name: "Szigetszentmiklós", gpsy: 47.346, gpsx: 19.041 },
+        { ls_id: 0, lsname: "nope" },
+      ],
+    },
+  });
+  assert.equal(stops.length, 2);
+  const picked = pickStop(stops, { name: "Szigetszentmiklós-Gyártelep", lat: 47.3451, lng: 19.0401, mode: "train" });
+  assert.equal(picked?.id, 2);
+  assert.equal(pickStop(stops, { name: "nowhere special", lat: 48, lng: 20, mode: "bus" }), null);
+  const body = boardBody(picked!, { date: "2026-11-30", hh: 22, mm: 0 }, 180, 30);
+  assert.equal(body.func, "getTimeTableC");
+  assert.equal(body.params.honnan_ls_id, 2);
+  assert.equal(body.params.hour, "22");
+  const leg = (time: number, dest: string) => ({ StartStation: 2, StartStationName: "Szigetszentmiklós-Gyártelep", ArrStationName: dest, StartTime: time, ShortName: "H6", Number: "H47462_3", TransportMode: "vehicles.localTrain", OwnerName: "MÁV-HÉV", NetworkId: 13 });
+  const { rows, truncated } = parseBoard({
+    results: {
+      talalatok: {
+        "2": { nativeData: [leg(22 * 60 + 45, "Dunaharaszti külső vá.")] },
+        "1": { nativeData: [leg(22 * 60 + 15, "Dunaharaszti külső vá.")] },
+        "3": { nativeData: [leg(22 * 60 + 14, "Ráckeve vá.")] },
+        "4": { nativeData: [leg(21 * 60, "Ráckeve vá.")] },
+      },
+    },
+  }, 22 * 60, 2, 30);
+  assert.equal(truncated, false);
+  assert.deepEqual(rows.map((r) => [r.destination, r.at, r.minutes, r.lastAt, r.line, r.mode]), [
+    ["Ráckeve", "22:14", 14, null, "H6", "hev"],
+    ["Dunaharaszti külső", "22:15", 15, "22:45", "H6", "hev"],
+    ["Dunaharaszti külső", "22:45", 45, null, "H6", "hev"],
+  ]);
+  assert.equal(walkMinutes(47.35, 19.04, 47.35, 19.04), null);
+  assert.equal(walkMinutes(47.35, 19.04, 47.357, 19.04), 10);
+});
+
+test("the saved timetable can fill a board when the website does not answer", () => {
+  const tt: Timetable = {
+    v: 1,
+    built: "x",
+    days: [20261130],
+    stops: { A: ["Budapest, Keleti", 47.5, 19.08], C: ["Szeged", 46.25, 20.14] },
+    routes: { r1: { n: "IC 540", m: "train", op: "MÁV" } },
+    services: { wk: [20261130] },
+    shapes: {},
+    trips: [
+      { id: "t1", r: "r1", s: "wk", h: "Szeged", t: [["A", 10 * 3600, 10 * 3600], ["C", 12 * 3600, 12 * 3600]] },
+      { id: "t2", r: "r1", s: "wk", h: "Szeged", t: [["A", 11 * 3600, 11 * 3600], ["C", 13 * 3600, 13 * 3600]] },
+    ],
+  };
+  const at = Date.UTC(2026, 10, 30, 8, 0); // 09:00 in Budapest
+  const rows = timetableBoard(tt, at, "Budapest, Keleti");
+  assert.deepEqual(rows.map((r) => [r.line, r.destination, r.at, r.minutes, r.lastAt, r.operator]), [
+    ["IC 540", "Szeged", "10:00", 60, "11:00", "MÁV"],
+    ["IC 540", "Szeged", "11:00", 120, null, "MÁV"],
+  ]);
+  assert.equal(timetableBoard(tt, Date.UTC(2026, 10, 30, 12, 0), "Budapest, Keleti").length, 0);
 });

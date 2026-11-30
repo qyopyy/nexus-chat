@@ -1,6 +1,9 @@
-// Journey planning from menetrendek.hu (the Hungarian national timetable, also reachable as menetrend.hu).
+// Journey planning and departure boards from menetrendek.hu (the Hungarian national timetable, also reachable as menetrend.hu).
 // It has no published API; this speaks the JSON interface its own web page uses. Pure functions only, so they can be tested without a network.
+import type { Mode } from "./types";
+
 export const MENETREND_URL = "https://menetrendek.hu/menetrend/interface/index.php";
+export const MENETREND_MAP_URL = "https://menetrendek.hu/menetrend/newinterface/index.php";
 
 export type Place = { id: number; net: number; name: string; settlement: string; kind: "station" | "settlement" | "address" };
 export type Leg = { company: string; from: string; to: string; dep: string; arr: string; km: number; fare: number };
@@ -108,3 +111,181 @@ export function bestPlace(places: Place[], typed: string): Place | null {
 
 export const isDay = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 export const isTime = (s: unknown): s is string => typeof s === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+
+export type NearbyStop = { id: number; net: number; name: string; settlement: string; lat: number; lng: number };
+export type BoardRow = { line: string; destination: string; at: string; minutes: number; lastAt: string | null; operator: string; mode: Mode };
+
+const NETWORKS = [1, 2, 3, 10, 11, 12, 13, 14, 24, 25];
+const RAIL = new Set([2, 13]);
+
+export const normStop = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Metres between two WGS84 points. */
+export function metersBetween(aLat: number, aLng: number, bLat: number, bLng: number): number {
+  const r = 6371000;
+  const p1 = (aLat * Math.PI) / 180;
+  const p2 = (bLat * Math.PI) / 180;
+  const dP = ((bLat - aLat) * Math.PI) / 180;
+  const dL = ((bLng - aLng) * Math.PI) / 180;
+  const h = Math.sin(dP / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dL / 2) ** 2;
+  return 2 * r * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Walking minutes at 4.8 km/h. null when the point is already at the stop or too far to be a walk there. */
+export function walkMinutes(fromLat: number, fromLng: number, toLat: number, toLng: number): number | null {
+  if (![fromLat, fromLng, toLat, toLng].every((n) => Number.isFinite(n))) return null;
+  const m = metersBetween(fromLat, fromLng, toLat, toLng);
+  if (m < 40 || m > 20000) return null;
+  return Math.max(1, Math.round(m / 80));
+}
+
+/** Stops inside a box around a map pin. menetrendek newinterface, query getLsPsByExtentC. */
+export function nearbyBody(lat: number, lng: number, date: string) {
+  const dLat = 0.012;
+  const dLng = 0.018;
+  return {
+    query: "getLsPsByExtentC",
+    currentMode: "position_based",
+    datum: date,
+    maxCount: 30,
+    wgsExtent: [lng - dLng, lat - dLat, lng + dLng, lat + dLat],
+    wgslat: lat,
+    wgslon: lng,
+    radius: 1200,
+    networks: NETWORKS,
+  };
+}
+
+export function parseNearbyStops(json: unknown): NearbyStop[] {
+  const list = obj(obj(json).results).ls;
+  if (!Array.isArray(list)) return [];
+  const out: NearbyStop[] = [];
+  for (const raw of list) {
+    const r = obj(raw);
+    const id = num(r.ls_id);
+    const name = str(r.lsname || r.ls_name, 80);
+    const lat = num(r.gpsy);
+    const lng = num(r.gpsx);
+    if (!id || !name || Math.abs(lat) < 0.01 || Math.abs(lng) < 0.01) continue;
+    out.push({ id, net: num(r.network_id), name, settlement: str(r.settlement_name, 60), lat, lng });
+  }
+  return out;
+}
+
+/** The stop the traveller actually tapped: same name first, then the same kind of stop nearby. */
+export function pickStop(stops: NearbyStop[], q: { name: string; lat: number; lng: number; mode: string }): NearbyStop | null {
+  const wantRail = q.mode === "train" || q.mode === "hev" || q.mode === "suburban";
+  const nq = normStop(q.name);
+  let best: { s: NearbyStop; score: number } | null = null;
+  for (const s of stops) {
+    const d = metersBetween(q.lat, q.lng, s.lat, s.lng);
+    if (d > 1200) continue;
+    const ns = normStop(s.name);
+    let name = 0;
+    if (nq && ns && (ns === nq || ns.includes(nq) || nq.includes(ns))) name = 3;
+    else {
+      const qt = new Set(nq.split(" ").filter((w) => w.length > 2));
+      const overlap = ns.split(" ").filter((w) => w.length > 2 && qt.has(w)).length;
+      if (overlap >= 2) name = 2;
+      else if (overlap === 1) name = 1;
+    }
+    const modeOk = wantRail ? RAIL.has(s.net) : q.mode === "bus" ? !RAIL.has(s.net) : true;
+    const score = name * 1000 + (modeOk ? 200 : 0) - d / 10;
+    if (!best || score > best.score) best = { s, score };
+  }
+  if (!best || best.score < 120) return null;
+  return best.s;
+}
+
+/** Departure board for one stop. menetrendek interface, func getTimeTableC, from-only. */
+export function boardBody(stop: NearbyStop, when: When, intervalMin: number, maxCount: number) {
+  const nets = [...new Set([stop.net, ...NETWORKS])];
+  return {
+    func: "getTimeTableC",
+    params: {
+      datum: when.date,
+      hour: pad(when.hh),
+      min: pad(when.mm),
+      networks: nets,
+      naptipus: 0,
+      preferencia: 0,
+      maxwalk: "800",
+      maxatszallas: "0",
+      maxvar: "60",
+      rendezes: 1,
+      maxCount,
+      helyi: "Yes",
+      erk_stype: "megallo",
+      utirany: "oda",
+      interval: intervalMin,
+      honnan: stop.name,
+      honnan_ls_id: stop.id,
+    },
+  };
+}
+
+const publicLine = (short: string, number: string) => {
+  const s = short.replace(/\s+/g, "");
+  if (s && s.length <= 8 && !s.includes("_") && !/^\d{5,}$/.test(s)) return s;
+  const n = number.replace(/\s+/g, "");
+  if (n && !n.includes("_") && n.length <= 8 && !/^\d{5,}$/.test(n)) return n;
+  return s || "?";
+};
+
+const modeOf = (transport: string, line: string, net: number): Mode => {
+  const t = transport.toLowerCase();
+  const lineU = line.toUpperCase();
+  if (t.includes("localtrain") || /^H\d/.test(lineU)) return "hev";
+  if (/^S\d/.test(lineU)) return "suburban";
+  if (/^M[1-4]$/.test(lineU)) return "metro";
+  if (t.includes("tram")) return "tram";
+  if (t.includes("trolley") || t.includes("troll")) return "trolley";
+  if (t.includes("ferry") || t.includes("ship") || t.includes("boat")) return "ferry";
+  if (t.includes("train") || net === 2) return "train";
+  return "bus";
+};
+
+/** Upcoming rides from a getTimeTableC answer. `nowMin` is minutes since midnight in Budapest. */
+export function parseBoard(json: unknown, nowMin: number, stopId: number, maxCount: number): { rows: BoardRow[]; truncated: boolean } {
+  const hits = obj(obj(obj(json).results).talalatok);
+  const keys = Object.keys(hits).sort((a, b) => num(a) - num(b));
+  const rows: BoardRow[] = [];
+  for (const key of keys) {
+    const native = obj(hits[key]).nativeData;
+    if (!Array.isArray(native) || !native.length) continue;
+    const legs = native.map(obj);
+    const leg = legs.find((n) => num(n.StartStation) === stopId) ?? legs[0];
+    const dest = str(leg.ArrStationName, 80).replace(/ vá\.$/i, "");
+    const startName = str(leg.StartStationName, 80);
+    if (!dest || dest === startName) continue;
+    const start = num(leg.StartTime);
+    let minutes = start - nowMin;
+    if (minutes < -2 && start < 180) minutes += 1440;
+    if (minutes < -1 || minutes > 20 * 60) continue;
+    const line = publicLine(str(leg.ShortName, 16), str(leg.Number, 16));
+    rows.push({
+      line,
+      destination: dest,
+      at: clock(start),
+      minutes,
+      lastAt: null,
+      operator: str(leg.OwnerName, 40),
+      mode: modeOf(str(leg.TransportMode, 40), line, num(leg.NetworkId)),
+    });
+  }
+  rows.sort((a, b) => a.minutes - b.minutes || a.line.localeCompare(b.line));
+  const truncated = maxCount > 0 && keys.length >= maxCount;
+  if (!truncated) {
+    const latest = new Map<string, number>();
+    for (const r of rows) {
+      const k = `${r.line}|${r.destination}`;
+      const prev = latest.get(k);
+      if (prev == null || r.minutes >= prev) latest.set(k, r.minutes);
+    }
+    for (const r of rows) {
+      const at = latest.get(`${r.line}|${r.destination}`);
+      if (at != null && at !== r.minutes) r.lastAt = clock(nowMin + at);
+    }
+  }
+  return { rows: rows.slice(0, 24), truncated };
+}

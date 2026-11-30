@@ -28,6 +28,7 @@ import { FriendsLayer } from "./friendsLayer";
 import { TransitController, type TransitSel, type TransitStatus } from "./transitLayer";
 import TransitPanel from "./TransitPanel";
 import JourneyPanel from "./JourneyPanel";
+import StopBoard from "./StopBoard";
 import { DEFAULT_TRANSIT, loadTransit, saveTransit, type TransitPrefs } from "@/lib/transit/prefs";
 import { loadFavs, type Fav } from "@/lib/transit/favs";
 import { syncAlerts } from "@/lib/transit/notify";
@@ -1590,8 +1591,8 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
       )}
       {journey && <JourneyPanel initialFrom={journey.from} onClose={() => setJourney(null)} />}
       {transit.on && transitSel && !navOn && !transitOpen && (
-        <div className={cn("absolute inset-x-3 z-[650] rounded-3xl p-4", glass)} style={{ bottom: "calc(env(safe-area-inset-bottom) + 16px)" }}>
-          <button type="button" onClick={() => setTransitSel(null)} aria-label={t("Close")} className="absolute top-3 right-3 grid size-8 place-items-center rounded-full bg-[var(--m-card)] active:scale-95">
+        <div className={cn("absolute inset-x-3 z-[650] max-h-[78vh] overflow-y-auto rounded-3xl p-4", glass)} style={{ bottom: "calc(env(safe-area-inset-bottom) + 16px)" }}>
+          <button type="button" onClick={() => setTransitSel(null)} aria-label={t("Close")} className="sticky top-0 z-10 float-right grid size-8 place-items-center rounded-full bg-[var(--m-card)] active:scale-95">
             <X className="size-4" />
           </button>
           {transitSel.kind === "train" ? (
@@ -1621,19 +1622,13 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
               </div>
             </>
           ) : (
-            <>
-              <div className="pr-9">
-                <div className="truncate text-[15px] font-bold">{MODE_EMOJI[transitSel.stop.mode]} {transitSel.stop.name}</div>
-                <div className="truncate text-xs text-[var(--m-sub)]">{transitSel.stop.refs.length ? t("Lines: {list}", { list: transitSel.stop.refs.slice(0, 14).join(", ") }) : transitSel.stop.operator ?? t("Stop")}</div>
-              </div>
-              <div className="mt-3 flex gap-2">
-                <button type="button" onClick={() => openTransitFor("bus-day", transitSel.stop.refs[0] ?? "", transitSel.stop.name)} className="flex-1 rounded-full bg-[var(--m-accent)] py-2.5 text-sm font-bold text-[var(--m-on-accent)] active:scale-[.98]">★ {t("Alert me about a line here")}</button>
-                <button type="button" onClick={() => void pick(transitSel.stop.lat, transitSel.stop.lng, transitSel.stop.name, "", false)} className="rounded-full bg-[var(--m-card)] px-4 py-2.5 text-sm font-bold active:scale-[.98]">{t("Directions")}</button>
-              </div>
-              {(transitSel.stop.mode === "train" || transitSel.stop.mode === "hev" || transitSel.stop.mode === "bus") && (
-                <button type="button" onClick={() => setJourney({ from: transitSel.stop.name })} className="mt-2 w-full rounded-full bg-[var(--m-card)] py-2.5 text-sm font-bold active:scale-[.98]">🧭 {t("Journeys from here")}</button>
-              )}
-            </>
+            <StopBoard
+              stop={transitSel.stop}
+              from={meRef.current}
+              onAlert={() => openTransitFor("bus-day", transitSel.stop.refs[0] ?? "", transitSel.stop.name)}
+              onDirections={() => void pick(transitSel.stop.lat, transitSel.stop.lng, transitSel.stop.name, "", false)}
+              onJourneys={() => setJourney({ from: transitSel.stop.name })}
+            />
           )}
         </div>
       )}

@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.14.0",
+  version: "1.15.0",
   items: [
+    {
+      title: "Departure boards on the map",
+      body: "Tap a bus stop or a train station and Nexus Map lists the next rides: line, destination, clock time, and how many minutes away. It refreshes every minute. Times come from menetrendek.hu, and from the MÁV timetable when that site does not answer. Walking time shows when this phone knows where you are.",
+    },
     {
       title: "MOV and HEVC become MP4",
       body: "Chat, Drive, Drop, and Cloud convert those videos before upload. Apps also has a Video converter, and /convert opens the same tool.",
