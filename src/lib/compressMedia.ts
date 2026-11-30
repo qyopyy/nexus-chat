@@ -5,12 +5,13 @@
  * Re-encodes to browser-friendly H.264/MP4 (or WebM) so iPhone HEVC/.mov
  * plays everywhere. Defaults: Full HD (1920) @ up to 60fps.
  */
+import { mp4FileName, videoNeedsMp4 } from "./videoKind";
 
 /** Shared Full HD 60fps policy used by chat, Gram, and Studio MOV convert. */
 export const FULL_HD_60 = { maxEdge: 1920, maxFps: 60 } as const;
 
 function isMovLike(type: string, name: string) {
-  return /quicktime|hevc|hvc1|dolby|\.mov$|\.m4v$/i.test(`${type} ${name}`);
+  return videoNeedsMp4(name, type);
 }
 
 export type CompressProgress = (label: string, ratio?: number) => void;
@@ -403,16 +404,23 @@ export async function compressVideo(file: File | Blob, opts: CompressVideoOpts =
   throw err ?? new Error("Couldn't convert this video");
 }
 
-/** Convenience for plain upload paths: .mov in → .mp4 File out (anything else comes back untouched). */
+function asMp4File(file: File, blob: Blob) {
+  return blob instanceof File && blob.type.includes("mp4") ? blob : new File([blob], mp4FileName(file.name), { type: "video/mp4", lastModified: file.lastModified });
+}
+
+/** MOV, HEVC, and MKV become an MP4 file. A normal H.264 MP4 or WebM is returned as-is. */
 export async function ensureMp4(file: File, onStep?: CompressProgress): Promise<File> {
-  if (!isQuickTime((file.type || "").toLowerCase(), file.name.toLowerCase())) return file;
+  const type = (file.type || "").toLowerCase();
+  let needed = videoNeedsMp4(file.name, type);
+  if (!needed && /\.mp4$/i.test(file.name)) {
+    needed = (await sniffCodec(file)) === "hevc";
+  }
+  if (!needed) return file;
   try {
-    const out = await compressVideo(file, { onProgress: onStep });
-    if (out.ext === "mp4" && out.blob !== file) {
-      return out.blob instanceof File ? out.blob : new File([out.blob], file.name.replace(/\.[^./\\]+$/, "") + ".mp4", { type: "video/mp4" });
-    }
+    const out = await compressVideo(file, { onProgress: onStep, force: !isQuickTime(type, file.name.toLowerCase()) });
+    if (out.ext === "mp4" && out.blob.size > 0) return asMp4File(file, out.blob);
   } catch {
-    /* keep the original */
+    /* keep the original when this browser cannot decode it */
   }
   return file;
 }

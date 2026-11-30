@@ -78,6 +78,7 @@ export const GUIDE: GuideEntry[] = [
   // ── Safety
   { id: "defend", title: "Defend", area: "Safety", what: "Check a file or APK for malware before you open it.", where: "/defend", keys: ["virus", "scan", "malware", "safe", "apk check", "suspicious"], action: R("/defend", "Open Defend") },
   { id: "guard", title: "Guard", area: "Safety", what: "Protect your music and watch for copies/lookalikes.", where: "/guard", keys: ["protect", "copyright", "fingerprint", "claim", "lookalike", "shield"], action: R("/guard", "Open Guard") },
+  { id: "convert", title: "Video converter", area: "Media", what: "Turn MOV and HEVC videos into MP4. Chat, Drive, Drop, and Cloud do this before upload.", where: "/convert", keys: ["mov", "hevc", "mp4", "convert", "video"], action: R("/convert", "Open converter") },
   { id: "privacy", title: "Privacy", area: "Safety", what: "How Nexus handles your data.", where: "/privacy", keys: ["data", "policy", "gdpr", "terms"], action: R("/privacy", "Read privacy") },
   { id: "contact", title: "Support", area: "Safety", what: "Contact the team or open a ticket.", where: "/contact (tickets at /contact/ticket).", keys: ["help", "report", "bug", "problem", "ticket", "email", "complain"], action: R("/contact", "Contact support") },
 

@@ -126,15 +126,24 @@ export async function uploadVault(
   let uploadMime = file.type || "application/octet-stream";
   // Media: compress to Full HD 60fps (video) / high-quality image before vault store
   try {
-    if (meta?.original) {
-      /* keep the camera's own quality */
-    } else if (file.type.startsWith("video/") || /\.(mp4|mov|webm|mkv|m4v)$/i.test(file.name)) {
+    const { videoNeedsMp4 } = await import("./videoKind");
+    const mustMp4 = videoNeedsMp4(file.name, file.type);
+    if (meta?.original && !mustMp4) {
+      /* keep a recording that is already a normal MP4 or WebM */
+    } else if (file.type.startsWith("video/") || /\.(mp4|mov|webm|mkv|m4v|qt|hevc)$/i.test(file.name)) {
       onProgress?.(0.02);
-      const { compressVideo, FULL_HD_60 } = await import("./compressMedia");
-      const out = await compressVideo(file, { ...FULL_HD_60 });
-      upload = out.blob;
-      uploadMime = out.mime || "video/mp4";
-      uploadName = file.name.replace(/\.[^.]+$/, "") + "." + (out.ext || "mp4");
+      const { compressVideo, ensureMp4, FULL_HD_60 } = await import("./compressMedia");
+      const prepared = await ensureMp4(file);
+      if (prepared !== file) {
+        upload = prepared;
+        uploadMime = "video/mp4";
+        uploadName = prepared.name;
+      } else {
+        const out = await compressVideo(file, { ...FULL_HD_60 });
+        upload = out.blob;
+        uploadMime = out.mime || "video/mp4";
+        uploadName = file.name.replace(/\.[^.]+$/, "") + "." + (out.ext || "mp4");
+      }
     } else if (file.type.startsWith("image/") && !/gif$/i.test(file.name)) {
       const { compressImage } = await import("./compressMedia");
       const { blob } = await compressImage(file, 1920, 0.9);

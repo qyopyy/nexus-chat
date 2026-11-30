@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.13.0",
+  version: "1.14.0",
   items: [
+    {
+      title: "MOV and HEVC become MP4",
+      body: "Chat, Drive, Drop, and Cloud convert those videos before upload. Apps also has a Video converter, and /convert opens the same tool.",
+    },
     {
       title: "Phone protection, within what the phone allows",
       body: "Guard scans links, files you choose, and scam-like profile text. It cannot scan other apps on an iPhone or Android phone. Scam reports wait for the new database migration.",
