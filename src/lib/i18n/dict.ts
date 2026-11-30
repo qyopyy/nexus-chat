@@ -266,6 +266,7 @@ export const HU: Record<string, string> = {
   "Zoom in a little to see stops.": "Nagyíts rá egy kicsit a megállók megjelenítéséhez.",
   "Stops are shown. Moving trains need the timetable data, which isn't connected on this server yet.": "A megállók látszanak. A mozgó vonatokhoz menetrendi adat kell, ami ezen a szerveren még nincs csatlakoztatva.",
   "Live positions from the operator feed, timetable as backup. {n} vehicles in view.": "Élő pozíciók a szolgáltatói adatfolyamból, tartalékként a menetrend. {n} jármű látszik.",
+  "Live positions from MÁV, Volán and BKK. The timetable fills the gaps. {n} vehicles in view.": "Élő helyzet a MÁV, a Volán és a BKK adataiból. Ahol ez nincs meg, a menetrend pótolja. {n} jármű látszik.",
   "Vehicles move along the timetable (no live delay feed). {n} in view.": "A járművek a menetrend szerint mozognak (nincs élő késési adat). {n} látszik.",
   "What to show": "Mit mutassunk",
   "My favourite lines": "Kedvenc vonalaim",

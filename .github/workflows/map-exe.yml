@@ -1,0 +1,62 @@
+name: Nexus Map Windows app (.exe)
+
+# Portable NexusMap.exe plus a one-click installer. Opens the live map.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Nexus Map web entry URL (leave empty for production /map)"
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - "desktop-map/**"
+      - ".github/workflows/map-exe.yml"
+  pull_request:
+    paths:
+      - "desktop-map/**"
+      - ".github/workflows/map-exe.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop-map
+    env:
+      MAP_URL: ${{ github.event.inputs.url || vars.MAP_URL || 'https://nexusproject.cc/map' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Icon
+        shell: bash
+        run: cp ../mobile-map/resources/icon-1024.png icon.png
+      - name: Install and build
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NexusMap-windows
+          path: |
+            desktop-map/dist/*.exe
+          if-no-files-found: error
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="map-win-${GITHUB_RUN_NUMBER}"
+          FILES=$(ls dist/*.exe)
+          test -n "$FILES"
+          gh release create "$TAG" $FILES --repo "$GITHUB_REPOSITORY" \
+            --title "Nexus Map Windows ${GITHUB_RUN_NUMBER}" \
+            --notes "NexusMap.exe is the portable app. NexusMap-Setup.exe installs it. Opens: ${MAP_URL}"

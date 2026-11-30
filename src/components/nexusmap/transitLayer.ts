@@ -178,7 +178,9 @@ export class TransitController {
         this.trains.set(t.id, { mk, t, from: [t.lat, t.lng], to: [t.lat, t.lng], t0: now, key });
         continue;
       }
-      ex.from = this.at(ex, now);
+      const here = this.at(ex, now);
+      const hop = this.hop(here, [t.lat, t.lng]);
+      ex.from = hop > 1200 ? [t.lat, t.lng] : here;
       ex.to = [t.lat, t.lng];
       ex.t0 = now;
       if (key !== ex.key) {
@@ -196,6 +198,12 @@ export class TransitController {
     this.kick();
   }
 
+  /** Metres between two points. A jump farther than a stop spacing is a new fix, not a drive across the city. */
+  private hop(a: [number, number], b: [number, number]) {
+    const dLat = (a[0] - b[0]) * 111_320;
+    const dLng = (a[1] - b[1]) * 111_320 * Math.cos((a[0] * Math.PI) / 180);
+    return Math.hypot(dLat, dLng);
+  }
   private at(e: TEntry, now: number): [number, number] {
     const f = Math.max(0, Math.min(1, (now - e.t0) / GLIDE_MS));
     return [e.from[0] + (e.to[0] - e.from[0]) * f, e.from[1] + (e.to[1] - e.from[1]) * f];

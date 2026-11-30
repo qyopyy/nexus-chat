@@ -5,7 +5,7 @@ import { Apple, Check, Copy, Download, Monitor, RefreshCw, ShieldCheck, Smartpho
 import SiteFrame from "./SiteFrame";
 import { IPA_KIND_META, fetchLatestAll, type IpaKind, type LatestIpa } from "@/lib/ipaDownloads";
 
-type Kind = IpaKind | "android" | "windows" | "mac";
+type Kind = IpaKind | "android" | "windows" | "mac" | "map-android" | "map-windows";
 type Builds = Partial<Record<Kind, LatestIpa | null>>;
 
 const SIDELOAD: IpaKind[] = ["nexus", "wump", "browser", "link", "distro", "untitled", "acetate", "snap", "map", "call", "kreta"];
@@ -14,6 +14,8 @@ const PLATFORMS: { kind: Kind; name: string; note: string; Icon: typeof Monitor 
   { kind: "android", name: "Android", note: "APK. Open it on your phone and allow installs from your browser if asked.", Icon: Smartphone },
   { kind: "windows", name: "Windows", note: "Desktop app with notifications and a tray icon.", Icon: Monitor },
   { kind: "mac", name: "macOS", note: "Desktop app for Apple silicon and Intel.", Icon: Apple },
+  { kind: "map-android", name: "Nexus Map for Android", note: "APK for the map app. It installs beside Nexus.", Icon: Smartphone },
+  { kind: "map-windows", name: "Nexus Map for Windows", note: "A single .exe. Open it and the map runs from the live site.", Icon: Monitor },
 ];
 
 const ago = (iso: string | null | undefined) => {

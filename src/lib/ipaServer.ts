@@ -1,7 +1,7 @@
 import { IPA_KIND_META, type IpaKind } from "./ipaDownloads";
-import { fetchReleases, pickAsset, signedAssetUrl, tagMatcher, versionOf, type AssetSpec, type Fetch, type Hit } from "./ipaRelease";
+import { fetchReleases, pickAsset, platformTag, signedAssetUrl, tagMatcher, versionOf, type AssetSpec, type Fetch, type Hit } from "./ipaRelease";
 
-export type PlatformKind = "android" | "windows" | "mac";
+export type PlatformKind = "android" | "windows" | "mac" | "map-android" | "map-windows";
 export type AnyKind = IpaKind | PlatformKind;
 export const PLATFORM_KINDS: PlatformKind[] = ["android", "windows", "mac"];
 export const IPA_KINDS = Object.keys(IPA_KIND_META) as IpaKind[];
@@ -10,9 +10,11 @@ export const ALL_KINDS: AnyKind[] = [...IPA_KINDS, ...PLATFORM_KINDS];
 export const isKind = (s: string | null): s is AnyKind => !!s && (ALL_KINDS as string[]).includes(s);
 
 export function specFor(kind: AnyKind): AssetSpec {
-  if (kind === "android") return { match: () => true, exts: [".apk"] };
-  if (kind === "windows") return { match: () => true, exts: [".exe", ".msi"] };
-  if (kind === "mac") return { match: () => true, exts: [".dmg"] };
+  if (kind === "android") return { match: platformTag("android"), exts: [".apk"] };
+  if (kind === "windows") return { match: platformTag("windows"), exts: [".exe", ".msi"] };
+  if (kind === "mac") return { match: platformTag("mac"), exts: [".dmg"] };
+  if (kind === "map-android") return { match: platformTag("map-android"), assetHint: "NexusMap.apk", exts: [".apk"] };
+  if (kind === "map-windows") return { match: platformTag("map-windows"), assetHint: "NexusMap.exe", exts: [".exe"] };
   const m = IPA_KIND_META[kind];
   return { match: tagMatcher(kind, m.tagPrefix), assetHint: m.assetHint, exts: [".ipa"] };
 }

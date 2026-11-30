@@ -95,7 +95,7 @@ export default function TransitPanel({
                 : !status.timetable
                   ? t("Stops are shown. Moving trains need the timetable data, which isn't connected on this server yet.")
                   : status.realtime
-                    ? t("Live positions from the operator feed, timetable as backup. {n} vehicles in view.", { n: status.trains })
+                    ? t("Live positions from MÁV, Volán and BKK. The timetable fills the gaps. {n} vehicles in view.", { n: status.trains })
                     : t("Vehicles move along the timetable (no live delay feed). {n} in view.", { n: status.trains })}
           </p>
         </section>

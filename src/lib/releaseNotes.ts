@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.15.0",
+  version: "1.16.0",
   items: [
+    {
+      title: "Trains and buses move live",
+      body: "Nexus Map takes positions from the MÁV, Volán and BKK feed and glides each vehicle to the next fix. Where that feed has no vehicle, the timetable still draws one. A big jump snaps into place instead of sliding across the city.",
+    },
     {
       title: "Departure boards on the map",
       body: "Tap a bus stop or a train station and Nexus Map lists the next rides: line, destination, clock time, and how many minutes away. It refreshes every minute. Times come from menetrendek.hu, and from the MÁV timetable when that site does not answer. Walking time shows when this phone knows where you are.",

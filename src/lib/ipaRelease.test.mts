@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pickAsset, tagMatcher, cleanNotes, versionOf, fetchReleases, signedAssetUrl, type GhRelease, type Fetch } from "./ipaRelease.ts";
+import { pickAsset, platformTag, tagMatcher, cleanNotes, versionOf, fetchReleases, signedAssetUrl, type GhRelease, type Fetch } from "./ipaRelease.ts";
 
 const asset = (id: number, name: string, size = 100) => ({ id, name, size, browser_download_url: `https://github.com/x/releases/download/${name}` });
 const rel = (tag: string, at: string, assets: ReturnType<typeof asset>[], extra: Partial<GhRelease> = {}): GhRelease => ({ tag_name: tag, name: null, published_at: at, assets, ...extra });
@@ -33,6 +33,18 @@ test("tag matching never mixes the sideload build with the App Store build", () 
   assert.ok(tagMatcher("map", "map-ios-")("map-ios-1"));
   assert.ok(tagMatcher("call", "call-ios-")("call-ios-1"));
   assert.ok(tagMatcher("snap", "snap-ios-")("snap-ios-3"));
+});
+test("map installers do not replace the Nexus phone and desktop downloads", () => {
+  assert.equal(platformTag("android")("android-72"), true);
+  assert.equal(platformTag("android")("map-android-3"), false);
+  assert.equal(platformTag("windows")("desktop-win-4"), true);
+  assert.equal(platformTag("windows")("map-win-2"), false);
+  assert.equal(platformTag("map-android")("map-android-3"), true);
+  assert.equal(platformTag("map-windows")("map-win-2"), true);
+  const map = rel("map-android-3", "2026-11-30T12:00:00Z", [asset(9, "NexusMap.apk")]);
+  const phone = rel("android-80", "2026-11-29T12:00:00Z", [asset(10, "Nexus.apk")]);
+  assert.equal(pickAsset([map, phone], { match: platformTag("android"), exts: [".apk"] })!.asset.name, "Nexus.apk");
+  assert.equal(pickAsset([map, phone], { match: platformTag("map-android"), assetHint: "NexusMap.apk", exts: [".apk"] })!.asset.name, "NexusMap.apk");
 });
 test("platform builds are found by extension", () => {
   const any = () => true;
