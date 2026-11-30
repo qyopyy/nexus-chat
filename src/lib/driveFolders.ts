@@ -24,6 +24,27 @@ export function breadcrumbs(path: string): { name: string; path: string }[] {
 
 type F = { folder: string };
 
+/** "Music/" and "Music" are the same folder. A blank path is the drive root. */
+export function sameFolder(a: string | null | undefined, b: string | null | undefined) {
+  return cleanFolder(a || "") === cleanFolder(b || "");
+}
+
+/** Bytes in `path` and everything inside it. A blank path is the whole drive. */
+export function folderBytes<T extends F & { bytes: number }>(files: T[], path: string) {
+  const base = cleanFolder(path);
+  return files.reduce((sum, file) => {
+    const folder = cleanFolder(file.folder);
+    const inside = !base || folder === base || folder.startsWith(`${base}/`);
+    return inside && Number.isFinite(file.bytes) ? sum + file.bytes : sum;
+  }, 0);
+}
+
+/** Incoming names that already exist directly in `folder` (case-insensitive). */
+export function clashingNames(existing: { name: string; folder: string }[], incoming: string[], folder: string) {
+  const have = new Set(existing.filter((file) => sameFolder(file.folder, folder)).map((file) => file.name.toLowerCase()));
+  return [...new Set(incoming.map((name) => name.trim()).filter((name) => name && have.has(name.toLowerCase())))];
+}
+
 /** Files that sit directly in `path` (not in a sub-folder). */
 export const filesIn = <T extends F>(files: T[], path: string) => files.filter((f) => cleanFolder(f.folder) === cleanFolder(path));
 

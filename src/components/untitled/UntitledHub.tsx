@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { duplicateTitles } from "@/lib/pack35";
+import { cutListText, uniqueCutTitle } from "@/lib/untitledCuts";
 import {
   ArrowLeft,
   ChevronDown,
@@ -161,7 +162,7 @@ function Home() {
   const [projects, setProjects] = useState<UntitledProject[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<"new" | "title" | "listens">("new");
+  const [sort, setSort] = useState<"new" | "title" | "listens" | "tracks">("new");
   const [unheard, setUnheard] = useState(false);
   const [pins, setPins] = useState<string[]>([]);
   const [lastId, setLastId] = useState<string | null>(null);
@@ -203,13 +204,14 @@ function Home() {
         </label>
         <select
           value={sort}
-          onChange={(event) => setSort(event.target.value as "new" | "title" | "listens")}
+          onChange={(event) => setSort(event.target.value as "new" | "title" | "listens" | "tracks")}
           className="rounded-full border border-white/10 bg-[#070709] px-3 py-2 text-xs font-semibold"
           aria-label="Sort cuts"
         >
           <option value="new">Newest</option>
           <option value="title">Title</option>
           <option value="listens">Most listened</option>
+          <option value="tracks">Most tracks</option>
         </select>
         <button type="button" aria-pressed={unheard} onClick={() => setUnheard((on) => !on)} className={`rounded-full border px-3 py-2 text-xs font-semibold ${unheard ? "border-[#c4a574] text-[#c4a574]" : "border-white/10 text-[#cfc8ba]"}`}>
           Unheard
@@ -219,11 +221,21 @@ function Home() {
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-sm font-semibold tracking-wide text-[#cfc8ba]">Your cuts</h2>
         <button
+          type="button"
+          className="text-xs text-[#c4a574]"
+          onClick={() => {
+            const text = cutListText(projects ?? []);
+            void navigator.clipboard?.writeText(text).then(() => toast("Cut list copied", "success"), () => toast(text, "info"));
+          }}
+        >
+          Copy list
+        </button>
+        <button
           disabled={creating}
           onClick={async () => {
             setCreating(true);
             try {
-              const p = await createProject("New cut");
+              const p = await createProject(uniqueCutTitle((projects ?? []).map((item) => item.title)));
               load();
               openCut(p.id);
             } catch (e) {
@@ -299,7 +311,7 @@ function CutList({
 }: {
   projects: UntitledProject[];
   query: string;
-  sort: "new" | "title" | "listens";
+  sort: "new" | "title" | "listens" | "tracks";
   unheard: boolean;
   pins: string[];
   onPin: (id: string) => void;
@@ -313,6 +325,7 @@ function CutList({
       if (pin) return pin;
       if (sort === "title") return a.title.localeCompare(b.title);
       if (sort === "listens") return b.listen_count - a.listen_count;
+      if (sort === "tracks") return b.track_count - a.track_count || a.title.localeCompare(b.title);
       if (a.updated_at === b.updated_at) return a.title.localeCompare(b.title);
       return a.updated_at < b.updated_at ? 1 : -1;
     });
