@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanFolder, joinPath, breadcrumbs, filesIn, childFolders, fingerprint, planSync, syncKey, playableKind, isLossless, parseStreamUrl, isHls, sameFolder, folderBytes, clashingNames } from "./driveFolders.ts";
+import { cleanFolder, joinPath, breadcrumbs, filesIn, childFolders, fingerprint, planSync, syncKey, playableKind, isLossless, parseStreamUrl, isHls, sameFolder, folderBytes, clashingNames, matchDriveFile, spaceRows } from "./driveFolders.ts";
 
 test("same folder, bytes, and name clashes", () => {
   assert.equal(sameFolder("Music/", "Music"), true);
@@ -61,4 +61,19 @@ test("stream urls", () => {
   assert.equal(parseStreamUrl("file:///etc/passwd"), null);
   assert.equal(parseStreamUrl("not a url"), null);
   assert.ok(isHls("https://a/x.m3u8?t=1") && !isHls("https://a/x.mp4"));
+});
+test("filters and space by folder", () => {
+  const files = [
+    { id: "1", name: "a.flac", mime: "audio/flac", folder: "Music", bytes: 10 },
+    { id: "2", name: "b.mp4", mime: "video/mp4", folder: "Music/Live", bytes: 40 },
+    { id: "3", name: "c.pdf", mime: "application/pdf", folder: "", bytes: 3 },
+  ];
+  const stars = new Set(["2"]);
+  assert.equal(matchDriveFile(files[0], "audio", stars), true);
+  assert.equal(matchDriveFile(files[1], "starred", stars), true);
+  assert.equal(matchDriveFile(files[0], "starred", stars), false);
+  assert.deepEqual(spaceRows(files), [
+    { name: "Music", bytes: 50 },
+    { name: "Drive", bytes: 3 },
+  ]);
 });

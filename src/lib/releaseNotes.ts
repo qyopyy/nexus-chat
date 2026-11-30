@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.16.0",
+  version: "1.17.0",
   items: [
+    {
+      title: "Mail, Drive, and a steadier pet",
+      body: "Nexus Mail writes a letter to a Nexus username and keeps drafts on this device. Drive can star files and filter by type, and it shows how much a folder holds. Nexus Pet now has a condition score, trust, a care suggestion, and three tricks. Night hours are gentler on the pet.",
+    },
     {
       title: "Trains and buses move live",
       body: "Nexus Map takes positions from the MÁV, Volán and BKK feed and glides each vehicle to the next fix. Where that feed has no vehicle, the timetable still draws one. A big jump snaps into place instead of sliding across the city.",

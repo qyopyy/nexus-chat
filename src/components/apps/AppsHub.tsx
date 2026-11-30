@@ -27,6 +27,7 @@ import {
   Globe,
   Heart,
   HardDrive,
+  Mail,
   Link2,
   MapPin,
   Phone,
@@ -65,6 +66,7 @@ import JsonLab from "./JsonLab";
 import TokenGen from "./TokenGen";
 import PassApp from "./PassApp";
 import DriveApp from "./DriveApp";
+import MailApp from "./MailApp";
 import VideoConvert from "./VideoConvert";
 import ClipApp from "./ClipApp";
 import Base64Lab from "./Base64Lab";
@@ -119,6 +121,7 @@ type ToolId =
   | "token"
   | "pass"
   | "drive"
+  | "mail"
   | "convert"
   | "clip"
   | "base64"
@@ -401,6 +404,15 @@ const TOOLS: {
     Icon: Film,
   },
   {
+    id: "mail",
+    name: "Nexus Mail",
+    tag: "Letters · drafts · Nexus usernames",
+    desc: "Write a letter to any Nexus username. It arrives in their chat. Drafts and a copy of what you sent stay on this device.",
+    bg: "linear-gradient(135deg,#818cf8,#312e81)",
+    emoji: "✉️",
+    Icon: Mail,
+  },
+  {
     id: "drive",
     name: "Nexus Drive",
     tag: "Cloud drive · stream · share",
@@ -662,6 +674,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "json") return <JsonLab mobile={mobile} onBack={backToGrid} />;
   if (tool === "clip") return <ClipApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "drive") return <DriveApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "mail") return <MailApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "convert") return <VideoConvert mobile={mobile} onBack={backToGrid} />;
   if (tool === "pass") return <PassApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "token") return <TokenGen mobile={mobile} onBack={backToGrid} />;

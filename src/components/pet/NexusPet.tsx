@@ -172,6 +172,15 @@ export function NexusPet({ onBack, initialPhoto, invite, onOpenMap }: { onBack?:
                 </div>
               ))}
             </div>
+            <div className="mx-4 mt-3 rounded-2xl bg-white/10 p-3">
+              <div className="flex items-center justify-between text-xs font-bold text-white/70">
+                <span>{t("Condition")}</span>
+                <span>{C.wellbeing(pet.needs)} · {t("Trust {n}", { n: Math.round(pet.bond) })}</span>
+              </div>
+              <div className="mt-2"><Bar pct={C.wellbeing(pet.needs)} color="#34d399" /></div>
+              <p className="mt-2 text-sm font-bold">{tr(C.carePlan(pet, now).title)}</p>
+              <p className="text-xs text-white/60">{tr(C.carePlan(pet, now).detail)}</p>
+            </div>
             {/* actions */}
             <div className="mx-4 mt-4 grid grid-cols-5 gap-2">
               {[
@@ -259,6 +268,25 @@ export function NexusPet({ onBack, initialPhoto, invite, onOpenMap }: { onBack?:
 
         {tab === "more" && (
           <div className="space-y-4 px-4 pt-1">
+            <section className="rounded-2xl bg-white/10 p-3">
+              <h3 className="text-sm font-extrabold">{t("Training")}</h3>
+              <p className="mt-1 text-xs text-white/60">{t("Tricks need trust. Each one can be practised up to five times.")}</p>
+              <div className="mt-2 space-y-2">
+                {C.TRICKS.map((trick) => {
+                  const known = pet.tricks[trick.id] ?? 0;
+                  const ready = pet.bond >= trick.bond && known < 5;
+                  return (
+                    <div key={trick.id} className="flex items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-bold">{tr(trick.label)} <span className="text-xs font-semibold text-white/50">{known}/5</span></div>
+                        <div className="text-[11px] text-white/50">{ready ? t("Ready") : known >= 5 ? t("Mastered") : t("Needs trust {n}", { n: trick.bond })}</div>
+                      </div>
+                      <button disabled={!ready || napping} onClick={() => S.train(trick.id)} className="rounded-full bg-white/15 px-3 py-1.5 text-xs font-extrabold disabled:opacity-40">{t("Practise")}</button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
             <section>
               <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-white/50">{t("Badges {a}/{b}", { a: pet.badges.length, b: C.BADGES.length })}</h3>
               <div className="grid grid-cols-4 gap-2">

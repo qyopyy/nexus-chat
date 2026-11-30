@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ageText, arPhoto, awardBadges, buy, canPlay, claim, cleanName, cleanPet, dayKey, ensureQuests, feed, HOUR, levelInfo, moodOf, nap, newPet, petIt, play, questsFor, say, stageOf, tick, touch, wash, wear, xpForLevel } from "./petCore.ts";
+import { ageText, arPhoto, awardBadges, buy, canPlay, carePlan, claim, cleanName, cleanPet, dayKey, ensureQuests, feed, HOUR, levelInfo, moodOf, nap, newPet, nightHoursBetween, petIt, play, questsFor, say, stageOf, tick, touch, train, wash, wear, wellbeing, xpForLevel } from "./petCore.ts";
 
 const T0 = new Date(2026, 2, 10, 12, 0, 0).getTime();
 const fresh = () => newPet("cat", "Mochi", { fur: "#d9a066" }, null, T0);
@@ -152,4 +152,20 @@ test("storage is cleaned", () => {
   assert.equal(cleanName("   ", "dog"), "Buddy");
   assert.equal(ageText(fresh(), T0), "born today");
   assert.equal(ageText(fresh(), T0 + 20 * 24 * HOUR), "2 weeks old");
+  assert.equal(p!.bond, 12);
+});
+test("night rest is gentler, and tricks need trust", () => {
+  const s = fresh();
+  const afternoon = tick(s, T0 + 4 * HOUR);
+  const nightStart = new Date(2026, 2, 10, 22, 0, 0).getTime();
+  const overnight = tick({ ...s, last: nightStart }, nightStart + 4 * HOUR);
+  assert.equal(nightHoursBetween(T0, T0 + 4 * HOUR), 0);
+  assert.ok(overnight.needs.energy > afternoon.needs.energy, `${overnight.needs.energy} vs ${afternoon.needs.energy}`);
+  assert.ok(wellbeing(s.needs) > 70);
+  assert.equal(carePlan({ ...s, needs: { hunger: 10, happy: 90, energy: 90, clean: 90 } }, T0).key, "hunger");
+  assert.equal(train(s, "spin", T0).ok, false);
+  const sat = train({ ...s, bond: 50 }, "sit", T0);
+  assert.equal(sat.ok, true);
+  assert.equal(sat.state.tricks.sit, 1);
+  assert.equal(train(sat.state, "sit", T0).state.tricks.sit, 2);
 });

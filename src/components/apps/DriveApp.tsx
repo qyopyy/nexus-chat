@@ -18,6 +18,7 @@ import {
   Image as ImageIcon,
   Link2,
   MoreVertical,
+  Star,
   Pause,
   Pencil,
   Play,
@@ -31,7 +32,7 @@ import {
 import { toast, useApp } from "@/store/app";
 import { cn } from "@/lib/utils";
 import { fmtBytes, fmtDuration, listShares, listVault, removeVault, updateVault, vaultIsUnlimited, vaultLimitLabel, vaultUsage, type VaultFile, type VaultShare } from "@/lib/protect";
-import { baseName, breadcrumbs, childFolders, cleanFolder, filesIn, isLossless, joinPath, parseStreamUrl, playableKind } from "@/lib/driveFolders";
+import { baseName, breadcrumbs, childFolders, cleanFolder, filesIn, folderBytes, isLossless, joinPath, matchDriveFile, parseStreamUrl, playableKind, type DriveFilter } from "@/lib/driveFolders";
 import { fmtEta } from "@/lib/driveTus";
 import { addFiles, cancel, clearFinished, forgetUnfinished, guardUnload, pause, pauseAll, resume, resumeAll, unfinished, useDrive } from "@/lib/driveStore";
 import { deviceStorage, isOffline, offlineList, offlineSupported, removeOffline, saveOffline } from "@/lib/driveOffline";
@@ -101,6 +102,15 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const [path, setPath] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("new");
+  const [filter, setFilter] = useState<DriveFilter>("all");
+  const [stars, setStars] = useState<Set<string>>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("nexus.drive.stars.v1") ?? "[]") as unknown;
+      return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
+    } catch {
+      return new Set();
+    }
+  });
   const [made, setMade] = useState<string[]>([]);
   const [play, setPlay] = useState<PlayItem | null>(null);
   const [shareFor, setShareFor] = useState<VaultFile | null>(null);
@@ -143,9 +153,9 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const folders = useMemo(() => childFolders(files ?? [], path, made), [files, path, made]);
   const here = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const base = s ? (files ?? []).filter((f) => `${f.name} ${f.title ?? ""} ${f.folder}`.toLowerCase().includes(s)) : filesIn(files ?? [], path);
-    return [...base].sort((a, b) => (sort === "name" ? (a.title || a.name).localeCompare(b.title || b.name, undefined, { numeric: true }) : sort === "size" ? b.bytes - a.bytes : +new Date(b.created_at) - +new Date(a.created_at)));
-  }, [files, path, q, sort]);
+    const base = s || filter === "starred" ? (files ?? []).filter((f) => `${f.name} ${f.title ?? ""} ${f.folder}`.toLowerCase().includes(s)) : filesIn(files ?? [], path);
+    return [...base].filter((f) => matchDriveFile(f, filter, stars)).sort((a, b) => (sort === "name" ? (a.title || a.name).localeCompare(b.title || b.name, undefined, { numeric: true }) : sort === "size" ? b.bytes - a.bytes : +new Date(b.created_at) - +new Date(a.created_at)));
+  }, [files, path, q, sort, filter, stars]);
   const queue = useMemo(() => here.filter((f) => ["audio", "video"].includes(playableKind(f.name, f.mime))), [here]);
 
   const openFile = (f: VaultFile) => setPlay({ kind: "file", f });
@@ -203,6 +213,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
           </div>
           <span>
             {fmtBytes(usage.used)} of {vaultLimitLabel(usage.limit || 1)} · {usage.files} file{usage.files === 1 ? "" : "s"}
+            {files ? ` · ${fmtBytes(folderBytes(files, path))} in ${path || "Drive"}` : ""}
           </span>
         </div>
         <nav className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Drive sections">
@@ -244,6 +255,14 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                 </button>
               </div>
 
+              <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="File type">
+                {(["all", "starred", "audio", "video", "image", "pdf"] as DriveFilter[]).map((id) => (
+                  <button key={id} role="tab" aria-selected={filter === id} onClick={() => setFilter(id)} className={cn("shrink-0 rounded-full px-3 py-1 text-[11px] font-bold capitalize", filter === id ? "bg-sky-500 text-white" : "bg-hover")}>
+                    {id === "pdf" ? "PDF" : id}
+                  </button>
+                ))}
+              </div>
+
               <div className="flex flex-wrap items-center gap-1 text-sm" aria-label="Folder path">
                 <button onClick={() => (setPath(""), setQ(""))} className={cn("rounded-full px-2.5 py-1 font-semibold", !path ? "bg-hover" : "text-sub hover:bg-hover")}>
                   Drive
@@ -262,7 +281,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                 <p className="py-10 text-center text-sm text-sub">Loading…</p>
               ) : (
                 <ul className="space-y-1.5" data-testid="file-list">
-                  {!q &&
+                  {!q && filter === "all" &&
                     folders.map((d) => (
                       <li key={d.path}>
                         <button onClick={() => setPath(d.path)} className="flex w-full items-center gap-3 rounded-2xl bg-menu px-3 py-2.5 text-left hover:bg-hover" data-testid="folder-row">
@@ -289,6 +308,26 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                             {isOffline(f.id) && <span className="font-semibold text-emerald-400">Offline</span>}
                           </span>
                         </span>
+                      </button>
+                      <button
+                        onClick={() =>
+                          setStars((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(f.id)) next.delete(f.id);
+                            else next.add(f.id);
+                            try {
+                              localStorage.setItem("nexus.drive.stars.v1", JSON.stringify([...next]));
+                            } catch {
+                              /* ignore */
+                            }
+                            return next;
+                          })
+                        }
+                        className={cn("grid size-9 shrink-0 place-items-center rounded-full", stars.has(f.id) ? "text-amber-300" : "text-sub hover:bg-hover")}
+                        aria-label={stars.has(f.id) ? `Unstar ${f.title || f.name}` : `Star ${f.title || f.name}`}
+                        aria-pressed={stars.has(f.id)}
+                      >
+                        <Star className={cn("size-4", stars.has(f.id) && "fill-current")} />
                       </button>
                       <button onClick={() => void openShare(f)} className="grid size-9 shrink-0 place-items-center rounded-full bg-accent/15 text-accent hover:bg-accent/25" aria-label={`Share link for ${f.title || f.name}`}>
                         <Share2 className="size-4" />

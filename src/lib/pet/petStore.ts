@@ -33,6 +33,7 @@ type Store = {
   buy: (id: AccId) => void;
   wear: (id: AccId, on: boolean) => void;
   claim: (id: string) => void;
+  train: (id: string) => void;
   setRemind: (r: Partial<C.RemindPrefs>) => void;
   release: () => void;
   refresh: () => void;
@@ -125,6 +126,7 @@ export const usePet = create<Store>((set, get) => {
     petIt: () => run((p, n) => C.petIt(p, n)),
     play: (score) => run((p, n) => C.play(p, score, n)),
     wash: () => run((p, n) => C.wash(p, n)),
+    train: (id) => run((p, n) => C.train(p, id, n)),
     nap: () => run((p, n) => C.nap(p, n)),
     wake: () => {
       const p = get().pet;
