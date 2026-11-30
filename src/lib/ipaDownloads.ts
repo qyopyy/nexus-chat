@@ -160,7 +160,7 @@ export type LatestIpa = {
 };
 
 /** Newest build for every app in one request (platform builds included). */
-export type LatestAll = { builds: Partial<Record<IpaKind | "android" | "windows" | "mac", LatestIpa | null>>; checkedAt: string };
+export type LatestAll = { builds: Partial<Record<IpaKind | "android" | "windows" | "mac" | "map-android" | "map-windows", LatestIpa | null>>; checkedAt: string };
 export type LatestAllResult = ({ ok: true } & LatestAll) | { ok: false; message: string };
 export async function fetchLatestAll(): Promise<LatestAllResult> {
   try {

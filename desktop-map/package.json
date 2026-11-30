@@ -1,0 +1,57 @@
+{
+  "name": "nexus-map-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Nexus Map for Windows. Opens the live map, including departure boards and moving vehicles.",
+  "main": "main.js",
+  "author": "Nexus",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win"
+  },
+  "build": {
+    "appId": "hu.qyopy.map.desktop",
+    "productName": "Nexus Map",
+    "copyright": "Copyright © Nexus",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js"
+    ],
+    "extraMetadata": {
+      "main": "main.js"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "NexusMap-Setup.${ext}",
+      "icon": "icon.png"
+    },
+    "portable": {
+      "artifactName": "NexusMap.exe"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.2.3",
+    "electron-builder": "^26.18.0"
+  }
+}

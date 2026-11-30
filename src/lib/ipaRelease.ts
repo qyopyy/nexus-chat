@@ -58,6 +58,18 @@ export function tagMatcher(kind: string, prefix: string): (tag: string) => boole
 
 export const versionOf = (tag: string) => tag.replace(/^.*?(\d+(\.\d+)*)$/, "$1");
 
+/** Which release tags belong to the Nexus phone/desktop shells, and which belong to Nexus Map. */
+export function platformTag(kind: "android" | "windows" | "mac" | "map-android" | "map-windows"): (tag: string) => boolean {
+  const re: Record<typeof kind, RegExp> = {
+    android: /^(?:android-\d+|v\d)/,
+    windows: /^(?:desktop-win-\d+|v\d)/,
+    mac: /^(?:desktop-mac-\d+|v\d)/,
+    "map-android": /^map-android-\d+$/,
+    "map-windows": /^map-win-\d+$/,
+  };
+  return (tag) => re[kind].test(tag);
+}
+
 // ------------------------------------------------------------------ talking to GitHub
 export type Fetch = (url: string, init?: { headers?: Record<string, string>; redirect?: "manual" | "follow" }) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown>; headers: { get: (n: string) => string | null } }>;
 
