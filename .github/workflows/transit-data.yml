@@ -1,0 +1,80 @@
+name: Transit data (MÁV + Volán)
+
+# Builds the Nexus Map timetable every night from the official GTFS feeds and publishes it
+# to the `transit-data` branch (transit.json), which Nexus Map reads.
+# One-time setup: Settings → Secrets and variables → Actions → New repository secret:
+#   MAV_GTFS_USER  = the user name from MÁV's GTFS approval e-mail
+#   MAV_GTFS_PASS  = the password from the same e-mail
+# Volán (buses) is public and needs no secret.
+
+on:
+  schedule:
+    - cron: "40 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: transit-data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MAV_GTFS_USER: ${{ secrets.MAV_GTFS_USER }}
+      MAV_GTFS_PASS: ${{ secrets.MAV_GTFS_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download feeds
+        run: |
+          mkdir -p feeds/mav feeds/volan
+          UA="Mozilla/5.0 (compatible; NexusMap/1.0)"
+          if [ -n "$MAV_GTFS_USER" ] && [ -n "$MAV_GTFS_PASS" ]; then
+            curl -fsSL -A "$UA" --retry 3 -u "$MAV_GTFS_USER:$MAV_GTFS_PASS" -o mav.zip "https://www.mavcsoport.hu/gtfs/gtfsMavMenetrend.zip"
+            unzip -q -o mav.zip -d feeds/mav
+            echo "MÁV feed: $(ls feeds/mav | wc -l) files"
+          else
+            echo "::warning::MAV_GTFS_USER / MAV_GTFS_PASS are not set, so trains are skipped."
+          fi
+          if curl -fsSL -A "$UA" --retry 3 -o volan.zip "https://opendata.utas.hu/public-gtfs/volanbusz_gtfs.zip"; then
+            unzip -q -o volan.zip -d feeds/volan
+            echo "Volán feed: $(ls feeds/volan | wc -l) files"
+          else
+            echo "::warning::Could not download the Volán feed."
+            rmdir feeds/volan 2>/dev/null || true
+          fi
+
+      - name: Build timetable
+        run: |
+          DIRS=""
+          for d in feeds/mav feeds/volan; do [ -f "$d/trips.txt" ] && DIRS="$DIRS $d"; done
+          [ -n "$DIRS" ] || { echo "No feed was downloaded"; exit 1; }
+          node scripts/build-transit.mjs transit.json $DIRS
+          SIZE=$(stat -c %s transit.json)
+          echo "transit.json: $((SIZE/1048576)) MB"
+          # The server keeps the whole file in memory: above ~45 MB fall back to trains only.
+          if [ "$SIZE" -gt 47185920 ] && [ -f feeds/mav/trips.txt ]; then
+            echo "::warning::Timetable too large with buses; publishing MÁV trains only."
+            node scripts/build-transit.mjs transit.json feeds/mav
+          fi
+          node -e 'const j=JSON.parse(require("fs").readFileSync("transit.json","utf8"));if(j.v!==1||!j.trips.length){console.error("empty timetable");process.exit(1)}console.log("ok",j.trips.length,"trips",Object.keys(j.stops).length,"stops")'
+
+      - name: Publish to transit-data
+        run: |
+          mkdir pub && cp transit.json pub/ && cd pub
+          git init -q -b transit-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add transit.json
+          git commit -q -m "Transit timetable $(date -u +%F)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" transit-data
