@@ -18,6 +18,7 @@ export class TransitController {
   private trains = new Map<string, TEntry>();
   private modes: Set<Mode>;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private stopTimer: ReturnType<typeof setInterval> | null = null;
   private moveT: ReturnType<typeof setTimeout> | null = null;
   private raf = 0;
   private abortS: AbortController | null = null;
@@ -54,11 +55,15 @@ export class TransitController {
     this.timer = setInterval(() => {
       if (typeof document === "undefined" || document.visibilityState === "visible") void this.loadTrains();
     }, 5000);
+    this.stopTimer = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") void this.loadStops();
+    }, 60_000);
   }
   stop() {
     this.running = false;
     (this.map as unknown as { off: (e: string, f: () => void) => void }).off("moveend", this.onMove);
     if (this.timer) clearInterval(this.timer);
+    if (this.stopTimer) clearInterval(this.stopTimer);
     if (this.moveT) clearTimeout(this.moveT);
     this.abortS?.abort();
     this.abortT?.abort();

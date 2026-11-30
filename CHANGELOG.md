@@ -1,5 +1,11 @@
 # Changelog
 
+## November 30, 2026 — map departure boards
+
+- Nexus 1.15.0 and Nexus Map 1.2.0. Tapping a bus stop or a train station opens a departure board: line, destination, clock time, minutes until it leaves, and the last departure of that ride when the rest of the day is known.
+- The board asks menetrendek.hu and refreshes every minute. If that site does not answer, the same list comes from the nightly MÁV and Volán timetable. Walking time shows when the phone already has a location.
+- Stop icons refresh every minute while the map is open. Vehicles still update every few seconds.
+
 ## November 30, 2026 — MOV and HEVC to MP4
 
 - Chat video attachments that are MOV or HEVC upload as MP4. A larger converted file is kept, because the point is that other phones can play it.

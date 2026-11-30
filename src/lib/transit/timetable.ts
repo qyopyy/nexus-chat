@@ -174,3 +174,46 @@ export function departures(tt: Timetable, ms: number, match: (ref: string, r: Ti
   }
   return out.sort((a, b) => a.inSecs - b.inSecs);
 }
+
+const normStopName = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/[^a-z0-9]+/g, " ").trim();
+
+export type TimetableBoardRow = { line: string; destination: string; at: string; minutes: number; lastAt: string | null; operator: string; mode: Mode };
+
+/** Every upcoming departure at a named stop, through the rest of the day (until 02:00). Used when menetrendek.hu does not answer. */
+export function timetableBoard(tt: Timetable, ms: number, stopName: string): TimetableBoardRow[] {
+  const want = normStopName(stopName);
+  if (want.length < 3) return [];
+  const { ymd, secs } = budapestClock(ms);
+  const nowMin = Math.floor(secs / 60);
+  const end = secs + 16 * 3600;
+  const rows: TimetableBoardRow[] = [];
+  for (const [d, s] of [[ymd, secs], [prevYmd(ymd), secs + 86400]] as [number, number][]) {
+    for (const trip of tt.trips) {
+      const route = tt.routes[trip.r];
+      if (!route || !tt.services[trip.s]?.includes(d)) continue;
+      const i = trip.t.findIndex((x) => {
+        const n = normStopName(tt.stops[x[0]]?.[0] || x[0]);
+        return n === want || n.includes(want) || want.includes(n);
+      });
+      if (i < 0 || i === trip.t.length - 1) continue;
+      const at = trip.t[i][2];
+      if (at < s - 60 || at > end) continue;
+      const destId = trip.t[trip.t.length - 1][0];
+      const destination = (trip.h || tt.stops[destId]?.[0] || destId).replace(/ vá\.$/i, "");
+      const minutes = Math.round((at - s) / 60);
+      rows.push({ line: route.n || "?", destination, at: fmtSecs(at), minutes, lastAt: null, operator: route.op || "", mode: route.m });
+    }
+  }
+  rows.sort((a, b) => a.minutes - b.minutes || a.line.localeCompare(b.line));
+  const latest = new Map<string, number>();
+  for (const r of rows) {
+    const k = `${r.line}|${r.destination}`;
+    const prev = latest.get(k);
+    if (prev == null || r.minutes >= prev) latest.set(k, r.minutes);
+  }
+  for (const r of rows) {
+    const at = latest.get(`${r.line}|${r.destination}`);
+    if (at != null && at !== r.minutes) r.lastAt = fmtSecs(secs + at * 60);
+  }
+  return rows.slice(0, 24);
+}
