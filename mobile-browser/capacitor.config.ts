@@ -1,3 +1,4 @@
+// Shell 1.3.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
 import type { CapacitorConfig } from "@capacitor/cli";
 
 // Nexus Browser — a private web browser (search, ad/tracker shields, encrypted DNS, reader mode).

@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { moveToPlayNext } from "@/lib/queueOrder";
 
 export type AcetateQueueItem = {
   key: string;
@@ -62,6 +63,7 @@ type PlayerState = {
   toggleEq: () => void;
   removeAt: (index: number) => void;
   moveAt: (index: number, dir: -1 | 1) => void;
+  playNext: (index: number) => void;
   clearQueue: () => void;
   applyRemote: (queue: AcetateQueueItem[], index: number, position: number, playing: boolean) => void;
 };
@@ -212,6 +214,7 @@ export const useAcetatePlayer = create<PlayerState>((set, get) => {
     else if (index > s.index && to <= s.index) next += 1;
     return { queue, index: next };
   }),
+  playNext: (index) => set((s) => moveToPlayNext(s.queue, s.index, index) ?? {}),
   clearQueue: () => set({ queue: [], index: 0, playing: false, current: 0 }),
   applyRemote: (queue, index, position, playing) => set({
     queue,

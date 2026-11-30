@@ -1,5 +1,17 @@
 # Changelog
 
+## November 30, 2026
+
+- Nexus 1.10.0. The MOV/MKV converter finishes only when a real file exists. Locator can pause this device for an hour. Drop lists can be searched. The six-digit device code can be copied. Map coordinates and a Wump halfway point can be copied. Snap remembers the last camera.
+- Acetate 1.3.0. Search sorts by newest, title, or BPM. Queue rows can move to play next. Distribution still opens `panel.nexusproject.cc`.
+- Distro 1.1.0. Overview shows catalog health (missing UPC, missing artwork, stale drafts). Export saves the Releases view you are looking at.
+- Untitled 1.1.0. Home can show only unheard cuts.
+- Nexus Link 1.2.0. The editor can copy every button as plain text.
+- Nexus Map 1.1.0, Nexus Call 1.1.0, Nexus Snap 1.1.0, Nexus KRÉTA 1.1.0, Wump 1.3.0, Browser 1.3.0. Map copies coordinates, Call filters recents, KRÉTA shows the lesson happening now or up next, Browser reading mode remembers text size.
+- Unsigned IPA workflows: Acetate publishes `acetate-ios-N`. Nexus also publishes `nexus-ios-N` beside `ios-N`. Map, Call, and KRÉTA workflows live in `.github/workflows` and publish `map-ios-N`, `call-ios-N`, and `kreta-ios-N`. Downloads lists every shell.
+
+No new environment variables. No database migration in this release.
+
 ## Distro and Untitled releases
 
 - Distro iOS builds publish a GitHub Release tagged `distro-ios-N` with `Distro.ipa`.

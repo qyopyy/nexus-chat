@@ -1,7 +1,8 @@
+// Shell 1.3.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
 import type { CapacitorConfig } from "@capacitor/cli";
 
 // Standalone Acetate shell — same Supabase backend and Nexus accounts, its own bundle id and icon.
-// Shell 1.2.1 — distribution panel opens via @capacitor/browser. Web deploys to /acetate/app update this app without rebuilding.
+// Shell 1.3.0 — distribution panel opens via @capacitor/browser. Web deploys to /acetate/app update this app without rebuilding.
 const url = process.env.ACETATE_URL || process.env.NEXUS_URL || "https://nexusproject.cc/acetate/app";
 
 const config: CapacitorConfig = {

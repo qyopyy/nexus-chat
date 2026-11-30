@@ -6,7 +6,7 @@ import { fetchLatestAll, ipaReleasesUrl, type IpaKind, type LatestIpa, IPA_KIND_
 import { cn } from "@/lib/utils";
 
 const SIGNED_KINDS: IpaKind[] = ["appstore", "wump-appstore", "browser-appstore", "link-appstore"];
-const SIDELOAD_KINDS: IpaKind[] = ["nexus", "wump", "link", "browser", "distro", "untitled"];
+const SIDELOAD_KINDS: IpaKind[] = ["nexus", "wump", "link", "browser", "distro", "untitled", "acetate", "snap", "map", "call", "kreta"];
 
 /** Website surface for GitHub IPA builds + Capgo cloud channel. */
 export default function IpaDownloads({ compact }: { compact?: boolean }) {

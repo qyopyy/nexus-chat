@@ -120,6 +120,7 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
   const { queue, incoming, received, sent, loading, error } = useDropHub();
   const [to, setTo] = useState("");
   const [tab, setTab] = useState<Tab>("inbox");
+  const [query, setQuery] = useState("");
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [ready, setReady] = useState<Set<string>>(new Set());
@@ -152,6 +153,11 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
 
   if (!userId) return <p className="text-sm text-[#a39e96]">Sign in to send and receive drops.</p>;
 
+  const needle = query.trim().toLowerCase();
+  const matchDrop = (row: NexusDrop) => !needle || row.name.toLowerCase().includes(needle);
+  const inboxRows = incoming.filter(matchDrop);
+  const receivedRows = received.filter(matchDrop);
+  const sentRows = sent.filter(matchDrop);
   const active = queue.filter((q) => q.status === "sending" || q.status === "queued");
   const finished = queue.length - active.length;
   const overall = batchPercent(active.map((q) => (q.status === "sending" ? q.progress : 0)).concat(queue.filter((q) => q.status === "done").map(() => 1)));
@@ -215,18 +221,19 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
           {tabBtn("sent", "Sent", sent.length)}
           <button type="button" onClick={() => void refreshHub()} className="ml-auto text-xs text-[#8d8880] underline">{loading ? "Refreshing…" : "Refresh"}</button>
         </div>
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this list" className="mt-3 w-full rounded-2xl bg-black/30 px-4 py-2 text-sm outline-none" />
         {error && <p role="alert" className="mt-3 rounded-2xl bg-[#3a2418] px-4 py-3 text-sm text-[#e4a15a]">{error}</p>}
 
         {tab === "inbox" && (
           <div className="mt-3">
-            {incoming.length > 1 && !/iPhone|iPad|iPod/.test(typeof navigator === "undefined" ? "" : navigator.userAgent) && (
-              <button type="button" onClick={() => void saveAll(incoming)} className="mb-2 rounded-full bg-[#7ee0c6] px-4 py-2 text-sm font-bold text-[#06201a]">Save all {incoming.length}</button>
+            {inboxRows.length > 1 && !/iPhone|iPad|iPod/.test(typeof navigator === "undefined" ? "" : navigator.userAgent) && (
+              <button type="button" onClick={() => void saveAll(inboxRows)} className="mb-2 rounded-full bg-[#7ee0c6] px-4 py-2 text-sm font-bold text-[#06201a]">Save all {inboxRows.length}</button>
             )}
-            {incoming.length === 0 ? (
-              <p className="text-sm text-[#8d8880]">Nothing waiting. Files sent to this account appear here the moment they arrive.</p>
+            {inboxRows.length === 0 ? (
+              <p className="text-sm text-[#8d8880]">{incoming.length === 0 ? "Nothing waiting. Files sent to this account appear here the moment they arrive." : "Nothing in this list matches."}</p>
             ) : (
               <ul className="space-y-2">
-                {incoming.map((d) => (
+                {inboxRows.map((d) => (
                   <li key={d.id} className="flex items-center gap-3 rounded-2xl bg-black/30 p-3">
                     <Thumb row={d} />
                     <div className="min-w-0 flex-1">
@@ -246,11 +253,11 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
 
         {tab === "received" && (
           <div className="mt-3">
-            {received.length === 0 ? (
-              <p className="text-sm text-[#8d8880]">Drops you saved stay here until they expire, so you can download them again.</p>
+            {receivedRows.length === 0 ? (
+              <p className="text-sm text-[#8d8880]">{received.length === 0 ? "Drops you saved stay here until they expire, so you can download them again." : "Nothing in this list matches."}</p>
             ) : (
               <ul className="space-y-2">
-                {received.map((d) => (
+                {receivedRows.map((d) => (
                   <li key={d.id} className="flex items-center gap-3 rounded-2xl bg-black/30 p-3">
                     <Thumb row={d} />
                     <div className="min-w-0 flex-1">
@@ -267,11 +274,11 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
 
         {tab === "sent" && (
           <div className="mt-3">
-            {sent.length === 0 ? (
-              <p className="text-sm text-[#8d8880]">Drops you send show here with their status for 24 hours.</p>
+            {sentRows.length === 0 ? (
+              <p className="text-sm text-[#8d8880]">{sent.length === 0 ? "Drops you send show here with their status for 24 hours." : "Nothing in this list matches."}</p>
             ) : (
               <ul className="space-y-2">
-                {sent.map((d) => (
+                {sentRows.map((d) => (
                   <li key={d.id} className="flex items-center gap-3 rounded-2xl bg-black/30 p-3">
                     <Thumb row={d} />
                     <div className="min-w-0 flex-1">

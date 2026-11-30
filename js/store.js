@@ -182,6 +182,12 @@ export const store = {
   addConversionJob(job) {
     this.state.conversionJobs.unshift(job);
     this.notify();
+  },
+
+  patchConversionJob(id, patch) {
+    const job = this.state.conversionJobs.find((row) => row.id === id);
+    if (job) Object.assign(job, patch);
+    this.notify();
   }
 };
 

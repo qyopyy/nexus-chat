@@ -201,3 +201,7 @@ jobs:
           Wump on this account: trails, arrive/leave alerts, meetups + ETA, map nudges (web deploy + migration 20261110183000).
           Capgo: production channel OTA for the offline Capacitor shell (https://console.capgo.app/app/${BUNDLE_ID}).
           Website downloads: https://nexusproject.cc → Apps → iOS apps (.ipa)"
+          # Same unsigned IPA under the nexus-ios-N tag. ios-N stays the download-page tag.
+          gh release create "nexus-ios-${GITHUB_RUN_NUMBER}" Nexus.ipa --repo "$GITHUB_REPOSITORY" \
+            --title "Nexus iOS ${APP_VERSION} (nexus-ios-${GITHUB_RUN_NUMBER})" \
+            --notes "Same unsigned **Nexus.ipa** as \`ios-${GITHUB_RUN_NUMBER}\` (bundle ${BUNDLE_ID}). Sideloadly / AltStore only."

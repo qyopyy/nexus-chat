@@ -25,6 +25,14 @@ test("tag matching never mixes the sideload build with the App Store build", () 
   assert.ok(!tagMatcher("nexus", "ios-")("ios-appstore-9"));
   assert.ok(tagMatcher("appstore", "ios-appstore-")("ios-appstore-9"));
   assert.ok(!tagMatcher("nexus", "ios-")("wump-ios-3"));
+  assert.ok(tagMatcher("nexus", "ios-")("nexus-ios-12"));
+  assert.ok(tagMatcher("nexus", "ios-")("ios-12"));
+  assert.ok(tagMatcher("acetate", "acetate-ios-")("acetate-ios-4"));
+  assert.ok(!tagMatcher("acetate", "acetate-ios-")("ios-4"));
+  assert.ok(tagMatcher("kreta", "kreta-ios-")("kreta-ios-2"));
+  assert.ok(tagMatcher("map", "map-ios-")("map-ios-1"));
+  assert.ok(tagMatcher("call", "call-ios-")("call-ios-1"));
+  assert.ok(tagMatcher("snap", "snap-ios-")("snap-ios-3"));
 });
 test("platform builds are found by extension", () => {
   const any = () => true;

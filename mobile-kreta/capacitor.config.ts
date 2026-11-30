@@ -1,3 +1,4 @@
+// Shell 1.1.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
 import type { CapacitorConfig } from "@capacitor/cli";
 
 // Standalone Nexus KRÉTA shell (iOS .ipa and Android .apk). Loads /kreta live, so web deploys update the app.

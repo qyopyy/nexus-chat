@@ -6,6 +6,7 @@ import { formatMeters } from "@/lib/location";
 import { compassFromHeading } from "@/lib/hundred";
 import { bearingDegrees, distanceMeters, geographicMidpoint, type LatLng } from "@/lib/wumpMeet";
 import { wumpCreateMeetup } from "@/lib/wumpTogether";
+import { toast } from "@/store/app";
 import type { WumpOpenPin } from "@/lib/wumpOpen";
 
 export default function WumpMeetCard({
@@ -66,6 +67,19 @@ export default function WumpMeetCard({
               }}
             >
               <Users className="size-3.5" /> Invite them
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-full bg-white/8 px-3 py-1.5 text-xs font-semibold text-txt"
+              onClick={() => {
+                const text = `${mid.lat.toFixed(5)}, ${mid.lng.toFixed(5)}`;
+                void navigator.clipboard?.writeText(text).then(
+                  () => toast("Halfway point copied", "success"),
+                  () => toast(text, "info"),
+                );
+              }}
+            >
+              Copy point
             </button>
           </div>
         </div>

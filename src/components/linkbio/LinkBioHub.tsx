@@ -8,6 +8,7 @@ import { useApp, toast } from "@/store/app";
 import { roleRank } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { sanitizeDownloadName } from "@/lib/fileSafety";
+import { linkListText } from "@/lib/linkListText";
 import { normalizeLink, PLATFORMS } from "@/lib/links";
 import {
   LINKBIO_BACKGROUNDS,
@@ -1029,6 +1030,17 @@ export default function LinkBioHub({
                   }}
                 >
                   <Copy className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full bg-white/15 px-3 text-xs font-bold hover:bg-white/25"
+                  onClick={() => {
+                    const text = linkListText(links);
+                    if (!text) return toast("Add a link first", "info");
+                    void navigator.clipboard?.writeText(text).then(() => toast("Link list copied", "success"));
+                  }}
+                >
+                  Copy list
                 </button>
                 <button
                   type="button"

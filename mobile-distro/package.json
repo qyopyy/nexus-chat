@@ -1,6 +1,6 @@
 {
   "name": "distro-mobile",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Standalone Distro iOS/Android shell (Capacitor). Loads the live Distro workspace — same Nexus account, separate home-screen icon.",
   "scripts": {

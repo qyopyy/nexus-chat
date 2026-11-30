@@ -1395,11 +1395,23 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
               <button type="button" onClick={isHome ? undefined : setHomeFromSel} disabled={isHome} className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-[var(--m-card)] text-sm font-bold active:scale-[.98] disabled:opacity-70">
                 <House className="size-4 text-[var(--m-accent)]" /> {isHome ? "This is my house" : "Set as my house"}
               </button>
-              <div className="mt-3 rounded-2xl bg-[var(--m-card)] p-3 text-sm">
-                <div className="text-xs font-bold tracking-wide text-[var(--m-sub)] uppercase">Coordinates</div>
-                <div className="mt-0.5 tabular-nums">
-                  {sel.lat.toFixed(5)}, {sel.lng.toFixed(5)}
+              <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-[var(--m-card)] p-3 text-sm">
+                <div>
+                  <div className="text-xs font-bold tracking-wide text-[var(--m-sub)] uppercase">Coordinates</div>
+                  <div className="mt-0.5 tabular-nums">
+                    {sel.lat.toFixed(5)}, {sel.lng.toFixed(5)}
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold"
+                  onClick={() => {
+                    const text = `${sel.lat.toFixed(5)}, ${sel.lng.toFixed(5)}`;
+                    void navigator.clipboard?.writeText(text).then(() => say("Coordinates copied")).catch(() => say(text));
+                  }}
+                >
+                  Copy
+                </button>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 {([["Apple Maps", links.apple], ["Google Maps", links.google], ["OpenStreetMap", links.osm]] as const).map(([label, href]) => (

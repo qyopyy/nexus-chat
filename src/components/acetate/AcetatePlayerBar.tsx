@@ -226,6 +226,7 @@ export default function AcetatePlayerBar() {
               </button>
               <button type="button" aria-label="Move up" disabled={i === 0} className="text-xs disabled:opacity-30" onClick={() => useAcetatePlayer.getState().moveAt(i, -1)}>Up</button>
               <button type="button" aria-label="Move down" disabled={i === queue.length - 1} className="text-xs disabled:opacity-30" onClick={() => useAcetatePlayer.getState().moveAt(i, 1)}>Down</button>
+              <button type="button" aria-label="Play next" disabled={i === index || i === index + 1} className="text-xs disabled:opacity-30" onClick={() => useAcetatePlayer.getState().playNext(i)}>Next</button>
               <button type="button" className="text-xs text-[#d4653a]" onClick={() => useAcetatePlayer.getState().removeAt(i)}>
                 Remove
               </button>

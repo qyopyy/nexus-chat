@@ -6,8 +6,32 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.9.4",
+  version: "1.10.0",
   items: [
+    {
+      title: "MOV and MKV convert for real",
+      body: "The studio converter re-encodes in the browser and offers a download only after a file exists. If a video cannot be decoded, it says so instead of claiming it became an MP4.",
+    },
+    {
+      title: "Pause location for an hour",
+      body: "Locator can stop this device from publishing for an hour without turning sharing off. Your other devices keep the switch you already chose.",
+    },
+    {
+      title: "Find a drop",
+      body: "Inbox, Received, and Sent each have a search box, so a long list does not hide the file you want.",
+    },
+    {
+      title: "Copy the device code",
+      body: "The six-digit sign-in code can be copied from the new device. It still expires, and it still needs approval from a signed-in phone.",
+    },
+    {
+      title: "Copy a map point",
+      body: "Nexus Map copies the coordinates of the place you selected. Wump can copy the halfway point of a meetup.",
+    },
+    {
+      title: "Snap remembers the camera",
+      body: "Flipping between the front and back camera is the camera Snap opens with next time.",
+    },
     {
       title: "Phone Link fixed",
       body: "Ring, Vibrate, Flashlight, Play, Pause and the rest now work: phones accept commands from your own computers by default, and a sleeping phone gets a notification to tap. Battery updates the instant it changes, and the iPhone and Android apps keep reporting it in the background about every 15 minutes (iOS decides the exact timing).",
@@ -141,8 +165,16 @@ export const NEXUS_RELEASE: ReleaseNote = {
 
 export const ACETATE_RELEASE: ReleaseNote = {
   app: "Acetate",
-  version: "1.2.1",
+  version: "1.3.0",
   items: [
+    {
+      title: "Sort the shelf and the Vault",
+      body: "Search now includes Newest, Title, and BPM, for the library and for Vault.",
+    },
+    {
+      title: "Play next",
+      body: "In the queue, Next moves a cut so it plays immediately after the one you are hearing.",
+    },
     {
       title: "Distribution panel",
       body: "Distribution is in the sidebar, the phone tabs, and Account. Releases and splits open on the panel. On iPhone that is the in-app browser.",

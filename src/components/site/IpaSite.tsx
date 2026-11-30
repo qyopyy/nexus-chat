@@ -8,7 +8,7 @@ import { IPA_KIND_META, fetchLatestAll, type IpaKind, type LatestIpa } from "@/l
 type Kind = IpaKind | "android" | "windows" | "mac";
 type Builds = Partial<Record<Kind, LatestIpa | null>>;
 
-const SIDELOAD: IpaKind[] = ["nexus", "wump", "browser", "link", "distro", "untitled"];
+const SIDELOAD: IpaKind[] = ["nexus", "wump", "browser", "link", "distro", "untitled", "acetate", "snap", "map", "call", "kreta"];
 const SIGNED: IpaKind[] = ["appstore", "wump-appstore", "browser-appstore", "link-appstore"];
 const PLATFORMS: { kind: Kind; name: string; note: string; Icon: typeof Monitor }[] = [
   { kind: "android", name: "Android", note: "APK. Open it on your phone and allow installs from your browser if asked.", Icon: Smartphone },
