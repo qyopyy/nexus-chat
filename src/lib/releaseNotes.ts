@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.11.0",
+  version: "1.12.0",
   items: [
+    {
+      title: "Saved phrases",
+      body: "The chat box keeps short phrases on this device. Tap one to drop it in, or save what you just typed.",
+    },
+    {
+      title: "Drive folders, tightened",
+      body: "Music and Music/ are the same folder. Breadcrumbs show where you are and how much is in it. Two files with the same name no longer share one progress bar.",
+    },
     {
       title: "35 checks, and a place you can share",
       body: "Phone Link sorts batteries, copies a report, and can ask a phone for a fresh percentage. AirPods and tags stay yours to name. Nexus does not use Find My or iCloud. You can share one item's last place with a friend until it expires.",

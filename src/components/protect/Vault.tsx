@@ -43,6 +43,7 @@ import {
   type VaultKind,
   type VaultShare,
 } from "@/lib/protect";
+import { breadcrumbs, clashingNames, cleanFolder, folderBytes, sameFolder } from "@/lib/driveFolders";
 
 const EXPIRY: [string, number | null][] = [
   ["1 hour", 1],
@@ -98,7 +99,7 @@ export default function Vault() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("newest");
-  const [ups, setUps] = useState<{ name: string; p: number }[]>([]);
+  const [ups, setUps] = useState<{ name: string; key: string; p: number }[]>([]);
   const [shareFor, setShareFor] = useState<VaultFile | null>(null);
   const [editFor, setEditFor] = useState<VaultFile | null>(null);
   const [preview, setPreview] = useState<{ f: VaultFile; url: string } | null>(null);
@@ -135,13 +136,13 @@ export default function Vault() {
     };
   }, [playing?.url]);
 
-  const folders = useMemo(() => [...new Set((files ?? []).map((f) => f.folder).filter(Boolean))].sort(), [files]);
+  const folders = useMemo(() => [...new Set((files ?? []).map((f) => cleanFolder(f.folder)).filter(Boolean))].sort(), [files]);
   const musicBytes = useMemo(() => (files ?? []).filter(isAudio).reduce((n, f) => n + f.bytes, 0), [files]);
   const musicCount = useMemo(() => (files ?? []).filter(isAudio).length, [files]);
   const shown = useMemo(() => {
     const qq = q.trim().toLowerCase();
     return (files ?? [])
-      .filter((f) => (!folder || f.folder === folder) && matchFilter(f, filter))
+      .filter((f) => (!folder || sameFolder(f.folder, folder)) && matchFilter(f, filter))
       .filter(
         (f) =>
           !qq ||
@@ -156,11 +157,15 @@ export default function Vault() {
   }, [files, folder, filter, q, sort]);
 
   const add = async (list: FileList | File[]) => {
-    for (const f of [...list]) {
-      setUps((u) => [...u, { name: f.name, p: 0 }]);
+    const batch = [...list];
+    const clashes = clashingNames(files ?? [], batch.map((file) => file.name), folder);
+    if (clashes.length) toast(`Already in this folder: ${clashes.slice(0, 3).join(", ")}. Uploading another copy.`, "info");
+    for (const f of batch) {
+      const key = `${f.name}:${f.size}:${f.lastModified}`;
+      setUps((u) => [...u, { name: f.name, key, p: 0 }]);
       try {
         const kind = uploadKind === "auto" ? guessVaultKind(f) : uploadKind;
-        await uploadVault(f, folder, (p) => setUps((u) => u.map((x) => (x.name === f.name ? { ...x, p } : x))), {
+        await uploadVault(f, cleanFolder(folder), (p) => setUps((u) => u.map((x) => (x.key === key ? { ...x, p } : x))), {
           kind,
           artist: uploadArtist.trim() || undefined,
           title: f.name.replace(/\.[^.]+$/, "").slice(0, 200),
@@ -168,7 +173,7 @@ export default function Vault() {
       } catch (e) {
         toast(`${f.name}: ${(e as Error).message}`, "error");
       }
-      setUps((u) => u.filter((x) => x.name !== f.name));
+      setUps((u) => u.filter((x) => x.key !== key));
     }
     void load();
   };
@@ -345,7 +350,7 @@ export default function Vault() {
           or drop them here{folder ? ` — into “${folder}”` : ""} · any format · unlimited storage · private share links
         </p>
         {ups.map((u) => (
-          <div key={u.name} className="mx-auto mt-2 max-w-md text-left text-xs">
+          <div key={u.key} className="mx-auto mt-2 max-w-md text-left text-xs">
             <div className="truncate">{u.name}</div>
             <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-black/30">
               <div className="h-full bg-accent transition-all" style={{ width: `${u.p * 100}%` }} />
@@ -376,10 +381,21 @@ export default function Vault() {
           <option value="duration">Duration</option>
           <option value="kind">Kind</option>
         </select>
+        {folder && (
+          <div className="flex flex-wrap items-center gap-1 text-xs text-sub">
+            <button type="button" className="font-semibold text-txt" onClick={() => setFolder("")}>Drive</button>
+            {breadcrumbs(folder).map((crumb) => (
+              <button key={crumb.path} type="button" className="hover:text-txt" onClick={() => setFolder(crumb.path)}>
+                / {crumb.name}
+              </button>
+            ))}
+            <span>· {fmtBytes(folderBytes(files ?? [], folder))}</span>
+          </div>
+        )}
         <button
           onClick={() => {
-            const n = prompt("New folder name");
-            if (n?.trim()) setFolder(n.trim().slice(0, 100));
+            const n = cleanFolder(window.prompt("New folder name") || "");
+            if (n) setFolder(n);
           }}
           className="flex items-center gap-1 rounded-full bg-hover px-3 py-2 text-sm font-semibold hover:bg-active"
         >

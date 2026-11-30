@@ -1,7 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanFolder, joinPath, breadcrumbs, filesIn, childFolders, fingerprint, planSync, syncKey, playableKind, isLossless, parseStreamUrl, isHls } from "./driveFolders.ts";
+import { cleanFolder, joinPath, breadcrumbs, filesIn, childFolders, fingerprint, planSync, syncKey, playableKind, isLossless, parseStreamUrl, isHls, sameFolder, folderBytes, clashingNames } from "./driveFolders.ts";
 
+test("same folder, bytes, and name clashes", () => {
+  assert.equal(sameFolder("Music/", "Music"), true);
+  assert.equal(sameFolder("Music\\Masters", "Music/Masters"), true);
+  const files = [
+    { name: "a.wav", folder: "Music/", bytes: 10 },
+    { name: "b.wav", folder: "Music/Masters", bytes: 5 },
+    { name: "c.wav", folder: "Snap", bytes: 7 },
+  ];
+  assert.equal(folderBytes(files, "Music"), 15);
+  assert.equal(folderBytes(files, ""), 22);
+  assert.deepEqual(clashingNames(files, ["A.wav", "new.wav", "A.wav"], "Music"), ["A.wav"]);
+});
 test("cleanFolder", () => {
   assert.equal(cleanFolder("  /Music\\Masters// "), "Music/Masters");
   assert.equal(cleanFolder("../../etc"), "etc");

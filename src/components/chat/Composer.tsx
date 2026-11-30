@@ -25,6 +25,7 @@ import { DictateButton, ScheduledBar } from "./ScheduleMessage";
 import AttachEditor, { shouldOpenAttachEditor } from "./AttachEditor";
 import { FORMAT_COLORS, VANISH_PICKS, wrapSelection } from "@/lib/chatFormat";
 import { charCountLabel, composerPlaceholder, editingEscape, extraFilesNote, firstDroppedFile, limitTone, overLimit, safeDraft, trimDraft } from "@/lib/hundred";
+import { QUICK_KEY, insertPhrase, loadQuickReplies, nextQuickReplies } from "@/lib/quickReplies";
 
 const SnapCamera = dynamic(() => import("@/components/snap/SnapCamera"), { ssr: false });
 
@@ -78,6 +79,14 @@ export default function Composer({
   const [colorOpen, setColorOpen] = useState(false);
   const [vanishOpen, setVanishOpen] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
+  const [phrases, setPhrases] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      setPhrases(loadQuickReplies(localStorage.getItem(QUICK_KEY)));
+    } catch {
+      setPhrases(loadQuickReplies(null));
+    }
+  }, []);
   const fileInput = useRef<HTMLInputElement>(null);
     const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
@@ -368,6 +377,32 @@ export default function Composer({
             />
 
             <div className="flex min-h-11 min-w-0 flex-1 flex-col rounded-[22px] border border-white/[.06] bg-side">
+              {phrases.length > 0 && !recording && (
+                <div className="flex gap-1 overflow-x-auto border-b border-white/[.06] px-2 py-1">
+                  {phrases.map((phrase) => (
+                    <button key={phrase} type="button" className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-sub hover:text-txt" onClick={() => setText((current) => insertPhrase(current, phrase))}>
+                      {phrase}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="shrink-0 rounded-full px-2 py-0.5 text-[11px] text-accent"
+                    onClick={() => {
+                      const next = nextQuickReplies(phrases, text);
+                      if (next === phrases) return;
+                      setPhrases(next);
+                      try {
+                        localStorage.setItem(QUICK_KEY, JSON.stringify(next));
+                      } catch {
+                        /* private mode */
+                      }
+                      toast("Saved as a phrase", "success");
+                    }}
+                  >
+                    Save phrase
+                  </button>
+                </div>
+              )}
               {fmtOpen && (
                 <div className="flex flex-wrap items-center gap-0.5 border-b border-white/[.06] px-1.5 pt-1.5 pb-1">
                   <FmtBtn title="Bold ** **" onClick={() => applyWrap("**", "**")}><Bold className="size-3.5" /></FmtBtn>

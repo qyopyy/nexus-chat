@@ -1,5 +1,11 @@
 # Changelog
 
+## November 30, 2026 — chat, Drive, Untitled
+
+- Chat keeps a row of saved phrases. Tap one to insert it, or save the current draft as a phrase on this device.
+- Nexus Drive treats `Music` and `Music/` as the same folder, rejects `..` in a new folder name, and gives each upload its own progress bar when two files share a name. A folder shows breadcrumbs and how much it holds. Uploading a name that is already there says so before the copy goes up.
+- Untitled names the next cut "New cut 2" instead of another "New cut", can sort by track count, and copies the cut list.
+
 ## November 30, 2026 — 35 checks
 
 - Nexus 1.11.0 adds 35 named checks for Phone Link, battery, AirPods, and tags. Battery Watch sorts the lowest phone first, copies a report, and can ask another phone for a fresh percentage.
