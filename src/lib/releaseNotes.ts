@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.12.0",
+  version: "1.13.0",
   items: [
+    {
+      title: "Phone protection, within what the phone allows",
+      body: "Guard scans links, files you choose, and scam-like profile text. It cannot scan other apps on an iPhone or Android phone. Scam reports wait for the new database migration.",
+    },
     {
       title: "Saved phrases",
       body: "The chat box keeps short phrases on this device. Tap one to drop it in, or save what you just typed.",

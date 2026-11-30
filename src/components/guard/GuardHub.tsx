@@ -9,6 +9,7 @@ import {
   loadManual, saveManual, scanLink, watchAdd, watchAlerts, watchList, watchRemove, watchRescan,
   type GuardVerdict, type GuardWatch,
 } from "@/lib/guard";
+import PhoneProtect from "./PhoneProtect";
 
 const ago = (iso: string | null) => {
   if (!iso) return "never";
@@ -206,6 +207,8 @@ export default function GuardHub() {
             </>
           )}
         </Card>
+
+        <PhoneProtect twoFactor={has2fa} />
 
         <Card title="24/7 watchlist" sub="Nexus re-checks these every 3 hours and messages you the moment one turns suspicious or dangerous — even with the app closed.">
           {!userId ? (

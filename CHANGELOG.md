@@ -1,5 +1,11 @@
 # Changelog
 
+## November 30, 2026 — phone protection
+
+- Nexus Guard explains what an iPhone or Android phone will and will not let the app scan. It is not a Malwarebytes-style system antivirus, Play Protect, or an iOS malware scanner.
+- Link Shield stays the link check. A file or APK you choose is scanned on the device and is not uploaded. Privacy settings report missing two-factor sign-in. A profile name and bio can be checked for scam wording.
+- Scam reports for a link, username, or file name go through `file_scam_report`. Migration `20261130230000_scam_reports.sql` is not applied to the live database.
+
 ## November 30, 2026 — chat, Drive, Untitled
 
 - Chat keeps a row of saved phrases. Tap one to insert it, or save the current draft as a phrase on this device.
