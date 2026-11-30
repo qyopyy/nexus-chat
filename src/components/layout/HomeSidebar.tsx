@@ -2,7 +2,7 @@
 
 import { emojiPlain } from "@/lib/customEmoji";
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Disc3, Gamepad2, Link2, Phone, Radio, Search, ShieldCheck, SquarePen, Users } from "lucide-react";
+import { ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, Phone, Radio, Search, ShieldCheck, SquarePen, Users } from "lucide-react";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { useApp, openModal } from "@/store/app";
@@ -178,6 +178,10 @@ export default function HomeSidebar() {
         <a href="/guard" className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
           <ShieldCheck className="size-5 text-[#34d399]" />
           <span className="flex-1 font-medium">Nexus Guard</span>
+        </a>
+        <a href="/convert" className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
+          <Film className="size-5 text-[#fb7185]" />
+          <span className="flex-1 font-medium">Video converter</span>
         </a>
         <a href="/phone" className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
           <Phone className="size-5 text-[#c6b8ff]" />

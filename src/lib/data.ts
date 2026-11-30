@@ -542,13 +542,22 @@ export async function sendMessage(convId: string, content: string, file?: File |
         }
       } else if (hd && webVideo) {
         /* original quality — already plays everywhere */
-      } else if (/^video\//.test(file.type) || /\.(mp4|mov|m4v|webm|mkv)$/i.test(file.name)) {
-        const { compressVideo, FULL_HD_60 } = await import("./compressMedia");
-        // Chat attachments: Full HD / 60fps (locked platform policy) · HD plans convert .mov at 1440p60
-        const out = await compressVideo(file, hd ? { maxEdge: 2560, maxFps: 60 } : { ...FULL_HD_60 });
-        if (!out.skipped || out.blob !== file) {
-          upload = out.blob.size <= file.size * 1.08 ? out.blob : file;
-          if (upload === out.blob) {
+      } else if (/^video\//.test(file.type) || /\.(mp4|mov|m4v|qt|webm|mkv|hevc)$/i.test(file.name)) {
+        const { compressVideo, ensureMp4, FULL_HD_60 } = await import("./compressMedia");
+        const { videoNeedsMp4 } = await import("./videoKind");
+        // MOV and HEVC always upload as MP4. Other videos stay compressed only when the file does not grow.
+        const mustMp4 = videoNeedsMp4(file.name, file.type);
+        if (mustMp4) {
+          const mp4 = await ensureMp4(file);
+          if (mp4 !== file) {
+            upload = mp4;
+            contentType = "video/mp4";
+            name = mp4.name.replace(/[^\w.\-]+/g, "_");
+          }
+        } else {
+          const out = await compressVideo(file, hd ? { maxEdge: 2560, maxFps: 60 } : { ...FULL_HD_60 });
+          if (!out.skipped && out.blob.size > 0 && out.blob.size <= file.size * 1.08) {
+            upload = out.blob;
             contentType = out.mime || "video/mp4";
             name = name.replace(/\.[^.]+$/, "") + "." + out.ext;
           }

@@ -1,10 +1,10 @@
-// Shell 1.13.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
+// Shell 1.14.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
 import type { CapacitorConfig } from "@capacitor/cli";
 
 // The iOS/Android apps are native shells around the live site, so every web deploy
 // updates the apps automatically — no rebuild needed for UI / bots / server features.
 // Wump (MapLibre map, directions, place alerts) ships in that web bundle at /wump/app.
-// Shell 1.13.0 — distribution panel opens via @capacitor/browser; the host below is explicit.
+// Shell 1.14.0 — distribution panel opens via @capacitor/browser; the host below is explicit.
 // Prefer the production domain; NEXUS_URL overrides for staging builds.
 const url = process.env.NEXUS_URL || "https://nexusproject.cc";
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## November 30, 2026 — MOV and HEVC to MP4
+
+- Chat video attachments that are MOV or HEVC upload as MP4. A larger converted file is kept, because the point is that other phones can play it.
+- Drive, Drop, Cloud, and vault uploads use the same conversion. A camera recording that is already a normal MP4 is left as it is.
+- Apps and `/convert` open a standalone converter. The file is converted on the device and downloaded from there.
+
 ## November 30, 2026 — phone protection
 
 - Nexus Guard explains what an iPhone or Android phone will and will not let the app scan. It is not a Malwarebytes-style system antivirus, Play Protect, or an iOS malware scanner.

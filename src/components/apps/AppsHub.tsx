@@ -36,6 +36,7 @@ import {
   QrCode,
   ShieldAlert,
   Timer,
+  Film,
   Gauge,
   Radio,
   PenLine,
@@ -64,6 +65,7 @@ import JsonLab from "./JsonLab";
 import TokenGen from "./TokenGen";
 import PassApp from "./PassApp";
 import DriveApp from "./DriveApp";
+import VideoConvert from "./VideoConvert";
 import ClipApp from "./ClipApp";
 import Base64Lab from "./Base64Lab";
 import UpcGenerator from "./UpcGenerator";
@@ -117,6 +119,7 @@ type ToolId =
   | "token"
   | "pass"
   | "drive"
+  | "convert"
   | "clip"
   | "base64"
   | "focus"
@@ -389,6 +392,15 @@ const TOOLS: {
     Icon: Clipboard,
   },
   {
+    id: "convert",
+    name: "Video converter",
+    tag: "MOV · HEVC → MP4",
+    desc: "Convert iPhone MOV and HEVC videos to MP4 on this device. Chat, Drive, Drop, and Cloud do the same before upload.",
+    bg: "linear-gradient(135deg,#fb7185,#4c1d95)",
+    emoji: "🎬",
+    Icon: Film,
+  },
+  {
     id: "drive",
     name: "Nexus Drive",
     tag: "Cloud drive · stream · share",
@@ -650,6 +662,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "json") return <JsonLab mobile={mobile} onBack={backToGrid} />;
   if (tool === "clip") return <ClipApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "drive") return <DriveApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "convert") return <VideoConvert mobile={mobile} onBack={backToGrid} />;
   if (tool === "pass") return <PassApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "token") return <TokenGen mobile={mobile} onBack={backToGrid} />;
   if (tool === "base64") return <Base64Lab mobile={mobile} onBack={backToGrid} />;
