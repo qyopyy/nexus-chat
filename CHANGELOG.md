@@ -3,7 +3,7 @@
 ## November 30, 2026 — live vehicles, and Map for Windows and Android
 
 - Trains, HÉV and buses on the map use live positions from menetrendek.hu (MÁV, Volán and BKK). The timetable still draws a vehicle when the live feed has none nearby. A position that jumps more than about a kilometre snaps instead of sliding across the map.
-- Nexus Map 1.3.0. The iOS workflow builds the IPA, `.github/workflows/map-apk.yml` builds the sideload APK, and `.github/workflows/map-exe.yml` builds NexusMap.exe. Downloads lists the Android and Windows map builds once those releases exist. They publish when this lands on main.
+- Nexus 1.16.0 and Nexus Map 1.3.0. The iOS workflow builds the IPA, `.github/workflows/map-apk.yml` builds the sideload APK, and `.github/workflows/map-exe.yml` builds NexusMap.exe. Downloads lists the Android and Windows map builds once those releases exist. They publish when this lands on main.
 
 ## November 30, 2026 — map departure boards
 
