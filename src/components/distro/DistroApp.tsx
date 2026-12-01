@@ -13,6 +13,8 @@ import {
   CircleDot,
   CreditCard,
   Fingerprint,
+  CalendarDays,
+  ClipboardList,
   LayoutGrid,
   LifeBuoy,
   LogOut,
@@ -30,6 +32,7 @@ import {
   SlidersHorizontal,
   Users,
   Wallet,
+  Wand2,
   Wrench,
   X,
 } from "lucide-react";
@@ -53,6 +56,7 @@ import TikTokSound from "@/components/studio/TikTokSound";
 import InstagramLinks from "@/components/studio/InstagramLinks";
 import OrdersAdmin from "@/components/studio/OrdersAdmin";
 import { DxAnalytics, DxArtists, DxOverview, DxReleases, DxSettings, DxTools, DxEmbed } from "./DxPages";
+import { DistroBuilder, DistroCalendar, DistroChecks } from "./DistroRound";
 import type { DistRelease } from "@/lib/types";
 import { dxSfx, loadDxSound } from "@/lib/dxSound";
 import { NotificationsPanel, ShortcutsHelp, useNotifications, useShortcuts } from "./DxExtras";
@@ -60,6 +64,9 @@ import { NotificationsPanel, ShortcutsHelp, useNotifications, useShortcuts } fro
 export type DxSection =
   | "overview"
   | "releases"
+  | "builder"
+  | "calendar"
+  | "checks"
   | "artists"
   | "analytics"
   | "earnings"
@@ -79,6 +86,9 @@ export type DxSection =
 const TITLES: Record<DxSection, string> = {
   overview: "Overview",
   releases: "Releases",
+  builder: "Release builder",
+  calendar: "Calendar",
+  checks: "Catalog desk",
   artists: "Artists",
   analytics: "Analytics",
   earnings: "Earnings",
@@ -98,6 +108,9 @@ const TITLES: Record<DxSection, string> = {
 const ICONS: Record<DxSection, React.ComponentType<{ className?: string }>> = {
   overview: LayoutGrid,
   releases: CircleDot,
+  builder: Wand2,
+  calendar: CalendarDays,
+  checks: ClipboardList,
   artists: Users,
   analytics: ChartLine,
   earnings: Wallet,
@@ -234,7 +247,8 @@ function Workspace() {
 
   const go = (s: DxSection, rel: string | null = null) => {
     setSection(s);
-    useStudio.setState({ releaseId: rel, section: s === "overview" ? "dist-overview" : s === "earnings" ? "royalties" : (s as StudioSection) });
+    if (s === "builder" || s === "calendar" || s === "checks") useStudio.setState({ releaseId: null });
+    else useStudio.setState({ releaseId: rel, section: s === "overview" ? "dist-overview" : s === "earnings" ? "royalties" : (s as StudioSection) });
     setDrawer(false);
     setPalette(false);
     try {
@@ -360,6 +374,9 @@ function Workspace() {
             </div>
           )}
         </div>
+        {item("builder", "Release builder")}
+        {item("calendar", "Calendar")}
+        {item("checks", "Catalog desk")}
         {item("artists")}
         {group("Insights")}
         {item("analytics")}
@@ -490,6 +507,9 @@ function Workspace() {
         <main className="dx-scroll min-h-0 flex-1 overflow-y-auto">
           <div className="dx-safe-main mx-auto min-h-full max-w-[1120px] border-[var(--dx-line)] px-4 py-6 sm:px-8 sm:py-9 lg:border-x">
             {section === "overview" && <DxOverview go={go} releases={releases} />}
+            {section === "builder" && <DistroBuilder onCreated={(id) => go("releases", id)} />}
+            {section === "calendar" && <DistroCalendar releases={releases} onOpen={(id) => go("releases", id)} />}
+            {section === "checks" && <DistroChecks releases={releases} onOpen={(id) => go("releases", id)} />}
             {section === "releases" && (releaseId ? <DxEmbed><Releases /></DxEmbed> : <DxReleases releases={releases} onReload={() => void listReleases().then(setReleases)} />)}
             {section === "artists" && <DxArtists releases={releases} />}
             {section === "analytics" && <DxAnalytics releases={releases} />}

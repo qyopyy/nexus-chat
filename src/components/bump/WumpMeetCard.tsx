@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { addMeet, loadList, saveList, type SavedMeet } from "@/lib/roundDesk";
 import { Compass, MapPin, Users } from "lucide-react";
 import { formatMeters } from "@/lib/location";
 import { compassFromHeading } from "@/lib/hundred";
@@ -23,7 +24,26 @@ export default function WumpMeetCard({
   onDropPin: (pin: WumpOpenPin) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  if (!me || !friend || !friendId) return null;
+  const [saved, setSaved] = useState<SavedMeet[]>([]);
+  useEffect(() => {
+    setSaved(loadList("nx.wump.meets", (value) => {
+      const row = value as SavedMeet;
+      return row && typeof row.name === "string" && Number.isFinite(row.lat) && Number.isFinite(row.lng) ? row : null;
+    }));
+  }, []);
+  const savedList = saved.length > 0 ? (
+    <ul className="mt-2 space-y-1 text-[11px] text-sub">
+      {saved.slice(0, 5).map((row) => (
+        <li key={row.id}>
+          <button type="button" className="underline" onClick={() => onDropPin({ lat: row.lat, lng: row.lng, name: row.name })}>{row.name}</button>
+          <span> · {row.lat.toFixed(4)}, {row.lng.toFixed(4)}</span>
+        </li>
+      ))}
+    </ul>
+  ) : null;
+  if (!me || !friend || !friendId) {
+    return savedList ? <section className="rounded-2xl bg-side px-4 py-3 ring-1 ring-white/5"><h3 className="text-sm font-bold">Saved halfway points</h3>{savedList}</section> : null;
+  }
   const mid = geographicMidpoint(me, friend);
   const mine = distanceMeters(me, mid);
   const theirs = distanceMeters(friend, mid);
@@ -81,7 +101,20 @@ export default function WumpMeetCard({
             >
               Copy point
             </button>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-full bg-white/8 px-3 py-1.5 text-xs font-semibold text-txt"
+              onClick={() => {
+                const next = addMeet(saved, { name: `Meet ${friendName}`, lat: mid.lat, lng: mid.lng }, Date.now());
+                setSaved(next);
+                saveList("nx.wump.meets", next);
+                toast("Halfway point saved on this device", "success");
+              }}
+            >
+              Save point
+            </button>
           </div>
+          {savedList}
         </div>
       </div>
     </section>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { duplicateTitles } from "@/lib/pack35";
+import { CueSheetCard } from "@/components/round/DeskCards";
 import { cutListText, uniqueCutTitle } from "@/lib/untitledCuts";
 import {
   ArrowLeft,
@@ -262,6 +263,10 @@ function Home() {
           </span>
           <span className="text-sm text-[#c4a574]">Open</span>
         </button>
+      )}
+
+      {projects && projects.length > 0 && (
+        <CueSheetCard projects={projects.map((project) => ({ title: project.title, trackCount: project.track_count, updatedAt: project.updated_at, visibility: project.visibility }))} />
       )}
 
       {projects && duplicateTitles(projects.map((project) => project.title)).length > 0 && (

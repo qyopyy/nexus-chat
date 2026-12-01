@@ -1,4 +1,4 @@
-// Shell 1.1.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
+// Shell 1.2.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
 import type { CapacitorConfig } from "@capacitor/cli";
 
 // Standalone Nexus Call shell: call Nexus people (voice or video), dial real numbers when the owner enables it,

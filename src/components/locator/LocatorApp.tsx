@@ -20,6 +20,7 @@ import {
 } from "@/lib/locator";
 import { freshIso } from "@/lib/syncMath";
 import PinMap from "@/components/maps/PinMap";
+import { PlaceBook } from "@/components/round/DeskCards";
 import CirclePanel from "./CirclePanel";
 
 export default function LocatorApp() {
@@ -70,6 +71,10 @@ export default function LocatorApp() {
         <p className="mt-2 max-w-xl text-sm text-[#a39e96]">
           This is not Apple Find My and it does not use iCloud. Nexus can only see a device where the Nexus app or this signed-in site is open, and only after you turn location on for that device. The installed iPhone or Android app is the accurate one, and it can keep updating in the background when the system location permission allows it. Safari and desktop browsers update only while the tab is open.
         </p>
+        <PlaceBook here={(() => {
+          const row = rows.find((item) => item.device_id === mine);
+          return row?.share_location && row.lat != null && row.lng != null ? { lat: row.lat, lng: row.lng } : null;
+        })()} />
         <label className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-[#141414] px-4 py-3 text-sm">
           <span>Share this device&apos;s location with my account</span>
           <input

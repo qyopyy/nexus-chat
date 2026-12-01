@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.17.0",
+  version: "1.18.0",
   items: [
+    {
+      title: "Catch-up, handoff, and a cloud tally",
+      body: "Home can copy a list of unread chats. Phone Link writes a handoff from battery and last seen, without coordinates. Cloud shows how much each kind of file holds. Drop lists what expires from the times already stored. Admin shows how long a release has been in review.",
+    },
+    {
+      title: "Places you name, and saved trips",
+      body: "Locator can name the spot this phone is already sharing. It stays on the device and is not Find My. Wump can save a halfway point. Map can save a journey with the minutes the planner returned.",
+    },
     {
       title: "Mail, Drive, and a steadier pet",
       body: "Nexus Mail writes a letter to a Nexus username and keeps drafts on this device. Drive can star files and filter by type, and it shows how much a folder holds. Nexus Pet now has a condition score, trust, a care suggestion, and three tricks. Night hours are gentler on the pet.",
@@ -197,8 +205,12 @@ export const NEXUS_RELEASE: ReleaseNote = {
 
 export const ACETATE_RELEASE: ReleaseNote = {
   app: "Acetate",
-  version: "1.3.0",
+  version: "1.4.0",
   items: [
+    {
+      title: "Set list",
+      body: "The queue can be copied as a set list. Minutes are added only for tracks that already have a length.",
+    },
     {
       title: "Sort the shelf and the Vault",
       body: "Search now includes Newest, Title, and BPM, for the library and for Vault.",

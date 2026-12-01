@@ -1,5 +1,11 @@
 # Changelog
 
+## December 1, 2026 — Distro 1.2.0 and a desk round
+
+- Distro 1.2.0. The release builder walks through metadata, tracks, a cover check (square JPG or PNG, at least 1400px, 3000px preferred, under 10 MB), ISRC and UPC, and credits, then creates a draft. The calendar and countdowns use the release dates already stored. Catalog desk lints a release against store rules, bulk-edits drafts and releases sent back for changes, and exports the catalog as CSV or JSON. Analytics adds cover and UPC coverage from those same rows. Artist rows open a profile of that artist's releases, genres, and next date. Collaborator invites and the Paper theme wait on migration `supabase/migrations/20261201140000_dist_collaborators.sql`, which is not applied to the live database. Smart-link views stay on the existing analytics. No stream numbers are invented. No new environment variables.
+- Nexus 1.18.0. Home copies a catch-up of unread chats. Phone Link copies a handoff of battery and last seen, with no coordinates. Cloud totals the files it already lists. Drop groups unclaimed items by the expiry already stored. Admin lists how long releases have been in review. Locator can name this device's shared spot and keep it on the phone.
+- Acetate 1.4.0 copies the queue as a set list. Untitled 1.3.0 copies a cue sheet from cut titles and track counts. Snap 1.2.0 keeps a shot list in Settings. Nexus Link 1.3.0 checks buttons for empty URLs, duplicate links, and schedules that end before they start. Browser 1.4.0 keeps a reading shelf and estimates minutes from the article's word count. Wump 1.4.0 saves a halfway point on the device. Nexus Map 1.4.0 saves a journey with the minutes the planner returned. Nexus Call 1.2.0 summarizes recents by day. KRÉTA 1.2.0 shows the lowest and highest subject averages and dated homework from the marks already loaded.
+
 ## November 30, 2026 — Mail, Drive, and the pet
 
 - Nexus 1.17.0. Nexus Mail writes a letter to a Nexus username. It lands in their chat. Drafts and sent copies stay on this device, and direct messages show in the inbox.

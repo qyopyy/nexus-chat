@@ -1,4 +1,4 @@
-// Shell 1.3.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
+// Shell 1.4.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
 import type { CapacitorConfig } from "@capacitor/cli";
 
 // Standalone Nexus Map shell (iOS .ipa and Android .apk). Loads /map live, so web deploys update the app.

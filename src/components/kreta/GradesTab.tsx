@@ -7,6 +7,7 @@ import type { KretaData } from "@/lib/kreta/types";
 import { shortDate } from "@/lib/kreta/week";
 import { Card, Chip, Empty, head, Mark, Spark, Title } from "./ui";
 import { useK } from "./useK";
+import { TermCard } from "@/components/round/DeskCards";
 
 const fmt = (n: number | null, hu: boolean) => (n == null ? "–" : (Math.round(n * 100) / 100).toFixed(2).replace(".", hu ? "," : "."));
 
@@ -31,6 +32,12 @@ export default function GradesTab({ data, theme, now }: { data: KretaData; theme
           </Chip>
         ))}
       </div>
+
+      <TermCard
+        today={now.toISOString().slice(0, 10)}
+        subjects={rows.map((row) => ({ subject: row.subject, average: row.avg, marks: row.count }))}
+        homework={data.homework.map((item) => ({ subject: item.subject, due: item.due, text: item.text }))}
+      />
 
       {!rows.length ? (
         <Empty>{k("No marks in this period yet.")}</Empty>

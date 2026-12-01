@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDownUp, ChevronDown, Search, X } from "lucide-react";
 import { bestPlace, type Journey, type Place } from "@/lib/transit/menetrend";
 import { useT } from "@/lib/i18n/store";
+import { loadJourneys, rememberJourney } from "@/components/round/DeskCards";
 import { cn } from "@/lib/utils";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -90,6 +91,7 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<Journey[] | null>(null);
   const [open, setOpen] = useState<number | null>(0);
+  const [saved, setSaved] = useState(loadJourneys);
 
   // a station that was tapped on the map arrives as text: find it in the timetable
   useEffect(() => {
@@ -156,6 +158,13 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label={t("Day")} className="rounded-xl bg-[var(--m-card)] px-3 py-2.5 text-sm font-semibold text-[var(--m-txt)] outline-none" />
             <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label={t("Time")} className="rounded-xl bg-[var(--m-card)] px-3 py-2.5 text-sm font-semibold text-[var(--m-txt)] outline-none" />
           </div>
+          {saved.length > 0 && (
+            <ul className="space-y-1 text-xs text-[var(--m-sub)]">
+              {saved.slice(0, 4).map((trip) => (
+                <li key={trip.id}>{trip.from} → {trip.to}{trip.minutes == null ? "" : ` · ${trip.minutes} min`}</li>
+              ))}
+            </ul>
+          )}
           <button type="button" disabled={busy || fromText.trim().length < 2 || toText.trim().length < 2} onClick={() => void search()} className="flex w-full items-center justify-center gap-2 rounded-full bg-[var(--m-accent)] py-3 text-sm font-bold text-[var(--m-on-accent)] active:scale-[.98] disabled:opacity-40">
             <Search className="size-4" /> {busy ? t("Searching…") : t("Find journeys")}
           </button>
@@ -180,6 +189,7 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
                   </div>
                   <ChevronDown className={cn("size-4 text-[var(--m-sub)] transition", open === i && "rotate-180")} />
                 </button>
+                <button type="button" className="px-3 pb-2 text-[11px] font-semibold text-[var(--m-accent)]" onClick={() => setSaved(rememberJourney({ from: from?.name || fromText, to: to?.name || toText, minutes: j.minutes }))}>Save this journey</button>
                 {open === i && (
                   <ol className="space-y-2 border-t border-white/10 px-3 py-2.5">
                     {j.legs.map((l, k) => (
