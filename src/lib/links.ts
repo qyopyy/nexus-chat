@@ -146,6 +146,8 @@ export function linkLabel(l: ProfileLink): string {
     const u = new URL(l.url);
     const path = u.pathname.replace(/\/+$/, "");
     const seg = path.split("/").filter(Boolean);
+    const at = seg.find((part) => part.startsWith("@") && part.length > 1);
+    if (at) return at;
     if (MUSIC_PLATFORMS.has(l.type) && seg.some((x) => /^artists?$/i.test(x))) return "Artist profile";
     if ((l.type === "bluesky" || l.type === "reddit") && seg[1]) return `@${seg[1]}`;
     const noHandle = ["website", "spotify", "applemusic", "youtubemusic", "deezer", "tidal", "amazonmusic", "beatport", "boomplay", "anghami", "shazam", "genius", "musixmatch", "whatsapp"];
