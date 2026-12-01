@@ -19,6 +19,7 @@ import GuideLauncher from "@/components/guide/GuideSheet";
 import type { ChatListItem } from "@/lib/types";
 import { emptySearchCopy, listPreviewAuthor } from "@/lib/hundred";
 import { CatchUpCard } from "@/components/round/DeskCards";
+import DraftVaultCard from "@/components/chat/DraftVaultCard";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -205,6 +206,7 @@ export default function HomeSidebar() {
           </button>
         )}
 
+        <DraftVaultCard />
         <CatchUpCard
           chats={chatList.map((chat) => ({ id: chat.id, kind: chat.kind, name: chat.name, lastAt: chat.last_message_at }))}
           unread={unread}
