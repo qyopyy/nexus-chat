@@ -174,9 +174,28 @@ jobs:
           PROFILE_PATH="$RUNNER_TEMP/app.mobileprovision"
           KEYCHAIN="$RUNNER_TEMP/app-signing.keychain-db"
           KEYCHAIN_PW="$(openssl rand -base64 32)"
+          CERT_PW=$(printf '%s' "$CERT_PW" | tr -d '\r\n')
 
           echo "$CERT_B64" | base64 -d > "$CERT_PATH"
           echo "$PROFILE_B64" | base64 -d > "$PROFILE_PATH"
+
+          # macOS `security import` says the password is wrong for an OpenSSL 3 AES .p12.
+          PLAIN="$RUNNER_TEMP/dist.pem"
+          LEGACY="$RUNNER_TEMP/dist-legacy.p12"
+          if ! openssl pkcs12 -in "$CERT_PATH" -passin pass:"$CERT_PW" -nokeys >/dev/null 2>&1; then
+            echo "::error::APPLE_CERTIFICATE_PASSWORD does not unlock the .p12. Recreate NexusDistribution.p12 and update both APPLE_CERTIFICATE_BASE64 and APPLE_CERTIFICATE_PASSWORD."
+            exit 1
+          fi
+          openssl pkcs12 -in "$CERT_PATH" -passin pass:"$CERT_PW" -nodes -out "$PLAIN"
+          if openssl pkcs12 -help 2>&1 | grep -q -- '-legacy'; then
+            openssl pkcs12 -export -legacy -in "$PLAIN" -out "$LEGACY" -passout pass:"$CERT_PW"
+          else
+            openssl pkcs12 -export -in "$PLAIN" -out "$LEGACY" \
+              -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg SHA1 \
+              -passout pass:"$CERT_PW"
+          fi
+          rm -f "$PLAIN"
+          CERT_PATH="$LEGACY"
 
           security cms -D -i "$PROFILE_PATH" > "$RUNNER_TEMP/profile.plist"
           PROFILE_UUID=$(plutil -extract UUID raw "$RUNNER_TEMP/profile.plist")
