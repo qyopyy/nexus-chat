@@ -53,3 +53,23 @@ export function parseForecast(raw: unknown, place: { name: string; country: stri
     days,
   };
 }
+
+/** A shared forecast is just the place. The page loads a fresh reading from that point. */
+export function weatherSharePath(place: { name: string; country: string; lat: number; lng: number }): string {
+  const params = new URLSearchParams();
+  params.set("lat", place.lat.toFixed(4));
+  params.set("lng", place.lng.toFixed(4));
+  params.set("name", place.name.slice(0, 80));
+  if (place.country) params.set("country", place.country.slice(0, 80));
+  return `/weather?${params.toString()}`;
+}
+
+export function weatherPlaceFromSearch(search: string): { name: string; country: string; lat: number; lng: number } | null {
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const lat = Number(params.get("lat"));
+  const lng = Number(params.get("lng"));
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  const name = (params.get("name") || "Shared place").trim().slice(0, 80) || "Shared place";
+  const country = (params.get("country") || "").trim().slice(0, 80);
+  return { name, country, lat, lng };
+}

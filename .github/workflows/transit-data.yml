@@ -40,9 +40,13 @@ jobs:
           mkdir -p feeds/mav feeds/volan
           UA="Mozilla/5.0 (compatible; NexusMap/1.0)"
           if [ -n "$MAV_GTFS_USER" ] && [ -n "$MAV_GTFS_PASS" ]; then
-            curl -fsSL -A "$UA" --retry 3 -u "$MAV_GTFS_USER:$MAV_GTFS_PASS" -o mav.zip "https://www.mavcsoport.hu/gtfs/gtfsMavMenetrend.zip"
-            unzip -q -o mav.zip -d feeds/mav
-            echo "MÁV feed: $(ls feeds/mav | wc -l) files"
+            if curl -fsSL -A "$UA" --retry 3 -u "$MAV_GTFS_USER:$MAV_GTFS_PASS" -o mav.zip "https://www.mavcsoport.hu/gtfs/gtfsMavMenetrend.zip"; then
+              unzip -q -o mav.zip -d feeds/mav
+              echo "MÁV feed: $(ls feeds/mav | wc -l) files"
+            else
+              echo "::warning::The MÁV feed refused the login (often a 401). Buses will still be tried."
+              rm -f mav.zip
+            fi
           else
             echo "::warning::MAV_GTFS_USER / MAV_GTFS_PASS are not set, so trains are skipped."
           fi
