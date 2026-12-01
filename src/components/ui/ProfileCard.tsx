@@ -56,11 +56,7 @@ export default function ProfileCard() {
   if (mobile) {
     return (
       <Sheet open={!!card} onClose={() => useApp.setState({ profileCard: null })} className="bg-menu">
-        {card && (
-          <div className="-mx-3 -mt-1">
-            <CardBody userId={card.userId} />
-          </div>
-        )}
+        {card && <CardBody userId={card.userId} inSheet />}
       </Sheet>
     );
   }
@@ -76,7 +72,7 @@ export default function ProfileCard() {
   );
 }
 
-export function CardBody({ userId }: { userId: string }) {
+export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?: boolean }) {
   const p = useApp((s) => s.profiles[userId]);
   const me = useApp((s) => s.userId);
   const status = useApp((s) => s.presence[userId]?.status);
@@ -152,34 +148,34 @@ export function CardBody({ userId }: { userId: string }) {
       <BorderRing border={p.profile_border} />
       <div className={cn("relative overflow-hidden rounded-2xl ring-1 ring-white/5", !theme && "bg-menu")} style={theme ? { background: theme } : undefined}>
         {(othersFx || userId === me) && <EffectCanvas effect={p.profile_effect} accent={p.avatar_color} seed={userId} />}
-    <div className="relative z-10 max-h-[min(86dvh,720px)] overflow-y-auto overscroll-contain md:max-h-[calc(100dvh-24px)]">
+    <div className={cn("relative z-10", inSheet ? "" : "max-h-[min(86dvh,720px)] overflow-y-auto overscroll-contain md:max-h-[calc(100dvh-24px)]")}>
       <div
         className="relative h-28 bg-cover bg-center"
         style={bannerStyle(p.banner_url, p.banner_color, p.avatar_color)}
       >
-        {p.member_no != null && (
-          <button
-            onClick={() => {
-              void navigator.clipboard?.writeText(String(p.member_no));
-              toast(`Copied UID ${p.member_no}`, "success");
-            }}
-            className="absolute top-2 right-2 rounded-full bg-black/55 px-2.5 py-1 font-mono text-[11px] font-semibold text-white backdrop-blur"
-            title="Unique ID — order this account registered in"
-          >
-            UID #{p.member_no}
-          </button>
-        )}
       </div>
-      <div className="-mt-11 px-4">
-        <Avatar userId={userId} size={84} showStatus ringClass="ring-menu" className="rounded-full ring-[6px] ring-menu" />
+      <div className="-mt-10 px-4">
+        <Avatar userId={userId} size={80} showStatus ringClass="ring-[#12141a]" className="rounded-full ring-4 ring-[#12141a]" />
       </div>
-      <div className="m-3 rounded-xl bg-side/60 p-3 backdrop-blur-[2px]">
-        <NameTag userId={userId} className="max-w-full text-xl font-bold" badgeSize="md" />
-        <div className="flex flex-wrap items-center gap-x-1.5 text-sm text-sub">
-          <span>@{p.username}</span>
+      <div className="m-3 rounded-xl bg-side/70 p-3.5 backdrop-blur-[2px]">
+        <NameTag userId={userId} wrap badgeSize="sm" maxBadges={4} className="w-full text-xl font-bold" />
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-sub">
+          <span className="max-w-full truncate">@{p.username}</span>
           {aliases.length > 0 && <span className="text-xs" title="Also goes by">· also {aliases.map((x) => `@${x}`).join(" ")}</span>}
-          {p.member_no != null && <span className="font-mono text-xs opacity-80">· UID {p.member_no}</span>}
-          {p.forum_name && <span className="text-xs">· forum: {p.forum_name}</span>}
+          {p.member_no != null && (
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(String(p.member_no));
+                toast(`Copied UID ${p.member_no}`, "success");
+              }}
+              className="rounded-full bg-black/30 px-2 py-0.5 font-mono text-[11px] font-semibold text-white/80"
+              title="Unique ID — order this account registered in"
+            >
+              UID {p.member_no}
+            </button>
+          )}
+          {p.forum_name && p.forum_name.toLowerCase() !== p.username.toLowerCase() && <span className="text-xs">· forum: {p.forum_name}</span>}
           {devMode && (
             <button
               onClick={() => {
@@ -480,7 +476,7 @@ export function LinkRow({ link }: { link: ProfileLink }) {
   const count = live ?? link.followers ?? null;
   const liveOk = live != null && live > 0;
   return (
-    <a href={link.url} target="_blank" rel="noreferrer noopener" className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-white/5 active:bg-white/10">
+    <a href={link.url} target="_blank" rel="noreferrer noopener" className="flex min-h-11 items-center gap-2.5 rounded-lg px-1.5 py-1.5 hover:bg-white/5 active:bg-white/10">
       <span className="grid size-7 shrink-0 place-items-center rounded-lg text-[13px] font-bold text-white" style={{ background: plat.color }}>
         {plat.glyph}
       </span>

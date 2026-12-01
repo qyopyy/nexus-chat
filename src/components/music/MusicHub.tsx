@@ -26,24 +26,26 @@ export default function MusicHub({ mobile }: { mobile?: boolean }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-chat">
-      <header className={cn("flex shrink-0 items-center gap-2 border-b border-black/20 px-3", mobile ? "pt-safe-3 pb-2" : "h-12")}>
+      <header className={cn("flex shrink-0 items-center gap-2 border-b border-black/20 px-3", mobile ? "min-h-12 pt-safe-3 pb-2" : "h-12")}>
         {stack.length > 1 ? (
-          <button onClick={musicBack} className="grid size-9 place-items-center rounded-full hover:bg-hover active:scale-90" aria-label="Back">
+          <button onClick={musicBack} className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-hover active:scale-90" aria-label="Back">
             <ArrowLeft className="size-5" />
           </button>
         ) : (
-          <span className="grid size-9 place-items-center text-xl">🎧</span>
+          <span className="grid size-9 shrink-0 place-items-center text-xl">🎧</span>
         )}
-        <button onClick={musicHome} className={cn("font-bold", mobile ? "text-2xl tracking-tight" : "text-base")}>
+        <button onClick={musicHome} className={cn("min-w-0 truncate font-bold", mobile ? "text-xl tracking-tight" : "text-base")}>
           Music
         </button>
-        <PremiumPill />
-        <button
-          onClick={() => useApp.setState(mobile ? { mobileTab: "games" } : { hub: "games" })}
-          className="flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#ff2bd6] to-[#7c4dff] px-3.5 py-1.5 text-sm font-bold text-white active:scale-95"
-        >
-          <Gamepad2 className="size-4" /> Games
-        </button>
+        <div className="ml-auto flex min-w-0 items-center gap-1.5">
+          <PremiumPill compact={mobile} />
+          <button
+            onClick={() => useApp.setState(mobile ? { mobileTab: "games" } : { hub: "games" })}
+            className="flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-[#ff2bd6] to-[#7c4dff] px-2.5 py-1 text-xs font-bold whitespace-nowrap text-white active:scale-95 sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-sm"
+          >
+            <Gamepad2 className="size-3.5 sm:size-4" /> Games
+          </button>
+        </div>
       </header>
       <div key={JSON.stringify(route)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {route.view === "home" && <Home />}
@@ -302,15 +304,19 @@ function Tool({ icon, label, onClick, color }: { icon: React.ReactNode; label: s
   );
 }
 
-function PremiumPill() {
+function PremiumPill({ compact }: { compact?: boolean }) {
   const plan = useApp((s) => activePlan(s.userId ? s.profiles[s.userId] : null));
+  const full = plan ? `${plan.emoji} ${plan.short}` : "⚡ Premium";
+  const short = plan ? `${plan.emoji} ${plan.short.split("+")[0].trim()}` : "⚡";
   return (
     <button
+      type="button"
       onClick={() => openModal("premium", plan?.id ?? null)}
-      className="ml-auto flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-black text-black active:scale-95"
+      title={plan?.name ?? "Premium"}
+      className="flex max-w-[38vw] min-w-0 items-center rounded-full px-2.5 py-1 text-xs font-black whitespace-nowrap text-black active:scale-95 sm:max-w-none sm:px-3 sm:py-1.5 sm:text-sm"
       style={{ background: plan?.color ?? "linear-gradient(90deg,#ffd400,#ffb000)" }}
     >
-      {plan ? `${plan.emoji} ${plan.short}` : "⚡ Premium"}
+      <span className="truncate">{compact ? short : full}</span>
     </button>
   );
 }
