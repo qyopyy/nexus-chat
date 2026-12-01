@@ -27,13 +27,11 @@ import { FORMAT_COLORS, VANISH_PICKS, wrapSelection } from "@/lib/chatFormat";
 import { charCountLabel, composerPlaceholder, editingEscape, extraFilesNote, firstDroppedFile, limitTone, overLimit, safeDraft, trimDraft } from "@/lib/hundred";
 import { QUICK_KEY, insertPhrase, loadQuickReplies, nextQuickReplies } from "@/lib/quickReplies";
 import { duplicateSend, looksHeated } from "@/lib/chatStudio";
+import { chatAttachmentBlock } from "@/lib/attachmentLimit";
+import { roleRank } from "@/lib/theme";
 import ChatDesk from "./ChatDesk";
 
 const SnapCamera = dynamic(() => import("@/components/snap/SnapCamera"), { ssr: false });
-
-/** Supabase Pro — everyone gets 1 GB per file; premium up to 5 GB (bucket cap). */
-const MAX_FREE = 1024 * 1024 * 1024;
-const MAX_PREMIUM = 5 * 1024 * 1024 * 1024;
 
 export default function Composer({
   conversationId,
@@ -150,13 +148,11 @@ export default function Composer({
 
   useEffect(() => {
     if (!file) return;
-    const max = myTier() >= NEED.uploads100 ? MAX_PREMIUM : MAX_FREE;
-    if (file.size > max) {
-      if (max === MAX_FREE && file.size <= MAX_PREMIUM) gate(NEED.uploads100, "Files up to 5 GB");
-      else {
-        const lim = max >= 1073741824 ? `${(max / 1073741824).toFixed(0)} GB` : `${max / 1048576} MB`;
-        toast(`That file is ${formatBytes(file.size)} — the limit is ${lim}.`, "error");
-      }
+    const me = useApp.getState().userId;
+    const rank = roleRank(me ? useApp.getState().profiles[me]?.site_role : null);
+    const block = chatAttachmentBlock(file.size, rank);
+    if (block) {
+      toast(`${block} This one is ${formatBytes(file.size)}.`, "error");
       setFile(null);
     }
   }, [file, setFile]);

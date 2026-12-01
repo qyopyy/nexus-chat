@@ -384,7 +384,7 @@ function PremiumQualityBlock() {
         </button>
       ) : (
         <p className="mb-1 text-sm text-sub">
-          Your plan includes these — messages up to {MSG_LIMIT_PREMIUM.toLocaleString()} characters (free: {MSG_LIMIT_FREE.toLocaleString()}) and files up to 5 GB are always on.
+          Your plan includes these — messages up to {MSG_LIMIT_PREMIUM.toLocaleString()} characters (free: {MSG_LIMIT_FREE.toLocaleString()}). Chat files are 1 GB for everyone, and admins are not limited.
         </p>
       )}
       <Toggle

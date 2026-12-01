@@ -31,6 +31,7 @@ import { supabase } from "@/lib/supabase";
 import { saveBlob } from "@/lib/zipStore";
 import { toast } from "@/store/app";
 import type { DistRelease, DistTrack } from "@/lib/types";
+import RightsDesk from "./RightsDesk";
 
 export function toRow(release: DistRelease): ReleaseRow {
   return {
@@ -484,6 +485,7 @@ export function DistroChecks({ releases, onOpen }: { releases: DistRelease[]; on
         <p className="mt-1 max-w-2xl text-[14px] text-[var(--dx-sub)]">Counts, lint, bulk edits, and export use the releases and tracks already in Distro. Store stream numbers stay on Earnings, where the distributor reports them.</p>
       </header>
       <IncomingInvites />
+      <RightsDesk releases={releases} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[
           ["Releases", String(facts.releases)],

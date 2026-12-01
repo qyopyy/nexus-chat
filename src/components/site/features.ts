@@ -55,7 +55,7 @@ export const FEATURES: Feature[] = [
     emoji: "⚡",
     title: "Nexus Lighting",
     blurb: "Premium plans that make everything sharper.",
-    points: ["Original-quality photos & videos", "HD & Studio voice messages", "1080p60 camera, 8,000-character messages", "Animated profiles and 5 GB uploads"],
+    points: ["Original-quality photos & videos", "HD & Studio voice messages", "1080p60 camera, 8,000-character messages", "Animated profiles. Chat files are 1 GB for everyone"],
     color: "#ffd400",
   },
 ];

@@ -27,7 +27,7 @@ const BOT = {
 };
 
 const TIERS = [
-  ["⚡ Nexus Lighting Sub", "$3.99/mo", "⚡ badge, animated profile, 5 GB uploads, original-quality media, HD/Studio voice, 1080p60 camera, 8,000-char messages"],
+  ["⚡ Nexus Lighting Sub", "$3.99/mo", "⚡ badge, animated profile, original-quality media, HD/Studio voice, 1080p60 camera, 8,000-char messages. Chat files are 1 GB for everyone."],
   ["💎 Nexus Lighting Premium", "$5.99/mo", "+ Shield 360 (10 songs)"],
   ["🎵 Premium + Music Distribution", "$19.99/mo", "+ send releases to stores, smart links, Audia ISRC codes, Shield 25 songs"],
   ["🚀 Premium + Distribution Pro", "$49.99/mo", "+ unlimited Shield, ACRCloud sync, priority review"],
