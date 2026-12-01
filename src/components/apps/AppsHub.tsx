@@ -44,6 +44,7 @@ import {
   CalendarDays,
   Clock,
   GraduationCap,
+  Cloud,
   type LucideIcon,
 } from "lucide-react";
 import { useApp } from "@/store/app";
@@ -85,6 +86,7 @@ import BumpHub from "@/components/bump/BumpHub";
 import BrowserHub from "@/components/browser/BrowserHub";
 import LinkBioHub, { openLinkBio } from "@/components/linkbio/LinkBioHub";
 import MuseBooth from "@/components/muse/MuseBooth";
+import NexusWeather from "@/components/weather/NexusWeather";
 import IpaDownloads from "@/components/apps/IpaDownloads";
 import TestFlightInvites from "@/components/apps/TestFlightInvites";
 import { openBump } from "@/lib/bump";
@@ -96,6 +98,7 @@ import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 type ToolId =
   | "snap"
   | "muse"
+  | "weather"
   | "map"
   | "pet"
   | "kreta"
@@ -179,6 +182,15 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#fb7185,#7c3aed 55%,#111827)",
     emoji: "🎬",
     Icon: Film,
+  },
+  {
+    id: "weather",
+    name: "Nexus Weather",
+    tag: "Now · next hours · seven days",
+    desc: "Search a city or use this device. Current conditions, the next hours, and seven days from Open-Meteo. Also a separate iPhone app.",
+    bg: "linear-gradient(135deg,#38bdf8,#1e3a8a 60%,#0f172a)",
+    emoji: "🌤️",
+    Icon: Cloud,
   },
   {
     id: "map",
@@ -634,6 +646,13 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
         <p className="max-w-sm text-sm text-sub">Call anyone on Nexus with voice or video, keep recents, and dial real phone numbers when the owner has switched that on.</p>
         <a href="/call/app" className="rounded-full bg-accent px-6 py-3 font-bold text-white">Open Nexus Call</a>
         <button onClick={backToGrid} className="text-sm text-sub hover:text-txt">Back</button>
+      </div>
+    );
+  }
+  if (tool === "weather") {
+    return (
+      <div className="relative h-full min-h-0 flex-1">
+        <NexusWeather onBack={backToGrid} />
       </div>
     );
   }

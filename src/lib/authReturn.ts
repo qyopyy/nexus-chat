@@ -16,6 +16,7 @@ export function authReturnPath(pathname: string): string {
   if (pathname.startsWith("/browser")) return "/browser/app";
   if (pathname.startsWith("/call")) return "/call/app";
   if (pathname.startsWith("/map")) return "/map";
+  if (pathname.startsWith("/weather")) return "/weather/app";
   return "/";
 }
 
