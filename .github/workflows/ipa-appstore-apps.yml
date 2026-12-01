@@ -15,6 +15,7 @@ on:
           - nexus
           - browser
           - link
+          - snap
         default: wump
       url:
         description: "Live site URL override (leave empty for production)"
@@ -81,6 +82,16 @@ jobs:
               echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_LINK" >> "$GITHUB_OUTPUT"
               echo "env_url_key=LINKBIO_URL" >> "$GITHUB_OUTPUT"
               ;;
+            snap)
+              echo "dir=mobile-snap" >> "$GITHUB_OUTPUT"
+              echo "bundle=hu.qyopy.nexus.B44X8B76QR.B44X8B76QR" >> "$GITHUB_OUTPUT"
+              echo "display=Nexus Snap" >> "$GITHUB_OUTPUT"
+              echo "ipa=NexusSnap-AppStore.ipa" >> "$GITHUB_OUTPUT"
+              echo "tag_prefix=snap-appstore" >> "$GITHUB_OUTPUT"
+              echo "url=${{ github.event.inputs.url || vars.SNAP_URL || 'https://nexusproject.cc/snap/app' }}" >> "$GITHUB_OUTPUT"
+              echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_SNAP" >> "$GITHUB_OUTPUT"
+              echo "env_url_key=SNAP_URL" >> "$GITHUB_OUTPUT"
+              ;;
             *)
               echo "::error::Unknown app ${APP_KEY}"
               exit 1
@@ -93,6 +104,7 @@ jobs:
           PROFILE_WUMP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_WUMP }}
           PROFILE_BROWSER: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_BROWSER }}
           PROFILE_LINK: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_LINK }}
+          PROFILE_SNAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_SNAP }}
         run: |
           set -euo pipefail
           missing=""
@@ -108,6 +120,7 @@ jobs:
             APPLE_PROVISION_PROFILE_BASE64_WUMP) PROFILE="$PROFILE_WUMP" ;;
             APPLE_PROVISION_PROFILE_BASE64_BROWSER) PROFILE="$PROFILE_BROWSER" ;;
             APPLE_PROVISION_PROFILE_BASE64_LINK) PROFILE="$PROFILE_LINK" ;;
+            APPLE_PROVISION_PROFILE_BASE64_SNAP) PROFILE="$PROFILE_SNAP" ;;
           esac
           if [ -z "$PROFILE" ]; then
             # Fallback: Nexus profile secret only valid for nexus bundle
@@ -146,6 +159,7 @@ jobs:
           PROFILE_WUMP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_WUMP }}
           PROFILE_BROWSER: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_BROWSER }}
           PROFILE_LINK: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_LINK }}
+          PROFILE_SNAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_SNAP }}
           BUNDLE_ID: ${{ steps.app.outputs.bundle }}
         run: |
           set -euo pipefail
@@ -154,6 +168,7 @@ jobs:
             APPLE_PROVISION_PROFILE_BASE64_WUMP) PROFILE_B64="$PROFILE_WUMP" ;;
             APPLE_PROVISION_PROFILE_BASE64_BROWSER) PROFILE_B64="$PROFILE_BROWSER" ;;
             APPLE_PROVISION_PROFILE_BASE64_LINK) PROFILE_B64="$PROFILE_LINK" ;;
+            APPLE_PROVISION_PROFILE_BASE64_SNAP) PROFILE_B64="$PROFILE_SNAP" ;;
           esac
           CERT_PATH="$RUNNER_TEMP/dist.p12"
           PROFILE_PATH="$RUNNER_TEMP/app.mobileprovision"
