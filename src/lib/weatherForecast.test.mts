@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseForecast } from "./weatherForecast.ts";
+import { parseForecast, weatherPlaceFromSearch, weatherSharePath } from "./weatherForecast.ts";
 
 test("a forecast keeps the reported temperatures and drops blank hours", () => {
   const place = { name: "Budapest", country: "Hungary", lat: 47.5, lng: 19.04 };
@@ -13,4 +13,13 @@ test("a forecast keeps the reported temperatures and drops blank hours", () => {
   assert.equal(parsed?.hours.length, 1);
   assert.equal(parsed?.days[0]?.minC, -1);
   assert.equal(parseForecast({}, place), null);
+});
+
+test("a share link keeps the place and rejects a blank point", () => {
+  const path = weatherSharePath({ name: "Budapest", country: "Hungary", lat: 47.4979, lng: 19.0402 });
+  const back = weatherPlaceFromSearch(path.slice(path.indexOf("?")));
+  assert.equal(back?.name, "Budapest");
+  assert.equal(back?.country, "Hungary");
+  assert.equal(back?.lat, 47.4979);
+  assert.equal(weatherPlaceFromSearch("?lat=99&lng=0"), null);
 });

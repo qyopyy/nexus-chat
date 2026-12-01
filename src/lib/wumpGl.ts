@@ -471,6 +471,12 @@ export async function newWumpGlMap(
 ): Promise<{ map: LMap; setStyle: (s: WumpMapStyle) => void; style: () => WumpMapStyle }> {
   const ml = await loadMl();
   if (typeof ml.supported === "function" && !ml.supported()) throw new Error("This device can’t show the map");
+  if (!el || (el as { nodeType?: number }).nodeType !== 1) throw new Error("The map needs a page element to draw on.");
+  for (const child of [...el.children]) {
+    if (child.classList.contains("maplibregl-canvas-container") || child.classList.contains("maplibregl-control-container") || child.tagName === "CANVAS") {
+      child.remove();
+    }
+  }
   let current = style;
   const mlMap = new ml.Map({
     container: el,
