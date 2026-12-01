@@ -9,6 +9,7 @@ import { callUser, clearRecents, findPeople, loadRecents, logRecent, type Person
 import { usePstn } from "@/lib/pstn";
 import { cn } from "@/lib/utils";
 import { lastCallText } from "@/lib/pack35";
+import { speedDial } from "@/lib/callDial";
 import Avatar from "@/components/ui/Avatar";
 import IncomingCall from "@/components/call/IncomingCall";
 import MobileCallScreen from "@/components/call/MobileCallScreen";
@@ -195,6 +196,15 @@ function Recents({ list, onCall, onClear }: { list: Recent[]; onCall: (r: Recent
         ))}
       </div>
       <CallSheetCard recents={list} />
+      {list.length > 1 && (
+        <div className="flex gap-2 overflow-x-auto px-4 pb-2">
+          {speedDial(list).map((row) => (
+            <button key={row.who} type="button" onClick={() => { const hit = list.find((item) => item.who === row.who); if (hit) onCall(hit); }} className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold">
+              {row.name} · {row.count}
+            </button>
+          ))}
+        </div>
+      )}
       <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
         {shown.length === 0 && <li className="px-4 py-8 text-center text-sm text-white/50">{list.length === 0 ? "Your calls will show up here." : "Nothing in this filter."}</li>}
         {shown.map((r) => (
