@@ -10,7 +10,23 @@ export type GuideAction =
   | { kind: "route"; to: string; label: string }
   | { kind: "hub"; hub: string; label: string }
   | { kind: "modal"; modal: string; label: string }
-  | { kind: "ring"; label: string };
+  | { kind: "ring"; label: string; command?: "ring" | "find_stop" | "locate" };
+
+export type GuideMobileTab = "chats" | "spaces" | "videos" | "music" | "games" | "friends" | "me" | "gram" | "apps";
+
+/** Where a guide action should land on a phone. Route and modal actions navigate on their own. */
+export function placeForGuide(action: GuideAction): { hub: string | null; mobileTab: GuideMobileTab } | null {
+  if (action.kind !== "hub") return null;
+  const hub = action.hub || "";
+  if (!hub) return { hub: null, mobileTab: "chats" };
+  if (hub === "music" || hub === "radio" || hub === "cutroom" || hub === "untitled") return { hub, mobileTab: "music" };
+  if (hub === "videos" || hub === "live") return { hub, mobileTab: "videos" };
+  if (hub === "games") return { hub, mobileTab: "games" };
+  if (hub === "gram" || hub === "pulse") return { hub, mobileTab: "gram" };
+  if (hub === "studio" || hub === "staff") return { hub, mobileTab: "me" };
+  if (hub === "friends") return { hub: null, mobileTab: "friends" };
+  return { hub, mobileTab: "apps" };
+}
 
 export type GuideEntry = {
   id: string;
@@ -42,6 +58,7 @@ export const GUIDE: GuideEntry[] = [
   { id: "discover", title: "Discover", area: "Chat", what: "Find public spaces and people.", where: "Home → Discover in the space rail.", keys: ["find people", "explore", "public servers", "search servers"], action: M("discover", "Open Discover") },
   { id: "bots", title: "Add a bot", area: "Chat", what: "Add bots to a space.", where: "Inside a space → Add bot.", keys: ["bot", "automation", "integration"], action: M("addBot", "Add a bot") },
   { id: "wump", title: "Wump", area: "Chat", what: "Voice/video rooms, live location and route sharing.", where: "/wump — also in the Apps hub.", keys: ["call", "voice", "video call", "live location", "route", "room", "meet"], action: R("/wump/app", "Open Wump") },
+  { id: "map", title: "Nexus Map", area: "Phone & devices", what: "The map, with a desk of local tools for a corner of the map.", where: "Apps → Map, or /map.", keys: ["map", "map desk", "directions", "places"], action: R("/map", "Open the map") },
   { id: "gram", title: "Gram", area: "Media", what: "Photo feed and profiles.", where: "Home → Gram in the rail (or /gram/username).", keys: ["feed", "photos", "instagram", "posts", "reels"], action: H("gram", "Open Gram") },
   { id: "bump", title: "Bump", area: "Chat", what: "Meet people nearby by bumping.", where: "Apps hub → Bump, or /bump/app.", keys: ["nearby", "meet", "tap"], action: R("/bump/app", "Open Bump") },
 
@@ -67,6 +84,7 @@ export const GUIDE: GuideEntry[] = [
   // ── Phone & devices
   { id: "devicebar", title: "Device bar", area: "Phone & devices", what: "Phone battery, AirPods L/R/case, place and weather — right on home.", where: "Home → under the header, above the chat tabs. Tap it for Phone / Items / Tools.", keys: ["battery", "airpods", "case", "weather", "temperature", "city", "location"], action: H("", "Open home") },
   { id: "phonelink", title: "Phone Link", area: "Phone & devices", what: "Ring, locate, message and control your linked phone from any browser.", where: "/phone", steps: ["Open Phone Link", "Pick your phone", "Ring / Locate / Message"], keys: ["ring", "ping", "find phone", "control", "vibrate", "torch", "remote"], action: R("/phone", "Open Phone Link") },
+  { id: "phonecheck", title: "Phone check", area: "Phone & devices", what: "See which phone modules are installed and play the ring on this phone.", where: "Apps → Phone check.", keys: ["plugin", "plugins", "module", "modules", "haptics", "test ring", "phone check", "not ringing"], action: H("apps", "Open Apps") },
   { id: "locator", title: "Locator", area: "Phone & devices", what: "Exact coordinates and a map of your devices; lost mode.", where: "/locator", keys: ["find my", "coordinates", "map", "lost", "gps", "lat", "where is my"], action: R("/locator", "Open Locator") },
   { id: "items", title: "Items & devices", area: "Phone & devices", what: "Add AirPods, Beats, iPhone, MacBook, keys, wallet — any item — then search and locate them.", where: "Device bar → Items tab → +.", steps: ["Tap the Device bar", "Items tab", "+ Add item", "Pick kind, name, place"], keys: ["add item", "add device", "add airpods", "add beats", "add iphone", "add macbook", "airpods", "beats", "macbook", "keys", "wallet", "tag", "search items"], action: H("", "Open home") },
   { id: "permissions", title: "Phone permissions", area: "Phone & devices", what: "What Nexus may use on your phone (location, notifications…).", where: "/phone/permissions", keys: ["allow", "permission", "access", "location access"], action: R("/phone/permissions", "Open permissions") },
@@ -203,7 +221,9 @@ export type GuideReply = {
 
 const GREET = /^(hi|hello|hey|yo|sup|good (morning|evening|afternoon))\b/;
 const THANKS = /^(thanks|thank you|thx|ty|cool|nice|ok|okay|great)\b/;
-const RING = /\b(ring|ping|buzz|make .* (ring|sound))\b.*\b(phone|iphone|device)\b|\bfind my (phone|iphone)\b|\bwhere('?s| is) my phone\b/;
+const RING = /\b(ring|ping|buzz)\b.*\b(phone|iphone|device)\b|\bmake (my )?(phone|iphone) (ring|buzz|sound)\b/;
+const LOCATE = /\bwhere('?s| is) my (phone|iphone)\b|\b(find|locate) my (phone|iphone)\b/;
+const STOPRING = /\b(stop|silence|quiet)\b.*\b(ring|phone|alarm)\b/;
 const OPEN = /^(open|go to|goto|take me to|navigate to|show me|bring me to|launch|jump to)\b\s*(.*)$/;
 const HELP = /^(help|\?|what can you do|commands|menu)\b/;
 
@@ -256,11 +276,32 @@ export function askGuide(input: string, ctx: { staff?: boolean } = {}): GuideRep
     };
   }
 
+  if (STOPRING.test(q)) {
+    return {
+      kind: "do",
+      text: "Stopping the ring on your phone.",
+      hits: GUIDE.filter((e) => e.id === "phonelink"),
+      actions: [{ kind: "ring", command: "find_stop", label: "Stop the ring" }],
+    };
+  }
+
+  if (LOCATE.test(q)) {
+    return {
+      kind: "answer",
+      text: "Locator has the last coordinates this phone shared. Phone Link can also ring it. On the phone itself, Apps → Phone check plays the ring and lists which modules are installed.",
+      hits: GUIDE.filter((e) => e.id === "locator" || e.id === "phonelink"),
+      actions: [
+        { kind: "route", to: "/locator", label: "Open Locator" },
+        { kind: "ring", label: "Ring my phone" },
+      ],
+    };
+  }
+
   // do: ring the phone
   if (RING.test(q)) {
     return {
       kind: "do",
-      text: "Ringing your phone now. If it's silent or offline I'll tell you.",
+      text: "Ringing the phone that was seen most recently. Keep the Nexus app open on it. If Phone Link is off there, nothing will play.",
       hits: GUIDE.filter((e) => e.id === "phonelink"),
       actions: [{ kind: "ring", label: "Ring my phone" }],
     };
