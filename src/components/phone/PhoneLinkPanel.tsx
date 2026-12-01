@@ -33,6 +33,8 @@ import {
 import { refreshChatList, sendMessage } from "@/lib/data";
 import { loadFeatureFlags, featureFlags } from "@/lib/featureFlags";
 import { useAcetatePlayer } from "@/lib/acetatePlayer";
+import LocateSection from "./LocateSection";
+import { fixLine } from "@/lib/locateDesk";
 
 type Ping = { id: string; status: string; created_at: string } | null;
 
@@ -227,7 +229,10 @@ export default function PhoneLinkPanel() {
                   <Card title="Find">
                     <p className="text-xs text-[#8d8880]">Ring flashes the screen and plays a tone for 30 seconds. iOS Safari may ignore vibrate and the flashlight. The installed Android app can use both when Nexus is open.</p>
                     {device.share_location && device.lat != null && device.lng != null && (
-                      <a className="mt-2 inline-block text-sm text-[#7ee0c6]" href={`https://maps.apple.com/?ll=${device.lat},${device.lng}`} target="_blank" rel="noreferrer">Open last shared location</a>
+                      <p className="mt-2 font-mono text-sm">{fixLine(device.lat, device.lng, device.accuracy_m ?? null)}</p>
+                    )}
+                    {device.share_location && device.lat != null && device.lng != null && (
+                      <a className="mt-2 inline-block text-sm text-[#7ee0c6]" href={`https://maps.apple.com/?ll=${device.lat},${device.lng}&q=${encodeURIComponent(device.label)}`} target="_blank" rel="noreferrer">Open in Apple Maps</a>
                     )}
                     {!device.share_location && <p className="mt-2 text-xs text-[#8d8880]">Location is off on that phone. Phone Link does not turn it on by itself.</p>}
                     <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void setDeviceFlags(device.device_id, { lost: true, lost_message: lostNote || null }).then(() => toast("Marked lost", "success")).catch((err: Error) => toast(err.message, "error")); }}>
@@ -247,6 +252,8 @@ export default function PhoneLinkPanel() {
                     </div>
                   </Card>
                 </div>
+
+                <LocateSection device={device} remote canFind={!!rules.find && flagsOn} onRing={() => act("ring")} onLocate={() => act("locate")} />
 
                 <Card title="More phone actions">
                   <p className="text-xs text-[#8d8880]">These run while Nexus is open or backgrounded on the phone. iOS Safari may ignore speech, vibration and keeping the screen awake.</p>
@@ -329,6 +336,7 @@ export default function PhoneLinkPanel() {
               </div>
             )}
 
+            {phone && self && <LocateSection device={self} remote={false} canFind onRing={() => undefined} onLocate={() => undefined} />}
             {phone && (
               <div className="mt-4 space-y-3">
                 <h2 className="font-serif text-2xl">From this phone</h2>
