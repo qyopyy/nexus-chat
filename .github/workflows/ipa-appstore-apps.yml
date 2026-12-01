@@ -84,7 +84,7 @@ jobs:
               ;;
             snap)
               echo "dir=mobile-snap" >> "$GITHUB_OUTPUT"
-              echo "bundle=hu.qyopy.nexus.B44X8B76QR.B44X8B76QR" >> "$GITHUB_OUTPUT"
+              echo "bundle=hu.qyopy.snap.B44X8B76QR" >> "$GITHUB_OUTPUT"
               echo "display=Nexus Snap" >> "$GITHUB_OUTPUT"
               echo "ipa=NexusSnap-AppStore.ipa" >> "$GITHUB_OUTPUT"
               echo "tag_prefix=snap-appstore" >> "$GITHUB_OUTPUT"
