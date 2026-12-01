@@ -110,12 +110,25 @@ jobs:
           # Do NOT pass PRODUCT_BUNDLE_IDENTIFIER — it stamps every framework with the
           # same id (Sideloadly DuplicateIdentifier). Capacitor appId sets the App target.
           if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
-          xcodebuild $TARGET -scheme App -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' \
-            -archivePath "$PWD/build/App.xcarchive" archive \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
-            MARKETING_VERSION="1.${GITHUB_RUN_NUMBER}" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
-            | tail -40
+          # SwiftPM sometimes leaves a half-written xcframework zip and then refuses to replace it.
+          set -o pipefail
+          ok=0
+          for attempt in 1 2 3; do
+            rm -rf "$PWD/build/App.xcarchive"
+            rm -rf "$HOME/Library/Caches/org.swift.swiftpm/artifacts" || true
+            if xcodebuild $TARGET -scheme App -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' \
+              -archivePath "$PWD/build/App.xcarchive" archive \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+              MARKETING_VERSION="1.${GITHUB_RUN_NUMBER}" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+              | tail -40; then
+              ok=1
+              break
+            fi
+            echo "xcodebuild attempt ${attempt} failed"
+            sleep $((attempt * 20))
+          done
+          test "$ok" = 1
           test -d build/App.xcarchive/Products/Applications/App.app
 
       - name: Package IPA
