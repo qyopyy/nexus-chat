@@ -5,6 +5,7 @@ import { Eye, EyeOff, KeyRound, Lock, Mail, Sparkles, Ticket, User } from "lucid
 import { supabase, errorText } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { linkbioInviteCheck, linkbioInviteRedeem } from "@/lib/linkbio";
+import { SOCIAL, signInWithSocial } from "@/lib/socialAuth";
 
 type Mode = "login" | "register";
 
@@ -212,6 +213,27 @@ export default function LinkBioAuth({ initialMode = "login" }: { initialMode?: M
         <button disabled={busy} className="mt-5 w-full rounded-xl bg-[#a855f7] py-3 text-sm font-bold text-white shadow-lg shadow-purple-500/25 disabled:opacity-60">
           {busy ? "Please wait…" : mode === "login" ? "Log in" : "Create account with invite"}
         </button>
+        {mode === "login" && (
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {SOCIAL.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setError(null);
+                  const r = await signInWithSocial(item.id);
+                  setBusy(false);
+                  if (!r.ok) setError(r.error || `${item.label} sign-in failed`);
+                }}
+                className="min-h-11 rounded-xl border border-white/15 bg-white/5 py-2 text-sm font-bold text-white disabled:opacity-60"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         <p className="mt-4 text-center text-[11px] text-white/40">
           Existing Nexus accounts can log in without an invite. New Link registrations need a code from an admin.

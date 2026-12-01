@@ -7,6 +7,7 @@
 
 import { supabase, errorText } from "./supabase";
 import { isNativeApp } from "./useMobile";
+import { authRedirectTo } from "./authReturn";
 
 type AppleSignInPlugin = {
   authorize: (opts?: {
@@ -42,24 +43,8 @@ export function appleSignInAvailable() {
   return true; // OAuth always offered; native used when plugin present
 }
 
-function appleReturnPath() {
-  if (typeof window === "undefined") return "/";
-  const path = window.location.pathname;
-  if (path.startsWith("/bump") || path.startsWith("/wump")) return "/wump/app";
-  if (path.startsWith("/distro")) return "/distro/app";
-  if (path.startsWith("/untitled/app")) return "/untitled/app";
-  if (path.startsWith("/acetate")) return "/acetate/app";
-  if (path.startsWith("/bio")) return "/bio/app";
-  if (path.startsWith("/snap")) return "/snap/app";
-  if (path.startsWith("/browser")) return "/browser/app";
-  return "/";
-}
-
 export async function signInWithApple(): Promise<{ ok: true } | { ok: false; error: string }> {
-  const redirectTo =
-    typeof window !== "undefined"
-      ? `${window.location.origin}${appleReturnPath()}`
-      : "https://nexusproject.cc/";
+  const redirectTo = authRedirectTo();
 
   const native = applePlugin();
   if (native && isNativeApp()) {

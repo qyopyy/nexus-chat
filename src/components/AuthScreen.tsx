@@ -18,6 +18,7 @@ import {
   type MfaFactor,
 } from "@/lib/mfa";
 import { signInWithApple } from "@/lib/appleAuth";
+import { SOCIAL, signInWithSocial, type SocialId } from "@/lib/socialAuth";
 
 export type AuthMode = "login" | "register" | "forgot" | "mfa";
 
@@ -472,6 +473,26 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
                 </svg>
                 Continue with Apple
               </button>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {SOCIAL.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      setError(null);
+                      const r = await signInWithSocial(item.id as SocialId);
+                      setBusy(false);
+                      if (!r.ok) setError(r.error || `${item.label} sign-in failed`);
+                    }}
+                    className="flex min-h-11 items-center justify-center rounded-xl border border-white/15 bg-white/5 px-2 py-2.5 text-sm font-bold text-white transition hover:bg-white/10 disabled:opacity-60"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-center text-[11px] leading-snug text-white/40">A first visit with Google, GitHub, TikTok, or Instagram creates the Nexus account and sends you back to nexusproject.cc.</p>
             </>
           )}
 
