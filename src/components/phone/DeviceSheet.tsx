@@ -184,7 +184,7 @@ function PhoneTab({ d }: { d: DeviceBarData }) {
       setBusy("");
     }
   };
-  const send = (kind: "ring" | "find_stop" | "battery_now") => sendCommand(phone.device_id, kind);
+  const send = (kind: "ring" | "find_stop" | "locate") => sendCommand(phone.device_id, kind);
   return (
     <div className="space-y-3">
       <div className="rounded-xl bg-rail p-3">
@@ -237,7 +237,7 @@ function PhoneTab({ d }: { d: DeviceBarData }) {
             <Btn disabled={!!busy} onClick={() => void run("stop", () => send("find_stop"), "Stopped")}>
               <BellOff className="size-4" /> Stop
             </Btn>
-            <Btn disabled={!!busy} onClick={() => void run("loc", () => send("battery_now"), "Asked the phone for a fresh location")}>
+            <Btn disabled={!!busy} onClick={() => void run("loc", () => send("locate"), "Asked the phone for a fresh location")}>
               <Crosshair className="size-4" /> Locate now
             </Btn>
             <Btn tone="danger" disabled={!!busy} onClick={() => void run("lost", () => setDeviceFlags(phone.device_id, { lost: !phone.lost }), phone.lost ? "Lost mode off" : "Lost mode on")}>

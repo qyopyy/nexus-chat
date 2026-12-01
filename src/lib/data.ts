@@ -7,6 +7,8 @@ import { findChannel, useApp, toast } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { effectForText, playEffect, type EffectKind } from "./effects";
 import { MSG_LIMIT_FREE, NEED, gate, msgLimit, myTier } from "./premium";
+import { chatAttachmentBlock, useResumableUpload } from "./attachmentLimit";
+import { roleRank } from "./theme";
 import { prefs } from "./prefs";
 import type { ChatListItem, Conversation, Friendship, Message, Profile, Reaction, Space, SpaceMember } from "./types";
 
@@ -485,6 +487,9 @@ export async function sendMessage(convId: string, content: string, file?: File |
   // Lighting+: photos, videos & voice go out in original quality (Settings → Chat → Premium quality)
   const hd = tier >= NEED.hdMedia && prefs().hdUploads !== false;
   if (file) {
+    const rank = roleRank(get().profiles[me]?.site_role);
+    const block = chatAttachmentBlock(file.size, rank);
+    if (block) return toast(`${block} This one is ${file.size.toLocaleString()} bytes.`, "error");
     const { malwareGate } = await import("./malwareGuard");
     if (await malwareGate(file, { fileName: file.name, context: "chat" })) return;
   }
@@ -529,8 +534,9 @@ export async function sendMessage(convId: string, content: string, file?: File |
       // HD (Lighting+) keeps originals whenever every browser can show them as-is.
       const webImage = /^image\/(jpeg|png|webp|avif|gif)$/i.test(file.type) || (!file.type && /\.(jpe?g|png|webp|avif|gif)$/i.test(file.name));
       const webVideo = /^video\/(mp4|webm)$/i.test(file.type) && /\.(mp4|webm)$/i.test(file.name);
+      const largeReadyImage = webImage && file.size > 20 * 1024 * 1024;
       if (/^image\//.test(file.type) || /\.(jpe?g|png|webp|heic|heif|avif|gif)$/i.test(file.name)) {
-        if (hd && webImage) {
+        if ((hd && webImage) || largeReadyImage) {
           /* original quality — upload untouched */
         } else if (!/^image\/gif$/i.test(file.type) && !/\.gif$/i.test(file.name)) {
           const { compressImage } = await import("./compressMedia");
@@ -547,7 +553,9 @@ export async function sendMessage(convId: string, content: string, file?: File |
         const { videoNeedsMp4 } = await import("./videoKind");
         // MOV and HEVC always upload as MP4. Other videos stay compressed only when the file does not grow.
         const mustMp4 = videoNeedsMp4(file.name, file.type);
-        if (mustMp4) {
+        if (!mustMp4 && file.size > 80 * 1024 * 1024) {
+          /* already a large file the browser can send; recompressing it first is slower than the upload */
+        } else if (mustMp4) {
           const mp4 = await ensureMp4(file);
           if (mp4 !== file) {
             upload = mp4;
@@ -578,11 +586,6 @@ export async function sendMessage(convId: string, content: string, file?: File |
         contentType = "application/pdf";
         if (!/\.pdf$/i.test(name)) name = `${name}.pdf`;
       } else if (/\.(txt|md|csv|json)$/i.test(file.name) || /^text\//.test(file.type) || file.type === "application/json") {
-        // Keep text as-is but cap absurdly large paste dumps
-        if (file.size > 1024 * 1024 * 1024) {
-          dropTemp(tempId);
-          return toast("Files can be up to 1 GB", "error");
-        }
         contentType = file.type || "text/plain";
       }
       // zip / other allowed types: upload as-is after malware scan
@@ -612,13 +615,15 @@ export async function sendMessage(convId: string, content: string, file?: File |
 
     const path = `${convId}/${crypto.randomUUID()}-${name}`;
     try {
-      const { xhrStorageUpload } = await import("./storageUpload");
-      await xhrStorageUpload({
+      const { xhrStorageUpload, resumableStorageUpload } = await import("./storageUpload");
+      const resumable = useResumableUpload(body.size);
+      const send = resumable ? resumableStorageUpload : xhrStorageUpload;
+      await send({
         bucket: "attachments",
         path,
         blob: body,
         contentType,
-        timeoutMs: 5 * 60 * 1000,
+        timeoutMs: resumable ? 30 * 60 * 1000 : 5 * 60 * 1000,
       });
     } catch (e) {
       dropTemp(tempId);

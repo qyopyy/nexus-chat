@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, AtSign, Eye, EyeOff, Fingerprint, Link2, Lock, Mail, MessageCircle, MonitorUp, Palette, ShieldCheck, User, Video } from "lucide-react";
 import { supabase, errorText } from "@/lib/supabase";
+import { phoneE164 } from "@/lib/phoneE164";
 import { cn } from "@/lib/utils";
 import { NexusCredit, copyNexusAppLink } from "@/components/ui/NexusCredit";
 import {
@@ -18,6 +19,7 @@ import {
   type MfaFactor,
 } from "@/lib/mfa";
 import { signInWithApple } from "@/lib/appleAuth";
+import { SOCIAL, signInWithSocial, type SocialId } from "@/lib/socialAuth";
 
 export type AuthMode = "login" | "register" | "forgot" | "mfa";
 
@@ -74,6 +76,9 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
   const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
   const [mfaFactors, setMfaFactors] = useState<MfaFactor[]>([]);
   const [mfaCode, setMfaCode] = useState("");
+  const [phone, setPhone] = useState("");
+  const [smsCode, setSmsCode] = useState("");
+  const [smsSent, setSmsSent] = useState(false);
   const [rememberDevice, setRememberDevice] = useState(true);
   const honeypot = useRef<HTMLInputElement>(null);
   const passkeysOk = webAuthnSupported();
@@ -472,6 +477,83 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
                 </svg>
                 Continue with Apple
               </button>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {SOCIAL.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      setError(null);
+                      const r = await signInWithSocial(item.id as SocialId);
+                      setBusy(false);
+                      if (!r.ok) setError(r.error || `${item.label} sign-in failed`);
+                    }}
+                    className="flex min-h-11 items-center justify-center rounded-xl border border-white/15 bg-white/5 px-2 py-2.5 text-sm font-bold text-white transition hover:bg-white/10 disabled:opacity-60"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-center text-[11px] leading-snug text-white/40">A first visit with any of these creates the Nexus account and sends you back to nexusproject.cc.</p>
+              <div className="mt-3 space-y-2">
+                <Field
+                  icon={<User className="size-4" />}
+                  label="Phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  placeholder="+36…"
+                  value={smsSent ? phoneE164(phone) ?? phone : phone}
+                  onChange={(event) => {
+                    setSmsSent(false);
+                    setPhone(event.target.value);
+                  }}
+                />
+                {smsSent && (
+                  <Field
+                    icon={<Lock className="size-4" />}
+                    label="Text code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    placeholder="6-digit code"
+                    value={smsCode}
+                    onChange={(event) => setSmsCode(event.target.value)}
+                  />
+                )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    const to = phoneE164(phone);
+                    if (!to) {
+                      setError("Use the full number with the country code, like +36…");
+                      return;
+                    }
+                    setBusy(true);
+                    setError(null);
+                    setInfo(null);
+                    if (!smsSent) {
+                      const { error: smsError } = await supabase.auth.signInWithOtp({ phone: to });
+                      setBusy(false);
+                      if (smsError) setError(smsError.message);
+                      else {
+                        setSmsSent(true);
+                        setInfo(`Code sent to ${to}`);
+                      }
+                      return;
+                    }
+                    const { error: verifyError } = await supabase.auth.verifyOtp({ phone: to, token: smsCode.trim(), type: "sms" });
+                    setBusy(false);
+                    if (verifyError) setError(verifyError.message);
+                    else await enterMfaIfNeeded();
+                  }}
+                  className="flex min-h-11 w-full items-center justify-center rounded-xl border border-white/15 bg-white/5 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  {smsSent ? "Confirm phone code" : "Text me a code"}
+                </button>
+              </div>
             </>
           )}
 

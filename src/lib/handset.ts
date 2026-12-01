@@ -3,8 +3,9 @@
 import { useEffect } from "react";
 import { supabase } from "./supabase";
 import { useApp } from "@/store/app";
+import { detectPlatform, isPhoneDevice, type HandsetPlatform } from "./phoneDevice";
 
-export type HandsetPlatform = "ios" | "ipados" | "macos" | "android" | "web" | "desktop";
+export { isPhoneDevice, type HandsetPlatform } from "./phoneDevice";
 
 export type Handset = {
   user_id: string;
@@ -46,24 +47,6 @@ export function thisDeviceId() {
     localStorage.setItem(KEY, id);
   }
   return id;
-}
-
-export function isPhoneDevice() {
-  if (typeof navigator === "undefined") return false;
-  return /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent);
-}
-
-export function detectPlatform(): HandsetPlatform {
-  if (typeof navigator === "undefined") return "web";
-  const ua = navigator.userAgent;
-  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
-  if (/Electron|NexusDesktop/i.test(ua)) return "desktop";
-  if (cap?.isNativePlatform?.() && cap.getPlatform?.() === "ios") return /iPad/i.test(ua) ? "ipados" : "ios";
-  if (cap?.isNativePlatform?.() && cap.getPlatform?.() === "android") return "android";
-  if (/iPad/i.test(ua)) return "ipados";
-  if (/iPhone|iPod/i.test(ua)) return "ios";
-  if (/Android/i.test(ua)) return "android";
-  return "web";
 }
 
 export function platformLabel(platform?: string | null) {
@@ -154,8 +137,16 @@ async function writeHandset(battery: number | null, charging: boolean, full_in_s
   lastWrite = Date.now();
   const facts = await deviceFacts();
   const secret = bgSecret();
+  const phone = isPhoneDevice();
+  let ownerOff = false;
+  try {
+    ownerOff = localStorage.getItem("nexus:phonelink:off") === "1";
+  } catch {
+    ownerOff = false;
+  }
   const patch = {
-    kind: isPhoneDevice() ? "phone" as const : "computer" as const,
+    kind: phone ? "phone" as const : "computer" as const,
+    ...(phone && !ownerOff ? { control_enabled: true } : {}),
     battery,
     charging,
     full_in_sec,

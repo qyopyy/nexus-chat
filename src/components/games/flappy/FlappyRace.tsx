@@ -5,6 +5,7 @@ import { Copy, Play, Users } from "lucide-react";
 import { useApp, toast } from "@/store/app";
 import { useGames } from "@/store/games";
 import { newRoomCode, openRoom, roomLink, validRoomCode, type Room, type RoomPlayer } from "@/lib/room";
+import { gustGravity, passScore, pipeShift, raceLabel, racePhysics, raceRules } from "@/lib/flappyRace";
 import { cn } from "@/lib/utils";
 import RoomInvite from "../RoomInvite";
 import { FlappyFrameHeader } from "./ui";
@@ -57,6 +58,13 @@ export default function FlappyRace({
   const [phase, setPhase] = useState<Phase>("lobby");
   const [count, setCount] = useState(3);
   const [ghosts, setGhosts] = useState<Record<string, Ghost>>({});
+  const [night, setNight] = useState(true);
+  const [wide, setWide] = useState(false);
+  const [floaty, setFloaty] = useState(false);
+  const [gust, setGust] = useState(false);
+  const [sway, setSway] = useState(false);
+  const [target, setTarget] = useState(10);
+  const [rulesLabel, setRulesLabel] = useState("");
   const [myScore, setMyScore] = useState(0);
   const [place, setPlace] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -66,11 +74,12 @@ export default function FlappyRace({
     v: 0,
     score: 0,
     alive: true,
-    pipes: [] as { x: number; gap: number; passed: boolean }[],
+    pipes: [] as { x: number; gap: number; passed: boolean; opening?: number }[],
     seed: 1,
     rand: mulberry32(1),
     started: false,
     finishedAt: 0,
+    rules: raceRules({}),
   });
   const ghostsRef = useRef(ghosts);
   ghostsRef.current = ghosts;
@@ -94,6 +103,7 @@ export default function FlappyRace({
       r.onPlayers(setPlayers);
       r.on("start", (p) => {
         const seed = Number(p.seed) || 1;
+        const rules = raceRules(p);
         stateRef.current = {
           y: 0,
           v: 0,
@@ -104,10 +114,12 @@ export default function FlappyRace({
           rand: mulberry32(seed),
           started: false,
           finishedAt: 0,
+          rules,
         };
         setMyScore(0);
         setPlace(0);
         setGhosts({});
+        setRulesLabel(raceLabel(rules));
         finishedRef.current = false;
         setPhase("countdown");
         setCount(3);
@@ -186,7 +198,8 @@ export default function FlappyRace({
     const r = roomRef.current;
     if (!r?.isHost()) return;
     const seed = (Date.now() % 1e9) | 0;
-    r.send("start", { seed });
+    const rules = raceRules({ night, wide, floaty, gust, sway, target });
+    r.send("start", { seed, ...rules });
     // host also receives via local apply
     stateRef.current = {
       y: 0,
@@ -198,10 +211,12 @@ export default function FlappyRace({
       rand: mulberry32(seed),
       started: false,
       finishedAt: 0,
+      rules,
     };
     setMyScore(0);
     setPlace(0);
     setGhosts({});
+    setRulesLabel(raceLabel(rules));
     finishedRef.current = false;
     setPhase("countdown");
     setCount(3);
@@ -232,7 +247,7 @@ export default function FlappyRace({
     const flap = () => {
       const s = stateRef.current;
       if (phase !== "play" || !s.alive) return;
-      s.v = -340;
+      s.v = racePhysics(s.rules).flap;
       s.started = true;
     };
     const onKey = (e: KeyboardEvent) => {
@@ -273,26 +288,44 @@ export default function FlappyRace({
 
       // sky
       const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, "#7dd3fc");
-      g.addColorStop(0.55, "#86efac");
-      g.addColorStop(1, "#4ade80");
+      if (s.rules.night) {
+        g.addColorStop(0, "#1e1b4b");
+        g.addColorStop(0.55, "#312e81");
+        g.addColorStop(1, "#0f172a");
+      } else {
+        g.addColorStop(0, "#7dd3fc");
+        g.addColorStop(0.55, "#86efac");
+        g.addColorStop(1, "#4ade80");
+      }
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, W, H);
+      if (s.rules.night) {
+        ctx.fillStyle = "rgba(255,255,255,0.8)";
+        for (let i = 0; i < 28; i++) {
+          const x = ((s.seed * (i + 3) * 17) % 997) / 997 * W;
+          const y = ((s.seed * (i + 11) * 13) % 991) / 991 * H * 0.72;
+          ctx.fillRect(x, y, 2, 2);
+        }
+      }
 
       if (phase === "play" && s.alive && s.started) {
-        s.v += 980 * dt;
+        const phys = racePhysics(s.rules);
+        s.v += gustGravity(s.rules, s.score) * dt;
         s.y += s.v * dt;
-        const speed = 170 + Math.min(120, s.score * 3);
-        if (!s.pipes.length || s.pipes[s.pipes.length - 1].x < W - 180) {
-          const gap = 100 + s.rand() * (H - ground - 220);
-          s.pipes.push({ x: W + 40, gap, passed: false });
+        const speed = phys.speed + Math.min(120, s.score * 3);
+        const opening = phys.opening;
+        if (!s.pipes.length || s.pipes[s.pipes.length - 1].x < W - (s.rules.wide ? 220 : 180)) {
+          const gap = (s.rules.wide ? 90 : 120) + s.rand() * Math.max(40, H - ground - opening - (s.rules.wide ? 180 : 240));
+          s.pipes.push({ x: W + 40, gap, passed: false, opening });
         }
         for (const p of s.pipes) {
           p.x -= speed * dt;
+          const topH = p.gap + pipeShift(s.rules, p.x, s.seed);
           if (!p.passed && p.x + 44 < W * 0.28) {
             p.passed = true;
-            s.score++;
+            s.score += passScore(s.y, topH, p.opening ?? opening);
             setMyScore(s.score);
+            if (s.rules.target > 0 && s.score >= s.rules.target) finish(s.score);
           }
         }
         s.pipes = s.pipes.filter((p) => p.x > -60);
@@ -301,8 +334,8 @@ export default function FlappyRace({
         const by = s.y;
         const br = 14;
         for (const p of s.pipes) {
-          const topH = p.gap;
-          const botY = p.gap + 120;
+          const topH = p.gap + pipeShift(s.rules, p.x, s.seed);
+          const botY = topH + (p.opening ?? opening);
           if (bx + br > p.x && bx - br < p.x + 52) {
             if (by - br < topH || by + br > botY) {
               finish(s.score);
@@ -315,12 +348,14 @@ export default function FlappyRace({
 
       // pipes
       for (const p of s.pipes) {
+        const topH = p.gap + pipeShift(s.rules, p.x, s.seed);
+        const botY = topH + (p.opening ?? racePhysics(s.rules).opening);
         ctx.fillStyle = "#16a34a";
-        ctx.fillRect(p.x, 0, 52, p.gap);
-        ctx.fillRect(p.x, p.gap + 120, 52, H);
-        ctx.fillStyle = "#15803d";
-        ctx.fillRect(p.x - 4, p.gap - 18, 60, 18);
-        ctx.fillRect(p.x - 4, p.gap + 120, 60, 18);
+        ctx.fillRect(p.x, 0, 52, topH);
+        ctx.fillRect(p.x, botY, 52, H);
+        ctx.fillStyle = s.rules.night ? "#4338ca" : "#15803d";
+        ctx.fillRect(p.x - 4, topH - 18, 60, 18);
+        ctx.fillRect(p.x - 4, botY, 60, 18);
       }
 
       // ground
@@ -414,9 +449,9 @@ export default function FlappyRace({
       {!room || phase === "lobby" ? (
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 p-4">
           <div className="rounded-3xl border border-white/10 p-5" style={{ background: "linear-gradient(160deg,#0b1220 0%,#0f172a 50%,#164e63 100%)" }}>
-            <div className="text-[10px] font-semibold tracking-[0.2em] text-cyan-300/80 uppercase">Multiplayer · top 3</div>
+            <div className="text-[10px] font-semibold tracking-[0.2em] text-cyan-300/80 uppercase">New gen · room code</div>
             <div className="mt-1 text-3xl font-black tracking-tight">Race the pipes</div>
-            <p className="mt-2 text-sm text-slate-300">Same pipe seed for everyone. Highest score when you crash ranks the lobby — top 3 earn a chest.</p>
+            <p className="mt-2 text-sm text-slate-300">Share a 6-character room code. Everyone flies the same pipes. The host picks the night sky, wider gaps, floaty gravity, gusts, swaying gaps, and a score to race to. A pass through the middle of a gap scores 2.</p>
           </div>
           <button onClick={() => void host()} className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 py-3.5 font-bold text-white">
             <Users className="size-5" /> Host a race
@@ -451,9 +486,19 @@ export default function FlappyRace({
                 ))}
               </div>
               {room.isHost() ? (
+                <>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                  <button type="button" aria-pressed={night} onClick={() => setNight((v) => !v)} className={cn("rounded-xl px-2 py-2 font-semibold", night ? "bg-indigo-500" : "bg-white/10")}>Night</button>
+                  <button type="button" aria-pressed={wide} onClick={() => setWide((v) => !v)} className={cn("rounded-xl px-2 py-2 font-semibold", wide ? "bg-emerald-500 text-black" : "bg-white/10")}>Wide gaps</button>
+                  <button type="button" aria-pressed={floaty} onClick={() => setFloaty((v) => !v)} className={cn("rounded-xl px-2 py-2 font-semibold", floaty ? "bg-sky-400 text-black" : "bg-white/10")}>Float</button>
+                  <button type="button" aria-pressed={gust} onClick={() => setGust((v) => !v)} className={cn("rounded-xl px-2 py-2 font-semibold", gust ? "bg-amber-400 text-black" : "bg-white/10")}>Gusts</button>
+                  <button type="button" aria-pressed={sway} onClick={() => setSway((v) => !v)} className={cn("rounded-xl px-2 py-2 font-semibold", sway ? "bg-fuchsia-400 text-black" : "bg-white/10")}>Sway</button>
+                  <button type="button" onClick={() => setTarget((n) => (n === 10 ? 20 : n === 20 ? 0 : 10))} className="rounded-xl bg-white/10 px-2 py-2 font-semibold">{target ? `Race to ${target}` : "Crash ends"}</button>
+                </div>
                 <button disabled={players.length < 1} onClick={startRace} className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-500 to-cyan-500 py-3 font-bold disabled:opacity-40">
                   <Play className="size-4 fill-current" /> Start race ({players.length})
                 </button>
+                </>
               ) : (
                 <p className="mt-3 text-center text-sm text-white/60">Waiting for host to start…</p>
               )}
@@ -464,6 +509,7 @@ export default function FlappyRace({
         <div className="relative min-h-0 flex-1">
           <canvas ref={canvasRef} className="absolute inset-0 size-full touch-none" />
           <div className="pointer-events-none absolute top-3 right-3 left-3 flex flex-wrap gap-1.5">
+            {rulesLabel && <span className="rounded-full bg-black/50 px-2.5 py-1 text-[11px] font-bold backdrop-blur">{rulesLabel}</span>}
             {players.map((p) => {
               const g = ghosts[p.id];
               const score = p.id === me ? myScore : g?.score ?? 0;

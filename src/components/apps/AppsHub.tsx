@@ -44,6 +44,7 @@ import {
   CalendarDays,
   Clock,
   GraduationCap,
+  Cloud,
   type LucideIcon,
 } from "lucide-react";
 import { useApp } from "@/store/app";
@@ -84,15 +85,20 @@ import SpotifyTakedown from "@/components/music/SpotifyTakedown";
 import BumpHub from "@/components/bump/BumpHub";
 import BrowserHub from "@/components/browser/BrowserHub";
 import LinkBioHub, { openLinkBio } from "@/components/linkbio/LinkBioHub";
+import MuseBooth from "@/components/muse/MuseBooth";
+import NexusWeather from "@/components/weather/NexusWeather";
 import IpaDownloads from "@/components/apps/IpaDownloads";
 import TestFlightInvites from "@/components/apps/TestFlightInvites";
 import { openBump } from "@/lib/bump";
 import { openBrowser } from "@/lib/browser";
+import PhoneCheck from "@/components/apps/PhoneCheck";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 
 type ToolId =
   | "snap"
+  | "muse"
+  | "weather"
   | "map"
   | "pet"
   | "kreta"
@@ -136,6 +142,7 @@ type ToolId =
   | "lyrics"
   | "planner"
   | "worldclock"
+  | "phonecheck"
   | ProToolId;
 
 const TOOLS: {
@@ -150,6 +157,15 @@ const TOOLS: {
   Icon: LucideIcon;
 }[] = [
   {
+    id: "phonecheck",
+    name: "Phone check",
+    tag: "Ring · haptics · location · modules",
+    desc: "Play the find-ring on this phone and see which native modules — haptics, notifications, location — this app actually has.",
+    bg: "linear-gradient(135deg,#7ee0c6,#0b3d32)",
+    emoji: "🔔",
+    Icon: Phone,
+  },
+  {
     id: "snap",
     name: "Nexus Snap",
     tag: "Camera · Drive vault · instant link",
@@ -157,6 +173,24 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#ff3b4e,#7a0a1c 55%,#0a0204)",
     emoji: "📸",
     Icon: Camera,
+  },
+  {
+    id: "muse",
+    name: "Nexus Booth",
+    tag: "15s clips · your sound · effects · duets",
+    desc: "A vertical booth for 15-second clips. Countdown, your own sound, a start point in that sound, effects, caption styles, an optional voice, duets, hearts, and a save. Clips stay on this device.",
+    bg: "linear-gradient(135deg,#fb7185,#7c3aed 55%,#111827)",
+    emoji: "🎬",
+    Icon: Film,
+  },
+  {
+    id: "weather",
+    name: "Nexus Weather",
+    tag: "Now · next hours · seven days",
+    desc: "Search a city or use this device. Current conditions, the next hours, and seven days from Open-Meteo. Also a separate iPhone app.",
+    bg: "linear-gradient(135deg,#38bdf8,#1e3a8a 60%,#0f172a)",
+    emoji: "🌤️",
+    Icon: Cloud,
   },
   {
     id: "map",
@@ -615,6 +649,20 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
       </div>
     );
   }
+  if (tool === "weather") {
+    return (
+      <div className="relative h-full min-h-0 flex-1">
+        <NexusWeather onBack={backToGrid} />
+      </div>
+    );
+  }
+  if (tool === "muse") {
+    return (
+      <div className="relative h-full min-h-0 flex-1">
+        <MuseBooth onBack={backToGrid} />
+      </div>
+    );
+  }
   if (tool === "snap") {
     return (
       <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 bg-[#07060f] p-6 text-center">
@@ -690,6 +738,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "lyrics") return <LyricLab mobile={mobile} onBack={backToGrid} />;
   if (tool === "planner") return <ReleasePlanner mobile={mobile} onBack={backToGrid} />;
   if (tool === "worldclock") return <WorldClock mobile={mobile} onBack={backToGrid} />;
+  if (tool === "phonecheck") return <PhoneCheck mobile={mobile} onBack={backToGrid} />;
   const pro = tool ? proToolById(tool) : undefined;
   if (pro) return <pro.Component mobile={mobile} onBack={backToGrid} />;
 

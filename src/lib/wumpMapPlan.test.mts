@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatWumpCard, parseWumpCard, wumpCardMessage, wumpCardPreview } from "./wumpCard.ts";
+import { KEYLESS_WUMP_TILES } from "./geo.ts";
 import { resolveWumpStyle, wumpBasemapCredit } from "./wumpMapStyle.ts";
 import { decodePolyline, handoffUrl, parseVia, pickRouteProvider, routeStops, valhallaEndpoint } from "./wumpRoutePlan.ts";
 
@@ -23,6 +24,21 @@ test("satellite without a key is a raster style", () => {
   assert.equal(typeof style, "object");
   if (typeof style === "string") return;
   assert.equal(style.layers[0]?.source, "satellite");
+});
+
+test("keyless leaflet basemap is OpenStreetMap, not CARTO", () => {
+  assert.match(KEYLESS_WUMP_TILES.streets.url, /tile\.openstreetmap\.org/);
+  assert.equal(KEYLESS_WUMP_TILES.dark.url, KEYLESS_WUMP_TILES.streets.url);
+  assert.doesNotMatch(JSON.stringify(KEYLESS_WUMP_TILES), /cartocdn/);
+});
+
+test("keyless hybrid labels do not use CARTO watermark tiles", () => {
+  const style = resolveWumpStyle("hybrid", {});
+  assert.equal(typeof style, "object");
+  if (typeof style === "string") return;
+  const tiles = (style.sources.labels?.tiles ?? []).join(" ");
+  assert.doesNotMatch(tiles, /cartocdn/);
+  assert.match(tiles, /World_Boundaries_and_Places/);
 });
 
 test("provider pick and via parsing", () => {

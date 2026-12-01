@@ -17,11 +17,18 @@ export default function TicketsTab() {
   const [status, setStatus] = useState<Ticket["status"] | "all">("open");
   const [rows, setRows] = useState<Ticket[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     setRows(null);
+    setError(null);
     let q = supabase.from("support_tickets").select("id,ticket_no,name,email,category,subject,status,user_id,created_at,updated_at").order("updated_at", { ascending: false }).limit(100);
     if (status !== "all") q = q.eq("status", status);
-    const { data } = await q;
+    const { data, error: queryError } = await q;
+    if (queryError) {
+      setError(queryError.message);
+      setRows([]);
+      return;
+    }
     setRows((data ?? []) as Ticket[]);
   }, [status]);
   useEffect(() => {
@@ -42,6 +49,7 @@ export default function TicketsTab() {
           Contact page ↗
         </a>
       </div>
+      {error && <p className="mb-3 rounded-xl bg-side px-3 py-2 text-sm text-[#ff8a8c]">{error}</p>}
       {rows === null ? (
         <p className="py-6 text-center text-sub">Loading…</p>
       ) : rows.length === 0 ? (

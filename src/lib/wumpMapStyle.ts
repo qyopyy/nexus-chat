@@ -39,7 +39,7 @@ export type WumpStyleKeys = { maptiler?: string; stadia?: string };
 const OPENFREE = "https://tiles.openfreemap.org/styles";
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
-const CARTO_LABELS = "https://a.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}@2x.png";
+const ESRI_LABELS = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
 const TOPO = "https://a.tile.opentopomap.org/{z}/{x}/{y}.png";
 
 function raster(name: string, tiles: { id: string; tiles: string[]; attribution: string; maxzoom?: number }[]): RasterStyle {
@@ -80,7 +80,7 @@ export function resolveWumpStyles(keys: WumpStyleKeys = {}): Record<WumpMapStyle
     satellite: raster("Satellite", [{ id: "satellite", tiles: [ESRI], attribution: "© Esri, Maxar, Earthstar Geographics", maxzoom: 18 }]),
     hybrid: raster("Hybrid", [
       { id: "satellite", tiles: [ESRI], attribution: "© Esri, Maxar, Earthstar Geographics", maxzoom: 18 },
-      { id: "labels", tiles: [CARTO_LABELS], attribution: "© OpenStreetMap © CARTO", maxzoom: 19 },
+      { id: "labels", tiles: [ESRI_LABELS], attribution: "© Esri", maxzoom: 19 },
     ]),
     outdoors: raster("Outdoors", [{ id: "topo", tiles: [TOPO], attribution: "© OpenStreetMap © OpenTopoMap (CC-BY-SA)", maxzoom: 17 }]),
   };

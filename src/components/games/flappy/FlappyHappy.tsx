@@ -501,7 +501,7 @@ export default function FlappyHappy({ onBack, mobile }: { onBack: () => void; mo
                 </button>
                 <div className="grid grid-cols-2 gap-2">
                   <button onClick={() => setMode("race")} className="rounded-xl border border-white/10 bg-white/5 py-2.5 text-sm font-semibold text-slate-200 hover:bg-white/10">
-                    Race friends
+                    Race with a room code
                   </button>
                   <button onClick={() => startSolo(true)} className="rounded-xl border border-white/10 bg-white/5 py-2.5 text-sm font-semibold text-slate-200 hover:bg-white/10">
                     Practice

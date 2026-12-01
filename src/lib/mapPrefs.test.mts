@@ -61,6 +61,7 @@ test("theme variables and tile tint", () => {
   for (const k of ["--m-sheet", "--m-txt", "--m-accent", "--m-route", "--m-on-accent"]) assert.ok(v[k], k);
   assert.match(v["--m-sheet"], /^rgba\(\d+,\d+,\d+,[\d.]+\)$/);
   assert.match(tileFilter(mapThemeById("navy"), "dark"), /hue-rotate\(1[5-9]\d/);
+  assert.match(tileFilter(mapThemeById("navy"), "dark", "light"), /^invert\(1\) hue-rotate\(180deg\) /);
   assert.equal(tileFilter(mapThemeById("navy"), "satellite"), "none");
   assert.equal(tileFilter(mapThemeById("light"), "dark"), "none");
   assert.ok(luminance("#ffffff") > 0.99 && luminance("#000000") < 0.01);

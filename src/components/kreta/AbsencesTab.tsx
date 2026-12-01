@@ -4,6 +4,7 @@ import type { KretaData } from "@/lib/kreta/types";
 import { shortDate } from "@/lib/kreta/week";
 import { Card, Empty, head, Title } from "./ui";
 import { useK } from "./useK";
+import AbsenceWeeks from "./AbsenceWeeks";
 
 export default function AbsencesTab({ data }: { data: KretaData }) {
   const { k } = useK();
@@ -30,6 +31,7 @@ export default function AbsencesTab({ data }: { data: KretaData }) {
         {stat(unjustified, k("Not excused"), unjustified ? "var(--k-bad)" : undefined)}
         {stat(`${lateMin}′`, k("Minutes late"))}
       </div>
+      <AbsenceWeeks data={data} />
       <div>
         <Title>{k("All entries")}</Title>
         <ul className="space-y-2">

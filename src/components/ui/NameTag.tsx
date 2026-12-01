@@ -74,6 +74,7 @@ export default function NameTag({
   badgeSize = "sm",
   fallbackColor,
   maxBadges = 6,
+  wrap = false,
 }: {
   userId: string;
   className?: string;
@@ -81,13 +82,15 @@ export default function NameTag({
   badgeSize?: "sm" | "md" | "lg";
   fallbackColor?: string;
   maxBadges?: number;
+  /** Let the name and badges wrap instead of overflowing a narrow card. */
+  wrap?: boolean;
 }) {
   const p = useApp((s) => s.profiles[userId]);
   const role = (p?.site_role ?? "member") as SiteRole;
   const info = ROLE_INFO[role] ?? ROLE_INFO.member;
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1", className)}>
-      <span className={cn("truncate", info.nameClass)} style={!info.nameClass && fallbackColor ? { color: fallbackColor } : undefined}>
+    <span className={cn(wrap ? "flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5" : "inline-flex min-w-0 items-center gap-1", className)}>
+      <span className={cn("min-w-0 truncate", wrap && "max-w-full", info.nameClass)} style={!info.nameClass && fallbackColor ? { color: fallbackColor } : undefined}>
         {p?.display_name ?? "…"}
       </span>
       {p?.is_bot && <span className="shrink-0 rounded bg-accent px-1 text-[9px] leading-[14px] font-black text-white">BOT</span>}

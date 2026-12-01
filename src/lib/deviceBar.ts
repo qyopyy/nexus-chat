@@ -36,14 +36,14 @@ export function placeLine(city?: string | null, country?: string | null): string
   return [city, country].filter((x): x is string => !!x && x.trim().length > 0).join(", ");
 }
 
-/** "47.49801°N, 19.04024°E" (5 decimals ≈ 1 m). */
+/** "47.498012°N, 19.040236°E" (6 decimals, about a tenth of a meter). */
 export function coordText(lat: number, lng: number): string {
-  return `${Math.abs(lat).toFixed(5)}°${lat >= 0 ? "N" : "S"}, ${Math.abs(lng).toFixed(5)}°${lng >= 0 ? "E" : "W"}`;
+  return `${Math.abs(lat).toFixed(6)}°${lat >= 0 ? "N" : "S"}, ${Math.abs(lng).toFixed(6)}°${lng >= 0 ? "E" : "W"}`;
 }
 
-/** Plain "47.49801, 19.04024" for copy/paste into any map app. */
+/** Plain "47.498012, 19.040236" for copy/paste into any map app. */
 export function coordPlain(lat: number, lng: number): string {
-  return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
 }
 
 export function mapLinks(lat: number, lng: number) {

@@ -119,6 +119,7 @@ import {
 } from "@/lib/wumpPlaces";
 import WumpExplorePanel from "./WumpExplorePanel";
 import WumpMeetCard from "./WumpMeetCard";
+import VisitsCard from "./VisitsCard";
 import WumpSavedPlacesPanel from "./WumpSavedPlacesPanel";
 import WumpFriendsPanel from "./WumpFriendsPanel";
 
@@ -904,6 +905,7 @@ export default function BumpHub({
                 Quiet hours are on. Go Live stays off, and a pin that was already up is hidden until the window ends.
               </p>
             )}
+            <VisitsCard here={myLat != null && myLng != null ? { lat: myLat, lng: myLng } : null} />
             <WumpMeetCard
               me={myLat != null && myLng != null ? { lat: myLat, lng: myLng } : null}
               friend={(() => {

@@ -7,6 +7,9 @@ const immutable = "public, max-age=31536000, immutable";
 const nextConfig: NextConfig = {
   // Dedicated config so a stray tsconfig.json at the repo root (e.g. from another project's upload) can't break the build.
   typescript: { tsconfigPath: "tsconfig.nexus.json" },
+  // `next dev --hostname 0.0.0.0` treats a browser on 127.0.0.1 as cross-origin and blocks HMR,
+  // which leaves the page on the loading spinner. localhost already works.
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   reactStrictMode: false, // WebRTC + realtime subscriptions don't like double-mounting in dev
   async rewrites() {
     // Clean pre-save endings: nexusproject.cc/p/your-release opens the pre-save page (index.html reads the slug from the path).
