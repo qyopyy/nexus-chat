@@ -155,6 +155,9 @@ jobs:
         env:
           CERT_B64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
           CERT_PW: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
           PROFILE_NEXUS: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64 }}
           PROFILE_WUMP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_WUMP }}
           PROFILE_BROWSER: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_BROWSER }}
@@ -196,6 +199,15 @@ jobs:
           fi
           rm -f "$PLAIN"
           CERT_PATH="$LEGACY"
+
+          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_B64" ]; then
+            openssl pkcs12 -in "$CERT_PATH" -nokeys -passin pass:"$CERT_PW" -out "$RUNNER_TEMP/leaf.pem"
+            python3 .github/scripts/decode-asc-key.py "$RUNNER_TEMP/AuthKey.p8"
+            LEAF_PEM="$RUNNER_TEMP/leaf.pem" ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" \
+              PROFILE_PATH="$PROFILE_PATH" BUNDLE_ID="$BUNDLE_ID" \
+              python3 .github/scripts/asc-profile.py
+            rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/leaf.pem"
+          fi
 
           security cms -D -i "$PROFILE_PATH" > "$RUNNER_TEMP/profile.plist"
           PROFILE_UUID=$(plutil -extract UUID raw "$RUNNER_TEMP/profile.plist")
@@ -387,7 +399,7 @@ jobs:
         run: |
           set -euo pipefail
           KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
-          echo "$ASC_KEY_B64" | base64 -d > "$KEY_PATH"
+          python3 .github/scripts/decode-asc-key.py "$KEY_PATH"
           mkdir -p "$HOME/.private_keys" "$HOME/.appstoreconnect/private_keys"
           cp "$KEY_PATH" "$HOME/.private_keys/AuthKey_${ASC_KEY_ID}.p8"
           cp "$KEY_PATH" "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
