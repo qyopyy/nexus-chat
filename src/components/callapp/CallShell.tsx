@@ -16,6 +16,7 @@ import MobileCallScreen from "@/components/call/MobileCallScreen";
 import NexusMap from "@/components/nexusmap/NexusMap";
 import Keypad from "./Keypad";
 import { CallSheetCard } from "@/components/round/DeskCards";
+import CallbackCard from "./CallbackCard";
 import PstnScreen from "./PstnScreen";
 
 type Tab = "keypad" | "people" | "recents" | "map";
@@ -196,6 +197,7 @@ function Recents({ list, onCall, onClear }: { list: Recent[]; onCall: (r: Recent
         ))}
       </div>
       <CallSheetCard recents={list} />
+      <CallbackCard recents={list} />
       {list.length > 1 && (
         <div className="flex gap-2 overflow-x-auto px-4 pb-2">
           {speedDial(list).map((row) => (
