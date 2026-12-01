@@ -27,6 +27,8 @@ import {
   type WizardDraft,
   type WizardStep,
 } from "@/lib/distroStudio";
+import { createSmartLink, smartUrl } from "@/lib/distExtras";
+import { checkPanelRelease } from "@/lib/panelCheck";
 import { supabase } from "@/lib/supabase";
 import { saveBlob } from "@/lib/zipStore";
 import { toast } from "@/store/app";
@@ -412,6 +414,8 @@ export function DistroChecks({ releases, onOpen }: { releases: DistRelease[]; on
   const [patch, setPatch] = useState<BulkPatch>({});
   const [note, setNote] = useState<string | null>(null);
   const [links, setLinks] = useState<{ release_id: string; slug: string; enabled: boolean }[]>([]);
+  const [panelBusy, setPanelBusy] = useState(false);
+  const [linkBusy, setLinkBusy] = useState(false);
   useEffect(() => {
     const ids = releases.map((release) => release.id).slice(0, 300);
     if (!ids.length) {
@@ -534,7 +538,46 @@ export function DistroChecks({ releases, onOpen }: { releases: DistRelease[]; on
               {tie.state === "out" && `Smart link /${tie.slug} is still on. Link views are on Analytics, not estimated here.`}
             </p>
           )}
-          <button type="button" className="dx-btn mt-3" onClick={() => onOpen(selected.id)}>Open release</button>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="dx-btn" onClick={() => onOpen(selected.id)}>Open release</button>
+            <button
+              type="button"
+              className="dx-btn"
+              disabled={linkBusy}
+              onClick={() => {
+                if (tie && tie.slug) {
+                  const url = smartUrl(tie.slug);
+                  void navigator.clipboard?.writeText(url).then(() => toast("Pre-save link copied", "success"), () => toast(url, "info"));
+                  return;
+                }
+                setLinkBusy(true);
+                void createSmartLink(selected).then((link) => {
+                  if (!link) return;
+                  const url = smartUrl(link.slug);
+                  setLinks((rows) => [...rows.filter((row) => row.release_id !== selected.id), { release_id: selected.id, slug: link.slug, enabled: link.enabled }]);
+                  void navigator.clipboard?.writeText(url).then(() => toast("Pre-save link copied", "success"), () => toast(url, "info"));
+                }).finally(() => setLinkBusy(false));
+              }}
+            >
+              {tie?.state === "no-link" ? "Create pre-save link" : "Pre-save link"}
+            </button>
+            <button
+              type="button"
+              className="dx-btn"
+              disabled={panelBusy}
+              onClick={() => {
+                setPanelBusy(true);
+                const presave = tie && tie.slug && tie.state !== "paused" ? smartUrl(tie.slug) : null;
+                void checkPanelRelease({ id: selected.id, title: selected.title, presave }).then((result) => {
+                  toast(result.changed ? "Nexus Bot sent the update" : result.message, result.changed ? "success" : "info");
+                }).catch((err: unknown) => {
+                  toast(err instanceof Error ? err.message : "Could not check the panel", "error");
+                }).finally(() => setPanelBusy(false));
+              }}
+            >
+              {panelBusy ? "Checking panel…" : "Check panel"}
+            </button>
+          </div>
         </section>
       )}
       <section className="dx-panel p-4">

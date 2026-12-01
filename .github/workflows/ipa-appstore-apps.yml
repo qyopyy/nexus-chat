@@ -15,6 +15,7 @@ on:
           - nexus
           - browser
           - link
+          - snap
         default: wump
       url:
         description: "Live site URL override (leave empty for production)"
@@ -81,6 +82,16 @@ jobs:
               echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_LINK" >> "$GITHUB_OUTPUT"
               echo "env_url_key=LINKBIO_URL" >> "$GITHUB_OUTPUT"
               ;;
+            snap)
+              echo "dir=mobile-snap" >> "$GITHUB_OUTPUT"
+              echo "bundle=hu.qyopy.nexus.B44X8B76QR.B44X8B76QR" >> "$GITHUB_OUTPUT"
+              echo "display=Nexus Snap" >> "$GITHUB_OUTPUT"
+              echo "ipa=NexusSnap-AppStore.ipa" >> "$GITHUB_OUTPUT"
+              echo "tag_prefix=snap-appstore" >> "$GITHUB_OUTPUT"
+              echo "url=${{ github.event.inputs.url || vars.SNAP_URL || 'https://nexusproject.cc/snap/app' }}" >> "$GITHUB_OUTPUT"
+              echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_SNAP" >> "$GITHUB_OUTPUT"
+              echo "env_url_key=SNAP_URL" >> "$GITHUB_OUTPUT"
+              ;;
             *)
               echo "::error::Unknown app ${APP_KEY}"
               exit 1
@@ -93,6 +104,7 @@ jobs:
           PROFILE_WUMP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_WUMP }}
           PROFILE_BROWSER: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_BROWSER }}
           PROFILE_LINK: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_LINK }}
+          PROFILE_SNAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_SNAP }}
         run: |
           set -euo pipefail
           missing=""
@@ -108,6 +120,7 @@ jobs:
             APPLE_PROVISION_PROFILE_BASE64_WUMP) PROFILE="$PROFILE_WUMP" ;;
             APPLE_PROVISION_PROFILE_BASE64_BROWSER) PROFILE="$PROFILE_BROWSER" ;;
             APPLE_PROVISION_PROFILE_BASE64_LINK) PROFILE="$PROFILE_LINK" ;;
+            APPLE_PROVISION_PROFILE_BASE64_SNAP) PROFILE="$PROFILE_SNAP" ;;
           esac
           if [ -z "$PROFILE" ]; then
             # Fallback: Nexus profile secret only valid for nexus bundle
@@ -142,10 +155,14 @@ jobs:
         env:
           CERT_B64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
           CERT_PW: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
           PROFILE_NEXUS: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64 }}
           PROFILE_WUMP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_WUMP }}
           PROFILE_BROWSER: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_BROWSER }}
           PROFILE_LINK: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_LINK }}
+          PROFILE_SNAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_SNAP }}
           BUNDLE_ID: ${{ steps.app.outputs.bundle }}
         run: |
           set -euo pipefail
@@ -154,14 +171,43 @@ jobs:
             APPLE_PROVISION_PROFILE_BASE64_WUMP) PROFILE_B64="$PROFILE_WUMP" ;;
             APPLE_PROVISION_PROFILE_BASE64_BROWSER) PROFILE_B64="$PROFILE_BROWSER" ;;
             APPLE_PROVISION_PROFILE_BASE64_LINK) PROFILE_B64="$PROFILE_LINK" ;;
+            APPLE_PROVISION_PROFILE_BASE64_SNAP) PROFILE_B64="$PROFILE_SNAP" ;;
           esac
           CERT_PATH="$RUNNER_TEMP/dist.p12"
           PROFILE_PATH="$RUNNER_TEMP/app.mobileprovision"
           KEYCHAIN="$RUNNER_TEMP/app-signing.keychain-db"
           KEYCHAIN_PW="$(openssl rand -base64 32)"
+          CERT_PW=$(printf '%s' "$CERT_PW" | tr -d '\r\n')
 
           echo "$CERT_B64" | base64 -d > "$CERT_PATH"
           echo "$PROFILE_B64" | base64 -d > "$PROFILE_PATH"
+
+          # macOS `security import` says the password is wrong for an OpenSSL 3 AES .p12.
+          PLAIN="$RUNNER_TEMP/dist.pem"
+          LEGACY="$RUNNER_TEMP/dist-legacy.p12"
+          if ! openssl pkcs12 -in "$CERT_PATH" -passin pass:"$CERT_PW" -nokeys >/dev/null 2>&1; then
+            echo "::error::APPLE_CERTIFICATE_PASSWORD does not unlock the .p12. Recreate NexusDistribution.p12 and update both APPLE_CERTIFICATE_BASE64 and APPLE_CERTIFICATE_PASSWORD."
+            exit 1
+          fi
+          openssl pkcs12 -in "$CERT_PATH" -passin pass:"$CERT_PW" -nodes -out "$PLAIN"
+          if openssl pkcs12 -help 2>&1 | grep -q -- '-legacy'; then
+            openssl pkcs12 -export -legacy -in "$PLAIN" -out "$LEGACY" -passout pass:"$CERT_PW"
+          else
+            openssl pkcs12 -export -in "$PLAIN" -out "$LEGACY" \
+              -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg SHA1 \
+              -passout pass:"$CERT_PW"
+          fi
+          rm -f "$PLAIN"
+          CERT_PATH="$LEGACY"
+
+          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_B64" ]; then
+            openssl pkcs12 -in "$CERT_PATH" -nokeys -passin pass:"$CERT_PW" -out "$RUNNER_TEMP/leaf.pem"
+            python3 .github/scripts/decode-asc-key.py "$RUNNER_TEMP/AuthKey.p8"
+            LEAF_PEM="$RUNNER_TEMP/leaf.pem" ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" \
+              PROFILE_PATH="$PROFILE_PATH" BUNDLE_ID="$BUNDLE_ID" \
+              python3 .github/scripts/asc-profile.py
+            rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/leaf.pem"
+          fi
 
           security cms -D -i "$PROFILE_PATH" > "$RUNNER_TEMP/profile.plist"
           PROFILE_UUID=$(plutil -extract UUID raw "$RUNNER_TEMP/profile.plist")
@@ -353,7 +399,7 @@ jobs:
         run: |
           set -euo pipefail
           KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
-          echo "$ASC_KEY_B64" | base64 -d > "$KEY_PATH"
+          python3 .github/scripts/decode-asc-key.py "$KEY_PATH"
           mkdir -p "$HOME/.private_keys" "$HOME/.appstoreconnect/private_keys"
           cp "$KEY_PATH" "$HOME/.private_keys/AuthKey_${ASC_KEY_ID}.p8"
           cp "$KEY_PATH" "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
