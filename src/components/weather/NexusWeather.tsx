@@ -1,8 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { tempText, weatherText } from "@/lib/deviceBar";
-import type { PlaceForecast } from "@/lib/weatherForecast";
+import { friendIds, loadProfiles, refreshFriends, sendMessage } from "@/lib/data";
+import { errorText, supabase } from "@/lib/supabase";
+import { weatherPlaceFromSearch, weatherSharePath, type PlaceForecast } from "@/lib/weatherForecast";
+import { toast, useApp } from "@/store/app";
 
 export default function NexusWeather({ onBack }: { onBack?: () => void }) {
   const [q, setQ] = useState("");
@@ -10,6 +13,14 @@ export default function NexusWeather({ onBack }: { onBack?: () => void }) {
   const [place, setPlace] = useState<PlaceForecast | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  const [sending, setSending] = useState<string | null>(null);
+  const me = useApp((s) => s.userId);
+  const profiles = useApp((s) => s.profiles);
+  const friendships = useApp((s) => s.friendships);
+  const friends = me
+    ? friendships.filter((f) => f.status === "accepted").map((f) => (f.requester_id === me ? f.addressee_id : f.requester_id))
+    : [];
 
   async function load(params: URLSearchParams) {
     setBusy(true);
@@ -27,6 +38,22 @@ export default function NexusWeather({ onBack }: { onBack?: () => void }) {
     }
   }
 
+  useEffect(() => {
+    const shared = weatherPlaceFromSearch(window.location.search);
+    if (!shared) return;
+    setQ(shared.name);
+    const params = new URLSearchParams({ lat: String(shared.lat), lng: String(shared.lng), name: shared.name });
+    if (shared.country) params.set("country", shared.country);
+    void load(params);
+    // The shared place is read once from the address.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!friendsOpen || !me) return;
+    void refreshFriends().then(() => loadProfiles(friendIds()));
+  }, [friendsOpen, me]);
+
   const here = () => {
     if (!navigator.geolocation) {
       setError("This device cannot share its location.");
@@ -40,6 +67,35 @@ export default function NexusWeather({ onBack }: { onBack?: () => void }) {
   };
 
   const now = place ? weatherText(place.now.code, place.now.isDay) : null;
+
+  const copyLink = async () => {
+    if (!place) return;
+    const url = `${window.location.origin}${weatherSharePath(place)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Link copied", "success");
+    } catch {
+      toast(url, "info");
+    }
+  };
+
+  const sendTo = async (id: string) => {
+    if (!place || !me) return;
+    setSending(id);
+    try {
+      const { data, error: rpcError } = await supabase.rpc("get_or_create_dm", { p_user: id });
+      if (rpcError || typeof data !== "string") throw new Error(rpcError ? errorText(rpcError) : "Couldn't open that chat");
+      const where = place.country ? `${place.name}, ${place.country}` : place.name;
+      const url = `${window.location.origin}${weatherSharePath(place)}`;
+      await sendMessage(data, `${where}: ${now?.icon ?? ""} ${tempText(place.now.tempC, unitF)}, ${now?.text ?? "Weather"}\n${url}`);
+      toast(`Sent to ${profiles[id]?.display_name || profiles[id]?.username || "your friend"}`, "success");
+      setFriendsOpen(false);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Couldn't send", "error");
+    } finally {
+      setSending(null);
+    }
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#07111f] text-white">
@@ -64,6 +120,28 @@ export default function NexusWeather({ onBack }: { onBack?: () => void }) {
               <p className="text-sm text-white/70">{place.name}{place.country ? `, ${place.country}` : ""}</p>
               <p className="mt-2 text-5xl font-black tracking-tight">{now.icon} {tempText(place.now.tempC, unitF)}</p>
               <p className="mt-1 text-lg">{now.text}</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button type="button" onClick={() => void copyLink()} className="rounded-full bg-white px-4 py-2 text-sm font-bold text-black">Copy link</button>
+                <button type="button" onClick={() => setFriendsOpen((open) => !open)} className="rounded-full bg-white/15 px-4 py-2 text-sm font-semibold">Send to a friend</button>
+              </div>
+              {friendsOpen && (
+                <div className="mt-3 rounded-2xl bg-black/25 p-3">
+                  {!me && <p className="text-sm text-white/70">Sign in to send this to a Nexus friend. The copy link works either way.</p>}
+                  {me && friends.length === 0 && <p className="text-sm text-white/70">No friends yet. Copy the link and paste it anywhere.</p>}
+                  {me && friends.length > 0 && (
+                    <ul className="space-y-1">
+                      {friends.map((id) => (
+                        <li key={id}>
+                          <button type="button" disabled={sending === id} onClick={() => void sendTo(id)} className="flex w-full items-center justify-between rounded-xl px-2 py-2 text-left text-sm hover:bg-white/10 disabled:opacity-50">
+                            <span>{profiles[id]?.display_name || profiles[id]?.username || "Friend"}</span>
+                            <span className="text-xs text-white/50">{sending === id ? "Sending" : "Send"}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
             </section>
             <section>
               <h2 className="mb-2 text-sm font-bold tracking-wide text-white/50 uppercase">Next hours</h2>

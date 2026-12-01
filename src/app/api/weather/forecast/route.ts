@@ -11,8 +11,10 @@ export async function GET(req: NextRequest) {
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 80);
   const latIn = Number(req.nextUrl.searchParams.get("lat"));
   const lngIn = Number(req.nextUrl.searchParams.get("lng"));
-  let name = "Here";
-  let country = "";
+  const named = (req.nextUrl.searchParams.get("name") ?? "").trim().slice(0, 80);
+  const countryIn = (req.nextUrl.searchParams.get("country") ?? "").trim().slice(0, 80);
+  let name = named || "Here";
+  let country = countryIn;
   let lat = latIn;
   let lng = lngIn;
   try {
