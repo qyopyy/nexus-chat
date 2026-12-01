@@ -82,6 +82,10 @@ Repo → Settings → Secrets and variables → Actions → New repository secre
   APPLE_PROVISION_PROFILE_BASE64_LINK
       base64 -i Link_App_Store.mobileprovision | pbcopy
 
+  APPLE_PROVISION_PROFILE_BASE64_SNAP
+      base64 -i Snap_App_Store.mobileprovision | pbcopy
+      Bundle id for the App Store record: hu.qyopy.nexus.B44X8B76QR.B44X8B76QR
+
   APP_STORE_CONNECT_API_KEY_ID
       Key ID from step C
 
