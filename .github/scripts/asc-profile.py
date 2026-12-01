@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write an App Store profile that includes the certificate inside the .p12."""
-import base64, json, os, subprocess, time, urllib.request, urllib.error
+import base64, json, os, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
 from pathlib import Path
 
 def b64url(data: bytes) -> str:
@@ -51,17 +51,46 @@ def api(tok: str, method: str, url: str, payload=None):
     except urllib.error.HTTPError as e:
         raise SystemExit(f"App Store Connect {method} failed: {e.code} {e.read().decode()[:300]}")
 
+def iter_certs(data: bytes):
+    """Yield each PEM certificate. pkcs12 -nokeys writes bag attributes before the PEM."""
+    text = data.decode("utf-8", errors="replace")
+    begin = "-----BEGIN CERTIFICATE-----"
+    end = "-----END CERTIFICATE-----"
+    start = 0
+    found = False
+    while True:
+        i = text.find(begin, start)
+        if i < 0:
+            break
+        j = text.find(end, i)
+        if j < 0:
+            break
+        found = True
+        yield text[i : j + len(end)].encode() + b"\n"
+        start = j + len(end)
+    if not found:
+        yield data
+
 def fingerprint(data: bytes) -> str:
     cmd = ["openssl", "x509", "-noout", "-fingerprint", "-sha1"]
-    if not data.startswith(b"-----"):
+    if not data.lstrip().startswith(b"-----"):
         cmd[2:2] = ["-inform", "DER"]
-    out = subprocess.check_output(cmd, input=data)
+    try:
+        out = subprocess.check_output(cmd, input=data, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+        line = detail[-1] if detail else "openssl could not read the certificate"
+        print(f"::error::Could not read the certificate inside the .p12 ({line}).", file=sys.stderr)
+        raise SystemExit(1)
     return out.decode().split("=", 1)[1].strip().replace(":", "").upper()
 
 def main():
     bundle = os.environ["BUNDLE_ID"]
     leaf = Path(os.environ["LEAF_PEM"]).read_bytes()
-    wanted = fingerprint(leaf)
+    wanted = {fingerprint(blob) for blob in iter_certs(leaf)}
+    if not wanted:
+        print("::error::The .p12 did not contain a certificate.", file=sys.stderr)
+        raise SystemExit(1)
     key_path = os.environ["ASC_KEY_PATH"]
     tok = token(key_path)
     certs = api(tok, "GET", "https://api.appstoreconnect.apple.com/v1/certificates?limit=50")
@@ -71,7 +100,7 @@ def main():
         content = attrs.get("certificateContent")
         if not content or attrs.get("certificateType") not in ("DISTRIBUTION", "IOS_DISTRIBUTION"):
             continue
-        if fingerprint(base64.b64decode(content)) == wanted:
+        if fingerprint(base64.b64decode(content)) in wanted:
             cert_id = item["id"]
             break
     if not cert_id:
@@ -98,5 +127,4 @@ def main():
     print("Wrote a new App Store profile for", bundle)
 
 if __name__ == "__main__":
-    import urllib.parse
     main()
