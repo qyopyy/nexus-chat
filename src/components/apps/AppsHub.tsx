@@ -175,7 +175,7 @@ const TOOLS: {
     id: "muse",
     name: "Nexus Booth",
     tag: "15s clips · your sound · effects · duets",
-    desc: "A vertical booth for 15-second clips. Add a sound you already have, pick an effect, write a caption, and duet beside your last clip. Clips stay on this device.",
+    desc: "A vertical booth for 15-second clips. Countdown, your own sound, a start point in that sound, effects, caption styles, an optional voice, duets, hearts, and a save. Clips stay on this device.",
     bg: "linear-gradient(135deg,#fb7185,#7c3aed 55%,#111827)",
     emoji: "🎬",
     Icon: Film,

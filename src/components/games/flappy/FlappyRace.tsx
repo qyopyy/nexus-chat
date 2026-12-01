@@ -5,7 +5,7 @@ import { Copy, Play, Users } from "lucide-react";
 import { useApp, toast } from "@/store/app";
 import { useGames } from "@/store/games";
 import { newRoomCode, openRoom, roomLink, validRoomCode, type Room, type RoomPlayer } from "@/lib/room";
-import { raceLabel, racePhysics, raceRules } from "@/lib/flappyRace";
+import { gustGravity, passScore, pipeShift, raceLabel, racePhysics, raceRules } from "@/lib/flappyRace";
 import { cn } from "@/lib/utils";
 import RoomInvite from "../RoomInvite";
 import { FlappyFrameHeader } from "./ui";
@@ -61,6 +61,8 @@ export default function FlappyRace({
   const [night, setNight] = useState(true);
   const [wide, setWide] = useState(false);
   const [floaty, setFloaty] = useState(false);
+  const [gust, setGust] = useState(false);
+  const [sway, setSway] = useState(false);
   const [target, setTarget] = useState(10);
   const [rulesLabel, setRulesLabel] = useState("");
   const [myScore, setMyScore] = useState(0);
@@ -196,7 +198,7 @@ export default function FlappyRace({
     const r = roomRef.current;
     if (!r?.isHost()) return;
     const seed = (Date.now() % 1e9) | 0;
-    const rules = raceRules({ night, wide, floaty, target });
+    const rules = raceRules({ night, wide, floaty, gust, sway, target });
     r.send("start", { seed, ...rules });
     // host also receives via local apply
     stateRef.current = {
@@ -308,19 +310,20 @@ export default function FlappyRace({
 
       if (phase === "play" && s.alive && s.started) {
         const phys = racePhysics(s.rules);
-        s.v += phys.gravity * dt;
+        s.v += gustGravity(s.rules, s.score) * dt;
         s.y += s.v * dt;
         const speed = phys.speed + Math.min(120, s.score * 3);
         const opening = phys.opening;
         if (!s.pipes.length || s.pipes[s.pipes.length - 1].x < W - (s.rules.wide ? 220 : 180)) {
-          const gap = (s.rules.wide ? 70 : 100) + s.rand() * Math.max(40, H - ground - opening - (s.rules.wide ? 160 : 220));
+          const gap = (s.rules.wide ? 90 : 120) + s.rand() * Math.max(40, H - ground - opening - (s.rules.wide ? 180 : 240));
           s.pipes.push({ x: W + 40, gap, passed: false, opening });
         }
         for (const p of s.pipes) {
           p.x -= speed * dt;
+          const topH = p.gap + pipeShift(s.rules, p.x, s.seed);
           if (!p.passed && p.x + 44 < W * 0.28) {
             p.passed = true;
-            s.score++;
+            s.score += passScore(s.y, topH, p.opening ?? opening);
             setMyScore(s.score);
             if (s.rules.target > 0 && s.score >= s.rules.target) finish(s.score);
           }
@@ -331,8 +334,8 @@ export default function FlappyRace({
         const by = s.y;
         const br = 14;
         for (const p of s.pipes) {
-          const topH = p.gap;
-          const botY = p.gap + (p.opening ?? 120);
+          const topH = p.gap + pipeShift(s.rules, p.x, s.seed);
+          const botY = topH + (p.opening ?? opening);
           if (bx + br > p.x && bx - br < p.x + 52) {
             if (by - br < topH || by + br > botY) {
               finish(s.score);
@@ -345,12 +348,14 @@ export default function FlappyRace({
 
       // pipes
       for (const p of s.pipes) {
+        const topH = p.gap + pipeShift(s.rules, p.x, s.seed);
+        const botY = topH + (p.opening ?? racePhysics(s.rules).opening);
         ctx.fillStyle = "#16a34a";
-        ctx.fillRect(p.x, 0, 52, p.gap);
-        ctx.fillRect(p.x, p.gap + (p.opening ?? 120), 52, H);
+        ctx.fillRect(p.x, 0, 52, topH);
+        ctx.fillRect(p.x, botY, 52, H);
         ctx.fillStyle = s.rules.night ? "#4338ca" : "#15803d";
-        ctx.fillRect(p.x - 4, p.gap - 18, 60, 18);
-        ctx.fillRect(p.x - 4, p.gap + (p.opening ?? 120), 60, 18);
+        ctx.fillRect(p.x - 4, topH - 18, 60, 18);
+        ctx.fillRect(p.x - 4, botY, 60, 18);
       }
 
       // ground
@@ -446,7 +451,7 @@ export default function FlappyRace({
           <div className="rounded-3xl border border-white/10 p-5" style={{ background: "linear-gradient(160deg,#0b1220 0%,#0f172a 50%,#164e63 100%)" }}>
             <div className="text-[10px] font-semibold tracking-[0.2em] text-cyan-300/80 uppercase">New gen · room code</div>
             <div className="mt-1 text-3xl font-black tracking-tight">Race the pipes</div>
-            <p className="mt-2 text-sm text-slate-300">Share a 6-character room code. Everyone flies the same pipes. The host picks night sky, wider gaps, floaty gravity, and a score to race to.</p>
+            <p className="mt-2 text-sm text-slate-300">Share a 6-character room code. Everyone flies the same pipes. The host picks the night sky, wider gaps, floaty gravity, gusts, swaying gaps, and a score to race to. A pass through the middle of a gap scores 2.</p>
           </div>
           <button onClick={() => void host()} className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 py-3.5 font-bold text-white">
             <Users className="size-5" /> Host a race
@@ -486,6 +491,8 @@ export default function FlappyRace({
                   <button type="button" aria-pressed={night} onClick={() => setNight((v) => !v)} className={cn("rounded-xl px-2 py-2 font-semibold", night ? "bg-indigo-500" : "bg-white/10")}>Night</button>
                   <button type="button" aria-pressed={wide} onClick={() => setWide((v) => !v)} className={cn("rounded-xl px-2 py-2 font-semibold", wide ? "bg-emerald-500 text-black" : "bg-white/10")}>Wide gaps</button>
                   <button type="button" aria-pressed={floaty} onClick={() => setFloaty((v) => !v)} className={cn("rounded-xl px-2 py-2 font-semibold", floaty ? "bg-sky-400 text-black" : "bg-white/10")}>Float</button>
+                  <button type="button" aria-pressed={gust} onClick={() => setGust((v) => !v)} className={cn("rounded-xl px-2 py-2 font-semibold", gust ? "bg-amber-400 text-black" : "bg-white/10")}>Gusts</button>
+                  <button type="button" aria-pressed={sway} onClick={() => setSway((v) => !v)} className={cn("rounded-xl px-2 py-2 font-semibold", sway ? "bg-fuchsia-400 text-black" : "bg-white/10")}>Sway</button>
                   <button type="button" onClick={() => setTarget((n) => (n === 10 ? 20 : n === 20 ? 0 : 10))} className="rounded-xl bg-white/10 px-2 py-2 font-semibold">{target ? `Race to ${target}` : "Crash ends"}</button>
                 </div>
                 <button disabled={players.length < 1} onClick={startRace} className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-500 to-cyan-500 py-3 font-bold disabled:opacity-40">

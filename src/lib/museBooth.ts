@@ -19,3 +19,30 @@ export function ownSoundFile(name: string, type: string): { ok: true } | { ok: f
 export function clipCaption(text: string): string {
   return text.replace(/\s+/g, " ").trim().slice(0, 80);
 }
+
+export const COUNTDOWN_SECONDS = 3;
+export const TEXT_STYLES = ["classic", "slim", "poster"] as const;
+export type TextStyle = (typeof TEXT_STYLES)[number];
+
+/** Where playback starts inside a sound file you already have. */
+export function soundOffset(seconds: number): number {
+  if (!Number.isFinite(seconds)) return 0;
+  return Math.min(90, Math.max(0, Math.floor(seconds)));
+}
+
+/** Up to three hashtags written in the caption. */
+export function boothTags(caption: string): string[] {
+  const found = caption.match(/#[a-z0-9_]{1,20}/gi) ?? [];
+  const unique: string[] = [];
+  for (const tag of found) {
+    const clean = tag.toLowerCase();
+    if (!unique.includes(clean)) unique.push(clean);
+    if (unique.length === 3) break;
+  }
+  return unique;
+}
+
+export function nextHeart(current: number): number {
+  if (!Number.isFinite(current) || current < 0) return 1;
+  return Math.min(999, Math.floor(current) + 1);
+}
