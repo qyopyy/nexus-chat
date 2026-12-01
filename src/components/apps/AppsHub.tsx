@@ -88,6 +88,7 @@ import IpaDownloads from "@/components/apps/IpaDownloads";
 import TestFlightInvites from "@/components/apps/TestFlightInvites";
 import { openBump } from "@/lib/bump";
 import { openBrowser } from "@/lib/browser";
+import PhoneCheck from "@/components/apps/PhoneCheck";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 
@@ -136,6 +137,7 @@ type ToolId =
   | "lyrics"
   | "planner"
   | "worldclock"
+  | "phonecheck"
   | ProToolId;
 
 const TOOLS: {
@@ -149,6 +151,15 @@ const TOOLS: {
   iconSrc?: string;
   Icon: LucideIcon;
 }[] = [
+  {
+    id: "phonecheck",
+    name: "Phone check",
+    tag: "Ring · haptics · location · modules",
+    desc: "Play the find-ring on this phone and see which native modules — haptics, notifications, location — this app actually has.",
+    bg: "linear-gradient(135deg,#7ee0c6,#0b3d32)",
+    emoji: "🔔",
+    Icon: Phone,
+  },
   {
     id: "snap",
     name: "Nexus Snap",
@@ -690,6 +701,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "lyrics") return <LyricLab mobile={mobile} onBack={backToGrid} />;
   if (tool === "planner") return <ReleasePlanner mobile={mobile} onBack={backToGrid} />;
   if (tool === "worldclock") return <WorldClock mobile={mobile} onBack={backToGrid} />;
+  if (tool === "phonecheck") return <PhoneCheck mobile={mobile} onBack={backToGrid} />;
   const pro = tool ? proToolById(tool) : undefined;
   if (pro) return <pro.Component mobile={mobile} onBack={backToGrid} />;
 

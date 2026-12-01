@@ -7,7 +7,8 @@ import { openModal, useApp, type ModalKind } from "@/store/app";
 import { roleRank } from "@/lib/theme";
 import { sendCommand } from "@/lib/phoneLink";
 import { myDevices } from "@/lib/locator";
-import { askGuide, starter, type GuideAction, type GuideReply } from "@/lib/guideIndex";
+import { askGuide, placeForGuide, starter, type GuideAction, type GuideReply } from "@/lib/guideIndex";
+import { newestHandset } from "@/lib/phonePlugins";
 import { cn } from "@/lib/utils";
 
 type Msg = { id: number; from: "me" | "ai"; text: string; reply?: GuideReply };
@@ -52,12 +53,15 @@ export default function GuideLauncher() {
   );
 }
 
-async function ringPhone(): Promise<string> {
+async function ringPhone(command: "ring" | "find_stop" | "locate" = "ring"): Promise<string> {
   const list = await myDevices();
-  const phone = list.find((h) => h.kind === "phone") ?? list.find((h) => h.kind !== "computer");
-  if (!phone) return "No phone is linked yet. Open Phone Link on your phone first.";
-  await sendCommand(phone.device_id, "ring");
-  return `Ringing ${phone.label || "your phone"}…`;
+  const phone = newestHandset(list);
+  if (!phone) return "No phone is linked yet. Open the Nexus app on the phone and leave it signed in.";
+  await sendCommand(phone.device_id, command);
+  const name = phone.label || "your phone";
+  if (command === "find_stop") return `Told ${name} to stop ringing.`;
+  if (command === "locate") return `Asked ${name} for a fresh location. Keep the app open.`;
+  return `Ringing ${name}. Keep the Nexus app open on that phone — the screen flashes, it buzzes, and a banner plays a sound.`;
 }
 
 function GuideSheet({ onClose }: { onClose: () => void }) {
@@ -89,13 +93,20 @@ function GuideSheet({ onClose }: { onClose: () => void }) {
         router.push(a.to);
       } else if (a.kind === "hub") {
         onClose();
-        useApp.setState({ hub: (a.hub || null) as never, ...(a.hub ? {} : { conversationId: null }) });
+        const place = placeForGuide(a);
+        useApp.setState({
+          hub: (place?.hub ?? null) as never,
+          mobileTab: place?.mobileTab ?? "chats",
+          mobileSidebar: true,
+          conversationId: null,
+          appsTool: a.hub === "apps" ? "phonecheck" : null,
+        });
       } else if (a.kind === "modal") {
         onClose();
         openModal(a.modal as ModalKind);
       } else {
         setBusy(true);
-        say("ai", await ringPhone());
+        say("ai", await ringPhone(a.command ?? "ring"));
       }
     } catch (e) {
       say("ai", e instanceof Error ? e.message : "That didn't work. Try again.");

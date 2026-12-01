@@ -11,6 +11,8 @@ import { sendDrop } from "./nexusDrop";
 import { openConversation } from "./data";
 import { setPhoneFocusUntil } from "./phoneFocus";
 import { locatorOptIn, refreshLocationNow } from "./locator";
+import { haptic } from "./haptics";
+import { beepWav, wavDataUri } from "./ringTone";
 
 export type PhoneCommandKind =
   | "open_url"
@@ -286,13 +288,47 @@ export async function markNoticeSeen(id: number) {
 
 let torchStream: MediaStream | null = null;
 let ringTimer = 0;
+let ringBuzz = 0;
+let ringStop = 0;
 let ringCtx: AudioContext | null = null;
+let ringAudio: HTMLAudioElement | null = null;
+
+type AudioCtor = typeof AudioContext;
+
+function audioCtor(): AudioCtor | null {
+  if (typeof window === "undefined") return null;
+  return window.AudioContext || (window as unknown as { webkitAudioContext?: AudioCtor }).webkitAudioContext || null;
+}
+
+/** Call from a tap so a later ring can make sound. iOS blocks audio that starts from a network event. */
+export function armPhoneAudio() {
+  const Ctor = audioCtor();
+  if (!Ctor) return;
+  try {
+    if (!ringCtx) ringCtx = new Ctor();
+    void ringCtx.resume().catch(() => undefined);
+    const buf = ringCtx.createBuffer(1, 1, 22050);
+    const src = ringCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ringCtx.destination);
+    src.start();
+  } catch {
+    /* this browser still has audio locked */
+  }
+}
 
 export function stopFindEffects() {
   window.clearInterval(ringTimer);
+  window.clearInterval(ringBuzz);
+  window.clearTimeout(ringStop);
   ringTimer = 0;
-  ringCtx?.close().catch(() => undefined);
-  ringCtx = null;
+  ringBuzz = 0;
+  ringStop = 0;
+  if (ringAudio) {
+    ringAudio.pause();
+    ringAudio.src = "";
+    ringAudio = null;
+  }
   torchStream?.getTracks().forEach((track) => track.stop());
   torchStream = null;
   navigator.vibrate?.(0);
@@ -303,40 +339,96 @@ export function stopFindEffects() {
   }
 }
 
-function startRing() {
+function buzz() {
+  try {
+    haptic.heavy();
+  } catch {
+    /* haptics plugin missing */
+  }
+  try {
+    navigator.vibrate?.([400, 180, 400]);
+  } catch {
+    /* iOS Safari ignores vibrate */
+  }
+}
+
+function playBeep() {
+  if (!ringCtx) return;
+  void ringCtx.resume().then(() => {
+    if (!ringCtx) return;
+    const osc = ringCtx.createOscillator();
+    const gain = ringCtx.createGain();
+    osc.frequency.value = 880;
+    gain.gain.value = 0.35;
+    osc.connect(gain);
+    gain.connect(ringCtx.destination);
+    const now = ringCtx.currentTime;
+    osc.start(now);
+    osc.stop(now + 0.4);
+  }).catch(() => undefined);
+}
+
+async function ringBanner() {
+  const cap = (window as unknown as { Capacitor?: { Plugins?: { LocalNotifications?: { requestPermissions?: () => Promise<unknown>; schedule?: (body: unknown) => Promise<unknown> } } } }).Capacitor;
+  const notes = cap?.Plugins?.LocalNotifications;
+  if (!notes?.schedule) return;
+  try {
+    await notes.requestPermissions?.();
+    await notes.schedule({
+      notifications: [
+        {
+          id: 880880,
+          title: "Nexus is ringing this phone",
+          body: "The app is open. Tap Stop on the screen to end it.",
+          sound: "default",
+          channelId: "messages",
+        },
+      ],
+    });
+  } catch {
+    /* notifications are off; the screen and haptics still ring */
+  }
+}
+
+/** Full-screen ring. Sound, haptics, and a banner each fail on their own without cancelling the others. */
+export function startRing() {
   stopFindEffects();
   const flash = document.createElement("div");
   flash.id = "nexus-find-flash";
-  flash.setAttribute("role", "status");
-  flash.textContent = "Nexus is ringing this phone";
-  flash.style.cssText = "position:fixed;inset:0;z-index:80;display:grid;place-items:center;background:#fff;color:#111;font:700 28px system-ui;text-align:center;padding:24px";
+  flash.setAttribute("role", "alertdialog");
+  flash.setAttribute("aria-label", "Nexus is ringing this phone");
+  flash.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:#fff;color:#111;font:700 28px system-ui;text-align:center;padding:24px";
+  const label = document.createElement("div");
+  label.textContent = "Nexus is ringing this phone";
+  const stop = document.createElement("button");
+  stop.type = "button";
+  stop.textContent = "Stop";
+  stop.style.cssText = "margin-top:22px;border:0;border-radius:999px;padding:12px 28px;font:700 16px system-ui;background:#111;color:#fff";
+  stop.onclick = () => stopFindEffects();
+  flash.append(label, stop);
   document.body.appendChild(flash);
   let on = true;
   const blink = window.setInterval(() => {
     on = !on;
     flash.style.background = on ? "#fff" : "#111";
     flash.style.color = on ? "#111" : "#fff";
+    label.style.color = flash.style.color;
   }, 500);
   flash.dataset.timer = String(blink);
-  const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (Ctx) {
-    ringCtx = new Ctx();
-    const beep = () => {
-      if (!ringCtx) return;
-      const osc = ringCtx.createOscillator();
-      const gain = ringCtx.createGain();
-      osc.frequency.value = 880;
-      gain.gain.value = 0.2;
-      osc.connect(gain);
-      gain.connect(ringCtx.destination);
-      osc.start();
-      osc.stop(ringCtx.currentTime + 0.4);
-    };
-    beep();
-    ringTimer = window.setInterval(beep, 1200);
+  armPhoneAudio();
+  try {
+    ringAudio = new Audio(wavDataUri(beepWav()));
+    ringAudio.loop = true;
+    void ringAudio.play().catch(() => undefined);
+  } catch {
+    /* no audio element */
   }
-  navigator.vibrate?.([400, 200, 400, 200, 800]);
-  window.setTimeout(() => stopFindEffects(), 30_000);
+  playBeep();
+  ringTimer = window.setInterval(playBeep, 1200);
+  buzz();
+  ringBuzz = window.setInterval(buzz, 900);
+  void ringBanner();
+  ringStop = window.setTimeout(() => stopFindEffects(), 30_000);
 }
 
 async function startTorch() {
@@ -447,16 +539,18 @@ async function runCommand(command: PhoneCommand) {
     if (command.kind === "ring") {
       startRing();
       toast("Your computer is ringing this phone", "info");
+      if (locatorOptIn()) void refreshLocationNow().catch(() => undefined);
+      return;
     }
     if (!locatorOptIn()) {
-      if (command.kind === "locate") toast("Location sharing is off on this phone. Turn it on in Locator.", "info");
+      toast("Location sharing is off on this phone. Turn it on in Locator.", "info");
       return;
     }
     try {
       await refreshLocationNow();
-      if (command.kind === "locate") toast("Sent a fresh location fix", "success");
+      toast("Sent a fresh location fix", "success");
     } catch {
-      toast(command.kind === "locate" ? "This phone could not read a location fix." : "Ringing. This phone did not share a new fix.", "info");
+      toast("This phone could not read a location fix.", "info");
     }
     return;
   }
@@ -667,14 +761,22 @@ export function usePhoneAgent(userId: string | null) {
     };
     void loadLost();
     void take();
+    const arm = () => armPhoneAudio();
+    window.addEventListener("pointerdown", arm, { once: true });
+    const onVisible = () => {
+      if (!document.hidden) void take();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     const channel = supabase
       .channel(`phone-agent:${mine}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "nexus_handset_commands", filter: `user_id=eq.${userId}` }, () => void take())
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "nexus_handsets", filter: `user_id=eq.${userId}` }, () => void take())
       .subscribe();
-    const timer = window.setInterval(() => void take(), 8000);
+    const timer = window.setInterval(() => void take(), 2500);
     return () => {
       live = false;
+      window.removeEventListener("pointerdown", arm);
+      document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(timer);
       void supabase.removeChannel(channel);
     };

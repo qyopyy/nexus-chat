@@ -48,9 +48,17 @@ export function thisDeviceId() {
   return id;
 }
 
+/** A phone, including the installed Nexus app when its web view hides "iPhone" from the user agent. */
+export function looksLikePhone(ua: string, nativePlatform?: string | null) {
+  if (/iPhone|iPad|Android|Mobile|NexusApp/i.test(ua)) return true;
+  return nativePlatform === "ios" || nativePlatform === "android";
+}
+
 export function isPhoneDevice() {
   if (typeof navigator === "undefined") return false;
-  return /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent);
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
+  const native = cap?.isNativePlatform?.() ? cap.getPlatform?.() ?? null : null;
+  return looksLikePhone(navigator.userAgent, native);
 }
 
 export function detectPlatform(): HandsetPlatform {
@@ -154,8 +162,16 @@ async function writeHandset(battery: number | null, charging: boolean, full_in_s
   lastWrite = Date.now();
   const facts = await deviceFacts();
   const secret = bgSecret();
+  const phone = isPhoneDevice();
+  let ownerOff = false;
+  try {
+    ownerOff = localStorage.getItem("nexus:phonelink:off") === "1";
+  } catch {
+    ownerOff = false;
+  }
   const patch = {
-    kind: isPhoneDevice() ? "phone" as const : "computer" as const,
+    kind: phone ? "phone" as const : "computer" as const,
+    ...(phone && !ownerOff ? { control_enabled: true } : {}),
     battery,
     charging,
     full_in_sec,
