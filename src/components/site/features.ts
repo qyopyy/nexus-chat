@@ -20,7 +20,7 @@ export const FEATURES: Feature[] = [
     emoji: "📸",
     title: "NexusGram",
     blurb: "Posts, Shorts and stories from your friends — built right into your chats.",
-    points: ["Photo & video posts", "Vertical Shorts feed", "Share to any chat in one tap", "Public profiles with link-in-bio"],
+    points: ["Photo & video posts", "Vertical Shorts feed", "Share to any chat in one tap", "Link bio with live follower counts"],
     color: "#ff2bd6",
   },
   {
@@ -48,7 +48,7 @@ export const FEATURES: Feature[] = [
     emoji: "📍",
     title: "Wump live map",
     blurb: "See where friends are — only when they choose to share.",
-    points: ["Friends, family or everyone nearby", "Exact, approximate or city precision", "Nearby alerts", "Map desk: sayable grid, leave-by, fair meeting point"],
+    points: ["Friends, family or everyone nearby", "Exact, approximate or city precision", "Phone Link: ring, coordinates, AirPods stamp", "Map desk: sayable grid, leave-by, fair meeting point"],
     color: "#8b5cff",
   },
   {

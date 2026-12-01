@@ -10,6 +10,7 @@ import { recordVoiceBlob } from "./voiceMemo";
 import { sendDrop } from "./nexusDrop";
 import { openConversation } from "./data";
 import { setPhoneFocusUntil } from "./phoneFocus";
+import { locatorOptIn, refreshLocationNow } from "./locator";
 
 export type PhoneCommandKind =
   | "open_url"
@@ -20,6 +21,7 @@ export type PhoneCommandKind =
   | "vibrate"
   | "torch"
   | "find_stop"
+  | "locate"
   | "play"
   | "pause"
   | "next"
@@ -441,9 +443,21 @@ async function runCommand(command: PhoneCommand) {
     stopFindEffects();
     return;
   }
-  if (command.kind === "ring") {
-    startRing();
-    toast("Your computer is ringing this phone", "info");
+  if (command.kind === "ring" || command.kind === "locate") {
+    if (command.kind === "ring") {
+      startRing();
+      toast("Your computer is ringing this phone", "info");
+    }
+    if (!locatorOptIn()) {
+      if (command.kind === "locate") toast("Location sharing is off on this phone. Turn it on in Locator.", "info");
+      return;
+    }
+    try {
+      await refreshLocationNow();
+      if (command.kind === "locate") toast("Sent a fresh location fix", "success");
+    } catch {
+      toast(command.kind === "locate" ? "This phone could not read a location fix." : "Ringing. This phone did not share a new fix.", "info");
+    }
     return;
   }
   if (command.kind === "vibrate") {

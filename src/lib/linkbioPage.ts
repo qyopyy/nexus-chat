@@ -334,6 +334,10 @@ body{background:${t.bg};overflow-x:hidden}
 .badge{display:inline-grid;place-items:center;min-width:30px;height:30px;padding:0 7px;border-radius:10px;font-size:15px;line-height:1}
 .prem{display:inline-flex;align-items:center;gap:4px;margin-top:10px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;background:${accent}22;color:${accent};box-shadow:inset 0 0 0 1px ${accent}55}
 .bio{margin:14px auto 0;max-width:360px;white-space:pre-wrap;color:${t.muted};font-size:14px}
+.counts{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;max-width:380px;margin:12px auto 0}
+.counts a{display:inline-flex;align-items:baseline;gap:6px;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.08);color:${t.text};text-decoration:none;font-size:12px;font-weight:700}
+.counts b{font-variant-numeric:tabular-nums}
+.counts span{color:${t.muted};font-weight:600}
 .views{margin-top:8px;font-size:12px;color:${t.muted};opacity:.7}
 .links{display:flex;flex-direction:column;gap:10px;margin-top:22px}
 .layout-cards .links{gap:12px}
@@ -427,6 +431,7 @@ ${t.watermark ? `<div class="wm">${esc(t.watermark)}</div>` : ""}
   ${badgeRow ? `<div class="badges" aria-label="Badges">${badgeRow}</div>` : ""}
   ${p.nsfw && !locked ? `<div class="nsfw">18+ · Sensitive content</div>` : ""}
   ${!locked && p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}
+  ${!locked ? `<div class="counts" id="nx-counts" data-u="${esc(p.username)}" hidden></div>` : ""}
   ${!locked && p.show_views ? `<div class="views">${esc(p.view_count)} views</div>` : ""}
   ${countdown}
   ${nowPlaying}
@@ -464,6 +469,36 @@ ${FX_JS}
       .then(function(j){ if(j&&j.ok) location.reload(); else { var err=document.getElementById('err'); if(err) err.style.display='block'; } })
       .catch(function(){ var err=document.getElementById('err'); if(err) err.style.display='block'; });
   })}
+  var counts=document.getElementById('nx-counts');
+  if(counts){
+    var paintCounts=function(rows){
+      counts.textContent='';
+      var shown=(rows||[]).filter(function(row){ return row && row.label; });
+      if(!shown.length){ counts.hidden=true; return; }
+      counts.hidden=false;
+      shown.forEach(function(row){
+        var a=document.createElement('a');
+        a.href=String(row.url||'#');
+        a.target='_blank';
+        a.rel='noopener nofollow';
+        var name=document.createElement('span');
+        name.textContent=row.label;
+        a.appendChild(name);
+        var num=document.createElement('b');
+        num.textContent=row.text||'—';
+        a.appendChild(num);
+        counts.appendChild(a);
+      });
+    };
+    var pollCounts=function(){
+      fetch('/api/linkbio/followers?u='+encodeURIComponent(counts.getAttribute('data-u')||''),{cache:'no-store'})
+        .then(function(r){return r.json()})
+        .then(function(j){ paintCounts(j&&j.rows); })
+        .catch(function(){});
+    };
+    pollCounts();
+    setInterval(pollCounts,45000);
+  }
   var pr=document.getElementById('nx-presence');
   if(pr){
     var poll=function(){

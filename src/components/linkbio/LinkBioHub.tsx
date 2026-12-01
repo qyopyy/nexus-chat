@@ -984,6 +984,7 @@ export default function LinkBioHub({
                 </div>
               )}
               {page.bio && <p className="mx-auto mt-3 max-w-xs whitespace-pre-wrap text-center text-sm text-white/65">{page.bio}</p>}
+              <FollowerStrip username={page.username} />
               {page.countdown_at && Date.parse(page.countdown_at) > Date.now() && (
                 <div className="mx-auto mt-3 max-w-xs rounded-2xl bg-white/10 px-3 py-2 text-center text-xs">
                   <div className="font-bold text-[#c084fc]">⏳ {page.countdown_label || "Countdown"}</div>
@@ -1084,6 +1085,38 @@ export default function LinkBioHub({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function FollowerStrip({ username }: { username: string }) {
+  const [rows, setRows] = useState<{ label: string; text: string | null; url: string }[]>([]);
+  useEffect(() => {
+    if (!username) return;
+    let live = true;
+    const load = () => {
+      void fetch(`/api/linkbio/followers?u=${encodeURIComponent(username)}`, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((body: { rows?: { label: string; text: string | null; url: string }[] }) => {
+          if (live) setRows(body.rows ?? []);
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const timer = window.setInterval(load, 45_000);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [username]);
+  if (!rows.length) return null;
+  return (
+    <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+      {rows.map((row) => (
+        <a key={`${row.label}-${row.url}`} href={row.url} target="_blank" rel="noreferrer" className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold">
+          <span className="font-semibold text-white/55">{row.label}</span> {row.text || "—"}
+        </a>
+      ))}
     </div>
   );
 }

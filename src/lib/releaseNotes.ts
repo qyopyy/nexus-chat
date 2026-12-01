@@ -9,6 +9,10 @@ export const NEXUS_RELEASE: ReleaseNote = {
   version: "1.18.0",
   items: [
     {
+      title: "Ring, coordinates, and live follower counts",
+      body: "Phone Link can ring a phone you own and ask it for a fresh fix from its location services. On iPhone that is Core Location, shown with coordinates and an Apple Maps link. AirPods and the phone can be saved as locate items and stamped with that fix. A Nexus Link bio shows follower counts from the Instagram, TikTok, SoundCloud, X, YouTube, GitHub, Bluesky, and Mastodon links on the page, and refreshes them while the page is open.",
+    },
+    {
       title: "Map desk",
       body: "Nexus Map has a desk of 25 local tools: a sayable grid code, a leave-by clock, a fair meeting point, sun angle, rain hold, last ride, and a note that stays on that corner of the map.",
     },
