@@ -30,6 +30,7 @@ const config: CapacitorConfig = {
       "maps.apple.com",
       // OpenStreetMap / CARTO / Esri tiles + geocode for the live Wump map
       "*.basemaps.cartocdn.com",
+      "tile.openstreetmap.org",
       "*.tile.openstreetmap.org",
       "server.arcgisonline.com",
       "nominatim.openstreetmap.org",

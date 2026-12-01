@@ -81,11 +81,15 @@ export function themeVars(t: MapTheme): Record<string, string> {
   };
 }
 
-/** Dark themes tint the dark map tiles toward the theme's colour (a navy map for Nexus Navy). */
-export function tileFilter(t: MapTheme, style: string): string {
+/**
+ * Dark themes tint the dark map tiles toward the theme's colour (a navy map for Nexus Navy).
+ * `tiles: "light"` means the basemap is the light OpenStreetMap style, which is inverted before the same tint.
+ */
+export function tileFilter(t: MapTheme, style: string, tiles: "light" | "dark" = "dark"): string {
   if (!t.dark || style !== "dark") return "none";
   const rot = Math.round(hueOf(t.colors.accent) - 38);
-  return `brightness(1.55) sepia(1) hue-rotate(${rot - 5}deg) saturate(2.8)`;
+  const tint = `brightness(1.55) sepia(1) hue-rotate(${rot - 5}deg) saturate(2.8)`;
+  return tiles === "light" ? `invert(1) hue-rotate(180deg) ${tint}` : tint;
 }
 /** The tile style that goes with a theme until the person picks one. */
 export function autoStyle(t: MapTheme): "streets" | "dark" {
