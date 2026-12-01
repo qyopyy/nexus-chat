@@ -9,6 +9,14 @@ export const NEXUS_RELEASE: ReleaseNote = {
   version: "1.18.0",
   items: [
     {
+      title: "Map desk",
+      body: "Nexus Map has a desk of 25 local tools: a sayable grid code, a leave-by clock, a fair meeting point, sun angle, rain hold, last ride, and a note that stays on that corner of the map.",
+    },
+    {
+      title: "Chat desk",
+      body: "The plus menu opens 30 draft tools: cool-off before a heated send, a bill split, quiet hours, spoiler wrap, a link check, and a guard that catches the same message sent twice.",
+    },
+    {
       title: "Catch-up, handoff, and a cloud tally",
       body: "Home can copy a list of unread chats. Phone Link writes a handoff from battery and last seen, without coordinates. Cloud shows how much each kind of file holds. Drop lists what expires from the times already stored. Admin shows how long a release has been in review.",
     },

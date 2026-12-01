@@ -26,6 +26,8 @@ import AttachEditor, { shouldOpenAttachEditor } from "./AttachEditor";
 import { FORMAT_COLORS, VANISH_PICKS, wrapSelection } from "@/lib/chatFormat";
 import { charCountLabel, composerPlaceholder, editingEscape, extraFilesNote, firstDroppedFile, limitTone, overLimit, safeDraft, trimDraft } from "@/lib/hundred";
 import { QUICK_KEY, insertPhrase, loadQuickReplies, nextQuickReplies } from "@/lib/quickReplies";
+import { duplicateSend, looksHeated } from "@/lib/chatStudio";
+import ChatDesk from "./ChatDesk";
 
 const SnapCamera = dynamic(() => import("@/components/snap/SnapCamera"), { ssr: false });
 
@@ -78,6 +80,9 @@ export default function Composer({
   const [snapOpen, setSnapOpen] = useState(false);
   const [colorOpen, setColorOpen] = useState(false);
   const [vanishOpen, setVanishOpen] = useState(false);
+  const [deskOpen, setDeskOpen] = useState(false);
+  const cool = useRef<{ text: string; until: number } | null>(null);
+  const lastSent = useRef<{ text: string; at: number } | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const [phrases, setPhrases] = useState<string[]>([]);
   useEffect(() => {
@@ -174,6 +179,21 @@ export default function Composer({
       if (tier < NEED.longMessages && t.length <= MSG_LIMIT_PREMIUM) gate(NEED.longMessages, `Messages over ${MSG_LIMIT_FREE.toLocaleString()} characters`);
       else toast(`Messages can be up to ${limit.toLocaleString()} characters — this one is ${t.length.toLocaleString()}.`, "error");
       return;
+    }
+    if (t) {
+      const now = Date.now();
+      if (looksHeated(t)) {
+        if (!cool.current || cool.current.text !== t || now < cool.current.until) {
+          if (!cool.current || cool.current.text !== t) cool.current = { text: t, until: now + 8000 };
+          toast("Cool-off: this draft is heated. Wait 8 seconds, then send again.", "info");
+          return;
+        }
+      } else cool.current = null;
+      if (duplicateSend(lastSent.current, t, now)) {
+        toast("That is the same message you just sent.", "info");
+        return;
+      }
+      lastSent.current = { text: t, at: now };
     }
     haptic.light();
     // Any /command — built-in or community bots
@@ -365,6 +385,7 @@ export default function Composer({
             </button>
             <ComposerPlus
               conversationId={conversationId}
+              onDesk={() => setDeskOpen(true)}
               phoneItems={(item) => (
                 <>
                   {item("📎", "Attach", "Photo, video, audio or a file", () => fileInput.current?.click())}
@@ -690,6 +711,7 @@ export default function Composer({
       </Sheet>
 
       {snapOpen && <SnapCamera chatId={conversationId} onClose={() => setSnapOpen(false)} onAttach={(f) => setFile(f)} />}
+      {deskOpen && <ChatDesk text={text} chatId={conversationId} onText={setText} onClose={() => setDeskOpen(false)} />}
 
       {file && editOpen && shouldOpenAttachEditor(file) && (
         <AttachEditor
