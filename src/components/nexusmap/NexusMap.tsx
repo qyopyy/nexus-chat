@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bike, Bookmark, BookmarkCheck, Car, ChevronLeft, ChevronRight, ExternalLink, Footprints, House, Layers, LocateFixed, Music, Navigation, Pause, Play, Search, Share2, SkipForward, SlidersHorizontal, X, Zap } from "lucide-react";
+import { Bike, Bookmark, BookmarkCheck, Car, ChevronLeft, ChevronRight, ExternalLink, Footprints, House, Layers, LocateFixed, Music, Navigation, NotebookPen, Pause, Play, Search, Share2, SkipForward, SlidersHorizontal, X, Zap } from "lucide-react";
 import { WUMP_HD, loadLeaflet, newWumpMap, pinIcon, type LeafletNS, type LMap, type WumpMapStyle } from "@/lib/geo";
 import type { WumpPoi, WumpRoute, WumpSearchResult } from "@/lib/wumpApi";
 import { addPlace, fmtDuration, loadPlaces, otherMaps, parsePlaceParams, placeId, placeLink, removePlace, savePlaces, type SavedPlace } from "@/lib/nexusMap";
@@ -36,6 +36,8 @@ import { KIND_INFO, MODE_EMOJI, isKind, type LineKind } from "@/lib/transit/type
 import { useT } from "@/lib/i18n/store";
 import { useMapFriends } from "./useMapFriends";
 import { act, useSpotifyNow } from "./spotifyNow";
+import MapDesk from "./MapDesk";
+import { disambiguate } from "@/lib/mapStudio";
 
 type Place = { name: string; address: string | null; lat: number; lng: number };
 type Mode = WumpRoute["mode"];
@@ -120,6 +122,8 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
   const [pois, setPois] = useState<WumpPoi[]>([]);
   const [saved, setSaved] = useState<SavedPlace[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [deskOn, setDeskOn] = useState(false);
+  const [deskAt, setDeskAt] = useState<{ lat: number; lng: number } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [snap, setSnap] = useState<Snap>(0);
   // navigation
@@ -1139,6 +1143,19 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
             <button type="button" onClick={() => locate()} aria-label="My location" className="grid size-11 place-items-center active:bg-white/10">
               <LocateFixed className="size-5 text-[var(--m-accent)]" />
             </button>
+            <span className="mx-2 h-px bg-[var(--m-line)]" />
+            <button
+              type="button"
+              onClick={() => {
+                const me = meRef.current;
+                setDeskAt(me ? { lat: me[0], lng: me[1] } : home ? { lat: home.lat, lng: home.lng } : null);
+                setDeskOn(true);
+              }}
+              aria-label="Map desk"
+              className="grid size-11 place-items-center active:bg-white/10"
+            >
+              <NotebookPen className="size-5" />
+            </button>
           </div>
         </>
       )}
@@ -1254,19 +1271,22 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
                 <ul className="divide-y divide-[var(--m-line)]">
                   {searching && results.length === 0 && <li className="py-3 text-sm text-[var(--m-sub)]">Searching…</li>}
                   {!searching && results.length === 0 && <li className="py-3 text-sm text-[var(--m-sub)]">No places found.</li>}
-                  {results.map((r) => (
+                  {disambiguate(results.map((r) => ({ name: r.name, area: r.address?.split(",")[0]?.trim() || null }))).map((hit, i) => {
+                    const r = results[i];
+                    return (
                     <li key={r.id}>
                       <button type="button" onClick={() => void pick(r.lat, r.lng, r.name, r.address)} className="flex w-full items-center gap-3 py-2.5 text-left active:opacity-70">
                         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--m-accent)] text-[var(--m-on-accent)]">
                           <Navigation className="size-4" />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[15px] font-semibold">{r.name}</span>
+                          <span className="block truncate text-[15px] font-semibold">{hit.label}</span>
                           {r.address && <span className="block truncate text-xs text-[var(--m-sub)]">{r.address}</span>}
                         </span>
                       </button>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               ) : (
                 <>
@@ -1557,6 +1577,14 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
         </MapSheet>
       )}
 
+      {deskOn && (
+        <MapDesk
+          place={sel ?? (home ? { name: home.name, lat: home.lat, lng: home.lng } : { name: "Budapest", lat: 47.4979, lng: 19.0402 })}
+          origin={deskAt}
+          steps={route?.steps.map((step) => step.text) ?? []}
+          onClose={() => setDeskOn(false)}
+        />
+      )}
       {settingsOpen && (
         <MapSettings
           prefs={prefs}

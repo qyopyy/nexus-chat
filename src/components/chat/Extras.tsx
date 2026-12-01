@@ -25,7 +25,7 @@ import LocationPicker from "@/components/maps/LocationPicker";
 export type MenuItem = (emoji: string, label: string, sub: string, fn: () => void) => ReactNode;
 
 /** `phoneItems` are extra menu entries that only show on phones, where the chat bar keeps just + / text / send. */
-export function ComposerPlus({ conversationId, phoneItems }: { conversationId: string; phoneItems?: (item: MenuItem) => ReactNode }) {
+export function ComposerPlus({ conversationId, phoneItems, onDesk }: { conversationId: string; phoneItems?: (item: MenuItem) => ReactNode; onDesk?: () => void }) {
   const me = useApp((s) => s.userId);
   const friendships = useApp((s) => s.friendships);
   const profiles = useApp((s) => s.profiles);
@@ -59,6 +59,7 @@ export function ComposerPlus({ conversationId, phoneItems }: { conversationId: s
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div className="absolute bottom-12 left-0 z-50 max-h-[62dvh] w-72 max-w-[calc(100vw-1rem)] animate-pop overflow-y-auto overscroll-contain rounded-2xl bg-menu p-1.5 shadow-2xl ring-1 ring-white/10">
             {phoneItems && <div className="min-[521px]:hidden">{phoneItems(item)}</div>}
+            {onDesk && item("🧰", "Chat desk", "Cool-off, bills, spoilers, and the rest of this draft", onDesk)}
             {item("🥁", "Start a Jam", "A beat everyone in this chat edits live", () => void startJam(conversationId))}
             {item("🎹", "FL Studio lab", "Shortcuts, scales, MIDI export for producers", () => {
               useApp.setState({ hub: "apps", appsTool: "flstudio", mobileTab: "apps" });

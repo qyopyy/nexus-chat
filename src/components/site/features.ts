@@ -6,7 +6,7 @@ export const FEATURES: Feature[] = [
     emoji: "💬",
     title: "Chat that feels alive",
     blurb: "DMs, groups and servers with everything you'd expect — and a lot you wouldn't.",
-    points: ["Voice messages, polls, stickers & GIFs", "Message effects, reactions and replies", "Scheduled messages and disappearing timers", "Muted words, blocking and reports"],
+    points: ["Voice messages, polls, stickers & GIFs", "Message effects, reactions and replies", "Scheduled messages and disappearing timers", "Chat desk: cool-off, bill split, quiet hours, spoilers"],
     color: "#5865f2",
   },
   {
@@ -48,7 +48,7 @@ export const FEATURES: Feature[] = [
     emoji: "📍",
     title: "Wump live map",
     blurb: "See where friends are — only when they choose to share.",
-    points: ["Friends, family or everyone nearby", "Exact, approximate or city precision", "Nearby alerts", "Standalone iPhone app"],
+    points: ["Friends, family or everyone nearby", "Exact, approximate or city precision", "Nearby alerts", "Map desk: sayable grid, leave-by, fair meeting point"],
     color: "#8b5cff",
   },
   {
