@@ -55,14 +55,14 @@ export function looksLikePhone(ua: string, nativePlatform?: string | null) {
 }
 
 export function isPhoneDevice() {
-  if (typeof navigator === "undefined") return false;
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
   const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
   const native = cap?.isNativePlatform?.() ? cap.getPlatform?.() ?? null : null;
   return looksLikePhone(navigator.userAgent, native);
 }
 
 export function detectPlatform(): HandsetPlatform {
-  if (typeof navigator === "undefined") return "web";
+  if (typeof window === "undefined" || typeof navigator === "undefined") return "web";
   const ua = navigator.userAgent;
   const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean; getPlatform?: () => string } }).Capacitor;
   if (/Electron|NexusDesktop/i.test(ua)) return "desktop";
