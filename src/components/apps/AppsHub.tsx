@@ -84,6 +84,7 @@ import SpotifyTakedown from "@/components/music/SpotifyTakedown";
 import BumpHub from "@/components/bump/BumpHub";
 import BrowserHub from "@/components/browser/BrowserHub";
 import LinkBioHub, { openLinkBio } from "@/components/linkbio/LinkBioHub";
+import MuseBooth from "@/components/muse/MuseBooth";
 import IpaDownloads from "@/components/apps/IpaDownloads";
 import TestFlightInvites from "@/components/apps/TestFlightInvites";
 import { openBump } from "@/lib/bump";
@@ -94,6 +95,7 @@ import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 
 type ToolId =
   | "snap"
+  | "muse"
   | "map"
   | "pet"
   | "kreta"
@@ -168,6 +170,15 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#ff3b4e,#7a0a1c 55%,#0a0204)",
     emoji: "📸",
     Icon: Camera,
+  },
+  {
+    id: "muse",
+    name: "Nexus Booth",
+    tag: "15s clips · your sound · effects · duets",
+    desc: "A vertical booth for 15-second clips. Add a sound you already have, pick an effect, write a caption, and duet beside your last clip. Clips stay on this device.",
+    bg: "linear-gradient(135deg,#fb7185,#7c3aed 55%,#111827)",
+    emoji: "🎬",
+    Icon: Film,
   },
   {
     id: "map",
@@ -623,6 +634,13 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
         <p className="max-w-sm text-sm text-sub">Call anyone on Nexus with voice or video, keep recents, and dial real phone numbers when the owner has switched that on.</p>
         <a href="/call/app" className="rounded-full bg-accent px-6 py-3 font-bold text-white">Open Nexus Call</a>
         <button onClick={backToGrid} className="text-sm text-sub hover:text-txt">Back</button>
+      </div>
+    );
+  }
+  if (tool === "muse") {
+    return (
+      <div className="relative h-full min-h-0 flex-1">
+        <MuseBooth onBack={backToGrid} />
       </div>
     );
   }
