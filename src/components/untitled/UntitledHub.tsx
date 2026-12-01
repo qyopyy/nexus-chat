@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { duplicateTitles } from "@/lib/pack35";
 import { CueSheetCard } from "@/components/round/DeskCards";
+import WorkloadCard from "./WorkloadCard";
 import { cutListText, uniqueCutTitle } from "@/lib/untitledCuts";
 import {
   ArrowLeft,
@@ -266,7 +267,10 @@ function Home() {
       )}
 
       {projects && projects.length > 0 && (
+        <>
+        <WorkloadCard projects={projects} />
         <CueSheetCard projects={projects.map((project) => ({ title: project.title, trackCount: project.track_count, updatedAt: project.updated_at, visibility: project.visibility }))} />
+        </>
       )}
 
       {projects && duplicateTitles(projects.map((project) => project.title)).length > 0 && (
