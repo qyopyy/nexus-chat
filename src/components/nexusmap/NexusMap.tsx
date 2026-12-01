@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bike, Bookmark, BookmarkCheck, Car, ChevronLeft, ChevronRight, ExternalLink, Footprints, House, Layers, LocateFixed, Music, Navigation, Pause, Play, Search, Share2, SkipForward, SlidersHorizontal, X, Zap } from "lucide-react";
-import { loadLeaflet, newWumpMap, pinIcon, type LeafletNS, type LMap, type WumpMapStyle } from "@/lib/geo";
+import { WUMP_HD, loadLeaflet, newWumpMap, pinIcon, type LeafletNS, type LMap, type WumpMapStyle } from "@/lib/geo";
 import type { WumpPoi, WumpRoute, WumpSearchResult } from "@/lib/wumpApi";
 import { addPlace, fmtDuration, loadPlaces, otherMaps, parsePlaceParams, placeId, placeLink, removePlace, savePlaces, type SavedPlace } from "@/lib/nexusMap";
 import { fmtDist, fmtSpeed, loadPrefs, savePrefs, DEFAULT_PREFS, type MapPrefs, type MapStyleId } from "@/lib/mapPrefs";
@@ -1085,7 +1085,7 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
   const effIdx = pt ? cands.reduce((b, c, i) => (routeEnergy(c, pt).amount < routeEnergy(cands[b], pt).amount ? i : b), 0) : -1;
   const saved1 = en && cands.length > 1 && pt && candIdx !== fastestIdx ? routeEnergy(cands[fastestIdx], pt).amount - en.amount : 0;
   const nowTrack = sp.state?.track && spConnected ? sp.state : null;
-  const tint = tileFilter(theme, style);
+  const tint = tileFilter(theme, style, WUMP_HD ? "dark" : "light");
   const wrapStyle: React.CSSProperties = rotSize
     ? { left: (host.w - rotSize) / 2, top: (host.h - rotSize) / 2, width: rotSize, height: rotSize, transformOrigin: "50% 50%" }
     : { inset: 0 };

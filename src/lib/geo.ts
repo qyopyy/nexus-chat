@@ -1,7 +1,7 @@
 "use client";
 
 // GeoGuess — real geotagged photos from Wikimedia Commons (free, CORS-enabled API), guessed on an
-// OpenStreetMap/CARTO world map rendered with Leaflet (loaded on demand from a CDN).
+// OpenStreetMap world map rendered with Leaflet (loaded on demand from a CDN).
 
 export type GeoRound = { url: string; lat: number; lng: number; title: string; page: string; credit: string; license: string };
 
@@ -228,10 +228,10 @@ export function loadLeaflet(): Promise<LeafletNS> {
 
 export function newMap(L: LeafletNS, el: HTMLElement): LMap {
   const m = L.map(el, { worldCopyJump: true, minZoom: 1, zoomControl: true, attributionControl: true }).setView([25, 10], 1);
-  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
-    attribution: "© OpenStreetMap contributors © CARTO",
-    subdomains: "abcd",
-    maxZoom: 18,
+  const streets = KEYLESS_WUMP_TILES.streets;
+  L.tileLayer(streets.url, {
+    attribution: streets.attr,
+    maxZoom: streets.maxZoom,
   }).addTo(m);
   return m;
 }
@@ -241,7 +241,25 @@ export const WUMP_STYLE_LABEL: Record<WumpMapStyle, string> = { streets: "Street
 
 /** Optional HD map provider: set NEXT_PUBLIC_MAPTILER_KEY (a public, domain-restricted MapTiler key) in Vercel. */
 const MT = process.env.NEXT_PUBLIC_MAPTILER_KEY || "";
-type TileDef = { url: string; attr: string; maxZoom: number; subdomains?: string; tileSize?: number; zoomOffset?: number; overlay?: { url: string; attr: string } };
+type TileDef = { url: string; attr: string; maxZoom: number; subdomains?: string; tileSize?: number; zoomOffset?: number; overlay?: { url: string; attr: string; subdomains?: string } };
+const OSM_STREETS = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const ESRI_SATELLITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+/** Place names for the satellite hybrid. CARTO's label tiles have required an API key since September 2026 and otherwise render as a watermark. */
+const ESRI_LABELS = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+
+/** Keyless Leaflet basemaps. CARTO raster tiles now refuse anonymous requests. Dark themes invert these light OpenStreetMap tiles in the map tint. */
+export const KEYLESS_WUMP_TILES: Record<WumpMapStyle, TileDef> = {
+  streets: { url: OSM_STREETS, attr: "© OpenStreetMap contributors", maxZoom: 19 },
+  dark: { url: OSM_STREETS, attr: "© OpenStreetMap contributors", maxZoom: 19 },
+  satellite: { url: ESRI_SATELLITE, attr: "© Esri, Maxar, Earthstar Geographics", maxZoom: 18 },
+  hybrid: {
+    url: ESRI_SATELLITE,
+    attr: "© Esri, Maxar, Earthstar Geographics",
+    maxZoom: 18,
+    overlay: { url: ESRI_LABELS, attr: "© Esri" },
+  },
+  outdoors: { url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", attr: "© OpenStreetMap © OpenTopoMap (CC-BY-SA)", maxZoom: 17, subdomains: "abc" },
+};
 const WUMP_TILES: Record<WumpMapStyle, TileDef> = MT
   ? {
       streets: { url: `https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}@2x.png?key=${MT}`, attr: "© MapTiler © OpenStreetMap", maxZoom: 20, tileSize: 512, zoomOffset: -1 },
@@ -250,21 +268,10 @@ const WUMP_TILES: Record<WumpMapStyle, TileDef> = MT
       hybrid: { url: `https://api.maptiler.com/maps/hybrid/{z}/{x}/{y}@2x.jpg?key=${MT}`, attr: "© MapTiler © OpenStreetMap", maxZoom: 20, tileSize: 512, zoomOffset: -1 },
       outdoors: { url: `https://api.maptiler.com/maps/outdoor-v2/{z}/{x}/{y}@2x.png?key=${MT}`, attr: "© MapTiler © OpenStreetMap", maxZoom: 20, tileSize: 512, zoomOffset: -1 },
     }
-  : {
-      streets: { url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", attr: "© OpenStreetMap © CARTO", maxZoom: 19, subdomains: "abcd" },
-      dark: { url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", attr: "© OpenStreetMap © CARTO", maxZoom: 19, subdomains: "abcd" },
-      satellite: { url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", attr: "© Esri", maxZoom: 18 },
-      hybrid: {
-        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-        attr: "© Esri",
-        maxZoom: 18,
-        overlay: { url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png", attr: "© OpenStreetMap © CARTO" },
-      },
-      outdoors: { url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", attr: "© OpenStreetMap © OpenTopoMap (CC-BY-SA)", maxZoom: 17, subdomains: "abc" },
-    };
+  : KEYLESS_WUMP_TILES;
 export const WUMP_HD = !!MT;
 
-/** Wump live map — OSM/CARTO tiles, street-level default, zoom controls hidden (FABs own chrome). */
+/** Wump live map — OSM tiles (or MapTiler when a key is set), street-level default, zoom controls hidden (FABs own chrome). */
 export function newWumpMap(
   L: LeafletNS,
   el: HTMLElement,
@@ -301,7 +308,7 @@ export function newWumpMap(
         crossOrigin: true,
       }).addTo(m),
     ];
-    if (t.overlay) layers.push(L.tileLayer(t.overlay.url, { attribution: t.overlay.attr, subdomains: "abcd", maxZoom: 20, maxNativeZoom: 19, pane: "overlayPane" }).addTo(m));
+    if (t.overlay) layers.push(L.tileLayer(t.overlay.url, { attribution: t.overlay.attr, subdomains: t.overlay.subdomains ?? "abc", maxZoom: 20, maxNativeZoom: 19, pane: "overlayPane" }).addTo(m));
     current = s;
   };
   setStyle(style);

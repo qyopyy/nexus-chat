@@ -76,13 +76,13 @@ export default function SnapAppRoot() {
   if (recovering && session) return <ResetPasswordScreen onDone={() => setRecovering(false)} />;
   if (!session)
     return (
-      <>
+      <div className="h-full [&>.auth-bg]:pt-20">
         <AuthScreen initialMode="login" />
         <div className="pointer-events-none fixed inset-x-3 z-[60] rounded-2xl bg-black/85 px-4 py-2 text-center text-white shadow-lg" style={{ top: "calc(env(safe-area-inset-top) + 8px)" }}>
           <b className="text-sm tracking-wide">NEXUS SNAP</b>
           <p className="text-[11px] text-white/70">Sign in with your Nexus account or Apple. Photos and videos save to your Nexus Drive.</p>
         </div>
-      </>
+      </div>
     );
   if (needsMfa) return <AuthScreen initialMode="mfa" />;
   if (!bootstrapped) return spinner;

@@ -36,6 +36,7 @@ const config: CapacitorConfig = {
       "*.openfreemap.org",
       "server.arcgisonline.com",
       "*.basemaps.cartocdn.com",
+      "tile.openstreetmap.org",
       "*.tile.opentopomap.org",
       "api.maptiler.com",
       "tiles.stadiamaps.com",

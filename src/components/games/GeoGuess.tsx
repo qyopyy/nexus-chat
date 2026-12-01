@@ -297,7 +297,7 @@ export default function GeoGuess({ onBack, mobile }: { onBack: () => void; mobil
                   Join
                 </button>
               </div>
-              <p className="mt-3 text-xs text-white/50">Photos: Wikimedia Commons contributors (credited after every round). Map © OpenStreetMap contributors © CARTO.</p>
+              <p className="mt-3 text-xs text-white/50">Photos: Wikimedia Commons contributors (credited after every round). Map © OpenStreetMap contributors.</p>
             </div>
             <Leaderboard rows={board} me={me} />
           </div>

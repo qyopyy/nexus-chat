@@ -169,7 +169,7 @@ export default function MapSettings({
           <LanguagePicker />
         </Section>
 
-        <p className="px-5 pt-1 text-[11px] leading-relaxed text-[var(--m-faint)]">Map data © OpenStreetMap contributors. Tiles © OpenFreeMap / MapTiler / CARTO / Esri. Routes by OSRM / OpenRouteService.</p>
+        <p className="px-5 pt-1 text-[11px] leading-relaxed text-[var(--m-faint)]">Map data © OpenStreetMap contributors. Tiles © OpenStreetMap / OpenFreeMap / MapTiler / Esri. Routes by OSRM / OpenRouteService.</p>
       </div>
     </div>
   );
