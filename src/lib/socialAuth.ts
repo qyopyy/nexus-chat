@@ -13,6 +13,10 @@ import { authRedirectTo } from "./authReturn";
 export const SOCIAL = [
   { id: "google", label: "Google", provider: "google" },
   { id: "github", label: "GitHub", provider: "github" },
+  { id: "apple", label: "Apple", provider: "apple" },
+  { id: "x", label: "X", provider: "x" },
+  { id: "discord", label: "Discord", provider: "discord" },
+  { id: "spotify", label: "Spotify", provider: "spotify" },
   { id: "tiktok", label: "TikTok", provider: "custom:tiktok" },
   { id: "instagram", label: "Instagram", provider: "custom:instagram" },
 ] as const;
@@ -27,7 +31,12 @@ export async function signInWithSocial(id: SocialId): Promise<{ ok: true } | { o
     options: {
       redirectTo: authRedirectTo(),
       skipBrowserRedirect: false,
-      scopes: id === "google" ? "openid email profile" : id === "github" ? "read:user user:email" : undefined,
+      scopes:
+        id === "google" ? "openid email profile"
+        : id === "github" ? "read:user user:email"
+        : id === "discord" ? "identify email"
+        : id === "spotify" ? "user-read-email"
+        : undefined,
     },
   });
   if (error) return { ok: false, error: errorText(error) || error.message };
