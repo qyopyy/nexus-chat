@@ -11,6 +11,7 @@ import { sanitizeDownloadName } from "@/lib/fileSafety";
 import { linkListText } from "@/lib/linkListText";
 import { countLinks } from "@/lib/pack35";
 import { LinkLintCard } from "@/components/round/DeskCards";
+import SectionCard from "./SectionCard";
 import { normalizeLink, PLATFORMS } from "@/lib/links";
 import {
   LINKBIO_BACKGROUNDS,
@@ -504,6 +505,7 @@ export default function LinkBioHub({
             <section className="rounded-2xl bg-white/5 p-4 ring-1 ring-white/10">
               <h2 className="mb-3 text-sm font-bold tracking-wide text-white/70 uppercase">Links</h2>
               <LinkLintCard links={links} />
+              <SectionCard links={links} />
               <div className="mb-3 space-y-2">
                 {links.map((l, i) => (
                   <div key={`${l.url}-${i}`}>

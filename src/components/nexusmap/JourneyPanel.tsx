@@ -5,6 +5,7 @@ import { ArrowDownUp, ChevronDown, Search, X } from "lucide-react";
 import { bestPlace, type Journey, type Place } from "@/lib/transit/menetrend";
 import { useT } from "@/lib/i18n/store";
 import { loadJourneys, rememberJourney } from "@/components/round/DeskCards";
+import TripNotes from "./TripNotes";
 import { cn } from "@/lib/utils";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -158,6 +159,7 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
             <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label={t("Day")} className="rounded-xl bg-[var(--m-card)] px-3 py-2.5 text-sm font-semibold text-[var(--m-txt)] outline-none" />
             <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label={t("Time")} className="rounded-xl bg-[var(--m-card)] px-3 py-2.5 text-sm font-semibold text-[var(--m-txt)] outline-none" />
           </div>
+          <TripNotes from={from?.name || fromText} to={to?.name || toText} actualMin={res && res[0] ? res[0].minutes : null} />
           {saved.length > 0 && (
             <ul className="space-y-1 text-xs text-[var(--m-sub)]">
               {saved.slice(0, 4).map((trip) => (
