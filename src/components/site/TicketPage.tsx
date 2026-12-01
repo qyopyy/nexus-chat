@@ -22,7 +22,13 @@ export default function TicketPage() {
   }, []);
   const load = useCallback(async () => {
     if (!ids?.id || !ids.k) return setT(null);
-    const { data } = await supabase.rpc("get_support_ticket", { p_id: ids.id, p_key: ids.k });
+    const { data, error } = await supabase.rpc("get_support_ticket", { p_id: ids.id, p_key: ids.k });
+    if (error) {
+      setErr(error.message);
+      setT(null);
+      return;
+    }
+    setErr(null);
     setT((data as Thread | null) ?? null);
   }, [ids]);
   useEffect(() => {
@@ -47,8 +53,8 @@ export default function TicketPage() {
           <div className="h-60 animate-pulse rounded-3xl bg-white/[.04]" />
         ) : t === null ? (
           <div className="rounded-3xl bg-white/[.04] p-8 text-center ring-1 ring-white/10">
-            <h1 className="text-2xl font-black">Ticket not found</h1>
-            <p className="mt-2 text-white/60">Check the link in your email, or open a new ticket.</p>
+            <h1 className="text-2xl font-black">{err ? "Couldn't open that ticket" : "Ticket not found"}</h1>
+            <p className="mt-2 text-white/60">{err ?? "Check the link in your email, or open a new ticket."}</p>
             <a href="/contact" className="site-btn mt-6 inline-block rounded-full bg-[#5865f2] px-6 py-3 font-bold">
               Contact us
             </a>

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
+import { addMapPin, removeMapPin, type SavedPin } from "@/lib/mapPins";
 import {
   MAP_FEATURES,
   balancePoint,
@@ -41,6 +42,8 @@ function readNote(key: string) {
 
 /** Local map tools for the selected pin. Nothing here is sent unless you copy it. */
 export default function MapDesk({ place, origin, steps = [], onClose }: { place: LL & { name: string }; origin: LL | null; steps?: string[]; onClose: () => void }) {
+  const [pins, setPins] = useState<SavedPin[]>([]);
+  const [pinError, setPinError] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [arrive, setArrive] = useState("18:00");
   const [rain, setRain] = useState(0.2);
@@ -49,6 +52,12 @@ export default function MapDesk({ place, origin, steps = [], onClose }: { place:
   useEffect(() => {
     setNote(readNote(key));
   }, [key]);
+  useEffect(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("nx.map.pins") ?? "[]") as unknown;
+      if (Array.isArray(raw)) setPins(raw.filter((row): row is SavedPin => !!row && typeof row.name === "string" && Number.isFinite(row.lat)));
+    } catch { /* private mode */ }
+  }, []);
 
   const lines = useMemo(() => {
     const from = origin ?? { lat: place.lat - 0.01, lng: place.lng - 0.01 };
@@ -110,6 +119,32 @@ export default function MapDesk({ place, origin, steps = [], onClose }: { place:
           </button>
         </div>
         <p className="mb-3 text-sm text-white/70">{place.name}. {MAP_FEATURES.length} tools that stay on this phone until you copy them.</p>
+        <div className="mb-3 rounded-2xl bg-black/25 px-3 py-2 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold">Saved pins</span>
+            <button type="button" className="text-xs underline" onClick={() => {
+              const result = addMapPin(pins, place, Date.now());
+              setPinError(result.error);
+              if (!result.error) {
+                setPins(result.list);
+                try { localStorage.setItem("nx.map.pins", JSON.stringify(result.list)); } catch { /* private mode */ }
+              }
+            }}>Save this pin</button>
+          </div>
+          {pinError && <p className="mt-1 text-xs text-red-300">{pinError}</p>}
+          <ul className="mt-2 space-y-1 text-xs text-white/70">
+            {pins.slice(0, 6).map((pin) => (
+              <li key={pin.id} className="flex justify-between gap-2">
+                <span className="truncate">{pin.name} · {pin.lat.toFixed(3)}, {pin.lng.toFixed(3)}</span>
+                <button type="button" onClick={() => {
+                  const next = removeMapPin(pins, pin.id);
+                  setPins(next);
+                  try { localStorage.setItem("nx.map.pins", JSON.stringify(next)); } catch { /* private mode */ }
+                }}>Remove</button>
+              </li>
+            ))}
+          </ul>
+        </div>
         <div className="mb-3 grid grid-cols-2 gap-2 text-sm">
           <label className="block">Arrive by
             <input value={arrive} onChange={(e) => setArrive(e.target.value)} className="mt-1 w-full rounded-xl bg-black/30 px-3 py-2" />

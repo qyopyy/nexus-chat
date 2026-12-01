@@ -1,17 +1,13 @@
 import { NextResponse } from "next/server";
 import { confirmationMail, emailConfigured, rpc, sendMail, ticketLink } from "@/lib/supportMail";
+import { tooManyTickets } from "@/lib/ticketRate";
 
 export const dynamic = "force-dynamic";
 
 // light per-instance flood guard (the database also limits per email)
 const hits = new Map<string, number[]>();
 function tooMany(ip: string) {
-  const now = Date.now();
-  const list = (hits.get(ip) ?? []).filter((t) => now - t < 10 * 60_000);
-  list.push(now);
-  hits.set(ip, list);
-  if (hits.size > 5000) hits.clear();
-  return list.length > 5;
+  return tooManyTickets(hits, ip);
 }
 
 type Ticket = { id: string; ticket_no: number; key: string; email: string; name: string; subject: string };

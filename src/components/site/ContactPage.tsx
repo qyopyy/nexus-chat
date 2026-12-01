@@ -29,6 +29,7 @@ export default function ContactPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<{ ticket_no: number; link: string; emailed: boolean } | null>(null);
+  const [mine, setMine] = useState<{ ticket_no: number; subject: string; status: string }[] | null>(null);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
   // signed-in members get their details filled in
@@ -38,6 +39,8 @@ export default function ContactPage() {
       if (!u) return;
       const { data: p } = await supabase.from("profiles").select("display_name").eq("id", u.id).maybeSingle();
       setF((x) => ({ ...x, email: x.email || u.email || "", name: x.name || (p as { display_name?: string } | null)?.display_name || "" }));
+      const { data: tickets, error } = await supabase.rpc("my_support_tickets");
+      if (!error && Array.isArray(tickets)) setMine(tickets as { ticket_no: number; subject: string; status: string }[]);
     });
   }, []);
 
@@ -72,6 +75,13 @@ export default function ContactPage() {
           <p className="site-rise mx-auto mt-3 max-w-xl text-white/65" style={{ animationDelay: "100ms" }}>
             Send us a message — you&apos;ll get a ticket number and our reply by email.
           </p>
+          {mine && mine.length > 0 && (
+            <ul className="mx-auto mt-6 max-w-xl space-y-1 text-left text-sm text-white/70">
+              {mine.slice(0, 5).map((ticket) => (
+                <li key={ticket.ticket_no}>#{ticket.ticket_no} · {ticket.subject} · {ticket.status}. Open it from the link in your email.</li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <div className="mt-10 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
