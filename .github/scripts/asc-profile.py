@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Write an App Store profile that includes the certificate inside the .p12."""
+import base64, json, os, subprocess, time, urllib.request, urllib.error
+from pathlib import Path
+
+def b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+def der_to_raw(der: bytes) -> bytes:
+    if der[0] != 0x30:
+        raise SystemExit("Apple key signature was not DER")
+    i = 2
+    def read_int(i: int):
+        if der[i] != 0x02:
+            raise SystemExit("Apple key signature was not DER")
+        ln = der[i + 1]
+        i += 2
+        if ln & 0x80:
+            n = ln & 0x7F
+            ln = int.from_bytes(der[i:i + n], "big")
+            i += n
+        val = der[i:i + ln].lstrip(b"\x00") or b"\x00"
+        return val.rjust(32, b"\x00")[-32:], i + ln
+    r, i = read_int(i)
+    s, _ = read_int(i)
+    return r + s
+
+def token(key_path: str) -> str:
+    header = b64url(json.dumps({"alg": "ES256", "kid": os.environ["ASC_KEY_ID"], "typ": "JWT"}).encode())
+    now = int(time.time())
+    payload = b64url(json.dumps({
+        "iss": os.environ["ASC_ISSUER_ID"],
+        "iat": now,
+        "exp": now + 600,
+        "aud": "appstoreconnect-v1",
+    }).encode())
+    signing = f"{header}.{payload}".encode()
+    der = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", key_path], input=signing)
+    return f"{header}.{payload}.{b64url(der_to_raw(der))}"
+
+def api(tok: str, method: str, url: str, payload=None):
+    data = None if payload is None else json.dumps(payload).encode()
+    req = urllib.request.Request(url, data=data, method=method, headers={
+        "Authorization": f"Bearer {tok}",
+        "Content-Type": "application/json",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=40) as res:
+            raw = res.read()
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"App Store Connect {method} failed: {e.code} {e.read().decode()[:300]}")
+
+def fingerprint(data: bytes) -> str:
+    cmd = ["openssl", "x509", "-noout", "-fingerprint", "-sha1"]
+    if not data.startswith(b"-----"):
+        cmd[2:2] = ["-inform", "DER"]
+    out = subprocess.check_output(cmd, input=data)
+    return out.decode().split("=", 1)[1].strip().replace(":", "").upper()
+
+def main():
+    bundle = os.environ["BUNDLE_ID"]
+    leaf = Path(os.environ["LEAF_PEM"]).read_bytes()
+    wanted = fingerprint(leaf)
+    key_path = os.environ["ASC_KEY_PATH"]
+    tok = token(key_path)
+    certs = api(tok, "GET", "https://api.appstoreconnect.apple.com/v1/certificates?limit=50")
+    cert_id = None
+    for item in certs.get("data") or []:
+        attrs = item.get("attributes") or {}
+        content = attrs.get("certificateContent")
+        if not content or attrs.get("certificateType") not in ("DISTRIBUTION", "IOS_DISTRIBUTION"):
+            continue
+        if fingerprint(base64.b64decode(content)) == wanted:
+            cert_id = item["id"]
+            break
+    if not cert_id:
+        raise SystemExit("The .p12 certificate is not an Apple Distribution certificate on this team.")
+    found = api(tok, "GET", "https://api.appstoreconnect.apple.com/v1/bundleIds?filter[identifier]=" + urllib.parse.quote(bundle) + "&limit=20")
+    rows = [row for row in (found.get("data") or []) if (row.get("attributes") or {}).get("identifier") == bundle]
+    if not rows:
+        raise SystemExit(f"No App ID is registered for {bundle}.")
+    bundle_id = rows[0]["id"]
+    created = api(tok, "POST", "https://api.appstoreconnect.apple.com/v1/profiles", {
+        "data": {
+            "type": "profiles",
+            "attributes": {"name": f"CI {bundle.split('.')[-1]} {int(time.time())}", "profileType": "IOS_APP_STORE"},
+            "relationships": {
+                "bundleId": {"data": {"type": "bundleIds", "id": bundle_id}},
+                "certificates": {"data": [{"type": "certificates", "id": cert_id}]},
+            },
+        }
+    })
+    content = ((created.get("data") or {}).get("attributes") or {}).get("profileContent")
+    if not content:
+        raise SystemExit("App Store Connect did not return a profile.")
+    Path(os.environ["PROFILE_PATH"]).write_bytes(base64.b64decode(content))
+    print("Wrote a new App Store profile for", bundle)
+
+if __name__ == "__main__":
+    import urllib.parse
+    main()
