@@ -1,6 +1,6 @@
 {
   "name": "nexus-browser-mobile",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Nexus Browser for iOS/Android (Capacitor): private web browser with ad/tracker shields, encrypted DNS and reader mode.",
   "scripts": {

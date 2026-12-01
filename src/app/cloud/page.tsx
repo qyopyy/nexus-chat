@@ -7,6 +7,7 @@ import { useApp } from "@/store/app";
 import { addCloudFiles, addVoiceMemo, cloudUrl, deleteCloud, listCloud, sendCloudToPhones, syncCloudIfDue, type CloudFile } from "@/lib/nexusCloud";
 import { beginVoiceMemo } from "@/lib/voiceMemo";
 import CloudAlbums from "@/components/cloud/CloudAlbums";
+import { CloudSpaceCard } from "@/components/round/DeskCards";
 import { fmtBytes } from "@/lib/acetateAudio";
 
 export default function NexusCloudPage() {
@@ -111,6 +112,7 @@ export default function NexusCloudPage() {
           </div>
         )}
         {open && <CloudAlbums files={rows} />}
+        {open && <CloudSpaceCard files={rows} />}
         <ul className="mt-6 space-y-2">
           {rows.map((row) => (
             <li key={row.id} className="flex items-center gap-3 rounded-2xl border border-white/10 px-3 py-2">

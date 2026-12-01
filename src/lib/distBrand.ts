@@ -14,7 +14,7 @@ export type DistBrand = {
   /** 'classic' near-black or '999' red/black; null on a workspace = follow the platform */
   theme?: DxTheme | null;
 };
-export type DxTheme = "classic" | "999" | "purple999" | "midnight" | "emerald" | "sunset";
+export type DxTheme = "classic" | "999" | "purple999" | "midnight" | "emerald" | "sunset" | "paper";
 /** dark red primary buttons in the 999 theme */
 export const THEME_999_ACCENT = "#8b0000";
 /** workspace themes — each sets its own surfaces (CSS: .dx[data-dx-theme]) and a default button colour */
@@ -25,6 +25,7 @@ export const DX_THEMES: { id: DxTheme; name: string; desc: string; accent: strin
   { id: "midnight", name: "Midnight", desc: "Blue buttons", accent: "#2563eb", swatch: "radial-gradient(120% 120% at 50% 0%,#1e3a8a,#070b1a 60%,#03050c)" },
   { id: "emerald", name: "Emerald", desc: "Emerald buttons", accent: "#059669", swatch: "radial-gradient(120% 120% at 50% 0%,#065f46,#03110c 60%,#020806)" },
   { id: "sunset", name: "Sunset", desc: "Amber buttons", accent: "#d97706", swatch: "radial-gradient(120% 120% at 50% 0%,#9a3412,#160a05 60%,#080402)" },
+  { id: "paper", name: "Paper", desc: "Warm ink", accent: "#c4a574", swatch: "radial-gradient(120% 120% at 50% 0%,#3a3228,#14110e 62%,#0c0a08)" },
 ];
 export const themeAccent = (t: DxTheme) => DX_THEMES.find((x) => x.id === t)?.accent ?? "#ededed";
 

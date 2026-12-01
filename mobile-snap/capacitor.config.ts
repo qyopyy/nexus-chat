@@ -1,4 +1,4 @@
-// Shell 1.1.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
+// Shell 1.2.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
 import type { CapacitorConfig } from "@capacitor/cli";
 
 // Standalone Nexus Snap shell: a camera that saves every photo to your Nexus Drive vault and makes a

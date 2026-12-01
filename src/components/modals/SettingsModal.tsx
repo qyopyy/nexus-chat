@@ -320,7 +320,7 @@ function AccountSection() {
         onClick={() => window.dispatchEvent(new Event("nexus-whats-new"))}
         className="mb-4 w-full rounded-xl bg-rail px-4 py-3 text-left text-sm font-semibold hover:bg-hover"
       >
-        What's new in Nexus 1.10
+        What's new in Nexus 1.18
       </button>
       <div className="overflow-hidden rounded-xl bg-rail">
         <div

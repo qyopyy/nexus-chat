@@ -14,6 +14,7 @@ import IncomingCall from "@/components/call/IncomingCall";
 import MobileCallScreen from "@/components/call/MobileCallScreen";
 import NexusMap from "@/components/nexusmap/NexusMap";
 import Keypad from "./Keypad";
+import { CallSheetCard } from "@/components/round/DeskCards";
 import PstnScreen from "./PstnScreen";
 
 type Tab = "keypad" | "people" | "recents" | "map";
@@ -193,6 +194,7 @@ function Recents({ list, onCall, onClear }: { list: Recent[]; onCall: (r: Recent
           </button>
         ))}
       </div>
+      <CallSheetCard recents={list} />
       <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4">
         {shown.length === 0 && <li className="px-4 py-8 text-center text-sm text-white/50">{list.length === 0 ? "Your calls will show up here." : "Nothing in this filter."}</li>}
         {shown.map((r) => (

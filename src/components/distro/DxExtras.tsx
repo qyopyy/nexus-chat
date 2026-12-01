@@ -8,6 +8,7 @@ import { toast } from "@/store/app";
 import { saveBlob } from "@/lib/zipStore";
 import { cn } from "@/lib/utils";
 import type { DistRelease, DistTrack } from "@/lib/types";
+import { catalogNotices } from "@/lib/distroStudio";
 import type { DxSection } from "./DistroApp";
 
 const lsGet = (k: string) => {
@@ -58,6 +59,14 @@ export function useNotifications(releases: DistRelease[]) {
 export function NotificationsPanel({ log, seen, releases, onOpen, onClose, onMarkRead }: { log: StatusLog[]; seen: string; releases: DistRelease[]; onOpen: (id: string) => void; onClose: () => void; onMarkRead: () => void }) {
   const title = (id: string) => releases.find((r) => r.id === id)?.title ?? "Release";
   const needs = releases.filter((r) => ["changes_requested", "rejected", "error"].includes(r.status));
+  const extra = catalogNotices(releases.map((release) => ({
+    id: release.id,
+    title: release.title,
+    status: release.status,
+    releaseDate: release.release_date,
+    artwork: !!release.artwork_path,
+    updatedAt: release.updated_at,
+  })));
   return (
     <div className="fixed inset-0 z-40" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="dx-panel absolute top-[64px] right-3 flex max-h-[min(560px,calc(100dvh-80px))] w-[min(380px,calc(100vw-24px))] flex-col shadow-2xl">
@@ -81,7 +90,13 @@ export function NotificationsPanel({ log, seen, releases, onOpen, onClose, onMar
               </span>
             </button>
           ))}
-          {log.length === 0 && needs.length === 0 && <div className="px-4 py-10 text-center text-[14px] text-[var(--dx-muted)]">You're all caught up.</div>}
+          {extra.map((notice) => (
+            <button key={notice.id} onClick={() => onOpen(notice.releaseId)} className="flex w-full gap-3 border-b border-[var(--dx-line)] px-4 py-3 text-left hover:bg-[var(--dx-raise)]">
+              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-[#7ee0c6] dx-round" />
+              <span className="block text-[14px]">{notice.text}</span>
+            </button>
+          ))}
+          {log.length === 0 && needs.length === 0 && extra.length === 0 && <div className="px-4 py-10 text-center text-[14px] text-[var(--dx-muted)]">You're all caught up.</div>}
           {log.map((l) => {
             const i = STATUS_INFO[l.status];
             return (

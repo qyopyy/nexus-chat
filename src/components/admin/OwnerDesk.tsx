@@ -11,6 +11,7 @@ import { fmtBytes } from "@/lib/acetateAudio";
 import { DISTRIBUTION_PANEL_LINKS, distributionPanelUrl } from "@/lib/distributionPanel";
 import { banUser, setRole, unbanUser } from "@/lib/admin";
 import type { SiteRole } from "@/lib/theme";
+import { ReviewAgeCard } from "@/components/round/DeskCards";
 
 type Overview = {
   users: number;
@@ -170,6 +171,7 @@ export default function OwnerDesk({ userId }: { userId?: string }) {
               <Stat label="Acetate stored" value={fmtBytes(Number(overview.storage_bytes))} />
               <Stat label="Vault stored" value={fmtBytes(Number(overview.vault_bytes))} />
             </div>
+            <ReviewAgeCard />
             <Panel title="Signups">
               <Bars rows={overview.signups} />
             </Panel>

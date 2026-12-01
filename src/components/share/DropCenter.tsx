@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp, toast } from "@/store/app";
 import { DROP_MAX_FILES, agoText, batchPercent, dropIcon, dropKind, fmtSize, timeLeft } from "@/lib/dropKit";
+import { DropBoard } from "@/components/round/DeskCards";
 import {
   cancelItem,
   clearFinished,
@@ -214,6 +215,8 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
           </div>
         )}
       </section>
+
+      <DropBoard rows={[...incoming, ...sent].map((row) => ({ id: row.id, name: row.name, expiresAt: row.expires_at, claimedAt: row.claimed_at }))} now={Date.now()} />
 
       <section className="rounded-3xl bg-[#111114] p-5 ring-1 ring-white/[.06]">
         <div className="flex flex-wrap items-center gap-2" role="tablist">

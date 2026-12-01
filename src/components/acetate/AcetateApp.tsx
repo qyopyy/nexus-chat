@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Disc3, History, Library, Plus, Radio, Sparkles } from "lucide-react";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import DistributionPanelCard from "@/components/distribution/DistributionPanelCard";
+import { SetListCard } from "@/components/round/DeskCards";
 import { AcetateSidebar, AcetateTabBar, type AcetateDestination } from "./AcetateNav";
 import { supabase, isConfigured } from "@/lib/supabase";
 import { mfaNeedsChallenge } from "@/lib/mfa";
@@ -454,6 +455,8 @@ export default function AcetateApp() {
       )}
       <div className={`min-h-0 flex-1 ${screen.name === "library" || screen.name === "projects" || screen.name === "vault" || screen.name === "project" || screen.name === "bring" || screen.name === "panel" ? "overflow-y-auto" : "overflow-y-auto px-4 pb-6"}`}>
         {(screen.name === "library" || screen.name === "projects" || screen.name === "vault" || screen.name === "project") && userId && (
+          <>
+          {screen.name === "library" && <div className="px-4 pt-4"><SetListCard /></div>}
           <AcetateDash
             library={library}
             art={art}
@@ -475,6 +478,7 @@ export default function AcetateApp() {
             onNotices={() => void reload().catch(reportAcetateError)}
             onNavigate={go}
           />
+          </>
         )}
 
         {screen.name === "panel" && (

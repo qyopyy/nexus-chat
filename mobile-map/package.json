@@ -1,6 +1,6 @@
 {
   "name": "nexus-map-mobile",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "Standalone Nexus Map iOS/Android shell (Capacitor). Loads /map live: turn-by-turn, departure boards, live vehicles, friends, Spotify, satellite and your house.",
   "scripts": {

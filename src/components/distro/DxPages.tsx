@@ -16,6 +16,8 @@ import type { DistArtist, DistRelease, DistStatus, DistTrack } from "@/lib/types
 import { catalogHealth } from "@/lib/catalogHealth";
 import { countLive } from "@/lib/pack35";
 import { LaunchPlan, exportCatalogCsv } from "./DxExtras";
+import { CatalogWidgets, toRow } from "./DistroRound";
+import { artistDossier, catalogFacts, shareText } from "@/lib/distroStudio";
 import type { DxSection } from "./DistroApp";
 import { dxSfx, loadDxSound, setDxSound, useDxSound } from "@/lib/dxSound";
 import { DPID_RE, getDdex, saveDdex, type DdexConfig, type DdexRecipient } from "@/lib/ddex";
@@ -202,6 +204,7 @@ export function DxOverview({ go, releases }: { go: (s: DxSection, rel?: string |
       </div>
 
       <LaunchPlan releases={releases} go={go} />
+      <CatalogWidgets releases={releases} onOpen={(id) => go("releases", id)} />
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {(
@@ -257,7 +260,8 @@ export function DxOverview({ go, releases }: { go: (s: DxSection, rel?: string |
 
       <Panel title="Updates">
         <ul className="space-y-2 text-[14px] text-[var(--dx-sub)]">
-          <li>Catalog health lists missing UPCs, missing artwork, and drafts idle for 14 days. Export on Releases saves the tab you are looking at.</li>
+          <li>Distro 1.2.0 adds the release builder, calendar, catalog desk, collaborator invites, and the Paper theme. Counts come from your releases, not estimated streams.</li>
+          <li>Catalog health lists missing UPCs, missing artwork, and drafts idle for 14 days. Export on Releases saves the tab you are looking at. Catalog desk also saves CSV and JSON.</li>
           <li>
             Distro on iPhone is a Sideloadly build.{" "}
             <a href="/ipa#distro" className="text-white underline underline-offset-2">
@@ -633,6 +637,7 @@ export function DxReleases({ releases, onReload }: { releases: DistRelease[]; on
 
 export function DxArtists({ releases }: { releases: DistRelease[] }) {
   const [list, setList] = useState<DistArtist[] | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [spotify, setSpotify] = useState("");
   const [busy, setBusy] = useState(false);
@@ -640,6 +645,13 @@ export function DxArtists({ releases }: { releases: DistRelease[] }) {
     void listArtists().then(setList);
   }, []);
   const relCount = (a: DistArtist) => releases.filter((r) => r.artist_ids?.includes(a.id) || r.primary_artist_name === a.name).length;
+  const open = list?.find((artist) => artist.id === openId) ?? null;
+  const dossier = open ? artistDossier(
+    { id: open.id, name: open.name, spotifyId: open.spotify_id, appleId: open.apple_id, bio: open.bio },
+    releases.map(toRow),
+    Date.now(),
+    new Set(releases.filter((release) => release.artist_ids?.includes(open.id) || release.primary_artist_name === open.name).map((release) => release.id)),
+  ) : null;
   return (
     <div>
       <DxHeader title="Artists" sub="Everyone you release music for, with their store profiles." />
@@ -682,7 +694,7 @@ export function DxArtists({ releases }: { releases: DistRelease[] }) {
             <div key={a.id} className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-[var(--dx-line)] px-4 py-3 last:border-0 sm:grid-cols-[1fr_120px_220px]">
               <span className="flex min-w-0 items-center gap-3">
                 <span className="grid size-10 shrink-0 place-items-center bg-[var(--dx-active)] text-[13px] font-semibold">{a.name.slice(0, 2).toUpperCase()}</span>
-                <span className="truncate text-[14px] font-medium">{a.name}</span>
+                <button type="button" className="truncate text-left text-[14px] font-medium" onClick={() => setOpenId(openId === a.id ? null : a.id)}>{a.name}</button>
               </span>
               <span className="hidden text-[14px] text-[var(--dx-sub-2)] sm:block">{relCount(a)}</span>
               <span className="flex gap-1.5">
@@ -703,6 +715,23 @@ export function DxArtists({ releases }: { releases: DistRelease[] }) {
           ))
         )}
       </div>
+      {dossier && open && (
+        <section className="dx-panel mt-4 p-4">
+          <h2 className="text-[18px] font-medium">{open.name}</h2>
+          {open.bio && <p className="mt-1 text-[14px] text-[var(--dx-sub)]">{open.bio}</p>}
+          <p className="mt-2 text-[14px] text-[var(--dx-sub)]">{dossier.releases.length} {dossier.releases.length === 1 ? "release" : "releases"} in this catalog, {dossier.live} live.</p>
+          <p className="mt-1 text-[14px] text-[var(--dx-sub)]">{dossier.genres.length ? `Genres on those releases: ${dossier.genres.join(", ")}.` : "No genre stored on these releases yet."}</p>
+          <p className="mt-1 text-[14px] text-[var(--dx-sub)]">{dossier.next ? `Next date: ${dossier.next.title} on ${dossier.next.date} (${dossier.next.days === 0 ? "today" : `${dossier.next.days} days`}).` : "No upcoming release date for this artist."}</p>
+          <ul className="mt-3 divide-y divide-[var(--dx-line)]">
+            {dossier.releases.map((release) => (
+              <li key={release.id} className="flex justify-between gap-3 py-2 text-[14px]">
+                <span className="truncate">{release.title}</span>
+                <span className="text-[var(--dx-muted)]">{release.status.replace(/_/g, " ")}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }
@@ -721,6 +750,7 @@ export function DxAnalytics({ releases }: { releases: DistRelease[] }) {
     void listSmartLinks().then(setLinks);
   }, []);
   const s = rows ? summarize(rows) : null;
+  const facts = useMemo(() => catalogFacts(releases.map(toRow)), [releases]);
   const bar = (entries: [string, number][]) => {
     const mx = Math.max(1, ...entries.map((e) => e[1]));
     return entries.length === 0 ? (
@@ -750,7 +780,7 @@ export function DxAnalytics({ releases }: { releases: DistRelease[] }) {
     <div>
       <DxHeader
         title="Analytics"
-        sub="Who opens your release links, where they listen, and from which country."
+        sub="Link views are counted when someone opens a Nexus smart link. The catalog row below is only your releases, not store streams."
         actions={
           <div className="dx-seg">
             {([7, 30, 90] as const).map((r) => (
@@ -761,6 +791,19 @@ export function DxAnalytics({ releases }: { releases: DistRelease[] }) {
           </div>
         }
       />
+      <div className="dx-panel mb-5 grid grid-cols-2 md:grid-cols-4">
+        {[
+          ["Releases", String(facts.releases)],
+          ["Covers", shareText(facts.artworkShare)],
+          ["UPC on submitted", shareText(facts.upcShareOfSubmitted)],
+          ["Upcoming", String(facts.upcoming.length)],
+        ].map(([label, value]) => (
+          <div key={label} className="border-b border-[var(--dx-line)] p-4 md:border-b-0 md:border-l md:first:border-l-0">
+            <div className="text-[13px] text-[var(--dx-muted)]">{label}</div>
+            <div className="text-[22px]">{value}</div>
+          </div>
+        ))}
+      </div>
       <div className="dx-panel mb-5 grid grid-cols-2 md:grid-cols-4">
         {[
           ["Link views", s?.views ?? 0],
@@ -1274,6 +1317,7 @@ function BrandingPane({ scope }: { scope: "mine" | "global" }) {
               Follow the platform theme instead
             </button>
           )}
+          <p className="mt-2 text-[12px] text-[var(--dx-muted)]">Paper is saved with migration 20261201140000_dist_collaborators.sql. Until that migration is applied, saving Paper reports an unknown theme.</p>
         </div>
         <label className="block">
           <span className="dx-label">Workspace name</span>

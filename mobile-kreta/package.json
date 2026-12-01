@@ -1,6 +1,6 @@
 {
   "name": "nexus-kreta-mobile",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Standalone Nexus KRÉTA iOS/Android shell (Capacitor). Loads /kreta live: marks, timetable, homework, absences.",
   "scripts": {

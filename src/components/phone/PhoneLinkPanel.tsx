@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import ApproveDevice from "./ApproveDevice";
 import BatteryWatch from "./BatteryWatch";
+import { HandoffCard } from "@/components/round/DeskCards";
 import { errorText, supabase } from "@/lib/supabase";
 import { useApp, toast } from "@/store/app";
 import { isPhoneDevice, platformLabel, thisDeviceId, type Handset } from "@/lib/handset";
@@ -152,6 +153,10 @@ export default function PhoneLinkPanel() {
 
         <ApproveDevice />
         <BatteryWatch rows={rows} refresh={() => void refresh()} />
+        <HandoffCard
+          now={Date.now()}
+          phones={rows.filter((row) => row.kind === "phone").map((row) => ({ label: row.label, battery: row.battery, charging: row.charging, lastSeen: row.last_seen, platform: row.platform }))}
+        />
         <div className="mt-5 grid gap-3 md:grid-cols-[280px_1fr]">
           <section className="space-y-2">
             {rows.filter((row) => row.kind === "phone" || row.device_id === mine).map((row) => {

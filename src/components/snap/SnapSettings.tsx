@@ -13,6 +13,7 @@ import { GRID_STYLES, hashPin, validPin, type SnapPrefs } from "@/lib/snapPrefs"
 import { clearSnapLocalData, getPin, resetPrefs, savePin, setPrefs, usePrefs } from "@/lib/snapPrefsStore";
 import { cn } from "@/lib/utils";
 import LanguagePicker from "@/components/LanguagePicker";
+import { ShotListCard } from "@/components/round/DeskCards";
 
 /** Settings, privacy and location for Nexus Snap. Everything is saved on this device the moment you change it. */
 export default function SnapSettings({ onClose }: { onClose: () => void }) {
@@ -108,6 +109,7 @@ export default function SnapSettings({ onClose }: { onClose: () => void }) {
       </header>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-safe-2 text-sm">
         <StorageGroup />
+        <ShotListCard />
         <Group title="Camera">
           <Switch label="Tap to focus" hint="Tap the picture to focus and set exposure" on={p.tapFocus} onChange={(v) => set("tapFocus", v)} />
           <Switch label="Exposure slider" hint="Brightness slider after you tap (if your camera allows it)" on={p.exposureSlider} onChange={(v) => set("exposureSlider", v)} />

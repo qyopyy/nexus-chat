@@ -18,6 +18,7 @@ import DeviceBar from "@/components/phone/DeviceBar";
 import GuideLauncher from "@/components/guide/GuideSheet";
 import type { ChatListItem } from "@/lib/types";
 import { emptySearchCopy, listPreviewAuthor } from "@/lib/hundred";
+import { CatchUpCard } from "@/components/round/DeskCards";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -203,6 +204,11 @@ export default function HomeSidebar() {
             <span className="flex-1 font-medium">Panel</span>
           </button>
         )}
+
+        <CatchUpCard
+          chats={chatList.map((chat) => ({ id: chat.id, kind: chat.kind, name: chat.name, lastAt: chat.last_message_at }))}
+          unread={unread}
+        />
 
         {visible.length === 0 && newContacts.length === 0 && (
           <p className="px-3 py-8 text-center text-sm text-sub">
