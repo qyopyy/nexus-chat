@@ -39,6 +39,7 @@ import {
 import { emptyShieldStats, summarizeShields, type ShieldStats } from "@/lib/browserShields";
 import BrowserReadingView from "./BrowserReadingView";
 import { ReadingShelf } from "@/components/round/DeskCards";
+import ResearchCard from "./ResearchCard";
 import BrowserSettings from "./BrowserSettings";
 
 type View =
@@ -650,6 +651,7 @@ export default function BrowserHub({
               </section>
             )}
             <ReadingShelf current={readingArticle && readingUrl.startsWith("https://") ? { title: readingArticle.title || readingUrl, url: readingUrl, words: readingArticle.paragraphs.join(" ").trim().split(/\s+/).filter(Boolean).length } : null} />
+            <ResearchCard source={readingArticle && readingUrl.startsWith("https://") ? { url: readingUrl, title: readingArticle.title || readingUrl, paragraphs: readingArticle.paragraphs } : null} />
             {!!history.length && (
               <section className="mt-6 w-full">
                 <h2 className="mb-2 text-xs font-bold tracking-wide text-white/45 uppercase">Recent</h2>
