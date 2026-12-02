@@ -20,6 +20,7 @@ export const PLANS: Plan[] = [
       "HD voice messages (256 kbps) + Studio mode for music",
       "1080p / 60fps HD camera in calls",
       "Messages up to 8,000 characters (free: 4,000)",
+      "15 links on the 24/7 watchlist (free: 5)",
       "Support Nexus 💜",
     ],
   },
@@ -31,7 +32,7 @@ export const PLANS: Plan[] = [
     price: 5.99,
     color: "#00e5ff",
     emoji: "💎",
-    perks: ["Everything in Lighting", "Shield 360 content protection — up to 10 songs", "Spotify & Apple Music takedown notices", "Nexus Drive — unlimited private cloud & share links", "Nexus Cloud — photos, files, and voice memos, synced at least once a day", "Priority support from qyopy"],
+    perks: ["Everything in Lighting", "Shield 360 content protection — up to 10 songs", "Spotify & Apple Music takedown notices", "25 links on the 24/7 watchlist, including Spotify tracks", "Nexus Drive — unlimited private cloud & share links", "Nexus Cloud — photos, files, and voice memos, synced at least once a day", "Priority support from qyopy"],
   },
   {
     id: "dist",

@@ -6,6 +6,7 @@ import { Download, X } from "lucide-react";
 import { downloadAttachment } from "@/lib/downloadAttachment";
 import { haptic } from "@/lib/haptics";
 import { toast } from "@/store/app";
+import { usePrefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -119,6 +120,7 @@ export function AttachDownloadButton({
         e.stopPropagation();
         e.preventDefault();
         if (busy) return;
+        if (usePrefs.getState().confirmDownloads && !window.confirm(`Save ${name?.trim() || "this file"} to this device?`)) return;
         setBusy(true);
         haptic.light();
         void downloadAttachment(url, name?.trim() || "download").then((ok) => {

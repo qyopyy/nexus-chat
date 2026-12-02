@@ -11,7 +11,24 @@ import {
 } from "@/lib/guard";
 import { spotifyTakedownLookup } from "@/lib/music";
 import { spotifyTrackLink } from "@/lib/trackWatch";
+import { privacyScore, watchLimit } from "@/lib/privacyScore";
+import { usePrefs } from "@/lib/prefs";
+import { useMyTier, gate, NEED } from "@/lib/premium";
 import PhoneProtect from "./PhoneProtect";
+
+function roomForWatch(tier: number, count: number) {
+  if (count < watchLimit(tier)) return true;
+  if (tier < 1) {
+    gate(NEED.flair, "15 links on the 24/7 watchlist");
+    return false;
+  }
+  if (tier < 2) {
+    gate(NEED.shield, "25 links on the 24/7 watchlist");
+    return false;
+  }
+  toast("The watchlist holds 25 links. Remove one first.", "error");
+  return false;
+}
 
 const ago = (iso: string | null) => {
   if (!iso) return "never";
@@ -88,6 +105,11 @@ const MANUAL: { id: string; title: string; body: string }[] = [
 
 export default function GuardHub() {
   const userId = useApp((s) => s.userId);
+  const tier = useMyTier();
+  const sealPhotos = usePrefs((s) => s.sealPhotos);
+  const friendsOnlyCalls = usePrefs((s) => s.friendsOnlyCalls);
+  const hideListening = usePrefs((s) => s.hideListening);
+  const confirmDownloads = usePrefs((s) => s.confirmDownloads);
   const [url, setUrl] = useState("");
   const [track, setTrack] = useState("");
   const [busy, setBusy] = useState(false);
@@ -128,19 +150,26 @@ export default function GuardHub() {
     saveManual(next);
   };
 
-  const checks = useMemo(
-    () => [
-      { id: "2fa", done: has2fa },
-      { id: "key", done: hasKey },
-      { id: "strip", done: !!net?.stripTrackers },
-      { id: "proxy", done: !!net?.mediaProxy },
-      { id: "calls", done: !!net?.relayCalls },
-      { id: "watch", done: list.length > 0 },
-      ...MANUAL.map((m) => ({ id: m.id, done: !!manual[m.id] })),
-    ],
-    [has2fa, hasKey, net, list.length, manual],
+  const score = useMemo(
+    () =>
+      privacyScore({
+        twoFactor: has2fa,
+        passkey: hasKey,
+        stripTrackers: !!net?.stripTrackers,
+        mediaProxy: !!net?.mediaProxy,
+        relayCalls: !!net?.relayCalls,
+        watchlist: list.length > 0,
+        spotifyWatch: list.some((item) => item.url.includes("open.spotify.com/track/")),
+        sealPhotos,
+        friendsOnlyCalls,
+        hideListening,
+        confirmDownloads,
+        manualDone: MANUAL.filter((item) => manual[item.id]).length,
+        manualTotal: MANUAL.length,
+      }),
+    [has2fa, hasKey, net, list, manual, sealPhotos, friendsOnlyCalls, hideListening, confirmDownloads],
   );
-  const pct = Math.round((checks.filter((c) => c.done).length / checks.length) * 100);
+  const pct = score.pct;
 
   async function scan() {
     if (!url.trim()) return;
@@ -160,6 +189,7 @@ export default function GuardHub() {
     const link = spotifyTrackLink(track);
     if (!link) return toast("Paste an open.spotify.com track link", "error");
     if (!userId) return toast("Sign in to keep a track on watch", "error");
+    if (!roomForWatch(tier, list.length)) return;
     setBusy(true);
     setErr(null);
     try {
@@ -193,6 +223,7 @@ export default function GuardHub() {
 
   async function watch() {
     if (!result || !userId) return toast("Sign in to watch links 24/7", "error");
+    if (!roomForWatch(tier, list.length)) return;
     try {
       await watchAdd(result, userId);
       toast("Watching 24/7 — you'll get an alert from Nexus if it turns bad", "success");
@@ -214,10 +245,20 @@ export default function GuardHub() {
           <div>
             <div className="text-lg font-bold">{pct >= 80 ? "Well protected" : pct >= 50 ? "Getting there" : "Needs attention"}</div>
             <p className="mt-1 text-[13px] leading-snug text-[#a8bdb5]">
-              {checks.filter((c) => c.done).length} of {checks.length} protections on. Scores your account, privacy settings and watchlist.
+              {score.done} of {score.total} protections on. This counts your account, the new privacy switches, a Spotify track on watch, and the list below.
             </p>
           </div>
         </section>
+        {score.gaps.length > 0 && (
+          <Card title="Still open" sub="Each one raises the score. The privacy switches live in Settings → Privacy & Safety.">
+            <ul className="space-y-1.5 text-[13px] text-[#d9d4cc]">
+              {score.gaps.slice(0, 6).map((gap) => (
+                <li key={gap.id}>{gap.label}</li>
+              ))}
+            </ul>
+            {score.gaps.length > 6 && <p className="mt-2 text-[12px] text-[#a39e96]">{score.gaps.length - 6} more in the list below.</p>}
+          </Card>
+        )}
 
         <Card title="Spotify track protection" sub="Paste a track link. Nexus checks it for a fake Spotify host, then keeps rechecking it every 3 hours. You get a message if it turns suspicious.">
           <div className="flex gap-2">
