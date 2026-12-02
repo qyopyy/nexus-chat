@@ -15,6 +15,7 @@ import { setPref, usePrefs } from "@/lib/prefs";
 import RoomInvite from "../RoomInvite";
 import SpotifyPanel from "@/components/nexusmap/SpotifyPanel";
 import { ChampionCollection, SkinCollection } from "./Client";
+import LanguagePicker from "@/components/LanguagePicker";
 
 export type Zoom = "close" | "normal" | "wide";
 export type Sharpness = "battery" | "balanced" | "sharp";
@@ -395,6 +396,7 @@ export default function Lobby({
         )}
         {tab === "settings" && (
           <div className="mx-auto flex max-w-lg flex-col gap-3 text-sm">
+            <div className="rounded-2xl bg-white/10 p-3"><LanguagePicker /></div>
             <Toggle label="FPS counter" on={settings.fps} set={(fps) => setSettings({ ...settings, fps })} />
             <Toggle label="Ping in the lobby and in the match" on={settings.ping} set={(pingOn) => setSettings({ ...settings, ping: pingOn })} />
             <Toggle label="Screen shake" on={settings.shake} set={(shake) => setSettings({ ...settings, shake })} />

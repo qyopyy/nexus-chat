@@ -21,6 +21,7 @@ import WumpLookPanel from "./WumpLookPanel";
 import WumpQuietHours from "./WumpQuietHours";
 import { cn } from "@/lib/utils";
 import { privacyEventName, privacyFromRow } from "@/lib/hundred";
+import LanguagePicker from "@/components/LanguagePicker";
 
 export default function WumpSettings({ userId }: { userId: string }) {
   const [p, setP] = useState<WumpPrivacy | null>(null);
@@ -55,6 +56,9 @@ export default function WumpSettings({ userId }: { userId: string }) {
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
+      <section className="rounded-2xl bg-side p-4 ring-1 ring-white/5">
+        <LanguagePicker />
+      </section>
       <section className="rounded-2xl bg-side p-4 ring-1 ring-white/5">
         <div className="mb-1 flex items-center gap-2 text-sm font-bold">
           <Shield className="size-4 text-accent" /> {WUMP} privacy

@@ -445,6 +445,16 @@ export const HU: Record<string, string> = {
   "Walk": "Séta",
   "Open Budapest GO": "Budapest GO megnyitása",
   "Plan a ride, save a stop, and see MÁV delays live.": "Tervezz utat, ments megállót, és nézd élőben a MÁV késéseket.",
+  "Nexus Guide": "Nexus Útmutató",
+  "Ask Nexus Guide — where is…?": "Kérdezd a Nexus Útmutatót — hol van…?",
+  "Where is… / open… / ring my phone": "Hol van… / nyisd meg… / csörgesd a telefonom",
+  "Hi, I'm the Nexus Guide. Ask where anything is, tell me to open it, or give me a goal — I'll ask what I need.": "Szia, én vagyok a Nexus Útmutató. Kérdezd meg, hol van valami, mondd, hogy nyissam meg, vagy mondj egy célt — megkérdezem, amire szükségem van.",
+  "Change language": "Nyelv váltása",
+  "English and Hungarian are written in. Every other language is translated by AI the first time you choose it, then kept on this device. The same choice is used in every app, including the assistant.": "Az angol és a magyar kézzel írt. Minden más nyelvet az MI fordít le először, aztán ezen az eszközön marad. Ugyanez a választás érvényes minden alkalmazásban, az asszisztenst is beleértve.",
+  "Hi! What are you after?": "Szia! Miben segíthetek?",
+  "Anytime. Want to find anything else?": "Szívesen. Keressünk még valamit?",
+  "Ask me where something is, or tell me what to do.": "Kérdezd meg, hol van valami, vagy mondd meg, mit csináljak.",
+  "I'm not sure what you mean yet. Which area is it in?": "Még nem vagyok benne biztos. Melyik részben van?",
 };
 
 /** Every English text that can be translated. */

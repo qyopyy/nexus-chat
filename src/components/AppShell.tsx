@@ -38,6 +38,7 @@ import "@/lib/iphoneKit";
 import { startPush } from "@/lib/push";
 import { joinGame, openRiftforge } from "@/store/games";
 import PartyDock from "./party/PartyDock";
+import { GuideHost } from "./guide/GuideSheet";
 import SiteNoticeBanner from "./staff/SiteNoticeBanner";
 import ReportDialog from "./ui/ReportDialog";
 import UpdateReadyPill from "./ui/UpdateReadyPill";
@@ -306,6 +307,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         <UpdateReadyPill />
         <Modals />
         <Toasts />
+        <GuideHost />
         <EffectsLayer />
         <ButtonFxBoot />
         <WelcomeSplash name={welcomeName} />
@@ -324,6 +326,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         <UpdateReadyPill />
         <Modals />
         <Toasts />
+        <GuideHost />
         <EffectsLayer />
         <ButtonFxBoot />
         <WelcomeSplash name={welcomeName} />
@@ -409,6 +412,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
       <MessageBanner />
       <Toasts />
       <PartyDock />
+      <GuideHost />
       <PhoneCommandHost />
       <EffectsLayer />
       <ButtonFxBoot />

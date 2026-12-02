@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Copy as CopyIcon, AudioWaveform, Fingerprint, Printer, Signature, TriangleAlert, ArrowDown, ArrowLeft, ArrowUp, CircleCheck, Disc3, FileAudio, ImagePlus, Plus, RefreshCw, Send, Trash2, Upload, X } from "lucide-react";
 import { useApp, toast } from "@/store/app";
+import LanguagePicker from "@/components/LanguagePicker";
 import { useStudio } from "@/store/studio";
 import {
   addTrack,
@@ -1351,6 +1352,7 @@ export function DistSettings() {
   return (
     <>
       <H>Distribution settings</H>
+      <div className="mb-4 rounded-xl bg-white/5 p-3"><LanguagePicker /></div>
       <div className="space-y-4">
         <Card title="Tunearo connection">
           <div className="mb-3 flex items-center gap-2 text-sm">
