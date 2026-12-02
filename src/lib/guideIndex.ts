@@ -59,6 +59,7 @@ export const GUIDE: GuideEntry[] = [
   { id: "bots", title: "Add a bot", area: "Chat", what: "Add bots to a space.", where: "Inside a space → Add bot.", keys: ["bot", "automation", "integration"], action: M("addBot", "Add a bot") },
   { id: "wump", title: "Wump", area: "Chat", what: "Voice/video rooms, live location and route sharing.", where: "/wump — also in the Apps hub.", keys: ["call", "voice", "video call", "live location", "route", "room", "meet"], action: R("/wump/app", "Open Wump") },
   { id: "map", title: "Nexus Map", area: "Phone & devices", what: "The map, with a desk of local tools for a corner of the map.", where: "Apps → Map, or /map.", keys: ["map", "map desk", "directions", "places"], action: R("/map", "Open the map") },
+  { id: "bgo", title: "Budapest GO", area: "Phone & devices", what: "Trip plans, saved stops, pass reminders, and live MÁV delays.", where: "Apps → Budapest GO. The same planner is also the GO button on Nexus Map.", keys: ["budapest go", "bkk", "máv", "mav", "transit", "ticket", "menetrend"], action: H("apps", "Open Apps") },
   { id: "gram", title: "Gram", area: "Media", what: "Photo feed and profiles.", where: "Home → Gram in the rail (or /gram/username).", keys: ["feed", "photos", "instagram", "posts", "reels"], action: H("gram", "Open Gram") },
   { id: "bump", title: "Bump", area: "Chat", what: "Meet people nearby by bumping.", where: "Apps hub → Bump, or /bump/app.", keys: ["nearby", "meet", "tap"], action: R("/bump/app", "Open Bump") },
 

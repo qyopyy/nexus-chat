@@ -45,6 +45,7 @@ import {
   Clock,
   GraduationCap,
   Cloud,
+  Bus,
   type LucideIcon,
 } from "lucide-react";
 import { useApp } from "@/store/app";
@@ -53,6 +54,7 @@ import { cn } from "@/lib/utils";
 import ImageStudio from "./ImageStudio";
 import SnapCamera from "@/components/snap/SnapCamera";
 import NexusMap from "@/components/nexusmap/NexusMap";
+import BudapestGo from "@/components/nexusmap/BudapestGo";
 import { NexusPet } from "@/components/pet/NexusPet";
 import KretaApp from "@/components/kreta/KretaApp";
 import PdfEditor from "./PdfEditor";
@@ -100,6 +102,7 @@ type ToolId =
   | "muse"
   | "weather"
   | "map"
+  | "bgo"
   | "pet"
   | "kreta"
   | "call"
@@ -200,6 +203,15 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#22c55e,#0ea5e9 55%,#1e3a8a)",
     emoji: "🗺️",
     Icon: MapPin,
+  },
+  {
+    id: "bgo",
+    name: "Budapest GO",
+    tag: "Trip plan · stops · MÁV live",
+    desc: "Plan a ride, save a stop, and see which MÁV trains are late. Times come from the national timetable. Delays come from the live MÁV feed.",
+    bg: "linear-gradient(135deg,#c4b5fd,#5b4b8a 55%,#10141c)",
+    emoji: "🚌",
+    Icon: Bus,
   },
   {
     id: "pet",
@@ -590,6 +602,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   const panelOn = useDistributionPanelEnabled();
   const [tool, setTool] = useState<ToolId | null>((appsTool as ToolId) || null);
   const [query, setQuery] = useState("");
+  const [goLine, setGoLine] = useState<{ a: { lat: number; lng: number }; b: { lat: number; lng: number } } | null>(null);
 
   useEffect(() => {
     // Prefer the dedicated Bump hub (realtime live shell) over the nested Apps tool
@@ -620,8 +633,20 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "map") {
     return (
       <div className="relative h-full min-h-0 flex-1">
-        <NexusMap onBack={backToGrid} />
+        <NexusMap onBack={backToGrid} goLine={goLine} />
       </div>
+    );
+  }
+  if (tool === "bgo") {
+    return (
+      <BudapestGoApp
+        onBack={backToGrid}
+        onOpenMap={(line) => {
+          setGoLine(line);
+          setTool("map");
+          useApp.setState({ appsTool: "map", hub: "apps" });
+        }}
+      />
     );
   }
   if (tool === "pet") {
@@ -873,6 +898,29 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function BudapestGoApp({ onBack, onOpenMap }: { onBack: () => void; onOpenMap: (line: { a: { lat: number; lng: number }; b: { lat: number; lng: number } } | null) => void }) {
+  const [here, setHere] = useState<{ lat: number; lng: number } | null>(null);
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => setHere({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      () => undefined,
+      { enableHighAccuracy: false, maximumAge: 30_000, timeout: 8_000 },
+    );
+  }, []);
+  return (
+    <div className="relative h-full min-h-0 flex-1">
+      <BudapestGo
+        here={here}
+        onClose={onBack}
+        onShowMap={(a, b) => onOpenMap({ a, b })}
+        onOpenTransit={() => onOpenMap(null)}
+        onOpenSettings={() => onOpenMap(null)}
+      />
     </div>
   );
 }
