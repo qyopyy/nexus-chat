@@ -275,6 +275,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
   const hud = useRef<HTMLDivElement>(null);
   const cds = useRef<Record<AbilityId, HTMLSpanElement | null>>({ q: null, w: null, e: null, r: null });
   const api = useRef({ cast: (_id: AbilityId) => {}, aim: (_x: number, _y: number) => {}, move: (_x: number, _y: number) => {}, mine: () => {}, place: () => {} });
+  const giveUp = useRef(false);
   const stick = useRef({ x: 0, y: 0, on: false });
   const onMatchRef = useRef(onMatch);
   onMatchRef.current = onMatch;
@@ -328,7 +329,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
     let pingMs = 0;
     const settings = loadSettings();
     if (code.length === 6 && meId) {
-      room = openRoom("riftforge", code, meId, myName, ["pos", "ping", "pong"]);
+      room = openRoom("riftforge", code, meId, myName, ["pos", "ping", "pong", "ban", "ff"]);
       room.on("pos", (p) => {
         const id = String(p.from);
         const row = { id, x: Number(p.x), y: Number(p.y), name: String(p.name ?? "Player"), premium: p.premium === true };
@@ -341,6 +342,19 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         if (String(p.to) === meId) {
           pingMs = Date.now() - Number(p.t);
           onPing(pingMs);
+        }
+      });
+      const votes = new Set<string>();
+      room.on("ff", (p) => {
+        votes.add(String(p.from));
+        if (votes.size * 2 >= Math.max(1, peers.length + 1)) over = "lose";
+      });
+      room.onReady(() => {
+        try {
+          const banned = localStorage.getItem("nx.riftforge.ban") ?? "";
+          if (banned) room?.send("ban", { id: banned });
+        } catch {
+          /* private mode */
         }
       });
     }
@@ -370,7 +384,9 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       const now = performance.now() / 1000;
       if (now < cdsAt[id] || over) return;
       const a = tunedAbility(id, admin);
-      a.damage = Math.round(a.damage * weaponBonus(weaponRank));
+      const loadout = (() => { try { return localStorage.getItem("nx.riftforge.loadout") ?? "spark"; } catch { return "spark"; } })();
+      a.damage = Math.round(a.damage * weaponBonus(weaponRank) * (loadout === "spark" && id === "q" ? 1.18 : 1));
+      if (loadout === "bulwark") a.shield = Math.round(a.shield * 1.25);
       cdsAt[id] = now + a.cd;
       if (id === "q") bolts.push({ x: me.x, y: me.y, vx: Math.cos(me.aim) * 280, vy: Math.sin(me.aim) * 280, dmg: a.damage, life: 0.7, hue: color });
       if (id === "w") me.shield = a.shield;
@@ -488,7 +504,8 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
     const step = (now: number) => {
       const dt = Math.min(0.033, (now - last) / 1000);
       last = now;
-      const speed = mode === "rift" ? 168 : 6;
+      const stride = (() => { try { return localStorage.getItem("nx.riftforge.loadout") === "stride"; } catch { return false; } })();
+      const speed = mode === "rift" ? 168 * (stride ? 1.12 : 1) : 6;
       let mx = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0);
       let my = (keys.has("s") || keys.has("arrowdown") ? 1 : 0) - (keys.has("w") || keys.has("arrowup") ? 1 : 0);
       if (stick.current.on) {
@@ -566,6 +583,11 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         lastActive = now;
         stillX = me.x;
         stillY = me.y;
+      }
+      if (!over && giveUp.current) {
+        giveUp.current = false;
+        room?.send("ff", {});
+        over = "lose";
       }
       if (!over && afkDue(lastActive, now)) over = "afk";
       shake = settings.shake ? Math.max(0, shake - dt * 18) : 0;
@@ -656,6 +678,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
     }
     function unit(x: number, y: number, fill: string, label: string, hp: number, max: number, gold = false) {
       const p = toScreen(x, y);
+      p.y -= Math.sin(performance.now() / 220 + x * 0.01) * 2;
       pen.fillStyle = "rgba(0,0,0,.35)";
       pen.beginPath();
       pen.ellipse(p.x, p.y + 6, 12, 5, 0, 0, Math.PI * 2);
@@ -675,8 +698,8 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       g0.addColorStop(1, "#0c2416");
       pen.fillStyle = g0;
       pen.fillRect(0, 0, w, h);
-      const cols = 14;
-      const rows = 16;
+      const cols = w < 700 ? 10 : 14;
+      const rows = w < 700 ? 12 : 16;
       for (let gy = 0; gy < rows; gy++) {
         for (let gx = 0; gx < cols; gx++) {
           const p = toScreen((gx + 0.5) / cols * w, (gy + 0.5) / rows * h);
@@ -801,13 +824,14 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
           <VoiceChat code={code} meId={meId} name={myName || "Player"} />
         </div>
       )}
-      <div className="absolute right-2 bottom-3 flex gap-2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+      <div className="absolute right-2 flex gap-2" style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom) + 4.75rem)" : "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
         {(["q", "w", "e", "r"] as AbilityId[]).map((id) => (
           <button key={id} type="button" onClick={() => api.current.cast(id)} className="grid size-14 place-items-center border border-[#c8aa6e] bg-[#1e2328]/90 text-sm font-black text-[#f0e6d2] sm:size-16" aria-label={ABILITIES[id].name}>
             <span ref={(el) => { cds.current[id] = el; }}>{id.toUpperCase()}</span>
           </button>
         ))}
       </div>
+      <button type="button" onClick={() => { giveUp.current = true; }} className="absolute left-3 rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-[#f0e6d2] ring-1 ring-[#c8aa6e]" style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom) + 4.75rem)" : "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>Surrender</button>
       {mobile && <Stick right={loadSettings().leftHand} onMove={(x, y) => api.current.move(x, y)} onEnd={() => { stick.current = { x: 0, y: 0, on: false }; }} />}
       {mode === "forge" && (
         <div className="absolute bottom-3 left-24 flex gap-2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
