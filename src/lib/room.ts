@@ -78,6 +78,13 @@ export function openRoom(prefix: string, code: string, me: string, name: string,
     }, wait);
   };
   ch.subscribe(arm);
+  const manual = () => {
+    if (left) return;
+    attempt = 0;
+    if (timer) clearTimeout(timer);
+    ch.subscribe(arm);
+  };
+  if (typeof window !== "undefined") window.addEventListener("nexus:reconnect", manual);
 
   return {
     code,
@@ -104,6 +111,7 @@ export function openRoom(prefix: string, code: string, me: string, name: string,
     leave: () => {
       left = true;
       if (timer) clearTimeout(timer);
+      if (typeof window !== "undefined") window.removeEventListener("nexus:reconnect", manual);
       void ch.untrack().catch(() => {});
       void supabase.removeChannel(ch);
     },

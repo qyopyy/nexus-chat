@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyGrant, cleanAdmin, craftPlanks, creatorCodeOk, inRadius, mineBlock, purchase, skinUnlocked, strike, tunedAbility, emptyAccount } from "./rules.ts";
+import { AFK_MS, afkDue, applyGrant, cleanAdmin, craftPlanks, creatorCodeOk, inRadius, mineBlock, playBlock, purchase, skinUnlocked, strike, tunedAbility, emptyAccount } from "./rules.ts";
 
 test("abilities scale with the admin tune and shields soak damage", () => {
   const bolt = tunedAbility("q", cleanAdmin({ damage: 2, cooldown: 0.5 }));
@@ -34,6 +34,10 @@ test("skins stay locked unless earned or an admin opens them", () => {
   const granted = applyGrant(emptyAccount(), { level: 40, money: 100, unlockAll: true });
   assert.equal(granted.level, 40);
   assert.equal(granted.unlockedWeapons.length, 3);
+  assert.equal(afkDue(0, AFK_MS - 1), false);
+  assert.equal(afkDue(0, AFK_MS), true);
+  assert.equal(playBlock({ ...emptyAccount(), timeoutUntil: new Date(Date.now() + 60_000).toISOString() }), "You are timed out of matchmaking.");
+  assert.equal(playBlock({ ...emptyAccount(), banned: true, bannedUntil: null }), "This account is banned from Riftforge.");
   assert.equal(cleanAdmin({ damage: 99, startOre: -4 }).damage, 4);
   assert.equal(cleanAdmin({ damage: 99, startOre: -4 }).startOre, 0);
 });

@@ -63,3 +63,16 @@ export function startConnectionWatch() {
 
 /** Shared wait used by live rooms so they back off the same way. */
 export const reconnectWait = waitMs;
+
+/** Player-pressed reconnect. Live rooms listen and subscribe again. */
+export function reconnectNow() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("nexus:reconnect"));
+  window.dispatchEvent(new CustomEvent("nexus:link", { detail: navigator.onLine ? "reconnecting" : "offline" }));
+  if (!isConfigured || !navigator.onLine) return;
+  try {
+    supabase.realtime.connect();
+  } catch {
+    /* the room retry still runs */
+  }
+}
