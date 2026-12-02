@@ -222,6 +222,15 @@ input[type="range"].vol::-moz-range-thumb {
   animation: name-shine 3s linear infinite;
 }
 .name-owner { background-image: linear-gradient(90deg, #f0b232, #fff3b0, #f0b232, #ff9d00, #f0b232); }
+.rift-premium-name {
+  background-image: linear-gradient(90deg, #f0b232, #fff6c8, #ffe08a, #fff, #f0b232);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: name-shine 2.2s linear infinite;
+}
+html.reduce-motion .rift-premium-name { animation: none; background-position: 0 center; }
 .name-admin { background-image: linear-gradient(90deg, #ed4245, #ff8a8c, #ed4245); }
 .name-vip   { background-image: linear-gradient(90deg, #eb459e, #b06cff, #2aabee, #eb459e); }
 .name-mod   { color: #3ba55d !important; }
@@ -824,6 +833,7 @@ html[data-perf="lite"] .site-float,
 html[data-perf="lite"] .site-gradient-text,
 html[data-perf="lite"] .site-spin,
 html[data-perf="lite"] .ink-sparkles,
+html[data-perf="lite"] .rift-premium-name,
 html[data-perf="lite"] .name-owner,
 html[data-perf="lite"] .name-vip,
 html[data-perf="lite"] .name-admin,

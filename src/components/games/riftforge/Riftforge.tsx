@@ -9,10 +9,10 @@ import { useApp } from "@/store/app";
 import { roleRank } from "@/lib/theme";
 import { useGames } from "@/store/games";
 import {
-  ABILITIES, DEFAULT_ADMIN, SKINS, cleanAdmin, craftPlanks, difficultyOf, emptyAccount, inRadius, mineBlock, modeOf, skinUnlocked, strike, tunedAbility,
+  ABILITIES, DEFAULT_ADMIN, SKINS, cleanAdmin, craftPlanks, difficultyOf, emptyAccount, inRadius, mineBlock, modeOf, noteMatch, skinUnlocked, strike, tunedAbility, weaponBonus,
   type AbilityId, type Account, type AdminTune, type Block, type Difficulty, type MapId, type SkinId,
 } from "@/lib/riftforge/rules";
-import { loadAccount } from "@/lib/riftforge/account";
+import { loadAccount, saveAccount } from "@/lib/riftforge/account";
 import { openRoom, type Room } from "@/lib/room";
 import { localBest, saveLocalBest } from "@/lib/games";
 import { teamColors } from "@/lib/prefs";
@@ -192,6 +192,14 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
             patch(p);
             if (msg) setNote(msg);
           }}
+          hard={difficulty === "hard"}
+          premium={account.passPremium}
+          weaponRank={account.weaponRanks[account.weapon] ?? 0}
+          onMatch={(result) => {
+            const next = noteMatch(account, result);
+            setAccount(next);
+            if (signedIn) void saveAccount(next);
+          }}
         />
       )}
     </div>
@@ -240,14 +248,20 @@ type PlayProps = {
   link: "live" | "offline" | "reconnecting";
   onRejoin: () => void;
   onSave: (p: Partial<Save>, msg?: string) => void;
+  onMatch: (result: { win: boolean; hard: boolean }) => void;
+  hard: boolean;
+  premium: boolean;
+  weaponRank: number;
 };
 
-function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPing, onAfk, link, onRejoin, onSave }: PlayProps) {
+function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPing, onAfk, link, onRejoin, onSave, onMatch, hard, premium, weaponRank }: PlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const hud = useRef<HTMLDivElement>(null);
   const cds = useRef<Record<AbilityId, HTMLSpanElement | null>>({ q: null, w: null, e: null, r: null });
   const api = useRef({ cast: (_id: AbilityId) => {}, aim: (_x: number, _y: number) => {}, move: (_x: number, _y: number) => {}, mine: () => {}, place: () => {} });
   const stick = useRef({ x: 0, y: 0, on: false });
+  const onMatchRef = useRef(onMatch);
+  onMatchRef.current = onMatch;
 
   useEffect(() => {
     const cv = canvas.current;
@@ -289,7 +303,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
     const minions: { x: number; y: number; hp: number; mine: boolean }[] = [];
     const floats: { x: number; y: number; t: string; life: number }[] = [];
     let spawn = 0;
-    const peers: { id: string; x: number; y: number; name: string }[] = [];
+    const peers: { id: string; x: number; y: number; name: string; premium: boolean }[] = [];
     let room: Room | null = null;
     let sent = 0;
     let frames = 0;
@@ -301,7 +315,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       room = openRoom("riftforge", code, meId, myName, ["pos", "ping", "pong"]);
       room.on("pos", (p) => {
         const id = String(p.from);
-        const row = { id, x: Number(p.x), y: Number(p.y), name: String(p.name ?? "Player") };
+        const row = { id, x: Number(p.x), y: Number(p.y), name: String(p.name ?? "Player"), premium: p.premium === true };
         const i = peers.findIndex((q) => q.id === id);
         if (i >= 0) peers[i] = row;
         else peers.push(row);
@@ -340,6 +354,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       const now = performance.now() / 1000;
       if (now < cdsAt[id] || over) return;
       const a = tunedAbility(id, admin);
+      a.damage = Math.round(a.damage * weaponBonus(weaponRank));
       cdsAt[id] = now + a.cd;
       if (id === "q") bolts.push({ x: me.x, y: me.y, vx: Math.cos(me.aim) * 280, vy: Math.sin(me.aim) * 280, dmg: a.damage, life: 0.7, hue: color });
       if (id === "w") me.shield = a.shield;
@@ -545,7 +560,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         if (room) room.send("ping", { t: Date.now() });
       }
       if (room && now - sent > 100) {
-        room.send("pos", { x: me.x / Math.max(1, w), y: me.y / Math.max(1, h), name: myName });
+        room.send("pos", { x: me.x / Math.max(1, w), y: me.y / Math.max(1, h), name: myName, premium });
         sent = now;
       }
 
@@ -576,12 +591,26 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         else if (over === "win") {
           saveLocalBest("riftforge", Math.floor(score + enemyNexus));
           onSave({ wins: save.wins + 1, ore, wood, planks }, "Rift cleared");
-        } else onSave({ ore, wood, planks });
+          onMatchRef.current({ win: true, hard });
+        } else {
+          onSave({ ore, wood, planks });
+          if (over === "lose") onMatchRef.current({ win: false, hard });
+        }
         return;
       }
       raf = requestAnimationFrame(step);
     };
 
+    function shineName(text: string, x: number, y: number, gold: boolean) {
+      pen.font = "700 12px sans-serif";
+      pen.textAlign = "center";
+      if (gold && !document.documentElement.classList.contains("reduce-motion")) {
+        const shift = (Math.sin(performance.now() / 280) + 1) / 2;
+        pen.fillStyle = shift > 0.5 ? "#fff6c8" : "#f0b232";
+      } else pen.fillStyle = gold ? "#f0b232" : "#fff";
+      pen.fillText(text, x, y);
+      pen.textAlign = "left";
+    }
     function drawRift() {
       pen.fillStyle = "rgba(16,185,129,.18)";
       pen.fillRect(w * 0.28, 24, w * 0.44, h - 48);
@@ -589,7 +618,10 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       pen.strokeRect(w * 0.28, 24, w * 0.44, h - 48);
       crystal(w * 0.5, 46, "#f87171", enemyNexus / 220);
       crystal(w * 0.5, h - 36, color, nexus / 220);
-      for (const p of peers) blob(p.x * w, p.y * h, "#e2e8f0", 14);
+      for (const p of peers) {
+        blob(p.x * w, p.y * h, p.premium ? "#f0b232" : "#e2e8f0", 14);
+        shineName(p.name, p.x * w, p.y * h - 18, p.premium);
+      }
       for (const m of minions) blob(m.x, m.y, m.mine ? color : enemy, 8);
       blob(foe.x, foe.y, enemy, 16);
       if (palette) {
@@ -599,6 +631,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         pen.fillText("Foe", foe.x + 18, foe.y);
       }
       blob(me.x, me.y, color, 16);
+      shineName(myName || "You", me.x, me.y - 22, premium);
       pen.strokeStyle = color;
       pen.beginPath();
       pen.moveTo(me.x, me.y);
@@ -622,6 +655,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         }
       }
       blob(ox + me.x * ts, oy + me.y * ts, color, ts * 0.35);
+      shineName(myName || "You", ox + me.x * ts, oy + me.y * ts - ts * 0.55, premium);
     }
     function blob(x: number, y: number, fill: string, r: number) {
       const g = pen.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r);

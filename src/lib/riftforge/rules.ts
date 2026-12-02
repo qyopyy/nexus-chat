@@ -202,7 +202,68 @@ export type Account = {
   bannedUntil: string | null;
   timeoutUntil: string | null;
   gameRole: GameRoleId;
+  passXp: number;
+  passPremium: boolean;
+  weaponRanks: Record<string, number>;
+  quest: QuestState;
 };
+
+export type QuestState = {
+  day: string;
+  week: string;
+  dayMatches: number;
+  dayWins: number;
+  dayHard: number;
+  weekMatches: number;
+  weekWins: number;
+  weekHard: number;
+  lifeMatches: number;
+  lifeWins: number;
+  lifeHard: number;
+  claimed: string[];
+  passClaimed: number;
+  premiumClaimed: number;
+};
+
+export const PASS_XP_STEP = 100;
+export const PASS_FREE_LEVELS = 50;
+export const PASS_PREMIUM_LEVELS = 30;
+export const PASS_PRICE = 1200;
+export const UPGRADE_COST = 80;
+export const UPGRADE_MAX = 3;
+
+export function dayKey(now = Date.now()) {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+export function weekKey(now = Date.now()) {
+  const d = new Date(now);
+  const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const day = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+export function emptyQuest(now = Date.now()): QuestState {
+  return {
+    day: dayKey(now),
+    week: weekKey(now),
+    dayMatches: 0,
+    dayWins: 0,
+    dayHard: 0,
+    weekMatches: 0,
+    weekWins: 0,
+    weekHard: 0,
+    lifeMatches: 0,
+    lifeWins: 0,
+    lifeHard: 0,
+    claimed: [],
+    passClaimed: 0,
+    premiumClaimed: 0,
+  };
+}
 
 export const AFK_MS = 5 * 60 * 1000;
 
@@ -236,6 +297,10 @@ export const emptyAccount = (): Account => ({
   bannedUntil: null,
   timeoutUntil: null,
   gameRole: "player",
+  passXp: 0,
+  passPremium: false,
+  weaponRanks: {},
+  quest: emptyQuest(),
 });
 
 const asId = <T extends string>(list: { id: T }[], value: unknown, fallback: T): T =>
@@ -271,6 +336,48 @@ export function cleanAccount(raw: unknown): Account {
     bannedUntil: typeof r.bannedUntil === "string" ? r.bannedUntil : null,
     timeoutUntil: typeof r.timeoutUntil === "string" ? r.timeoutUntil : null,
     gameRole: GAME_ROLES.some((g) => g.id === r.gameRole) ? (r.gameRole as GameRoleId) : "player",
+    passXp: n(r.passXp, 0, 1_000_000),
+    passPremium: r.passPremium === true,
+    weaponRanks: cleanRanks(r.weaponRanks),
+    quest: cleanQuest(r.quest),
+  };
+}
+
+function cleanRanks(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!WEAPONS.some((w) => w.id === id)) continue;
+    const rank = Math.floor(Number(value));
+    if (rank > 0) out[id] = Math.min(UPGRADE_MAX, rank);
+  }
+  return out;
+}
+
+function cleanQuest(raw: unknown): QuestState {
+  const base = emptyQuest();
+  if (!raw || typeof raw !== "object") return base;
+  const q = raw as Partial<QuestState>;
+  const n = (v: unknown) => {
+    const x = Math.floor(Number(v));
+    return Number.isFinite(x) ? Math.min(100_000, Math.max(0, x)) : 0;
+  };
+  const claimed = Array.isArray(q.claimed) ? q.claimed.filter((id): id is string => typeof id === "string" && id.length < 40).slice(0, 80) : [];
+  return {
+    day: typeof q.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(q.day) ? q.day : base.day,
+    week: typeof q.week === "string" && /^\d{4}-W\d{2}$/.test(q.week) ? q.week : base.week,
+    dayMatches: n(q.dayMatches),
+    dayWins: n(q.dayWins),
+    dayHard: n(q.dayHard),
+    weekMatches: n(q.weekMatches),
+    weekWins: n(q.weekWins),
+    weekHard: n(q.weekHard),
+    lifeMatches: n(q.lifeMatches),
+    lifeWins: n(q.lifeWins),
+    lifeHard: n(q.lifeHard),
+    claimed,
+    passClaimed: Math.min(PASS_FREE_LEVELS, n(q.passClaimed)),
+    premiumClaimed: Math.min(PASS_FREE_LEVELS + PASS_PREMIUM_LEVELS, n(q.premiumClaimed)),
   };
 }
 
@@ -331,4 +438,189 @@ export function applyGrant(account: Account, patch: { money?: number; elixir?: n
   if (patch.level != null) next.level = Math.min(200, Math.max(1, Math.trunc(patch.level)));
   if (patch.xp != null) next.xp = Math.max(0, Math.trunc(patch.xp));
   return next;
+}
+
+export type QuestTrack = "daily" | "weekly" | "main" | "pass";
+export type QuestDef = {
+  id: string;
+  track: QuestTrack;
+  title: string;
+  detail: string;
+  goal: number;
+  money: number;
+  elixir: number;
+  passXp: number;
+  read: (q: QuestState) => number;
+};
+
+const MAIN_ORDER = ["m-first", "m-win", "m-wins", "m-hard", "m-life"];
+
+export const QUESTS: QuestDef[] = [
+  { id: "d-play", track: "daily", title: "Step into a match", detail: "Finish one Rift match today. Pays money.", goal: 1, money: 40, elixir: 0, passXp: 0, read: (q) => q.dayMatches },
+  { id: "d-win", track: "daily", title: "Take the lane", detail: "Win one Rift match today. Pays elixir.", goal: 1, money: 0, elixir: 25, passXp: 0, read: (q) => q.dayWins },
+  { id: "d-hard", track: "daily", title: "Hard path", detail: "Finish one Hard Rift match today.", goal: 1, money: 20, elixir: 15, passXp: 0, read: (q) => q.dayHard },
+  { id: "w-play", track: "weekly", title: "Week of matches", detail: "Finish 8 Rift matches this week. Pays money.", goal: 8, money: 120, elixir: 0, passXp: 0, read: (q) => q.weekMatches },
+  { id: "w-win", track: "weekly", title: "Week of wins", detail: "Win 4 Rift matches this week. Pays elixir.", goal: 4, money: 0, elixir: 70, passXp: 0, read: (q) => q.weekWins },
+  { id: "w-hard", track: "weekly", title: "Hard week", detail: "Finish 3 Hard Rift matches this week.", goal: 3, money: 80, elixir: 40, passXp: 0, read: (q) => q.weekHard },
+  { id: "m-first", track: "main", title: "First rift", detail: "Finish your first Rift match.", goal: 1, money: 100, elixir: 0, passXp: 0, read: (q) => q.lifeMatches },
+  { id: "m-win", track: "main", title: "First clear", detail: "Win a Rift match.", goal: 1, money: 0, elixir: 40, passXp: 0, read: (q) => q.lifeWins },
+  { id: "m-wins", track: "main", title: "Lane regular", detail: "Win 5 Rift matches.", goal: 5, money: 200, elixir: 0, passXp: 0, read: (q) => q.lifeWins },
+  { id: "m-hard", track: "main", title: "Hard earned", detail: "Finish 3 Hard Rift matches.", goal: 3, money: 0, elixir: 80, passXp: 0, read: (q) => q.lifeHard },
+  { id: "m-life", track: "main", title: "Rift veteran", detail: "Finish 20 Rift matches.", goal: 20, money: 150, elixir: 60, passXp: 0, read: (q) => q.lifeMatches },
+  { id: "p-play", track: "pass", title: "Pass: two matches", detail: "Finish two Rift matches today. Moves the pass.", goal: 2, money: 0, elixir: 10, passXp: 40, read: (q) => q.dayMatches },
+  { id: "p-win", track: "pass", title: "Pass: a win", detail: "Win a Rift match today. Moves the pass.", goal: 1, money: 10, elixir: 0, passXp: 50, read: (q) => q.dayWins },
+  { id: "p-week", track: "pass", title: "Pass: weekly wins", detail: "Win 6 Rift matches this week. Moves the pass.", goal: 6, money: 0, elixir: 20, passXp: 120, read: (q) => q.weekWins },
+];
+
+function claimKey(def: QuestDef, state: QuestState) {
+  if (def.track === "main") return def.id;
+  if (def.track === "weekly" || def.id === "p-week") return `${state.week}:${def.id}`;
+  return `${state.day}:${def.id}`;
+}
+
+export function rollQuest(state: QuestState, now = Date.now()): QuestState {
+  const day = dayKey(now);
+  const week = weekKey(now);
+  const keep = state.claimed.filter((id) => id.startsWith(`${day}:`) || id.startsWith(`${week}:`) || MAIN_ORDER.includes(id));
+  return {
+    ...state,
+    day,
+    week,
+    dayMatches: state.day === day ? state.dayMatches : 0,
+    dayWins: state.day === day ? state.dayWins : 0,
+    dayHard: state.day === day ? state.dayHard : 0,
+    weekMatches: state.week === week ? state.weekMatches : 0,
+    weekWins: state.week === week ? state.weekWins : 0,
+    weekHard: state.week === week ? state.weekHard : 0,
+    claimed: keep,
+  };
+}
+
+export function noteMatch(account: Account, result: { win: boolean; hard: boolean }, now = Date.now()): Account {
+  const quest = rollQuest(account.quest, now);
+  quest.dayMatches += 1;
+  quest.weekMatches += 1;
+  quest.lifeMatches += 1;
+  if (result.win) {
+    quest.dayWins += 1;
+    quest.weekWins += 1;
+    quest.lifeWins += 1;
+  }
+  if (result.hard) {
+    quest.dayHard += 1;
+    quest.weekHard += 1;
+    quest.lifeHard += 1;
+  }
+  return { ...account, quest };
+}
+
+export function questStatus(account: Account, id: string, now = Date.now()) {
+  const def = QUESTS.find((q) => q.id === id);
+  const quest = rollQuest(account.quest, now);
+  if (!def) return { progress: 0, goal: 1, claimed: false };
+  const key = claimKey(def, quest);
+  const locked = def.track === "main" && MAIN_ORDER.indexOf(def.id) > 0 && !quest.claimed.includes(MAIN_ORDER[MAIN_ORDER.indexOf(def.id) - 1]);
+  return { progress: Math.min(def.goal, def.read(quest)), goal: def.goal, claimed: quest.claimed.includes(key), locked };
+}
+
+export function claimQuest(account: Account, id: string, now = Date.now()): Account | null {
+  const def = QUESTS.find((q) => q.id === id);
+  if (!def) return null;
+  const quest = rollQuest(account.quest, now);
+  const key = claimKey(def, quest);
+  if (quest.claimed.includes(key) || def.read(quest) < def.goal) return null;
+  if (def.track === "main") {
+    const index = MAIN_ORDER.indexOf(def.id);
+    if (index > 0 && !quest.claimed.includes(MAIN_ORDER[index - 1])) return null;
+  }
+  return {
+    ...account,
+    money: Math.min(1_000_000, account.money + def.money),
+    elixir: Math.min(1_000_000, account.elixir + def.elixir),
+    passXp: Math.min(1_000_000, account.passXp + def.passXp),
+    quest: { ...quest, claimed: [...quest.claimed, key] },
+  };
+}
+
+export function passCap(premium: boolean) {
+  return premium ? PASS_FREE_LEVELS + PASS_PREMIUM_LEVELS : PASS_FREE_LEVELS;
+}
+
+export function passLevelOf(account: Pick<Account, "passXp" | "passPremium">) {
+  return Math.min(passCap(account.passPremium), 1 + Math.floor(Math.max(0, account.passXp) / PASS_XP_STEP));
+}
+
+export type PassReward = { level: number; premium: boolean; label: string; money: number; elixir: number; character: string | null; weapon: string | null };
+
+export function passReward(level: number): PassReward {
+  const premium = level > PASS_FREE_LEVELS;
+  let character: string | null = null;
+  let weapon: string | null = null;
+  if (!premium && level % 10 === 0) character = CHARACTERS[Math.min(CHARACTERS.length - 1, level / 2)].id;
+  else if (!premium && level % 5 === 0) weapon = WEAPONS[Math.min(WEAPONS.length - 1, level)].id;
+  else if (premium && level % 5 === 0) {
+    const slot = (level - PASS_FREE_LEVELS) / 5;
+    if (slot % 2 === 1) character = CHARACTERS[Math.min(CHARACTERS.length - 1, 30 + slot)].id;
+    else weapon = WEAPONS[Math.min(WEAPONS.length - 1, 30 + slot)].id;
+  }
+  const money = character || weapon || level % 2 === 0 ? 0 : 20 + level * 3;
+  const elixir = character || weapon || level % 2 === 1 ? 0 : 12 + level * 2;
+  const label = character
+    ? CHARACTERS.find((c) => c.id === character)?.name ?? "Character"
+    : weapon
+      ? WEAPONS.find((c) => c.id === weapon)?.name ?? "Weapon"
+      : money
+        ? `${money} money`
+        : `${elixir} elixir`;
+  return { level, premium, label, money, elixir, character, weapon };
+}
+
+export function claimPassLevel(account: Account, level: number): Account | null {
+  if (level < 1 || level > passCap(account.passPremium) || passLevelOf(account) < level) return null;
+  const quest = account.quest;
+  if (level <= PASS_FREE_LEVELS) {
+    if (level !== quest.passClaimed + 1) return null;
+  } else if (quest.passClaimed < PASS_FREE_LEVELS || level !== Math.max(PASS_FREE_LEVELS, quest.premiumClaimed) + 1) return null;
+  const reward = passReward(level);
+  const unlockedCharacters = reward.character && !account.unlockedCharacters.includes(reward.character)
+    ? [...account.unlockedCharacters, reward.character]
+    : account.unlockedCharacters;
+  const unlockedWeapons = reward.weapon && !account.unlockedWeapons.includes(reward.weapon)
+    ? [...account.unlockedWeapons, reward.weapon]
+    : account.unlockedWeapons;
+  return {
+    ...account,
+    money: Math.min(1_000_000, account.money + reward.money),
+    elixir: Math.min(1_000_000, account.elixir + reward.elixir),
+    unlockedCharacters,
+    unlockedWeapons,
+    quest: {
+      ...quest,
+      passClaimed: level <= PASS_FREE_LEVELS ? level : quest.passClaimed,
+      premiumClaimed: level > PASS_FREE_LEVELS ? level : quest.premiumClaimed,
+    },
+  };
+}
+
+export function buyPremium(account: Account): Account | null {
+  if (account.passPremium || account.money < PASS_PRICE) return null;
+  const characters = [CHARACTERS[46].id, CHARACTERS[49].id];
+  const weapons = [WEAPONS[46].id, WEAPONS[49].id];
+  return {
+    ...account,
+    money: account.money - PASS_PRICE,
+    passPremium: true,
+    unlockedCharacters: [...account.unlockedCharacters, ...characters.filter((id) => !account.unlockedCharacters.includes(id))],
+    unlockedWeapons: [...account.unlockedWeapons, ...weapons.filter((id) => !account.unlockedWeapons.includes(id))],
+  };
+}
+
+export function upgradeWeapon(account: Account): Account | null {
+  const rank = account.weaponRanks[account.weapon] ?? 0;
+  if (rank >= UPGRADE_MAX || account.elixir < UPGRADE_COST) return null;
+  return { ...account, elixir: account.elixir - UPGRADE_COST, weaponRanks: { ...account.weaponRanks, [account.weapon]: rank + 1 } };
+}
+
+export function weaponBonus(rank: number) {
+  return 1 + 0.08 * Math.min(UPGRADE_MAX, Math.max(0, rank));
 }

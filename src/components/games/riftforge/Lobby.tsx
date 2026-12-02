@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/store/app";
 import { ROLE_INFO, type SiteRole } from "@/lib/theme";
 import {
-  BANNERS, CHARACTERS, DIFFICULTIES, GAME_ROLES, MAPS, SKINS, WEAPONS, creatorCodeOk, dailyDeals, purchase, purchaseDeal,
+  BANNERS, CHARACTERS, DIFFICULTIES, GAME_ROLES, MAPS, PASS_FREE_LEVELS, PASS_PRICE, QUESTS, SKINS, UPGRADE_COST, UPGRADE_MAX, WEAPONS,
+  buyPremium, claimPassLevel, claimQuest, creatorCodeOk, dailyDeals, passCap, passLevelOf, passReward, purchase, purchaseDeal, questStatus, upgradeWeapon,
   type Account, type Difficulty, type MapId,
 } from "@/lib/riftforge/rules";
-import { giveItems, grantAccount, modFeed, moderatePlayer, saveAccount, setCreatorCode, setGameRole, supportCreator, type ModRow } from "@/lib/riftforge/account";
+import { giveItems, grantAccount, modFeed, moderatePlayer, saveAccount, sendHelp, setCreatorCode, setGameRole, supportCreator, type ModRow } from "@/lib/riftforge/account";
 import VoiceChat from "./VoiceChat";
 import RoleTip from "@/components/ui/RoleTip";
 import { newRoomCode } from "@/lib/room";
@@ -26,7 +27,7 @@ export function loadSettings(): Settings {
   }
 }
 
-type Tab = "home" | "play" | "modes" | "skins" | "shop" | "invite" | "settings" | "admin";
+type Tab = "home" | "play" | "modes" | "skins" | "shop" | "quests" | "pass" | "help" | "invite" | "settings" | "admin";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "home", label: "Home" },
@@ -34,6 +35,9 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "modes", label: "Modes" },
   { id: "skins", label: "Skins" },
   { id: "shop", label: "Shop" },
+  { id: "quests", label: "Quests" },
+  { id: "pass", label: "Pass" },
+  { id: "help", label: "Help" },
   { id: "invite", label: "Invite" },
   { id: "settings", label: "Settings" },
   { id: "admin", label: "Admin" },
@@ -80,6 +84,7 @@ export default function Lobby({
   const [minutes, setMinutes] = useState(10);
   const [shopQuery, setShopQuery] = useState("");
   const [itemId, setItemId] = useState("");
+  const [helpText, setHelpText] = useState("");
   const [feed, setFeed] = useState<ModRow[]>([]);
   useEffect(() => {
     if (tab !== "admin" || !staff) return;
@@ -153,7 +158,8 @@ export default function Lobby({
               <div className="flex items-end gap-3">
                 <span className="grid size-16 place-items-center rounded-2xl text-2xl font-black text-black ring-4 ring-[#070b14]" style={{ background: character.color }}>{character.name[0]}</span>
                 <div>
-                  <div className="text-lg font-black" style={{ color: info.color || "#fff" }}>{me?.display_name ?? "Summoner"}</div>
+                  <div className={`text-lg font-black ${account.passPremium ? "rift-premium-name" : ""}`} style={account.passPremium ? undefined : { color: info.color || "#fff" }}>{me?.display_name ?? "Summoner"}</div>
+                  {account.passPremium && <div className="text-[10px] font-bold tracking-wide text-amber-200 uppercase">Pass Premium</div>}
                   <div className="mt-1 flex flex-wrap gap-1">
                     <RoleTip icon={info.icon || "🎮"} label={info.label} text={info.text} color={info.color || "#fff"} />
                     <RoleTip icon={GAME_ROLES.find((g) => g.id === account.gameRole)?.icon ?? "🎮"} label={GAME_ROLES.find((g) => g.id === account.gameRole)?.label ?? "Player"} text={GAME_ROLES.find((g) => g.id === account.gameRole)?.text ?? ""} />
@@ -217,7 +223,12 @@ export default function Lobby({
         )}
         {tab === "shop" && (
           <div className="mx-auto flex max-w-lg flex-col gap-3">
-            <p className="text-sm text-white/60">50 character skins cost money. 50 weapon skins cost elixir. Today’s three deals are 20% off. Support a creator the way a shop code works.</p>
+            <p className="text-sm text-white/60">Money gathers characters. Elixir buys weapon skins, color skins, and weapon upgrades. Today’s three deals are 20% off.</p>
+            <div className="rounded-2xl bg-white/10 p-3">
+              <div className="font-bold">Equipped weapon upgrade</div>
+              <p className="text-xs text-white/50">Rank {account.weaponRanks[account.weapon] ?? 0} of {UPGRADE_MAX}. Each rank adds 8% ability damage. {UPGRADE_COST} elixir.</p>
+              <button type="button" onClick={() => { const next = upgradeWeapon(account); if (next) void commit(next); else setNote("Not enough elixir, or this weapon is fully upgraded."); }} className="mt-2 rounded-full bg-white px-3 py-1 text-xs font-bold text-black">Upgrade for {UPGRADE_COST} elixir</button>
+            </div>
             <div className="rounded-2xl bg-white/10 p-3">
               <div className="text-xs font-bold tracking-wide text-white/50 uppercase">Today’s deals</div>
               {dailyDeals().map((deal) => (
@@ -255,6 +266,78 @@ export default function Lobby({
                 </div>
               </form>
             )}
+          </div>
+        )}
+        {tab === "quests" && (
+          <div className="mx-auto flex max-w-lg flex-col gap-4">
+            <p className="text-sm text-white/60">Finish a Rift match to move these. Daily and weekly boards reset in UTC. Main quests stay. Pass quests move the Riftforge Pass.</p>
+            {(["daily", "weekly", "main", "pass"] as const).map((track) => (
+              <section key={track} className="flex flex-col gap-2">
+                <h3 className="text-xs font-bold tracking-wide text-white/50 uppercase">{track === "pass" ? "Pass quests" : `${track} quests`}</h3>
+                {QUESTS.filter((q) => q.track === track).map((q) => {
+                  const status = questStatus(account, q.id);
+                  const pay = [q.money ? `${q.money} money` : "", q.elixir ? `${q.elixir} elixir` : "", q.passXp ? `${q.passXp} pass XP` : ""].filter(Boolean).join(" · ");
+                  return (
+                    <div key={q.id} className="rounded-2xl bg-white/10 px-3 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold">{q.title}</div>
+                          <div className="text-xs text-white/50">{q.detail}</div>
+                          <div className="text-[11px] text-white/40">{status.progress}/{status.goal} · {pay}</div>
+                        </div>
+                        <button type="button" disabled={status.claimed || status.locked || status.progress < status.goal} onClick={() => { const next = claimQuest(account, q.id); if (next) void commit(next); }} className="shrink-0 rounded-full bg-white px-3 py-1 text-xs font-bold text-black disabled:opacity-40">{status.claimed ? "Claimed" : status.locked ? "Locked" : "Claim"}</button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            ))}
+          </div>
+        )}
+        {tab === "pass" && (
+          <div className="mx-auto flex max-w-lg flex-col gap-3">
+            <div className="rounded-3xl border border-amber-200/30 bg-gradient-to-br from-amber-900/40 to-black p-4">
+              <div className="text-xs font-bold tracking-wide text-amber-200 uppercase">{account.passPremium ? "Riftforge Pass Premium" : "Riftforge Pass"}</div>
+              <div className={`mt-1 text-2xl font-black ${account.passPremium ? "rift-premium-name" : ""}`}>Level {passLevelOf(account)}</div>
+              <p className="mt-1 text-xs text-white/60">{account.passXp % 100}/100 XP to the next rank. Free pass runs to level {PASS_FREE_LEVELS}. Premium opens {passCap(true) - PASS_FREE_LEVELS} more levels, a gold name, two bonus characters, and two bonus weapons.</p>
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full bg-amber-300" style={{ width: `${account.passXp % 100}%` }} /></div>
+            </div>
+            {!account.passPremium && (
+              <button type="button" onClick={() => { const next = buyPremium(account); if (next) void commit(next); else setNote(`Pass Premium costs ${PASS_PRICE} money.`); }} className="rounded-full bg-amber-300 py-3 font-black text-black">Get Pass Premium · {PASS_PRICE} money</button>
+            )}
+            <p className="text-xs text-white/40">Each rank you reach has one reward. Claim them in order. Money and elixir come from the free ranks. Every fifth rank is a character or a weapon. Premium ranks after {PASS_FREE_LEVELS} are the extra track.</p>
+            {Array.from({ length: Math.min(6, passCap(account.passPremium) - account.quest.passClaimed) }, (_, i) => account.quest.passClaimed + 1 + i).map((level) => {
+              const reward = passReward(level);
+              const open = passLevelOf(account) >= level && (level <= PASS_FREE_LEVELS ? level === account.quest.passClaimed + 1 : account.quest.passClaimed >= PASS_FREE_LEVELS && level === Math.max(PASS_FREE_LEVELS, account.quest.premiumClaimed) + 1);
+              return (
+                <div key={level} className="flex items-center justify-between gap-2 rounded-2xl bg-white/10 px-3 py-2">
+                  <div>
+                    <div className="font-bold">Rank {level}{reward.premium ? " · Premium" : ""}</div>
+                    <div className="text-xs text-white/50">{reward.label}</div>
+                  </div>
+                  <button type="button" disabled={!open} onClick={() => { const next = claimPassLevel(account, level); if (next) void commit(next); }} className="rounded-full bg-white px-3 py-1 text-xs font-bold text-black disabled:opacity-40">Claim</button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {tab === "help" && (
+          <div className="mx-auto flex max-w-lg flex-col gap-3 text-sm">
+            <h2 className="text-lg font-black">Help</h2>
+            <p className="text-white/70">Money gathers characters and banners. Elixir buys weapon skins, color skins, and upgrades the weapon you have equipped. Quests pay both. The pass pays a reward every rank.</p>
+            <p className="text-white/70">A Rift match ends when a nexus falls. That is what daily, weekly, main, and pass quests count. Leaving a Forge session does not.</p>
+            <p className="text-white/70">Desktop: WASD or arrows, click to step, Q E R for powers, F for Aegis. Phone: the stick and the ability buttons. Hold the voice key you set, or Hold to talk.</p>
+            <p className="text-white/70">If the match drops, use Reconnect, then Rejoin. Standing still for 5 minutes leaves the match. Repeated AFK can lead to a ban.</p>
+            <div className="rounded-2xl bg-amber-300/10 p-3">
+              <div className="font-bold text-amber-200">Enhanced help</div>
+              <p className="mt-1 text-xs text-white/60">Pass Premium adds the gold name, 30 extra ranks, and this note. A note is saved in the admin feed so staff can read it. It is not a live person on the other end.</p>
+              {account.passPremium ? (
+                <form className="mt-2 flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void (async () => { const err = await sendHelp(helpText); setNote(err ?? "Your note is in the admin feed."); if (!err) setHelpText(""); })(); }}>
+                  <textarea value={helpText} onChange={(e) => setHelpText(e.target.value.slice(0, 280))} placeholder="What went wrong in a match, a quest, or the pass?" className="min-h-24 rounded-xl bg-black/40 px-3 py-2" />
+                  <button type="submit" className="rounded-full bg-amber-300 py-2 font-bold text-black">Send to staff</button>
+                </form>
+              ) : <p className="mt-2 text-xs text-white/40">The free help above is always here. Sending a note to staff is part of Pass Premium.</p>}
+            </div>
           </div>
         )}
         {tab === "invite" && (

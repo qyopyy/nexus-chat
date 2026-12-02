@@ -21,6 +21,10 @@ type Row = {
   banned_until?: string | null;
   timeout_until?: string | null;
   game_role?: string | null;
+  pass_xp?: number;
+  pass_premium?: boolean;
+  quest?: unknown;
+  weapon_ranks?: unknown;
 };
 
 function fromRow(row: Row): Account {
@@ -42,6 +46,10 @@ function fromRow(row: Row): Account {
     bannedUntil: row.banned_until ?? null,
     timeoutUntil: row.timeout_until ?? null,
     gameRole: row.game_role ?? "player",
+    passXp: row.pass_xp ?? 0,
+    passPremium: row.pass_premium === true,
+    quest: row.quest,
+    weaponRanks: row.weapon_ranks,
   });
 }
 
@@ -65,7 +73,16 @@ export async function saveAccount(account: Account): Promise<string | null> {
     p_characters: account.unlockedCharacters,
     p_banners: account.unlockedBanners,
     p_weapons: account.unlockedWeapons,
+    p_pass_xp: account.passXp,
+    p_pass_premium: account.passPremium,
+    p_quest: account.quest,
+    p_weapon_ranks: account.weaponRanks,
   });
+  return error ? errorText(error) : null;
+}
+
+export async function sendHelp(text: string) {
+  const { error } = await supabase.rpc("riftforge_help", { p_text: text });
   return error ? errorText(error) : null;
 }
 
