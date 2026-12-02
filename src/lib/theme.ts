@@ -370,6 +370,8 @@ export type Appearance = {
   compact: boolean;
   /** Chat / Bump DM bubbles with tails (Telegram/Discord style) */
   messageBubbles: boolean;
+  /** Glossy bubbles with a rising-bubble effect */
+  bubbleFx: boolean;
   reduceMotion: boolean;
   customCss: string;
 };
@@ -388,6 +390,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   messageSize: 15,
   compact: false,
   messageBubbles: true,
+  bubbleFx: false,
   reduceMotion: false,
   customCss: "",
 };
@@ -594,8 +597,9 @@ export function paint(
   const mul = (typeof window !== "undefined" && (window as unknown as { __nxMul?: number }).__nxMul) || 1;
   root.style.fontSize = Math.round(base * mul * 100) / 100 + "px";
   root.style.setProperty("--msg-size", (a.messageSize || 15) + "px");
-  root.classList.toggle("msg-bubbles", a.messageBubbles !== false);
-  root.classList.toggle("msg-flat", a.messageBubbles === false);
+  root.classList.toggle("msg-bubbles", a.messageBubbles !== false || !!a.bubbleFx);
+  root.classList.toggle("msg-flat", a.messageBubbles === false && !a.bubbleFx);
+  root.classList.toggle("bubble-fx", !!a.bubbleFx);
 
   var css = document.getElementById("nexus-custom-css");
   if (!css) {

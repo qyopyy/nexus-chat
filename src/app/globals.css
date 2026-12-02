@@ -188,6 +188,44 @@ html.msg-flat .msg-bubble {
   border-radius: 0.65rem !important;
 }
 
+/* Bubble FX: glossy soap bubble plus a few rising bubbles */
+html.bubble-fx .msg-bubble:not(.overflow-hidden):not(.bg-transparent) {
+  background-image:
+    radial-gradient(ellipse 70% 55% at 22% 18%, rgb(255 255 255 / .42), transparent 46%),
+    radial-gradient(ellipse 50% 40% at 84% 90%, rgb(186 230 255 / .22), transparent 55%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / .55),
+    inset 0 -10px 16px rgb(140 200 255 / .16),
+    0 8px 18px rgb(0 0 0 / .18);
+  border: 1px solid rgb(255 255 255 / .28);
+}
+.bubble-fx-layer {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.bubble-fx-layer i {
+  position: absolute;
+  bottom: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / .75);
+  background: radial-gradient(circle at 30% 30%, rgb(255 255 255 / .9), transparent 62%);
+  animation: bubble-rise 2.8s ease-in infinite;
+}
+.bubble-fx-layer i:nth-child(1) { left: 18%; }
+.bubble-fx-layer i:nth-child(2) { left: 48%; width: 5px; height: 5px; animation-delay: .9s; }
+.bubble-fx-layer i:nth-child(3) { left: 72%; animation-delay: 1.6s; }
+@keyframes bubble-rise {
+  0% { transform: translateY(6px) scale(.55); opacity: 0; }
+  18% { opacity: .95; }
+  100% { transform: translateY(-26px) scale(1.05); opacity: 0; }
+}
+html.reduce-motion .bubble-fx-layer { display: none; }
+
 .speaking-ring { box-shadow: 0 0 0 2px #23a55a, 0 0 0 4px rgb(35 165 90 / .25); }
 
 input[type="range"].vol {

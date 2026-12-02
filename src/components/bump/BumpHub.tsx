@@ -1851,7 +1851,8 @@ function BumpMessagesPane({
   onSharePin?: (id: string) => void;
   onWave?: (id: string) => void;
 }) {
-  const bubbles = useAppearance((s) => s.messageBubbles !== false);
+  const bubbleFx = useAppearance((s) => !!s.bubbleFx);
+  const bubbles = useAppearance((s) => s.messageBubbles !== false) || bubbleFx;
   const [inbox, setInbox] = useState<BumpInboxRow[]>([]);
   const [msgs, setMsgs] = useState<BumpMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -1965,6 +1966,13 @@ function BumpMessagesPane({
                     bubbles && last && (mine ? "rounded-br-md bubble-tail-me" : "rounded-bl-md bubble-tail"),
                   )}
                 >
+                  {bubbleFx && (
+                    <span className="bubble-fx-layer" aria-hidden>
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                  )}
                   <WumpMessageBody body={m.body} />
                   <div className={cn("mt-0.5 text-right text-[10px] tabular-nums", mine ? "text-white/55" : "text-sub")}>
                     {fmtClock(new Date(m.created_at))}

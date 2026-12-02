@@ -390,7 +390,8 @@ export default function AppearanceSection() {
           <Range value={a.messageSize} min={12} max={22} step={1} onChange={(v) => setAppearance({ messageSize: v })} fmt={(v) => `${v}px`} />
         </div>
       </div>
-      <Switch label="Message bubbles" hint="Rounded chat bubbles with tails (Discord / Telegram style). Off = flatter rows." checked={a.messageBubbles !== false} onChange={(v) => setAppearance({ messageBubbles: v })} />
+      <Switch label="Message bubbles" hint="Rounded chat bubbles with tails (Discord / Telegram style). Off = flatter rows." checked={a.messageBubbles !== false || !!a.bubbleFx} onChange={(v) => setAppearance(v ? { messageBubbles: true } : { messageBubbles: false, bubbleFx: false })} />
+      <Switch label="Bubble effect" hint="Glossy bubbles with a few bubbles rising inside each message. Also in the chat ⋯ menu." checked={!!a.bubbleFx} onChange={(v) => setAppearance(v ? { bubbleFx: true, messageBubbles: true } : { bubbleFx: false })} />
       <Switch label="Compact mode" hint="Tighter spacing between message groups." checked={a.compact} onChange={(v) => setAppearance({ compact: v })} />
       <PerfPicker />
       <Switch label="Reduce motion" hint="Stops animated name colors, avatar decorations and transitions." checked={a.reduceMotion} onChange={(v) => setAppearance({ reduceMotion: v })} />

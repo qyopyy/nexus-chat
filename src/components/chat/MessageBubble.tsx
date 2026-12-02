@@ -6,6 +6,7 @@ import { copyFailedMessage } from "@/lib/hundred";
 import { openReport } from "@/lib/adminTools";
 import { usePrefs } from "@/lib/prefs";
 import { useApp, openProfileCard, toast } from "@/store/app";
+import { useAppearance } from "@/store/appearance";
 import { roleRank } from "@/lib/theme";
 import { removedBy } from "@/lib/deletedBy";
 import NameTag from "@/components/ui/NameTag";
@@ -213,6 +214,7 @@ function MessageBubbleImpl({
   const interactive = !deleted && !m.pending && !editing;
   const voice = isVoice(m);
   const jumbo = usePrefs((s) => s.jumboEmoji);
+  const bubbleFx = useAppearance((s) => !!s.bubbleFx);
   const bigEmoji = jumbo && !deleted && !m.attachment_url && m.content.length <= 12 && EMOJI_ONLY.test(m.content) && m.content.trim().length > 0;
   const showAvatar = showNames && !mine;
   const onlyMedia = !!m.attachment_url && !m.content && (m.attachment_type?.startsWith("image/") || m.attachment_type?.startsWith("video/"));
@@ -339,6 +341,13 @@ function MessageBubbleImpl({
             sheet && "scale-[1.03] transition-transform",
           )}
         >
+          {bubbleFx && !bigEmoji && !onlyMedia && (
+            <span className="bubble-fx-layer" aria-hidden>
+              <i />
+              <i />
+              <i />
+            </span>
+          )}
           {showNames && !mine && first && !bigEmoji && (
             <button
               onClick={(e) => openProfileCard(m.author_id, e)}

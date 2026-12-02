@@ -5,9 +5,10 @@ import { TypingAnim } from "./TypingBubbles";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Folder, Hash, Image as ImageIcon, Mail, Maximize2, MessageSquare, MoreHorizontal, Phone, Pin, PinOff, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Folder, Hash, Image as ImageIcon, Mail, Maximize2, MessageCircle, MessageSquare, MoreHorizontal, Phone, Pin, PinOff, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
 import ChatScratch from "./ChatScratch";
 import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "@/store/app";
+import { setAppearance, useAppearance } from "@/store/appearance";
 import { haptic } from "@/lib/haptics";
 import { useChat } from "@/store/chat";
 import { useCall, startCall } from "@/lib/call";
@@ -40,6 +41,7 @@ export default function ChatHeader({
   onToggleStage: () => void;
 }) {
   const mobile = useIsMobile();
+  const bubbleFx = useAppearance((s) => !!s.bubbleFx);
   const [bots, setBots] = useState(false);
   const [search, setSearch] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -305,6 +307,20 @@ export default function ChatHeader({
       {moreMenu && (
         <div data-htool className="absolute top-[calc(100%-0.25rem)] right-2 z-50 max-h-[70dvh] w-60 animate-pop overflow-y-auto rounded-2xl bg-menu p-1.5 shadow-2xl ring-1 ring-white/10">
           <PinnedMessagesMenu conversationId={conversationId} onJump={() => setMoreMenu(false)} />
+          <button
+            type="button"
+            className="mb-1 flex w-full items-center gap-3 border-b border-white/10 px-3 py-2.5 text-left text-sm font-semibold hover:bg-hover"
+            onClick={() => {
+              const on = !useAppearance.getState().bubbleFx;
+              setAppearance(on ? { bubbleFx: true, messageBubbles: true } : { bubbleFx: false });
+              setMoreMenu(false);
+              toast(on ? "Bubble messages on" : "Bubble messages off", "success");
+            }}
+          >
+            <MessageCircle className={cn("size-5 shrink-0", bubbleFx ? "text-accent" : "text-sub")} />
+            <span className="min-w-0 flex-1 truncate">Bubble messages</span>
+            <span className="text-[11px] font-bold tracking-wide text-sub uppercase">{bubbleFx ? "On" : "Off"}</span>
+          </button>
           {hidden.map((a) => (
             <button
               key={a.id}
