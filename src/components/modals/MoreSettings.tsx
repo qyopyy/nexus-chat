@@ -178,11 +178,13 @@ function DevicePrivacy() {
   const sealPhotos = usePrefs((s) => s.sealPhotos);
   const friendsOnlyCalls = usePrefs((s) => s.friendsOnlyCalls);
   const hideListening = usePrefs((s) => s.hideListening);
+  const confirmDownloads = usePrefs((s) => s.confirmDownloads);
   return (
     <>
       <Toggle label="Seal photos until I tap" hint="Chat photos stay blurred until you open them." checked={sealPhotos} onChange={(v) => setPref("sealPhotos", v)} />
       <Toggle label="Calls from friends only" hint="A direct call from someone who is not a friend is declined on this device." checked={friendsOnlyCalls} onChange={(v) => setPref("friendsOnlyCalls", v)} />
       <Toggle label="Hide what I'm listening to" hint="Turns off the Spotify line on your profile for other people, and hides it on this device." checked={hideListening} onChange={(v) => { setPref("hideListening", v); void setShare(!v); }} />
+      <Toggle label="Ask before a download" hint="Chat files ask before they save to this device." checked={confirmDownloads} onChange={(v) => setPref("confirmDownloads", v)} />
     </>
   );
 }

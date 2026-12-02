@@ -60,6 +60,8 @@ export type Prefs = {
   friendsOnlyCalls: boolean;
   /** hide the Spotify line on your profile card */
   hideListening: boolean;
+  /** ask before a chat file is saved to this device */
+  confirmDownloads: boolean;
   /** vibration feedback on taps (phones) */
   haptics: boolean;
   // sounds
@@ -109,6 +111,7 @@ export const PREF_DEFAULTS: Prefs = {
   sealPhotos: false,
   friendsOnlyCalls: false,
   hideListening: false,
+  confirmDownloads: false,
   haptics: true,
   uiSounds: true,
   uiVolume: 1,
