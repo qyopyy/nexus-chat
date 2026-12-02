@@ -1,16 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ListMusic, Loader2, MonitorSmartphone, Pause, Play, Shuffle, SkipBack, SkipForward, X } from "lucide-react";
+import { ChevronLeft, History, ListMusic, ListPlus, Loader2, MonitorSmartphone, Pause, Play, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward, X } from "lucide-react";
 import { connectSpotify, refreshLink, useSpotifyUser } from "@/lib/spotifyUser";
 import {
-  failText, fmtMs, sdkSupported, spDevices, spLiked, spMe, spNext, spPause, spPlay, spPlaylistTracks, spPlaylists, spPrev, spSeek, spShuffle, spTransfer, startSdk, SpError,
+  failText, fmtMs, sdkSupported, spDevices, spLiked, spMe, spNext, spPause, spPlay, spPlaylistTracks, spPlaylists, spPrev, spQueue, spRecent, spRepeat, spSearchTracks, spSeek, spShuffle, spTop, spTransfer, spVolume, startSdk, SpError,
   type SpDevice, type SpFail, type SpPlaylist, type SpTrack,
 } from "@/lib/spotifyPlayer";
 import { cn } from "@/lib/utils";
 import { act, useNow, useSpotifyNow } from "./spotifyNow";
 
-type View = { kind: "home" } | { kind: "playlist"; pl: SpPlaylist } | { kind: "liked" };
+type View = { kind: "home" } | { kind: "playlist"; pl: SpPlaylist } | { kind: "liked" } | { kind: "recent" } | { kind: "top" } | { kind: "search"; q: string };
 const GREEN = "#1db954";
 
 function Art({ src, size = 48, round }: { src: string | null; size?: number; round?: boolean }) {
@@ -35,6 +35,8 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
   const [devices, setDevices] = useState<SpDevice[] | null>(null);
   const [webId, setWebId] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  const [query, setQuery] = useState("");
+  const [volume, setVolume] = useState(80);
   const scroller = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
 
@@ -82,6 +84,9 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
     return () => window.clearInterval(t);
   }, [state?.playing]);
   const progress = state ? Math.min(state.track?.ms ?? 0, state.progressMs + (state.playing ? Date.now() - (readAt || Date.now()) : 0)) : 0;
+  useEffect(() => {
+    if (typeof state?.device?.volume === "number") setVolume(state.device.volume);
+  }, [state?.device?.volume]);
   void tick;
 
   const openView = useCallback(
@@ -93,7 +98,7 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
       if (v.kind === "home") return;
       setLoading(true);
       try {
-        const r = v.kind === "liked" ? await spLiked(0) : await spPlaylistTracks(v.pl.id, 0);
+        const r = v.kind === "liked" ? await spLiked(0) : v.kind === "recent" ? await spRecent() : v.kind === "top" ? await spTop(0) : v.kind === "search" ? await spSearchTracks(v.q, 0) : await spPlaylistTracks(v.pl.id, 0);
         setTracks({ items: r.tracks, total: r.total, more: r.next });
       } catch (e) {
         if (e instanceof SpError && e.status === 403 && v.kind === "playlist") setTracks({ items: [], total: v.pl.total ?? 0, more: false }), setFailed("other");
@@ -123,7 +128,7 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
     if (!tracks?.more) return;
     loadingRef.current = true;
     try {
-      const r = view.kind === "liked" ? await spLiked(tracks.items.length) : await spPlaylistTracks(view.pl.id, tracks.items.length);
+      const r = view.kind === "liked" ? await spLiked(tracks.items.length) : view.kind === "top" ? await spTop(tracks.items.length) : view.kind === "search" ? await spSearchTracks(view.q, tracks.items.length) : view.kind === "playlist" ? await spPlaylistTracks(view.pl.id, tracks.items.length) : { tracks: [], total: tracks.total, next: false };
       setTracks({ items: [...tracks.items, ...r.tracks], total: r.total, more: r.next });
     } catch (e) {
       fail(e);
@@ -165,7 +170,7 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-lg leading-tight font-bold">{view.kind === "playlist" ? view.pl.name : view.kind === "liked" ? "Liked Songs" : "Spotify"}</h2>
+            <h2 className="truncate text-lg leading-tight font-bold">{view.kind === "playlist" ? view.pl.name : view.kind === "liked" ? "Liked Songs" : view.kind === "recent" ? "Recently played" : view.kind === "top" ? "Top tracks" : view.kind === "search" ? "Search" : "Spotify"}</h2>
             <p className="truncate text-xs text-[var(--m-faint)]">
               {view.kind === "home" ? (connected ? `${meInfo?.name ?? "Connected"}${product ? ` · ${product === "premium" ? "Premium" : product}` : ""}` : "Music while you drive") : tracks ? `${tracks.total} songs` : ""}
             </p>
@@ -201,9 +206,24 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
             <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4">
               {view.kind === "home" ? (
                 <>
+                  <form className="mb-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); const q = query.trim(); if (q.length < 2) return; void openView({ kind: "search", q }); }}>
+                    <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-[var(--m-card)] px-3">
+                      <Search className="size-4 shrink-0 opacity-60" />
+                      <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tracks" className="min-w-0 flex-1 bg-transparent py-2.5 text-sm outline-none" />
+                    </label>
+                    <button type="submit" className="rounded-full px-3 text-xs font-bold text-black" style={{ background: GREEN }}>Search</button>
+                  </form>
                   <button type="button" onClick={() => void openView({ kind: "liked" })} className="mb-1 flex w-full items-center gap-3 rounded-2xl p-2 text-left active:bg-[var(--m-card)]">
                     <span className="grid size-12 place-items-center rounded-lg text-xl" style={{ background: "linear-gradient(135deg,#4500ff,#9f8cff)" }}>♥</span>
                     <span className="min-w-0 flex-1"><span className="block truncate font-semibold">Liked Songs</span><span className="block text-xs text-[var(--m-faint)]">Your saved songs</span></span>
+                  </button>
+                  <button type="button" onClick={() => void openView({ kind: "recent" })} className="mb-1 flex w-full items-center gap-3 rounded-2xl p-2 text-left active:bg-[var(--m-card)]">
+                    <span className="grid size-12 place-items-center rounded-lg bg-[var(--m-card)]"><History className="size-5" /></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate font-semibold">Recently played</span><span className="block text-xs text-[var(--m-faint)]">The last songs on this account</span></span>
+                  </button>
+                  <button type="button" onClick={() => void openView({ kind: "top" })} className="mb-1 flex w-full items-center gap-3 rounded-2xl p-2 text-left active:bg-[var(--m-card)]">
+                    <span className="grid size-12 place-items-center rounded-lg text-xl" style={{ background: "linear-gradient(135deg,#1db954,#0b3d22)" }}>★</span>
+                    <span className="min-w-0 flex-1"><span className="block truncate font-semibold">Top tracks</span><span className="block text-xs text-[var(--m-faint)]">What you play most</span></span>
                   </button>
                   {!lists ? (
                     <div className="grid place-items-center py-10"><Loader2 className="size-5 animate-spin opacity-60" /></div>
@@ -247,14 +267,17 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
                     tracks?.items.map((t, i) => {
                       const now = state?.track?.uri === t.uri;
                       return (
-                        <button key={`${t.id}-${i}`} type="button" disabled={!t.playable} onClick={() => playTrack(t)} className={cn("flex w-full items-center gap-3 rounded-2xl p-2 text-left active:bg-[var(--m-card)]", !t.playable && "opacity-40")}>
-                          <Art src={t.image} size={44} />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate font-semibold" style={now ? { color: GREEN } : undefined}>{t.name}</span>
-                            <span className="block truncate text-xs text-[var(--m-faint)]">{t.explicit && <b className="mr-1 rounded bg-[var(--m-card)] px-1 text-[10px]">E</b>}{t.artists}</span>
-                          </span>
-                          <span className="text-xs text-[var(--m-faint)] tabular-nums">{fmtMs(t.ms)}</span>
-                        </button>
+                        <div key={`${t.id}-${i}`} className={cn("flex w-full items-center gap-2 rounded-2xl p-2", !t.playable && "opacity-40")}>
+                          <button type="button" disabled={!t.playable} onClick={() => playTrack(t)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                            <Art src={t.image} size={44} />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-semibold" style={now ? { color: GREEN } : undefined}>{t.name}</span>
+                              <span className="block truncate text-xs text-[var(--m-faint)]">{t.explicit && <b className="mr-1 rounded bg-[var(--m-card)] px-1 text-[10px]">E</b>}{t.artists}</span>
+                            </span>
+                            <span className="text-xs text-[var(--m-faint)] tabular-nums">{fmtMs(t.ms)}</span>
+                          </button>
+                          <button type="button" aria-label={`Queue ${t.name}`} onClick={() => void act(() => spQueue(t.uri))} className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--m-card)]"><ListPlus className="size-4" /></button>
+                        </div>
                       );
                     })
                   )}
@@ -291,6 +314,16 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
                       {state.playing ? <Pause className="size-5" fill="currentColor" /> : <Play className="size-5" fill="currentColor" />}
                     </button>
                     <button type="button" aria-label="Next" onClick={() => void act(spNext)} className="grid size-10 place-items-center rounded-full active:scale-90"><SkipForward className="size-5" fill="currentColor" /></button>
+                  </div>
+                  <div className="mt-2 flex items-center gap-2">
+                    <button type="button" aria-label={state.shuffle ? "Shuffle on" : "Shuffle off"} onClick={() => void act(() => spShuffle(!state.shuffle))} className="grid size-8 place-items-center rounded-full bg-[var(--m-card)]" style={state.shuffle ? { color: GREEN } : undefined}><Shuffle className="size-4" /></button>
+                    <button type="button" aria-label={`Repeat ${state.repeat}`} onClick={() => void act(() => spRepeat(state.repeat === "off" ? "context" : state.repeat === "context" ? "track" : "off"))} className="grid size-8 place-items-center rounded-full bg-[var(--m-card)]" style={state.repeat !== "off" ? { color: GREEN } : undefined}>
+                      {state.repeat === "track" ? <Repeat1 className="size-4" /> : <Repeat className="size-4" />}
+                    </button>
+                    <label className="flex min-w-0 flex-1 items-center gap-2 text-[10px] text-[var(--m-faint)]">
+                      Vol
+                      <input type="range" min={0} max={100} value={volume} aria-label="Volume" className="min-w-0 flex-1" onChange={(e) => setVolume(Number(e.target.value))} onPointerUp={(e) => void act(() => spVolume(Number((e.target as HTMLInputElement).value)))} />
+                    </label>
                   </div>
                   <div className="mt-2 flex items-center gap-2 text-[10px] text-[var(--m-faint)] tabular-nums">
                     <span>{fmtMs(progress)}</span>

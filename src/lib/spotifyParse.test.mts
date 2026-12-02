@@ -36,7 +36,9 @@ test("state", () => {
   const s = parseState({ is_playing: true, progress_ms: 1000, item: track, device: { id: "d", name: "Phone", type: "Smartphone", is_active: true, volume_percent: 40 }, shuffle_state: true, context: { uri: "spotify:playlist:p" } })!;
   assert.equal(s.playing, true);
   assert.equal(s.device!.name, "Phone");
+  assert.equal(s.repeat, "off");
   assert.equal(s.contextUri, "spotify:playlist:p");
+  assert.equal(parseState({ is_playing: false, device: { id: "d" }, repeat_state: "track" })!.repeat, "track");
 });
 test("errors are classified", () => {
   assert.equal(classifyError(403, { error: { status: 403, message: "Player command failed: Premium required", reason: "PREMIUM_REQUIRED" } }), "premium");

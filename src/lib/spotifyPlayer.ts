@@ -1,7 +1,7 @@
 // Nexus Map's Spotify: browse your playlists and songs, and control playback on your Spotify devices (Premium).
 // The thin network layer on top of spotifyParse.ts, using the user's Nexus-linked Spotify login.
 import { dropSpotifyToken, spotifyToken } from "./spotifyUser";
-import { classifyError, failText, parsePlaylist, parseDevice, parseState, parseTrackEntries, playBody, SpError, type Raw, type SpDevice, type SpPlaylist } from "./spotifyParse";
+import { classifyError, failText, parsePlaylist, parseDevice, parseState, parseTrack, parseTrackEntries, playBody, SpError, type Raw, type SpDevice, type SpPlaylist, type SpRepeat } from "./spotifyParse";
 
 export * from "./spotifyParse";
 
@@ -39,6 +39,22 @@ export async function spPlaylists(myId: string | null, offset = 0) {
 export async function spLiked(offset = 0) {
   return parseTrackEntries(await call<Raw>("GET", `/me/tracks?limit=50&offset=${offset}`));
 }
+export async function spSearchTracks(q: string, offset = 0) {
+  const query = q.trim().slice(0, 80);
+  if (query.length < 2) return { tracks: [], total: 0, next: false };
+  const j = await call<Raw>("GET", `/search?type=track&limit=20&offset=${offset}&q=${encodeURIComponent(query)}`);
+  const page = j?.tracks as Raw | undefined;
+  const tracks = (Array.isArray(page?.items) ? page.items : []).map(parseTrack).filter((t): t is NonNullable<ReturnType<typeof parseTrack>> => !!t);
+  return { tracks, total: Number(page?.total) || tracks.length, next: !!page?.next };
+}
+export async function spRecent() {
+  return parseTrackEntries(await call<Raw>("GET", "/me/player/recently-played?limit=20"));
+}
+export async function spTop(offset = 0) {
+  const j = await call<Raw>("GET", `/me/top/tracks?limit=20&offset=${offset}&time_range=medium_term`);
+  const tracks = (Array.isArray(j?.items) ? j.items : []).map(parseTrack).filter((t): t is NonNullable<ReturnType<typeof parseTrack>> => !!t);
+  return { tracks, total: Number(j?.total) || tracks.length, next: !!j?.next };
+}
 export async function spPlaylistTracks(id: string, offset = 0) {
   const qs = `?limit=50&offset=${offset}&additional_types=track`;
   try {
@@ -64,6 +80,8 @@ export const spPrev = () => call<null>("POST", "/me/player/previous");
 export const spSeek = (ms: number) => call<null>("PUT", `/me/player/seek?position_ms=${Math.max(0, Math.round(ms))}`);
 export const spVolume = (pct: number) => call<null>("PUT", `/me/player/volume?volume_percent=${Math.max(0, Math.min(100, Math.round(pct)))}`);
 export const spShuffle = (on: boolean) => call<null>("PUT", `/me/player/shuffle?state=${on}`);
+export const spRepeat = (state: SpRepeat) => call<null>("PUT", `/me/player/repeat?state=${state}`);
+export const spQueue = (uri: string) => call<null>("POST", `/me/player/queue?uri=${encodeURIComponent(uri)}`);
 export const spTransfer = (deviceId: string, play = true) => call<null>("PUT", "/me/player", { device_ids: [deviceId], play });
 
 // ---- Web Playback SDK (browsers that support it: desktop Chrome / Edge / Safari). Phones control the Spotify app instead.
