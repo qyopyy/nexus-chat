@@ -1,0 +1,265 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useApp } from "@/store/app";
+import { ROLE_INFO, type SiteRole } from "@/lib/theme";
+import {
+  BANNERS, CHARACTERS, DIFFICULTIES, MAPS, SKINS, WEAPONS, creatorCodeOk, purchase,
+  type Account, type Difficulty, type MapId,
+} from "@/lib/riftforge/rules";
+import { grantAccount, saveAccount, setCreatorCode, supportCreator } from "@/lib/riftforge/account";
+import { newRoomCode } from "@/lib/room";
+import RoomInvite from "../RoomInvite";
+
+export type Settings = { fps: boolean; ping: boolean; shake: boolean; leftHand: boolean };
+
+const SET_KEY = "nx.riftforge.settings";
+export function loadSettings(): Settings {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SET_KEY) ?? "{}") as Partial<Settings>;
+    return { fps: raw.fps !== false, ping: raw.ping !== false, shake: raw.shake !== false, leftHand: raw.leftHand === true };
+  } catch {
+    return { fps: true, ping: true, shake: true, leftHand: false };
+  }
+}
+
+type Tab = "home" | "play" | "modes" | "skins" | "shop" | "invite" | "settings" | "admin";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "home", label: "Home" },
+  { id: "play", label: "Play" },
+  { id: "modes", label: "Modes" },
+  { id: "skins", label: "Skins" },
+  { id: "shop", label: "Shop" },
+  { id: "invite", label: "Invite" },
+  { id: "settings", label: "Settings" },
+  { id: "admin", label: "Admin" },
+];
+
+export default function Lobby({
+  account,
+  setAccount,
+  staff,
+  rank,
+  signedIn,
+  code,
+  setCode,
+  map,
+  setMap,
+  difficulty,
+  setDifficulty,
+  ping,
+  onPlay,
+}: {
+  account: Account;
+  setAccount: (a: Account) => void;
+  staff: boolean;
+  rank: number;
+  signedIn: boolean;
+  code: string;
+  setCode: (c: string) => void;
+  map: MapId;
+  setMap: (m: MapId) => void;
+  difficulty: Difficulty;
+  setDifficulty: (d: Difficulty) => void;
+  ping: number | null;
+  onPlay: () => void;
+}) {
+  const [tab, setTab] = useState<Tab>("home");
+  const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [note, setNote] = useState("");
+  const [who, setWho] = useState("");
+  const [money, setMoney] = useState(0);
+  const [elixir, setElixir] = useState(0);
+  const [level, setLevel] = useState("");
+  const [creator, setCreator] = useState("");
+  const [support, setSupport] = useState(account.supporting ?? "");
+  const me = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
+  const role = (me?.site_role ?? "member") as SiteRole;
+  const info = ROLE_INFO[role] ?? ROLE_INFO.member;
+  const character = CHARACTERS.find((c) => c.id === account.character) ?? CHARACTERS[0];
+  const banner = BANNERS.find((b) => b.id === account.banner) ?? BANNERS[0];
+  const vip = rank >= 1;
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SET_KEY, JSON.stringify(settings));
+    } catch {
+      /* private mode */
+    }
+  }, [settings]);
+
+  const commit = async (next: Account) => {
+    setAccount(next);
+    if (signedIn) {
+      const err = await saveAccount(next);
+      if (err) setNote(err);
+    }
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex gap-1 overflow-x-auto border-b border-white/10 px-2 py-2">
+        {TABS.map((item) => (
+          <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${tab === item.id ? "bg-white text-black" : "bg-white/10 text-white/70"}`}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        {tab === "home" && (
+          <div className="mx-auto max-w-lg overflow-hidden rounded-3xl border border-white/10">
+            <div className="h-28" style={{ background: `linear-gradient(100deg, ${banner.from}, ${banner.to})` }} />
+            <div className="-mt-8 px-4 pb-4">
+              <div className="flex items-end gap-3">
+                <span className="grid size-16 place-items-center rounded-2xl text-2xl font-black text-black ring-4 ring-[#070b14]" style={{ background: character.color }}>{character.name[0]}</span>
+                <div>
+                  <div className="text-lg font-black" style={{ color: info.color || "#fff" }}>{me?.display_name ?? "Summoner"}</div>
+                  <div className="text-xs font-bold" style={{ color: info.color || "#94a3b8" }}>{role === "owner" ? "Founder" : info.label}{info.icon ? ` ${info.icon}` : ""}</div>
+                </div>
+              </div>
+              <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
+                <Stat label="Level" value={String(account.level)} />
+                <Stat label="Money" value={account.money.toLocaleString()} />
+                <Stat label="Elixir" value={account.elixir.toLocaleString()} />
+              </div>
+              <p className="mt-3 text-xs text-white/50">{account.supporting ? `Supporting ${account.supporting}` : "No creator code supported"} · {ping == null ? "Lobby" : `${ping} ms`}</p>
+              <button type="button" onClick={onPlay} className="mt-3 w-full rounded-2xl bg-gradient-to-r from-cyan-300 to-violet-400 py-3 font-black text-black">Play</button>
+            </div>
+          </div>
+        )}
+        {tab === "play" && (
+          <div className="mx-auto flex max-w-lg flex-col gap-3">
+            <p className="text-sm text-white/70">{MAPS.find((m) => m.id === map)?.name} · {DIFFICULTIES.find((d) => d.id === difficulty)?.name}</p>
+            <button type="button" onClick={onPlay} className="rounded-2xl bg-white py-3 font-black text-black">Enter match</button>
+            <button type="button" onClick={() => setCode(newRoomCode())} className="rounded-2xl bg-white/10 py-3 font-bold">Create multiplayer room</button>
+            <label className="text-xs text-white/50">Join with a code
+              <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, "").slice(0, 6))} className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2 font-mono text-lg tracking-[0.3em] text-white" placeholder="ROOM" />
+            </label>
+          </div>
+        )}
+        {tab === "modes" && (
+          <div className="mx-auto grid max-w-lg gap-3">
+            {MAPS.map((item) => (
+              <button key={item.id} type="button" onClick={() => setMap(item.id)} className={`rounded-2xl px-4 py-3 text-left ${map === item.id ? "bg-white text-black" : "bg-white/10"}`}>
+                <div className="font-black">{item.name}</div>
+                <div className="text-xs opacity-70">{item.blurb}</div>
+              </button>
+            ))}
+            <div className="flex gap-2">
+              {DIFFICULTIES.map((item) => (
+                <button key={item.id} type="button" onClick={() => setDifficulty(item.id)} className={`flex-1 rounded-full py-2 text-xs font-bold ${difficulty === item.id ? "bg-cyan-300 text-black" : "bg-white/10"}`}>{item.name}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        {tab === "skins" && (
+          <div className="mx-auto grid max-w-lg grid-cols-2 gap-3">
+            {SKINS.map((skin) => {
+              const open = account.unlockedSkins.includes(skin.id);
+              return (
+                <button key={skin.id} type="button" disabled={!open} onClick={() => void commit({ ...account, skin: skin.id })} className="rounded-2xl bg-white/10 p-3 text-left disabled:opacity-40" style={{ outline: account.skin === skin.id ? `2px solid ${skin.color}` : undefined }}>
+                  <span className="mb-2 grid size-12 place-items-center rounded-full font-black text-black" style={{ background: skin.color }}>{skin.name[0]}</span>
+                  <div className="font-bold">{skin.name}</div>
+                  <div className="text-[11px] text-white/50">{open ? "Unlocked" : "Locked"}</div>
+                </button>
+              );
+            })}
+            {CHARACTERS.map((hero) => (
+              <button key={hero.id} type="button" disabled={!account.unlockedCharacters.includes(hero.id)} onClick={() => void commit({ ...account, character: hero.id })} className="rounded-2xl bg-white/10 p-3 text-left disabled:opacity-40">
+                <div className="font-bold">{hero.name}</div>
+                <div className="text-[11px] text-white/50">{account.character === hero.id ? "Portrait" : "Character"}</div>
+              </button>
+            ))}
+          </div>
+        )}
+        {tab === "shop" && (
+          <div className="mx-auto flex max-w-lg flex-col gap-3">
+            <p className="text-sm text-white/60">Money buys characters and banners. Elixir buys weapons and skins. Support a creator the way a shop code works: type it once and later purchases remember them.</p>
+            {CHARACTERS.filter((c) => c.cost > 0).map((item) => (
+              <ShopRow key={item.id} name={item.name} price={`${item.cost} money`} owned={account.unlockedCharacters.includes(item.id)} onBuy={() => { const next = purchase(account, "character", item.id); if (next) void commit(next); else setNote("Not enough money, or you already own it."); }} />
+            ))}
+            {BANNERS.filter((c) => c.cost > 0).map((item) => (
+              <ShopRow key={item.id} name={item.name} price={`${item.cost} money`} owned={account.unlockedBanners.includes(item.id)} onBuy={() => { const next = purchase(account, "banner", item.id); if (next) void commit(next); else setNote("Not enough money, or you already own it."); }} />
+            ))}
+            {WEAPONS.filter((c) => c.cost > 0).map((item) => (
+              <ShopRow key={item.id} name={item.name} price={`${item.cost} elixir`} owned={account.unlockedWeapons.includes(item.id)} onBuy={() => { const next = purchase(account, "weapon", item.id); if (next) void commit(next); else setNote("Not enough elixir, or you already own it."); }} />
+            ))}
+            {SKINS.filter((c) => c.locked).map((item) => (
+              <ShopRow key={item.id} name={`${item.name} skin`} price="120 elixir" owned={account.unlockedSkins.includes(item.id)} onBuy={() => { const next = purchase(account, "skin", item.id); if (next) void commit(next); else setNote("Not enough elixir, or you already own it."); }} />
+            ))}
+            <form className="rounded-2xl bg-white/10 p-3" onSubmit={(e) => { e.preventDefault(); void (async () => { if (!creatorCodeOk(support)) return setNote("Creator codes are 3 to 16 letters or numbers."); const res = await supportCreator(support); setNote(res.error ?? `Supporting ${support.toLowerCase()}. +25 elixir.`); if (!res.error) setAccount({ ...account, supporting: support.toLowerCase(), elixir: account.elixir + 25 }); })(); }}>
+              <div className="text-xs font-bold tracking-wide text-white/50 uppercase">Support a creator</div>
+              <div className="mt-2 flex gap-2">
+                <input value={support} onChange={(e) => setSupport(e.target.value.toLowerCase())} placeholder="qyopy" className="min-w-0 flex-1 rounded-xl bg-black/40 px-3 py-2" />
+                <button type="submit" className="rounded-full bg-amber-300 px-4 font-bold text-black">Use</button>
+              </div>
+              <p className="mt-2 text-[11px] text-white/40">qyopy is the founder code.</p>
+            </form>
+            {vip && (
+              <form className="rounded-2xl bg-white/10 p-3" onSubmit={(e) => { e.preventDefault(); void (async () => { const res = await setCreatorCode(creator); setNote(res.error ?? `Your code is ${res.code}.`); })(); }}>
+                <div className="text-xs font-bold tracking-wide text-white/50 uppercase">Your creator code</div>
+                <p className="mt-1 text-[11px] text-white/40">VIP, moderators, admins and the founder can make one code.</p>
+                <div className="mt-2 flex gap-2">
+                  <input value={creator} onChange={(e) => setCreator(e.target.value.toLowerCase())} className="min-w-0 flex-1 rounded-xl bg-black/40 px-3 py-2" />
+                  <button type="submit" className="rounded-full bg-white px-4 font-bold text-black">Save</button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+        {tab === "invite" && (
+          <div className="mx-auto max-w-lg">
+            {!code && <button type="button" onClick={() => setCode(newRoomCode())} className="mb-3 rounded-full bg-white px-4 py-2 text-sm font-bold text-black">Create room</button>}
+            {code ? <RoomInvite game="riftforge" code={code} /> : <p className="text-sm text-white/60">Create a room, then invite a friend in one tap.</p>}
+          </div>
+        )}
+        {tab === "settings" && (
+          <div className="mx-auto flex max-w-lg flex-col gap-3 text-sm">
+            <Toggle label="FPS counter" on={settings.fps} set={(fps) => setSettings({ ...settings, fps })} />
+            <Toggle label="Ping in the lobby and in the match" on={settings.ping} set={(pingOn) => setSettings({ ...settings, ping: pingOn })} />
+            <Toggle label="Screen shake" on={settings.shake} set={(shake) => setSettings({ ...settings, shake })} />
+            <Toggle label="Stick on the right" on={settings.leftHand} set={(leftHand) => setSettings({ ...settings, leftHand })} />
+            <p className="text-xs text-white/40">Desktop: WASD or arrows to move, click to step, Q E R for powers, F for Aegis. Phone: stick and the ability buttons.</p>
+          </div>
+        )}
+        {tab === "admin" && (
+          staff ? (
+            <form className="mx-auto flex max-w-lg flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void (async () => {
+              const res = await grantAccount(who, { money, elixir, level: level.trim() ? Number(level) : null, unlockAll: (e.currentTarget.elements.namedItem("all") as HTMLInputElement).checked });
+              setNote(res.error ?? `Updated @${who.replace(/^@/, "")}.`);
+            })(); }}>
+              <p className="text-sm text-white/60">Type a username. Add or remove money and elixir with a positive or negative number. Set a level, or unlock every skin, character, banner and weapon.</p>
+              <input value={who} onChange={(e) => setWho(e.target.value)} placeholder="username" className="rounded-xl bg-black/40 px-3 py-2" />
+              <div className="grid grid-cols-3 gap-2">
+                <input type="number" value={money} onChange={(e) => setMoney(Number(e.target.value))} className="rounded-xl bg-black/40 px-3 py-2" aria-label="Money change" />
+                <input type="number" value={elixir} onChange={(e) => setElixir(Number(e.target.value))} className="rounded-xl bg-black/40 px-3 py-2" aria-label="Elixir change" />
+                <input value={level} onChange={(e) => setLevel(e.target.value)} placeholder="Level" className="rounded-xl bg-black/40 px-3 py-2" />
+              </div>
+              <label className="flex items-center gap-2 text-sm"><input name="all" type="checkbox" /> Unlock all skins, characters, banners and weapons</label>
+              <button type="submit" className="rounded-full bg-amber-300 py-2 font-bold text-black">Apply to this account</button>
+            </form>
+          ) : <p className="text-sm text-white/60">Only Nexus admins and the founder can edit another player’s money, elixir, level and unlocks.</p>
+        )}
+        {note && <p className="mx-auto mt-3 max-w-lg text-xs text-amber-200">{note}</p>}
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return <div className="rounded-xl bg-white/10 px-2 py-2"><div className="text-[10px] tracking-wide text-white/40 uppercase">{label}</div><div className="font-black">{value}</div></div>;
+}
+function ShopRow({ name, price, owned, onBuy }: { name: string; price: string; owned: boolean; onBuy: () => void }) {
+  return (
+    <div className="flex items-center gap-3 rounded-2xl bg-white/10 px-3 py-2">
+      <div className="min-w-0 flex-1"><div className="truncate font-bold">{name}</div><div className="text-xs text-white/50">{price}</div></div>
+      <button type="button" disabled={owned} onClick={onBuy} className="rounded-full bg-white px-3 py-1 text-xs font-bold text-black disabled:opacity-40">{owned ? "Owned" : "Buy"}</button>
+    </div>
+  );
+}
+function Toggle({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
+  return <label className="flex items-center justify-between rounded-2xl bg-white/10 px-3 py-3">{label}<input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /></label>;
+}
+
+export type { MapId, Difficulty };

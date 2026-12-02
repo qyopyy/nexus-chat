@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanAdmin, craftPlanks, inRadius, mineBlock, skinUnlocked, strike, tunedAbility } from "./rules.ts";
+import { applyGrant, cleanAdmin, craftPlanks, creatorCodeOk, inRadius, mineBlock, purchase, skinUnlocked, strike, tunedAbility, emptyAccount } from "./rules.ts";
 
 test("abilities scale with the admin tune and shields soak damage", () => {
   const bolt = tunedAbility("q", cleanAdmin({ damage: 2, cooldown: 0.5 }));
@@ -25,6 +25,15 @@ test("skins stay locked unless earned or an admin opens them", () => {
   assert.equal(skinUnlocked("ember", [], cleanAdmin(null)), false);
   assert.equal(skinUnlocked("ember", ["ember"], cleanAdmin(null)), true);
   assert.equal(skinUnlocked("void", [], cleanAdmin({ allSkins: true })), true);
+  assert.equal(creatorCodeOk("qyopy"), true);
+  assert.equal(creatorCodeOk("no"), false);
+  assert.equal(purchase(emptyAccount(), "character", "ember"), null);
+  const rich = purchase({ ...emptyAccount(), money: 400 }, "character", "ember");
+  assert.equal(rich?.character, "ember");
+  assert.equal(rich?.money, 0);
+  const granted = applyGrant(emptyAccount(), { level: 40, money: 100, unlockAll: true });
+  assert.equal(granted.level, 40);
+  assert.equal(granted.unlockedWeapons.length, 3);
   assert.equal(cleanAdmin({ damage: 99, startOre: -4 }).damage, 4);
   assert.equal(cleanAdmin({ damage: 99, startOre: -4 }).startOre, 0);
 });

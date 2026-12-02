@@ -93,3 +93,153 @@ export function skinUnlocked(id: SkinId, unlocked: SkinId[], admin: AdminTune) {
   if (admin.allSkins || id === "nexus") return true;
   return unlocked.includes(id);
 }
+
+export type CharacterId = "warden" | "ember" | "shade" | "gold" | "frost";
+export type BannerId = "dawn" | "voidgate" | "goldstandard" | "founder";
+export type WeaponId = "arc" | "nova" | "bow";
+export type MapId = "mid" | "bridges" | "wilds" | "night";
+export type Difficulty = "story" | "normal" | "hard";
+
+export const CHARACTERS: { id: CharacterId; name: string; color: string; cost: number }[] = [
+  { id: "warden", name: "Warden", color: "#5eead4", cost: 0 },
+  { id: "ember", name: "Ember", color: "#fb923c", cost: 400 },
+  { id: "shade", name: "Shade", color: "#a78bfa", cost: 400 },
+  { id: "gold", name: "Goldleaf", color: "#fbbf24", cost: 800 },
+  { id: "frost", name: "Frost", color: "#7dd3fc", cost: 800 },
+];
+export const BANNERS: { id: BannerId; name: string; from: string; to: string; cost: number }[] = [
+  { id: "dawn", name: "Dawn Gate", from: "#134e4a", to: "#5eead4", cost: 0 },
+  { id: "voidgate", name: "Void Gate", from: "#2e1065", to: "#a78bfa", cost: 300 },
+  { id: "goldstandard", name: "Gold Standard", from: "#78350f", to: "#fbbf24", cost: 600 },
+  { id: "founder", name: "Founder", from: "#451a03", to: "#f0b232", cost: 0 },
+];
+export const WEAPONS: { id: WeaponId; name: string; bonus: number; cost: number }[] = [
+  { id: "arc", name: "Arc Blade", bonus: 0, cost: 0 },
+  { id: "nova", name: "Nova Staff", bonus: 6, cost: 500 },
+  { id: "bow", name: "Rift Bow", bonus: 4, cost: 350 },
+];
+export const MAPS: { id: MapId; name: string; blurb: string }[] = [
+  { id: "mid", name: "Mid Lane", blurb: "One lane, two nexuses." },
+  { id: "bridges", name: "Twin Bridges", blurb: "A wider lane and faster minions." },
+  { id: "wilds", name: "Forge Wilds", blurb: "The block world, with more ore." },
+  { id: "night", name: "Night Market", blurb: "A dark lane. The rival hits harder." },
+];
+export const DIFFICULTIES: { id: Difficulty; name: string; hp: number; pace: number }[] = [
+  { id: "story", name: "Story", hp: 0.7, pace: 1.25 },
+  { id: "normal", name: "Normal", hp: 1, pace: 1 },
+  { id: "hard", name: "Hard", hp: 1.45, pace: 0.75 },
+];
+
+export type Account = {
+  money: number;
+  elixir: number;
+  xp: number;
+  level: number;
+  skin: SkinId;
+  character: CharacterId;
+  banner: BannerId;
+  weapon: WeaponId;
+  unlockedSkins: SkinId[];
+  unlockedCharacters: CharacterId[];
+  unlockedBanners: BannerId[];
+  unlockedWeapons: WeaponId[];
+  supporting: string | null;
+};
+
+export const emptyAccount = (): Account => ({
+  money: 250,
+  elixir: 0,
+  xp: 0,
+  level: 1,
+  skin: "nexus",
+  character: "warden",
+  banner: "dawn",
+  weapon: "arc",
+  unlockedSkins: ["nexus"],
+  unlockedCharacters: ["warden"],
+  unlockedBanners: ["dawn"],
+  unlockedWeapons: ["arc"],
+  supporting: null,
+});
+
+const asId = <T extends string>(list: { id: T }[], value: unknown, fallback: T): T =>
+  list.some((x) => x.id === value) ? (value as T) : fallback;
+
+export function cleanAccount(raw: unknown): Account {
+  const base = emptyAccount();
+  if (!raw || typeof raw !== "object") return base;
+  const r = raw as Partial<Account>;
+  const n = (v: unknown, d: number, max: number) => {
+    const x = Number(v);
+    return Number.isFinite(x) ? Math.min(max, Math.max(0, Math.floor(x))) : d;
+  };
+  const list = <T extends string>(v: unknown, allowed: { id: T }[], always: T): T[] => {
+    const ids = Array.isArray(v) ? v.filter((id): id is T => allowed.some((a) => a.id === id)) : [];
+    return ids.includes(always) ? ids : [always, ...ids];
+  };
+  return {
+    money: n(r.money, base.money, 1_000_000),
+    elixir: n(r.elixir, 0, 1_000_000),
+    xp: n(r.xp, 0, 1_000_000),
+    level: Math.min(200, Math.max(1, n(r.level, 1, 200))),
+    skin: asId(SKINS, r.skin, "nexus"),
+    character: asId(CHARACTERS, r.character, "warden"),
+    banner: asId(BANNERS, r.banner, "dawn"),
+    weapon: asId(WEAPONS, r.weapon, "arc"),
+    unlockedSkins: list(r.unlockedSkins, SKINS, "nexus"),
+    unlockedCharacters: list(r.unlockedCharacters, CHARACTERS, "warden"),
+    unlockedBanners: list(r.unlockedBanners, BANNERS, "dawn"),
+    unlockedWeapons: list(r.unlockedWeapons, WEAPONS, "arc"),
+    supporting: typeof r.supporting === "string" && creatorCodeOk(r.supporting) ? r.supporting.toLowerCase() : null,
+  };
+}
+
+export function creatorCodeOk(code: string) {
+  return /^[a-z0-9]{3,16}$/.test(code.trim().toLowerCase());
+}
+
+export function difficultyOf(id: Difficulty) {
+  return DIFFICULTIES.find((d) => d.id === id) ?? DIFFICULTIES[1];
+}
+
+/** Spend money or elixir. Returns null when the player cannot afford it or already owns it. */
+export function purchase(account: Account, kind: "character" | "banner" | "weapon" | "skin", id: string): Account | null {
+  const owned = (list: string[]) => list.includes(id);
+  if (kind === "character") {
+    const item = CHARACTERS.find((c) => c.id === id);
+    if (!item || owned(account.unlockedCharacters) || account.money < item.cost) return null;
+    return { ...account, money: account.money - item.cost, unlockedCharacters: [...account.unlockedCharacters, item.id], character: item.id };
+  }
+  if (kind === "banner") {
+    const item = BANNERS.find((c) => c.id === id);
+    if (!item || item.id === "founder" || owned(account.unlockedBanners) || account.money < item.cost) return null;
+    return { ...account, money: account.money - item.cost, unlockedBanners: [...account.unlockedBanners, item.id], banner: item.id };
+  }
+  if (kind === "weapon") {
+    const item = WEAPONS.find((c) => c.id === id);
+    if (!item || owned(account.unlockedWeapons) || account.elixir < item.cost) return null;
+    return { ...account, elixir: account.elixir - item.cost, unlockedWeapons: [...account.unlockedWeapons, item.id], weapon: item.id };
+  }
+  const skin = SKINS.find((c) => c.id === id);
+  if (!skin || owned(account.unlockedSkins) || account.elixir < 120) return null;
+  return { ...account, elixir: account.elixir - 120, unlockedSkins: [...account.unlockedSkins, skin.id], skin: skin.id };
+}
+
+export function unlockAll(account: Account): Account {
+  return {
+    ...account,
+    unlockedSkins: SKINS.map((s) => s.id),
+    unlockedCharacters: CHARACTERS.map((s) => s.id),
+    unlockedBanners: BANNERS.map((s) => s.id),
+    unlockedWeapons: WEAPONS.map((s) => s.id),
+  };
+}
+
+export function applyGrant(account: Account, patch: { money?: number; elixir?: number; level?: number; xp?: number; unlockAll?: boolean }): Account {
+  const next = patch.unlockAll ? unlockAll(account) : { ...account };
+  if (patch.money != null) next.money = Math.max(0, next.money + Math.trunc(patch.money));
+  if (patch.elixir != null) next.elixir = Math.max(0, next.elixir + Math.trunc(patch.elixir));
+  if (patch.level != null) next.level = Math.min(200, Math.max(1, Math.trunc(patch.level)));
+  if (patch.xp != null) next.xp = Math.max(0, Math.trunc(patch.xp));
+  return next;
+}
