@@ -11,7 +11,7 @@ import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "
 import { haptic } from "@/lib/haptics";
 import { useChat } from "@/store/chat";
 import { useCall, startCall } from "@/lib/call";
-import { clearChatWallpaper, fileToDataUrl, getChatWallpaper, setChatWallpaper, subscribeChatWallpapers } from "@/lib/chatWallpaper";
+import { clearSharedWallpaper, getChatWallpaper, saveSharedWallpaper, saveSharedWallpaperUrl, subscribeChatWallpapers } from "@/lib/chatWallpaper";
 import { usePrefs, toggleArchive, toggleMute, togglePin } from "@/store/prefs";
 import { createNestFolder, fileInNestFolder, useSpacePrefs } from "@/lib/spacePrefs";
 import { snoozeConversation } from "@/lib/chatReminders";
@@ -24,6 +24,7 @@ import BotsPanel from "./BotsPanel";
 import ChatSearch from "./ChatSearch";
 import SavedMessages from "./SavedMessages";
 import E2eeBadge from "./E2eeBadge";
+import { PinnedMessagesMenu } from "./PinsBar";
 
 const WALLPAPER_MAX_BYTES = 2 * 1024 * 1024;
 
@@ -303,6 +304,7 @@ export default function ChatHeader({
       </div>
       {moreMenu && (
         <div data-htool className="absolute top-[calc(100%-0.25rem)] right-2 z-50 max-h-[70dvh] w-60 animate-pop overflow-y-auto rounded-2xl bg-menu p-1.5 shadow-2xl ring-1 ring-white/10">
+          <PinnedMessagesMenu conversationId={conversationId} onJump={() => setMoreMenu(false)} />
           {hidden.map((a) => (
             <button
               key={a.id}
@@ -362,14 +364,7 @@ export default function ChatHeader({
               setWallpaperMenu(false);
               const url = window.prompt("Wallpaper image URL", wallpaper?.startsWith("data:") ? "" : wallpaper ?? "");
               if (url === null) return;
-              const trimmed = url.trim();
-              if (!trimmed) {
-                clearChatWallpaper(conversationId);
-                toast("Wallpaper cleared", "info");
-                return;
-              }
-              setChatWallpaper(conversationId, trimmed);
-              toast("Wallpaper set for this chat", "success");
+              void saveSharedWallpaperUrl(conversationId, url);
             }}
           >
             Set from URL
@@ -390,8 +385,7 @@ export default function ChatHeader({
               className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-dnd hover:bg-hover"
               onClick={() => {
                 setWallpaperMenu(false);
-                clearChatWallpaper(conversationId);
-                toast("Wallpaper cleared", "info");
+                void clearSharedWallpaper(conversationId);
               }}
             >
               Clear wallpaper
@@ -410,12 +404,7 @@ export default function ChatHeader({
           if (!f) return;
           if (!f.type.startsWith("image/")) return toast("Pick an image file", "error");
           if (f.size > WALLPAPER_MAX_BYTES) return toast("Max 2 MB for chat wallpapers", "error");
-          void fileToDataUrl(f)
-            .then((dataUrl) => {
-              setChatWallpaper(conversationId, dataUrl);
-              toast("Wallpaper set for this chat", "success");
-            })
-            .catch(() => toast("Could not read that image", "error"));
+          void saveSharedWallpaper(conversationId, f);
         }}
       />
       {bots && <BotsPanel conversationId={conversationId} spaceId={channel?.space_id} open onClose={() => setBots(false)} />}

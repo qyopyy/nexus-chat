@@ -7,7 +7,8 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyn
 import { ChevronDown, Timer } from "lucide-react";
 import { useApp } from "@/store/app";
 import { useChat } from "@/store/chat";
-import { getChatWallpaper, subscribeChatWallpapers } from "@/lib/chatWallpaper";
+import { clearChatWallpaper, getChatWallpaper, loadSharedWallpaper, setChatWallpaper, subscribeChatWallpapers } from "@/lib/chatWallpaper";
+import { supabase } from "@/lib/supabase";
 import { TTL_OPTIONS, expired, isTimerNotice, loadOlder, purgeExpired } from "@/lib/data";
 import { formatDay, sameDay } from "@/lib/utils";
 import MessageBubble from "./MessageBubble";
@@ -134,6 +135,21 @@ export default function MessageList({ conversationId, initialUnread }: { convers
     () => getChatWallpaper(conversationId),
     () => null,
   );
+
+  useEffect(() => {
+    void loadSharedWallpaper(conversationId);
+    const channel = supabase
+      .channel(`wall-${conversationId}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "conversations", filter: `id=eq.${conversationId}` }, (payload) => {
+        const url = (payload.new as { wallpaper_url?: string | null }).wallpaper_url;
+        if (url) setChatWallpaper(conversationId, url);
+        else clearChatWallpaper(conversationId);
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [conversationId]);
 
   return (
     <div className="relative min-h-0 flex-1">
