@@ -37,6 +37,7 @@ import "@/lib/prefs";
 import "@/lib/iphoneKit";
 import { startPush } from "@/lib/push";
 import { joinGame, openRiftforge } from "@/store/games";
+import PartyDock from "./party/PartyDock";
 import SiteNoticeBanner from "./staff/SiteNoticeBanner";
 import ReportDialog from "./ui/ReportDialog";
 import UpdateReadyPill from "./ui/UpdateReadyPill";
@@ -407,6 +408,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
       <Modals />
       <MessageBanner />
       <Toasts />
+      <PartyDock />
       <PhoneCommandHost />
       <EffectsLayer />
       <ButtonFxBoot />

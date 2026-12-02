@@ -22,6 +22,8 @@ import SunsetBay from "./bay/SunsetBay";
 import BeatBattle from "./beat/BeatBattle";
 import Heroes from "./heroes/Heroes";
 import Riftforge from "./riftforge/Riftforge";
+import PalmHarbor from "./harbor/PalmHarbor";
+import { PierWatch, Yardline } from "./fps/LaneFps";
 import FlappyHappy from "./flappy/FlappyHappy";
 import Pinball from "./Pinball";
 import BrickBash from "./BrickBash";
@@ -46,6 +48,36 @@ const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; 
     desc: "Hold a lane with four powers, then mine and build. Skins, and an admin panel for Nexus staff. Original game.",
     bg: "linear-gradient(135deg,#5eead4,#4c1d95 55%,#070b14)",
     emoji: "⚔️",
+    C: null,
+    isNew: true,
+  },
+  {
+    id: "harbor",
+    name: "Palm Harbor",
+    tag: "Open city · cars · party",
+    desc: "Walk and drive an original coastal city. House, garage, a full map, and friends from a Nexus Party.",
+    bg: "linear-gradient(135deg,#0e7490,#14532d 50%,#9a3412)",
+    emoji: "🌴",
+    C: null,
+    isNew: true,
+  },
+  {
+    id: "yard",
+    name: "Yardline",
+    tag: "First person",
+    desc: "A short original first-person lane. Turn, move, and clear the markers.",
+    bg: "linear-gradient(135deg,#334155,#0f172a)",
+    emoji: "🎯",
+    C: null,
+    isNew: true,
+  },
+  {
+    id: "pier",
+    name: "Pier Watch",
+    tag: "First person",
+    desc: "Another original first-person lane, set on a pier.",
+    bg: "linear-gradient(135deg,#0369a1,#0f172a)",
+    emoji: "🌊",
     C: null,
     isNew: true,
   },
@@ -151,6 +183,9 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
   if (open === "geo") return <GeoGuess onBack={() => setOpen(null)} mobile={mobile} />;
   if (open === "heroes") return <Heroes onBack={() => setOpen(null)} mobile={mobile} />;
   if (open === "riftforge") return <Riftforge onBack={() => setOpen(null)} mobile={mobile} />;
+  if (open === "harbor") return <PalmHarbor onBack={() => setOpen(null)} mobile={mobile} />;
+  if (open === "yard") return <Yardline onBack={() => setOpen(null)} />;
+  if (open === "pier") return <PierWatch onBack={() => setOpen(null)} />;
   if (open === "four") return <FourInRow onBack={() => setOpen(null)} mobile={mobile} />;
   if (open === "flappy") return <FlappyHappy onBack={() => setOpen(null)} mobile={mobile} />;
   if (open) return <GameScreen id={open} onBack={() => setOpen(null)} mobile={mobile} />;
