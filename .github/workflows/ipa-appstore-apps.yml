@@ -30,12 +30,19 @@ permissions:
 
 jobs:
   appstore:
-    runs-on: macos-15
+    runs-on: macos-26
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APP_KEY: ${{ github.event.inputs.app }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
 
       - name: Resolve app matrix
         id: app
