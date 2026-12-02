@@ -8,6 +8,11 @@ test("places are parsed and sanitised", () => {
   assert.equal(p.length, 2);
   assert.deepEqual(p[0], { id: 1234, net: 1, name: "Budapest-Keleti", settlement: "Budapest", kind: "station" });
   assert.equal(p[1].kind, "settlement");
+  const prefix = parsePlaces({ results: [{ lsname: "Szigethalom", ls_id: 0, settlement_id: 1327, type: "SITE_TYPE" }, { lsname: "Szigethalom, autóbusz-állomás", ls_id: "18563", network_id: 1, settlement_name: "Szigethalom", type: "LS_TYPE" }] });
+  assert.equal(prefix[0].kind, "settlement");
+  assert.equal(prefix[0].id, 1327);
+  assert.equal(prefix[1].name, "Szigethalom, autóbusz-állomás");
+  assert.equal(bestPlace(prefix, "Szig")?.name, "Szigethalom, autóbusz-állomás");
   assert.deepEqual(parsePlaces("nope"), []);
   assert.deepEqual(parsePlaces({ results: "x" }), []);
 });

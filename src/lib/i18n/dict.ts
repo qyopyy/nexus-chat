@@ -390,7 +390,7 @@ export const HU: Record<string, string> = {
   "Searching…": "Keresés…",
   "Find journeys": "Utak keresése",
   "Town": "Város",
-  "I could not find that place. Try the station's full name.": "Nem találom ezt a helyet. Próbáld az állomás teljes nevével.",
+  "I could not find that place. Pick one from the list.": "Nem találom ezt a helyet. Válassz egyet a listából.",
   "The timetable is busy. Try again in a minute.": "A menetrend most elfoglalt. Próbáld újra egy perc múlva.",
   "No connection.": "Nincs kapcsolat.",
   "No journeys found for that time. Try another time or day.": "Erre az időpontra nincs járat. Próbálj másik időt vagy napot.",

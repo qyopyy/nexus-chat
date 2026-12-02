@@ -118,7 +118,7 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
       // typed but not picked: take the best match so a quick "Keleti" → "Győr" works
       const a = from && fromText === from.name ? from : bestPlace(await lookup(fromText.trim()), fromText);
       const b = to && toText === to.name ? to : bestPlace(await lookup(toText.trim()), toText);
-      if (!a || !b) return setErr(t("I could not find that place. Try the station's full name."));
+      if (!a || !b) return setErr(t("I could not find that place. Pick one from the list."));
       setFrom(a);
       setTo(b);
       setFromText(a.name);
