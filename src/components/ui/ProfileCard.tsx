@@ -86,6 +86,7 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
   const [domain, setDomain] = useState<string | null>(null);
   const aliases = useAliases((s) => s.byUser[userId] ?? NO_ALIASES);
   const othersFx = usePrefs((s) => s.othersProfileFx);
+  const hideListening = usePrefs((s) => s.hideListening);
   const devMode = usePrefs((s) => s.devMode);
   const badges = useMemo(() => ids.map((id) => catalog[id]).filter(Boolean).sort((a, b) => b.priority - a.priority), [ids, catalog]);
   // all-time profile views (one per visitor per day) + likes
@@ -214,7 +215,7 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
         {isBanned(p) && <div className="mt-2 rounded-md bg-dnd/20 px-2 py-1 text-xs text-dnd">Suspended{p.ban_reason ? `: ${p.ban_reason}` : ""}</div>}
         {isMuted(p) && rank >= 2 && <div className="mt-2 rounded-md bg-idle/15 px-2 py-1 text-xs text-idle">Messaging blocked{p.mute_reason ? `: ${p.mute_reason}` : ""}</div>}
 
-        {np && <NowPlayingCard np={np} className="mt-3" />}
+        {np && !(userId === me && hideListening) && <NowPlayingCard np={np} className="mt-3" />}
 
         <div className="my-3 h-px bg-line" />
         {p.bio && (

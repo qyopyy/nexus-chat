@@ -54,6 +54,12 @@ export type Prefs = {
   askBeforeLinks: boolean;
   /** blur message previews, emails and phone numbers — for streaming / screen sharing */
   streamerMode: boolean;
+  /** keep chat photos blurred until you tap them */
+  sealPhotos: boolean;
+  /** decline a direct call unless the caller is already a friend */
+  friendsOnlyCalls: boolean;
+  /** hide the Spotify line on your profile card */
+  hideListening: boolean;
   /** vibration feedback on taps (phones) */
   haptics: boolean;
   // sounds
@@ -100,6 +106,9 @@ export const PREF_DEFAULTS: Prefs = {
   confirmDelete: true,
   askBeforeLinks: false,
   streamerMode: false,
+  sealPhotos: false,
+  friendsOnlyCalls: false,
+  hideListening: false,
   haptics: true,
   uiSounds: true,
   uiVolume: 1,

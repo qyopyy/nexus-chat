@@ -12,6 +12,7 @@ import { ClaimsTab, VaultTab } from "@/components/admin/AdminExtras";
 import GiftLinksPanel from "@/components/admin/GiftLinksPanel";
 import DevelopmentModePanel from "@/components/admin/DevelopmentModePanel";
 import { ModerationControls } from "@/components/admin/ModTools";
+import AdminSafety from "@/components/admin/AdminSafety";
 import { useApp } from "@/store/app";
 import {
   adminStats,
@@ -33,7 +34,7 @@ import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import type { AdminAction, AdminUserRow, Profile } from "@/lib/types";
 
-type Tab = "overview" | "members" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev";
+type Tab = "overview" | "members" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev";
 const EMPTY: string[] = [];
 
 export default function AdminPanel({ focusUser }: { focusUser: string | null }) {
@@ -51,6 +52,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
   const tabs: { id: Tab; label: string; icon: React.ReactNode; min: number }[] = [
     { id: "overview", label: "Overview", icon: <Activity className="size-4" />, min: 2 },
     { id: "members", label: "Members", icon: <Users className="size-4" />, min: 2 },
+    { id: "safety", label: "Safety", icon: <Ban className="size-4" />, min: 2 },
     { id: "tickets", label: "Tickets", icon: <LifeBuoy className="size-4" />, min: 2 },
     { id: "reports", label: openReports ? `Reports (${openReports})` : "Reports", icon: <Flag className="size-4" />, min: 2 },
     { id: "messages", label: "Messages", icon: <MessageSquare className="size-4" />, min: 2 },
@@ -100,6 +102,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
       </div>
       {tab === "overview" && <Overview />}
       {tab === "members" && <Members key={jump?.n ?? 0} rank={rank} focusUser={jump?.id ?? focusUser} initialQuery={jump?.q ?? ""} />}
+      {tab === "safety" && <AdminSafety />}
       {tab === "reports" && (
         <ReportsTab
           onModerate={(id, username) => {

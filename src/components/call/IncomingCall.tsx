@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect } from "react";
 import { Phone, PhoneOff, Video } from "lucide-react";
 import { useApp, conversationTitle } from "@/store/app";
+import { usePrefs } from "@/lib/prefs";
 import { useCall, dismissIncoming, joinCall, unlockCallAudio } from "@/lib/call";
 import { openConversation } from "@/lib/data";
 import Avatar from "@/components/ui/Avatar";
@@ -11,6 +13,14 @@ export default function IncomingCall() {
   const caller = useApp((s) => (incoming ? s.profiles[incoming.callerId] : undefined));
   const kind = useApp((s) => (incoming ? s.convKinds[incoming.conversationId] : undefined));
   const title = useApp((s) => (incoming ? conversationTitle(s, incoming.conversationId) : ""));
+  const me = useApp((s) => s.userId);
+  const friendships = useApp((s) => s.friendships);
+  const friendsOnly = usePrefs((s) => s.friendsOnlyCalls);
+  useEffect(() => {
+    if (!incoming || !friendsOnly || !me || kind === "group") return;
+    const friend = friendships.some((f) => f.status === "accepted" && (f.requester_id === incoming.callerId || f.addressee_id === incoming.callerId));
+    if (!friend) dismissIncoming(true);
+  }, [incoming, friendsOnly, me, kind, friendships]);
   if (!incoming) return null;
 
   const accept = async (video: boolean) => {

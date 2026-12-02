@@ -57,6 +57,8 @@ function Linkified({ text, createdAt }: { text: string; createdAt?: string }) {
 function Attachment({ m, mine }: { m: Message; mine: boolean }) {
   const { url, loading, failed } = useSignedUrl(m.attachment_url);
   const [viewer, setViewer] = useState(false);
+  const sealPhotos = usePrefs((s) => s.sealPhotos);
+  const [sealed, setSealed] = useState(true);
   if (!m.attachment_url) return null;
   const type = m.attachment_type ?? "";
   const media = type.startsWith("image/") || type.startsWith("video/");
@@ -96,14 +98,18 @@ function Attachment({ m, mine }: { m: Message; mine: boolean }) {
             className="block max-w-full overflow-hidden rounded-xl text-left"
             onClick={(e) => {
               e.stopPropagation();
+              if (sealPhotos && sealed) {
+                setSealed(false);
+                return;
+              }
               setViewer(true);
             }}
-            aria-label={`View ${name}`}
+            aria-label={sealPhotos && sealed ? `Show ${name}` : `View ${name}`}
           >
             <img
               src={url}
               alt={name}
-              className="max-h-[min(52vh,280px)] w-auto max-w-full object-cover min-[400px]:max-h-[min(60vh,360px)]"
+              className={cn("max-h-[min(52vh,280px)] w-auto max-w-full object-cover min-[400px]:max-h-[min(60vh,360px)]", sealPhotos && sealed && "scale-105 blur-xl")}
               loading="lazy"
               draggable={false}
             />
