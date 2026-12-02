@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/store/app";
 import { ROLE_INFO, type SiteRole } from "@/lib/theme";
 import {
-  BANNERS, CHARACTERS, DIFFICULTIES, MAPS, SKINS, WEAPONS, creatorCodeOk, purchase,
+  BANNERS, CHARACTERS, DIFFICULTIES, MAPS, SKINS, WEAPONS, creatorCodeOk, dailyDeals, purchase, purchaseDeal,
   type Account, type Difficulty, type MapId,
 } from "@/lib/riftforge/rules";
-import { grantAccount, modFeed, moderatePlayer, saveAccount, setCreatorCode, supportCreator, type ModRow } from "@/lib/riftforge/account";
+import { giveItems, grantAccount, modFeed, moderatePlayer, saveAccount, setCreatorCode, supportCreator, type ModRow } from "@/lib/riftforge/account";
 import { newRoomCode } from "@/lib/room";
 import { setPref, usePrefs } from "@/lib/prefs";
 import RoomInvite from "../RoomInvite";
@@ -76,6 +76,8 @@ export default function Lobby({
   const [creator, setCreator] = useState("");
   const [support, setSupport] = useState(account.supporting ?? "");
   const [minutes, setMinutes] = useState(10);
+  const [shopQuery, setShopQuery] = useState("");
+  const [itemId, setItemId] = useState("");
   const [feed, setFeed] = useState<ModRow[]>([]);
   useEffect(() => {
     if (tab !== "admin" || !staff) return;
@@ -101,6 +103,22 @@ export default function Lobby({
     }
   }, [settings]);
 
+  const grantSkins = async (characters: string[], weapons: string[]) => {
+    const err = await giveItems(who, characters, weapons);
+    setNote(err ?? `Inventory updated for @${who.replace(/^@/, "")}.`);
+    setFeed(await modFeed());
+  };
+  const grantOne = () => {
+    const id = itemId.trim();
+    if (CHARACTERS.some((c) => c.id === id)) return void grantSkins([id], []);
+    if (WEAPONS.some((c) => c.id === id)) return void grantSkins([], [id]);
+    setNote("That item id is not in the catalog.");
+  };
+  const buyDeal = (deal: { kind: "character" | "weapon"; id: string; cost: number }) => {
+    const next = purchaseDeal(account, deal);
+    if (next) void commit(next);
+    else setNote("Not enough for today’s deal, or you already own it.");
+  };
   const act = async (kind: "timeout" | "tempban" | "ban" | "unban") => {
     const err = await moderatePlayer(who, kind, minutes);
     setNote(err ?? `${kind} saved for @${who.replace(/^@/, "")}.`);
@@ -192,14 +210,21 @@ export default function Lobby({
         )}
         {tab === "shop" && (
           <div className="mx-auto flex max-w-lg flex-col gap-3">
-            <p className="text-sm text-white/60">Money buys characters and banners. Elixir buys weapons and skins. Support a creator the way a shop code works: type it once and later purchases remember them.</p>
-            {CHARACTERS.filter((c) => c.cost > 0).map((item) => (
-              <ShopRow key={item.id} name={item.name} price={`${item.cost} money`} owned={account.unlockedCharacters.includes(item.id)} onBuy={() => { const next = purchase(account, "character", item.id); if (next) void commit(next); else setNote("Not enough money, or you already own it."); }} />
+            <p className="text-sm text-white/60">50 character skins cost money. 50 weapon skins cost elixir. Today’s three deals are 20% off. Support a creator the way a shop code works.</p>
+            <div className="rounded-2xl bg-white/10 p-3">
+              <div className="text-xs font-bold tracking-wide text-white/50 uppercase">Today’s deals</div>
+              {dailyDeals().map((deal) => (
+                <ShopRow key={deal.id} name={deal.name} price={`${deal.cost} ${deal.kind === "character" ? "money" : "elixir"}`} owned={deal.kind === "character" ? account.unlockedCharacters.includes(deal.id) : account.unlockedWeapons.includes(deal.id)} onBuy={() => buyDeal(deal)} />
+              ))}
+            </div>
+            <input value={shopQuery} onChange={(e) => setShopQuery(e.target.value)} placeholder="Search 100 skins" className="rounded-xl bg-black/40 px-3 py-2" />
+            {CHARACTERS.filter((c) => c.cost > 0 && c.name.toLowerCase().includes(shopQuery.trim().toLowerCase())).slice(0, 24).map((item) => (
+              <ShopRow key={item.id} name={`${item.name} · ${item.rarity}`} price={`${item.cost} money`} owned={account.unlockedCharacters.includes(item.id)} onBuy={() => { const next = purchase(account, "character", item.id); if (next) void commit(next); else setNote("Not enough money, or you already own it."); }} />
             ))}
             {BANNERS.filter((c) => c.cost > 0).map((item) => (
               <ShopRow key={item.id} name={item.name} price={`${item.cost} money`} owned={account.unlockedBanners.includes(item.id)} onBuy={() => { const next = purchase(account, "banner", item.id); if (next) void commit(next); else setNote("Not enough money, or you already own it."); }} />
             ))}
-            {WEAPONS.filter((c) => c.cost > 0).map((item) => (
+            {WEAPONS.filter((c) => c.cost > 0 && c.name.toLowerCase().includes(shopQuery.trim().toLowerCase())).slice(0, 24).map((item) => (
               <ShopRow key={item.id} name={item.name} price={`${item.cost} elixir`} owned={account.unlockedWeapons.includes(item.id)} onBuy={() => { const next = purchase(account, "weapon", item.id); if (next) void commit(next); else setNote("Not enough elixir, or you already own it."); }} />
             ))}
             {SKINS.filter((c) => c.locked).map((item) => (
@@ -271,6 +296,14 @@ export default function Lobby({
               </div>
               <label className="flex items-center gap-2 text-sm"><input name="all" type="checkbox" /> Unlock all skins, characters, banners and weapons</label>
               <button type="submit" className="rounded-full bg-amber-300 py-2 font-bold text-black">Apply to this account</button>
+              <div className="grid grid-cols-1 gap-2">
+                <button type="button" onClick={() => void grantSkins(CHARACTERS.map((c) => c.id), [])} className="rounded-full bg-white/15 py-2 text-xs font-bold">Add all 50 character skins</button>
+                <button type="button" onClick={() => void grantSkins([], WEAPONS.map((c) => c.id))} className="rounded-full bg-white/15 py-2 text-xs font-bold">Add all 50 weapon skins</button>
+              </div>
+              <div className="flex gap-2">
+                <input value={itemId} onChange={(e) => setItemId(e.target.value.toLowerCase())} placeholder="item id" className="min-w-0 flex-1 rounded-xl bg-black/40 px-3 py-2" />
+                <button type="button" onClick={() => void grantOne()} className="rounded-full bg-white px-3 text-xs font-bold text-black">Add item</button>
+              </div>
               <label className="text-xs text-white/50">Minutes for a timeout or a temporary ban
                 <input type="number" min={1} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2" />
               </label>

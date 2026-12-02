@@ -94,35 +94,79 @@ export function skinUnlocked(id: SkinId, unlocked: SkinId[], admin: AdminTune) {
   return unlocked.includes(id);
 }
 
-export type CharacterId = "warden" | "ember" | "shade" | "gold" | "frost";
+export type CharacterId = string;
 export type BannerId = "dawn" | "voidgate" | "goldstandard" | "founder";
-export type WeaponId = "arc" | "nova" | "bow";
-export type MapId = "mid" | "bridges" | "wilds" | "night";
+export type WeaponId = string;
+export type MapId = string;
 export type Difficulty = "story" | "normal" | "hard";
 
-export const CHARACTERS: { id: CharacterId; name: string; color: string; cost: number }[] = [
-  { id: "warden", name: "Warden", color: "#5eead4", cost: 0 },
-  { id: "ember", name: "Ember", color: "#fb923c", cost: 400 },
-  { id: "shade", name: "Shade", color: "#a78bfa", cost: 400 },
-  { id: "gold", name: "Goldleaf", color: "#fbbf24", cost: 800 },
-  { id: "frost", name: "Frost", color: "#7dd3fc", cost: 800 },
+type Rarity = "common" | "rare" | "epic" | "legendary";
+const HEROES = [
+  "Warden", "Ember", "Shade", "Goldleaf", "Frost", "Harbor", "Cinder", "Moss", "Quill", "Nimbus",
+  "Briar", "Cobalt", "Dune", "Echo", "Flint", "Gale", "Hearth", "Iris", "Juniper", "Kite",
+  "Lumen", "Marrow", "Nyx", "Orchid", "Pebble", "Quartz", "Rook", "Sable", "Thorn", "Umber",
+  "Vesper", "Willow", "Axiom", "Bramble", "Cipher", "Drift", "Emberlyn", "Fable", "Glyph", "Halo",
+  "Ink", "Jade", "Knoll", "Lark", "Mica", "North", "Opal", "Pike", "Reed", "Solace",
 ];
+const ARMS = [
+  "Arc Blade", "Nova Staff", "Rift Bow", "Glass Spear", "Ember Axe", "Tide Saber", "Moon Cleaver", "Ash Dagger", "Storm Pike", "Ivy Whip",
+  "Copper Fang", "Dawn Hammer", "Void Needle", "Gale Fan", "Hearth Mace", "Iris Wand", "Juniper Bow", "Kite Shield", "Lumen Edge", "Marrow Club",
+  "Nyx Scythe", "Orchid Rapier", "Pebble Sling", "Quartz Maul", "Rook Halberd", "Sable Knife", "Thorn Lance", "Umber Axe", "Vesper Bow", "Willow Staff",
+  "Axiom Sword", "Bramble Flail", "Cipher Orb", "Drift Cutlass", "Fable Harp", "Glyph Rod", "Halo Disc", "Ink Brush", "Jade Katar", "Knoll Hammer",
+  "Lark Bow", "Mica Shard", "North Spear", "Opal Fan", "Pike Fork", "Reed Cane", "Solace Bell", "Star Quill", "Twin Comets", "Year Lantern",
+];
+const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "");
+const rarityOf = (i: number): Rarity => (i < 15 ? "common" : i < 32 ? "rare" : i < 45 ? "epic" : "legendary");
+const hue = (i: number) => `hsl(${(i * 47) % 360} 72% 62%)`;
+export const CHARACTERS: { id: string; name: string; color: string; cost: number; rarity: Rarity }[] = HEROES.map((name, i) => ({
+  id: name === "Goldleaf" ? "gold" : slug(name),
+  name,
+  color: i === 0 ? "#5eead4" : hue(i),
+  cost: i === 0 ? 0 : 180 + (i % 7) * 90,
+  rarity: i === 0 ? "common" : rarityOf(i),
+}));
+export const WEAPONS: { id: string; name: string; bonus: number; cost: number; rarity: Rarity }[] = ARMS.map((name, i) => ({
+  id: i === 0 ? "arc" : i === 1 ? "nova" : i === 2 ? "bow" : slug(name),
+  name,
+  bonus: i === 0 ? 0 : 2 + (i % 6),
+  cost: i === 0 ? 0 : 140 + (i % 8) * 70,
+  rarity: i === 0 ? "common" : rarityOf(i),
+}));
+export const MAPS: { id: string; name: string; blurb: string; hp: number; pace: number; forge: boolean }[] = [
+  { id: "mid", name: "Mid Lane", blurb: "One lane, two nexuses.", hp: 1, pace: 1, forge: false },
+  { id: "bridges", name: "Twin Bridges", blurb: "A wider lane and faster minions.", hp: 0.9, pace: 0.8, forge: false },
+  { id: "wilds", name: "Forge Wilds", blurb: "The block world, with more ore.", hp: 1, pace: 1, forge: true },
+  { id: "night", name: "Night Market", blurb: "A dark lane. The rival hits harder.", hp: 1.25, pace: 1, forge: false },
+  { id: "escort", name: "Escort", blurb: "A slow push against a tougher rival.", hp: 1.4, pace: 1.35, forge: false },
+  { id: "duel", name: "Duel Pit", blurb: "Short and sharp. Little time between spawns.", hp: 0.75, pace: 0.55, forge: false },
+  { id: "holdout", name: "Holdout", blurb: "Defend a swollen nexus.", hp: 1.7, pace: 0.95, forge: false },
+  { id: "quarry", name: "Ore Quarry", blurb: "A second forge, denser stone.", hp: 1, pace: 1, forge: true },
+];
+export function modeOf(id: string) {
+  return MAPS.find((m) => m.id === id) ?? MAPS[0];
+}
+export function dailyDeals(day = Math.floor(Date.now() / 86_400_000)): { kind: "character" | "weapon"; id: string; name: string; cost: number }[] {
+  const pool = [
+    ...CHARACTERS.filter((c) => c.cost > 0).map((c) => ({ kind: "character" as const, id: c.id, name: c.name, cost: c.cost })),
+    ...WEAPONS.filter((c) => c.cost > 0).map((c) => ({ kind: "weapon" as const, id: c.id, name: c.name, cost: c.cost })),
+  ];
+  const out: { kind: "character" | "weapon"; id: string; name: string; cost: number }[] = [];
+  let n = day * 17 + 3;
+  const used = new Set<string>();
+  while (out.length < 3 && used.size < pool.length) {
+    n = (n * 1103515245 + 12345) % 2147483647;
+    const item = pool[n % pool.length];
+    if (used.has(item.id)) continue;
+    used.add(item.id);
+    out.push({ ...item, cost: Math.max(1, Math.round(item.cost * 0.8)) });
+  }
+  return out;
+}
 export const BANNERS: { id: BannerId; name: string; from: string; to: string; cost: number }[] = [
   { id: "dawn", name: "Dawn Gate", from: "#134e4a", to: "#5eead4", cost: 0 },
   { id: "voidgate", name: "Void Gate", from: "#2e1065", to: "#a78bfa", cost: 300 },
   { id: "goldstandard", name: "Gold Standard", from: "#78350f", to: "#fbbf24", cost: 600 },
   { id: "founder", name: "Founder", from: "#451a03", to: "#f0b232", cost: 0 },
-];
-export const WEAPONS: { id: WeaponId; name: string; bonus: number; cost: number }[] = [
-  { id: "arc", name: "Arc Blade", bonus: 0, cost: 0 },
-  { id: "nova", name: "Nova Staff", bonus: 6, cost: 500 },
-  { id: "bow", name: "Rift Bow", bonus: 4, cost: 350 },
-];
-export const MAPS: { id: MapId; name: string; blurb: string }[] = [
-  { id: "mid", name: "Mid Lane", blurb: "One lane, two nexuses." },
-  { id: "bridges", name: "Twin Bridges", blurb: "A wider lane and faster minions." },
-  { id: "wilds", name: "Forge Wilds", blurb: "The block world, with more ore." },
-  { id: "night", name: "Night Market", blurb: "A dark lane. The rival hits harder." },
 ];
 export const DIFFICULTIES: { id: Difficulty; name: string; hp: number; pace: number }[] = [
   { id: "story", name: "Story", hp: 0.7, pace: 1.25 },
@@ -226,6 +270,15 @@ export function difficultyOf(id: Difficulty) {
 }
 
 /** Spend money or elixir. Returns null when the player cannot afford it or already owns it. */
+export function purchaseDeal(account: Account, deal: { kind: "character" | "weapon"; id: string; cost: number }): Account | null {
+  if (deal.kind === "character") {
+    if (!CHARACTERS.some((c) => c.id === deal.id) || account.unlockedCharacters.includes(deal.id) || account.money < deal.cost) return null;
+    return { ...account, money: account.money - deal.cost, unlockedCharacters: [...account.unlockedCharacters, deal.id], character: deal.id };
+  }
+  if (!WEAPONS.some((c) => c.id === deal.id) || account.unlockedWeapons.includes(deal.id) || account.elixir < deal.cost) return null;
+  return { ...account, elixir: account.elixir - deal.cost, unlockedWeapons: [...account.unlockedWeapons, deal.id], weapon: deal.id };
+}
+
 export function purchase(account: Account, kind: "character" | "banner" | "weapon" | "skin", id: string): Account | null {
   const owned = (list: string[]) => list.includes(id);
   if (kind === "character") {

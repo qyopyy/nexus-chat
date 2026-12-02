@@ -85,6 +85,15 @@ export async function setCreatorCode(code: string) {
   return { code: typeof data === "string" ? data : null, error: error ? errorText(error) : null };
 }
 
+export async function giveItems(username: string, characters: string[], weapons: string[]) {
+  const { error } = await supabase.rpc("riftforge_give_items", {
+    p_username: username,
+    p_characters: characters,
+    p_weapons: weapons,
+  });
+  return error ? errorText(error) : null;
+}
+
 export async function logAfkKick() {
   const { error } = await supabase.rpc("riftforge_log_afk");
   return error ? errorText(error) : null;
