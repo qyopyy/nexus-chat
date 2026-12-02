@@ -144,7 +144,24 @@ export type Account = {
   unlockedBanners: BannerId[];
   unlockedWeapons: WeaponId[];
   supporting: string | null;
+  banned: boolean;
+  bannedUntil: string | null;
+  timeoutUntil: string | null;
 };
+
+export const AFK_MS = 5 * 60 * 1000;
+
+export function afkDue(lastActive: number, now: number) {
+  return now - lastActive >= AFK_MS;
+}
+
+export function playBlock(account: Pick<Account, "banned" | "bannedUntil" | "timeoutUntil">, now = Date.now()): string | null {
+  if (account.timeoutUntil && Date.parse(account.timeoutUntil) > now) return "You are timed out of matchmaking.";
+  if (account.banned && account.bannedUntil && Date.parse(account.bannedUntil) > now) return "This account is temporarily banned.";
+  if (account.banned && !account.bannedUntil) return "This account is banned from Riftforge.";
+  if (account.banned && account.bannedUntil && Date.parse(account.bannedUntil) <= now) return null;
+  return null;
+}
 
 export const emptyAccount = (): Account => ({
   money: 250,
@@ -160,6 +177,9 @@ export const emptyAccount = (): Account => ({
   unlockedBanners: ["dawn"],
   unlockedWeapons: ["arc"],
   supporting: null,
+  banned: false,
+  bannedUntil: null,
+  timeoutUntil: null,
 });
 
 const asId = <T extends string>(list: { id: T }[], value: unknown, fallback: T): T =>
@@ -191,6 +211,9 @@ export function cleanAccount(raw: unknown): Account {
     unlockedBanners: list(r.unlockedBanners, BANNERS, "dawn"),
     unlockedWeapons: list(r.unlockedWeapons, WEAPONS, "arc"),
     supporting: typeof r.supporting === "string" && creatorCodeOk(r.supporting) ? r.supporting.toLowerCase() : null,
+    banned: r.banned === true,
+    bannedUntil: typeof r.bannedUntil === "string" ? r.bannedUntil : null,
+    timeoutUntil: typeof r.timeoutUntil === "string" ? r.timeoutUntil : null,
   };
 }
 

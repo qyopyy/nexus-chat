@@ -7,7 +7,7 @@ import {
   BANNERS, CHARACTERS, DIFFICULTIES, MAPS, SKINS, WEAPONS, creatorCodeOk, purchase,
   type Account, type Difficulty, type MapId,
 } from "@/lib/riftforge/rules";
-import { grantAccount, saveAccount, setCreatorCode, supportCreator } from "@/lib/riftforge/account";
+import { grantAccount, modFeed, moderatePlayer, saveAccount, setCreatorCode, supportCreator, type ModRow } from "@/lib/riftforge/account";
 import { newRoomCode } from "@/lib/room";
 import { setPref, usePrefs } from "@/lib/prefs";
 import RoomInvite from "../RoomInvite";
@@ -75,6 +75,12 @@ export default function Lobby({
   const [level, setLevel] = useState("");
   const [creator, setCreator] = useState("");
   const [support, setSupport] = useState(account.supporting ?? "");
+  const [minutes, setMinutes] = useState(10);
+  const [feed, setFeed] = useState<ModRow[]>([]);
+  useEffect(() => {
+    if (tab !== "admin" || !staff) return;
+    void modFeed().then(setFeed);
+  }, [tab, staff]);
   const me = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
   const colorBlind = usePrefs((s) => s.colorBlind);
   const captions = usePrefs((s) => s.captions);
@@ -95,6 +101,11 @@ export default function Lobby({
     }
   }, [settings]);
 
+  const act = async (kind: "timeout" | "tempban" | "ban" | "unban") => {
+    const err = await moderatePlayer(who, kind, minutes);
+    setNote(err ?? `${kind} saved for @${who.replace(/^@/, "")}.`);
+    setFeed(await modFeed());
+  };
   const commit = async (next: Account) => {
     setAccount(next);
     if (signedIn) {
@@ -260,6 +271,25 @@ export default function Lobby({
               </div>
               <label className="flex items-center gap-2 text-sm"><input name="all" type="checkbox" /> Unlock all skins, characters, banners and weapons</label>
               <button type="submit" className="rounded-full bg-amber-300 py-2 font-bold text-black">Apply to this account</button>
+              <label className="text-xs text-white/50">Minutes for a timeout or a temporary ban
+                <input type="number" min={1} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2" />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => void act("timeout")} className="rounded-full bg-white/15 py-2 text-xs font-bold">Timeout</button>
+                <button type="button" onClick={() => void act("tempban")} className="rounded-full bg-white/15 py-2 text-xs font-bold">Temporary ban</button>
+                <button type="button" onClick={() => void act("ban")} className="rounded-full bg-red-500 py-2 text-xs font-bold">Ban</button>
+                <button type="button" onClick={() => void act("unban")} className="rounded-full bg-white py-2 text-xs font-bold text-black">Remove ban</button>
+              </div>
+              <h3 className="pt-2 text-sm font-black">Inactivity and moderation feed</h3>
+              <ul className="space-y-2 text-xs">
+                {feed.length === 0 && <li className="text-white/40">No kicks or bans yet.</li>}
+                {feed.map((row) => (
+                  <li key={row.id} className="rounded-xl bg-black/30 px-3 py-2">
+                    <span className="font-bold">@{row.username}</span> · {row.kind}
+                    <div className="text-white/50">{row.detail} · {new Date(row.created_at).toLocaleString()}</div>
+                  </li>
+                ))}
+              </ul>
             </form>
           ) : <p className="text-sm text-white/60">Only Nexus admins and the founder can edit another player’s money, elixir, level and unlocks.</p>
         )}
