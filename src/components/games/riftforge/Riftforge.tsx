@@ -278,8 +278,9 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
   const canvas = useRef<HTMLCanvasElement>(null);
   const hud = useRef<HTMLDivElement>(null);
   const cds = useRef<Record<AbilityId, HTMLSpanElement | null>>({ q: null, w: null, e: null, r: null });
-  const api = useRef({ cast: (_id: AbilityId) => {}, aim: (_x: number, _y: number) => {}, move: (_x: number, _y: number) => {}, mine: () => {}, place: () => {}, shoot: () => {} });
+  const api = useRef({ cast: (_id: AbilityId) => {}, aim: (_x: number, _y: number) => {}, move: (_x: number, _y: number) => {}, mine: () => {}, place: () => {}, shoot: () => {}, burst: () => {} });
   const giveUp = useRef(false);
+  const firing = useRef(0);
   const stick = useRef({ x: 0, y: 0, on: false });
   const onMatchRef = useRef(onMatch);
   onMatchRef.current = onMatch;
@@ -367,6 +368,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
     }
     let shake = 0;
     let shotCd = 0;
+    let walking = false;
     let dest: { x: number; y: number } | null = null;
     let over = "";
     let lastActive = performance.now();
@@ -416,15 +418,21 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
         }
       }
     };
-    const shoot = () => {
+    let burst = 0;
+    const flashes: { x: number; y: number; a: number; life: number }[] = [];
+    const shoot = (spread = 0) => {
       lastActive = performance.now();
-      if (shotCd > 0 || over) return;
-      shotCd = 0.32;
-      const dmg = Math.round(14 * weaponBonus(weaponRank));
-      bolts.push({ x: me.x, y: me.y, vx: Math.cos(me.aim) * 460, vy: Math.sin(me.aim) * 460, dmg, life: 0.85, hue: "#f8fafc" });
+      if (shotCd > 0 || over) return false;
+      shotCd = spread === 0 ? 0.2 : 0.1;
+      const a = me.aim + spread;
+      const dmg = Math.round((spread === 0 ? 16 : 11) * weaponBonus(weaponRank));
+      bolts.push({ x: me.x + Math.cos(a) * 18, y: me.y + Math.sin(a) * 18, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, dmg, life: 0.7, hue: spread === 0 ? "#f8fafc" : "#fbbf24" });
+      flashes.push({ x: me.x, y: me.y, a, life: 0.08 });
+      return true;
     };
     api.current.cast = cast;
-    api.current.shoot = shoot;
+    api.current.shoot = () => { firing.current += 1; };
+    api.current.burst = () => { burst = 3; };
     api.current.aim = (x, y) => {
       me.aim = Math.atan2(y - me.y, x - me.x);
     };
@@ -504,7 +512,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
         const world = screenToWorld(x, y);
         me.aim = Math.atan2(world.y - me.y, world.x - me.x);
         if (!mobile && ev.button === 2) dest = world;
-        else shoot();
+        else firing.current += 1;
       } else {
         const ts = Math.min(w / COLS, (h - 8) / ROWS);
         const ox = (w - ts * COLS) / 2;
@@ -521,7 +529,13 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       const world = screenToWorld(ev.clientX - r.left, ev.clientY - r.top);
       me.aim = Math.atan2(world.y - me.y, world.x - me.x);
     };
+    const release = (ev: PointerEvent) => {
+      if (ev.button === 2) return;
+      firing.current = Math.max(0, firing.current - 1);
+    };
     cv.addEventListener("pointerdown", pointer);
+    cv.addEventListener("pointerup", release);
+    cv.addEventListener("pointercancel", release);
     cv.addEventListener("pointermove", aimMove);
     const blockMenu = (e: Event) => e.preventDefault();
     cv.addEventListener("contextmenu", blockMenu);
@@ -554,6 +568,9 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
         }
       }
       if (shotCd > 0) shotCd -= dt;
+      walking = Boolean(mx || my || dest);
+      if (burst > 0 && shoot((burst - 2) * 0.22)) burst -= 1;
+      else if (firing.current > 0) shoot();
       if (mode === "rift") {
         me.x = Math.max(48, Math.min(WORLD_W - 48, me.x));
         me.y = Math.max(48, Math.min(WORLD_H - 48, me.y));
@@ -728,7 +745,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       pen.fillStyle = fill;
       pen.fillRect(sx - 16, sy - 28, 32 * Math.max(0, Math.min(1, hp / max)), 4);
     }
-    function unit(x: number, y: number, fill: string, label: string, hp: number, max: number, gold = false, checked = false) {
+    function unit(x: number, y: number, fill: string, label: string, hp: number, max: number, gold = false, checked = false, aim = -Math.PI / 2, moving = false) {
       const p = toScreen(x, y);
       p.y -= Math.sin(performance.now() / 220 + x * 0.01) * 2;
       pen.fillStyle = "rgba(0,0,0,.35)";
@@ -743,11 +760,15 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       pen.beginPath();
       pen.arc(p.x, p.y - 12, 6, 0, Math.PI * 2);
       pen.fill();
-      pen.strokeStyle = "#0b1220";
-      pen.lineWidth = 3;
+      const stride = moving ? Math.sin(performance.now() / 110) * 5 : 0;
+      pen.fillStyle = "#0f172a";
+      pen.fillRect(p.x - 7, p.y + 4, 4, 9 + stride);
+      pen.fillRect(p.x + 3, p.y + 4, 4, 9 - stride);
+      pen.strokeStyle = "#e2e8f0";
+      pen.lineWidth = 4;
       pen.beginPath();
-      pen.moveTo(p.x, p.y);
-      pen.lineTo(p.x + Math.cos(0) * 16, p.y - 8);
+      pen.moveTo(p.x + 4, p.y - 2);
+      pen.lineTo(p.x + Math.cos(aim) * 24, p.y + Math.sin(aim) * 24);
       pen.stroke();
       barAbove(p.x, p.y, hp, max, fill);
       shineName(label, p.x, p.y - 34, gold, checked);
@@ -791,7 +812,16 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       for (const p of peers) unit(p.x * w, p.y * h, p.premium ? "#f0b232" : "#e2e8f0", p.name, 100, 100, p.premium, p.verified);
       for (const m of minions) unit(m.x, m.y, m.mine ? color : enemy, "", m.hp, 28);
       unit(foe.x, foe.y, enemy, "Rival", foe.hp, 140);
-      unit(me.x, me.y, color, myName || "You", me.hp, 100, premium, verified);
+      unit(me.x, me.y, color, myName || "You", me.hp, 100, premium, verified, me.aim, walking);
+      for (const f of flashes) {
+        const s = toScreen(f.x + Math.cos(f.a) * 24, f.y + Math.sin(f.a) * 24);
+        pen.fillStyle = "rgba(255,244,180,.9)";
+        pen.beginPath();
+        pen.arc(s.x, s.y, 7, 0, Math.PI * 2);
+        pen.fill();
+        f.life -= 0.016;
+      }
+      for (let i = flashes.length - 1; i >= 0; i--) if (flashes[i].life <= 0) flashes.splice(i, 1);
       const aim = toScreen(me.x + Math.cos(me.aim) * 40, me.y + Math.sin(me.aim) * 40);
       const meS = toScreen(me.x, me.y);
       pen.strokeStyle = color;
@@ -876,6 +906,8 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", offKey);
       cv.removeEventListener("pointerdown", pointer);
+      cv.removeEventListener("pointerup", release);
+      cv.removeEventListener("pointercancel", release);
       cv.removeEventListener("pointermove", aimMove);
       cv.removeEventListener("contextmenu", blockMenu);
       room?.leave();
@@ -901,17 +933,20 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
           <VoiceChat code={code} meId={meId} name={myName || "Player"} />
         </div>
       )}
+      {mode === "rift" && (
+        <div className="absolute left-3 z-10 flex gap-2" style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom) + 11rem)" : "calc(env(safe-area-inset-bottom) + 6.5rem)" }}>
+          <button type="button" className="grid size-16 place-items-center rounded-full bg-[#f8fafc] text-xs font-black text-black" aria-label="Shoot" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); api.current.shoot(); }} onPointerUp={() => { firing.current = Math.max(0, firing.current - 1); }} onPointerCancel={() => { firing.current = Math.max(0, firing.current - 1); }}>Fire</button>
+          <button type="button" className="grid size-14 place-items-center rounded-full border border-[#c8aa6e] bg-[#1e2328] text-[10px] font-black text-[#f0e6d2]" aria-label="Burst" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); api.current.burst(); }}>Burst</button>
+        </div>
+      )}
       <div className="absolute right-2 flex gap-2" style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom) + 4.75rem)" : "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
-        {mode === "rift" && (
-          <button type="button" onClick={() => api.current.shoot()} className="grid size-14 place-items-center rounded-full bg-[#f8fafc] text-[10px] font-black text-black sm:size-16" aria-label="Shoot">Fire</button>
-        )}
         {(["q", "w", "e", "r"] as AbilityId[]).map((id) => (
           <button key={id} type="button" onClick={() => api.current.cast(id)} className="grid size-14 place-items-center border border-[#c8aa6e] bg-[#1e2328]/90 text-sm font-black text-[#f0e6d2] sm:size-16" aria-label={ABILITIES[id].name}>
             <span ref={(el) => { cds.current[id] = el; }}>{id.toUpperCase()}</span>
           </button>
         ))}
       </div>
-      <button type="button" onClick={() => { giveUp.current = true; }} className="absolute left-3 rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-[#f0e6d2] ring-1 ring-[#c8aa6e]" style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom) + 4.75rem)" : "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>Surrender</button>
+      <button type="button" onClick={() => { giveUp.current = true; }} className="absolute top-12 left-3 rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-[#f0e6d2] ring-1 ring-[#c8aa6e]">Surrender</button>
       {mobile && <Stick right={loadSettings().leftHand} onMove={(x, y) => api.current.move(x, y)} onEnd={() => { stick.current = { x: 0, y: 0, on: false }; }} />}
       {mode === "forge" && (
         <div className="absolute bottom-3 left-24 flex gap-2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
@@ -937,7 +972,7 @@ function Stick({ onMove, onEnd, right }: { onMove: (x: number, y: number) => voi
     <div
       ref={ref}
       className={`absolute bottom-4 size-24 rounded-full bg-white/10 ring-1 ring-white/20 ${right ? "right-4" : "left-4"}`}
-      style={{ marginBottom: "env(safe-area-inset-bottom)", touchAction: "none" }}
+      style={{ bottom: "calc(env(safe-area-inset-bottom) + 4.75rem)", touchAction: "none" }}
       onPointerDown={drag}
       onPointerMove={(e) => e.buttons && drag(e)}
       onPointerUp={onEnd}
