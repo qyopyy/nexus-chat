@@ -138,9 +138,10 @@ def main() -> None:
     path = sys.argv[1]
     if not pem or not openssl_accepts_text(pem, path):
         fail(
-            "APP_STORE_CONNECT_API_KEY_BASE64 is not AuthKey_634X5YPSMT.p8. "
-            "On the Mac run: base64 -i ~/Downloads/AuthKey_634X5YPSMT.p8 | pbcopy "
-            "and update only that secret. Do not upload the .p8 file into the repository."
+            "APP_STORE_CONNECT_API_KEY_BASE64 is not the current AuthKey .p8. "
+            "On the Mac run: base64 -i ~/Downloads/AuthKey_XXXXXXXXXX.p8 | pbcopy "
+            "and update that secret together with APP_STORE_CONNECT_API_KEY_ID. "
+            "Do not upload the .p8 file into the repository."
         )
 
 

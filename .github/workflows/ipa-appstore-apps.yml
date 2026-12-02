@@ -30,17 +30,17 @@ permissions:
 
 jobs:
   appstore:
-    runs-on: macos-26
+    runs-on: xcode-27
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APP_KEY: ${{ github.event.inputs.app }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      - name: Select Xcode 27
         run: |
           set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
@@ -185,6 +185,10 @@ jobs:
           KEYCHAIN="$RUNNER_TEMP/app-signing.keychain-db"
           KEYCHAIN_PW="$(openssl rand -base64 32)"
           CERT_PW=$(printf '%s' "$CERT_PW" | tr -d '\r\n')
+          # The Xcode 27 image defaults to OpenSSL 4. The .p12 is read with OpenSSL 3.
+          if [ -x /opt/homebrew/opt/openssl@3/bin/openssl ]; then
+            export PATH="/opt/homebrew/opt/openssl@3/bin:$PATH"
+          fi
 
           echo "$CERT_B64" | base64 -d > "$CERT_PATH"
           echo "$PROFILE_B64" | base64 -d > "$PROFILE_PATH"

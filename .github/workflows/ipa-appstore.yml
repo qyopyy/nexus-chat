@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   appstore:
-    runs-on: macos-26
+    runs-on: xcode-27
     defaults:
       run:
         working-directory: mobile
@@ -30,11 +30,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      - name: Select Xcode 27
         working-directory: ${{ github.workspace }}
         run: |
           set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.6.app/Contents/Developer
+          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 

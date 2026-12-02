@@ -79,9 +79,9 @@ def api(tok: str, method: str, url: str, payload=None):
             print(
                 "::error::App Store Connect rejected the API token. "
                 f"Key ID length is {len(kid)}, Issuer ID length is {len(iss)}. "
-                "Set APP_STORE_CONNECT_API_KEY_ID to 634X5YPSMT "
-                "and APP_STORE_CONNECT_API_KEY_BASE64 to base64 of AuthKey_634X5YPSMT.p8. "
-                "AuthKey_D68L923956.p8 is a different key and Apple rejects it with this Key ID. "
+                "The Key ID and the .p8 are not the same key. "
+                "Set APP_STORE_CONNECT_API_KEY_ID to the 10 characters in the current AuthKey file name, "
+                "and APP_STORE_CONNECT_API_KEY_BASE64 to base64 of that same file. "
                 "APP_STORE_CONNECT_ISSUER_ID stays 773af25b-c581-4ae9-8734-ed2fdc93f0c6.",
                 file=sys.stderr,
             )
