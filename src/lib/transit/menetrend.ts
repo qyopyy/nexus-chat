@@ -34,18 +34,34 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 
 export const stationsBody = (q: string) => ({ func: "getStationOrAddrByText", params: { inputText: q.slice(0, 80), searchIn: ["stations"] } });
 
-/** Places that match what was typed. Settlements are kept (searching "Győr" gives the town), local-bus stops are dropped. */
+/** Prefix search on the timetable's current interface. "Szig" returns Szigethalom before the full stop name. */
+export const stationSearchBody = (q: string) => ({
+  query: "getStationOrAddrByText",
+  inputText: q.slice(0, 80),
+  searchIn: ["stations"],
+  currentMode: "position_based",
+});
+
+/** Places that match what was typed, including a town when the timetable has not named a stop yet. */
 export function parsePlaces(json: unknown): Place[] {
   const list = obj(json).results;
   if (!Array.isArray(list)) return [];
   const out: Place[] = [];
   for (const raw of list) {
     const r = obj(raw);
-    const id = num(r.ls_id);
-    const name = str(r.lsname);
-    if (!id || !name) continue;
+    const name = str(r.lsname || r.ls_name);
+    if (!name) continue;
     const type = str(r.type, 20);
-    out.push({ id, net: num(r.network_id), name, settlement: str(r.settlement_name), kind: type === "telepules" ? "settlement" : type === "cim" || type === "address" ? "address" : "station" });
+    const settlement = type === "SITE_TYPE" || type === "telepules";
+    const id = num(r.ls_id) || (settlement ? num(r.settlement_id) : 0);
+    if (!id) continue;
+    out.push({
+      id,
+      net: num(r.network_id),
+      name,
+      settlement: str(r.settlement_name),
+      kind: settlement ? "settlement" : type === "cim" || type === "address" ? "address" : "station",
+    });
     if (out.length >= 12) break;
   }
   return out;

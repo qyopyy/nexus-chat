@@ -116,7 +116,7 @@ export default function BudapestGo({
       const text = (typed ?? toText).trim();
       const b = dest ?? (to && text === to.name ? to : bestPlace(await lookup(text), text));
       if (!from) return setErr(t("Turn on location, or search from a stop name."));
-      if (!b) return setErr(t("I could not find that place. Try the station's full name."));
+      if (!b) return setErr(t("I could not find that place. Pick one from the list."));
       setTo(b);
       setToText(b.name);
       setList([]);
@@ -218,11 +218,12 @@ export default function BudapestGo({
                   className="w-full rounded-xl bg-black/30 py-2.5 pr-3 pl-9 text-sm font-semibold outline-none placeholder:text-[var(--m-faint)]"
                 />
                 {list.length > 0 && (
-                  <ul className="absolute inset-x-0 top-full z-20 mt-1 max-h-52 overflow-y-auto rounded-xl bg-[var(--m-sheet)] p-1 shadow-xl ring-1 ring-white/10">
+                  <ul className="mt-1 max-h-52 overflow-y-auto rounded-xl bg-black/40 p-1 ring-1 ring-white/10">
                     {list.map((p) => (
-                      <li key={`${p.id}-${p.net}`}>
-                        <button type="button" className="w-full truncate rounded-lg px-3 py-2 text-left text-sm font-semibold active:bg-[var(--m-card)]" onClick={() => void search(p)}>
-                          {p.name}
+                      <li key={`${p.kind}-${p.id}-${p.name}`}>
+                        <button type="button" className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm active:bg-[var(--m-card)]" onClick={() => void search(p)}>
+                          <span className="truncate font-semibold">{p.name}</span>
+                          <span className="shrink-0 text-[11px] text-[var(--m-sub)]">{p.kind === "settlement" ? t("Town") : p.settlement}</span>
                         </button>
                       </li>
                     ))}
