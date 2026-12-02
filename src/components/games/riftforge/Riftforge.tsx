@@ -195,6 +195,7 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
           code={code}
           meId={myId}
           myName={myName}
+          mapId={mapId}
           pace={difficultyOf(difficulty).pace * modeOf(mapId).pace}
           hpScale={difficultyOf(difficulty).hp * modeOf(mapId).hp}
           onPing={setPing}
@@ -258,6 +259,7 @@ type PlayProps = {
   code: string;
   meId: string;
   myName: string;
+  mapId: string;
   pace: number;
   hpScale: number;
   onPing: (ms: number) => void;
@@ -272,11 +274,11 @@ type PlayProps = {
   weaponRank: number;
 };
 
-function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPing, onAfk, link, onRejoin, onSave, onMatch, hard, premium, verified, weaponRank }: PlayProps) {
+function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScale, onPing, onAfk, link, onRejoin, onSave, onMatch, hard, premium, verified, weaponRank }: PlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const hud = useRef<HTMLDivElement>(null);
   const cds = useRef<Record<AbilityId, HTMLSpanElement | null>>({ q: null, w: null, e: null, r: null });
-  const api = useRef({ cast: (_id: AbilityId) => {}, aim: (_x: number, _y: number) => {}, move: (_x: number, _y: number) => {}, mine: () => {}, place: () => {} });
+  const api = useRef({ cast: (_id: AbilityId) => {}, aim: (_x: number, _y: number) => {}, move: (_x: number, _y: number) => {}, mine: () => {}, place: () => {}, shoot: () => {} });
   const giveUp = useRef(false);
   const stick = useRef({ x: 0, y: 0, on: false });
   const onMatchRef = useRef(onMatch);
@@ -312,8 +314,11 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
     const ro = new ResizeObserver(resize);
     ro.observe(cv);
 
-    const me = { x: w * 0.5, y: h * 0.72, hp: 100, shield: 0, aim: -Math.PI / 2 };
-    const foe = { x: w * 0.5, y: h * 0.22, hp: Math.round(140 * hpScale) };
+    const WORLD_W = mapId === "duel" ? 1400 : mapId === "bridges" ? 2800 : 2400;
+    const WORLD_H = mapId === "duel" ? 1600 : 3400;
+    const LANE = mapId === "bridges" ? 220 : 130;
+    const me = { x: WORLD_W * 0.5, y: WORLD_H * 0.82, hp: 100, shield: 0, aim: -Math.PI / 2 };
+    const foe = { x: WORLD_W * 0.5, y: WORLD_H * 0.18, hp: Math.round(140 * hpScale) };
     let nexus = Math.round(220 * hpScale);
     let enemyNexus = Math.round(220 * hpScale);
     let score = 0;
@@ -334,7 +339,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       room = openRoom("riftforge", code, meId, myName, ["pos", "ping", "pong", "ban", "ff"]);
       room.on("pos", (p) => {
         const id = String(p.from);
-        const row = { id, x: Number(p.x), y: Number(p.y), name: String(p.name ?? "Player"), premium: p.premium === true, verified: p.verified === true };
+        const row = { id, x: Number(p.x) * WORLD_W, y: Number(p.y) * WORLD_H, name: String(p.name ?? "Player"), premium: p.premium === true, verified: p.verified === true };
         const i = peers.findIndex((q) => q.id === id);
         if (i >= 0) peers[i] = row;
         else peers.push(row);
@@ -361,6 +366,8 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       });
     }
     let shake = 0;
+    let shotCd = 0;
+    let dest: { x: number; y: number } | null = null;
     let over = "";
     let lastActive = performance.now();
     let stillX = me.x;
@@ -370,10 +377,10 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
 
     const fit = () => {
       if (mode === "rift") {
-        me.x = w * 0.5;
-        me.y = h * 0.72;
-        foe.x = w * 0.5;
-        foe.y = h * 0.22;
+        me.x = WORLD_W * 0.5;
+        me.y = WORLD_H * 0.82;
+        foe.x = WORLD_W * 0.5;
+        foe.y = WORLD_H * 0.18;
       } else {
         me.x = 3.5;
         me.y = 6.5;
@@ -409,7 +416,15 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         }
       }
     };
+    const shoot = () => {
+      lastActive = performance.now();
+      if (shotCd > 0 || over) return;
+      shotCd = 0.32;
+      const dmg = Math.round(14 * weaponBonus(weaponRank));
+      bolts.push({ x: me.x, y: me.y, vx: Math.cos(me.aim) * 460, vy: Math.sin(me.aim) * 460, dmg, life: 0.85, hue: "#f8fafc" });
+    };
     api.current.cast = cast;
+    api.current.shoot = shoot;
     api.current.aim = (x, y) => {
       me.aim = Math.atan2(y - me.y, x - me.x);
     };
@@ -458,6 +473,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       if (e.key === " ") {
         e.preventDefault();
         if (mode === "forge") api.current.mine();
+        else shoot();
       }
       if (e.key === "f" && mode === "forge") {
         const made = craftPlanks(wood);
@@ -485,10 +501,10 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       const x = ev.clientX - r.left;
       const y = ev.clientY - r.top;
       if (mode === "rift") {
-        const world = fromScreen(x, y);
-        api.current.aim(world.x, world.y);
-        me.x += Math.sign(world.x - me.x) * 36;
-        me.y += Math.sign(world.y - me.y) * 36;
+        const world = screenToWorld(x, y);
+        me.aim = Math.atan2(world.y - me.y, world.x - me.x);
+        if (!mobile && ev.button === 2) dest = world;
+        else shoot();
       } else {
         const ts = Math.min(w / COLS, (h - 8) / ROWS);
         const ox = (w - ts * COLS) / 2;
@@ -499,7 +515,14 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         else api.current.mine();
       }
     };
+    const aimMove = (ev: PointerEvent) => {
+      if (mode !== "rift" || mobile) return;
+      const r = cv.getBoundingClientRect();
+      const world = screenToWorld(ev.clientX - r.left, ev.clientY - r.top);
+      me.aim = Math.atan2(world.y - me.y, world.x - me.x);
+    };
     cv.addEventListener("pointerdown", pointer);
+    cv.addEventListener("pointermove", aimMove);
     const blockMenu = (e: Event) => e.preventDefault();
     cv.addEventListener("contextmenu", blockMenu);
 
@@ -518,19 +541,31 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         const len = Math.hypot(mx, my) || 1;
         me.x += (mx / len) * speed * dt;
         me.y += (my / len) * speed * dt;
-        if (!keys.has("q") && mode === "rift") me.aim = Math.atan2(my, mx);
+        dest = null;
+        if (mode === "rift" && stick.current.on) me.aim = Math.atan2(my, mx);
+      } else if (dest && mode === "rift") {
+        const dx = dest.x - me.x;
+        const dy = dest.y - me.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 10) dest = null;
+        else {
+          me.x += (dx / dist) * speed * dt;
+          me.y += (dy / dist) * speed * dt;
+        }
       }
+      if (shotCd > 0) shotCd -= dt;
       if (mode === "rift") {
-        me.x = Math.max(36, Math.min(w - 36, me.x));
-        me.y = Math.max(h * 0.38, Math.min(h - 48, me.y));
-        foe.x += Math.sign(me.x - foe.x) * 28 * dt;
+        me.x = Math.max(48, Math.min(WORLD_W - 48, me.x));
+        me.y = Math.max(48, Math.min(WORLD_H - 48, me.y));
+        foe.x += Math.sign(me.x - foe.x) * 70 * dt;
+        foe.y += Math.sign(WORLD_H * 0.55 - foe.y) * 18 * dt;
         spawn -= dt;
         if (spawn <= 0) {
           spawn = 3.4 * pace;
-          minions.push({ x: w * 0.5, y: h * 0.18, hp: 28, mine: false });
-          minions.push({ x: w * 0.5, y: h * 0.84, hp: 28, mine: true });
+          minions.push({ x: WORLD_W * 0.5, y: WORLD_H * 0.16, hp: 28, mine: false });
+          minions.push({ x: WORLD_W * 0.5, y: WORLD_H * 0.84, hp: 28, mine: true });
         }
-        for (const m of minions) m.y += (m.mine ? -1 : 1) * 22 * dt;
+        for (const m of minions) m.y += (m.mine ? -1 : 1) * 90 * dt;
         for (const b of bolts) {
           b.x += b.vx * dt;
           b.y += b.vy * dt;
@@ -552,11 +587,11 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         }
         for (const m of minions) {
           if (m.hp <= 0) continue;
-          if (!m.mine && m.y > h * 0.9) {
+          if (!m.mine && m.y > WORLD_H * 0.9) {
             nexus = strike(nexus, 0, 8, admin.god).hp;
             m.hp = 0;
           }
-          if (m.mine && m.y < h * 0.12) {
+          if (m.mine && m.y < WORLD_H * 0.12) {
             enemyNexus = strike(enemyNexus, 0, 8, false).hp;
             m.hp = 0;
           }
@@ -601,7 +636,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         if (room) room.send("ping", { t: Date.now() });
       }
       if (room && now - sent > 100) {
-        room.send("pos", { x: me.x / Math.max(1, w), y: me.y / Math.max(1, h), name: myName, premium, verified });
+        room.send("pos", { x: me.x / WORLD_W, y: me.y / WORLD_H, name: myName, premium, verified });
         sent = now;
       }
 
@@ -666,15 +701,16 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       }
       pen.textAlign = "left";
     }
-    function toScreen(x: number, y: number) {
-      const cx = x / Math.max(1, w) - 0.5;
-      const cy = y / Math.max(1, h) - 0.5;
-      return { x: w * 0.5 + (cx - cy) * w * 0.46, y: h * 0.46 + (cx + cy) * h * 0.32 };
+    function cam() {
+      return { x: me.x - w / 2, y: me.y - h / 2 };
     }
-    function fromScreen(sx: number, sy: number) {
-      const dx = (sx - w * 0.5) / (w * 0.46);
-      const dy = (sy - h * 0.46) / (h * 0.32);
-      return { x: ((dx + dy) / 2 + 0.5) * w, y: ((dy - dx) / 2 + 0.5) * h };
+    function toScreen(x: number, y: number) {
+      const c = cam();
+      return { x: x - c.x, y: y - c.y };
+    }
+    function screenToWorld(sx: number, sy: number) {
+      const c = cam();
+      return { x: sx + c.x, y: sy + c.y };
     }
     function tile(sx: number, sy: number, tw: number, th: number, fill: string) {
       pen.beginPath();
@@ -701,10 +737,18 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       pen.fill();
       pen.fillStyle = fill;
       pen.beginPath();
-      pen.arc(p.x, p.y - 4, 9, 0, Math.PI * 2);
+      pen.ellipse(p.x, p.y, 11, 14, 0, 0, Math.PI * 2);
       pen.fill();
-      pen.fillStyle = "#0b1220";
-      pen.fillRect(p.x - 7, p.y - 2, 14, 10);
+      pen.fillStyle = "#f3d2b3";
+      pen.beginPath();
+      pen.arc(p.x, p.y - 12, 6, 0, Math.PI * 2);
+      pen.fill();
+      pen.strokeStyle = "#0b1220";
+      pen.lineWidth = 3;
+      pen.beginPath();
+      pen.moveTo(p.x, p.y);
+      pen.lineTo(p.x + Math.cos(0) * 16, p.y - 8);
+      pen.stroke();
       barAbove(p.x, p.y, hp, max, fill);
       shineName(label, p.x, p.y - 34, gold, checked);
     }
@@ -714,18 +758,34 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       g0.addColorStop(1, "#0c2416");
       pen.fillStyle = g0;
       pen.fillRect(0, 0, w, h);
-      const cols = w < 700 ? 10 : 14;
-      const rows = w < 700 ? 12 : 16;
-      for (let gy = 0; gy < rows; gy++) {
-        for (let gx = 0; gx < cols; gx++) {
-          const p = toScreen((gx + 0.5) / cols * w, (gy + 0.5) / rows * h);
-          const lane = gx > 5 && gx < 9;
-          const bush = !lane && (gx + gy) % 5 === 0;
-          tile(p.x, p.y, w * 0.46 / cols, h * 0.32 / rows, lane ? "#6b5a3e" : bush ? "#14532d" : (gx + gy) % 2 ? "#1f6b32" : "#18712c");
+      const view = cam();
+      const night = mapId === "night";
+      const x0 = Math.max(0, Math.floor(view.x / 72) - 1);
+      const y0 = Math.max(0, Math.floor(view.y / 72) - 1);
+      const x1 = Math.min(Math.ceil(WORLD_W / 72), Math.ceil((view.x + w) / 72) + 1);
+      const y1 = Math.min(Math.ceil(WORLD_H / 72), Math.ceil((view.y + h) / 72) + 1);
+      for (let ty = y0; ty < y1; ty++) {
+        for (let tx = x0; tx < x1; tx++) {
+          const wx = tx * 72;
+          const wy = ty * 72;
+          const lane = Math.abs(wx + 36 - WORLD_W / 2) < LANE;
+          const river = Math.abs(wy - WORLD_H * 0.5) < 54 && !lane;
+          const s = toScreen(wx, wy);
+          const grass = night ? ((tx + ty) % 2 ? "#12301c" : "#0c2416") : (tx + ty) % 2 ? "#1f7a38" : "#166534";
+          pen.fillStyle = river ? "#0e7490" : lane ? (night ? "#3f3a32" : "#a08a62") : grass;
+          pen.fillRect(s.x, s.y, 73, 73);
+          if (!lane && !river && (tx * 13 + ty * 7) % 11 === 0) {
+            pen.fillStyle = night ? "#14532d" : "#15803d";
+            pen.beginPath();
+            pen.arc(s.x + 36, s.y + 28, 16, 0, Math.PI * 2);
+            pen.fill();
+            pen.fillStyle = "#78350f";
+            pen.fillRect(s.x + 33, s.y + 34, 6, 16);
+          }
         }
       }
-      const top = toScreen(w * 0.5, h * 0.08);
-      const bot = toScreen(w * 0.5, h * 0.9);
+      const top = toScreen(WORLD_W * 0.5, WORLD_H * 0.08);
+      const bot = toScreen(WORLD_W * 0.5, WORLD_H * 0.92);
       crystal(top.x, top.y, "#f87171", enemyNexus / 220);
       crystal(bot.x, bot.y, color, nexus / 220);
       for (const p of peers) unit(p.x * w, p.y * h, p.premium ? "#f0b232" : "#e2e8f0", p.name, 100, 100, p.premium, p.verified);
@@ -755,7 +815,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       pen.strokeRect(w - 118, h - 118, 104, 104);
       const dot = (x: number, y: number, c: string) => {
         pen.fillStyle = c;
-        pen.fillRect(w - 118 + (x / Math.max(1, w)) * 100, h - 118 + (y / Math.max(1, h)) * 100, 4, 4);
+        pen.fillRect(w - 118 + (x / WORLD_W) * 100, h - 118 + (y / WORLD_H) * 100, 4, 4);
       };
       dot(me.x, me.y, color);
       dot(foe.x, foe.y, enemy);
@@ -816,6 +876,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", offKey);
       cv.removeEventListener("pointerdown", pointer);
+      cv.removeEventListener("pointermove", aimMove);
       cv.removeEventListener("contextmenu", blockMenu);
       room?.leave();
       onSave({ ore, wood, planks });
@@ -841,6 +902,9 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         </div>
       )}
       <div className="absolute right-2 flex gap-2" style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom) + 4.75rem)" : "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
+        {mode === "rift" && (
+          <button type="button" onClick={() => api.current.shoot()} className="grid size-14 place-items-center rounded-full bg-[#f8fafc] text-[10px] font-black text-black sm:size-16" aria-label="Shoot">Fire</button>
+        )}
         {(["q", "w", "e", "r"] as AbilityId[]).map((id) => (
           <button key={id} type="button" onClick={() => api.current.cast(id)} className="grid size-14 place-items-center border border-[#c8aa6e] bg-[#1e2328]/90 text-sm font-black text-[#f0e6d2] sm:size-16" aria-label={ABILITIES[id].name}>
             <span ref={(el) => { cds.current[id] = el; }}>{id.toUpperCase()}</span>
