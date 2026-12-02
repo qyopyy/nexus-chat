@@ -10,7 +10,8 @@ import { usePrefs } from "@/store/prefs";
 import { friendIds, openConversation, openDM } from "@/lib/data";
 import { cn, formatListTime } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
-import { moveChatInList, sortChats, useSpacePrefs } from "@/lib/spacePrefs";
+import { createNestFolder, moveChatInList, sortChats, useSpacePrefs } from "@/lib/spacePrefs";
+import NestFolderEditor from "./NestFolderEditor";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import NotificationPanel, { NotificationBellButton } from "@/components/chat/NotificationPanel";
@@ -38,6 +39,9 @@ export default function HomeSidebar() {
   const unread = useApp((s) => s.unread);
   const presence = useApp((s) => s.presence);
   const filter = useApp((s) => s.chatFilter);
+  const chatFolderId = useApp((s) => s.chatFolderId);
+  const chatFolders = useSpacePrefs((s) => s.nestFolders.filter((f) => f.kind === "chat"));
+  const [editFolder, setEditFolder] = useState<string | null>(null);
   const search = useApp((s) => s.search);
   const conversationId = useApp((s) => s.conversationId);
   const friendships = useApp((s) => s.friendships);
@@ -81,6 +85,15 @@ export default function HomeSidebar() {
   const visible = useMemo(() => {
     const filtered = chatList.filter((c) => {
       const isArchived = archived.includes(c.id);
+      if (chatFolderId) {
+        const folder = chatFolders.find((f) => f.id === chatFolderId);
+        if (!folder?.itemIds.includes(c.id)) return false;
+        if (q) {
+          const p = c.other_user_id ? profiles[c.other_user_id] : undefined;
+          return `${titleOf(c)} ${p?.username ?? ""} ${c.last_message ?? ""}`.toLowerCase().includes(q);
+        }
+        return true;
+      }
       if (filter === "archived") return isArchived;
       if (isArchived) return false;
       if (filter === "pinned" && !pinned.includes(c.id)) return false;
@@ -98,7 +111,7 @@ export default function HomeSidebar() {
     return sortChats(filtered);
     // titleOf uses profiles — include them
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatList, filter, unread, q, profiles, chatOrder, me, archived, pinned, muted]);
+  }, [chatList, filter, unread, q, profiles, chatOrder, me, archived, pinned, muted, chatFolderId, chatFolders]);
   const visibleIds = useMemo(() => visible.map((c) => c.id), [visible]);
 
   // Friends without a chat yet that match the search → start a new DM
@@ -158,7 +171,7 @@ export default function HomeSidebar() {
         {FILTERS.map((f) => (
           <button
             key={f.id}
-            onClick={() => useApp.setState({ chatFilter: f.id })}
+            onClick={() => useApp.setState({ chatFilter: f.id, chatFolderId: null })}
             className={cn(
               "relative flex items-center gap-1.5 px-3 py-2 text-sm font-medium whitespace-nowrap transition",
               filter === f.id ? "text-accent" : "text-sub hover:text-txt",
@@ -171,8 +184,35 @@ export default function HomeSidebar() {
             {filter === f.id && <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t bg-accent" />}
           </button>
         ))}
+        {chatFolders.map((folder) => (
+          <button
+            key={folder.id}
+            onClick={() => {
+              if (chatFolderId === folder.id) setEditFolder(folder.id);
+              else useApp.setState({ chatFolderId: folder.id });
+            }}
+            className={cn("relative flex items-center gap-1.5 px-3 py-2 text-sm font-medium whitespace-nowrap text-white", chatFolderId === folder.id && "rounded-t-lg")}
+            style={{ color: folder.color }}
+          >
+            {folder.name}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => setEditFolder(createNestFolder("chat"))}
+          className="px-3 py-2 text-sm font-medium whitespace-nowrap text-sub hover:text-txt"
+        >
+          + Folder
+        </button>
       </div>
 
+      {editFolder && chatFolders.some((f) => f.id === editFolder) && (
+        <NestFolderEditor
+          folder={chatFolders.find((f) => f.id === editFolder)!}
+          choices={chatList.map((c) => ({ id: c.id, name: titleOf(c) }))}
+          onClose={() => setEditFolder(null)}
+        />
+      )}
       <StatusTray />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         {/* Discord friends entry */}

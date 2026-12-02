@@ -36,7 +36,8 @@ import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { can, openStaffDesk } from "@/lib/privileges";
 import { cn, initials } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
-import { moveSpaceInList, sortSpaces, useSpacePrefs } from "@/lib/spacePrefs";
+import { createNestFolder, moveSpaceInList, sortSpaces, useSpacePrefs } from "@/lib/spacePrefs";
+import NestFolderEditor from "./NestFolderEditor";
 import { useRailLayout, type RailHubId } from "@/lib/railLayout";
 import RailCustomize, { HUB_META, applyRailTemplateFromHash } from "./RailCustomize";
 
@@ -201,6 +202,7 @@ export default function ServerRail() {
   const favorites = useSpacePrefs((s) => s.favorites);
   const muted = useSpacePrefs((s) => s.muted);
   const spaceOrder = useSpacePrefs((s) => s.order);
+  const serverFolders = useSpacePrefs((s) => s.nestFolders.filter((f) => f.kind === "server"));
   const entries = useRailLayout((s) => s.entries);
   const folders = useRailLayout((s) => s.folders);
   const ordered = useMemo(() => sortSpaces(spaces), [spaces, favorites, spaceOrder]);
@@ -208,6 +210,8 @@ export default function ServerRail() {
   const [customize, setCustomize] = useState(false);
   const [reorderSpaces, setReorderSpaces] = useState(false);
   const [openFolder, setOpenFolder] = useState<string | null>(null);
+  const [openServerFolder, setOpenServerFolder] = useState<string | null>(null);
+  const [editServerFolder, setEditServerFolder] = useState<string | null>(null);
   const folderPopRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -357,7 +361,75 @@ export default function ServerRail() {
             ↕
           </button>
         )}
-        {ordered.map((sp, idx) => {
+        <button
+          type="button"
+          title="New server folder"
+          aria-label="New server folder"
+          onClick={() => {
+            haptic.light();
+            const id = createNestFolder("server");
+            setEditServerFolder(id);
+          }}
+          className="grid size-9 place-items-center rounded-2xl text-sub transition hover:rounded-xl hover:bg-white/10 hover:text-txt"
+        >
+          <Folder className="size-4" />
+        </button>
+        {serverFolders.map((folder) => {
+          const members = ordered.filter((sp) => folder.itemIds.includes(sp.id));
+          const open = openServerFolder === folder.id;
+          const anyActive = members.some((sp) => spaceId === sp.id && !hub);
+          return (
+            <div key={folder.id} className="flex w-full flex-col items-center gap-2">
+              <button
+                type="button"
+                title={`${folder.name} — click to open, hold to rename`}
+                aria-label={folder.name}
+                onClick={() => setOpenServerFolder(open ? null : folder.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setEditServerFolder(folder.id);
+                }}
+                className={cn("grid size-12 place-items-center rounded-2xl text-sm font-bold text-white", anyActive && "ring-2 ring-white")}
+                style={{ background: folder.color }}
+              >
+                {folder.name.slice(0, 1).toUpperCase()}
+              </button>
+              {open && (
+                <div className="flex w-full flex-col items-center gap-2 rounded-3xl py-2" style={{ background: `${folder.color}33` }}>
+                  <button type="button" className="px-1 text-[10px] font-bold text-white/80" onClick={() => setEditServerFolder(folder.id)}>
+                    Edit
+                  </button>
+                  {members.length === 0 && <span className="px-1 text-center text-[10px] text-sub">Empty</span>}
+                  {members.map((sp) => {
+                    const quiet = muted.includes(sp.id);
+                    const spaceUnread = !quiet && (channels[sp.id] ?? []).some((c) => (unread[c.id] ?? 0) > 0);
+                    return (
+                      <RailItem
+                        key={sp.id}
+                        active={spaceId === sp.id && !hub}
+                        unread={spaceUnread}
+                        label={sp.name}
+                        onClick={() => {
+                          useApp.setState({ hub: null });
+                          void selectSpace(sp.id);
+                        }}
+                        color={sp.icon_url ? undefined : sp.icon_color}
+                      >
+                        {sp.icon_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={sp.icon_url} alt="" className={cn("size-12 rounded-[inherit] object-cover", quiet && "opacity-55")} />
+                        ) : (
+                          <span className={cn("text-base font-semibold", quiet && "opacity-55")}>{initials(sp.name)}</span>
+                        )}
+                      </RailItem>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {ordered.filter((sp) => !serverFolders.some((f) => f.itemIds.includes(sp.id))).map((sp, idx, loose) => {
           const quiet = muted.includes(sp.id);
           const spaceUnread = !quiet && (channels[sp.id] ?? []).some((c) => (unread[c.id] ?? 0) > 0);
           const fav = favorites.includes(sp.id);
@@ -380,7 +452,7 @@ export default function ServerRail() {
                   </button>
                   <button
                     type="button"
-                    disabled={idx === ordered.length - 1}
+                    disabled={idx === loose.length - 1}
                     title="Move server down"
                     aria-label={`Move ${sp.name} down`}
                     onClick={(e) => {
@@ -424,6 +496,13 @@ export default function ServerRail() {
         </RailItem>
       </nav>
       <RailCustomize open={customize} onClose={() => setCustomize(false)} />
+      {editServerFolder && serverFolders.some((f) => f.id === editServerFolder) && (
+        <NestFolderEditor
+          folder={serverFolders.find((f) => f.id === editServerFolder)!}
+          choices={ordered.map((sp) => ({ id: sp.id, name: sp.name }))}
+          onClose={() => setEditServerFolder(null)}
+        />
+      )}
     </>
   );
 }

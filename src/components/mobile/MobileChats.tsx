@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArchiveRestore, BellOff, Bell, CheckCheck, Mail, Mic, Phone, Pin, PinOff, Search, Settings, SquarePen, Users, X } from "lucide-react";
 import { useApp, openModal } from "@/store/app";
 import { usePrefs, toggleArchive, toggleMute, togglePin } from "@/store/prefs";
+import { createNestFolder, useSpacePrefs } from "@/lib/spacePrefs";
+import NestFolderEditor from "@/components/layout/NestFolderEditor";
 import { friendIds, markRead, openConversation, openDM } from "@/lib/data";
 import { cn, formatListTime } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
@@ -36,6 +38,9 @@ export default function MobileChats() {
   const presence = useApp((s) => s.presence);
   const pendingFriends = useApp((s) => s.friendships.filter((f) => f.status === "pending" && f.addressee_id === s.userId).length);
   const filter = useApp((s) => s.chatFilter);
+  const chatFolderId = useApp((s) => s.chatFolderId);
+  const chatFolders = useSpacePrefs((s) => s.nestFolders.filter((f) => f.kind === "chat"));
+  const [editFolder, setEditFolder] = useState<string | null>(null);
   const me = useApp((s) => s.userId);
   const { pinned, muted, archived } = usePrefs();
   const [q, setQ] = useState("");
@@ -62,7 +67,19 @@ export default function MobileChats() {
   const list = useMemo(() => {
     const filtered = chatList.filter((c) => {
       const isArchived = (archived ?? []).includes(c.id);
-      if (filter === "archived") return isArchived;
+      if (chatFolderId) {
+        const folder = chatFolders.find((f) => f.id === chatFolderId);
+        if (!folder?.itemIds.includes(c.id)) return false;
+      } else if (filter === "archived") return isArchived;
+      if (!chatFolderId && filter !== "archived" && isArchived) return false;
+      if (chatFolderId) {
+        if (query) {
+          const p = c.other_user_id ? profiles[c.other_user_id] : undefined;
+          return `${titleOf(c)} ${p?.username ?? ""} ${c.last_message ?? ""}`.toLowerCase().includes(query);
+        }
+        return true;
+      }
+      if (filter === "archived") return true;
       if (isArchived) return false;
       if (filter === "pinned" && !pinned.includes(c.id)) return false;
       if (filter === "muted" && !muted.includes(c.id)) return false;
@@ -80,7 +97,7 @@ export default function MobileChats() {
       return i === -1 ? Infinity : i;
     };
     return filtered.sort((a, b) => pin(a.id) - pin(b.id));
-  }, [chatList, filter, unread, query, profiles, pinned, muted, archived]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chatList, filter, unread, query, profiles, pinned, muted, archived, chatFolderId, chatFolders]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dmPartners = new Set(chatList.filter((c) => c.kind === "dm").map((c) => c.other_user_id));
   const newContacts = query
@@ -163,7 +180,7 @@ export default function MobileChats() {
               return (
                 <button
                   key={f.id}
-                  onClick={() => useApp.setState({ chatFilter: f.id })}
+                  onClick={() => useApp.setState({ chatFilter: f.id, chatFolderId: null })}
                   className={cn(
                     "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[14px] font-semibold transition active:scale-95",
                     on ? "bg-accent text-white" : "bg-white/[.07] text-sub",
@@ -174,6 +191,32 @@ export default function MobileChats() {
                 </button>
               );
             })}
+            {chatFolders.map((folder) => (
+              <button
+                key={folder.id}
+                onClick={() => {
+                  if (chatFolderId === folder.id) setEditFolder(folder.id);
+                  else useApp.setState({ chatFolderId: folder.id });
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setEditFolder(folder.id);
+                }}
+                className={cn(
+                  "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[14px] font-semibold text-white",
+                  chatFolderId === folder.id ? "ring-2 ring-white" : "opacity-90",
+                )}
+                style={{ background: folder.color }}
+              >
+                {folder.name}
+              </button>
+            ))}
+            <button
+              onClick={() => setEditFolder(createNestFolder("chat"))}
+              className="shrink-0 rounded-full bg-white/[.07] px-3 py-1.5 text-[14px] font-semibold text-sub"
+            >
+              + Folder
+            </button>
           </div>
         )}
 
@@ -271,6 +314,13 @@ export default function MobileChats() {
         </div>
       </div>
 
+      {editFolder && chatFolders.some((f) => f.id === editFolder) && (
+        <NestFolderEditor
+          folder={chatFolders.find((f) => f.id === editFolder)!}
+          choices={chatList.map((c) => ({ id: c.id, name: titleOf(c) }))}
+          onClose={() => setEditFolder(null)}
+        />
+      )}
       <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu ? titleOf(menu) : undefined}>
         {menu && (
           <SheetGroup>

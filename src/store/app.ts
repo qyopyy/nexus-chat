@@ -53,6 +53,8 @@ export type AppState = {
   showMembers: boolean;
   mobileSidebar: boolean;
   chatFilter: "all" | "dm" | "group" | "unread" | "pinned" | "muted" | "archived";
+  /** When set, the chat list shows only this folder. */
+  chatFolderId: string | null;
   search: string;
   modal: ModalKind;
   modalArg: string | null;
@@ -91,6 +93,7 @@ export const useApp = create<AppState>(() => ({
   showMembers: true,
   mobileSidebar: true,
   chatFilter: "all",
+  chatFolderId: null,
   search: "",
   modal: null,
   modalArg: null,

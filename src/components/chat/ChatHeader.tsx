@@ -5,7 +5,7 @@ import { TypingAnim } from "./TypingBubbles";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Hash, Image as ImageIcon, Mail, Maximize2, MessageSquare, MoreHorizontal, Phone, Pin, PinOff, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Folder, Hash, Image as ImageIcon, Mail, Maximize2, MessageSquare, MoreHorizontal, Phone, Pin, PinOff, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
 import ChatScratch from "./ChatScratch";
 import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
@@ -13,6 +13,7 @@ import { useChat } from "@/store/chat";
 import { useCall, startCall } from "@/lib/call";
 import { clearChatWallpaper, fileToDataUrl, getChatWallpaper, setChatWallpaper, subscribeChatWallpapers } from "@/lib/chatWallpaper";
 import { usePrefs, toggleArchive, toggleMute, togglePin } from "@/store/prefs";
+import { createNestFolder, fileInNestFolder, useSpacePrefs } from "@/lib/spacePrefs";
 import { snoozeConversation } from "@/lib/chatReminders";
 import { cn } from "@/lib/utils";
 import Avatar, { statusLabel } from "@/components/ui/Avatar";
@@ -43,6 +44,7 @@ export default function ChatHeader({
   const [saved, setSaved] = useState(false);
   const [scratch, setScratch] = useState(false);
   const [wallpaperMenu, setWallpaperMenu] = useState(false);
+  const [folderMenu, setFolderMenu] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
@@ -66,6 +68,7 @@ export default function ChatHeader({
   const muted = usePrefs((s) => s.muted.includes(conversationId));
   const pinned = usePrefs((s) => s.pinned.includes(conversationId));
   const archived = usePrefs((s) => (s.archived ?? []).includes(conversationId));
+  const chatFolders = useSpacePrefs((s) => s.nestFolders.filter((f) => f.kind === "chat"));
 
   const typers = useMemo(() => {
     const now = Date.now();
@@ -163,6 +166,16 @@ export default function ChatHeader({
         toast(archived ? "Back in your chats" : "Archived", "success");
       },
     });
+    actions.push({
+      id: "folder",
+      label: "Chat folder",
+      Icon: Folder,
+      run: () => {
+        haptic.light();
+        setMoreMenu(false);
+        setFolderMenu((v) => !v);
+      },
+    });
     actions.push({ id: "search", label: "Find in chat", Icon: Search, run: () => setSearch(true) });
     actions.push({ id: "saved", label: "Saved messages", Icon: Bookmark, run: () => setSaved(true) });
     actions.push({ id: "scratch", label: "Scratch note", Icon: StickyNote, run: () => setScratch(true) });
@@ -225,15 +238,16 @@ export default function ChatHeader({
 
   // tap anywhere outside the toolbar / menus closes them
   useEffect(() => {
-    if (!moreMenu && !wallpaperMenu) return;
+    if (!moreMenu && !wallpaperMenu && !folderMenu) return;
     const close = (e: PointerEvent) => {
       if ((e.target as HTMLElement | null)?.closest?.("[data-htool]")) return;
       setMoreMenu(false);
       setWallpaperMenu(false);
+      setFolderMenu(false);
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
-  }, [moreMenu, wallpaperMenu]);
+  }, [moreMenu, wallpaperMenu, folderMenu]);
 
   return (
     <header ref={headerRef} className="chat-header relative flex h-14 shrink-0 items-center gap-3 border-b border-black/25 bg-chat/90 px-3 shadow-sm backdrop-blur-xl max-md:gap-2 max-md:border-white/[.06] max-md:pl-0.5">
@@ -302,6 +316,40 @@ export default function ChatHeader({
               <span className="truncate">{a.label}</span>
             </button>
           ))}
+        </div>
+      )}
+      {folderMenu && (
+        <div data-htool className="absolute top-[calc(100%-0.25rem)] right-2 z-50 w-56 animate-pop rounded-2xl bg-menu p-1.5 shadow-2xl ring-1 ring-white/10">
+          <button
+            type="button"
+            className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-hover"
+            onClick={() => {
+              const id = createNestFolder("chat");
+              fileInNestFolder("chat", conversationId, id);
+              setFolderMenu(false);
+              toast("Folder created", "success");
+            }}
+          >
+            New folder
+          </button>
+          {chatFolders.map((folder) => {
+            const on = folder.itemIds.includes(conversationId);
+            return (
+              <button
+                key={folder.id}
+                type="button"
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-hover"
+                onClick={() => {
+                  fileInNestFolder("chat", conversationId, on ? null : folder.id);
+                  setFolderMenu(false);
+                  toast(on ? "Removed from folder" : `Filed in ${folder.name}`, "success");
+                }}
+              >
+                <span className="size-3 rounded-full" style={{ background: folder.color }} />
+                {on ? `Remove from ${folder.name}` : folder.name}
+              </button>
+            );
+          })}
         </div>
       )}
       {wallpaperMenu && (
