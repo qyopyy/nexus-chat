@@ -14,6 +14,7 @@ import RoleTip from "@/components/ui/RoleTip";
 import { newRoomCode } from "@/lib/room";
 import { setPref, usePrefs } from "@/lib/prefs";
 import RoomInvite from "../RoomInvite";
+import SpotifyPanel from "@/components/nexusmap/SpotifyPanel";
 
 export type Settings = { fps: boolean; ping: boolean; shake: boolean; leftHand: boolean };
 
@@ -27,7 +28,7 @@ export function loadSettings(): Settings {
   }
 }
 
-type Tab = "home" | "play" | "modes" | "skins" | "shop" | "quests" | "pass" | "help" | "invite" | "settings" | "admin";
+type Tab = "home" | "play" | "modes" | "skins" | "shop" | "quests" | "pass" | "music" | "help" | "invite" | "settings" | "admin";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "home", label: "Home" },
@@ -37,6 +38,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "shop", label: "Shop" },
   { id: "quests", label: "Quests" },
   { id: "pass", label: "Pass" },
+  { id: "music", label: "Music" },
   { id: "help", label: "Help" },
   { id: "invite", label: "Invite" },
   { id: "settings", label: "Settings" },
@@ -72,7 +74,13 @@ export default function Lobby({
   ping: number | null;
   onPlay: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>("home");
+  const [tab, setTab] = useState<Tab>(() => {
+    try {
+      return sessionStorage.getItem("nx.riftforge.tab") === "music" ? "music" : "home";
+    } catch {
+      return "home";
+    }
+  });
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [note, setNote] = useState("");
   const [who, setWho] = useState("");
@@ -111,6 +119,14 @@ export default function Lobby({
       /* private mode */
     }
   }, [settings]);
+  useEffect(() => {
+    try {
+      if (tab === "music") sessionStorage.setItem("nx.riftforge.tab", "music");
+      else sessionStorage.removeItem("nx.riftforge.tab");
+    } catch {
+      /* private mode */
+    }
+  }, [tab]);
 
   const grantSkins = async (characters: string[], weapons: string[]) => {
     const err = await giveItems(who, characters, weapons);
@@ -319,6 +335,18 @@ export default function Lobby({
                 </div>
               );
             })}
+          </div>
+        )}
+        {tab === "music" && (
+          <div className="mx-auto h-[70vh] max-w-lg">
+            <SpotifyPanel
+              embedded
+              signedIn={signedIn}
+              returnTo="/?game=riftforge"
+              deviceName="Riftforge"
+              onClose={() => setTab("home")}
+              onNeedSignIn={() => setNote("Sign in to Nexus first. Spotify stays on your Nexus account.")}
+            />
           </div>
         )}
         {tab === "help" && (

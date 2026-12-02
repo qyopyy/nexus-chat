@@ -77,15 +77,15 @@ export function sdkSupported(): boolean {
   return !mobile && "requestMediaKeySystemAccess" in navigator;
 }
 
-/** Starts "Nexus Map" as a Spotify device in this browser; resolves with its device id (or null if it can't). */
-export function startSdk(): Promise<string | null> {
+/** Starts a Spotify device in this browser; resolves with its device id (or null if it can't). */
+export function startSdk(name = "Nexus Map"): Promise<string | null> {
   if (sdkP) return sdkP;
   sdkP = new Promise<string | null>((resolve) => {
     if (!sdkSupported()) return resolve(null);
     const w = window as unknown as { Spotify?: { Player: new (o: Record<string, unknown>) => SdkPlayer }; onSpotifyWebPlaybackSDKReady?: () => void };
     const boot = () => {
       try {
-        const player = new w.Spotify!.Player({ name: "Nexus Map", getOAuthToken: (cb: (t: string) => void) => void spotifyToken().then((t) => t && cb(t)), volume: 0.8 });
+        const player = new w.Spotify!.Player({ name, getOAuthToken: (cb: (t: string) => void) => void spotifyToken().then((t) => t && cb(t)), volume: 0.8 });
         sdkPlayer = player;
         player.addListener("ready", (e: { device_id: string }) => resolve(e.device_id));
         player.addListener("not_ready", () => undefined);
