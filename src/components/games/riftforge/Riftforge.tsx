@@ -20,7 +20,7 @@ import { afkDue } from "@/lib/riftforge/rules";
 import { logAfkKick } from "@/lib/riftforge/account";
 import { playBlock } from "@/lib/riftforge/rules";
 import { reconnectNow } from "@/lib/reconnect";
-import Lobby, { loadSettings } from "./Lobby";
+import Lobby, { loadSettings, saveSettings } from "./Lobby";
 import VoiceChat from "./VoiceChat";
 import SpotifyPanel from "@/components/nexusmap/SpotifyPanel";
 import { useSpotifyUser } from "@/lib/spotifyUser";
@@ -75,14 +75,14 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
   const rank = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null));
   const staff = rank >= 3;
   const [mode, setMode] = useState<Mode>("menu");
-  const [touch, setTouch] = useState(!!mobile);
+  const [phone, setPhone] = useState(false);
   useEffect(() => {
-    const q = window.matchMedia("(pointer: coarse), (max-width: 800px)");
-    const apply = () => setTouch(!!mobile || q.matches);
+    const q = window.matchMedia("(pointer: coarse)");
+    const apply = () => setPhone(q.matches);
     apply();
     q.addEventListener("change", apply);
     return () => q.removeEventListener("change", apply);
-  }, [mobile]);
+  }, []);
   const [save, setSave] = useState<Save>(emptySave);
   const [account, setAccount] = useState<Account>(emptyAccount);
   const [mapId, setMapId] = useState<MapId>("mid");
@@ -98,7 +98,6 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
   const [matchKey, setMatchKey] = useState(0);
   const [link, setLink] = useState<"live" | "offline" | "reconnecting">("live");
   const [music, setMusic] = useState(false);
-  const [portrait, setPortrait] = useState(false);
   const spotifyOn = useSpotifyUser((s) => s.connected);
   const now = useSpotifyNow(false, spotifyOn && !music);
   useEffect(() => {
@@ -106,23 +105,6 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
     window.addEventListener("nexus:link", on);
     return () => window.removeEventListener("nexus:link", on);
   }, []);
-  useEffect(() => {
-    const mq = window.matchMedia("(orientation: portrait)");
-    const apply = () => setPortrait(mq.matches);
-    apply();
-    mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
-  }, []);
-  useEffect(() => {
-    const playing = mode === "rift" || mode === "forge";
-    const orient = screen.orientation as ScreenOrientation & { lock?: (type: string) => Promise<void> };
-    if (!playing) {
-      try { orient.unlock(); } catch { /* already free */ }
-      return;
-    }
-    void orient.lock?.("landscape").catch(() => { /* phones that refuse a lock use the sideways stage */ });
-    return () => { try { orient.unlock(); } catch { /* already free */ } };
-  }, [mode]);
   useEffect(() => setSave(loadSave()), []);
   useEffect(() => {
     if (!signedIn) return;
@@ -151,8 +133,8 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
   };
 
   return (
-    <div className={(mode === "rift" || mode === "forge") && portrait ? "rift-landscape text-white" : "relative flex h-full min-h-0 flex-col bg-[#070b14] text-white"}>
-      <header className="flex shrink-0 items-center gap-2 border-b border-white/10 px-3 py-2">
+    <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#070b14] text-white">
+      <header className={`flex shrink-0 items-center gap-2 border-b border-white/10 px-3 ${mobile || phone ? "pt-safe-3 pb-2" : "py-2"}`}>
         <button type="button" onClick={mode === "menu" ? onBack : () => setMode("menu")} className="grid size-9 place-items-center rounded-full bg-white/10" aria-label="Back">
           <ArrowLeft className="size-5" />
         </button>
@@ -208,7 +190,7 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
         <Playfield
           key={matchKey}
           mode={mode}
-          mobile={touch}
+          mobile={phone}
           save={{ ...save, skin: account.skin }}
           code={code}
           meId={myId}
@@ -300,6 +282,13 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
   const giveUp = useRef(false);
   const firing = useRef(0);
   const stick = useRef({ x: 0, y: 0, on: false });
+  const stage = useRef<HTMLDivElement>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [prefs, setPrefs] = useState(loadSettings);
+  const applyPrefs = (next: ReturnType<typeof loadSettings>) => {
+    setPrefs(next);
+    saveSettings(next);
+  };
   const onMatchRef = useRef(onMatch);
   onMatchRef.current = onMatch;
 
@@ -320,18 +309,25 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
     const world = mode === "forge" ? freshWorld() : [];
     const keys = new Set<string>();
     let w = 1, h = 1, dpr = 1;
+    let sharpCap = 0;
     const resize = () => {
-      const r = cv.getBoundingClientRect();
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      const box = cv.parentElement?.getBoundingClientRect();
+      const r = box && box.width > 2 && box.height > 2 ? box : cv.getBoundingClientRect();
+      const sharp = loadSettings().sharpness;
+      const cap = sharp === "battery" ? 1 : sharp === "sharp" ? 2 : 1.5;
+      sharpCap = cap;
+      dpr = Math.min(cap, window.devicePixelRatio || 1);
       w = Math.max(1, r.width);
       h = Math.max(1, r.height);
-      cv.width = Math.floor(w * dpr);
-      cv.height = Math.floor(h * dpr);
+      cv.width = Math.max(1, Math.floor(w * dpr));
+      cv.height = Math.max(1, Math.floor(h * dpr));
       pen.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
     const ro = new ResizeObserver(resize);
-    ro.observe(cv);
+    ro.observe(cv.parentElement ?? cv);
+    window.addEventListener("resize", resize);
+    window.visualViewport?.addEventListener("resize", resize);
 
     const WORLD_W = mapId === "duel" ? 1400 : mapId === "bridges" ? 2800 : 2400;
     const WORLD_H = mapId === "duel" ? 1600 : 3400;
@@ -353,7 +349,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
     let fpsAt = performance.now();
     let fps = 0;
     let pingMs = 0;
-    const settings = loadSettings();
+    const live = () => loadSettings();
     if (code.length === 6 && meId) {
       room = openRoom("riftforge", code, meId, myName, ["pos", "ping", "pong", "ban", "ff"]);
       room.on("pos", (p) => {
@@ -492,16 +488,18 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
     };
 
     const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
       lastActive = performance.now();
-      keys.add(e.key.toLowerCase());
-      if (e.key === "q" || e.key === "e" || e.key === "r") cast(e.key as AbilityId);
-      if (e.key === "f" || e.key === "2") cast("w");
-      if (e.key === " ") {
-        e.preventDefault();
-        if (mode === "forge") api.current.mine();
-        else shoot();
-      }
-      if (e.key === "f" && mode === "forge") {
+      const k = e.key.toLowerCase();
+      if (e.key === " " || k.startsWith("arrow")) e.preventDefault();
+      keys.add(k === " " ? " " : k);
+      if (e.repeat) return;
+      if (k === "q" || k === "e" || k === "r") cast(k as AbilityId);
+      if (k === "f" || k === "2") cast("w");
+      if (k === "b" && mode === "rift") burst = 3;
+      if (e.key === " " && mode === "forge") api.current.mine();
+      if (k === "f" && mode === "forge") {
         const made = craftPlanks(wood);
         if (made) {
           wood = made.wood;
@@ -588,7 +586,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       if (shotCd > 0) shotCd -= dt;
       walking = Boolean(mx || my || dest);
       if (burst > 0 && shoot((burst - 2) * 0.22)) burst -= 1;
-      else if (firing.current > 0) shoot();
+      else if (firing.current > 0 || (mode === "rift" && keys.has(" "))) shoot();
       if (mode === "rift") {
         me.x = Math.max(48, Math.min(WORLD_W - 48, me.x));
         me.y = Math.max(48, Math.min(WORLD_H - 48, me.y));
@@ -662,7 +660,9 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
         over = "lose";
       }
       if (!over && afkDue(lastActive, now)) over = "afk";
-      shake = settings.shake ? Math.max(0, shake - dt * 18) : 0;
+      const prefs = live();
+      if (prefs.sharpness === "battery" ? sharpCap !== 1 : prefs.sharpness === "sharp" ? sharpCap !== 2 : sharpCap !== 1.5) resize();
+      shake = prefs.shake ? Math.max(0, shake - dt * 18) : 0;
       frames += 1;
       if (now - fpsAt > 500) {
         fps = Math.round((frames * 1000) / (now - fpsAt));
@@ -688,13 +688,13 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       pen.restore();
 
       const bar = hud.current;
-      if (bar) bar.textContent = `${settings.fps ? fps + " fps" : ""}${settings.ping && code ? " · " + pingMs + " ms" : ""}${settings.fps || (settings.ping && code) ? " · " : ""}${mode === "rift" ? "" : ""}` + (mode === "rift"
+      if (bar) bar.textContent = `${prefs.fps ? fps + " fps" : ""}${prefs.ping && code ? " · " + pingMs + " ms" : ""}${prefs.fps || (prefs.ping && code) ? " · " : ""}${mode === "rift" ? "" : ""}` + (mode === "rift"
         ? `You ${Math.ceil(me.hp)} · Nexus ${Math.ceil(nexus)} · Rival ${Math.ceil(enemyNexus)} · ${Math.floor(score)}`
         : `Ore ${ore + bonus} · Wood ${wood} · Planks ${planks} · F craft · click a block to mine`);
       const t = now / 1000;
       (Object.keys(cdsAt) as AbilityId[]).forEach((id) => {
         const el = cds.current[id];
-        if (el) el.textContent = t < cdsAt[id] ? (cdsAt[id] - t).toFixed(1) : id.toUpperCase();
+        if (el) el.textContent = t < cdsAt[id] ? (cdsAt[id] - t).toFixed(1) : id === "w" ? "F" : id.toUpperCase();
       });
       if (over) {
         cancelAnimationFrame(raf);
@@ -736,16 +736,22 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       }
       pen.textAlign = "left";
     }
+    function lens() {
+      const zoom = loadSettings().zoom;
+      const across = zoom === "close" ? 5.5 : zoom === "wide" ? 13 : 8.5;
+      return Math.max(0.35, Math.min(2.4, Math.min(w, h) / (across * 72)));
+    }
     function cam() {
-      return { x: me.x - w / 2, y: me.y - h / 2 };
+      const s = lens();
+      return { x: me.x - w / (2 * s), y: me.y - h / (2 * s), s };
     }
     function toScreen(x: number, y: number) {
       const c = cam();
-      return { x: x - c.x, y: y - c.y };
+      return { x: (x - c.x) * c.s, y: (y - c.y) * c.s };
     }
     function screenToWorld(sx: number, sy: number) {
       const c = cam();
-      return { x: sx + c.x, y: sy + c.y };
+      return { x: sx / c.s + c.x, y: sy / c.s + c.y };
     }
     function tile(sx: number, sy: number, tw: number, th: number, fill: string) {
       pen.beginPath();
@@ -757,39 +763,40 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       pen.fillStyle = fill;
       pen.fill();
     }
-    function barAbove(sx: number, sy: number, hp: number, max: number, fill: string) {
+    function barAbove(sx: number, sy: number, hp: number, max: number, fill: string, k: number) {
       pen.fillStyle = "#111";
-      pen.fillRect(sx - 16, sy - 28, 32, 4);
+      pen.fillRect(sx - 16 * k, sy - 28 * k, 32 * k, 4 * k);
       pen.fillStyle = fill;
-      pen.fillRect(sx - 16, sy - 28, 32 * Math.max(0, Math.min(1, hp / max)), 4);
+      pen.fillRect(sx - 16 * k, sy - 28 * k, 32 * k * Math.max(0, Math.min(1, hp / max)), 4 * k);
     }
     function unit(x: number, y: number, fill: string, label: string, hp: number, max: number, gold = false, checked = false, aim = -Math.PI / 2, moving = false) {
       const p = toScreen(x, y);
-      p.y -= Math.sin(performance.now() / 220 + x * 0.01) * 2;
+      const k = Math.max(0.7, Math.min(1.8, lens() / 0.85));
+      p.y -= Math.sin(performance.now() / 220 + x * 0.01) * 2 * k;
       pen.fillStyle = "rgba(0,0,0,.35)";
       pen.beginPath();
-      pen.ellipse(p.x, p.y + 6, 12, 5, 0, 0, Math.PI * 2);
+      pen.ellipse(p.x, p.y + 6 * k, 12 * k, 5 * k, 0, 0, Math.PI * 2);
       pen.fill();
       pen.fillStyle = fill;
       pen.beginPath();
-      pen.ellipse(p.x, p.y, 11, 14, 0, 0, Math.PI * 2);
+      pen.ellipse(p.x, p.y, 11 * k, 14 * k, 0, 0, Math.PI * 2);
       pen.fill();
       pen.fillStyle = "#f3d2b3";
       pen.beginPath();
-      pen.arc(p.x, p.y - 12, 6, 0, Math.PI * 2);
+      pen.arc(p.x, p.y - 12 * k, 6 * k, 0, Math.PI * 2);
       pen.fill();
-      const stride = moving ? Math.sin(performance.now() / 110) * 5 : 0;
+      const stride = moving ? Math.sin(performance.now() / 110) * 5 * k : 0;
       pen.fillStyle = "#0f172a";
-      pen.fillRect(p.x - 7, p.y + 4, 4, 9 + stride);
-      pen.fillRect(p.x + 3, p.y + 4, 4, 9 - stride);
+      pen.fillRect(p.x - 7 * k, p.y + 4 * k, 4 * k, 9 * k + stride);
+      pen.fillRect(p.x + 3 * k, p.y + 4 * k, 4 * k, 9 * k - stride);
       pen.strokeStyle = "#e2e8f0";
-      pen.lineWidth = 4;
+      pen.lineWidth = 4 * k;
       pen.beginPath();
-      pen.moveTo(p.x + 4, p.y - 2);
-      pen.lineTo(p.x + Math.cos(aim) * 24, p.y + Math.sin(aim) * 24);
+      pen.moveTo(p.x + 4 * k, p.y - 2 * k);
+      pen.lineTo(p.x + Math.cos(aim) * 24 * k, p.y + Math.sin(aim) * 24 * k);
       pen.stroke();
-      barAbove(p.x, p.y, hp, max, fill);
-      shineName(label, p.x, p.y - 34, gold, checked);
+      barAbove(p.x, p.y, hp, max, fill, k);
+      shineName(label, p.x, p.y - 34 * k, gold, checked);
     }
     function drawRift() {
       const g0 = pen.createLinearGradient(0, 0, 0, h);
@@ -799,10 +806,11 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       pen.fillRect(0, 0, w, h);
       const view = cam();
       const night = mapId === "night";
+      const tilePx = 72 * view.s;
       const x0 = Math.max(0, Math.floor(view.x / 72) - 1);
       const y0 = Math.max(0, Math.floor(view.y / 72) - 1);
-      const x1 = Math.min(Math.ceil(WORLD_W / 72), Math.ceil((view.x + w) / 72) + 1);
-      const y1 = Math.min(Math.ceil(WORLD_H / 72), Math.ceil((view.y + h) / 72) + 1);
+      const x1 = Math.min(Math.ceil(WORLD_W / 72), Math.ceil((view.x + w / view.s) / 72) + 1);
+      const y1 = Math.min(Math.ceil(WORLD_H / 72), Math.ceil((view.y + h / view.s) / 72) + 1);
       for (let ty = y0; ty < y1; ty++) {
         for (let tx = x0; tx < x1; tx++) {
           const wx = tx * 72;
@@ -812,14 +820,14 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
           const s = toScreen(wx, wy);
           const grass = night ? ((tx + ty) % 2 ? "#12301c" : "#0c2416") : (tx + ty) % 2 ? "#1f7a38" : "#166534";
           pen.fillStyle = river ? "#0e7490" : lane ? (night ? "#3f3a32" : "#a08a62") : grass;
-          pen.fillRect(s.x, s.y, 73, 73);
+          pen.fillRect(s.x, s.y, tilePx + 1, tilePx + 1);
           if (!lane && !river && (tx * 13 + ty * 7) % 11 === 0) {
             pen.fillStyle = night ? "#14532d" : "#15803d";
             pen.beginPath();
-            pen.arc(s.x + 36, s.y + 28, 16, 0, Math.PI * 2);
+            pen.arc(s.x + tilePx * 0.5, s.y + tilePx * 0.38, tilePx * 0.22, 0, Math.PI * 2);
             pen.fill();
             pen.fillStyle = "#78350f";
-            pen.fillRect(s.x + 33, s.y + 34, 6, 16);
+            pen.fillRect(s.x + tilePx * 0.46, s.y + tilePx * 0.46, tilePx * 0.08, tilePx * 0.22);
           }
         }
       }
@@ -827,7 +835,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       const bot = toScreen(WORLD_W * 0.5, WORLD_H * 0.92);
       crystal(top.x, top.y, "#f87171", enemyNexus / 220);
       crystal(bot.x, bot.y, color, nexus / 220);
-      for (const p of peers) unit(p.x * w, p.y * h, p.premium ? "#f0b232" : "#e2e8f0", p.name, 100, 100, p.premium, p.verified);
+      for (const p of peers) unit(p.x, p.y, p.premium ? "#f0b232" : "#e2e8f0", p.name, 100, 100, p.premium, p.verified);
       for (const m of minions) unit(m.x, m.y, m.mine ? color : enemy, "", m.hp, 28);
       unit(foe.x, foe.y, enemy, "Rival", foe.hp, 140);
       unit(me.x, me.y, color, myName || "You", me.hp, 100, premium, verified, me.aim, walking);
@@ -857,13 +865,17 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
         const s = toScreen(f.x, f.y);
         pen.fillText(f.t, s.x, s.y);
       }
+      const map = Math.round(Math.min(120, Math.max(72, Math.min(w, h) * 0.22)));
+      const foot = mobile ? 108 : 16;
+      const mx0 = Math.max(8, w - map - 12);
+      const my0 = Math.max(8, h - map - foot);
       pen.fillStyle = "rgba(0,0,0,.72)";
-      pen.fillRect(w - 118, h - 118, 104, 104);
+      pen.fillRect(mx0, my0, map, map);
       pen.strokeStyle = "#c8aa6e";
-      pen.strokeRect(w - 118, h - 118, 104, 104);
+      pen.strokeRect(mx0, my0, map, map);
       const dot = (x: number, y: number, c: string) => {
         pen.fillStyle = c;
-        pen.fillRect(w - 118 + (x / WORLD_W) * 100, h - 118 + (y / WORLD_H) * 100, 4, 4);
+        pen.fillRect(mx0 + 2 + (x / WORLD_W) * (map - 6), my0 + 2 + (y / WORLD_H) * (map - 6), 4, 4);
       };
       dot(me.x, me.y, color);
       dot(foe.x, foe.y, enemy);
@@ -895,8 +907,10 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       pen.fill();
     }
     function crystal(x: number, y: number, fill: string, k: number) {
+      const s = Math.max(0.7, Math.min(1.8, lens() / 0.85));
       pen.save();
       pen.translate(x, y);
+      pen.scale(s, s);
       pen.fillStyle = fill;
       pen.globalAlpha = 0.35 + 0.65 * Math.max(0, k);
       pen.beginPath();
@@ -923,6 +937,8 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
       ro.disconnect();
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", offKey);
+      window.removeEventListener("resize", resize);
+      window.visualViewport?.removeEventListener("resize", resize);
       cv.removeEventListener("pointerdown", pointer);
       cv.removeEventListener("pointerup", release);
       cv.removeEventListener("pointercancel", release);
@@ -936,7 +952,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
   }, [mode]);
 
   return (
-    <div className="relative min-h-0 flex-1">
+    <div ref={stage} className="relative min-h-0 flex-1 overflow-hidden">
       <canvas ref={canvas} className="absolute inset-0 h-full w-full touch-none" />
       {link !== "live" && (
         <div className="absolute inset-0 z-20 grid content-center justify-items-center gap-3 bg-black/75 p-6 text-center">
@@ -945,26 +961,54 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
           <button type="button" onClick={onRejoin} className="rounded-full bg-white/15 px-5 py-2 font-bold">Rejoin</button>
         </div>
       )}
-      <div ref={hud} className="game-hud pointer-events-none absolute top-2 left-3 text-xs font-bold text-white/80" />
+      <div ref={hud} className="game-hud pointer-events-none absolute top-2 left-3 max-w-[70%] text-xs font-bold text-white/80" />
       {code && meId && (
-        <div className="absolute top-8 right-2 z-10 w-64 max-w-[70%]">
+        <div className="absolute top-8 right-2 z-10 w-56 max-w-[42%]">
           <VoiceChat code={code} meId={meId} name={myName || "Player"} />
         </div>
       )}
-      {mode === "rift" && (
-        <div className={`absolute z-10 flex items-end gap-2 ${loadSettings().leftHand ? "left-3" : "right-3"}`} style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom) + 4.75rem)" : "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
-          <button type="button" className="grid size-14 place-items-center rounded-full border border-[#c8aa6e] bg-[#1e2328] text-[10px] font-black text-[#f0e6d2]" aria-label="Burst" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); api.current.burst(); }}>Burst</button>
-          <button type="button" className="grid size-20 place-items-center rounded-full bg-[#f8fafc] text-sm font-black text-black" aria-label="Shoot" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); api.current.shoot(); }} onPointerUp={() => { firing.current = Math.max(0, firing.current - 1); }} onPointerCancel={() => { firing.current = Math.max(0, firing.current - 1); }}>Fire</button>
+      <button type="button" onClick={() => setOptionsOpen((v) => !v)} className="absolute top-10 right-3 z-10 rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-[#f0e6d2] ring-1 ring-[#c8aa6e]">Options</button>
+      {optionsOpen && (
+        <div className="absolute inset-x-3 top-12 z-20 max-h-[70%] overflow-y-auto rounded-2xl bg-[#0c1220]/95 p-3 text-sm ring-1 ring-white/15">
+          <div className="mb-2 font-black">Match options</div>
+          <div className="mb-2 flex flex-wrap gap-2">
+            {(["close", "normal", "wide"] as const).map((id) => (
+              <button key={id} type="button" onClick={() => applyPrefs({ ...prefs, zoom: id })} className={`rounded-full px-3 py-1 text-xs font-bold ${prefs.zoom === id ? "bg-white text-black" : "bg-white/10"}`}>{id === "close" ? "Close view" : id === "wide" ? "Wide view" : "Normal view"}</button>
+            ))}
+          </div>
+          <div className="mb-2 flex flex-wrap gap-2">
+            {(["battery", "balanced", "sharp"] as const).map((id) => (
+              <button key={id} type="button" onClick={() => applyPrefs({ ...prefs, sharpness: id })} className={`rounded-full px-3 py-1 text-xs font-bold ${prefs.sharpness === id ? "bg-white text-black" : "bg-white/10"}`}>{id === "battery" ? "Battery" : id === "sharp" ? "Sharp" : "Balanced"}</button>
+            ))}
+          </div>
+          <label className="mb-2 flex items-center justify-between text-xs"><span>Screen shake</span><input type="checkbox" checked={prefs.shake} onChange={(e) => applyPrefs({ ...prefs, shake: e.target.checked })} /></label>
+          <label className="mb-2 flex items-center justify-between text-xs"><span>FPS</span><input type="checkbox" checked={prefs.fps} onChange={(e) => applyPrefs({ ...prefs, fps: e.target.checked })} /></label>
+          {mobile && <label className="mb-2 flex items-center justify-between text-xs"><span>Stick on the right</span><input type="checkbox" checked={prefs.leftHand} onChange={(e) => applyPrefs({ ...prefs, leftHand: e.target.checked })} /></label>}
+          {!mobile && <label className="mb-2 flex items-center justify-between text-xs"><span>Control bar</span><input type="checkbox" checked={prefs.controls} onChange={(e) => applyPrefs({ ...prefs, controls: e.target.checked })} /></label>}
+          <button type="button" onClick={() => { const el = stage.current; if (!el) return; if (document.fullscreenElement) void document.exitFullscreen(); else void el.requestFullscreen?.(); }} className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold">Fullscreen</button>
+          <p className="mt-2 text-[11px] leading-relaxed text-white/60">{mobile ? "The stick moves. Tap the field to shoot. Ability keys are on the computer." : "WASD moves. Mouse aims. Hold click or Space to shoot. Q bolt, F shield, E dash, R ultimate, B burst. Right-click walks."}</p>
         </div>
       )}
-      <div className="absolute left-1/2 flex -translate-x-1/2 gap-2" style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom) + 4.75rem)" : "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
-        {(["q", "w", "e", "r"] as AbilityId[]).map((id) => (
-          <button key={id} type="button" onClick={() => api.current.cast(id)} className="grid size-14 place-items-center border border-[#c8aa6e] bg-[#1e2328]/90 text-sm font-black text-[#f0e6d2] sm:size-16" aria-label={ABILITIES[id].name}>
-            <span ref={(el) => { cds.current[id] = el; }}>{id.toUpperCase()}</span>
-          </button>
-        ))}
-      </div>
-      <button type="button" onClick={() => { giveUp.current = true; }} className="absolute top-12 left-3 rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-[#f0e6d2] ring-1 ring-[#c8aa6e]">Surrender</button>
+      {!mobile && mode === "rift" && prefs.controls && (
+        <div className="absolute inset-x-0 bottom-3 z-10 flex justify-center px-3" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+          <div className="flex items-end gap-2 rounded-2xl bg-black/55 px-2 py-2 ring-1 ring-[#c8aa6e]/50">
+            {(["q", "w", "e", "r"] as AbilityId[]).map((id) => (
+              <button key={id} type="button" onClick={() => api.current.cast(id)} className="grid h-14 w-12 place-items-center border border-[#c8aa6e] bg-[#1e2328]/90 text-[#f0e6d2]" aria-label={ABILITIES[id].name}>
+                <span ref={(el) => { cds.current[id] = el; }} className="text-sm font-black">{id === "w" ? "F" : id.toUpperCase()}</span>
+                <span className="text-[9px] text-white/50">{id === "q" ? "Bolt" : id === "w" ? "Shield" : id === "e" ? "Dash" : "Ult"}</span>
+              </button>
+            ))}
+            <button type="button" className="grid h-14 w-14 place-items-center rounded-full bg-[#f8fafc] text-black" aria-label="Shoot" onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); api.current.shoot(); }} onPointerUp={() => { firing.current = Math.max(0, firing.current - 1); }} onPointerCancel={() => { firing.current = Math.max(0, firing.current - 1); }}>
+              <span className="text-xs font-black">Fire</span>
+            </button>
+            <button type="button" className="grid h-14 w-12 place-items-center rounded-full border border-[#c8aa6e] bg-[#1e2328] text-[#f0e6d2]" aria-label="Burst" onPointerDown={(e) => { e.preventDefault(); api.current.burst(); }}>
+              <span className="text-xs font-black">B</span>
+              <span className="text-[9px] text-white/50">Burst</span>
+            </button>
+          </div>
+        </div>
+      )}
+      <button type="button" onClick={() => { giveUp.current = true; }} className="absolute top-10 left-3 rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold text-[#f0e6d2] ring-1 ring-[#c8aa6e]">Surrender</button>
       {mobile && <Stick right={loadSettings().leftHand} onMove={(x, y) => api.current.move(x, y)} onEnd={() => { stick.current = { x: 0, y: 0, on: false }; }} />}
       {mode === "forge" && (
         <div className="absolute bottom-3 left-24 flex gap-2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
@@ -990,7 +1034,7 @@ function Stick({ onMove, onEnd, right }: { onMove: (x: number, y: number) => voi
     <div
       ref={ref}
       className={`absolute bottom-4 size-24 rounded-full bg-white/10 ring-1 ring-white/20 ${right ? "right-4" : "left-4"}`}
-      style={{ bottom: "calc(env(safe-area-inset-bottom) + 4.75rem)", touchAction: "none" }}
+      style={{ bottom: "calc(env(safe-area-inset-bottom) + 1rem)", touchAction: "none" }}
       onPointerDown={drag}
       onPointerMove={(e) => e.buttons && drag(e)}
       onPointerUp={onEnd}
