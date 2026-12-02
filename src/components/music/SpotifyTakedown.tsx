@@ -90,7 +90,7 @@ export default function SpotifyTakedown() {
   };
 
   const lookup = async () => {
-    const q = query.trim();
+    const q = query.split(/\n+/).map((line) => line.trim()).find(Boolean) ?? "";
     if (!q) return toast("Paste a Spotify track link or ISRC", "error");
     if (!configured) return toast("Spotify API keys aren't on the server yet", "error");
     setLooking(true);
@@ -108,9 +108,9 @@ export default function SpotifyTakedown() {
     }
   };
 
-  const sendNexus = async (skipVerify = false) => {
+  const sendNexus = async (skipVerify = false, forceAgree = false) => {
     if (!gate(NEED.takedown, "Takedown notices")) return;
-    if (!draft || !ready) return toast(`Missing: ${issues[0] ?? "the three statements"}`, "error");
+    if (!draft || issues.length > 0 || !(forceAgree || agree.every(Boolean))) return toast(`Missing: ${issues[0] ?? "the three statements"}`, "error");
     if (!srv.configured) {
       window.location.href = mailtoUrl(draft);
       toast("Email app opened with the Spotify notice — press Send there", "success");
@@ -136,6 +136,57 @@ export default function SpotifyTakedown() {
         setSrv((x) => ({ ...x, verified: x.verified.filter((v) => v !== myEmail) }));
         toast("Please verify your email again", "info");
       } else toast(err.message, "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fileNow = async () => {
+    if (!draft || issues.length) return toast(`Missing: ${issues[0] ?? "a resolved track"}`, "error");
+    const ok = window.confirm("File this notice to Spotify now? You confirm a good-faith belief, that you are the owner or an authorized agent under penalty of perjury, and that Spotify may share your contact with the uploader.");
+    if (!ok) return;
+    setAgree([true, true, true]);
+    await sendNexus(false, true);
+  };
+
+  const fileMany = async () => {
+    const lines = query.split(/\n+/).map((line) => line.trim()).filter(Boolean).slice(0, 8);
+    if (lines.length < 2) return toast("Paste one link or ISRC per line", "error");
+    const ok = window.confirm(`File up to ${lines.length} Spotify notices with the saved name, email, phone, and address? Each one includes the same three statements.`);
+    if (!ok) return;
+    setAgree([true, true, true]);
+    setBusy(true);
+    let sent = 0;
+    try {
+      for (const line of lines) {
+        const isUrl = /spotify\.com|spotify:/i.test(line);
+        const data = await spotifyTakedownLookup(isUrl ? { url: line } : { isrc: line });
+        const next: Draft = {
+          platform: "spotify",
+          work_title: data.work_title,
+          work_artist: data.work_artist,
+          isrc: data.isrc,
+          upc: data.upc,
+          original_url: original.trim() || null,
+          infringing: data.infringing,
+          description: data.description,
+          contact,
+          signature: signature.trim() || contact.name,
+          shield_work: null,
+        };
+        const missing = problems(next);
+        if (missing.length) {
+          toast(`${data.work_title}: ${missing[0]}`, "error");
+          continue;
+        }
+        const saved = await saveTakedown(next, null, { status: "draft" });
+        if (!saved) continue;
+        await sendDirect(saved.id);
+        sent += 1;
+      }
+      toast(sent ? `Sent ${sent} notice${sent === 1 ? "" : "s"}` : "Nothing was sent", sent ? "success" : "error");
+    } catch (e) {
+      toast((e as Error).message, "error");
     } finally {
       setBusy(false);
     }
@@ -184,13 +235,12 @@ export default function SpotifyTakedown() {
       )}
 
       <div className="flex flex-col gap-2 sm:flex-row">
-        <input
+        <textarea
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void lookup()}
-          placeholder="https://open.spotify.com/track/… or ISRC"
-          className={cn(inp, "flex-1")}
-          aria-label="Spotify track URL or ISRC"
+          placeholder="One Spotify link or ISRC per line"
+          className={cn(inp, "min-h-20 flex-1")}
+          aria-label="Spotify track URLs or ISRCs"
         />
         <button
           onClick={() => void lookup()}
@@ -199,6 +249,15 @@ export default function SpotifyTakedown() {
         >
           {looking ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
           Resolve
+        </button>
+        <button
+          type="button"
+          onClick={() => void fileMany()}
+          disabled={busy || !configured}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-black text-black disabled:opacity-50"
+        >
+          <Zap className="size-4" />
+          File each line
         </button>
       </div>
 
@@ -294,6 +353,15 @@ export default function SpotifyTakedown() {
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void fileNow()}
+                disabled={busy || issues.length > 0}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-black text-black disabled:opacity-50 sm:flex-none"
+              >
+                <Zap className="size-4" />
+                File now
+              </button>
               <button
                 onClick={() => void sendNexus()}
                 disabled={busy || !ready}

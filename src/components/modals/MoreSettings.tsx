@@ -174,6 +174,19 @@ function StreamerToggle() {
   );
 }
 
+function DevicePrivacy() {
+  const sealPhotos = usePrefs((s) => s.sealPhotos);
+  const friendsOnlyCalls = usePrefs((s) => s.friendsOnlyCalls);
+  const hideListening = usePrefs((s) => s.hideListening);
+  return (
+    <>
+      <Toggle label="Seal photos until I tap" hint="Chat photos stay blurred until you open them." checked={sealPhotos} onChange={(v) => setPref("sealPhotos", v)} />
+      <Toggle label="Calls from friends only" hint="A direct call from someone who is not a friend is declined on this device." checked={friendsOnlyCalls} onChange={(v) => setPref("friendsOnlyCalls", v)} />
+      <Toggle label="Hide what I'm listening to" hint="Turns off the Spotify line on your profile for other people, and hides it on this device." checked={hideListening} onChange={(v) => { setPref("hideListening", v); void setShare(!v); }} />
+    </>
+  );
+}
+
 export function PrivacySection() {
   const me = useApp((s) => s.userId);
   const myStatus = useApp((s) => s.myStatus);
@@ -264,6 +277,10 @@ export function PrivacySection() {
           <Toggle label="Show when I'm online" hint="Off hides your green/idle/busy status from other people." checked={p.show_online} onChange={(v) => void save({ show_online: v })} />
           <Toggle label="Send read receipts" hint="When off, others won't see that you've read their DMs." checked={p.read_receipts} onChange={(v) => void save({ read_receipts: v })} />
           <Toggle label="Discoverable in search" hint="When off, your profile is harder to find from People search." checked={p.profile_discoverable} onChange={(v) => void save({ profile_discoverable: v })} />
+          <Hr />
+          <Label>On this device</Label>
+          <p className="mb-2 text-sm text-sub">These stay on this phone or browser. They are not stored on your account.</p>
+          <DevicePrivacy />
 
           <Hr />
           <Label>Wump location</Label>
