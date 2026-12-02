@@ -3,6 +3,10 @@
     {
       "path": "/api/cache/purge",
       "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/project/health",
+      "schedule": "0 5 * * *"
     }
   ],
   "git": {
