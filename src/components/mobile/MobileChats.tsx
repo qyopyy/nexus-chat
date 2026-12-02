@@ -2,9 +2,9 @@
 
 import { emojiPlain } from "@/lib/customEmoji";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BellOff, Bell, CheckCheck, Mic, Phone, Pin, PinOff, Search, Settings, SquarePen, Users, X } from "lucide-react";
+import { Archive, ArchiveRestore, BellOff, Bell, CheckCheck, Mail, Mic, Phone, Pin, PinOff, Search, Settings, SquarePen, Users, X } from "lucide-react";
 import { useApp, openModal } from "@/store/app";
-import { usePrefs, toggleMute, togglePin } from "@/store/prefs";
+import { usePrefs, toggleArchive, toggleMute, togglePin } from "@/store/prefs";
 import { friendIds, markRead, openConversation, openDM } from "@/lib/data";
 import { cn, formatListTime } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
@@ -24,6 +24,9 @@ const FILTERS = [
   { id: "dm", label: "Personal" },
   { id: "group", label: "Groups" },
   { id: "unread", label: "Unread" },
+  { id: "pinned", label: "Pinned" },
+  { id: "muted", label: "Muted" },
+  { id: "archived", label: "Archived" },
 ] as const;
 
 export default function MobileChats() {
@@ -34,7 +37,7 @@ export default function MobileChats() {
   const pendingFriends = useApp((s) => s.friendships.filter((f) => f.status === "pending" && f.addressee_id === s.userId).length);
   const filter = useApp((s) => s.chatFilter);
   const me = useApp((s) => s.userId);
-  const { pinned, muted } = usePrefs();
+  const { pinned, muted, archived } = usePrefs();
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
   const [menu, setMenu] = useState<ChatListItem | null>(null);
@@ -58,6 +61,11 @@ export default function MobileChats() {
   const query = q.trim().toLowerCase();
   const list = useMemo(() => {
     const filtered = chatList.filter((c) => {
+      const isArchived = (archived ?? []).includes(c.id);
+      if (filter === "archived") return isArchived;
+      if (isArchived) return false;
+      if (filter === "pinned" && !pinned.includes(c.id)) return false;
+      if (filter === "muted" && !muted.includes(c.id)) return false;
       if (filter === "dm" && c.kind !== "dm") return false;
       if (filter === "group" && c.kind !== "group") return false;
       if (filter === "unread" && !(unread[c.id] > 0)) return false;
@@ -72,7 +80,7 @@ export default function MobileChats() {
       return i === -1 ? Infinity : i;
     };
     return filtered.sort((a, b) => pin(a.id) - pin(b.id));
-  }, [chatList, filter, unread, query, profiles, pinned]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chatList, filter, unread, query, profiles, pinned, muted, archived]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dmPartners = new Set(chatList.filter((c) => c.kind === "dm").map((c) => c.other_user_id));
   const newContacts = query
@@ -173,7 +181,7 @@ export default function MobileChats() {
           {list.length === 0 && newContacts.length === 0 && (
             <div className="px-8 py-16 text-center">
               <div className="mb-3 text-5xl">{query ? "🔎" : filter === "unread" ? "✨" : "💬"}</div>
-              <div className="font-semibold">{query ? "Nothing found" : filter === "unread" ? "All caught up" : "No chats yet"}</div>
+              <div className="font-semibold">{query ? "Nothing found" : filter === "unread" ? "All caught up" : filter === "archived" ? "Nothing archived" : filter === "pinned" ? "No pinned chats" : filter === "muted" ? "No muted chats" : "No chats yet"}</div>
               <div className="mt-1 text-sm text-sub">{query ? "Try another name." : "Add a friend from the Friends tab and say hi."}</div>
             </div>
           )}
@@ -210,6 +218,7 @@ export default function MobileChats() {
                     <div className="flex items-center gap-1.5">
                       {c.kind === "group" && <Users className="size-4 shrink-0 text-sub" />}
                       <span className="min-w-0 truncate text-[16.5px] font-semibold">{c.kind === "dm" && c.other_user_id ? <NameTag userId={c.other_user_id} maxBadges={3} /> : titleOf(c)}</span>
+                      {isPinned && <Pin className="size-3.5 shrink-0 text-accent" />}
                       {isMuted && <BellOff className="size-3.5 shrink-0 text-sub" />}
                       {inCall.has(c.id) && <Phone className="size-3.5 shrink-0 animate-pulse text-ok" />}
                       <span className={cn("ml-auto shrink-0 text-[13px]", n > 0 && !isMuted ? "text-accent" : "text-sub")}>{formatListTime(c.last_message_at ?? c.created_at)}</span>
@@ -268,6 +277,8 @@ export default function MobileChats() {
             <SheetItem icon={pinned.includes(menu.id) ? <PinOff className="size-5" /> : <Pin className="size-5" />} label={pinned.includes(menu.id) ? "Unpin" : "Pin to top"} onClick={() => (togglePin(menu.id), setMenu(null))} />
             <SheetItem icon={muted.includes(menu.id) ? <Bell className="size-5" /> : <BellOff className="size-5" />} label={muted.includes(menu.id) ? "Unmute" : "Mute notifications"} onClick={() => (toggleMute(menu.id), setMenu(null))} />
             <SheetItem icon={<CheckCheck className="size-5" />} label="Mark as read" onClick={() => (void markRead(menu.id), setMenu(null))} />
+            <SheetItem icon={<Mail className="size-5" />} label="Mark as unread" onClick={() => (useApp.setState((s) => ({ unread: { ...s.unread, [menu.id]: Math.max(1, s.unread[menu.id] ?? 0) } })), setMenu(null))} />
+            <SheetItem icon={(archived ?? []).includes(menu.id) ? <ArchiveRestore className="size-5" /> : <Archive className="size-5" />} label={(archived ?? []).includes(menu.id) ? "Unarchive" : "Archive"} onClick={() => (toggleArchive(menu.id), setMenu(null))} />
           </SheetGroup>
         )}
       </Sheet>

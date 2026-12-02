@@ -5,10 +5,17 @@ import { loadJSON, saveJSON } from "@/lib/utils";
 
 // Per-device chat preferences (pinned / muted chats).
 
-type Prefs = { pinned: string[]; muted: string[] };
+type Prefs = { pinned: string[]; muted: string[]; archived: string[] };
 const KEY = "nexus.chatprefs";
+const EMPTY: Prefs = { pinned: [], muted: [], archived: [] };
 
-export const usePrefs = create<Prefs>(() => (typeof window === "undefined" ? { pinned: [], muted: [] } : loadJSON<Prefs>(KEY, { pinned: [], muted: [] })));
+function readPrefs(): Prefs {
+  if (typeof window === "undefined") return EMPTY;
+  const saved = loadJSON<Partial<Prefs>>(KEY, EMPTY);
+  return { pinned: saved.pinned ?? [], muted: saved.muted ?? [], archived: saved.archived ?? [] };
+}
+
+export const usePrefs = create<Prefs>(readPrefs);
 
 function persist() {
   saveJSON(KEY, usePrefs.getState());
@@ -25,6 +32,14 @@ export function toggleMute(id: string) {
   persist();
   // muted chats also stop phone/browser push notifications
   void import("@/lib/push").then((m) => m.syncMute(id, on)).catch(() => {});
+}
+
+export function toggleArchive(id: string) {
+  usePrefs.setState((s) => {
+    const archived = s.archived ?? [];
+    return { archived: archived.includes(id) ? archived.filter((x) => x !== id) : [id, ...archived] };
+  });
+  persist();
 }
 
 export function isMuted(id: string) {

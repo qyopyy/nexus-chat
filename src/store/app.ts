@@ -52,7 +52,7 @@ export type AppState = {
   lastChannel: Record<string, string>;
   showMembers: boolean;
   mobileSidebar: boolean;
-  chatFilter: "all" | "dm" | "group" | "unread";
+  chatFilter: "all" | "dm" | "group" | "unread" | "pinned" | "muted" | "archived";
   search: string;
   modal: ModalKind;
   modalArg: string | null;

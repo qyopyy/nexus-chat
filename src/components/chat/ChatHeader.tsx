@@ -5,14 +5,14 @@ import { TypingAnim } from "./TypingBubbles";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Hash, Image as ImageIcon, Maximize2, MessageSquare, MoreHorizontal, Phone, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Hash, Image as ImageIcon, Mail, Maximize2, MessageSquare, MoreHorizontal, Phone, Pin, PinOff, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
 import ChatScratch from "./ChatScratch";
 import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
 import { useChat } from "@/store/chat";
 import { useCall, startCall } from "@/lib/call";
 import { clearChatWallpaper, fileToDataUrl, getChatWallpaper, setChatWallpaper, subscribeChatWallpapers } from "@/lib/chatWallpaper";
-import { usePrefs, toggleMute } from "@/store/prefs";
+import { usePrefs, toggleArchive, toggleMute, togglePin } from "@/store/prefs";
 import { snoozeConversation } from "@/lib/chatReminders";
 import { cn } from "@/lib/utils";
 import Avatar, { statusLabel } from "@/components/ui/Avatar";
@@ -64,6 +64,8 @@ export default function ChatHeader({
   const inThisCall = useCall((s) => s.status !== "idle" && s.conversationId === conversationId);
   const otherUnread = useApp((s) => Object.entries(s.unread).reduce((n, [id, c]) => n + (id !== conversationId && c > 0 ? 1 : 0), 0));
   const muted = usePrefs((s) => s.muted.includes(conversationId));
+  const pinned = usePrefs((s) => s.pinned.includes(conversationId));
+  const archived = usePrefs((s) => (s.archived ?? []).includes(conversationId));
 
   const typers = useMemo(() => {
     const now = Date.now();
@@ -127,6 +129,38 @@ export default function ChatHeader({
       run: () => {
         haptic.light();
         toggleMute(conversationId);
+      },
+    });
+    actions.push({
+      id: "pin",
+      label: pinned ? "Unpin chat" : "Pin chat",
+      Icon: pinned ? PinOff : Pin,
+      active: pinned,
+      run: () => {
+        haptic.light();
+        togglePin(conversationId);
+        toast(pinned ? "Unpinned" : "Pinned to the top", "success");
+      },
+    });
+    actions.push({
+      id: "unread",
+      label: "Mark as unread",
+      Icon: Mail,
+      run: () => {
+        haptic.light();
+        useApp.setState((s) => ({ unread: { ...s.unread, [conversationId]: Math.max(1, s.unread[conversationId] ?? 0) } }));
+        toast("Marked unread", "success");
+      },
+    });
+    actions.push({
+      id: "archive",
+      label: archived ? "Unarchive chat" : "Archive chat",
+      Icon: archived ? ArchiveRestore : Archive,
+      active: archived,
+      run: () => {
+        haptic.light();
+        toggleArchive(conversationId);
+        toast(archived ? "Back in your chats" : "Archived", "success");
       },
     });
     actions.push({ id: "search", label: "Find in chat", Icon: Search, run: () => setSearch(true) });

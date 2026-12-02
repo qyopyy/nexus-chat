@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, Phone, Radio, Sea
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { useApp, openModal } from "@/store/app";
+import { usePrefs } from "@/store/prefs";
 import { friendIds, openConversation, openDM } from "@/lib/data";
 import { cn, formatListTime } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
@@ -26,6 +27,9 @@ const FILTERS = [
   { id: "dm", label: "Personal" },
   { id: "group", label: "Groups" },
   { id: "unread", label: "Unread" },
+  { id: "pinned", label: "Pinned" },
+  { id: "muted", label: "Muted" },
+  { id: "archived", label: "Archived" },
 ] as const;
 
 export default function HomeSidebar() {
@@ -38,6 +42,9 @@ export default function HomeSidebar() {
   const conversationId = useApp((s) => s.conversationId);
   const friendships = useApp((s) => s.friendships);
   const me = useApp((s) => s.userId);
+  const pinned = usePrefs((s) => s.pinned);
+  const muted = usePrefs((s) => s.muted);
+  const archived = usePrefs((s) => s.archived ?? []);
 
   const pending = friendships.filter((f) => f.status === "pending" && f.addressee_id === me).length;
   const chatOrder = useSpacePrefs((s) => s.chatOrder);
@@ -54,18 +61,30 @@ export default function HomeSidebar() {
   }, [presence]);
 
   const counts = useMemo(
-    () => ({
-      all: chatList.reduce((n, c) => n + (unread[c.id] ?? 0), 0),
-      dm: chatList.filter((c) => c.kind === "dm").reduce((n, c) => n + (unread[c.id] ?? 0), 0),
-      group: chatList.filter((c) => c.kind === "group").reduce((n, c) => n + (unread[c.id] ?? 0), 0),
-      unread: chatList.reduce((n, c) => n + (unread[c.id] ?? 0), 0),
-    }),
-    [chatList, unread],
+    () => {
+      const live = chatList.filter((c) => !archived.includes(c.id));
+      const sum = (rows: typeof live) => rows.reduce((n, c) => n + (unread[c.id] ?? 0), 0);
+      return {
+        all: sum(live),
+        dm: sum(live.filter((c) => c.kind === "dm")),
+        group: sum(live.filter((c) => c.kind === "group")),
+        unread: sum(live),
+        pinned: sum(live.filter((c) => pinned.includes(c.id))),
+        muted: sum(live.filter((c) => muted.includes(c.id))),
+        archived: chatList.filter((c) => archived.includes(c.id)).reduce((n, c) => n + (unread[c.id] ?? 0), 0),
+      } as Record<string, number>;
+    },
+    [chatList, unread, archived, pinned, muted],
   );
 
   const q = search.trim().toLowerCase();
   const visible = useMemo(() => {
     const filtered = chatList.filter((c) => {
+      const isArchived = archived.includes(c.id);
+      if (filter === "archived") return isArchived;
+      if (isArchived) return false;
+      if (filter === "pinned" && !pinned.includes(c.id)) return false;
+      if (filter === "muted" && !muted.includes(c.id)) return false;
       if (filter === "dm" && c.kind !== "dm") return false;
       if (filter === "group" && c.kind !== "group") return false;
       if (filter === "unread" && !(unread[c.id] > 0)) return false;
@@ -79,7 +98,7 @@ export default function HomeSidebar() {
     return sortChats(filtered);
     // titleOf uses profiles — include them
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatList, filter, unread, q, profiles, chatOrder, me]);
+  }, [chatList, filter, unread, q, profiles, chatOrder, me, archived, pinned, muted]);
   const visibleIds = useMemo(() => visible.map((c) => c.id), [visible]);
 
   // Friends without a chat yet that match the search → start a new DM
