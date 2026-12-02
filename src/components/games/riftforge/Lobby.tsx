@@ -16,15 +16,34 @@ import RoomInvite from "../RoomInvite";
 import SpotifyPanel from "@/components/nexusmap/SpotifyPanel";
 import { ChampionCollection, SkinCollection } from "./Client";
 
-export type Settings = { fps: boolean; ping: boolean; shake: boolean; leftHand: boolean };
+export type Zoom = "close" | "normal" | "wide";
+export type Sharpness = "battery" | "balanced" | "sharp";
+export type Settings = { fps: boolean; ping: boolean; shake: boolean; leftHand: boolean; zoom: Zoom; sharpness: Sharpness; controls: boolean };
 
 const SET_KEY = "nx.riftforge.settings";
+const ZOOMS: Zoom[] = ["close", "normal", "wide"];
+const SHARPS: Sharpness[] = ["battery", "balanced", "sharp"];
 export function loadSettings(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(SET_KEY) ?? "{}") as Partial<Settings>;
-    return { fps: raw.fps !== false, ping: raw.ping !== false, shake: raw.shake !== false, leftHand: raw.leftHand === true };
+    return {
+      fps: raw.fps !== false,
+      ping: raw.ping !== false,
+      shake: raw.shake !== false,
+      leftHand: raw.leftHand === true,
+      zoom: ZOOMS.includes(raw.zoom as Zoom) ? (raw.zoom as Zoom) : "normal",
+      sharpness: SHARPS.includes(raw.sharpness as Sharpness) ? (raw.sharpness as Sharpness) : "balanced",
+      controls: raw.controls !== false,
+    };
   } catch {
-    return { fps: true, ping: true, shake: true, leftHand: false };
+    return { fps: true, ping: true, shake: true, leftHand: false, zoom: "normal", sharpness: "balanced", controls: true };
+  }
+}
+export function saveSettings(next: Settings) {
+  try {
+    localStorage.setItem(SET_KEY, JSON.stringify(next));
+  } catch {
+    /* private mode */
   }
 }
 
@@ -352,7 +371,8 @@ export default function Lobby({
             <h2 className="text-lg font-black">Help</h2>
             <p className="text-white/70">Money gathers characters and banners. Elixir buys weapon skins, color skins, and upgrades the weapon you have equipped. Quests pay both. The pass pays a reward every rank.</p>
             <p className="text-white/70">A Rift match ends when a nexus falls. That is what daily, weekly, main, and pass quests count. Leaving a Forge session does not.</p>
-            <p className="text-white/70">Turn the phone sideways for the match. The stick stays on the left and Fire stays on the right. Hold Fire while you move. Desktop: WASD moves, the mouse aims, hold click or Space to shoot.</p>
+            <p className="text-white/70">The match uses the screen you are on, portrait or landscape, phone or desktop. On a phone the stick moves and a tap on the field shoots. There are no ability buttons on the phone.</p>
+            <p className="text-white/70">On a computer, WASD or the arrows move, the mouse aims, and holding click or Space shoots. Q fires a bolt, F raises a shield, E dashes, R is the ultimate, and B is a burst.</p>
             <p className="text-white/70">If the match drops, use Reconnect, then Rejoin. Standing still for 5 minutes leaves the match. Repeated AFK can lead to a ban.</p>
             <div className="rounded-2xl bg-amber-300/10 p-3">
               <div className="font-bold text-amber-200">Enhanced help</div>
@@ -379,6 +399,10 @@ export default function Lobby({
             <Toggle label="Ping in the lobby and in the match" on={settings.ping} set={(pingOn) => setSettings({ ...settings, ping: pingOn })} />
             <Toggle label="Screen shake" on={settings.shake} set={(shake) => setSettings({ ...settings, shake })} />
             <Toggle label="Stick on the right" on={settings.leftHand} set={(leftHand) => setSettings({ ...settings, leftHand })} />
+            <Choice label="View" value={settings.zoom} options={[["close", "Close"], ["normal", "Normal"], ["wide", "Wide"]]} set={(zoom) => setSettings({ ...settings, zoom })} />
+            <Choice label="Sharpness" value={settings.sharpness} options={[["battery", "Battery"], ["balanced", "Balanced"], ["sharp", "Sharp"]]} set={(sharpness) => setSettings({ ...settings, sharpness })} />
+            <Toggle label="PC control bar" on={settings.controls} set={(controls) => setSettings({ ...settings, controls })} />
+            <p className="text-xs text-white/40">Close shows more of your fighter. Wide shows more of the lane. Sharp uses a finer picture and more battery. These apply on the next frame of a match, on every screen size.</p>
             <p className="text-xs font-bold tracking-wide text-white/50 uppercase">Color vision</p>
             <div className="flex flex-wrap gap-2">
               {([
@@ -395,7 +419,7 @@ export default function Lobby({
             <Toggle label="Reduce motion" on={reduceMotion} set={(v) => setPref("reduceMotion", v)} />
             <Toggle label="Reconnect automatically" on={autoReconnect} set={(v) => setPref("autoReconnect", v)} />
             <p className="text-xs text-white/40">If the match drops, the room waits and joins again. It slows down instead of retrying in a burst. The host network still has to stay up. Nexus cannot promise the site never goes offline.</p>
-            <p className="text-xs text-white/40">Desktop: WASD to move, mouse to aim, click or Space to shoot, right-click to walk. Phone: stick to move, Fire to shoot. Q E R and F are powers.</p>
+            <p className="text-xs text-white/40">Computer: WASD or arrows move, mouse aims, hold click or Space to shoot, right-click walks, Q bolt, F shield, E dash, R ultimate, B burst. Phone: stick moves, tap the field to shoot. Ability buttons stay on the computer.</p>
           </div>
         )}
         {tab === "admin" && (
@@ -498,6 +522,18 @@ function ShopRow({ name, price, owned, onBuy }: { name: string; price: string; o
 }
 function Toggle({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
   return <label className="flex items-center justify-between rounded-2xl bg-white/10 px-3 py-3">{label}<input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /></label>;
+}
+function Choice<T extends string>({ label, value, options, set }: { label: string; value: T; options: [T, string][]; set: (v: T) => void }) {
+  return (
+    <div className="rounded-2xl bg-white/10 px-3 py-3">
+      <div className="mb-2 text-xs font-bold tracking-wide text-white/50 uppercase">{label}</div>
+      <div className="flex flex-wrap gap-2">
+        {options.map(([id, name]) => (
+          <button key={id} type="button" onClick={() => set(id)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${value === id ? "bg-white text-black" : "bg-black/30"}`}>{name}</button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export type { MapId, Difficulty };
