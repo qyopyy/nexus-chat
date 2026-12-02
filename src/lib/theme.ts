@@ -625,14 +625,15 @@ export const DECORATIONS: { id: string; name: string }[] = [
 
 // ------------------------------------------------------------------ site roles
 
-export type SiteRole = "owner" | "admin" | "moderator" | "vip" | "member";
+export type SiteRole = "founder" | "owner" | "admin" | "moderator" | "vip" | "member";
 
-export const ROLE_INFO: Record<SiteRole, { label: string; icon: string; color: string; rank: number; nameClass: string }> = {
-  owner: { label: "Owner", icon: "👑", color: "#f0b232", rank: 4, nameClass: "name-owner" },
-  admin: { label: "Admin", icon: "🛡️", color: "#ed4245", rank: 3, nameClass: "name-admin" },
-  moderator: { label: "Moderator", icon: "🔨", color: "#3ba55d", rank: 2, nameClass: "name-mod" },
-  vip: { label: "VIP", icon: "💎", color: "#eb459e", rank: 1, nameClass: "name-vip" },
-  member: { label: "Member", icon: "", color: "", rank: 0, nameClass: "" },
+export const ROLE_INFO: Record<SiteRole, { label: string; icon: string; color: string; rank: number; nameClass: string; text: string }> = {
+  founder: { label: "Founder", icon: "✦", color: "#f0b232", rank: 5, nameClass: "name-owner", text: "Runs Nexus. Can grant every skin and edit money and elixir." },
+  owner: { label: "Owner", icon: "👑", color: "#f0b232", rank: 4, nameClass: "name-owner", text: "Can grant every skin and edit a player’s money and elixir." },
+  admin: { label: "Admin", icon: "🛡️", color: "#ed4245", rank: 3, nameClass: "name-admin", text: "Can set a level, a timeout, or a ban. Cannot grant skins or change money." },
+  moderator: { label: "Moderator", icon: "🔨", color: "#3ba55d", rank: 2, nameClass: "name-mod", text: "Watches chat and can moderate members below this rank." },
+  vip: { label: "VIP", icon: "💎", color: "#eb459e", rank: 1, nameClass: "name-vip", text: "A supporter. Can create one Riftforge creator code." },
+  member: { label: "Member", icon: "", color: "", rank: 0, nameClass: "", text: "A Nexus player." },
 };
 
 export function roleRank(r: string | null | undefined) {

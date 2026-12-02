@@ -19,6 +19,7 @@ import { sanitizeDownloadName } from "@/lib/fileSafety";
 import type { ProfileLink } from "@/lib/types";
 import { BadgeToggles, ModerationControls } from "@/components/admin/ModTools";
 import { ROLE_INFO, roleRank, type SiteRole } from "@/lib/theme";
+import RoleTip from "@/components/ui/RoleTip";
 import Avatar, { statusLabel } from "./Avatar";
 import NameTag, { VerifiedCheck } from "./NameTag";
 import Sheet from "./Sheet";
@@ -269,11 +270,7 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
           <>
             <div className="text-xs font-bold tracking-wide text-sub uppercase">Roles & badges</div>
             <div className="mt-1.5 mb-3 flex flex-wrap gap-1">
-              {role.rank > 0 && (
-                <span className="flex items-center gap-1 rounded-md bg-black/30 px-2 py-0.5 text-xs" style={{ color: role.color }}>
-                  {role.icon} {role.label}
-                </span>
-              )}
+              {role.rank > 0 && <RoleTip icon={role.icon} label={role.label} text={role.text} color={role.color} />}
               {badges.map((b) => (
                 <span key={b.id} className="flex items-center gap-1 rounded-md bg-black/30 px-2 py-0.5 text-xs" title={b.description ?? undefined}>
                   {b.key === "verified" ? <VerifiedCheck size={12} /> : b.icon} <span style={{ color: b.key === "verified" ? "#fff" : b.color }}>{b.name}</span>

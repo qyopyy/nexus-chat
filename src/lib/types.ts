@@ -13,7 +13,7 @@ export type Profile = {
   /** custom status clears itself at this time */
   status_until?: string | null;
   created_at: string;
-  site_role: "owner" | "admin" | "moderator" | "vip" | "member";
+  site_role: "founder" | "owner" | "admin" | "moderator" | "vip" | "member";
   avatar_decoration: string | null;
   banner_color: string | null;
   bio: string | null;

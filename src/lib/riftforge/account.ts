@@ -17,6 +17,10 @@ type Row = {
   unlocked_banners: string[];
   unlocked_weapons: string[];
   supporting: string | null;
+  banned?: boolean;
+  banned_until?: string | null;
+  timeout_until?: string | null;
+  game_role?: string | null;
 };
 
 function fromRow(row: Row): Account {
@@ -34,6 +38,10 @@ function fromRow(row: Row): Account {
     unlockedBanners: row.unlocked_banners,
     unlockedWeapons: row.unlocked_weapons,
     supporting: row.supporting,
+    banned: row.banned === true,
+    bannedUntil: row.banned_until ?? null,
+    timeoutUntil: row.timeout_until ?? null,
+    gameRole: row.game_role ?? "player",
   });
 }
 
@@ -77,6 +85,38 @@ export async function grantAccount(username: string, patch: { money?: number; el
 export async function setCreatorCode(code: string) {
   const { data, error } = await supabase.rpc("riftforge_set_code", { p_code: code });
   return { code: typeof data === "string" ? data : null, error: error ? errorText(error) : null };
+}
+
+export async function giveItems(username: string, characters: string[], weapons: string[]) {
+  const { error } = await supabase.rpc("riftforge_give_items", {
+    p_username: username,
+    p_characters: characters,
+    p_weapons: weapons,
+  });
+  return error ? errorText(error) : null;
+}
+
+export async function setGameRole(username: string, role: string) {
+  const { error } = await supabase.rpc("riftforge_set_game_role", { p_username: username, p_role: role });
+  return error ? errorText(error) : null;
+}
+
+export async function logAfkKick() {
+  const { error } = await supabase.rpc("riftforge_log_afk");
+  return error ? errorText(error) : null;
+}
+
+export type ModRow = { id: number; username: string; kind: string; detail: string | null; until: string | null; created_at: string };
+
+export async function moderatePlayer(username: string, kind: "timeout" | "tempban" | "ban" | "unban", minutes: number) {
+  const { error } = await supabase.rpc("riftforge_moderate", { p_username: username, p_kind: kind, p_minutes: minutes });
+  return error ? errorText(error) : null;
+}
+
+export async function modFeed(): Promise<ModRow[]> {
+  const { data, error } = await supabase.rpc("riftforge_mod_feed");
+  if (error || !Array.isArray(data)) return [];
+  return data as ModRow[];
 }
 
 export async function supportCreator(code: string) {

@@ -9,16 +9,21 @@ import { useApp } from "@/store/app";
 import { roleRank } from "@/lib/theme";
 import { useGames } from "@/store/games";
 import {
-  ABILITIES, DEFAULT_ADMIN, SKINS, cleanAdmin, craftPlanks, difficultyOf, emptyAccount, inRadius, mineBlock, skinUnlocked, strike, tunedAbility,
+  ABILITIES, DEFAULT_ADMIN, SKINS, cleanAdmin, craftPlanks, difficultyOf, emptyAccount, inRadius, mineBlock, modeOf, skinUnlocked, strike, tunedAbility,
   type AbilityId, type Account, type AdminTune, type Block, type Difficulty, type MapId, type SkinId,
 } from "@/lib/riftforge/rules";
 import { loadAccount } from "@/lib/riftforge/account";
 import { openRoom, type Room } from "@/lib/room";
 import { localBest, saveLocalBest } from "@/lib/games";
 import { teamColors } from "@/lib/prefs";
+import { afkDue } from "@/lib/riftforge/rules";
+import { logAfkKick } from "@/lib/riftforge/account";
+import { playBlock } from "@/lib/riftforge/rules";
+import { reconnectNow } from "@/lib/reconnect";
 import Lobby, { loadSettings } from "./Lobby";
+import VoiceChat from "./VoiceChat";
 
-type Mode = "menu" | "rift" | "forge" | "skins" | "admin";
+type Mode = "menu" | "rift" | "forge" | "skins" | "admin" | "afk";
 type Save = { skin: SkinId; unlocked: SkinId[]; ore: number; wood: number; planks: number; wins: number; admin: AdminTune };
 
 const KEY = "nx.riftforge";
@@ -86,6 +91,13 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
   const joinCode = useGames((s) => s.joinCode);
   const joinFor = useGames((s) => s.joinGame);
   const [note, setNote] = useState("");
+  const [matchKey, setMatchKey] = useState(0);
+  const [link, setLink] = useState<"live" | "offline" | "reconnecting">("live");
+  useEffect(() => {
+    const on = (e: Event) => setLink((e as CustomEvent<"live" | "offline" | "reconnecting">).detail);
+    window.addEventListener("nexus:link", on);
+    return () => window.removeEventListener("nexus:link", on);
+  }, []);
   useEffect(() => setSave(loadSave()), []);
   useEffect(() => {
     if (!signedIn) return;
@@ -138,21 +150,44 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
           difficulty={difficulty}
           setDifficulty={setDifficulty}
           ping={ping}
-          onPlay={() => setMode(mapId === "wilds" ? "forge" : "rift")}
+          onPlay={() => {
+            const why = playBlock(account);
+            if (why) {
+              setNote(why);
+              return;
+            }
+            setMode(modeOf(mapId).forge ? "forge" : "rift");
+          }}
         />
       )}
       {note && mode === "menu" && <p className="px-4 pb-2 text-xs text-amber-200">{note} · wins {save.wins} · best {localBest("riftforge").toLocaleString()}</p>}
+      {mode === "afk" && (
+        <div className="mx-auto flex max-w-lg flex-col gap-3 p-6">
+          <h2 className="text-xl font-black">Removed for inactivity</h2>
+          <p className="text-sm text-white/70">You stood still without moving or using an input for 5 minutes, so you left the match.</p>
+          <p className="text-sm font-bold text-amber-200">Repeated AFK can result in a ban.</p>
+          <button type="button" onClick={() => { setMatchKey((k) => k + 1); setMode(modeOf(mapId).forge ? "forge" : "rift"); }} className="rounded-full bg-white py-3 font-black text-black">Rejoin</button>
+          <button type="button" onClick={() => setMode("menu")} className="rounded-full bg-white/10 py-3 font-bold">Back to the lobby</button>
+        </div>
+      )}
       {(mode === "rift" || mode === "forge") && (
         <Playfield
+          key={matchKey}
           mode={mode}
           mobile={touch}
           save={{ ...save, skin: account.skin }}
           code={code}
           meId={myId}
           myName={myName}
-          pace={difficultyOf(difficulty).pace}
-          hpScale={difficultyOf(difficulty).hp * (mapId === "night" ? 1.2 : mapId === "bridges" ? 0.9 : 1)}
+          pace={difficultyOf(difficulty).pace * modeOf(mapId).pace}
+          hpScale={difficultyOf(difficulty).hp * modeOf(mapId).hp}
           onPing={setPing}
+          onAfk={() => {
+            setMode("afk");
+            void logAfkKick();
+          }}
+          link={link}
+          onRejoin={() => setMatchKey((k) => k + 1)}
           onSave={(p, msg) => {
             patch(p);
             if (msg) setNote(msg);
@@ -201,10 +236,13 @@ type PlayProps = {
   pace: number;
   hpScale: number;
   onPing: (ms: number) => void;
+  onAfk: () => void;
+  link: "live" | "offline" | "reconnecting";
+  onRejoin: () => void;
   onSave: (p: Partial<Save>, msg?: string) => void;
 };
 
-function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPing, onSave }: PlayProps) {
+function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPing, onAfk, link, onRejoin, onSave }: PlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const hud = useRef<HTMLDivElement>(null);
   const cds = useRef<Record<AbilityId, HTMLSpanElement | null>>({ q: null, w: null, e: null, r: null });
@@ -278,6 +316,9 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
     }
     let shake = 0;
     let over = "";
+    let lastActive = performance.now();
+    let stillX = me.x;
+    let stillY = me.y;
     let raf = 0;
     let last = performance.now();
 
@@ -295,6 +336,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
     fit();
 
     const cast = (id: AbilityId) => {
+      lastActive = performance.now();
       const now = performance.now() / 1000;
       if (now < cdsAt[id] || over) return;
       const a = tunedAbility(id, admin);
@@ -360,6 +402,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
     };
 
     const onKey = (e: KeyboardEvent) => {
+      lastActive = performance.now();
       keys.add(e.key.toLowerCase());
       if (e.key === "q" || e.key === "e" || e.key === "r") cast(e.key as AbilityId);
       if (e.key === "f" || e.key === "2") cast("w");
@@ -388,6 +431,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
     window.addEventListener("keyup", offKey);
 
     const pointer = (ev: PointerEvent) => {
+      lastActive = performance.now();
       const r = cv.getBoundingClientRect();
       const x = ev.clientX - r.left;
       const y = ev.clientY - r.top;
@@ -486,6 +530,12 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       for (let i = minions.length - 1; i >= 0; i--) if (minions[i].hp <= 0) minions.splice(i, 1);
       for (const f of floats) f.life -= dt;
       for (let i = floats.length - 1; i >= 0; i--) if (floats[i].life <= 0) floats.splice(i, 1);
+      if (Math.hypot(me.x - stillX, me.y - stillY) > 1 || stick.current.on) {
+        lastActive = now;
+        stillX = me.x;
+        stillY = me.y;
+      }
+      if (!over && afkDue(lastActive, now)) over = "afk";
       shake = settings.shake ? Math.max(0, shake - dt * 18) : 0;
       frames += 1;
       if (now - fpsAt > 500) {
@@ -522,7 +572,8 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       });
       if (over) {
         cancelAnimationFrame(raf);
-        if (over === "win") {
+        if (over === "afk") onAfk();
+        else if (over === "win") {
           saveLocalBest("riftforge", Math.floor(score + enemyNexus));
           onSave({ wins: save.wins + 1, ore, wood, planks }, "Rift cleared");
         } else onSave({ ore, wood, planks });
@@ -623,7 +674,19 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
   return (
     <div className="relative min-h-0 flex-1">
       <canvas ref={canvas} className="absolute inset-0 h-full w-full touch-none" />
+      {link !== "live" && (
+        <div className="absolute inset-0 z-20 grid content-center justify-items-center gap-3 bg-black/75 p-6 text-center">
+          <p className="text-lg font-black">{link === "offline" ? "Internet connection lost" : "Reconnecting to the match"}</p>
+          <button type="button" onClick={() => reconnectNow()} className="rounded-full bg-white px-5 py-2 font-black text-black">Reconnect</button>
+          <button type="button" onClick={onRejoin} className="rounded-full bg-white/15 px-5 py-2 font-bold">Rejoin</button>
+        </div>
+      )}
       <div ref={hud} className="game-hud pointer-events-none absolute top-2 left-3 text-xs font-bold text-white/80" />
+      {code && meId && (
+        <div className="absolute top-8 right-2 z-10 w-64 max-w-[70%]">
+          <VoiceChat code={code} meId={meId} name={myName || "Player"} />
+        </div>
+      )}
       <div className="absolute right-2 bottom-3 flex gap-2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
         {(["q", "w", "e", "r"] as AbilityId[]).map((id) => (
           <button key={id} type="button" onClick={() => api.current.cast(id)} className="grid size-14 place-items-center rounded-2xl bg-black/55 text-sm font-black ring-1 ring-white/20 sm:size-16" aria-label={ABILITIES[id].name}>
