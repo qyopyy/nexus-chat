@@ -76,11 +76,11 @@ export default function SnapAppRoot() {
   if (recovering && session) return <ResetPasswordScreen onDone={() => setRecovering(false)} />;
   if (!session)
     return (
-      <div className="h-full [&>.auth-bg]:pt-20">
+      <div className="h-full [&>.auth-bg]:pt-14 max-[380px]:[&>.auth-bg]:pt-12">
         <AuthScreen initialMode="login" />
-        <div className="pointer-events-none fixed inset-x-3 z-[60] rounded-2xl bg-black/85 px-4 py-2 text-center text-white shadow-lg" style={{ top: "calc(env(safe-area-inset-top) + 8px)" }}>
-          <b className="text-sm tracking-wide">NEXUS SNAP</b>
-          <p className="text-[11px] text-white/70">Sign in with your Nexus account or Apple. Photos and videos save to your Nexus Drive.</p>
+        <div className="pointer-events-none fixed inset-x-3 z-[60] rounded-2xl bg-black/85 px-3 py-1.5 text-center text-white shadow-lg" style={{ top: "calc(env(safe-area-inset-top) + 6px)" }}>
+          <b className="text-xs tracking-wide sm:text-sm">NEXUS CAMERA</b>
+          <p className="text-[10px] leading-snug text-white/70 sm:text-[11px]">Sign in with your Nexus account. Photos and videos save to your Drive.</p>
         </div>
       </div>
     );

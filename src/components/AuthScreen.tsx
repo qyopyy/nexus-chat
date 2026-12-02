@@ -234,9 +234,9 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
       </section>
 
       {/* form */}
-      <section className="relative flex w-full items-center justify-center p-4 lg:w-[520px] lg:p-10">
-        <form onSubmit={submit} className="relative w-full max-w-md animate-pop rounded-3xl border border-white/10 bg-black/45 p-8 shadow-2xl backdrop-blur-2xl">
-          <div className="mb-6 flex items-center gap-3 lg:hidden">
+      <section className="relative flex w-full items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-4 lg:w-[520px] lg:p-10">
+        <form onSubmit={submit} className="relative my-auto w-full max-w-md animate-pop rounded-3xl border border-white/10 bg-black/45 p-5 shadow-2xl backdrop-blur-2xl max-[380px]:p-4 sm:p-8">
+          <div className="mb-4 flex items-center gap-3 lg:hidden">
             <div className="grid size-10 place-items-center rounded-xl bg-linear-to-br from-accent to-blurple">
               <MessageCircle className="size-5 text-white" />
             </div>
@@ -244,7 +244,7 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
           </div>
 
           {mode === "login" || mode === "register" ? (
-            <div className="mb-6 grid grid-cols-2 rounded-xl bg-white/5 p-1">
+            <div className="mb-4 grid grid-cols-2 rounded-xl bg-white/5 p-1">
               {(["login", "register"] as const).map((m) => (
                 <button
                   key={m}
@@ -272,10 +272,10 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
             </button>
           )}
 
-          <h2 className="text-2xl font-bold text-white">
+          <h2 className="text-xl font-bold text-white sm:text-2xl">
             {mode === "login" ? "Welcome back!" : mode === "register" ? "Join the crew" : mode === "mfa" ? "Two-factor check" : "Reset your password"}
           </h2>
-          <p className="mt-1 mb-6 text-sm text-white/55">
+          <p className="mt-1 mb-4 text-sm text-white/55">
             {mode === "login"
               ? "We're so excited to see you again!"
               : mode === "register"
@@ -289,7 +289,7 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
                   : "We'll email you a link to set a new one."}
           </p>
 
-          <div className="space-y-4">
+          <div className="space-y-3 sm:space-y-4">
             {mode === "mfa" ? (
               <>
                 {mfaFactors.length > 1 && (
@@ -432,7 +432,10 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
           </button>
 
           {(mode === "login" || mode === "register") && (
-            <>
+            <details className="mt-4">
+              <summary className="flex cursor-pointer list-none items-center justify-center rounded-xl py-2 text-sm font-semibold text-white/70 hover:text-white [&::-webkit-details-marker]:hidden">
+                More ways to sign in
+              </summary>
               <div className="my-4 flex items-center gap-3 text-[11px] font-semibold tracking-wide text-white/35 uppercase">
                 <span className="h-px flex-1 bg-white/10" />
                 or
@@ -554,7 +557,7 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
                   {smsSent ? "Confirm phone code" : "Text me a code"}
                 </button>
               </div>
-            </>
+            </details>
           )}
 
           <button

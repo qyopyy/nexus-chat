@@ -1,13 +1,13 @@
-name: Nexus Snap iOS app (.ipa)
+name: Nexus Camera iOS app (.ipa)
 
-# Standalone NexusSnap.ipa (bundle hu.qyopy.snap) — Sideloadly / AltStore.
+# Standalone NexusCamera.ipa (bundle hu.qyopy.snap) — Sideloadly / AltStore.
 # Opens https://nexusproject.cc/snap/app — built-in camera, saves to the Nexus Drive vault, instant share link.
 # Independent of Nexus / Wump / Link / Browser IPA workflows.
 on:
   workflow_dispatch:
     inputs:
       url:
-        description: "Nexus Snap web entry URL (leave empty for production /snap/app)"
+        description: "Nexus Camera web entry URL (leave empty for production /snap/app)"
         required: false
   push:
     branches: [main]
@@ -45,7 +45,7 @@ jobs:
 
       - name: Create iOS project
         run: |
-          echo "Nexus Snap app will open: $SNAP_URL"
+          echo "Nexus Camera app will open: $SNAP_URL"
           npx cap add ios
           npx cap sync ios
           ls ios/App
@@ -54,18 +54,18 @@ jobs:
         run: |
           PLIST=ios/App/App/Info.plist
           pb() { /usr/libexec/PlistBuddy -c "$1" "$PLIST" 2>/dev/null || true; }
-          pb "Set :CFBundleDisplayName Nexus Snap"
-          pb "Add :CFBundleDisplayName string Nexus Snap"
+          pb "Set :CFBundleDisplayName Nexus Camera"
+          pb "Add :CFBundleDisplayName string Nexus Camera"
           pb "Add :ITSAppUsesNonExemptEncryption bool false"
           pb "Add :UIStatusBarStyle string UIStatusBarStyleLightContent"
           pb "Add :UIViewControllerBasedStatusBarAppearance bool false"
-          pb "Add :NSCameraUsageDescription string Nexus Snap uses the camera to take photos you save to your Nexus Drive and share."
-          pb "Set :NSCameraUsageDescription Nexus Snap uses the camera to take photos you save to your Nexus Drive and share."
-          pb "Add :NSPhotoLibraryAddUsageDescription string Save photos you take with Nexus Snap to your Photos."
-          pb "Add :NSMicrophoneUsageDescription string Nexus Snap uses the microphone to record sound in your videos."
-          pb "Add :NSLocationWhenInUseUsageDescription string Nexus Snap uses your rough location only to show people nearby for Nexus Drop. It is never stored."
-          pb "Set :NSLocationWhenInUseUsageDescription Nexus Snap uses your rough location only to show people nearby for Nexus Drop. It is never stored."
-          pb "Set :NSMicrophoneUsageDescription Nexus Snap uses the microphone to record sound in your videos."
+          pb "Add :NSCameraUsageDescription string Nexus Camera uses the camera to take photos you save to your Nexus Drive and share."
+          pb "Set :NSCameraUsageDescription Nexus Camera uses the camera to take photos you save to your Nexus Drive and share."
+          pb "Add :NSPhotoLibraryAddUsageDescription string Save photos you take with Nexus Camera to your Photos."
+          pb "Add :NSMicrophoneUsageDescription string Nexus Camera uses the microphone to record sound in your videos."
+          pb "Add :NSLocationWhenInUseUsageDescription string Nexus Camera uses your rough location only to show people nearby for Nexus Drop. It is never stored."
+          pb "Set :NSLocationWhenInUseUsageDescription Nexus Camera uses your rough location only to show people nearby for Nexus Drop. It is never stored."
+          pb "Set :NSMicrophoneUsageDescription Nexus Camera uses the microphone to record sound in your videos."
           pb "Set :UIUserInterfaceStyle Dark"
           pb "Add :UIUserInterfaceStyle string Dark"
           pb "Set :CFBundleShortVersionString 1.${GITHUB_RUN_NUMBER}"
@@ -148,14 +148,14 @@ jobs:
           bash "$GITHUB_WORKSPACE/.github/scripts/fix-ios-framework-ids.sh" "$APP"
           rm -rf Payload && mkdir Payload
           cp -R "$APP" Payload/
-          zip -qry ../../NexusSnap.ipa Payload
-          ls -lh ../../NexusSnap.ipa
-          unzip -l ../../NexusSnap.ipa | grep -i 'AppIcon\|Payload/App.app' | head -20
+          zip -qry ../../NexusCamera.ipa Payload
+          ls -lh ../../NexusCamera.ipa
+          unzip -l ../../NexusCamera.ipa | grep -i 'AppIcon\|Payload/App.app' | head -20
 
       - uses: actions/upload-artifact@v4
         with:
-          name: NexusSnap-ipa
-          path: mobile-snap/NexusSnap.ipa
+          name: NexusCamera-ipa
+          path: mobile-snap/NexusCamera.ipa
 
       - name: Publish release
         if: github.event_name != 'pull_request'
@@ -163,9 +163,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="snap-ios-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" NexusSnap.ipa --repo "$GITHUB_REPOSITORY" \
-            --title "Nexus Snap iOS build ${GITHUB_RUN_NUMBER}" \
-            --notes "Standalone **Nexus Snap** IPA (bundle \`hu.qyopy.snap\`).
+          gh release create "$TAG" NexusCamera.ipa --repo "$GITHUB_REPOSITORY" \
+            --title "Nexus Camera iOS build ${GITHUB_RUN_NUMBER}" \
+            --notes "Standalone **Nexus Camera** IPA (bundle \`hu.qyopy.snap\`).
 
           Install with Sideloadly / AltStore using your Apple ID.
           Opens: ${SNAP_URL}

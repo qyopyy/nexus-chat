@@ -94,8 +94,8 @@ jobs:
             snap)
               echo "dir=mobile-snap" >> "$GITHUB_OUTPUT"
               echo "bundle=hu.qyopy.nexus.B44X8B76QR.B44X8B76QR" >> "$GITHUB_OUTPUT"
-              echo "display=Nexus Snap" >> "$GITHUB_OUTPUT"
-              echo "ipa=NexusSnap-AppStore.ipa" >> "$GITHUB_OUTPUT"
+              echo "display=Nexus Camera" >> "$GITHUB_OUTPUT"
+              echo "ipa=NexusCamera-AppStore.ipa" >> "$GITHUB_OUTPUT"
               echo "tag_prefix=snap-appstore" >> "$GITHUB_OUTPUT"
               echo "url=${{ github.event.inputs.url || vars.SNAP_URL || 'https://nexusproject.cc/snap/app' }}" >> "$GITHUB_OUTPUT"
               echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_SNAP" >> "$GITHUB_OUTPUT"

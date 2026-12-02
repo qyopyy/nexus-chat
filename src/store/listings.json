@@ -1,11 +1,11 @@
 {
   "snap": {
     "app_id": "6840655836",
-    "name": "Nexus Snap",
-    "subtitle": "Snap · Save · Share instantly",
+    "name": "Nexus Camera",
+    "subtitle": "Camera · Drive · Share",
     "keywords": "camera,photo,video,snap,share,cloud,storage,upload,record,drive,link,instant,nexus",
-    "promo": "Take a photo or record a video and it uploads to your Nexus Drive right away — with a share link ready to send.",
-    "description": "Nexus Snap is a fast, simple camera that saves everything straight to the cloud.\n\nSNAP & GO\n• Take photos and record videos with the built-in Nexus camera\n• Every shot uploads to your Nexus Drive as you capture it — no waiting, no extra steps\n• A private share link is created instantly, ready to send to anyone\n\nBUILT FOR BAD CONNECTIONS\n• Lost signal? Your shots are kept ready and upload automatically when the internet is back\n• See clearly whether a shot is saving, queued, saved or needs attention\n\nYOUR STORAGE, YOUR CONTROL\n• Everything lives in your own Nexus Drive\n• Track how much space you've used right in Settings\n• Delete or share any file whenever you like\n\nONE NEXUS ACCOUNT\n• Sign in with the same account you use on Nexus on the web and iPhone\n\nSupport: https://nexusproject.cc/contact\nPrivacy: https://nexusproject.cc/privacy",
+    "promo": "Take a photo or a short video. It saves to your Nexus Drive, and a private link is ready to send.",
+    "description": "Nexus Camera is the camera for your Nexus account. Take a photo or a short video and it lands in your Nexus Drive, with a private link you can send.\n\nCAPTURE\n• Photos and short videos, front or back camera\n• Timer, flash, grid, zoom, captions, frames and stickers\n\nSAVED AS YOU SHOOT\n• Each shot uploads to your Nexus Drive\n• A private nexusproject.cc link is ready when the upload finishes\n• If you lose signal, the shot waits and uploads when you are back online\n\nYOUR ACCOUNT\n• Sign in with the same Nexus account you use on the web and iPhone\n• Delete or share any file from your Drive\n\nPrivacy: https://nexusproject.cc/privacy\nSupport: https://nexusproject.cc/contact",
     "whats_new": "A shot list in Settings for planning photos on this phone, with ratio and a note, kept on the device.",
     "support_url": "https://nexusproject.cc/contact",
     "marketing_url": "https://nexusproject.cc/snap",

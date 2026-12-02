@@ -7,7 +7,7 @@ const url = process.env.SNAP_URL || process.env.NEXUS_URL || "https://nexusproje
 
 const config: CapacitorConfig = {
   appId: "hu.qyopy.snap",
-  appName: "Nexus Snap",
+  appName: "Nexus Camera",
   webDir: "www",
   backgroundColor: "#000000",
   appendUserAgent: "NexusSnap NexusApp",
