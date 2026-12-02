@@ -39,7 +39,8 @@ export default function MobileChats() {
   const pendingFriends = useApp((s) => s.friendships.filter((f) => f.status === "pending" && f.addressee_id === s.userId).length);
   const filter = useApp((s) => s.chatFilter);
   const chatFolderId = useApp((s) => s.chatFolderId);
-  const chatFolders = useSpacePrefs((s) => s.nestFolders.filter((f) => f.kind === "chat"));
+  const nestFolders = useSpacePrefs((s) => s.nestFolders);
+  const chatFolders = useMemo(() => nestFolders.filter((f) => f.kind === "chat"), [nestFolders]);
   const [editFolder, setEditFolder] = useState<string | null>(null);
   const me = useApp((s) => s.userId);
   const { pinned, muted, archived } = usePrefs();

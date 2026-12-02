@@ -202,7 +202,8 @@ export default function ServerRail() {
   const favorites = useSpacePrefs((s) => s.favorites);
   const muted = useSpacePrefs((s) => s.muted);
   const spaceOrder = useSpacePrefs((s) => s.order);
-  const serverFolders = useSpacePrefs((s) => s.nestFolders.filter((f) => f.kind === "server"));
+  const nestFolders = useSpacePrefs((s) => s.nestFolders);
+  const serverFolders = useMemo(() => nestFolders.filter((f) => f.kind === "server"), [nestFolders]);
   const entries = useRailLayout((s) => s.entries);
   const folders = useRailLayout((s) => s.folders);
   const ordered = useMemo(() => sortSpaces(spaces), [spaces, favorites, spaceOrder]);

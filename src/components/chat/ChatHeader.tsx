@@ -68,7 +68,8 @@ export default function ChatHeader({
   const muted = usePrefs((s) => s.muted.includes(conversationId));
   const pinned = usePrefs((s) => s.pinned.includes(conversationId));
   const archived = usePrefs((s) => (s.archived ?? []).includes(conversationId));
-  const chatFolders = useSpacePrefs((s) => s.nestFolders.filter((f) => f.kind === "chat"));
+  const nestFolders = useSpacePrefs((s) => s.nestFolders);
+  const chatFolders = useMemo(() => nestFolders.filter((f) => f.kind === "chat"), [nestFolders]);
 
   const typers = useMemo(() => {
     const now = Date.now();

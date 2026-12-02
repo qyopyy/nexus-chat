@@ -40,7 +40,8 @@ export default function HomeSidebar() {
   const presence = useApp((s) => s.presence);
   const filter = useApp((s) => s.chatFilter);
   const chatFolderId = useApp((s) => s.chatFolderId);
-  const chatFolders = useSpacePrefs((s) => s.nestFolders.filter((f) => f.kind === "chat"));
+  const nestFolders = useSpacePrefs((s) => s.nestFolders);
+  const chatFolders = useMemo(() => nestFolders.filter((f) => f.kind === "chat"), [nestFolders]);
   const [editFolder, setEditFolder] = useState<string | null>(null);
   const search = useApp((s) => s.search);
   const conversationId = useApp((s) => s.conversationId);
@@ -48,7 +49,7 @@ export default function HomeSidebar() {
   const me = useApp((s) => s.userId);
   const pinned = usePrefs((s) => s.pinned);
   const muted = usePrefs((s) => s.muted);
-  const archived = usePrefs((s) => s.archived ?? []);
+  const archived = usePrefs((s) => s.archived);
 
   const pending = friendships.filter((f) => f.status === "pending" && f.addressee_id === me).length;
   const chatOrder = useSpacePrefs((s) => s.chatOrder);
