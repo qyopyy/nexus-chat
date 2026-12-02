@@ -189,16 +189,25 @@ jobs:
           echo "$CERT_B64" | base64 -d > "$CERT_PATH"
           echo "$PROFILE_B64" | base64 -d > "$PROFILE_PATH"
 
-          # macOS `security import` says the password is wrong for an OpenSSL 3 AES .p12.
+          # OpenSSL 3 on the Xcode 26 runner rejects a Mac-made .p12 unless -legacy is set.
+          # That failure looks like a wrong password, so try both before reporting one.
           PLAIN="$RUNNER_TEMP/dist.pem"
           LEGACY="$RUNNER_TEMP/dist-legacy.p12"
-          if ! openssl pkcs12 -in "$CERT_PATH" -passin pass:"$CERT_PW" -nokeys >/dev/null 2>&1; then
+          P12_ERR="$RUNNER_TEMP/p12.err"
+          READ_LEGACY=""
+          if openssl pkcs12 -in "$CERT_PATH" -passin pass:"$CERT_PW" -nokeys >/dev/null 2>"$P12_ERR"; then
+            READ_LEGACY=""
+          elif openssl pkcs12 -help 2>&1 | grep -q -- '-legacy' \
+            && openssl pkcs12 -legacy -in "$CERT_PATH" -passin pass:"$CERT_PW" -nokeys >/dev/null 2>"$P12_ERR"; then
+            READ_LEGACY="-legacy"
+          else
             echo "::error::APPLE_CERTIFICATE_PASSWORD does not unlock the .p12. Recreate NexusDistribution.p12 and update both APPLE_CERTIFICATE_BASE64 and APPLE_CERTIFICATE_PASSWORD."
             exit 1
           fi
-          openssl pkcs12 -in "$CERT_PATH" -passin pass:"$CERT_PW" -nodes -out "$PLAIN"
+          openssl pkcs12 $READ_LEGACY -in "$CERT_PATH" -passin pass:"$CERT_PW" -nodes -out "$PLAIN"
           if openssl pkcs12 -help 2>&1 | grep -q -- '-legacy'; then
             openssl pkcs12 -export -legacy -in "$PLAIN" -out "$LEGACY" -passout pass:"$CERT_PW"
+            READ_LEGACY="-legacy"
           else
             openssl pkcs12 -export -in "$PLAIN" -out "$LEGACY" \
               -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg SHA1 \
@@ -208,7 +217,7 @@ jobs:
           CERT_PATH="$LEGACY"
 
           if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_B64" ]; then
-            openssl pkcs12 -in "$CERT_PATH" -nokeys -passin pass:"$CERT_PW" -out "$RUNNER_TEMP/leaf.pem"
+            openssl pkcs12 $READ_LEGACY -in "$CERT_PATH" -nokeys -passin pass:"$CERT_PW" -out "$RUNNER_TEMP/leaf.pem"
             python3 .github/scripts/decode-asc-key.py "$RUNNER_TEMP/AuthKey.p8"
             LEAF_PEM="$RUNNER_TEMP/leaf.pem" ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" \
               PROFILE_PATH="$PROFILE_PATH" BUNDLE_ID="$BUNDLE_ID" \
