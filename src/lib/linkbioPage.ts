@@ -261,12 +261,12 @@ a{display:inline-flex;margin-top:18px;padding:12px 20px;border-radius:999px;back
   const desc = truncate(p.seo_description || p.bio || `${p.display_name} (@${p.username}) on Nexus Link`);
   const verifiedCheck = `<svg class="vcheck" viewBox="0 0 24 24" fill="#4cb3ff" aria-label="Verified"><path d="M12 1.5l2.6 2 3.2-.3 1 3.1 2.8 1.6-1 3.1 1 3.1-2.8 1.6-1 3.1-3.2-.3-2.6 2-2.6-2-3.2.3-1-3.1L1.4 14l1-3.1-1-3.1 2.8-1.6 1-3.1 3.2.3z"/><path d="M8 12.2l2.7 2.7L16.4 9" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const badges = (p.badges ?? []).filter((b) => b?.key);
-  const hasFounder = badges.some((b) => b.key === "founder") || p.site_role === "owner";
+  const hasFounder = badges.some((b) => b.key === "founder") || p.site_role === "founder";
   const hasVip = badges.some((b) => b.key === "vip") || p.site_role === "vip";
   const hasPremium = Boolean(p.premium) || badges.some((b) => b.key === "premium");
   const chips = [
-    hasFounder ? `<span class="chip founder" title="Founded Nexus">👑 Founder</span>` : "",
-    p.site_role === "owner" ? `<span class="chip owner" title="Site owner">✦ Owner</span>` : p.site_role === "admin" ? `<span class="chip staff">🛡️ Admin</span>` : "",
+    hasFounder ? `<span class="chip founder" title="Runs Nexus. Can grant every skin and edit money and elixir.">✦ Founder</span>` : "",
+    p.site_role === "owner" ? `<span class="chip owner" title="Can grant every skin and edit a player’s money and elixir.">👑 Owner</span>` : p.site_role === "admin" ? `<span class="chip staff" title="Can set a level, a timeout, or a ban.">🛡️ Admin</span>` : "",
     hasVip ? `<span class="chip vip" title="VIP member">💎 VIP</span>` : "",
     hasPremium ? `<span class="chip premchip" title="Nexus Link Premium">⭐ Premium</span>` : "",
   ]

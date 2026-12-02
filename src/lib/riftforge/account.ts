@@ -20,6 +20,7 @@ type Row = {
   banned?: boolean;
   banned_until?: string | null;
   timeout_until?: string | null;
+  game_role?: string | null;
 };
 
 function fromRow(row: Row): Account {
@@ -40,6 +41,7 @@ function fromRow(row: Row): Account {
     banned: row.banned === true,
     bannedUntil: row.banned_until ?? null,
     timeoutUntil: row.timeout_until ?? null,
+    gameRole: row.game_role ?? "player",
   });
 }
 
@@ -91,6 +93,11 @@ export async function giveItems(username: string, characters: string[], weapons:
     p_characters: characters,
     p_weapons: weapons,
   });
+  return error ? errorText(error) : null;
+}
+
+export async function setGameRole(username: string, role: string) {
+  const { error } = await supabase.rpc("riftforge_set_game_role", { p_username: username, p_role: role });
   return error ? errorText(error) : null;
 }
 

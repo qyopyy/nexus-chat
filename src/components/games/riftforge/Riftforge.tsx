@@ -21,6 +21,7 @@ import { logAfkKick } from "@/lib/riftforge/account";
 import { playBlock } from "@/lib/riftforge/rules";
 import { reconnectNow } from "@/lib/reconnect";
 import Lobby, { loadSettings } from "./Lobby";
+import VoiceChat from "./VoiceChat";
 
 type Mode = "menu" | "rift" | "forge" | "skins" | "admin" | "afk";
 type Save = { skin: SkinId; unlocked: SkinId[]; ore: number; wood: number; planks: number; wins: number; admin: AdminTune };
@@ -681,6 +682,11 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
         </div>
       )}
       <div ref={hud} className="game-hud pointer-events-none absolute top-2 left-3 text-xs font-bold text-white/80" />
+      {code && meId && (
+        <div className="absolute top-8 right-2 z-10 w-64 max-w-[70%]">
+          <VoiceChat code={code} meId={meId} name={myName || "Player"} />
+        </div>
+      )}
       <div className="absolute right-2 bottom-3 flex gap-2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
         {(["q", "w", "e", "r"] as AbilityId[]).map((id) => (
           <button key={id} type="button" onClick={() => api.current.cast(id)} className="grid size-14 place-items-center rounded-2xl bg-black/55 text-sm font-black ring-1 ring-white/20 sm:size-16" aria-label={ABILITIES[id].name}>

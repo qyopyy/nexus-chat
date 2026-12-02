@@ -99,6 +99,16 @@ export type BannerId = "dawn" | "voidgate" | "goldstandard" | "founder";
 export type WeaponId = string;
 export type MapId = string;
 export type Difficulty = "story" | "normal" | "hard";
+export type GameRoleId = "player" | "vip" | "moderator" | "admin" | "owner" | "founder";
+
+export const GAME_ROLES: { id: GameRoleId; icon: string; label: string; text: string }[] = [
+  { id: "player", icon: "🎮", label: "Player", text: "Plays matches and buys from the shop." },
+  { id: "vip", icon: "💎", label: "VIP", text: "A supporter. Can create one creator code." },
+  { id: "moderator", icon: "🔨", label: "Moderator", text: "Watches the lobby and can report trouble." },
+  { id: "admin", icon: "🛡️", label: "Admin", text: "Can time out, ban, and read the moderation feed." },
+  { id: "owner", icon: "👑", label: "Owner", text: "Can grant every skin and edit money and elixir." },
+  { id: "founder", icon: "✦", label: "Founder", text: "Same powers as Owner. The first seat of the game." },
+];
 
 type Rarity = "common" | "rare" | "epic" | "legendary";
 const HEROES = [
@@ -191,6 +201,7 @@ export type Account = {
   banned: boolean;
   bannedUntil: string | null;
   timeoutUntil: string | null;
+  gameRole: GameRoleId;
 };
 
 export const AFK_MS = 5 * 60 * 1000;
@@ -224,6 +235,7 @@ export const emptyAccount = (): Account => ({
   banned: false,
   bannedUntil: null,
   timeoutUntil: null,
+  gameRole: "player",
 });
 
 const asId = <T extends string>(list: { id: T }[], value: unknown, fallback: T): T =>
@@ -258,6 +270,7 @@ export function cleanAccount(raw: unknown): Account {
     banned: r.banned === true,
     bannedUntil: typeof r.bannedUntil === "string" ? r.bannedUntil : null,
     timeoutUntil: typeof r.timeoutUntil === "string" ? r.timeoutUntil : null,
+    gameRole: GAME_ROLES.some((g) => g.id === r.gameRole) ? (r.gameRole as GameRoleId) : "player",
   };
 }
 

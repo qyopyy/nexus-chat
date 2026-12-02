@@ -50,6 +50,8 @@ export const ROLE_PERKS: Perk[] = [
   { id: "admins", title: "Appoint admins", blurb: "Promote or demote site admins.", minRank: 4 },
   { id: "fcm", title: "Android push (FCM)", blurb: "Configure Firebase for the Android APK.", minRank: 4 },
   { id: "owner_lock", title: "Owner-only settings", blurb: "Danger-zone controls and global notice ownership.", minRank: 4 },
+  { id: "rift_grant", title: "Riftforge grants", blurb: "Give every skin and edit money and elixir. Founder and owner only.", minRank: 4 },
+  { id: "founder_seat", title: "Founder", blurb: "The top seat. Same grant powers as owner, and it is not assigned from the panel.", minRank: 5 },
 ];
 
 export function myRole(): RoleId {

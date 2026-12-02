@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { useApp } from "@/store/app";
 import { ROLE_INFO, type SiteRole } from "@/lib/theme";
 import {
-  BANNERS, CHARACTERS, DIFFICULTIES, MAPS, SKINS, WEAPONS, creatorCodeOk, dailyDeals, purchase, purchaseDeal,
+  BANNERS, CHARACTERS, DIFFICULTIES, GAME_ROLES, MAPS, SKINS, WEAPONS, creatorCodeOk, dailyDeals, purchase, purchaseDeal,
   type Account, type Difficulty, type MapId,
 } from "@/lib/riftforge/rules";
-import { giveItems, grantAccount, modFeed, moderatePlayer, saveAccount, setCreatorCode, supportCreator, type ModRow } from "@/lib/riftforge/account";
+import { giveItems, grantAccount, modFeed, moderatePlayer, saveAccount, setCreatorCode, setGameRole, supportCreator, type ModRow } from "@/lib/riftforge/account";
+import VoiceChat from "./VoiceChat";
+import RoleTip from "@/components/ui/RoleTip";
 import { newRoomCode } from "@/lib/room";
 import { setPref, usePrefs } from "@/lib/prefs";
 import RoomInvite from "../RoomInvite";
@@ -94,6 +96,8 @@ export default function Lobby({
   const character = CHARACTERS.find((c) => c.id === account.character) ?? CHARACTERS[0];
   const banner = BANNERS.find((b) => b.id === account.banner) ?? BANNERS[0];
   const vip = rank >= 1;
+  const crown = rank >= 4;
+  const meId = useApp((s) => s.userId ?? "");
 
   useEffect(() => {
     try {
@@ -150,7 +154,10 @@ export default function Lobby({
                 <span className="grid size-16 place-items-center rounded-2xl text-2xl font-black text-black ring-4 ring-[#070b14]" style={{ background: character.color }}>{character.name[0]}</span>
                 <div>
                   <div className="text-lg font-black" style={{ color: info.color || "#fff" }}>{me?.display_name ?? "Summoner"}</div>
-                  <div className="text-xs font-bold" style={{ color: info.color || "#94a3b8" }}>{role === "owner" ? "Founder" : info.label}{info.icon ? ` ${info.icon}` : ""}</div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <RoleTip icon={info.icon || "🎮"} label={info.label} text={info.text} color={info.color || "#fff"} />
+                    <RoleTip icon={GAME_ROLES.find((g) => g.id === account.gameRole)?.icon ?? "🎮"} label={GAME_ROLES.find((g) => g.id === account.gameRole)?.label ?? "Player"} text={GAME_ROLES.find((g) => g.id === account.gameRole)?.text ?? ""} />
+                  </div>
                 </div>
               </div>
               <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
@@ -254,6 +261,7 @@ export default function Lobby({
           <div className="mx-auto max-w-lg">
             {!code && <button type="button" onClick={() => setCode(newRoomCode())} className="mb-3 rounded-full bg-white px-4 py-2 text-sm font-bold text-black">Create room</button>}
             {code ? <RoomInvite game="riftforge" code={code} /> : <p className="text-sm text-white/60">Create a room, then invite a friend in one tap.</p>}
+            {code && meId && <div className="mt-3"><VoiceChat code={code} meId={meId} name={me?.display_name ?? "Player"} /></div>}
           </div>
         )}
         {tab === "settings" && (
@@ -284,25 +292,47 @@ export default function Lobby({
         {tab === "admin" && (
           staff ? (
             <form className="mx-auto flex max-w-lg flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void (async () => {
-              const res = await grantAccount(who, { money, elixir, level: level.trim() ? Number(level) : null, unlockAll: (e.currentTarget.elements.namedItem("all") as HTMLInputElement).checked });
-              setNote(res.error ?? `Updated @${who.replace(/^@/, "")}.`);
+              const all = e.currentTarget.elements.namedItem("all") as HTMLInputElement | null;
+              const unlock = crown && !!all?.checked;
+              const res = await grantAccount(who, { money: crown ? money : 0, elixir: crown ? elixir : 0, level: level.trim() ? Number(level) : null, unlockAll: unlock });
+              const granted = unlock ? await giveItems(who, CHARACTERS.map((c) => c.id), WEAPONS.map((w) => w.id)) : null;
+              setNote(res.error ?? granted ?? `Updated @${who.replace(/^@/, "")}.`);
             })(); }}>
-              <p className="text-sm text-white/60">Type a username. Add or remove money and elixir with a positive or negative number. Set a level, or unlock every skin, character, banner and weapon.</p>
+              <p className="text-sm text-white/60">Type a username. Money, elixir, and every skin can be changed only by the founder or an owner. Admins can still set a level, a timeout, or a ban.</p>
               <input value={who} onChange={(e) => setWho(e.target.value)} placeholder="username" className="rounded-xl bg-black/40 px-3 py-2" />
-              <div className="grid grid-cols-3 gap-2">
-                <input type="number" value={money} onChange={(e) => setMoney(Number(e.target.value))} className="rounded-xl bg-black/40 px-3 py-2" aria-label="Money change" />
-                <input type="number" value={elixir} onChange={(e) => setElixir(Number(e.target.value))} className="rounded-xl bg-black/40 px-3 py-2" aria-label="Elixir change" />
-                <input value={level} onChange={(e) => setLevel(e.target.value)} placeholder="Level" className="rounded-xl bg-black/40 px-3 py-2" />
-              </div>
-              <label className="flex items-center gap-2 text-sm"><input name="all" type="checkbox" /> Unlock all skins, characters, banners and weapons</label>
+              {crown && (
+                <div className="grid grid-cols-2 gap-2">
+                  <input type="number" value={money} onChange={(e) => setMoney(Number(e.target.value))} className="rounded-xl bg-black/40 px-3 py-2" aria-label="Money change" />
+                  <input type="number" value={elixir} onChange={(e) => setElixir(Number(e.target.value))} className="rounded-xl bg-black/40 px-3 py-2" aria-label="Elixir change" />
+                </div>
+              )}
+              <input value={level} onChange={(e) => setLevel(e.target.value)} placeholder="Level" className="rounded-xl bg-black/40 px-3 py-2" />
+              {crown && <label className="flex items-center gap-2 text-sm"><input name="all" type="checkbox" /> Unlock every color skin on the account</label>}
               <button type="submit" className="rounded-full bg-amber-300 py-2 font-bold text-black">Apply to this account</button>
-              <div className="grid grid-cols-1 gap-2">
-                <button type="button" onClick={() => void grantSkins(CHARACTERS.map((c) => c.id), [])} className="rounded-full bg-white/15 py-2 text-xs font-bold">Add all 50 character skins</button>
-                <button type="button" onClick={() => void grantSkins([], WEAPONS.map((c) => c.id))} className="rounded-full bg-white/15 py-2 text-xs font-bold">Add all 50 weapon skins</button>
-              </div>
-              <div className="flex gap-2">
-                <input value={itemId} onChange={(e) => setItemId(e.target.value.toLowerCase())} placeholder="item id" className="min-w-0 flex-1 rounded-xl bg-black/40 px-3 py-2" />
-                <button type="button" onClick={() => void grantOne()} className="rounded-full bg-white px-3 text-xs font-bold text-black">Add item</button>
+              {crown && (
+                <>
+                  <div className="grid grid-cols-1 gap-2">
+                    <button type="button" onClick={() => void grantSkins(CHARACTERS.map((c) => c.id), [])} className="rounded-full bg-white/15 py-2 text-xs font-bold">Add all 50 character skins</button>
+                    <button type="button" onClick={() => void grantSkins([], WEAPONS.map((c) => c.id))} className="rounded-full bg-white/15 py-2 text-xs font-bold">Add all 50 weapon skins</button>
+                  </div>
+                  <div className="flex gap-2">
+                    <input value={itemId} onChange={(e) => setItemId(e.target.value.toLowerCase())} placeholder="item id" className="min-w-0 flex-1 rounded-xl bg-black/40 px-3 py-2" />
+                    <button type="button" onClick={() => void grantOne()} className="rounded-full bg-white px-3 text-xs font-bold text-black">Add item</button>
+                  </div>
+                </>
+              )}
+              <div className="text-xs font-bold tracking-wide text-white/50 uppercase">In-game roles</div>
+              <p className="text-xs text-white/40">Point at a role, or tap it on a phone, to read what it does. Give sets it on the username above.</p>
+              <div className="flex flex-col gap-2">
+                {GAME_ROLES.map((g) => {
+                  const allowed = crown || (g.id !== "owner" && g.id !== "founder");
+                  return (
+                    <div key={g.id} className="flex items-center justify-between gap-2">
+                      <RoleTip icon={g.icon} label={g.label} text={g.text} />
+                      {allowed && <button type="button" onClick={() => void setGameRole(who, g.id).then((err) => setNote(err ?? `${g.label} set for @${who.replace(/^@/, "")}.`))} className="shrink-0 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">Give</button>}
+                    </div>
+                  );
+                })}
               </div>
               <label className="text-xs text-white/50">Minutes for a timeout or a temporary ban
                 <input type="number" min={1} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2" />

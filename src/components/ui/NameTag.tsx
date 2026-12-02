@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { activePlan } from "@/lib/premium";
 import { useApp } from "@/store/app";
 import { ROLE_INFO, type SiteRole } from "@/lib/theme";
@@ -19,7 +19,7 @@ export function Badges({ userId, size = "sm", max = 6, className }: { userId: st
     const out: (Pick<Badge, "name" | "icon" | "color" | "description"> & { key: string })[] = [];
     if (role !== "member") {
       const r = ROLE_INFO[role] ?? ROLE_INFO.member;
-      if (r.label) out.push({ key: `role-${role}`, name: r.label, icon: r.icon, color: r.color, description: `Site ${r.label}` });
+      if (r.label) out.push({ key: `role-${role}`, name: r.label, icon: r.icon, color: r.color, description: r.text });
     }
     ids
       .map((id) => catalog[id])
@@ -32,18 +32,28 @@ export function Badges({ userId, size = "sm", max = 6, className }: { userId: st
 
   const verified = ids.some((id) => catalog[id]?.key === "verified");
   const shown = list.slice(0, verified ? Math.max(0, max - 1) : max);
+  const [open, setOpen] = useState<string | null>(null);
   if (!shown.length && !verified) return null;
   const box = size === "lg" ? "h-7 min-w-7 text-base px-1.5" : size === "md" ? "h-5 min-w-5 text-[13px] px-1" : "h-4 min-w-4 text-[11px] px-0.5";
   return (
     <span className={cn("inline-flex shrink-0 items-center gap-0.5 align-middle", className)}>
       {shown.map((b) => (
-        <span
-          key={b.key}
-          title={b.description ? `${b.name} — ${b.description}` : b.name}
-          className={cn("inline-grid place-items-center rounded-md leading-none", box)}
-          style={{ background: `${b.color}26`, boxShadow: `inset 0 0 0 1px ${b.color}55` }}
-        >
-          {b.icon}
+        <span key={b.key} className="relative inline-grid" onMouseEnter={() => setOpen(b.key)} onMouseLeave={() => setOpen(null)}>
+          <button
+            type="button"
+            title={b.description ? `${b.name} — ${b.description}` : b.name}
+            onClick={() => setOpen((v) => (v === b.key ? null : b.key))}
+            className={cn("inline-grid place-items-center rounded-md leading-none", box)}
+            style={{ background: `${b.color}26`, boxShadow: `inset 0 0 0 1px ${b.color}55` }}
+            aria-expanded={open === b.key}
+          >
+            {b.icon}
+          </button>
+          {open === b.key && b.description && (
+            <span role="tooltip" className="absolute top-full left-1/2 z-30 mt-1 w-48 -translate-x-1/2 rounded-xl bg-black px-3 py-2 text-left text-[11px] leading-snug font-normal text-white shadow-xl">
+              {b.name}. {b.description}
+            </span>
+          )}
         </span>
       ))}
       {verified && <VerifiedCheck size={size === "lg" ? 22 : size === "md" ? 17 : 14} />}
