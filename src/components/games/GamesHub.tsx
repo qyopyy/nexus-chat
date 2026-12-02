@@ -21,6 +21,7 @@ import FourInRow from "./FourInRow";
 import SunsetBay from "./bay/SunsetBay";
 import BeatBattle from "./beat/BeatBattle";
 import Heroes from "./heroes/Heroes";
+import Riftforge from "./riftforge/Riftforge";
 import FlappyHappy from "./flappy/FlappyHappy";
 import Pinball from "./Pinball";
 import BrickBash from "./BrickBash";
@@ -38,6 +39,16 @@ import IdleGameView from "./idle/IdleGameView";
 import { SIM_GAMES } from "./idle/registry";
 
 const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; emoji: string; C: typeof Blocks | null; isNew?: boolean }[] = [
+  {
+    id: "riftforge",
+    name: "Riftforge",
+    tag: "Lane battle · forge world · phone and PC",
+    desc: "Hold a lane with four powers, then mine and build. Skins, and an admin panel for Nexus staff. Original game.",
+    bg: "linear-gradient(135deg,#5eead4,#4c1d95 55%,#070b14)",
+    emoji: "⚔️",
+    C: null,
+    isNew: true,
+  },
   {
     id: "globalstrike",
     name: "Global Strike",
@@ -133,6 +144,7 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
   if (open === "bay") return <SunsetBay onBack={() => setOpen(null)} mobile={mobile} />;
   if (open === "geo") return <GeoGuess onBack={() => setOpen(null)} mobile={mobile} />;
   if (open === "heroes") return <Heroes onBack={() => setOpen(null)} mobile={mobile} />;
+  if (open === "riftforge") return <Riftforge onBack={() => setOpen(null)} mobile={mobile} />;
   if (open === "four") return <FourInRow onBack={() => setOpen(null)} mobile={mobile} />;
   if (open === "flappy") return <FlappyHappy onBack={() => setOpen(null)} mobile={mobile} />;
   if (open) return <GameScreen id={open} onBack={() => setOpen(null)} mobile={mobile} />;
