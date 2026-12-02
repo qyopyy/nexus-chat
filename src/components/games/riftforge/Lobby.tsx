@@ -352,7 +352,7 @@ export default function Lobby({
             <h2 className="text-lg font-black">Help</h2>
             <p className="text-white/70">Money gathers characters and banners. Elixir buys weapon skins, color skins, and upgrades the weapon you have equipped. Quests pay both. The pass pays a reward every rank.</p>
             <p className="text-white/70">A Rift match ends when a nexus falls. That is what daily, weekly, main, and pass quests count. Leaving a Forge session does not.</p>
-            <p className="text-white/70">Desktop: WASD to move, mouse to aim, click or Space to shoot, right-click to walk. Q E R and F are powers. Phone: stick to move, Fire to shoot.</p>
+            <p className="text-white/70">Hold Fire to shoot while you move. Fire and Burst sit on the left, above the stick. Q W E R stay on the right. Desktop: WASD moves, the mouse aims, hold click or Space to shoot.</p>
             <p className="text-white/70">If the match drops, use Reconnect, then Rejoin. Standing still for 5 minutes leaves the match. Repeated AFK can lead to a ban.</p>
             <div className="rounded-2xl bg-amber-300/10 p-3">
               <div className="font-bold text-amber-200">Enhanced help</div>
