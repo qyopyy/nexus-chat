@@ -23,6 +23,7 @@ type Row = {
   game_role?: string | null;
   pass_xp?: number;
   pass_premium?: boolean;
+  verified?: boolean;
   quest?: unknown;
   weapon_ranks?: unknown;
 };
@@ -48,6 +49,7 @@ function fromRow(row: Row): Account {
     gameRole: row.game_role ?? "player",
     passXp: row.pass_xp ?? 0,
     passPremium: row.pass_premium === true,
+    verified: row.verified === true,
     quest: row.quest,
     weaponRanks: row.weapon_ranks,
   });
@@ -78,6 +80,11 @@ export async function saveAccount(account: Account): Promise<string | null> {
     p_quest: account.quest,
     p_weapon_ranks: account.weaponRanks,
   });
+  return error ? errorText(error) : null;
+}
+
+export async function setVerified(username: string, on: boolean) {
+  const { error } = await supabase.rpc("riftforge_set_verified", { p_username: username, p_on: on });
   return error ? errorText(error) : null;
 }
 

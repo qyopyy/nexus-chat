@@ -7,7 +7,7 @@ import {
   buyPremium, claimPassLevel, claimQuest, creatorCodeOk, dailyDeals, passCap, passLevelOf, passReward, purchase, purchaseDeal, questStatus, upgradeWeapon,
   type Account, type Difficulty, type MapId,
 } from "@/lib/riftforge/rules";
-import { giveItems, grantAccount, modFeed, moderatePlayer, saveAccount, sendHelp, setCreatorCode, setGameRole, supportCreator, type ModRow } from "@/lib/riftforge/account";
+import { giveItems, grantAccount, modFeed, moderatePlayer, saveAccount, sendHelp, setCreatorCode, setGameRole, setVerified, supportCreator, type ModRow } from "@/lib/riftforge/account";
 import VoiceChat from "./VoiceChat";
 import RoleTip from "@/components/ui/RoleTip";
 import { newRoomCode } from "@/lib/room";
@@ -171,7 +171,7 @@ export default function Lobby({
         <div className="ml-auto flex gap-3 text-[11px] font-bold">
           <span className="text-[#c8aa6e]">{account.money.toLocaleString()}</span>
           <span className="text-[#0ac8b9]">{account.elixir.toLocaleString()}</span>
-          <span className={account.passPremium ? "rift-premium-name" : ""}>{me?.display_name ?? "Summoner"}</span>
+          <span className={`inline-flex items-center gap-1 ${account.passPremium ? "rift-premium-name" : ""}`}>{me?.display_name ?? "Summoner"}{account.verified && <BlueCheck />}</span>
         </div>
       </div>
       <div className="flex gap-1 overflow-x-auto border-b border-[#463714] px-2 py-2">
@@ -430,6 +430,12 @@ export default function Lobby({
                   </div>
                 </>
               )}
+              <div className="text-xs font-bold tracking-wide text-white/50 uppercase">Blue check</div>
+              <p className="text-xs text-white/40">The check sits next to their name in the lobby and in the match.</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => void setVerified(who, true).then((err) => setNote(err ?? `Check added for @${who.replace(/^@/, "")}.`))} className="rounded-full bg-[#1d9bf0] px-3 py-1 text-xs font-bold text-white">Give check</button>
+                <button type="button" onClick={() => void setVerified(who, false).then((err) => setNote(err ?? `Check removed for @${who.replace(/^@/, "")}.`))} className="rounded-full bg-white/15 px-3 py-1 text-xs font-bold">Remove check</button>
+              </div>
               <div className="text-xs font-bold tracking-wide text-white/50 uppercase">In-game roles</div>
               <p className="text-xs text-white/40">Point at a role, or tap it on a phone, to read what it does. Give sets it on the username above.</p>
               <div className="flex flex-col gap-2">
@@ -471,6 +477,14 @@ export default function Lobby({
   );
 }
 
+function BlueCheck() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-label="Verified" className="shrink-0">
+      <circle cx="8" cy="8" r="8" fill="#1d9bf0" />
+      <path d="M4.5 8.2l2.2 2.2 4.8-5" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
 function Stat({ label, value }: { label: string; value: string }) {
   return <div className="rounded-xl bg-white/10 px-2 py-2"><div className="text-[10px] tracking-wide text-white/40 uppercase">{label}</div><div className="font-black">{value}</div></div>;
 }
