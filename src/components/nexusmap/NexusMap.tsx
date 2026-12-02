@@ -90,7 +90,7 @@ async function getJson<T>(url: string): Promise<T> {
 type NavInfo = { next: Upcoming; then: Upcoming | null; eta: string; minutes: string; left: string; speed: number; mapHeading: number };
 
 /** Nexus Map: an Apple-Maps-style map with search, directions and live turn-by-turn navigation (OpenStreetMap data). */
-export default function NexusMap({ className, onBack, onSignIn }: { className?: string; onBack?: () => void; onSignIn?: () => void }) {
+export default function NexusMap({ className, onBack, onSignIn, goLine }: { className?: string; onBack?: () => void; onSignIn?: () => void; goLine?: { a: { lat: number; lng: number }; b: { lat: number; lng: number } } | null }) {
   const root = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const el = useRef<HTMLDivElement>(null);
@@ -463,9 +463,23 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
   useEffect(() => {
     if (!ready || navOn || navState === "arrived") return;
     if (route) drawRoute(route, true);
-    else clearLines();
+    else if (!goLine) clearLines();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route, ready, navOn, vars]);
+  }, [route, ready, navOn, vars, goLine]);
+
+  useEffect(() => {
+    if (!ready || navOn || !goLine) return;
+    const Lf = L.current;
+    const m = map.current;
+    if (!Lf || !m) return;
+    clearLines();
+    const coords: LL[] = [[goLine.a.lat, goLine.a.lng], [goLine.b.lat, goLine.b.lng]];
+    const casing = Lf.polyline(coords, { color: "#5b4b8a", weight: 10, opacity: 0.45, dashArray: "1 12", lineCap: "round" }).addTo(m);
+    const line = Lf.polyline(coords, { color: "#c4b5fd", weight: 5, opacity: 0.95, dashArray: "2 10", lineCap: "round" }).addTo(m);
+    lines.current = { casing, line, done: null };
+    (m as unknown as { fitBounds?: (ll: LL[], o: object) => void }).fitBounds?.(coords, { paddingTopLeft: [40, 80], paddingBottomRight: [40, 80] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, navOn, goLine]);
 
   /** Drop a pin (tap, search result, shared link) and look up what is there. */
   const pick = useCallback(async (lat: number, lng: number, name?: string, address?: string | null, fly = true) => {
