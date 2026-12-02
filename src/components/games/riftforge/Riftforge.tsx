@@ -4,14 +4,18 @@
 // Not affiliated with League of Legends or Minecraft.
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Shield } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useApp } from "@/store/app";
 import { roleRank } from "@/lib/theme";
+import { useGames } from "@/store/games";
 import {
-  ABILITIES, DEFAULT_ADMIN, SKINS, cleanAdmin, craftPlanks, inRadius, mineBlock, skinUnlocked, strike, tunedAbility,
-  type AbilityId, type AdminTune, type Block, type SkinId,
+  ABILITIES, DEFAULT_ADMIN, SKINS, cleanAdmin, craftPlanks, difficultyOf, emptyAccount, inRadius, mineBlock, skinUnlocked, strike, tunedAbility,
+  type AbilityId, type Account, type AdminTune, type Block, type Difficulty, type MapId, type SkinId,
 } from "@/lib/riftforge/rules";
+import { loadAccount } from "@/lib/riftforge/account";
+import { openRoom, type Room } from "@/lib/room";
 import { localBest, saveLocalBest } from "@/lib/games";
+import Lobby, { loadSettings } from "./Lobby";
 
 type Mode = "menu" | "rift" | "forge" | "skins" | "admin";
 type Save = { skin: SkinId; unlocked: SkinId[]; ore: number; wood: number; planks: number; wins: number; admin: AdminTune };
@@ -70,8 +74,36 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
     return () => q.removeEventListener("change", apply);
   }, [mobile]);
   const [save, setSave] = useState<Save>(emptySave);
+  const [account, setAccount] = useState<Account>(emptyAccount);
+  const [mapId, setMapId] = useState<MapId>("mid");
+  const [difficulty, setDifficulty] = useState<Difficulty>("normal");
+  const [code, setCode] = useState("");
+  const [ping, setPing] = useState<number | null>(null);
+  const signedIn = useApp((s) => !!s.userId);
+  const myId = useApp((s) => s.userId ?? "");
+  const myName = useApp((s) => (s.userId ? s.profiles[s.userId]?.display_name : "Player") ?? "Player");
+  const joinCode = useGames((s) => s.joinCode);
+  const joinFor = useGames((s) => s.joinGame);
   const [note, setNote] = useState("");
   useEffect(() => setSave(loadSave()), []);
+  useEffect(() => {
+    if (!signedIn) return;
+    void loadAccount().then((res) => {
+      if (res.account) {
+        setAccount(res.account);
+        if (SKINS.some((s) => s.id === res.account?.skin)) patch({ skin: res.account.skin });
+      } else if (res.error) setNote(res.error);
+    });
+    // patch is stable enough for the first load
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn]);
+  useEffect(() => {
+    if (joinCode && joinFor === "riftforge") {
+      setCode(joinCode);
+      setMode("rift");
+      useGames.setState({ joinCode: null });
+    }
+  }, [joinCode, joinFor]);
   const patch = (p: Partial<Save>) => {
     setSave((cur) => {
       const next = { ...cur, ...p };
@@ -92,50 +124,34 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
         </div>
       </header>
       {mode === "menu" && (
-        <div className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-3 overflow-y-auto p-4">
-          <p className="text-sm leading-relaxed text-white/70">
-            Hold a lane against a rival nexus, then mine and build in the forge. Q W E R are your powers. This is an original Nexus game.
-          </p>
-          <button type="button" onClick={() => setMode("rift")} className="rounded-2xl bg-gradient-to-r from-cyan-400 to-violet-500 px-4 py-4 text-left font-black text-black">Play the Rift</button>
-          <button type="button" onClick={() => setMode("forge")} className="rounded-2xl bg-white/10 px-4 py-4 text-left font-bold">Enter the Forge</button>
-          <button type="button" onClick={() => setMode("skins")} className="rounded-2xl bg-white/10 px-4 py-4 text-left font-bold">Skins</button>
-          <button type="button" onClick={() => setMode("admin")} className="flex items-center gap-2 rounded-2xl bg-white/10 px-4 py-4 text-left font-bold">
-            <Shield className="size-4 text-amber-300" /> Admin panel
-          </button>
-          <p className="text-xs text-white/40">Wins {save.wins} · best rift score {localBest("riftforge").toLocaleString()} · ore {save.ore}</p>
-          {note && <p className="text-xs text-amber-200">{note}</p>}
-        </div>
+        <Lobby
+          account={account}
+          setAccount={setAccount}
+          staff={staff}
+          rank={rank}
+          signedIn={signedIn}
+          code={code}
+          setCode={setCode}
+          map={mapId}
+          setMap={setMapId}
+          difficulty={difficulty}
+          setDifficulty={setDifficulty}
+          ping={ping}
+          onPlay={() => setMode(mapId === "wilds" ? "forge" : "rift")}
+        />
       )}
-      {mode === "skins" && (
-        <div className="grid flex-1 grid-cols-2 content-start gap-3 overflow-y-auto p-4 sm:grid-cols-3">
-          {SKINS.map((s) => {
-            const open = skinUnlocked(s.id, save.unlocked, save.admin);
-            const on = save.skin === s.id;
-            return (
-              <button
-                key={s.id}
-                type="button"
-                disabled={!open}
-                onClick={() => patch({ skin: s.id })}
-                className="rounded-2xl border border-white/10 p-4 text-left disabled:opacity-40"
-                style={{ boxShadow: on ? `0 0 0 2px ${s.color}` : undefined }}
-              >
-                <span className="mb-3 grid size-12 place-items-center rounded-full text-xl" style={{ background: s.color }}>✦</span>
-                <div className="font-bold">{s.name}</div>
-                <div className="text-xs text-white/50">{open ? (on ? "Worn" : "Tap to wear") : "Craft 4 ore in the Forge"}</div>
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {mode === "admin" && (
-        <AdminPane staff={staff} admin={save.admin} onChange={(admin) => patch({ admin })} onGrant={() => patch({ unlocked: SKINS.map((s) => s.id), ore: save.ore + 8 })} />
-      )}
+      {note && mode === "menu" && <p className="px-4 pb-2 text-xs text-amber-200">{note} · wins {save.wins} · best {localBest("riftforge").toLocaleString()}</p>}
       {(mode === "rift" || mode === "forge") && (
         <Playfield
           mode={mode}
           mobile={touch}
-          save={save}
+          save={{ ...save, skin: account.skin }}
+          code={code}
+          meId={myId}
+          myName={myName}
+          pace={difficultyOf(difficulty).pace}
+          hpScale={difficultyOf(difficulty).hp * (mapId === "night" ? 1.2 : mapId === "bridges" ? 0.9 : 1)}
+          onPing={setPing}
           onSave={(p, msg) => {
             patch(p);
             if (msg) setNote(msg);
@@ -174,9 +190,20 @@ function AdminPane({ staff, admin, onChange, onGrant }: { staff: boolean; admin:
   );
 }
 
-type PlayProps = { mode: "rift" | "forge"; mobile: boolean; save: Save; onSave: (p: Partial<Save>, msg?: string) => void };
+type PlayProps = {
+  mode: "rift" | "forge";
+  mobile: boolean;
+  save: Save;
+  code: string;
+  meId: string;
+  myName: string;
+  pace: number;
+  hpScale: number;
+  onPing: (ms: number) => void;
+  onSave: (p: Partial<Save>, msg?: string) => void;
+};
 
-function Playfield({ mode, mobile, save, onSave }: PlayProps) {
+function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPing, onSave }: PlayProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const hud = useRef<HTMLDivElement>(null);
   const cds = useRef<Record<AbilityId, HTMLSpanElement | null>>({ q: null, w: null, e: null, r: null });
@@ -212,15 +239,40 @@ function Playfield({ mode, mobile, save, onSave }: PlayProps) {
     ro.observe(cv);
 
     const me = { x: w * 0.5, y: h * 0.72, hp: 100, shield: 0, aim: -Math.PI / 2 };
-    const foe = { x: w * 0.5, y: h * 0.22, hp: 140 };
-    let nexus = 220;
-    let enemyNexus = 220;
+    const foe = { x: w * 0.5, y: h * 0.22, hp: Math.round(140 * hpScale) };
+    let nexus = Math.round(220 * hpScale);
+    let enemyNexus = Math.round(220 * hpScale);
     let score = 0;
     const cdsAt: Record<AbilityId, number> = { q: 0, w: 0, e: 0, r: 0 };
     const bolts: { x: number; y: number; vx: number; vy: number; dmg: number; life: number; hue: string }[] = [];
     const minions: { x: number; y: number; hp: number; mine: boolean }[] = [];
     const floats: { x: number; y: number; t: string; life: number }[] = [];
     let spawn = 0;
+    const peers: { id: string; x: number; y: number; name: string }[] = [];
+    let room: Room | null = null;
+    let sent = 0;
+    let frames = 0;
+    let fpsAt = performance.now();
+    let fps = 0;
+    let pingMs = 0;
+    const settings = loadSettings();
+    if (code.length === 6 && meId) {
+      room = openRoom("riftforge", code, meId, myName, ["pos", "ping", "pong"]);
+      room.on("pos", (p) => {
+        const id = String(p.from);
+        const row = { id, x: Number(p.x), y: Number(p.y), name: String(p.name ?? "Player") };
+        const i = peers.findIndex((q) => q.id === id);
+        if (i >= 0) peers[i] = row;
+        else peers.push(row);
+      });
+      room.on("ping", (p) => room?.send("pong", { t: p.t, to: p.from }));
+      room.on("pong", (p) => {
+        if (String(p.to) === meId) {
+          pingMs = Date.now() - Number(p.t);
+          onPing(pingMs);
+        }
+      });
+    }
     let shake = 0;
     let over = "";
     let raf = 0;
@@ -376,7 +428,7 @@ function Playfield({ mode, mobile, save, onSave }: PlayProps) {
         foe.x += Math.sign(me.x - foe.x) * 28 * dt;
         spawn -= dt;
         if (spawn <= 0) {
-          spawn = 3.4;
+          spawn = 3.4 * pace;
           minions.push({ x: w * 0.5, y: h * 0.18, hp: 28, mine: false });
           minions.push({ x: w * 0.5, y: h * 0.84, hp: 28, mine: true });
         }
@@ -431,7 +483,18 @@ function Playfield({ mode, mobile, save, onSave }: PlayProps) {
       for (let i = minions.length - 1; i >= 0; i--) if (minions[i].hp <= 0) minions.splice(i, 1);
       for (const f of floats) f.life -= dt;
       for (let i = floats.length - 1; i >= 0; i--) if (floats[i].life <= 0) floats.splice(i, 1);
-      shake = Math.max(0, shake - dt * 18);
+      shake = settings.shake ? Math.max(0, shake - dt * 18) : 0;
+      frames += 1;
+      if (now - fpsAt > 500) {
+        fps = Math.round((frames * 1000) / (now - fpsAt));
+        frames = 0;
+        fpsAt = now;
+        if (room) room.send("ping", { t: Date.now() });
+      }
+      if (room && now - sent > 100) {
+        room.send("pos", { x: me.x / Math.max(1, w), y: me.y / Math.max(1, h), name: myName });
+        sent = now;
+      }
 
       pen.clearRect(0, 0, w, h);
       const grd = pen.createLinearGradient(0, 0, 0, h);
@@ -446,9 +509,9 @@ function Playfield({ mode, mobile, save, onSave }: PlayProps) {
       pen.restore();
 
       const bar = hud.current;
-      if (bar) bar.textContent = mode === "rift"
+      if (bar) bar.textContent = `${settings.fps ? fps + " fps" : ""}${settings.ping && code ? " · " + pingMs + " ms" : ""}${settings.fps || (settings.ping && code) ? " · " : ""}${mode === "rift" ? "" : ""}` + (mode === "rift"
         ? `You ${Math.ceil(me.hp)} · Nexus ${Math.ceil(nexus)} · Rival ${Math.ceil(enemyNexus)} · ${Math.floor(score)}`
-        : `Ore ${ore + bonus} · Wood ${wood} · Planks ${planks} · F craft · click a block to mine`;
+        : `Ore ${ore + bonus} · Wood ${wood} · Planks ${planks} · F craft · click a block to mine`);
       const t = now / 1000;
       (Object.keys(cdsAt) as AbilityId[]).forEach((id) => {
         const el = cds.current[id];
@@ -472,6 +535,7 @@ function Playfield({ mode, mobile, save, onSave }: PlayProps) {
       pen.strokeRect(w * 0.28, 24, w * 0.44, h - 48);
       crystal(w * 0.5, 46, "#f87171", enemyNexus / 220);
       crystal(w * 0.5, h - 36, color, nexus / 220);
+      for (const p of peers) blob(p.x * w, p.y * h, "#e2e8f0", 14);
       for (const m of minions) blob(m.x, m.y, m.mine ? color : "#fb7185", 8);
       blob(foe.x, foe.y, "#fb7185", 16);
       blob(me.x, me.y, color, 16);
@@ -540,6 +604,7 @@ function Playfield({ mode, mobile, save, onSave }: PlayProps) {
       window.removeEventListener("keyup", offKey);
       cv.removeEventListener("pointerdown", pointer);
       cv.removeEventListener("contextmenu", blockMenu);
+      room?.leave();
       onSave({ ore, wood, planks });
     };
     // The match reads the save once when the field mounts.
@@ -557,7 +622,7 @@ function Playfield({ mode, mobile, save, onSave }: PlayProps) {
           </button>
         ))}
       </div>
-      {mobile && <Stick onMove={(x, y) => api.current.move(x, y)} onEnd={() => { stick.current = { x: 0, y: 0, on: false }; }} />}
+      {mobile && <Stick right={loadSettings().leftHand} onMove={(x, y) => api.current.move(x, y)} onEnd={() => { stick.current = { x: 0, y: 0, on: false }; }} />}
       {mode === "forge" && (
         <div className="absolute bottom-3 left-24 flex gap-2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
           <button type="button" className="rounded-full bg-black/55 px-3 py-2 text-xs font-bold" onClick={() => api.current.mine()}>Mine</button>
@@ -568,7 +633,7 @@ function Playfield({ mode, mobile, save, onSave }: PlayProps) {
   );
 }
 
-function Stick({ onMove, onEnd }: { onMove: (x: number, y: number) => void; onEnd: () => void }) {
+function Stick({ onMove, onEnd, right }: { onMove: (x: number, y: number) => void; onEnd: () => void; right?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const drag = (e: React.PointerEvent) => {
     const r = ref.current?.getBoundingClientRect();
@@ -581,7 +646,7 @@ function Stick({ onMove, onEnd }: { onMove: (x: number, y: number) => void; onEn
   return (
     <div
       ref={ref}
-      className="absolute bottom-4 left-4 size-24 rounded-full bg-white/10 ring-1 ring-white/20"
+      className={`absolute bottom-4 size-24 rounded-full bg-white/10 ring-1 ring-white/20 ${right ? "right-4" : "left-4"}`}
       style={{ marginBottom: "env(safe-area-inset-bottom)", touchAction: "none" }}
       onPointerDown={drag}
       onPointerMove={(e) => e.buttons && drag(e)}
