@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useApp } from "@/store/app";
-import { ROLE_INFO, type SiteRole } from "@/lib/theme";
 import {
   BANNERS, CHARACTERS, DIFFICULTIES, GAME_ROLES, MAPS, PASS_FREE_LEVELS, PASS_PRICE, QUESTS, SKINS, UPGRADE_COST, UPGRADE_MAX, WEAPONS,
   buyPremium, claimPassLevel, claimQuest, creatorCodeOk, dailyDeals, passCap, passLevelOf, passReward, purchase, purchaseDeal, questStatus, upgradeWeapon,
@@ -15,6 +14,7 @@ import { newRoomCode } from "@/lib/room";
 import { setPref, usePrefs } from "@/lib/prefs";
 import RoomInvite from "../RoomInvite";
 import SpotifyPanel from "@/components/nexusmap/SpotifyPanel";
+import { ChampionCollection, SkinCollection } from "./Client";
 
 export type Settings = { fps: boolean; ping: boolean; shake: boolean; leftHand: boolean };
 
@@ -104,10 +104,6 @@ export default function Lobby({
   const highContrast = usePrefs((s) => s.highContrast);
   const reduceMotion = usePrefs((s) => s.reduceMotion);
   const autoReconnect = usePrefs((s) => s.autoReconnect);
-  const role = (me?.site_role ?? "member") as SiteRole;
-  const info = ROLE_INFO[role] ?? ROLE_INFO.member;
-  const character = CHARACTERS.find((c) => c.id === account.character) ?? CHARACTERS[0];
-  const banner = BANNERS.find((b) => b.id === account.banner) ?? BANNERS[0];
   const vip = rank >= 1;
   const crown = rank >= 4;
   const meId = useApp((s) => s.userId ?? "");
@@ -158,39 +154,30 @@ export default function Lobby({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex gap-1 overflow-x-auto border-b border-white/10 px-2 py-2">
+    <div className="flex min-h-0 flex-1 flex-col bg-[#010a13] text-[#f0e6d2]">
+      <div className="flex items-center gap-3 border-b border-[#785a28]/80 px-3 py-2">
+        <div className="text-xs font-black tracking-[0.2em] text-[#c8aa6e]">RIFTFORGE</div>
+        <div className="ml-auto flex gap-3 text-[11px] font-bold">
+          <span className="text-[#c8aa6e]">{account.money.toLocaleString()}</span>
+          <span className="text-[#0ac8b9]">{account.elixir.toLocaleString()}</span>
+          <span className={account.passPremium ? "rift-premium-name" : ""}>{me?.display_name ?? "Summoner"}</span>
+        </div>
+      </div>
+      <div className="flex gap-1 overflow-x-auto border-b border-[#463714] px-2 py-2">
         {TABS.map((item) => (
-          <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${tab === item.id ? "bg-white text-black" : "bg-white/10 text-white/70"}`}>
-            {item.label}
+          <button key={item.id} type="button" onClick={() => setTab(item.id)} className={`shrink-0 px-3 py-1.5 text-[11px] font-bold tracking-wide ${tab === item.id ? "border-b-2 border-[#c8aa6e] text-[#f0e6d2]" : "text-[#a09b8c]"}`}>
+            {item.label.toUpperCase()}
           </button>
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {tab === "home" && (
-          <div className="mx-auto max-w-lg overflow-hidden rounded-3xl border border-white/10">
-            <div className="h-28" style={{ background: `linear-gradient(100deg, ${banner.from}, ${banner.to})` }} />
-            <div className="-mt-8 px-4 pb-4">
-              <div className="flex items-end gap-3">
-                <span className="grid size-16 place-items-center rounded-2xl text-2xl font-black text-black ring-4 ring-[#070b14]" style={{ background: character.color }}>{character.name[0]}</span>
-                <div>
-                  <div className={`text-lg font-black ${account.passPremium ? "rift-premium-name" : ""}`} style={account.passPremium ? undefined : { color: info.color || "#fff" }}>{me?.display_name ?? "Summoner"}</div>
-                  {account.passPremium && <div className="text-[10px] font-bold tracking-wide text-amber-200 uppercase">Pass Premium</div>}
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    <RoleTip icon={info.icon || "🎮"} label={info.label} text={info.text} color={info.color || "#fff"} />
-                    <RoleTip icon={GAME_ROLES.find((g) => g.id === account.gameRole)?.icon ?? "🎮"} label={GAME_ROLES.find((g) => g.id === account.gameRole)?.label ?? "Player"} text={GAME_ROLES.find((g) => g.id === account.gameRole)?.text ?? ""} />
-                  </div>
-                </div>
-              </div>
-              <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
-                <Stat label="Level" value={String(account.level)} />
-                <Stat label="Money" value={account.money.toLocaleString()} />
-                <Stat label="Elixir" value={account.elixir.toLocaleString()} />
-              </div>
-              <p className="mt-3 text-xs text-white/50">{account.supporting ? `Supporting ${account.supporting}` : "No creator code supported"} · {ping == null ? "Lobby" : `${ping} ms`}</p>
-              <button type="button" onClick={onPlay} className="mt-3 w-full rounded-2xl bg-gradient-to-r from-cyan-300 to-violet-400 py-3 font-black text-black">Play</button>
-            </div>
-          </div>
+          <ChampionCollection
+            account={account}
+            onPlay={onPlay}
+            onEquip={(id) => void commit({ ...account, character: id })}
+            onBuy={(id) => { const next = purchase(account, "character", id); if (next) void commit(next); else setNote("Not enough money, or you already own it."); }}
+          />
         )}
         {tab === "play" && (
           <div className="mx-auto flex max-w-lg flex-col gap-3">
@@ -218,24 +205,7 @@ export default function Lobby({
           </div>
         )}
         {tab === "skins" && (
-          <div className="mx-auto grid max-w-lg grid-cols-2 gap-3">
-            {SKINS.map((skin) => {
-              const open = account.unlockedSkins.includes(skin.id);
-              return (
-                <button key={skin.id} type="button" disabled={!open} onClick={() => void commit({ ...account, skin: skin.id })} className="rounded-2xl bg-white/10 p-3 text-left disabled:opacity-40" style={{ outline: account.skin === skin.id ? `2px solid ${skin.color}` : undefined }}>
-                  <span className="mb-2 grid size-12 place-items-center rounded-full font-black text-black" style={{ background: skin.color }}>{skin.name[0]}</span>
-                  <div className="font-bold">{skin.name}</div>
-                  <div className="text-[11px] text-white/50">{open ? "Unlocked" : "Locked"}</div>
-                </button>
-              );
-            })}
-            {CHARACTERS.map((hero) => (
-              <button key={hero.id} type="button" disabled={!account.unlockedCharacters.includes(hero.id)} onClick={() => void commit({ ...account, character: hero.id })} className="rounded-2xl bg-white/10 p-3 text-left disabled:opacity-40">
-                <div className="font-bold">{hero.name}</div>
-                <div className="text-[11px] text-white/50">{account.character === hero.id ? "Portrait" : "Character"}</div>
-              </button>
-            ))}
-          </div>
+          <SkinCollection account={account} onSkin={(id) => void commit({ ...account, skin: id as Account["skin"] })} onWeapon={(id) => void commit({ ...account, weapon: id })} />
         )}
         {tab === "shop" && (
           <div className="mx-auto flex max-w-lg flex-col gap-3">

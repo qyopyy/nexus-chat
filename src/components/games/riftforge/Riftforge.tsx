@@ -467,9 +467,10 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       const x = ev.clientX - r.left;
       const y = ev.clientY - r.top;
       if (mode === "rift") {
-        api.current.aim(x, y);
-        me.x += Math.sign(x - me.x) * 36;
-        me.y += Math.sign(y - me.y) * 36;
+        const world = fromScreen(x, y);
+        api.current.aim(world.x, world.y);
+        me.x += Math.sign(world.x - me.x) * 36;
+        me.y += Math.sign(world.y - me.y) * 36;
       } else {
         const ts = Math.min(w / COLS, (h - 8) / ROWS);
         const ox = (w - ts * COLS) / 2;
@@ -627,36 +628,99 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       pen.fillText(text, x, y);
       pen.textAlign = "left";
     }
+    function toScreen(x: number, y: number) {
+      const cx = x / Math.max(1, w) - 0.5;
+      const cy = y / Math.max(1, h) - 0.5;
+      return { x: w * 0.5 + (cx - cy) * w * 0.46, y: h * 0.46 + (cx + cy) * h * 0.32 };
+    }
+    function fromScreen(sx: number, sy: number) {
+      const dx = (sx - w * 0.5) / (w * 0.46);
+      const dy = (sy - h * 0.46) / (h * 0.32);
+      return { x: ((dx + dy) / 2 + 0.5) * w, y: ((dy - dx) / 2 + 0.5) * h };
+    }
+    function tile(sx: number, sy: number, tw: number, th: number, fill: string) {
+      pen.beginPath();
+      pen.moveTo(sx, sy - th);
+      pen.lineTo(sx + tw, sy);
+      pen.lineTo(sx, sy + th);
+      pen.lineTo(sx - tw, sy);
+      pen.closePath();
+      pen.fillStyle = fill;
+      pen.fill();
+    }
+    function barAbove(sx: number, sy: number, hp: number, max: number, fill: string) {
+      pen.fillStyle = "#111";
+      pen.fillRect(sx - 16, sy - 28, 32, 4);
+      pen.fillStyle = fill;
+      pen.fillRect(sx - 16, sy - 28, 32 * Math.max(0, Math.min(1, hp / max)), 4);
+    }
+    function unit(x: number, y: number, fill: string, label: string, hp: number, max: number, gold = false) {
+      const p = toScreen(x, y);
+      pen.fillStyle = "rgba(0,0,0,.35)";
+      pen.beginPath();
+      pen.ellipse(p.x, p.y + 6, 12, 5, 0, 0, Math.PI * 2);
+      pen.fill();
+      pen.fillStyle = fill;
+      pen.beginPath();
+      pen.arc(p.x, p.y - 4, 9, 0, Math.PI * 2);
+      pen.fill();
+      pen.fillStyle = "#0b1220";
+      pen.fillRect(p.x - 7, p.y - 2, 14, 10);
+      barAbove(p.x, p.y, hp, max, fill);
+      shineName(label, p.x, p.y - 34, gold);
+    }
     function drawRift() {
-      pen.fillStyle = "rgba(16,185,129,.18)";
-      pen.fillRect(w * 0.28, 24, w * 0.44, h - 48);
-      pen.strokeStyle = "rgba(255,255,255,.15)";
-      pen.strokeRect(w * 0.28, 24, w * 0.44, h - 48);
-      crystal(w * 0.5, 46, "#f87171", enemyNexus / 220);
-      crystal(w * 0.5, h - 36, color, nexus / 220);
-      for (const p of peers) {
-        blob(p.x * w, p.y * h, p.premium ? "#f0b232" : "#e2e8f0", 14);
-        shineName(p.name, p.x * w, p.y * h - 18, p.premium);
+      const g0 = pen.createLinearGradient(0, 0, 0, h);
+      g0.addColorStop(0, "#14301c");
+      g0.addColorStop(1, "#0c2416");
+      pen.fillStyle = g0;
+      pen.fillRect(0, 0, w, h);
+      const cols = 14;
+      const rows = 16;
+      for (let gy = 0; gy < rows; gy++) {
+        for (let gx = 0; gx < cols; gx++) {
+          const p = toScreen((gx + 0.5) / cols * w, (gy + 0.5) / rows * h);
+          const lane = gx > 5 && gx < 9;
+          const bush = !lane && (gx + gy) % 5 === 0;
+          tile(p.x, p.y, w * 0.46 / cols, h * 0.32 / rows, lane ? "#6b5a3e" : bush ? "#14532d" : (gx + gy) % 2 ? "#1f6b32" : "#18712c");
+        }
       }
-      for (const m of minions) blob(m.x, m.y, m.mine ? color : enemy, 8);
-      blob(foe.x, foe.y, enemy, 16);
-      if (palette) {
-        pen.fillStyle = "#fff";
-        pen.font = "700 11px sans-serif";
-        pen.fillText("You", me.x + 18, me.y);
-        pen.fillText("Foe", foe.x + 18, foe.y);
-      }
-      blob(me.x, me.y, color, 16);
-      shineName(myName || "You", me.x, me.y - 22, premium);
+      const top = toScreen(w * 0.5, h * 0.08);
+      const bot = toScreen(w * 0.5, h * 0.9);
+      crystal(top.x, top.y, "#f87171", enemyNexus / 220);
+      crystal(bot.x, bot.y, color, nexus / 220);
+      for (const p of peers) unit(p.x * w, p.y * h, p.premium ? "#f0b232" : "#e2e8f0", p.name, 100, 100, p.premium);
+      for (const m of minions) unit(m.x, m.y, m.mine ? color : enemy, "", m.hp, 28);
+      unit(foe.x, foe.y, enemy, "Rival", foe.hp, 140);
+      unit(me.x, me.y, color, myName || "You", me.hp, 100, premium);
+      const aim = toScreen(me.x + Math.cos(me.aim) * 40, me.y + Math.sin(me.aim) * 40);
+      const meS = toScreen(me.x, me.y);
       pen.strokeStyle = color;
       pen.beginPath();
-      pen.moveTo(me.x, me.y);
-      pen.lineTo(me.x + Math.cos(me.aim) * 28, me.y + Math.sin(me.aim) * 28);
+      pen.moveTo(meS.x, meS.y);
+      pen.lineTo(aim.x, aim.y);
       pen.stroke();
-      for (const b of bolts) blob(b.x, b.y, b.hue, 5);
+      for (const b of bolts) {
+        const s = toScreen(b.x, b.y);
+        blob(s.x, s.y, b.hue, 4);
+      }
       pen.fillStyle = "#fff";
       pen.font = "12px sans-serif";
-      for (const f of floats) pen.fillText(f.t, f.x, f.y);
+      for (const f of floats) {
+        const s = toScreen(f.x, f.y);
+        pen.fillText(f.t, s.x, s.y);
+      }
+      pen.fillStyle = "rgba(0,0,0,.72)";
+      pen.fillRect(w - 118, h - 118, 104, 104);
+      pen.strokeStyle = "#c8aa6e";
+      pen.strokeRect(w - 118, h - 118, 104, 104);
+      const dot = (x: number, y: number, c: string) => {
+        pen.fillStyle = c;
+        pen.fillRect(w - 118 + (x / Math.max(1, w)) * 100, h - 118 + (y / Math.max(1, h)) * 100, 4, 4);
+      };
+      dot(me.x, me.y, color);
+      dot(foe.x, foe.y, enemy);
+      for (const m of minions) dot(m.x, m.y, m.mine ? color : enemy);
       if (over) banner(over === "win" ? "Rift cleared" : "Nexus fell");
     }
     function drawForge() {
@@ -739,7 +803,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       )}
       <div className="absolute right-2 bottom-3 flex gap-2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
         {(["q", "w", "e", "r"] as AbilityId[]).map((id) => (
-          <button key={id} type="button" onClick={() => api.current.cast(id)} className="grid size-14 place-items-center rounded-2xl bg-black/55 text-sm font-black ring-1 ring-white/20 sm:size-16" aria-label={ABILITIES[id].name}>
+          <button key={id} type="button" onClick={() => api.current.cast(id)} className="grid size-14 place-items-center border border-[#c8aa6e] bg-[#1e2328]/90 text-sm font-black text-[#f0e6d2] sm:size-16" aria-label={ABILITIES[id].name}>
             <span ref={(el) => { cds.current[id] = el; }}>{id.toUpperCase()}</span>
           </button>
         ))}
