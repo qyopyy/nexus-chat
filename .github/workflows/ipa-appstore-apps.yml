@@ -16,6 +16,8 @@ on:
           - browser
           - link
           - snap
+          - camera
+          - map
         default: wump
       url:
         description: "Live site URL override (leave empty for production)"
@@ -99,6 +101,26 @@ jobs:
               echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_SNAP" >> "$GITHUB_OUTPUT"
               echo "env_url_key=SNAP_URL" >> "$GITHUB_OUTPUT"
               ;;
+            camera)
+              echo "dir=mobile-snap" >> "$GITHUB_OUTPUT"
+              echo "bundle=hu.qyopy.snap.B44X8B76QR" >> "$GITHUB_OUTPUT"
+              echo "display=Nexus Camera" >> "$GITHUB_OUTPUT"
+              echo "ipa=NexusCamera-AppStore.ipa" >> "$GITHUB_OUTPUT"
+              echo "tag_prefix=camera-appstore" >> "$GITHUB_OUTPUT"
+              echo "url=${{ github.event.inputs.url || vars.SNAP_URL || 'https://nexusproject.cc/snap/app' }}" >> "$GITHUB_OUTPUT"
+              echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_CAMERA" >> "$GITHUB_OUTPUT"
+              echo "env_url_key=SNAP_URL" >> "$GITHUB_OUTPUT"
+              ;;
+            map)
+              echo "dir=mobile-map" >> "$GITHUB_OUTPUT"
+              echo "bundle=hu.qyopy.map" >> "$GITHUB_OUTPUT"
+              echo "display=Nexus Map" >> "$GITHUB_OUTPUT"
+              echo "ipa=NexusMap-AppStore.ipa" >> "$GITHUB_OUTPUT"
+              echo "tag_prefix=map-appstore" >> "$GITHUB_OUTPUT"
+              echo "url=${{ github.event.inputs.url || vars.MAP_URL || 'https://nexusproject.cc/map' }}" >> "$GITHUB_OUTPUT"
+              echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_MAP" >> "$GITHUB_OUTPUT"
+              echo "env_url_key=MAP_URL" >> "$GITHUB_OUTPUT"
+              ;;
             *)
               echo "::error::Unknown app ${APP_KEY}"
               exit 1
@@ -112,6 +134,8 @@ jobs:
           PROFILE_BROWSER: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_BROWSER }}
           PROFILE_LINK: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_LINK }}
           PROFILE_SNAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_SNAP }}
+          PROFILE_CAMERA: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_CAMERA }}
+          PROFILE_MAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_MAP }}
         run: |
           set -euo pipefail
           missing=""
@@ -128,15 +152,19 @@ jobs:
             APPLE_PROVISION_PROFILE_BASE64_BROWSER) PROFILE="$PROFILE_BROWSER" ;;
             APPLE_PROVISION_PROFILE_BASE64_LINK) PROFILE="$PROFILE_LINK" ;;
             APPLE_PROVISION_PROFILE_BASE64_SNAP) PROFILE="$PROFILE_SNAP" ;;
+            APPLE_PROVISION_PROFILE_BASE64_CAMERA) PROFILE="$PROFILE_CAMERA" ;;
+            APPLE_PROVISION_PROFILE_BASE64_MAP) PROFILE="$PROFILE_MAP" ;;
           esac
           if [ -z "$PROFILE" ]; then
-            # Fallback: Nexus profile secret only valid for nexus bundle
-            if [ "${{ steps.app.outputs.profile_secret }}" != "APPLE_PROVISION_PROFILE_BASE64" ] && [ -n "$PROFILE_NEXUS" ]; then
+            if [ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" ] && [ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}" ]; then
+              echo "No saved profile for ${{ steps.app.outputs.display }}. The App Store Connect key will create one."
+            elif [ "${{ steps.app.outputs.profile_secret }}" != "APPLE_PROVISION_PROFILE_BASE64" ] && [ -n "$PROFILE_NEXUS" ]; then
               echo "::error::Need secret ${{ steps.app.outputs.profile_secret }} — an App Store .mobileprovision for ${{ steps.app.outputs.bundle }} (base64). The Nexus profile cannot sign ${{ steps.app.outputs.display }}."
+              exit 1
             else
               echo "::error::Missing secret ${{ steps.app.outputs.profile_secret }} for ${{ steps.app.outputs.display }} (${{ steps.app.outputs.bundle }}). See mobile/APP_STORE_CI_SETUP.txt"
+              exit 1
             fi
-            exit 1
           fi
           if [ "${{ github.event.inputs.upload }}" = "true" ]; then
             asc=""
@@ -170,6 +198,8 @@ jobs:
           PROFILE_BROWSER: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_BROWSER }}
           PROFILE_LINK: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_LINK }}
           PROFILE_SNAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_SNAP }}
+          PROFILE_CAMERA: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_CAMERA }}
+          PROFILE_MAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_MAP }}
           BUNDLE_ID: ${{ steps.app.outputs.bundle }}
         run: |
           set -euo pipefail
@@ -179,6 +209,8 @@ jobs:
             APPLE_PROVISION_PROFILE_BASE64_BROWSER) PROFILE_B64="$PROFILE_BROWSER" ;;
             APPLE_PROVISION_PROFILE_BASE64_LINK) PROFILE_B64="$PROFILE_LINK" ;;
             APPLE_PROVISION_PROFILE_BASE64_SNAP) PROFILE_B64="$PROFILE_SNAP" ;;
+            APPLE_PROVISION_PROFILE_BASE64_CAMERA) PROFILE_B64="$PROFILE_CAMERA" ;;
+            APPLE_PROVISION_PROFILE_BASE64_MAP) PROFILE_B64="$PROFILE_MAP" ;;
           esac
           CERT_PATH="$RUNNER_TEMP/dist.p12"
           PROFILE_PATH="$RUNNER_TEMP/app.mobileprovision"
@@ -191,7 +223,11 @@ jobs:
           fi
 
           echo "$CERT_B64" | base64 -d > "$CERT_PATH"
-          echo "$PROFILE_B64" | base64 -d > "$PROFILE_PATH"
+          if [ -n "$PROFILE_B64" ]; then
+            echo "$PROFILE_B64" | base64 -d > "$PROFILE_PATH"
+          else
+            : > "$PROFILE_PATH"
+          fi
 
           # OpenSSL 3 on the Xcode 26 runner rejects a Mac-made .p12 unless -legacy is set.
           # That failure looks like a wrong password, so try both before reporting one.
