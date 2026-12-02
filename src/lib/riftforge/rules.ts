@@ -204,6 +204,7 @@ export type Account = {
   gameRole: GameRoleId;
   passXp: number;
   passPremium: boolean;
+  verified: boolean;
   weaponRanks: Record<string, number>;
   quest: QuestState;
 };
@@ -299,6 +300,7 @@ export const emptyAccount = (): Account => ({
   gameRole: "player",
   passXp: 0,
   passPremium: false,
+  verified: false,
   weaponRanks: {},
   quest: emptyQuest(),
 });
@@ -338,6 +340,7 @@ export function cleanAccount(raw: unknown): Account {
     gameRole: GAME_ROLES.some((g) => g.id === r.gameRole) ? (r.gameRole as GameRoleId) : "player",
     passXp: n(r.passXp, 0, 1_000_000),
     passPremium: r.passPremium === true,
+    verified: r.verified === true,
     weaponRanks: cleanRanks(r.weaponRanks),
     quest: cleanQuest(r.quest),
   };
