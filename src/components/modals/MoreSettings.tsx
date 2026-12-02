@@ -352,7 +352,20 @@ export function AccessibilitySection() {
       <Toggle label="Show animated profile effects" hint="Effects on other people's profiles (yours always shows for you)." checked={p.othersProfileFx} onChange={(v) => setPref("othersProfileFx", v)} />
       <Hr />
       <Label>Visibility</Label>
+      <Label>Color vision</Label>
+      <p className="mb-2 text-xs text-sub">Picks a blue and orange palette that stays distinct. It applies in every app, including Riftforge teams.</p>
+      <div className="mb-3 flex flex-wrap gap-2">
+        {([
+          ["off", "Off"],
+          ["redgreen", "Red–green"],
+          ["blueyellow", "Blue–yellow"],
+        ] as const).map(([id, label]) => (
+          <button key={id} type="button" onClick={() => setPref("colorBlind", id)} className={cn("rounded-full px-3 py-1.5 text-xs font-bold", p.colorBlind === id ? "bg-accent text-white" : "bg-side")}>{label}</button>
+        ))}
+      </div>
       <Toggle label="High contrast" hint="Brighter text and borders, strong focus outlines." checked={p.highContrast} onChange={(v) => setPref("highContrast", v)} />
+      <Toggle label="Captions" hint="Larger text for what a game is doing, for low vision and sound-off play." checked={p.captions} onChange={(v) => setPref("captions", v)} />
+      <Toggle label="Reconnect automatically" hint="After a drop, Nexus waits and tries again. It will not hammer the server." checked={p.autoReconnect} onChange={(v) => setPref("autoReconnect", v)} />
       <Toggle label="Always underline links" checked={p.underlineLinks} onChange={(v) => setPref("underlineLinks", v)} />
       <Toggle label="Larger buttons" hint="Bigger tap targets for touch and motor accessibility." checked={p.bigTargets} onChange={(v) => setPref("bigTargets", v)} />
       <div className="py-3">

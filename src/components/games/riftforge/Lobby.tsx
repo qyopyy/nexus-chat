@@ -9,6 +9,7 @@ import {
 } from "@/lib/riftforge/rules";
 import { grantAccount, saveAccount, setCreatorCode, supportCreator } from "@/lib/riftforge/account";
 import { newRoomCode } from "@/lib/room";
+import { setPref, usePrefs } from "@/lib/prefs";
 import RoomInvite from "../RoomInvite";
 
 export type Settings = { fps: boolean; ping: boolean; shake: boolean; leftHand: boolean };
@@ -75,6 +76,11 @@ export default function Lobby({
   const [creator, setCreator] = useState("");
   const [support, setSupport] = useState(account.supporting ?? "");
   const me = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
+  const colorBlind = usePrefs((s) => s.colorBlind);
+  const captions = usePrefs((s) => s.captions);
+  const highContrast = usePrefs((s) => s.highContrast);
+  const reduceMotion = usePrefs((s) => s.reduceMotion);
+  const autoReconnect = usePrefs((s) => s.autoReconnect);
   const role = (me?.site_role ?? "member") as SiteRole;
   const info = ROLE_INFO[role] ?? ROLE_INFO.member;
   const character = CHARACTERS.find((c) => c.id === account.character) ?? CHARACTERS[0];
@@ -220,6 +226,22 @@ export default function Lobby({
             <Toggle label="Ping in the lobby and in the match" on={settings.ping} set={(pingOn) => setSettings({ ...settings, ping: pingOn })} />
             <Toggle label="Screen shake" on={settings.shake} set={(shake) => setSettings({ ...settings, shake })} />
             <Toggle label="Stick on the right" on={settings.leftHand} set={(leftHand) => setSettings({ ...settings, leftHand })} />
+            <p className="text-xs font-bold tracking-wide text-white/50 uppercase">Color vision</p>
+            <div className="flex flex-wrap gap-2">
+              {([
+                ["off", "Off"],
+                ["redgreen", "Red–green"],
+                ["blueyellow", "Blue–yellow"],
+              ] as const).map(([id, label]) => (
+                <button key={id} type="button" onClick={() => setPref("colorBlind", id)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${colorBlind === id ? "bg-white text-black" : "bg-white/10"}`}>{label}</button>
+              ))}
+            </div>
+            <p className="text-xs text-white/40">These apply in every Nexus app. Teams use blue and orange, plus a label, so the match is not color alone.</p>
+            <Toggle label="Captions" on={captions} set={(v) => setPref("captions", v)} />
+            <Toggle label="High contrast" on={highContrast} set={(v) => setPref("highContrast", v)} />
+            <Toggle label="Reduce motion" on={reduceMotion} set={(v) => setPref("reduceMotion", v)} />
+            <Toggle label="Reconnect automatically" on={autoReconnect} set={(v) => setPref("autoReconnect", v)} />
+            <p className="text-xs text-white/40">If the match drops, the room waits and joins again. It slows down instead of retrying in a burst. The host network still has to stay up. Nexus cannot promise the site never goes offline.</p>
             <p className="text-xs text-white/40">Desktop: WASD or arrows to move, click to step, Q E R for powers, F for Aegis. Phone: stick and the ability buttons.</p>
           </div>
         )}

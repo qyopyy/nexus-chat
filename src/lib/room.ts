@@ -5,6 +5,8 @@
 
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { reconnectWait } from "./reconnect";
+import { prefs } from "./prefs";
 
 export type RoomPlayer = { id: string; name: string; joined: number };
 export type Room = {
@@ -17,6 +19,7 @@ export type Room = {
   on: (event: string, fn: (payload: Record<string, unknown> & { from: string }) => void) => void;
   onPlayers: (fn: (p: RoomPlayer[]) => void) => void;
   onReady: (fn: () => void) => void;
+  onStatus: (fn: (s: "live" | "reconnecting" | "offline") => void) => void;
   leave: () => void;
 };
 
@@ -32,6 +35,10 @@ export function openRoom(prefix: string, code: string, me: string, name: string,
   let readyFn: (() => void) | null = null;
   let list: RoomPlayer[] = [{ id: me, name, joined }];
   let ready = false;
+  let left = false;
+  let attempt = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const statusFns: ((s: "live" | "reconnecting" | "offline") => void)[] = [];
   const ch: RealtimeChannel = supabase.channel(`${prefix}-${code}`, { config: { broadcast: { self: false, ack: false }, presence: { key: me } } });
 
   const sync = () => {
@@ -48,13 +55,29 @@ export function openRoom(prefix: string, code: string, me: string, name: string,
       if (!p || p.from === me) return;
       for (const fn of handlers.get(event) ?? []) fn(p);
     });
-  ch.subscribe(async (status) => {
+  const arm = (status: string) => {
+    if (left) return;
     if (status === "SUBSCRIBED") {
-      await ch.track({ name, joined });
+      attempt = 0;
+      if (timer) clearTimeout(timer);
+      void ch.track({ name, joined });
       ready = true;
       readyFn?.();
+      statusFns.forEach((fn) => fn("live"));
+      return;
     }
-  });
+    if (status !== "CHANNEL_ERROR" && status !== "TIMED_OUT" && status !== "CLOSED") return;
+    ready = false;
+    statusFns.forEach((fn) => fn(typeof navigator !== "undefined" && navigator.onLine ? "reconnecting" : "offline"));
+    if (!prefs().autoReconnect) return;
+    if (timer) clearTimeout(timer);
+    const wait = reconnectWait(attempt);
+    attempt += 1;
+    timer = setTimeout(() => {
+      if (!left) ch.subscribe(arm);
+    }, wait);
+  };
+  ch.subscribe(arm);
 
   return {
     code,
@@ -62,7 +85,10 @@ export function openRoom(prefix: string, code: string, me: string, name: string,
     players: () => list,
     hostId: () => list[0]?.id ?? me,
     isHost: () => (list[0]?.id ?? me) === me,
-    send: (event, payload) => void ch.send({ type: "broadcast", event, payload: { ...payload, from: me } }),
+    send: (event, payload) => {
+      if (!ready || left) return;
+      void ch.send({ type: "broadcast", event, payload: { ...payload, from: me } });
+    },
     on: (event, fn) => handlers.set(event, [...(handlers.get(event) ?? []), fn]),
     onPlayers: (fn) => {
       playersFn = fn;
@@ -72,7 +98,12 @@ export function openRoom(prefix: string, code: string, me: string, name: string,
       readyFn = fn;
       if (ready) fn();
     },
+    onStatus: (fn) => {
+      statusFns.push(fn);
+    },
     leave: () => {
+      left = true;
+      if (timer) clearTimeout(timer);
       void ch.untrack().catch(() => {});
       void supabase.removeChannel(ch);
     },
