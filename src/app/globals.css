@@ -405,6 +405,23 @@ html.big-targets [role="button"] {
   min-height: 36px;
   min-width: 36px;
 }
+html.cb-redgreen {
+  --color-accent: #0072b2;
+  --color-ok: #009e73;
+  --color-dnd: #e69f00;
+}
+html.cb-blueyellow {
+  --color-accent: #0072b2;
+  --color-ok: #009e73;
+  --color-dnd: #d55e00;
+}
+html.captions .game-hud {
+  font-size: 15px;
+  font-weight: 700;
+  background: rgba(0, 0, 0, .55);
+  padding: 4px 8px;
+  border-radius: 8px;
+}
 html.iphone-look {
   font-size: var(--iphone-text, 100%);
 }

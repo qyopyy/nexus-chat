@@ -15,6 +15,7 @@ import {
 import { loadAccount } from "@/lib/riftforge/account";
 import { openRoom, type Room } from "@/lib/room";
 import { localBest, saveLocalBest } from "@/lib/games";
+import { teamColors } from "@/lib/prefs";
 import Lobby, { loadSettings } from "./Lobby";
 
 type Mode = "menu" | "rift" | "forge" | "skins" | "admin";
@@ -217,7 +218,9 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
     if (!pen0) return;
     const pen: CanvasRenderingContext2D = pen0;
     const admin = save.admin;
-    const color = SKINS.find((s) => s.id === save.skin)?.color ?? "#5eead4";
+    const palette = teamColors();
+    const color = palette?.ally ?? SKINS.find((s) => s.id === save.skin)?.color ?? "#5eead4";
+    const enemy = palette?.enemy ?? "#fb7185";
     let ore = save.ore;
     const bonus = admin.startOre;
     let wood = save.wood;
@@ -536,8 +539,14 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
       crystal(w * 0.5, 46, "#f87171", enemyNexus / 220);
       crystal(w * 0.5, h - 36, color, nexus / 220);
       for (const p of peers) blob(p.x * w, p.y * h, "#e2e8f0", 14);
-      for (const m of minions) blob(m.x, m.y, m.mine ? color : "#fb7185", 8);
-      blob(foe.x, foe.y, "#fb7185", 16);
+      for (const m of minions) blob(m.x, m.y, m.mine ? color : enemy, 8);
+      blob(foe.x, foe.y, enemy, 16);
+      if (palette) {
+        pen.fillStyle = "#fff";
+        pen.font = "700 11px sans-serif";
+        pen.fillText("You", me.x + 18, me.y);
+        pen.fillText("Foe", foe.x + 18, foe.y);
+      }
       blob(me.x, me.y, color, 16);
       pen.strokeStyle = color;
       pen.beginPath();
@@ -614,7 +623,7 @@ function Playfield({ mode, mobile, save, code, meId, myName, pace, hpScale, onPi
   return (
     <div className="relative min-h-0 flex-1">
       <canvas ref={canvas} className="absolute inset-0 h-full w-full touch-none" />
-      <div ref={hud} className="pointer-events-none absolute top-2 left-3 text-xs font-bold text-white/80" />
+      <div ref={hud} className="game-hud pointer-events-none absolute top-2 left-3 text-xs font-bold text-white/80" />
       <div className="absolute right-2 bottom-3 flex gap-2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
         {(["q", "w", "e", "r"] as AbilityId[]).map((id) => (
           <button key={id} type="button" onClick={() => api.current.cast(id)} className="grid size-14 place-items-center rounded-2xl bg-black/55 text-sm font-black ring-1 ring-white/20 sm:size-16" aria-label={ABILITIES[id].name}>

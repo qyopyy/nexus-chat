@@ -10,6 +10,8 @@ import AuthScreen, { ResetPasswordScreen, type AuthMode } from "@/components/Aut
 import AppShell from "@/components/AppShell";
 import SetupScreen from "@/components/SetupScreen";
 import HomeLanding from "@/components/site/HomeLanding";
+import ConnectionBanner from "@/components/ConnectionBanner";
+import { startConnectionWatch } from "@/lib/reconnect";
 
 export default function Root({ mode, initialVideo, initialRelease, initialGram, initialGramPost, initialGramContent, initialUntitled }: { mode?: AuthMode; initialVideo?: string; initialRelease?: string; initialGram?: string; initialGramPost?: string; initialGramContent?: string; initialUntitled?: string }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -18,6 +20,7 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
 
   // Capacitor APK/IPA load the live site — reload when a new web deploy lands
   useEffect(() => startLiveUpdates(), []);
+  useEffect(() => startConnectionWatch(), []);
   // Capgo OTA: ready ping + background channel check
   useEffect(() => startCapgo(), []);
 
@@ -68,7 +71,7 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
     if (session && mode && !needsMfa) window.history.replaceState(null, "", "/");
   }, [session, mode, needsMfa]);
 
-  if (!isConfigured) return <SetupScreen />;
+  if (!isConfigured) return <><ConnectionBanner /><SetupScreen /></>;
   if (session === undefined) {
     return (
       <div className="grid h-full place-items-center bg-rail">
@@ -76,12 +79,12 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
       </div>
     );
   }
-  if (recovering && session) return <ResetPasswordScreen onDone={() => setRecovering(false)} />;
+  if (recovering && session) return <><ConnectionBanner /><ResetPasswordScreen onDone={() => setRecovering(false)} /></>;
   // logged-out visitors on "/" in a normal browser see the homepage; the iPhone/Android/desktop apps and installed PWA go straight to sign-in
-  if (!session && !mode && showLanding()) return <HomeLanding />;
-  if (!session) return <AuthScreen initialMode={mode ?? "login"} />;
-  if (needsMfa) return <AuthScreen initialMode="mfa" />;
-  return <AppShell key={session.user.id} userId={session.user.id} initialVideo={initialVideo} initialRelease={initialRelease} initialGram={initialGram} initialGramPost={initialGramPost} initialGramContent={initialGramContent} initialUntitled={initialUntitled} />;
+  if (!session && !mode && showLanding()) return <><ConnectionBanner /><HomeLanding /></>;
+  if (!session) return <><ConnectionBanner /><AuthScreen initialMode={mode ?? "login"} /></>;
+  if (needsMfa) return <><ConnectionBanner /><AuthScreen initialMode="mfa" /></>;
+  return <><ConnectionBanner /><AppShell key={session.user.id} userId={session.user.id} initialVideo={initialVideo} initialRelease={initialRelease} initialGram={initialGram} initialGramPost={initialGramPost} initialGramContent={initialGramContent} initialUntitled={initialUntitled} /></>;
 }
 
 function showLanding() {

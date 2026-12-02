@@ -26,6 +26,12 @@ export type Prefs = {
   chatEffects: boolean; // fireworks / confetti etc.
   othersProfileFx: boolean; // animated effects on other people's profiles
   bigTargets: boolean;
+  /** off, or a palette people with that kind of color vision can tell apart */
+  colorBlind: "off" | "redgreen" | "blueyellow";
+  /** keep a text line of what the game is doing */
+  captions: boolean;
+  /** reconnect live rooms and the site link after a drop, with a pause so a blip does not flood the server */
+  autoReconnect: boolean;
   // chat
   enterToSend: boolean;
   clock: "auto" | "12" | "24";
@@ -78,6 +84,9 @@ export const PREF_DEFAULTS: Prefs = {
   chatEffects: true,
   othersProfileFx: true,
   bigTargets: false,
+  colorBlind: "off",
+  captions: false,
+  autoReconnect: true,
   enterToSend: true,
   clock: "auto",
   dateFormat: "auto",
@@ -107,7 +116,7 @@ export const PREF_DEFAULTS: Prefs = {
 export const usePrefs = create<Prefs>()(
   persist(() => ({ ...PREF_DEFAULTS }), {
     name: "nexus.prefs",
-    version: 5,
+    version: 6,
     migrate: (persisted, from) => {
       const p = { ...PREF_DEFAULTS, ...((persisted as object) ?? {}) };
       // v5: welcome splash off by default (Settings → Appearance / Chat)
@@ -119,6 +128,14 @@ export const usePrefs = create<Prefs>()(
 export const setPref = <K extends keyof Prefs>(k: K, v: Prefs[K]) => usePrefs.setState({ [k]: v } as Partial<Prefs>);
 export const prefs = () => usePrefs.getState();
 
+/** Team colors that stay distinct for the selected color-vision mode. Null keeps the usual palette. */
+export function teamColors(): { ally: string; enemy: string } | null {
+  const mode = prefs().colorBlind;
+  if (mode === "redgreen") return { ally: "#0072B2", enemy: "#E69F00" };
+  if (mode === "blueyellow") return { ally: "#56B4E9", enemy: "#D55E00" };
+  return null;
+}
+
 /** mirror accessibility prefs onto <html> so plain CSS can react */
 function apply(p: Prefs) {
   if (typeof document === "undefined") return;
@@ -127,6 +144,10 @@ function apply(p: Prefs) {
   h.classList.toggle("hc", p.highContrast);
   h.classList.toggle("ul-links", p.underlineLinks);
   h.classList.toggle("big-targets", p.bigTargets);
+  h.classList.toggle("captions", p.captions);
+  h.dataset.cb = p.colorBlind === "off" ? "" : p.colorBlind;
+  h.classList.toggle("cb-redgreen", p.colorBlind === "redgreen");
+  h.classList.toggle("cb-blueyellow", p.colorBlind === "blueyellow");
   h.style.setProperty("--sat", String(p.saturation / 100));
   h.classList.toggle("desat", p.saturation < 100);
   h.classList.toggle("streamer", p.streamerMode);
