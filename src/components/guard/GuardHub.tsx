@@ -9,6 +9,8 @@ import {
   loadManual, saveManual, scanLink, watchAdd, watchAlerts, watchList, watchRemove, watchRescan,
   type GuardVerdict, type GuardWatch,
 } from "@/lib/guard";
+import { spotifyTakedownLookup } from "@/lib/music";
+import { spotifyTrackLink } from "@/lib/trackWatch";
 import PhoneProtect from "./PhoneProtect";
 
 const ago = (iso: string | null) => {
@@ -87,6 +89,7 @@ const MANUAL: { id: string; title: string; body: string }[] = [
 export default function GuardHub() {
   const userId = useApp((s) => s.userId);
   const [url, setUrl] = useState("");
+  const [track, setTrack] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<GuardVerdict | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -153,6 +156,41 @@ export default function GuardHub() {
     }
   }
 
+  async function protectTrack() {
+    const link = spotifyTrackLink(track);
+    if (!link) return toast("Paste an open.spotify.com track link", "error");
+    if (!userId) return toast("Sign in to keep a track on watch", "error");
+    setBusy(true);
+    setErr(null);
+    try {
+      const verdict = await scanLink(link);
+      let title = "";
+      let artist = "";
+      try {
+        const found = await spotifyTakedownLookup({ url: link });
+        title = found.work_title;
+        artist = found.work_artist;
+      } catch {
+        title = "";
+      }
+      const saved = {
+        ...verdict,
+        url: link,
+        reasons: title
+          ? [{ level: "info" as const, text: `Track on watch: ${title}${artist ? ` — ${artist}` : ""}` }, ...verdict.reasons]
+          : verdict.reasons,
+      };
+      await watchAdd(saved, userId);
+      setTrack("");
+      toast(title ? `Watching “${title}” around the clock` : "Watching that Spotify link around the clock", "success");
+      await refresh();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function watch() {
     if (!result || !userId) return toast("Sign in to watch links 24/7", "error");
     try {
@@ -180,6 +218,25 @@ export default function GuardHub() {
             </p>
           </div>
         </section>
+
+        <Card title="Spotify track protection" sub="Paste a track link. Nexus checks it for a fake Spotify host, then keeps rechecking it every 3 hours. You get a message if it turns suspicious.">
+          <div className="flex gap-2">
+            <input
+              value={track}
+              onChange={(e) => setTrack(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void protectTrack()}
+              placeholder="https://open.spotify.com/track/…"
+              inputMode="url"
+              autoCapitalize="off"
+              autoCorrect="off"
+              className="min-w-0 flex-1 rounded-xl bg-white/[.06] px-4 py-3 text-[15px] outline-none ring-1 ring-white/10 focus:ring-emerald-400/50"
+            />
+            <button type="button" disabled={busy || !track.trim()} onClick={() => void protectTrack()} className="rounded-xl bg-[#1DB954] px-4 text-[15px] font-bold text-black disabled:opacity-40">
+              {busy ? "…" : "Protect"}
+            </button>
+          </div>
+          <p className="mt-2 text-[12px] leading-snug text-[#a39e96]">This watches the link. It does not delete the song from Spotify. A takedown notice is a separate step.</p>
+        </Card>
 
         <Card title="Link Shield" sub="Paste any link before you tap it. Checks scam patterns and malware/phishing blocklists, and unwraps short links.">
           <div className="flex gap-2">
@@ -221,7 +278,7 @@ export default function GuardHub() {
                 <li key={w.id} className="rounded-2xl bg-white/[.04] p-3">
                   <div className="flex items-center gap-2">
                     <span className="size-2.5 shrink-0 rounded-full" style={{ background: TONE[w.verdict].dot }} />
-                    <span className="min-w-0 flex-1 truncate text-[14px]">{w.url.replace(/^https?:\/\//, "")}</span>
+                    <span className="min-w-0 flex-1 truncate text-[14px]">{w.url.includes("open.spotify.com/track/") ? "Spotify · " : ""}{w.url.replace(/^https?:\/\//, "")}</span>
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ${TONE[w.verdict].cls}`}>{TONE[w.verdict].label}</span>
                   </div>
                   <div className="mt-2 flex items-center gap-3 text-[12px] text-[#a39e96]">
