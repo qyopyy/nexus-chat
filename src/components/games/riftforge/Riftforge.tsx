@@ -98,6 +98,7 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
   const [matchKey, setMatchKey] = useState(0);
   const [link, setLink] = useState<"live" | "offline" | "reconnecting">("live");
   const [music, setMusic] = useState(false);
+  const [portrait, setPortrait] = useState(false);
   const spotifyOn = useSpotifyUser((s) => s.connected);
   const now = useSpotifyNow(false, spotifyOn && !music);
   useEffect(() => {
@@ -105,6 +106,23 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
     window.addEventListener("nexus:link", on);
     return () => window.removeEventListener("nexus:link", on);
   }, []);
+  useEffect(() => {
+    const mq = window.matchMedia("(orientation: portrait)");
+    const apply = () => setPortrait(mq.matches);
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+  useEffect(() => {
+    const playing = mode === "rift" || mode === "forge";
+    const orient = screen.orientation as ScreenOrientation & { lock?: (type: string) => Promise<void> };
+    if (!playing) {
+      try { orient.unlock(); } catch { /* already free */ }
+      return;
+    }
+    void orient.lock?.("landscape").catch(() => { /* phones that refuse a lock use the sideways stage */ });
+    return () => { try { orient.unlock(); } catch { /* already free */ } };
+  }, [mode]);
   useEffect(() => setSave(loadSave()), []);
   useEffect(() => {
     if (!signedIn) return;
@@ -133,7 +151,7 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-[#070b14] text-white">
+    <div className={(mode === "rift" || mode === "forge") && portrait ? "rift-landscape text-white" : "relative flex h-full min-h-0 flex-col bg-[#070b14] text-white"}>
       <header className="flex shrink-0 items-center gap-2 border-b border-white/10 px-3 py-2">
         <button type="button" onClick={mode === "menu" ? onBack : () => setMode("menu")} className="grid size-9 place-items-center rounded-full bg-white/10" aria-label="Back">
           <ArrowLeft className="size-5" />
@@ -934,12 +952,12 @@ function Playfield({ mode, mobile, save, code, meId, myName, mapId, pace, hpScal
         </div>
       )}
       {mode === "rift" && (
-        <div className="absolute left-3 z-10 flex gap-2" style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom) + 11rem)" : "calc(env(safe-area-inset-bottom) + 6.5rem)" }}>
-          <button type="button" className="grid size-16 place-items-center rounded-full bg-[#f8fafc] text-xs font-black text-black" aria-label="Shoot" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); api.current.shoot(); }} onPointerUp={() => { firing.current = Math.max(0, firing.current - 1); }} onPointerCancel={() => { firing.current = Math.max(0, firing.current - 1); }}>Fire</button>
+        <div className={`absolute z-10 flex items-end gap-2 ${loadSettings().leftHand ? "left-3" : "right-3"}`} style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom) + 4.75rem)" : "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
           <button type="button" className="grid size-14 place-items-center rounded-full border border-[#c8aa6e] bg-[#1e2328] text-[10px] font-black text-[#f0e6d2]" aria-label="Burst" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); api.current.burst(); }}>Burst</button>
+          <button type="button" className="grid size-20 place-items-center rounded-full bg-[#f8fafc] text-sm font-black text-black" aria-label="Shoot" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); api.current.shoot(); }} onPointerUp={() => { firing.current = Math.max(0, firing.current - 1); }} onPointerCancel={() => { firing.current = Math.max(0, firing.current - 1); }}>Fire</button>
         </div>
       )}
-      <div className="absolute right-2 flex gap-2" style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom) + 4.75rem)" : "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
+      <div className="absolute left-1/2 flex -translate-x-1/2 gap-2" style={{ bottom: mobile ? "calc(env(safe-area-inset-bottom) + 4.75rem)" : "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
         {(["q", "w", "e", "r"] as AbilityId[]).map((id) => (
           <button key={id} type="button" onClick={() => api.current.cast(id)} className="grid size-14 place-items-center border border-[#c8aa6e] bg-[#1e2328]/90 text-sm font-black text-[#f0e6d2] sm:size-16" aria-label={ABILITIES[id].name}>
             <span ref={(el) => { cds.current[id] = el; }}>{id.toUpperCase()}</span>
