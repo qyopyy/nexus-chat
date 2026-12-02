@@ -1,6 +1,7 @@
 "use client";
 
 import { Shield, X } from "lucide-react";
+import LanguagePicker from "@/components/LanguagePicker";
 import { cn } from "@/lib/utils";
 import {
   DNS_PROVIDERS,
@@ -87,6 +88,7 @@ export default function BrowserSettings({
         </div>
 
         <div className="space-y-6 px-4 py-4">
+          <LanguagePicker />
           <section>
             <h3 className="mb-1 text-[11px] font-bold tracking-wide text-orange-300/90 uppercase">Shields</h3>
             <p className="mb-2 text-[11px] leading-relaxed text-white/45">

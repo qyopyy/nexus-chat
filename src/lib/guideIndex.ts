@@ -1,7 +1,7 @@
 /**
- * Nexus Guide — the built-in assistant's brain. Pure and offline: it knows where everything in Nexus lives,
+ * Nexus Guide — the built-in assistant's brain. Offline: it knows where everything in Nexus lives,
  * answers "where do I find…", asks a question back when the request is vague, and turns "open…" / "ring my phone"
- * into actions the sheet can run. No imports, so it runs in node tests and costs nothing to ship.
+ * into actions the sheet can run.
  */
 
 export type GuideArea = "Chat" | "Media" | "Phone & devices" | "Create" | "Safety" | "Account" | "Info" | "Project";
@@ -252,7 +252,7 @@ function describe(e: GuideEntry): string {
 }
 
 export function askGuide(input: string, ctx: { staff?: boolean } = {}): GuideReply {
-  const text = input.trim().slice(0, 300);
+  const text = normalizeAsk(input.trim().slice(0, 300));
   const q = text.toLowerCase();
   const staff = !!ctx.staff;
 
@@ -363,6 +363,49 @@ export function askGuide(input: string, ctx: { staff?: boolean } = {}): GuideRep
     choices: near.slice(1).map((e) => e.title),
     actions: actionsFor(near.slice(0, 2)),
   };
+}
+
+/** Fold accents so Hungarian, German, and French phrases match the same intents. */
+export function foldAsk(input: string) {
+  return input
+    .toLowerCase()
+    .replace(/[áàäâ]/g, "a")
+    .replace(/[éèëê]/g, "e")
+    .replace(/[íìïî]/g, "i")
+    .replace(/[óöőòô]/g, "o")
+    .replace(/[úüűùû]/g, "u")
+    .replace(/ß/g, "ss")
+    .replace(/ñ/g, "n")
+    .replace(/ç/g, "c");
+}
+
+function askTopic(rest: string) {
+  const s = foldAsk(rest);
+  if (/zene|music|musik|musiq|musica/.test(s)) return "music";
+  if (/terkep|map|karte|carte/.test(s)) return "map";
+  if (/jatek|game|spiel|jeu/.test(s)) return "games";
+  if (/cseveg|chat/.test(s)) return "chat";
+  if (/beallit|setting|einstell/.test(s)) return "settings";
+  if (/snap|kamera|camera/.test(s)) return "snap";
+  if (/kedvenc|pet/.test(s)) return "pet";
+  if (/idojar|weather|wetter|meteo/.test(s)) return "weather";
+  if (/projekt|project/.test(s)) return "project";
+  return rest.trim();
+}
+
+/** Turn a short phrase in another language into the English line the guide already understands. */
+export function normalizeAsk(input: string) {
+  const raw = input.trim();
+  const q = foldAsk(raw);
+  if (/^(szia|hello|hallo|szervusz|hali|jo napot|bonjour|hola|ciao|czesc|ahoj|merhaba|salam|namaste|konnichiwa|annyeong|hei|hej|ola|privet)\b/.test(q)) return "hi";
+  if (/^(koszi|koszonom|thanks|merci|gracias|danke|grazie|spasibo)\b/.test(q)) return "thanks";
+  if (/^(segitseg|segits|mit tudsz|help|aide|ayuda|hilfe)\b/.test(q)) return "help";
+  if (/(csorg|csenges|ring|klingel)/.test(q) && /(telefon|phone|handy)/.test(q) && /(allitsd|stop|csend|aus)/.test(q)) return "stop the ring";
+  if (/(csorg|csenges|ring|klingel)/.test(q) && /(telefon|phone|handy)/.test(q)) return "ring my phone";
+  if (/(hol van|keresd|where is|ou est|wo ist)/.test(q) && /(telefon|phone|handy)/.test(q)) return "where is my phone";
+  const open = q.match(/^(?:open|nyisd meg|nyisd ki|nyissad meg|ouvre|abre|offne|apri|otkroy)\s+(?:a |az |the |le |la |el |die |der |das )?(.+)$/);
+  if (open?.[1]) return `open ${askTopic(open[1])}`;
+  return raw;
 }
 
 export function starter(staff = false): string[] {

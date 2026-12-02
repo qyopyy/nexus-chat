@@ -9,6 +9,34 @@ export const LANGS: Lang[] = [
   { code: "es", name: "Español", en: "Spanish" },
   { code: "it", name: "Italiano", en: "Italian" },
   { code: "pt", name: "Português", en: "Portuguese" },
+  { code: "pt-BR", name: "Português (Brasil)", en: "Brazilian Portuguese" },
+  { code: "ca", name: "Català", en: "Catalan" },
+  { code: "eu", name: "Euskara", en: "Basque" },
+  { code: "gl", name: "Galego", en: "Galician" },
+  { code: "ga", name: "Gaeilge", en: "Irish" },
+  { code: "is", name: "Íslenska", en: "Icelandic" },
+  { code: "et", name: "Eesti", en: "Estonian" },
+  { code: "lv", name: "Latviešu", en: "Latvian" },
+  { code: "lt", name: "Lietuvių", en: "Lithuanian" },
+  { code: "sq", name: "Shqip", en: "Albanian" },
+  { code: "mk", name: "Македонски", en: "Macedonian" },
+  { code: "ka", name: "ქართული", en: "Georgian" },
+  { code: "hy", name: "Հայերեն", en: "Armenian" },
+  { code: "az", name: "Azərbaycan", en: "Azerbaijani" },
+  { code: "kk", name: "Қазақша", en: "Kazakh" },
+  { code: "mn", name: "Монгол", en: "Mongolian" },
+  { code: "ne", name: "नेपाली", en: "Nepali" },
+  { code: "ta", name: "தமிழ்", en: "Tamil" },
+  { code: "te", name: "తెలుగు", en: "Telugu" },
+  { code: "ml", name: "മലയാളം", en: "Malayalam" },
+  { code: "kn", name: "ಕನ್ನಡ", en: "Kannada" },
+  { code: "si", name: "සිංහල", en: "Sinhala" },
+  { code: "km", name: "ខ្មែរ", en: "Khmer" },
+  { code: "my", name: "မြန်မာ", en: "Burmese" },
+  { code: "am", name: "አማርኛ", en: "Amharic" },
+  { code: "ha", name: "Hausa", en: "Hausa" },
+  { code: "yo", name: "Yorùbá", en: "Yoruba" },
+  { code: "zu", name: "isiZulu", en: "Zulu" },
   { code: "nl", name: "Nederlands", en: "Dutch" },
   { code: "pl", name: "Polski", en: "Polish" },
   { code: "cs", name: "Čeština", en: "Czech" },
@@ -51,6 +79,7 @@ export function guessLang(tags: readonly string[]): string {
   for (const tag of tags) {
     const t = tag.toLowerCase();
     if (t === "zh-tw" || t === "zh-hk") return "zh-TW";
+    if (t === "pt-br") return "pt-BR";
     const base = t.split("-")[0];
     const hit = LANGS.find((l) => l.code.toLowerCase() === base);
     if (hit) return hit.code;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Accessibility, Bell, Camera, ChevronLeft, ChevronRight, Construction, Crown, Database, Disc3, Keyboard, Link2, MapPin, MonitorSmartphone, ShieldCheck, LogOut, Mic, Palette, Shield, Smile, Sparkles, Upload, User, Wifi, X } from "lucide-react";
+import { Accessibility, Bell, Camera, ChevronLeft, ChevronRight, Construction, Crown, Database, Disc3, Keyboard, Languages, Link2, MapPin, MonitorSmartphone, ShieldCheck, LogOut, Mic, Palette, Shield, Smile, Sparkles, Upload, User, Wifi, X } from "lucide-react";
 import { LIVE_STYLES, TYPING_STYLES, setChatFx, useChatFx } from "@/lib/chatFx";
 import { LiveText, TypingAnim } from "@/components/chat/TypingBubbles";
 import { useApp, closeModal, openModal, toast } from "@/store/app";
@@ -17,6 +17,7 @@ import ColorPick from "@/components/ui/ColorPick";
 import { DECORATIONS, roleRank } from "@/lib/theme";
 import AppearanceSection from "./AppearanceSection";
 import LanguagePicker from "@/components/LanguagePicker";
+import { useT } from "@/lib/i18n/store";
 import { ArtistAlertsBlock, NotificationPrefsBlock } from "./ExtraSettings";
 import AdminPanel from "./AdminPanel";
 import ProfileExtras from "./ProfileExtras";
@@ -30,8 +31,8 @@ import { AccessibilitySection, AdvancedSection, ChatPrefsBlock, ConnectionsSecti
 import TwoFactorSection from "./TwoFactorSection";
 import EmojiManager from "@/components/space/EmojiManager";
 
-type Section = "account" | "connections" | "emojis" | "privacy" | "network" | "appearance" | "accessibility" | "chat" | "voice" | "vavatar" | "notifications" | "advanced" | "admin" | "devmode";
-const ALL: Section[] = ["account", "connections", "emojis", "privacy", "network", "appearance", "accessibility", "chat", "voice", "vavatar", "notifications", "advanced", "admin", "devmode"];
+type Section = "account" | "connections" | "emojis" | "privacy" | "network" | "language" | "appearance" | "accessibility" | "chat" | "voice" | "vavatar" | "notifications" | "advanced" | "admin" | "devmode";
+const ALL: Section[] = ["account", "connections", "emojis", "privacy", "network", "language", "appearance", "accessibility", "chat", "voice", "vavatar", "notifications", "advanced", "admin", "devmode"];
 const MOBILE_LABEL: Partial<Record<Section, string>> = { network: "Network", vavatar: "V-Avatar", chat: "Chat", privacy: "Privacy", advanced: "Data", devmode: "Dev mode" };
 
 const MOBILE_GROUPS: { title: string; items: [Section, string, React.ReactNode, string][] }[] = [
@@ -47,6 +48,7 @@ const MOBILE_GROUPS: { title: string; items: [Section, string, React.ReactNode, 
   {
     title: "App",
     items: [
+      ["language", "Language", <Languages key="la" className="size-[18px]" />, "#5eead4"],
       ["appearance", "Appearance & fonts", <Palette key="ap" className="size-[18px]" />, "#9b59b6"],
       ["accessibility", "Accessibility", <Accessibility key="ac" className="size-[18px]" />, "#f0b232"],
       ["chat", "Chat & Typing", <Keyboard key="ch" className="size-[18px]" />, "#eb459e"],
@@ -72,6 +74,11 @@ function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; is
         <button onClick={closeModal} className="grid size-9 place-items-center rounded-full bg-hover text-sub" aria-label="Close settings">
           <X className="size-5" />
         </button>
+      </div>
+      <div className="mt-2 px-4">
+        <div className="rounded-2xl bg-side p-3">
+          <LanguagePicker />
+        </div>
       </div>
       {groups.map((g) => (
         <div key={g.title} className="mt-3 px-4">
@@ -136,6 +143,7 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
   const focusUser = initial?.startsWith("admin:") ? initial.slice(6) : null;
   const isStaff = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null) >= 2);
   const isAdmin = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null) >= 3);
+  const t = useT();
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && closeModal();
@@ -163,6 +171,7 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
           {nav("privacy", "Privacy & Safety", <ShieldCheck className="size-4" />)}
           {nav("network", "Network & Ad blocking", <Wifi className="size-4" />)}
           <p className="px-2.5 pt-4 pb-1 text-xs font-bold tracking-wide text-sub uppercase">App Settings</p>
+          {nav("language", "Language", <Languages className="size-4" />)}
           {nav("appearance", "Appearance", <Palette className="size-4" />)}
           {nav("accessibility", "Accessibility", <Accessibility className="size-4" />)}
           {nav("chat", "Chat & Typing", <Keyboard className="size-4" />)}
@@ -228,6 +237,15 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
         </div>
         <div className={cn("px-4 py-6 pb-safe-2 sm:block sm:px-10 sm:py-14", home && "hidden", section === "vavatar" ? "max-w-[1040px]" : "max-w-[740px]")}>
           {section === "account" && <AccountSection />}
+          {section === "language" && (
+            <>
+              <H>{t("Change language")}</H>
+              <p className="-mt-3 mb-5 text-sm text-sub">{t("English and Hungarian are written in. Every other language is translated by AI the first time you choose it, then kept on this device. The same choice is used in every app, including the assistant.")}</p>
+              <div className="rounded-xl bg-white/5 p-3">
+                <LanguagePicker />
+              </div>
+            </>
+          )}
           {section === "appearance" && (
             <>
               <div className="mb-5 rounded-xl bg-white/5 p-3">

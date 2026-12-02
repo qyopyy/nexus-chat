@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import LanguagePicker from "@/components/LanguagePicker";
 import {
   Activity,
   AppWindow,
@@ -777,6 +778,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
         )}
         <AppWindow className="size-5 text-[#00a8fc]" />
         <span className={cn("font-bold", mobile ? "text-2xl tracking-tight" : "text-base")}>Apps</span>
+        <div className="ml-auto w-40"><LanguagePicker compact /></div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-5xl space-y-6 p-3 sm:p-5">

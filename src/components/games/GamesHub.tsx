@@ -6,6 +6,7 @@ import { useApp } from "@/store/app";
 import { isSoloScoreGame, leaderboard, localBest, saveLocalBest, submitScore, type GameId, type Row, type SoloScoreGame } from "@/lib/games";
 import { resolveScoreChallenge } from "@/lib/scoreChallenges";
 import { cn } from "@/lib/utils";
+import LanguagePicker from "@/components/LanguagePicker";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import StreetsLauncher from "./streets/StreetsLauncher";
@@ -199,6 +200,7 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
         )}
         <Gamepad2 className="size-5 text-[#ff2bd6]" />
         <span className={cn("font-bold", mobile ? "text-2xl tracking-tight" : "text-base")}>Games</span>
+        <div className="ml-auto w-40"><LanguagePicker compact /></div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto max-w-5xl space-y-6 p-3 sm:p-5">

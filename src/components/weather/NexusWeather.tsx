@@ -6,6 +6,7 @@ import { friendIds, loadProfiles, refreshFriends, sendMessage } from "@/lib/data
 import { errorText, supabase } from "@/lib/supabase";
 import { weatherPlaceFromSearch, weatherSharePath, type PlaceForecast } from "@/lib/weatherForecast";
 import { toast, useApp } from "@/store/app";
+import LanguagePicker from "@/components/LanguagePicker";
 
 export default function NexusWeather({ onBack }: { onBack?: () => void }) {
   const [q, setQ] = useState("");
@@ -101,10 +102,11 @@ export default function NexusWeather({ onBack }: { onBack?: () => void }) {
     <div className="flex h-full min-h-0 flex-col bg-[#07111f] text-white">
       <header className="flex shrink-0 items-center gap-2 px-4 pt-safe-3 pb-3">
         {onBack && <button type="button" onClick={onBack} className="text-sm text-white/70">Back</button>}
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="truncate text-xl font-black">Nexus Weather</h1>
           <p className="text-xs text-white/50">Live readings from Open-Meteo. Nothing is guessed.</p>
         </div>
+        <div className="w-40"><LanguagePicker compact /></div>
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-8">
         <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void load(new URLSearchParams({ q })); }}>

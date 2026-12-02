@@ -8,6 +8,7 @@ import { roleRank } from "@/lib/theme";
 import { sendCommand } from "@/lib/phoneLink";
 import { myDevices } from "@/lib/locator";
 import { askGuide, placeForGuide, starter, type GuideAction, type GuideReply } from "@/lib/guideIndex";
+import { useLang, useT } from "@/lib/i18n/store";
 import { newestHandset } from "@/lib/phonePlugins";
 import { cn } from "@/lib/utils";
 
@@ -16,13 +17,16 @@ type Msg = { id: number; from: "me" | "ai"; text: string; reply?: GuideReply };
 const OPEN_EVENT = "nexus:guide";
 export const openGuide = () => window.dispatchEvent(new Event(OPEN_EVENT));
 
-/** The home-screen card + the Ctrl/⌘+J shortcut + the chat sheet. */
-export default function GuideLauncher() {
+/** One sheet for every app. The sidebar card and the corner button both open it. */
+export function GuideHost() {
   const [open, setOpen] = useState(false);
+  const t = useT();
   useEffect(() => {
     const on = () => setOpen(true);
     const key = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
         e.preventDefault();
         setOpen((v) => !v);
       }
@@ -36,21 +40,55 @@ export default function GuideLauncher() {
   }, []);
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        title="Nexus Guide (Ctrl/⌘ J)"
-        className="mx-2 mt-2 flex w-[calc(100%-1rem)] items-center gap-2 rounded-2xl bg-rail px-3 py-2 text-left text-sm text-sub transition hover:bg-hover hover:text-txt"
-      >
-        <span className="grid size-7 place-items-center rounded-full bg-accent text-white">
-          <Sparkles className="size-4" />
-        </span>
-        <span className="flex-1 truncate">Ask Nexus Guide — where is…?</span>
-        <kbd className="hidden rounded bg-black/20 px-1.5 text-[0.7rem] sm:block">⌘J</kbd>
-      </button>
+      {!open && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label={t("Nexus Guide")}
+          title="Nexus Guide (Ctrl/⌘ J)"
+          className="fixed right-3 z-[70] grid size-12 place-items-center rounded-full bg-accent text-white shadow-lg"
+          style={{ bottom: "calc(env(safe-area-inset-bottom) + 4.75rem)" }}
+        >
+          <Sparkles className="size-5" />
+        </button>
+      )}
       {open && <GuideSheet onClose={() => setOpen(false)} />}
     </>
   );
+}
+
+/** The home-screen card. The sheet itself lives in GuideHost so every app shares one chat. */
+export default function GuideLauncher() {
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={() => openGuide()}
+      title="Nexus Guide (Ctrl/⌘ J)"
+      className="mx-2 mt-2 flex w-[calc(100%-1rem)] items-center gap-2 rounded-2xl bg-rail px-3 py-2 text-left text-sm text-sub transition hover:bg-hover hover:text-txt"
+    >
+      <span className="grid size-7 place-items-center rounded-full bg-accent text-white">
+        <Sparkles className="size-4" />
+      </span>
+      <span className="flex-1 truncate">{t("Ask Nexus Guide — where is…?")}</span>
+      <kbd className="hidden rounded bg-black/20 px-1.5 text-[0.7rem] sm:block">⌘J</kbd>
+    </button>
+  );
+}
+
+async function inLanguage(answer: string, question: string, lang: string) {
+  if (lang === "en") return answer;
+  try {
+    const r = await fetch("/api/assistant", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ lang, question, answer }),
+    });
+    const j = (await r.json()) as { text?: string };
+    return typeof j.text === "string" && j.text.trim() ? j.text.trim() : answer;
+  } catch {
+    return answer;
+  }
 }
 
 async function ringPhone(command: "ring" | "find_stop" | "locate" = "ring"): Promise<string> {
@@ -66,9 +104,11 @@ async function ringPhone(command: "ring" | "find_stop" | "locate" = "ring"): Pro
 
 function GuideSheet({ onClose }: { onClose: () => void }) {
   const router = useRouter();
+  const t = useT();
+  const lang = useLang((s) => s.lang);
   const staff = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null) >= 2);
   const [msgs, setMsgs] = useState<Msg[]>(() => [
-    { id: 0, from: "ai", text: "Hi, I'm the Nexus Guide. Ask where anything is, tell me to open it, or give me a goal — I'll ask what I need.", reply: { kind: "chat", text: "", hits: [], choices: starter(false), actions: [] } },
+    { id: 0, from: "ai", text: t("Hi, I'm the Nexus Guide. Ask where anything is, tell me to open it, or give me a goal — I'll ask what I need."), reply: { kind: "chat", text: "", hits: [], choices: starter(false), actions: [] } },
   ]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -121,9 +161,11 @@ function GuideSheet({ onClose }: { onClose: () => void }) {
     setText("");
     say("me", q);
     const r = askGuide(q, { staff });
-    say("ai", r.text, r);
-    // a clear command runs itself
-    if (r.kind === "do" && r.actions[0]) void run(r.actions[0]);
+    void (async () => {
+      const spoken = await inLanguage(r.text, q, lang);
+      say("ai", spoken, r);
+      if (r.kind === "do" && r.actions[0]) void run(r.actions[0]);
+    })();
   };
 
   return (
@@ -133,7 +175,7 @@ function GuideSheet({ onClose }: { onClose: () => void }) {
           <span className="grid size-8 place-items-center rounded-full bg-accent text-white">
             <Compass className="size-4" />
           </span>
-          <h2 className="flex-1 text-lg font-bold">Nexus Guide</h2>
+          <h2 className="flex-1 text-lg font-bold">{t("Nexus Guide")}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full text-sub hover:bg-hover">
             <X className="size-5" />
           </button>
@@ -180,7 +222,7 @@ function GuideSheet({ onClose }: { onClose: () => void }) {
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Where is… / open… / ring my phone"
+            placeholder={t("Where is… / open… / ring my phone")}
             maxLength={300}
             autoFocus
             className="min-w-0 flex-1 rounded-full bg-rail px-4 py-2 text-sm outline-none placeholder:text-sub"
