@@ -118,6 +118,7 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
   const joinCode = useGames((s) => s.joinCode);
   const joinFor = useGames((s) => s.joinGame);
   const soloFocus = useGames((s) => s.soloFocus);
+  const focusGame = useGames((s) => s.focusGame);
   useEffect(() => {
     if (joinCode) setOpen(joinFor === "flappy" ? "flappy" : joinFor);
   }, [joinCode, joinFor]);
@@ -130,6 +131,11 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
     setOpen(soloFocus);
     useGames.setState({ soloFocus: null });
   }, [soloFocus]);
+  useEffect(() => {
+    if (focusGame !== "riftforge") return;
+    setOpen("riftforge");
+    useGames.setState({ focusGame: null });
+  }, [focusGame]);
   const sim = simOpen ? SIM_GAMES.find((g) => g.id === simOpen) : undefined;
   if (sim) {
     const back = () => setSimOpen(null);

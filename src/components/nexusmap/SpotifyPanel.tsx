@@ -19,7 +19,7 @@ function Art({ src, size = 48, round }: { src: string | null; size?: number; rou
 }
 
 /** Spotify inside Nexus Map: log in, see your playlists and liked songs, scroll the songs, play and control. */
-export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestSdk = true }: { signedIn: boolean; onNeedSignIn: () => void; onClose: () => void; suggestSdk?: boolean }) {
+export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestSdk = true, embedded = false, returnTo = "/map", deviceName = "Nexus Map" }: { signedIn: boolean; onNeedSignIn: () => void; onClose: () => void; suggestSdk?: boolean; embedded?: boolean; returnTo?: string; deviceName?: string }) {
   const connected = useSpotifyUser((s) => s.connected);
   const loaded = useSpotifyUser((s) => s.loaded);
   const meInfo = useSpotifyUser((s) => s.me);
@@ -69,11 +69,11 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
   useEffect(() => {
     if (!connected || !suggestSdk || !sdkSupported()) return;
     let dead = false;
-    void startSdk().then((id) => !dead && setWebId(id));
+    void startSdk(deviceName).then((id) => !dead && setWebId(id));
     return () => {
       dead = true;
     };
-  }, [connected, suggestSdk]);
+  }, [connected, suggestSdk, deviceName]);
 
   // smooth progress bar between polls
   useEffect(() => {
@@ -148,8 +148,12 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
   const reconnect = showErr === "scope" || showErr === "auth";
 
   return (
-    <div className="absolute inset-0 z-[780] flex flex-col justify-end bg-black/55 backdrop-blur-[2px]" onClick={onClose}>
-      <div className="flex h-[88%] flex-col overflow-hidden rounded-t-[28px] bg-[var(--m-sheet)] text-[var(--m-txt)] shadow-2xl ring-1 ring-white/10 backdrop-blur-2xl" onClick={(e) => e.stopPropagation()}>
+    <div
+      className={embedded ? "relative flex h-full min-h-0 flex-col overflow-hidden rounded-3xl bg-[#0c1220] text-white ring-1 ring-white/10" : "absolute inset-0 z-[780] flex flex-col justify-end bg-black/55 backdrop-blur-[2px]"}
+      style={embedded ? { ["--m-sheet" as string]: "#0c1220", ["--m-txt" as string]: "#fff", ["--m-card" as string]: "rgba(255,255,255,.08)", ["--m-faint" as string]: "rgba(255,255,255,.55)", ["--m-accent" as string]: "#1db954", ["--m-on-accent" as string]: "#000" } : undefined}
+      onClick={embedded ? undefined : onClose}
+    >
+      <div className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--m-sheet)] text-[var(--m-txt)]" : "flex h-[88%] flex-col overflow-hidden rounded-t-[28px] bg-[var(--m-sheet)] text-[var(--m-txt)] shadow-2xl ring-1 ring-white/10 backdrop-blur-2xl"} onClick={(e) => e.stopPropagation()}>
         <div className="flex shrink-0 items-center gap-3 px-5 pt-4 pb-3">
           {view.kind !== "home" ? (
             <button type="button" aria-label="Back" onClick={() => void openView({ kind: "home" })} className="grid size-9 place-items-center rounded-full bg-[var(--m-card)] active:scale-95">
@@ -176,14 +180,14 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
         ) : !loaded ? (
           <div className="grid flex-1 place-items-center"><Loader2 className="size-6 animate-spin opacity-60" /></div>
         ) : !connected ? (
-          <Center title="Connect Spotify" body="Log in with your Spotify account (Premium lets you play and control songs from here). You can disconnect any time in Nexus settings." action="Log in with Spotify" accent={GREEN} onAction={() => void connectSpotify("/map").catch((e: Error) => setFailed(e.message ? "other" : "other"))} />
+          <Center title="Connect Spotify" body="Log in with your Spotify account. Liked songs and playlists open here. Premium can play in this browser; otherwise Nexus controls the Spotify app you already have open." action="Log in with Spotify" accent={GREEN} onAction={() => void connectSpotify(returnTo).catch(() => setFailed("other"))} />
         ) : (
           <>
             {showErr && (
               <div className="mx-4 mb-2 flex items-center gap-3 rounded-2xl bg-[var(--m-card)] px-4 py-3 text-sm">
                 <span className="flex-1">{(failed ? failText[failed] : errText) || failText[showErr]}</span>
                 {reconnect && (
-                  <button type="button" onClick={() => void connectSpotify("/map")} className="rounded-full px-3 py-1.5 text-xs font-bold text-black" style={{ background: GREEN }}>
+                  <button type="button" onClick={() => void connectSpotify(returnTo)} className="rounded-full px-3 py-1.5 text-xs font-bold text-black" style={{ background: GREEN }}>
                     Reconnect
                   </button>
                 )}
@@ -266,7 +270,7 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
                   <span>Play on</span>
                   <button type="button" onClick={() => setDevices(null)} className="px-1">Close</button>
                 </div>
-                {webId && <DeviceRow d={{ id: webId, name: "This browser (Nexus Map)", type: "Computer", active: false, volume: null, restricted: false }} onPick={(id) => void act(() => spTransfer(id)).then(() => setDevices(null))} />}
+                {webId && <DeviceRow d={{ id: webId, name: `This browser (${deviceName})`, type: "Computer", active: false, volume: null, restricted: false }} onPick={(id) => void act(() => spTransfer(id)).then(() => setDevices(null))} />}
                 {devices.filter((d) => d.id !== webId).map((d) => <DeviceRow key={d.id} d={d} onPick={(id) => void act(() => spTransfer(id)).then(() => setDevices(null))} />)}
                 {devices.length === 0 && !webId && <p className="px-2 py-2 text-xs text-[var(--m-faint)]">No devices found. Open the Spotify app, play anything for a second, then try again.</p>}
                 <a href="spotify:" className="mt-1 block rounded-xl px-2 py-2 text-center text-xs font-semibold text-[var(--m-accent)]">Open the Spotify app</a>

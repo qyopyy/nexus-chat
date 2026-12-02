@@ -36,7 +36,7 @@ import { startMediaAudio } from "@/lib/mediaAudio";
 import "@/lib/prefs";
 import "@/lib/iphoneKit";
 import { startPush } from "@/lib/push";
-import { joinGame } from "@/store/games";
+import { joinGame, openRiftforge } from "@/store/games";
 import SiteNoticeBanner from "./staff/SiteNoticeBanner";
 import ReportDialog from "./ui/ReportDialog";
 import UpdateReadyPill from "./ui/UpdateReadyPill";
@@ -233,6 +233,9 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
     } else if (bump) {
       window.history.replaceState(null, "", `/?bump=${encodeURIComponent(bump)}`);
       void import("@/lib/bump").then(({ openBump }) => openBump());
+    } else if (q.get("game") === "riftforge") {
+      window.history.replaceState(null, "", "/");
+      openRiftforge();
     } else if (play && /^[A-Za-z2-9]{6}$/.test(play)) {
       joinGame(play, g === "geo" || g === "four" || g === "flappy" || g === "beat" || g === "heroes" || g === "classicstrike" || g === "globalstrike" ? g : "streets");
       window.history.replaceState(null, "", "/");

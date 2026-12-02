@@ -22,6 +22,10 @@ import { playBlock } from "@/lib/riftforge/rules";
 import { reconnectNow } from "@/lib/reconnect";
 import Lobby, { loadSettings } from "./Lobby";
 import VoiceChat from "./VoiceChat";
+import SpotifyPanel from "@/components/nexusmap/SpotifyPanel";
+import { useSpotifyUser } from "@/lib/spotifyUser";
+import { spPause, spPlay } from "@/lib/spotifyPlayer";
+import { act, useSpotifyNow } from "@/components/nexusmap/spotifyNow";
 
 type Mode = "menu" | "rift" | "forge" | "skins" | "admin" | "afk";
 type Save = { skin: SkinId; unlocked: SkinId[]; ore: number; wood: number; planks: number; wins: number; admin: AdminTune };
@@ -93,6 +97,9 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
   const [note, setNote] = useState("");
   const [matchKey, setMatchKey] = useState(0);
   const [link, setLink] = useState<"live" | "offline" | "reconnecting">("live");
+  const [music, setMusic] = useState(false);
+  const spotifyOn = useSpotifyUser((s) => s.connected);
+  const now = useSpotifyNow(false, spotifyOn && !music);
   useEffect(() => {
     const on = (e: Event) => setLink((e as CustomEvent<"live" | "offline" | "reconnecting">).detail);
     window.addEventListener("nexus:link", on);
@@ -126,15 +133,19 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#070b14] text-white">
+    <div className="relative flex h-full min-h-0 flex-col bg-[#070b14] text-white">
       <header className="flex shrink-0 items-center gap-2 border-b border-white/10 px-3 py-2">
         <button type="button" onClick={mode === "menu" ? onBack : () => setMode("menu")} className="grid size-9 place-items-center rounded-full bg-white/10" aria-label="Back">
           <ArrowLeft className="size-5" />
         </button>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="text-sm font-black tracking-wide">RIFTFORGE</div>
-          <div className="truncate text-[11px] text-white/50">Lane battle and a block world · phone and desktop</div>
+          <div className="truncate text-[11px] text-white/50">{now.state?.track ? `${now.state.playing ? "Playing" : "Paused"} · ${now.state.track.name}` : "Lane battle and a block world · phone and desktop"}</div>
         </div>
+        {now.state?.track && (
+          <button type="button" onClick={() => void (now.state?.playing ? act(spPause) : act(() => spPlay()))} className="rounded-full bg-[#1db954] px-3 py-1 text-xs font-bold text-black">{now.state.playing ? "Pause" : "Play"}</button>
+        )}
+        <button type="button" onClick={() => setMusic(true)} className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">Music</button>
       </header>
       {mode === "menu" && (
         <Lobby
@@ -168,6 +179,11 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
           <p className="text-sm font-bold text-amber-200">Repeated AFK can result in a ban.</p>
           <button type="button" onClick={() => { setMatchKey((k) => k + 1); setMode(modeOf(mapId).forge ? "forge" : "rift"); }} className="rounded-full bg-white py-3 font-black text-black">Rejoin</button>
           <button type="button" onClick={() => setMode("menu")} className="rounded-full bg-white/10 py-3 font-bold">Back to the lobby</button>
+        </div>
+      )}
+      {music && (
+        <div className="absolute inset-0 z-30">
+          <SpotifyPanel signedIn={signedIn} returnTo="/?game=riftforge" deviceName="Riftforge" onClose={() => setMusic(false)} onNeedSignIn={() => { setMusic(false); setNote("Sign in to Nexus first. Spotify stays on your Nexus account."); }} />
         </div>
       )}
       {(mode === "rift" || mode === "forge") && (

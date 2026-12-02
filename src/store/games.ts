@@ -34,6 +34,8 @@ export const useGames = create<{
   soloFocus: SoloScoreGame | null;
   /** Beat Battle: community song id from an invite link, opened once the hub mounts */
   beatSong: string | null;
+  /** open Riftforge from a return link, such as after Spotify login */
+  focusGame: "riftforge" | null;
 }>(() => ({
   joinCode: null,
   joinGame: "streets",
@@ -43,7 +45,14 @@ export const useGames = create<{
   activeScoreChallenge: null,
   soloFocus: null,
   beatSong: null,
+  focusGame: null,
 }));
+
+export function openRiftforge() {
+  const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+  useGames.setState({ focusGame: "riftforge" });
+  void import("@/store/app").then(({ useApp }) => useApp.setState(mobile ? { mobileTab: "games", hub: null, mobileSidebar: true } : { hub: "games" }));
+}
 
 export function joinGame(code: string, game: RoomGame = "streets") {
   const mobile = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
