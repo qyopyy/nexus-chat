@@ -9,7 +9,7 @@ import { useApp } from "@/store/app";
 import { roleRank } from "@/lib/theme";
 import { useGames } from "@/store/games";
 import {
-  ABILITIES, DEFAULT_ADMIN, SKINS, cleanAdmin, craftPlanks, difficultyOf, emptyAccount, inRadius, mineBlock, skinUnlocked, strike, tunedAbility,
+  ABILITIES, DEFAULT_ADMIN, SKINS, cleanAdmin, craftPlanks, difficultyOf, emptyAccount, inRadius, mineBlock, modeOf, skinUnlocked, strike, tunedAbility,
   type AbilityId, type Account, type AdminTune, type Block, type Difficulty, type MapId, type SkinId,
 } from "@/lib/riftforge/rules";
 import { loadAccount } from "@/lib/riftforge/account";
@@ -155,7 +155,7 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
               setNote(why);
               return;
             }
-            setMode(mapId === "wilds" ? "forge" : "rift");
+            setMode(modeOf(mapId).forge ? "forge" : "rift");
           }}
         />
       )}
@@ -165,7 +165,7 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
           <h2 className="text-xl font-black">Removed for inactivity</h2>
           <p className="text-sm text-white/70">You stood still without moving or using an input for 5 minutes, so you left the match.</p>
           <p className="text-sm font-bold text-amber-200">Repeated AFK can result in a ban.</p>
-          <button type="button" onClick={() => { setMatchKey((k) => k + 1); setMode(mapId === "wilds" ? "forge" : "rift"); }} className="rounded-full bg-white py-3 font-black text-black">Rejoin</button>
+          <button type="button" onClick={() => { setMatchKey((k) => k + 1); setMode(modeOf(mapId).forge ? "forge" : "rift"); }} className="rounded-full bg-white py-3 font-black text-black">Rejoin</button>
           <button type="button" onClick={() => setMode("menu")} className="rounded-full bg-white/10 py-3 font-bold">Back to the lobby</button>
         </div>
       )}
@@ -178,8 +178,8 @@ export default function Riftforge({ onBack, mobile }: { onBack: () => void; mobi
           code={code}
           meId={myId}
           myName={myName}
-          pace={difficultyOf(difficulty).pace}
-          hpScale={difficultyOf(difficulty).hp * (mapId === "night" ? 1.2 : mapId === "bridges" ? 0.9 : 1)}
+          pace={difficultyOf(difficulty).pace * modeOf(mapId).pace}
+          hpScale={difficultyOf(difficulty).hp * modeOf(mapId).hp}
           onPing={setPing}
           onAfk={() => {
             setMode("afk");
