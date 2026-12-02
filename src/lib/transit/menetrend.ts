@@ -6,8 +6,24 @@ export const MENETREND_URL = "https://menetrendek.hu/menetrend/interface/index.p
 export const MENETREND_MAP_URL = "https://menetrendek.hu/menetrend/newinterface/index.php";
 
 export type Place = { id: number; net: number; name: string; settlement: string; kind: "station" | "settlement" | "address" };
-export type Leg = { company: string; from: string; to: string; dep: string; arr: string; km: number; fare: number };
+export type Leg = { company: string; from: string; to: string; dep: string; arr: string; km: number; fare: number; line: string; walk: boolean; minutes: number };
 export type Journey = { dep: string; arr: string; minutes: number; transfers: number; fare: number; legs: Leg[]; nextDay: boolean };
+
+function legLine(n: Record<string, unknown>): string {
+  for (const key of ["ShortName", "LineName", "Viszonylat", "Jarat", "jaratszam"]) {
+    const s = str(n[key], 12);
+    if (s && s.length <= 8) return s;
+  }
+  const raw = str(n.Number, 24);
+  const m = /^(\d{1,4}[A-Za-z]?)/.exec(raw);
+  return m ? m[1] : "";
+}
+
+function legWalk(n: Record<string, unknown>, company: string): boolean {
+  const mode = str(n.TransportMode, 40).toLowerCase();
+  const c = company.toLowerCase();
+  return mode.includes("walk") || mode.includes("gyalog") || c.includes("gyalog") || c === "walk" || c === "walking";
+}
 
 const num = (v: unknown): number => {
   const n = typeof v === "string" ? Number(v) : typeof v === "number" ? v : NaN;
@@ -90,7 +106,20 @@ export function parseJourneys(json: unknown): Journey[] {
       arr = a < d ? a + 1440 : a; // a leg that ends after midnight
       if (arr < dep) arr += 1440;
       fare += num(n.Fare);
-      legs.push({ company: str(n.DomainCompanyName, 60), from: str(n.DepStationName), to: str(n.ArrStationName), dep: clock(d), arr: clock(a), km: Math.round(num(n.Distance) / 100) / 10, fare: num(n.Fare) });
+      const company = str(n.DomainCompanyName, 60);
+      const arrMin = a < d ? a + 1440 : a;
+      legs.push({
+        company,
+        from: str(n.DepStationName),
+        to: str(n.ArrStationName),
+        dep: clock(d),
+        arr: clock(a),
+        km: Math.round(num(n.Distance) / 100) / 10,
+        fare: num(n.Fare),
+        line: legLine(n),
+        walk: legWalk(n, company),
+        minutes: Math.max(0, arrMin - d),
+      });
     });
     if (!ok) continue;
     out.push({ dep: clock(dep), arr: clock(arr), minutes: arr - dep, transfers: legs.length - 1, fare, legs, nextDay: arr >= 1440 });

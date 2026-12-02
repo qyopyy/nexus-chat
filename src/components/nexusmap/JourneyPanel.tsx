@@ -200,7 +200,7 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
                           {l.dep} {l.from}
                         </div>
                         <div className="my-0.5 border-l-2 border-[var(--m-accent)] pl-3 text-xs text-[var(--m-sub)]">
-                          {l.company || t("Service")}
+                          {l.line ? `${l.line} · ` : ""}{l.walk ? t("Walk") : l.company || t("Service")}
                           {l.km ? ` · ${l.km} km` : ""}
                         </div>
                         <div className="font-bold tabular-nums">

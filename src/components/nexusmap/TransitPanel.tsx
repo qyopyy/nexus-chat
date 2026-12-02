@@ -23,6 +23,7 @@ export default function TransitPanel({
   onFavs,
   onClose,
   onJourney,
+  onBudapestGo,
   draft,
 }: {
   prefs: TransitPrefs;
@@ -32,6 +33,7 @@ export default function TransitPanel({
   onFavs: (f: Fav[]) => void;
   onClose: () => void;
   onJourney?: () => void;
+  onBudapestGo?: () => void;
   /** pre-fills the add form (from a tapped vehicle or stop) */
   draft?: { kind: LineKind; ref: string; stop: string } | null;
 }) {
@@ -79,6 +81,18 @@ export default function TransitPanel({
             <X className="size-4" />
           </button>
         </div>
+
+        {onBudapestGo && (
+          <div className="px-5 pb-3">
+            <button type="button" onClick={onBudapestGo} className="flex w-full items-center justify-between rounded-2xl bg-[var(--m-card)] px-3 py-3 text-left active:scale-[.99]">
+              <span>
+                <span className="block text-[15px] font-bold">{t("Budapest GO")}</span>
+                <span className="block text-xs text-[var(--m-sub)]">{t("Plan a ride, save a stop, and see MÁV delays live.")}</span>
+              </span>
+              <span className="grid size-9 place-items-center rounded-full bg-[#c4b5fd] text-[11px] font-black text-[#1a1028]">GO</span>
+            </button>
+          </div>
+        )}
 
         <section className="px-5 pb-4">
           <label className="flex items-center justify-between gap-3 py-1">

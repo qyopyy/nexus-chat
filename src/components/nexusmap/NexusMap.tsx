@@ -28,6 +28,7 @@ import { FriendsLayer } from "./friendsLayer";
 import { TransitController, type TransitSel, type TransitStatus } from "./transitLayer";
 import TransitPanel from "./TransitPanel";
 import JourneyPanel from "./JourneyPanel";
+import BudapestGo from "./BudapestGo";
 import StopBoard from "./StopBoard";
 import { DEFAULT_TRANSIT, loadTransit, saveTransit, type TransitPrefs } from "@/lib/transit/prefs";
 import { loadFavs, type Fav } from "@/lib/transit/favs";
@@ -138,6 +139,7 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
   const t = useT();
   const [transit, setTransit] = useState<TransitPrefs>(DEFAULT_TRANSIT);
   const [transitOpen, setTransitOpen] = useState(false);
+  const [bgoOpen, setBgoOpen] = useState(false);
   const [transitSel, setTransitSel] = useState<TransitSel | null>(null);
   const [journey, setJourney] = useState<{ from?: string } | null>(null);
   const [transitDraft, setTransitDraft] = useState<{ kind: LineKind; ref: string; stop: string } | null>(null);
@@ -1136,6 +1138,10 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
               <span className={cn("text-xl leading-none", transit.on ? "" : "opacity-70 grayscale")}>🚆</span>
             </button>
             <span className="mx-2 h-px bg-[var(--m-line)]" />
+            <button type="button" onClick={() => setBgoOpen(true)} aria-label={t("Open Budapest GO")} className="grid size-11 place-items-center text-[11px] font-black active:bg-white/10">
+              GO
+            </button>
+            <span className="mx-2 h-px bg-[var(--m-line)]" />
             <button type="button" onClick={() => setSpotifyOpen(true)} aria-label="Spotify" className="grid size-11 place-items-center active:bg-white/10">
               <Music className={cn("size-5", nowTrack?.playing ? "text-[#1db954]" : "")} />
             </button>
@@ -1611,6 +1617,10 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
             setTransitDraft(null);
             setJourney({});
           }}
+          onBudapestGo={() => {
+            setTransitOpen(false);
+            setBgoOpen(true);
+          }}
           onClose={() => {
             setTransitOpen(false);
             setTransitDraft(null);
@@ -1618,6 +1628,32 @@ export default function NexusMap({ className, onBack, onSignIn }: { className?: 
         />
       )}
       {journey && <JourneyPanel initialFrom={journey.from} onClose={() => setJourney(null)} />}
+      {bgoOpen && (
+        <BudapestGo
+          here={meRef.current ? { lat: meRef.current[0], lng: meRef.current[1] } : null}
+          onClose={() => setBgoOpen(false)}
+          onOpenTransit={() => {
+            setBgoOpen(false);
+            setTransitOpen(true);
+          }}
+          onOpenSettings={() => {
+            setBgoOpen(false);
+            setSettingsOpen(true);
+          }}
+          onShowMap={(a, b) => {
+            const Lf = L.current;
+            const m = map.current;
+            if (!Lf || !m) return;
+            clearLines();
+            const coords: LL[] = [[a.lat, a.lng], [b.lat, b.lng]];
+            const casing = Lf.polyline(coords, { color: "#5b4b8a", weight: 10, opacity: 0.45, dashArray: "1 12", lineCap: "round" }).addTo(m);
+            const line = Lf.polyline(coords, { color: "#c4b5fd", weight: 5, opacity: 0.95, dashArray: "2 10", lineCap: "round" }).addTo(m);
+            lines.current = { casing, line, done: null };
+            (m as unknown as { fitBounds?: (ll: LL[], o: object) => void }).fitBounds?.(coords, { paddingTopLeft: [40, 80], paddingBottomRight: [40, 80] });
+            setBgoOpen(false);
+          }}
+        />
+      )}
       {transit.on && transitSel && !navOn && !transitOpen && (
         <div className={cn("absolute inset-x-3 z-[650] max-h-[78vh] overflow-y-auto rounded-3xl p-4", glass)} style={{ bottom: "calc(env(safe-area-inset-bottom) + 16px)" }}>
           <button type="button" onClick={() => setTransitSel(null)} aria-label={t("Close")} className="sticky top-0 z-10 float-right grid size-8 place-items-center rounded-full bg-[var(--m-card)] active:scale-95">
