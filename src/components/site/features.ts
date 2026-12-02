@@ -58,11 +58,19 @@ export const FEATURES: Feature[] = [
     points: ["Original-quality photos & videos", "HD & Studio voice messages", "1080p60 camera, 8,000-character messages", "Animated profiles. Chat files are 1 GB for everyone"],
     color: "#ffd400",
   },
+  {
+    emoji: "\u2726",
+    title: "Nexus Project",
+    blurb: "Account tools for quiet hours, bookmarks, status, replies, labels, and mutes.",
+    points: ["A desk of pages for the 1.19.0 update", "Rows stored on the account, not only this device", "A status other signed-in people can read", "A daily health check on Vercel"],
+    color: "#5eead4",
+  },
 ];
 
 export const NAV = [
   { href: "/", label: "Home" },
   { href: "/features", label: "Features" },
+  { href: "/project", label: "Project" },
   { href: "/distro", label: "Distribution" },
   { href: "/download", label: "Download" },
   { href: "/about", label: "About us" },
