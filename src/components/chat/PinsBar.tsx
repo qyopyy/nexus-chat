@@ -28,10 +28,14 @@ export default function PinsBar({ conversationId }: { conversationId: string }) 
     return () => window.removeEventListener("nexus:pins", h);
   }, [load]);
 
-  if (!pins.length) return null;
-  const pin = pins[Math.min(i, pins.length - 1)];
+  const live = pins.filter((pin) => {
+    const msg = Array.isArray(pin.messages) ? pin.messages[0] : pin.messages;
+    return msg && !msg.deleted_at;
+  });
+  if (!live.length) return null;
+  const pin = live[Math.min(i, live.length - 1)];
   const msg = Array.isArray(pin.messages) ? pin.messages[0] : pin.messages;
-  if (!msg || msg.deleted_at) return null;
+  if (!msg) return null;
 
   return (
     <div className="flex shrink-0 items-center gap-2 border-b border-black/20 bg-side/80 px-3 py-1.5 backdrop-blur">
@@ -43,12 +47,12 @@ export default function PinsBar({ conversationId }: { conversationId: string }) 
         <span className="font-semibold text-accent">{profiles[msg.author_id]?.display_name ?? "Pinned"} · </span>
         <span className="text-sub">{msg.content || msg.attachment_name || "Attachment"}</span>
       </button>
-      {pins.length > 1 && (
+      {live.length > 1 && (
         <button
-          onClick={() => setI((x) => (x + 1) % pins.length)}
+          onClick={() => setI((x) => (x + 1) % live.length)}
           className={cn("shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-sub")}
         >
-          {i + 1}/{pins.length}
+          {i + 1}/{live.length}
         </button>
       )}
       <button
@@ -68,4 +72,55 @@ export default function PinsBar({ conversationId }: { conversationId: string }) 
 
 export function refreshPins() {
   window.dispatchEvent(new Event("nexus:pins"));
+}
+
+export function PinnedMessagesMenu({ conversationId, onJump }: { conversationId: string; onJump?: () => void }) {
+  const profiles = useApp((s) => s.profiles);
+  const [pins, setPins] = useState<PinRow[]>([]);
+
+  const load = useCallback(async () => {
+    setPins(await listPins(conversationId));
+  }, [conversationId]);
+
+  useEffect(() => {
+    void load();
+    const h = () => void load();
+    window.addEventListener("nexus:pins", h);
+    return () => window.removeEventListener("nexus:pins", h);
+  }, [load]);
+
+  const live = pins.filter((pin) => {
+    const msg = Array.isArray(pin.messages) ? pin.messages[0] : pin.messages;
+    return msg && !msg.deleted_at;
+  });
+
+  return (
+    <div className="mb-1 border-b border-white/10 pb-1">
+      <div className="px-3 py-1 text-[11px] font-bold tracking-wide text-sub uppercase">Pinned messages</div>
+      {live.length === 0 && <p className="px-3 py-2 text-xs text-sub">Nothing pinned in this chat.</p>}
+      <div className="max-h-40 overflow-y-auto">
+        {live.map((pin) => {
+          const msg = Array.isArray(pin.messages) ? pin.messages[0] : pin.messages;
+          if (!msg) return null;
+          return (
+            <button
+              key={pin.message_id}
+              type="button"
+              onClick={() => {
+                useChat.setState({ jumpTo: pin.message_id });
+                onJump?.();
+              }}
+              className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-hover"
+            >
+              <Pin className="size-3.5 shrink-0 text-accent" />
+              <span className="min-w-0 flex-1 truncate text-xs">
+                <span className="font-semibold">{profiles[msg.author_id]?.display_name ?? "Pinned"} · </span>
+                <span className="text-sub">{msg.content || msg.attachment_name || "Attachment"}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }

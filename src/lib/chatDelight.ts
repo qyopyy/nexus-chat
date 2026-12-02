@@ -65,20 +65,75 @@ export async function unpinMessage(messageId: string) {
   return !error;
 }
 
+type PinListRow = {
+  message_id: string;
+  pinned_by: string | null;
+  pinned_at: string;
+  author_id: string;
+  content: string;
+  attachment_name: string | null;
+  attachment_type: string | null;
+  created_at: string;
+  deleted_at: string | null;
+};
+
+function pinsFromList(rows: PinListRow[], conversationId: string): PinRow[] {
+  return rows.map((row) => ({
+    conversation_id: conversationId,
+    message_id: row.message_id,
+    pinned_by: row.pinned_by,
+    pinned_at: row.pinned_at,
+    messages: {
+      id: row.message_id,
+      conversation_id: conversationId,
+      author_id: row.author_id,
+      content: row.content,
+      attachment_name: row.attachment_name,
+      attachment_type: row.attachment_type,
+      created_at: row.created_at,
+      deleted_at: row.deleted_at,
+    } as Message,
+  }));
+}
+
 export async function listPins(conversationId: string) {
-  const { data, error } = await supabase
+  const listed = await supabase.rpc("list_pinned_messages", { p_conv: conversationId });
+  if (!listed.error) {
+    const rows = pinsFromList((listed.data ?? []) as PinListRow[], conversationId);
+    await loadProfiles(rows.flatMap((r) => {
+      const m = Array.isArray(r.messages) ? r.messages[0] : r.messages;
+      return m?.author_id ? [m.author_id] : [];
+    }));
+    return rows;
+  }
+  const pins = await supabase
     .from("message_pins")
-    .select("conversation_id, message_id, pinned_by, pinned_at, messages(id, content, author_id, attachment_name, attachment_type, created_at, deleted_at)")
+    .select("conversation_id, message_id, pinned_by, pinned_at")
     .eq("conversation_id", conversationId)
     .order("pinned_at", { ascending: false })
-    .limit(25);
-  if (error) return [] as PinRow[];
-  const rows = (data ?? []) as PinRow[];
-  const authors = rows.flatMap((r) => {
+    .limit(50);
+  if (pins.error) {
+    toast(errorText(pins.error), "error");
+    return [] as PinRow[];
+  }
+  const ids = (pins.data ?? []).map((row) => row.message_id as string);
+  if (!ids.length) return [] as PinRow[];
+  const msgs = await supabase
+    .from("messages")
+    .select("id, content, author_id, attachment_name, attachment_type, created_at, deleted_at, conversation_id")
+    .in("id", ids);
+  const byId = new Map(((msgs.data ?? []) as Message[]).map((m) => [m.id, m]));
+  const rows = (pins.data ?? []).map((row) => ({
+    conversation_id: row.conversation_id as string,
+    message_id: row.message_id as string,
+    pinned_by: row.pinned_by as string | null,
+    pinned_at: row.pinned_at as string,
+    messages: byId.get(row.message_id as string) ?? null,
+  })) as PinRow[];
+  await loadProfiles(rows.flatMap((r) => {
     const m = Array.isArray(r.messages) ? r.messages[0] : r.messages;
     return m?.author_id ? [m.author_id] : [];
-  });
-  await loadProfiles(authors);
+  }));
   return rows;
 }
 
