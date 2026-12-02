@@ -35,8 +35,8 @@ export function ChampionCollection({
     return !query || c.name.toLowerCase().includes(query);
   });
   return (
-    <div className="flex min-h-[28rem] overflow-hidden rounded-xl border border-[#785a28]/70 bg-[#010a13] text-[#f0e6d2]">
-      <aside className="hidden w-40 shrink-0 flex-col gap-2 border-r border-[#463714] p-3 sm:flex">
+    <div className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-[#785a28]/70 bg-[#010a13] text-[#f0e6d2] sm:min-h-[28rem] sm:flex-row">
+      <aside className="flex shrink-0 flex-row flex-wrap items-center gap-2 border-b border-[#463714] p-2 sm:w-40 sm:flex-col sm:items-stretch sm:border-r sm:border-b-0 sm:p-3">
         <div className="text-[11px] font-bold tracking-[0.2em] text-[#c8aa6e]">CHAMPIONS</div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="rounded border border-[#463714] bg-[#0a1428] px-2 py-1.5 text-xs" />
         <label className="flex items-center gap-2 text-xs text-[#a09b8c]"><input type="checkbox" checked={ownedOnly} onChange={(e) => setOwnedOnly(e.target.checked)} /> Owned</label>
@@ -44,15 +44,12 @@ export function ChampionCollection({
         <div className="text-[11px] text-[#5b5a56]">{account.unlockedCharacters.length} owned</div>
       </aside>
       <div className="min-w-0 flex-1 overflow-y-auto p-3">
-        <div className="mb-2 flex gap-3 text-[11px] font-bold tracking-wide text-[#c8aa6e] sm:hidden">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="min-w-0 flex-1 rounded border border-[#463714] bg-[#0a1428] px-2 py-1.5" />
-        </div>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4">
           {list.map((c) => {
             const owned = account.unlockedCharacters.includes(c.id);
             const selected = account.character === c.id;
             return (
-              <button key={c.id} type="button" onClick={() => (owned ? onEquip(c.id) : onBuy(c.id))} className="overflow-hidden border text-left" style={{ borderColor: selected ? "#c8aa6e" : "#463714", background: "#0a1428" }}>
+              <button key={c.id} type="button" onClick={() => (owned ? onEquip(c.id) : onBuy(c.id))} className="rf-card overflow-hidden border text-left" style={{ borderColor: selected ? "#c8aa6e" : "#463714", background: "#0a1428" }}>
                 <Portrait name={c.name} color={c.color} />
                 <div className="px-2 py-1.5">
                   <div className="truncate text-xs font-bold">{c.name}</div>

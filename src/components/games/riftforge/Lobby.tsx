@@ -92,6 +92,9 @@ export default function Lobby({
   const [minutes, setMinutes] = useState(10);
   const [shopQuery, setShopQuery] = useState("");
   const [itemId, setItemId] = useState("");
+  const [ready, setReady] = useState(false);
+  const [loadout, setLoadout] = useState("spark");
+  const [ban, setBan] = useState("");
   const [helpText, setHelpText] = useState("");
   const [feed, setFeed] = useState<ModRow[]>([]);
   useEffect(() => {
@@ -123,6 +126,14 @@ export default function Lobby({
       /* private mode */
     }
   }, [tab]);
+  useEffect(() => {
+    try {
+      localStorage.setItem("nx.riftforge.loadout", loadout);
+      localStorage.setItem("nx.riftforge.ban", ban);
+    } catch {
+      /* private mode */
+    }
+  }, [loadout, ban]);
 
   const grantSkins = async (characters: string[], weapons: string[]) => {
     const err = await giveItems(who, characters, weapons);
@@ -170,7 +181,7 @@ export default function Lobby({
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 pb-24 md:p-4 md:pb-4">
         {tab === "home" && (
           <ChampionCollection
             account={account}
@@ -182,7 +193,24 @@ export default function Lobby({
         {tab === "play" && (
           <div className="mx-auto flex max-w-lg flex-col gap-3">
             <p className="text-sm text-white/70">{MAPS.find((m) => m.id === map)?.name} · {DIFFICULTIES.find((d) => d.id === difficulty)?.name}</p>
-            <button type="button" onClick={onPlay} className="rounded-2xl bg-white py-3 font-black text-black">Enter match</button>
+            <label className="text-xs text-white/50">Loadout
+              <select value={loadout} onChange={(e) => setLoadout(e.target.value)} className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2">
+                <option value="spark">Spark — Arc Bolt hits harder</option>
+                <option value="bulwark">Bulwark — Aegis shield is thicker</option>
+                <option value="stride">Stride — you move faster</option>
+              </select>
+            </label>
+            <label className="text-xs text-white/50">Ban one champion this match
+              <select value={ban} onChange={(e) => setBan(e.target.value)} className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2">
+                <option value="">No ban</option>
+                {CHARACTERS.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+            {!ready ? (
+              <button type="button" onClick={() => setReady(true)} className="rounded-2xl bg-white py-3 font-black text-black">Ready check</button>
+            ) : (
+              <button type="button" onClick={onPlay} className="rounded-2xl bg-[#c8aa6e] py-3 font-black text-black">Enter match</button>
+            )}
             <button type="button" onClick={() => setCode(newRoomCode())} className="rounded-2xl bg-white/10 py-3 font-bold">Create multiplayer room</button>
             <label className="text-xs text-white/50">Join with a code
               <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z2-9]/g, "").slice(0, 6))} className="mt-1 w-full rounded-xl bg-black/40 px-3 py-2 font-mono text-lg tracking-[0.3em] text-white" placeholder="ROOM" />
