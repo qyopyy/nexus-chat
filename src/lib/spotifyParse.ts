@@ -3,7 +3,8 @@
 export type SpTrack = { id: string; uri: string; name: string; artists: string; album: string; image: string | null; ms: number; explicit: boolean; playable: boolean };
 export type SpPlaylist = { id: string; uri: string; name: string; image: string | null; total: number | null; owner: string; mine: boolean; collaborative: boolean };
 export type SpDevice = { id: string; name: string; type: string; active: boolean; volume: number | null; restricted: boolean };
-export type SpState = { playing: boolean; progressMs: number; track: SpTrack | null; device: SpDevice | null; shuffle: boolean; contextUri: string | null };
+export type SpRepeat = "off" | "context" | "track";
+export type SpState = { playing: boolean; progressMs: number; track: SpTrack | null; device: SpDevice | null; shuffle: boolean; repeat: SpRepeat; contextUri: string | null };
 
 export type Raw = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -71,6 +72,7 @@ export function parseState(raw: unknown): SpState | null {
     track: parseTrack(s.item),
     device: parseDevice(s.device),
     shuffle: !!s.shuffle_state,
+    repeat: s.repeat_state === "track" || s.repeat_state === "context" ? s.repeat_state : "off",
     contextUri: typeof s.context?.uri === "string" ? s.context.uri : null,
   };
 }
