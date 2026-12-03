@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { rateLimit } from "@/lib/apiGuard";
 import { wumpJson } from "@/lib/wumpApi";
-import { cleanTranslation, parseJsonObject, type Dict } from "@/lib/i18n/core";
+import { cleanTranslation, parseJsonObject, uiPhrase, type Dict } from "@/lib/i18n/core";
 import { EN_KEYS } from "@/lib/i18n/dict";
 import { BUILTIN, langByCode } from "@/lib/i18n/langs";
 
@@ -40,6 +40,38 @@ export async function GET(req: NextRequest) {
     return wumpJson({ dict: merged }, 200, 86400);
   } catch {
     return wumpJson({ error: "Could not translate right now. Showing English." }, 502);
+  }
+}
+
+/** POST { lang, texts } translates extra interface lines the built-in list does not have yet. Hungarian is allowed here. */
+export async function POST(req: NextRequest) {
+  const limited = rateLimit(req, "translate-extra", 20, 60_000);
+  if (limited) return limited;
+  let body: { lang?: string; texts?: unknown } = {};
+  try {
+    body = (await req.json()) as { lang?: string; texts?: unknown };
+  } catch {
+    return wumpJson({ error: "Bad request" }, 400);
+  }
+  const lang = langByCode(body.lang ?? "");
+  if (!lang || lang.code === "en") return wumpJson({ error: "Unknown language" }, 400);
+  const texts = Array.isArray(body.texts) ? [...new Set(body.texts.filter((s): s is string => typeof s === "string" && uiPhrase(s)))].slice(0, 30) : [];
+  if (!texts.length) return wumpJson({ dict: {} }, 200, 7200);
+  const cacheKey = `${lang.code}:${texts.slice().sort().join("\n")}`;
+  const hit = memo.get(cacheKey);
+  if (hit && Date.now() - hit.at < 2 * 3600_000) return wumpJson({ dict: hit.dict }, 200, 7200);
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return wumpJson({ error: "AI translation isn't set up on this server yet.", dict: {} }, 503);
+  const models = [process.env.TRANSLATE_MODEL, "claude-haiku-4-5", "claude-3-5-haiku-latest"].filter((m, i, all): m is string => !!m && all.indexOf(m) === i);
+  const system = `You translate short user-interface text of the Nexus app from English into ${lang.en}. You get one JSON object whose keys are the English texts and whose values are empty. Reply with ONLY a JSON object with the same keys; each value is the translation. Rules: keep every {placeholder} exactly as written; keep emoji; keep proper names (Nexus, Spotify, MÁV, HÉV, BKK, Volán) untranslated; keep it short and natural; no explanations.`;
+  const en: Dict = Object.fromEntries(texts.map((k) => [k, k]));
+  try {
+    const piece = await translateChunk(texts, system, key, models);
+    const dict = cleanTranslation(en, piece);
+    memo.set(cacheKey, { at: Date.now(), dict });
+    return wumpJson({ dict }, 200, 7200);
+  } catch {
+    return wumpJson({ error: "Could not translate right now.", dict: {} }, 502);
   }
 }
 

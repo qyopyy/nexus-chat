@@ -410,7 +410,7 @@ function MessageBubbleImpl({
               ) : BUMP_PIN_RE.test(displayContent) ? (
                 <BumpPinCard text={displayContent} mine={mine} />
               ) : displayContent ? (
-                <span className={cn("break-words whitespace-pre-wrap", bigEmoji ? "text-5xl leading-tight" : "msg-text", m.attachment_url && "mt-1 block")}>
+                <span data-i18n-skip className={cn("break-words whitespace-pre-wrap", bigEmoji ? "text-5xl leading-tight" : "msg-text", m.attachment_url && "mt-1 block")}>
                   <Linkified text={displayContent} createdAt={m.created_at} />
                 </span>
               ) : null}

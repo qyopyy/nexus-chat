@@ -81,3 +81,12 @@ export function translateText(msg: string, dict: Dict, matchers: Matcher[], dept
   }
   return msg;
 }
+
+/** A short piece of interface copy. Names, links, and message bodies are not phrases. */
+export function uiPhrase(s: string): boolean {
+  const t = s.trim();
+  if (t.length < 2 || t.length > 180) return false;
+  if (/https?:|www\.|@\w/.test(t)) return false;
+  if (!/[A-Za-zÀ-ÿĀ-žА-я\u0590-\u08FF\u3040-\u30ff\u4e00-\u9fff]/.test(t)) return false;
+  return true;
+}
