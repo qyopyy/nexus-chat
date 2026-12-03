@@ -48,6 +48,7 @@ export default function RiderTrack({
   const [hint, setHint] = useState("hold to accelerate");
   const [streak, setStreak] = useState(0);
   const [boosts, setBoosts] = useState(engine.boosts);
+  const [hand, setHand] = useState(true);
 
   useEffect(() => {
     const cv = ref.current;
@@ -97,6 +98,7 @@ export default function RiderTrack({
 
     const pointer = (down: boolean) => {
       hold = down;
+      if (down) setHand(false);
     };
     const down = (e: PointerEvent) => {
       if ((e.target as HTMLElement).closest("button")) return;
@@ -207,7 +209,7 @@ export default function RiderTrack({
       ctx.fillStyle = "rgba(255,255,255,.8)";
       for (const s of stars) ctx.fillRect(((s.x * W - dist * 0.05) % W + W) % W, s.y * H, s.s, s.s);
 
-      const bikeX = W * 0.28;
+      const bikeX = W * 0.22;
       ctx.beginPath();
       for (let x = 0; x <= W; x += 8) {
         const py = ground(dist + (x - bikeX));
@@ -278,7 +280,10 @@ export default function RiderTrack({
       </div>
       {!over && (
         <>
-          <p className="pointer-events-none absolute top-24 left-0 right-0 text-center text-lg font-black tracking-wide text-white">{hint}{streak > 1 ? ` · ${streak} clean` : ""}</p>
+          <p className="pointer-events-none absolute top-16 left-0 right-0 text-center text-2xl font-black tracking-wide text-white">{hint}{streak > 1 ? ` · ${streak} clean` : ""}</p>
+          {hand && (
+            <div className="pointer-events-none absolute right-8 bottom-28 text-4xl" aria-hidden>✋</div>
+          )}
           {engine.boosts > 0 && (
             <button type="button" onClick={() => { wantBoost.current = true; }} className="absolute right-3 bottom-20 rounded-full bg-white px-4 py-2 text-xs font-black text-black">
               Boost {boosts}

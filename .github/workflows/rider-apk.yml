@@ -61,6 +61,7 @@ jobs:
             sudo apt-get install -y -qq --no-install-recommends imagemagick
           fi
           MANIFEST=android/app/src/main/AndroidManifest.xml
+          grep -q 'android:screenOrientation=' "$MANIFEST" || sed -i 's/<activity/<activity android:screenOrientation="portrait"/' "$MANIFEST"
           for p in INTERNET ACCESS_NETWORK_STATE; do
             grep -q "android.permission.$p\"" "$MANIFEST" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$p\" />\n    <application#" "$MANIFEST"
           done

@@ -1,9 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RIDER_ENGINES, buyEngine, engineById, flipRate, landingOk, leavesWire } from "./riderEngine.ts";
+import { RIDER_ENGINES, buyEngine, claimMotor, engineById, flipRate, landingOk, leavesWire } from "./riderEngine.ts";
 
-test("six engines and a wider grip forgives a steeper landing", () => {
-  assert.equal(RIDER_ENGINES.length, 6);
+test("fifty new motors sit after the original six", () => {
+  assert.equal(RIDER_ENGINES.length, 56);
+  assert.equal(new Set(RIDER_ENGINES.map((engine) => engine.id)).size, 56);
+  assert.equal(RIDER_ENGINES.filter((engine) => engine.gate === "pass").length, 10);
+  assert.equal(RIDER_ENGINES.filter((engine) => engine.gate === "premium").length, 10);
+  const passMotor = RIDER_ENGINES.find((engine) => engine.gate === "pass");
+  const premiumMotor = RIDER_ENGINES.find((engine) => engine.gate === "premium");
+  assert.ok(passMotor && premiumMotor);
+  const owned = { engines: ["pulse"], engine: "pulse" };
+  assert.equal(buyEngine({ coins: 999999, ...owned }, passMotor), null);
+  assert.equal(claimMotor(owned, passMotor, false, false), null);
+  assert.ok(claimMotor(owned, passMotor, true, false)?.engines.includes(passMotor.id));
+  assert.equal(claimMotor(owned, premiumMotor, true, false), null);
+  assert.ok(claimMotor(owned, premiumMotor, false, true)?.engines.includes(premiumMotor.id));
+});
+
+test("a wider grip forgives a steeper landing", () => {
+  assert.ok(RIDER_ENGINES.length >= 6);
   assert.equal(engineById("nope").id, "pulse");
   assert.equal(landingOk(0.4, 0, 0.9), true);
   assert.equal(landingOk(1.2, 0, 0.9), false);

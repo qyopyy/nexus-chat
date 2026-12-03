@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { grantBadge, listUsers, refreshBadges, revokeBadge } from "@/lib/admin";
+import { grantBadge, listUsers, refreshBadges, revokeBadge, setRole } from "@/lib/admin";
 import { setPremium } from "@/lib/adminTools";
 import { useParty } from "@/lib/party";
-import { grantRiderFlags } from "@/lib/riderRemote";
+import { grantRiderFlags, grantRiderPack } from "@/lib/riderRemote";
 import { RIDER_ENGINES } from "@/lib/riderEngine";
 import { RIDER_BIKES, RIDER_MAPS, RIDER_SAVE_EVENT, loadRider, loadRules, saveRider, saveRules, type RiderRules } from "@/lib/synthRider";
 import { roleRank } from "@/lib/theme";
@@ -24,6 +24,11 @@ export default function RiderDesk() {
   const [live, setLive] = useState<Record<string, LiveRider>>({});
   const [who, setWho] = useState("");
   const [busy, setBusy] = useState(false);
+  const [money, setMoney] = useState("100");
+  const [elixirAmt, setElixirAmt] = useState("10");
+  const [boostAmt, setBoostAmt] = useState("3");
+  const [motorId, setMotorId] = useState(RIDER_ENGINES[0].id);
+  const [skinId, setSkinId] = useState(RIDER_BIKES[0].id);
   const rank = roleRank(useApp((s) => (s.userId ? s.profiles[s.userId]?.site_role : null)));
 
   const pull = () => {
@@ -102,6 +107,22 @@ export default function RiderDesk() {
     setBusy(false);
   };
 
+  const whole = (raw: string) => {
+    const n = Math.floor(Number(raw.replace(/,/g, "")));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+
+  const givePack = async (pack: { coins?: number; elixirs?: number; premium?: boolean; motor?: string; skin?: string; xpBoost?: number }) => {
+    setBusy(true);
+    const hit = await account();
+    if (!hit) toast("No account with that username", "error");
+    else {
+      const err = await grantRiderPack(hit.username, pack);
+      toast(err ?? "Rider grant saved. It shows up the next time they open the game.", err ? "error" : "success");
+    }
+    setBusy(false);
+  };
+
   const setPass = async (on: boolean) => {
     setBusy(true);
     const hit = await account();
@@ -142,6 +163,57 @@ export default function RiderDesk() {
             <button type="button" disabled={busy} onClick={() => void setPass(false)} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Remove pass</button>
             <button type="button" disabled={busy} onClick={() => void setCheck(true)} className="rounded-full bg-[#1d9bf0] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Blue check</button>
             <button type="button" disabled={busy} onClick={() => void setCheck(false)} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Remove check</button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {(["member", "vip", "moderator", "admin"] as const).map((role) => (
+              <button
+                key={role}
+                type="button"
+                disabled={busy}
+                onClick={() => void (async () => {
+                  setBusy(true);
+                  const hit = await account();
+                  if (!hit) toast("No account with that username", "error");
+                  else {
+                    const ok = await setRole(hit.id, role);
+                    toast(ok ? `@${hit.username} is ${role}` : "Could not change that role", ok ? "success" : "error");
+                  }
+                  setBusy(false);
+                })()}
+                className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40"
+              >
+                Role · {role}
+              </button>
+            ))}
+          </div>
+          <div className="mt-4 grid gap-2 sm:grid-cols-3">
+            <label className="text-xs font-bold text-sub">Coins
+              <input value={money} onChange={(e) => setMoney(e.target.value)} inputMode="numeric" className="mt-1 w-full rounded-xl bg-bg px-3 py-2 text-sm" />
+            </label>
+            <label className="text-xs font-bold text-sub">Elixirs
+              <input value={elixirAmt} onChange={(e) => setElixirAmt(e.target.value)} inputMode="numeric" className="mt-1 w-full rounded-xl bg-bg px-3 py-2 text-sm" />
+            </label>
+            <label className="text-xs font-bold text-sub">XP boost runs
+              <input value={boostAmt} onChange={(e) => setBoostAmt(e.target.value)} inputMode="numeric" className="mt-1 w-full rounded-xl bg-bg px-3 py-2 text-sm" />
+            </label>
+          </div>
+          <p className="mt-2 text-xs text-sub">Type any whole amount. Elixirs and coins are added to that account, with no preset cap in this box.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <select value={motorId} onChange={(e) => setMotorId(e.target.value)} className="max-w-full rounded-xl bg-bg px-2 py-1.5 text-xs">
+              {RIDER_ENGINES.map((engine) => <option key={engine.id} value={engine.id}>{engine.name}</option>)}
+            </select>
+            <select value={skinId} onChange={(e) => setSkinId(e.target.value)} className="max-w-full rounded-xl bg-bg px-2 py-1.5 text-xs">
+              {RIDER_BIKES.map((bike) => <option key={bike.id} value={bike.id}>{bike.name}</option>)}
+            </select>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" disabled={busy} onClick={() => void givePack({ coins: whole(money) })} className="rounded-full bg-accent px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Add coins</button>
+            <button type="button" disabled={busy} onClick={() => void givePack({ elixirs: whole(elixirAmt) })} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Add elixirs</button>
+            <button type="button" disabled={busy} onClick={() => void givePack({ xpBoost: whole(boostAmt) })} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Add XP boost</button>
+            <button type="button" disabled={busy} onClick={() => void givePack({ motor: motorId })} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Give motor</button>
+            <button type="button" disabled={busy} onClick={() => void givePack({ skin: skinId })} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Give skin</button>
+            <button type="button" disabled={busy} onClick={() => void givePack({ premium: true })} className="rounded-full bg-[#ffe14a] px-3 py-1.5 text-xs font-black text-black disabled:opacity-40">Give premium pass</button>
+            <button type="button" disabled={busy} onClick={() => void givePack({ premium: false })} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Remove premium pass</button>
           </div>
         </div>
       )}
