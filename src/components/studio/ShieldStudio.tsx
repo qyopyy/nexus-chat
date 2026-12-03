@@ -42,6 +42,7 @@ import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import { Card, H } from "./Studio";
 import { NEED, gate, needPlan, useMyTier } from "@/lib/premium";
+import { SHIELD_FILE_MAX } from "@/lib/shieldLimit";
 
 type Draft = { id: string; file: File; title: string; artist: string; isrc: string; upc: string; docs: { file: File; kind: DocKind }[]; lockUntil: string; keep: boolean; tiktok: boolean; allow: string[]; step?: RegisterStep; error?: string; done?: boolean };
 
@@ -72,8 +73,11 @@ export default function ShieldStudio() {
   useEffect(() => void load(), [load]);
 
   const add = (files: FileList | File[]) => {
-    const list = [...files].filter((f) => f.type.startsWith("audio/") || /\.(wav|flac|mp3|m4a|aac|ogg|aiff?)$/i.test(f.name));
-    if (!list.length) return toast("Pick audio files (WAV, FLAC, MP3, M4A…)", "error");
+    const picked = [...files].filter((f) => f.type.startsWith("audio/") || /\.(wav|flac|mp3|m4a|aac|ogg|aiff?)$/i.test(f.name));
+    if (!picked.length) return toast("Pick audio files (WAV, FLAC, MP3, M4A…)", "error");
+    const list = picked.filter((f) => f.size <= SHIELD_FILE_MAX);
+    if (list.length < picked.length) toast("Each song can be up to 5 GB", "error");
+    if (!list.length) return;
     setDrafts((d) => [
       ...d,
       ...list.map((f) => ({ id: crypto.randomUUID(), file: f, title: f.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").slice(0, 200), artist: myName, isrc: "", upc: "", docs: [], lockUntil: "", keep: true, tiktok: true, allow: [] })),
@@ -178,7 +182,7 @@ export default function ShieldStudio() {
             >
               <Upload className="size-7 text-sub" />
               <div className="font-semibold">Drop songs here or tap to choose</div>
-              <div className="text-xs text-sub">WAV, FLAC, MP3, M4A · several at once</div>
+              <div className="text-xs text-sub">WAV, FLAC, MP3, M4A · up to 5 GB each · several at once</div>
               <input ref={pick} type="file" multiple accept="audio/*,.wav,.flac,.mp3,.m4a,.aiff" hidden onChange={(e) => (e.target.files && add(e.target.files), (e.target.value = ""))} />
             </div>
             {drafts.length > 0 && (
