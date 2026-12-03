@@ -8,18 +8,25 @@ import { setPref, usePrefs } from "@/lib/prefs";
 import { BG_ANIMS, FONT_GROUPS, FONTS, THEME_GROUPS, THEMES, parseDiscordThemeCss, type ThemeColors } from "@/lib/theme";
 import { supabase, errorText } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/store";
 import { getPerfMode, isLiteNow, onPerfChange, setPerfMode } from "@/lib/perfClient";
 import type { PerfMode } from "@/lib/perf";
 
 const ACCENTS = ["#2aabee", "#5865f2", "#ff4da6", "#eb459e", "#ed4245", "#faa61a", "#3ba55d", "#1abc9c", "#9b59b6", "#ff8a5b", "#ff71ce", "#ffffff"];
 
-const H = ({ children }: { children: React.ReactNode }) => <h2 className="mb-5 text-xl font-bold">{children}</h2>;
-const Label = ({ children, hint }: { children: React.ReactNode; hint?: string }) => (
-  <div className="mb-2">
-    <div className="text-xs font-bold tracking-wide text-sub uppercase">{children}</div>
-    {hint && <div className="mt-0.5 text-xs text-faint">{hint}</div>}
-  </div>
-);
+const H = ({ children }: { children: React.ReactNode }) => {
+  const t = useT();
+  return <h2 className="mb-5 text-xl font-bold">{typeof children === "string" ? t(children) : children}</h2>;
+};
+const Label = ({ children, hint }: { children: React.ReactNode; hint?: string }) => {
+  const t = useT();
+  return (
+    <div className="mb-2">
+      <div className="text-xs font-bold tracking-wide text-sub uppercase">{typeof children === "string" ? t(children.trim()) : children}</div>
+      {hint && <div className="mt-0.5 text-xs text-faint">{t(hint)}</div>}
+    </div>
+  );
+};
 
 function Range({ value, min, max, step, onChange, fmt }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; fmt: (v: number) => string }) {
   return (
@@ -40,6 +47,7 @@ function Range({ value, min, max, step, onChange, fmt }: { value: number; min: n
 }
 
 function PerfPicker() {
+  const t = useT();
   const [mode, setMode] = useState<PerfMode>("auto");
   const [lite, setLite] = useState(false);
   useEffect(() => {
@@ -57,10 +65,11 @@ function PerfPicker() {
   ];
   return (
     <div className="mb-4">
-      <div className="mb-1 text-sm font-semibold text-txt">Performance</div>
+      <div className="mb-1 text-sm font-semibold text-txt">{t("Performance")}</div>
       <div className="mb-2 text-xs text-sub">
-        Lite turns off blur glass, looping decorations and the video wallpaper so Nexus runs smoothly on slower laptops and phones.
-        Auto picks for you{mode === "auto" ? ` — right now: ${lite ? "Lite" : "Full"}` : ""}.
+        {t("Lite turns off blur glass, looping decorations and the video wallpaper so Nexus runs smoothly on slower laptops and phones.")}{" "}
+        {t("Auto picks for you")}
+        {mode === "auto" ? ` — ${t("right now")}: ${t(lite ? "Lite" : "Full")}` : ""}.
       </div>
       <div className="flex gap-2">
         {opts.map((o) => (
@@ -70,7 +79,7 @@ function PerfPicker() {
             onClick={() => setPerfMode(o.id)}
             className={"min-h-10 flex-1 rounded-lg px-3 py-2 text-sm font-semibold " + (mode === o.id ? "bg-accent text-white" : "bg-side text-sub hover:text-txt")}
           >
-            {o.label}
+            {t(o.label)}
           </button>
         ))}
       </div>
@@ -79,11 +88,12 @@ function PerfPicker() {
 }
 
 function Switch({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const t = useT();
   return (
     <label className="flex cursor-pointer items-center justify-between gap-4 border-b border-line/60 py-3">
       <span>
-        <span className="block font-medium">{label}</span>
-        {hint && <span className="block text-sm text-sub">{hint}</span>}
+        <span className="block font-medium">{t(label)}</span>
+        {hint && <span className="block text-sm text-sub">{t(hint)}</span>}
       </span>
       <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className={cn("relative h-6 w-10 shrink-0 rounded-full transition", checked ? "bg-ok" : "bg-faint")}>
         <span className={cn("absolute top-0.5 size-5 rounded-full bg-white transition-all", checked ? "left-[18px]" : "left-0.5")} />
@@ -93,6 +103,7 @@ function Switch({ label, hint, checked, onChange }: { label: string; hint?: stri
 }
 
 export default function AppearanceSection() {
+  const t = useT();
   const a = useAppearance((s) => s);
   const me = useApp((s) => s.userId);
   const welcomeSplash = usePrefs((s) => s.welcomeSplash !== false);
@@ -183,9 +194,9 @@ export default function AppearanceSection() {
   return (
     <>
       <div className="mb-5 flex items-center justify-between">
-        <h2 className="text-xl font-bold">Appearance</h2>
+        <h2 className="text-xl font-bold">{t("Appearance")}</h2>
         <button onClick={() => (resetAppearance(), setBgUrl(""), setBgVideo(""), setCss(""))} className="flex items-center gap-1.5 text-sm text-sub hover:text-txt">
-          <RotateCcw className="size-4" /> Reset all
+          <RotateCcw className="size-4" /> {t("Reset all")}
         </button>
       </div>
 

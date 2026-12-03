@@ -6,6 +6,7 @@ import { useApp, openModal, toast } from "@/store/app";
 import { loadSpace, markSpaceRead } from "@/lib/data";
 import { haptic } from "@/lib/haptics";
 import { cn, initials } from "@/lib/utils";
+import { useT } from "@/lib/i18n/store";
 import {
   isFavoriteSpace,
   isSpaceMuted,
@@ -30,6 +31,7 @@ export default function MobileSpaces() {
 }
 
 function SpaceList() {
+  const t = useT();
   const spaces = useApp((s) => s.spaces);
   const channels = useApp((s) => s.channels);
   const members = useApp((s) => s.spaceMembers);
@@ -74,7 +76,7 @@ function SpaceList() {
   return (
     <div ref={scroller} className="h-full overflow-y-auto overscroll-contain">
       <LargeTitle
-        title="My Servers"
+        title={t("My Servers")}
         scroller={scroller}
         right={
           <div className="flex items-center gap-1">
@@ -109,7 +111,7 @@ function SpaceList() {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search servers"
+              placeholder={t("Search servers")}
               className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint"
             />
           </div>
@@ -123,10 +125,10 @@ function SpaceList() {
         {spaces.length === 0 && (
           <div className="rounded-3xl border border-dashed border-white/15 p-8 text-center">
             <div className="mb-2 text-5xl">🪐</div>
-            <div className="text-lg font-bold">Your own corner of the internet</div>
-            <p className="mt-1 text-sm text-sub">Servers have text channels, voice rooms and screen sharing.</p>
+            <div className="text-lg font-bold">{t("Your own corner of the internet")}</div>
+            <p className="mt-1 text-sm text-sub">{t("Servers have text channels, voice rooms and screen sharing.")}</p>
             <button onClick={() => openModal("createSpace")} className="mt-4 rounded-xl bg-accent px-5 py-2.5 font-semibold text-white active:scale-95">
-              Create or join
+              {t("Create or join")}
             </button>
           </div>
         )}

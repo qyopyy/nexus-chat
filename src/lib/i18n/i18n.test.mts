@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { cleanTranslation, compileMatchers, fill, parseJsonObject, translateText } from "./core.ts";
 import { HU, EN_KEYS } from "./dict.ts";
+import { chromeDict } from "./chrome.ts";
 import { guessLang, LANGS, langByCode } from "./langs.ts";
 import { classifyLine } from "../transit/types.ts";
 
@@ -54,6 +55,21 @@ test("language list", () => {
   assert.equal(guessLang(["pt-BR"]), "pt");
   assert.equal(guessLang(["zh-TW"]), "zh-TW");
   assert.equal(guessLang(["xx"]), "en");
+});
+test("settings rows and the phone tab bar have Hungarian", () => {
+  for (const k of ["Settings", "Your account", "My Account", "Privacy & Safety", "Chat & Typing", "Chats", "Servers", "Gram", "Videos", "Music", "You", "My Servers", "Edit profile", "Notifications", "Log out"]) {
+    assert.equal(typeof HU[k], "string", k);
+    assert.ok(HU[k].length > 0, k);
+  }
+  assert.equal(HU.You, "Én");
+  assert.equal(HU.Servers, "Szerverek");
+  for (const code of ["de", "fr", "es", "it", "pl", "ro", "tr", "ja", "ru"]) {
+    const d = chromeDict(code);
+    assert.equal(d.Chats.length > 0, true, code);
+    assert.equal(typeof d.Servers, "string", code);
+    assert.equal(typeof d.You, "string", code);
+    assert.equal(typeof d.Music, "string", code);
+  }
 });
 test("every transit line type label has a Hungarian entry", () => {
   for (const k of ["InterCity", "Fast train", "Regional train", "HÉV city train", "Express bus", "Regional bus (Volán)", "Ferry", "City train (S-line)", "Night bus", "Day bus"]) assert.ok(HU[k], k);

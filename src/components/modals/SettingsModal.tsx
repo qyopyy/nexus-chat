@@ -33,7 +33,23 @@ import EmojiManager from "@/components/space/EmojiManager";
 
 type Section = "account" | "connections" | "emojis" | "privacy" | "network" | "language" | "appearance" | "accessibility" | "chat" | "voice" | "vavatar" | "notifications" | "advanced" | "admin" | "devmode";
 const ALL: Section[] = ["account", "connections", "emojis", "privacy", "network", "language", "appearance", "accessibility", "chat", "voice", "vavatar", "notifications", "advanced", "admin", "devmode"];
-const MOBILE_LABEL: Partial<Record<Section, string>> = { network: "Network", vavatar: "V-Avatar", chat: "Chat", privacy: "Privacy", advanced: "Data", devmode: "Dev mode" };
+const SECTION_LABEL: Record<Section, string> = {
+  account: "My Account",
+  connections: "Connections",
+  emojis: "Custom emojis",
+  privacy: "Privacy & Safety",
+  network: "Network & Ad blocking",
+  language: "Language",
+  appearance: "Appearance & fonts",
+  accessibility: "Accessibility",
+  chat: "Chat & Typing",
+  voice: "Voice & Video",
+  vavatar: "V-Avatar",
+  notifications: "Notifications",
+  advanced: "Data & Advanced",
+  admin: "Admin Panel",
+  devmode: "Dev / updating",
+};
 
 const MOBILE_GROUPS: { title: string; items: [Section, string, React.ReactNode, string][] }[] = [
   {
@@ -99,14 +115,14 @@ function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; is
       ))}
       <div className="mt-4 px-4 space-y-2">
         <a href="/locator" className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-side px-3.5 text-left font-semibold active:bg-white/[.06]">
-          <MapPin className="size-5" /> Locator
+          <MapPin className="size-5" /> {t("Locator")}
         </a>
         <a href="/phone" className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-side px-3.5 text-left font-semibold active:bg-white/[.06]">
           <MonitorSmartphone className="size-5" /> {t("Phone Link")}
         </a>
         {panelOn && (
           <a href="/panel" className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-side px-3.5 text-left font-semibold active:bg-white/[.06]">
-            <Disc3 className="size-5" /> Panel
+            <Disc3 className="size-5" /> {t("Panel")}
           </a>
         )}
         <button onClick={() => openModal("premium")} className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-side px-3.5 text-left font-semibold text-[#f0b232] active:bg-white/[.06]">
@@ -166,46 +182,46 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
     <div className="fixed inset-0 z-50 flex animate-fade bg-chat">
       <aside className="hidden w-[260px] shrink-0 justify-end bg-side py-14 pr-2 sm:flex">
         <div className="w-[200px] space-y-0.5 text-[15px]">
-          <p className="px-2.5 pb-1 text-xs font-bold tracking-wide text-sub uppercase">User Settings</p>
+          <p className="px-2.5 pb-1 text-xs font-bold tracking-wide text-sub uppercase">{t("User Settings")}</p>
           {nav("account", t("My Account"), <User className="size-4" />)}
           {nav("connections", t("Connections"), <Link2 className="size-4" />)}
           {nav("privacy", t("Privacy & Safety"), <ShieldCheck className="size-4" />)}
           {nav("network", t("Network & Ad blocking"), <Wifi className="size-4" />)}
-          <p className="px-2.5 pt-4 pb-1 text-xs font-bold tracking-wide text-sub uppercase">App Settings</p>
+          <p className="px-2.5 pt-4 pb-1 text-xs font-bold tracking-wide text-sub uppercase">{t("App Settings")}</p>
           {nav("language", t("Language"), <Languages className="size-4" />)}
           {nav("appearance", t("Appearance & fonts"), <Palette className="size-4" />)}
           {nav("accessibility", t("Accessibility"), <Accessibility className="size-4" />)}
           {nav("chat", t("Chat & Typing"), <Keyboard className="size-4" />)}
-          {nav("emojis", "Custom emojis", <Smile className="size-4" />)}
-          {nav("voice", "Voice & Video", <Mic className="size-4" />)}
-          {nav("vavatar", "V-Avatar", <Sparkles className="size-4" />)}
-          {nav("notifications", "Notifications", <Bell className="size-4" />)}
-          {nav("advanced", "Data & Advanced", <Database className="size-4" />)}
+          {nav("emojis", t("Custom emojis"), <Smile className="size-4" />)}
+          {nav("voice", t("Voice & Video"), <Mic className="size-4" />)}
+          {nav("vavatar", t("V-Avatar"), <Sparkles className="size-4" />)}
+          {nav("notifications", t("Notifications"), <Bell className="size-4" />)}
+          {nav("advanced", t("Data & Advanced"), <Database className="size-4" />)}
           <a href="/locator" className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sub transition hover:bg-hover hover:text-txt">
-            <MapPin className="size-4" /> Locator
+            <MapPin className="size-4" /> {t("Locator")}
           </a>
           <a href="/phone" className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sub transition hover:bg-hover hover:text-txt">
-            <MonitorSmartphone className="size-4" /> Phone Link
+            <MonitorSmartphone className="size-4" /> {t("Phone Link")}
           </a>
           {panelOn && (
             <a href="/panel" className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sub transition hover:bg-hover hover:text-txt">
-              <Disc3 className="size-4" /> Panel
+              <Disc3 className="size-4" /> {t("Panel")}
             </a>
           )}
           <button onClick={() => openModal("premium")} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left font-semibold text-[#f0b232] transition hover:bg-hover">
             <Crown className="size-4" />
-            Nexus Premium
+            {t("Nexus Premium")}
           </button>
           {isStaff && (
             <>
-              <p className="px-2.5 pt-4 pb-1 text-xs font-bold tracking-wide text-sub uppercase">Staff</p>
-              {nav("admin", "Admin Panel", <Shield className="size-4 text-dnd" />)}
+              <p className="px-2.5 pt-4 pb-1 text-xs font-bold tracking-wide text-sub uppercase">{t("Staff")}</p>
+              {nav("admin", t("Admin Panel"), <Shield className="size-4 text-dnd" />)}
               {isAdmin && (
                 <a href="/admin" className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sub transition hover:bg-hover hover:text-txt">
-                  <Shield className="size-4 text-dnd" /> Admin desk
+                  <Shield className="size-4 text-dnd" /> {t("Admin desk")}
                 </a>
               )}
-              {isAdmin && nav("devmode", "Dev / updating", <Construction className="size-4 text-amber-400" />)}
+              {isAdmin && nav("devmode", t("Dev / updating"), <Construction className="size-4 text-amber-400" />)}
             </>
           )}
           <div className="my-2 h-px bg-line" />
@@ -217,22 +233,22 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
             }}
             className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-dnd hover:bg-hover"
           >
-            Log Out <LogOut className="size-4" />
+            {t("Log Out")} <LogOut className="size-4" />
           </button>
         </div>
       </aside>
       <div className="min-w-0 flex-1 overflow-y-auto">
         {home && <MobileSettingsHome isStaff={isStaff} isAdmin={isAdmin} onPick={go} />}
         <div className={cn("no-scrollbar sticky top-0 z-10 items-center gap-2 overflow-x-auto border-b border-line bg-chat/95 p-3 pt-safe-3 backdrop-blur sm:hidden", home ? "hidden" : "flex")}>
-          <button onClick={() => setHome(true)} className="flex h-8 shrink-0 items-center gap-0.5 rounded-full bg-hover pr-3 pl-1.5 text-sm font-semibold" aria-label="All settings">
-            <ChevronLeft className="size-4" /> Settings
+          <button onClick={() => setHome(true)} className="flex h-8 shrink-0 items-center gap-0.5 rounded-full bg-hover pr-3 pl-1.5 text-sm font-semibold" aria-label={t("All settings")}>
+            <ChevronLeft className="size-4" /> {t("Settings")}
           </button>
           <button onClick={closeModal} className="grid size-8 shrink-0 place-items-center rounded-full bg-hover text-sub" aria-label="Close settings">
             <X className="size-4" />
           </button>
           {ALL.filter((x) => (x !== "admin" || isStaff) && (x !== "devmode" || isAdmin)).map((s) => (
             <button key={s} onClick={() => setSection(s)} className={cn("shrink-0 rounded-md px-3 py-1 text-sm capitalize", section === s ? "bg-active" : "text-sub")}>
-              {MOBILE_LABEL[s] ?? s}
+              {t(SECTION_LABEL[s])}
             </button>
           ))}
         </div>
@@ -258,7 +274,7 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
           {section === "admin" && isStaff && <AdminPanel focusUser={focusUser} />}
           {section === "devmode" && isAdmin && (
             <>
-              <H>Development / updating mode</H>
+              <H>{t("Development / updating mode")}</H>
               <p className="-mt-3 mb-5 text-sm text-sub">Admins only. Toggle this on while Nexus is updating — members see “we&apos;ll be back soon.”</p>
               <DevelopmentModePanel variant="settings" />
             </>
@@ -266,7 +282,7 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
           {section === "chat" && <ChatSection />}
           {section === "emojis" && (
             <>
-              <h2 className="mb-4 text-xl font-bold">Custom emojis</h2>
+              <h2 className="mb-4 text-xl font-bold">{t("Custom emojis")}</h2>
               <EmojiManager spaceId={null} canEdit />
               <p className="mt-4 text-[12px] text-sub">Server owners and admins can add server emojis in Server hub → Emojis. Type :name: in any chat or pick them from the emoji picker.</p>
             </>
@@ -311,6 +327,7 @@ const BANNERS = [
 ];
 
 function AccountSection() {
+  const t = useT();
   const me = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
   const [name, setName] = useState(me?.display_name ?? "");
   const [status, setStatus] = useState(me?.custom_status ?? "");
@@ -339,7 +356,7 @@ function AccountSection() {
         onClick={() => window.dispatchEvent(new Event("nexus-whats-new"))}
         className="mb-4 w-full rounded-xl bg-rail px-4 py-3 text-left text-sm font-semibold hover:bg-hover"
       >
-        What's new in Nexus 1.18
+        {t("What's new in Nexus 1.18")}
       </button>
       <div className="overflow-hidden rounded-xl bg-rail">
         <div
@@ -375,7 +392,7 @@ function AccountSection() {
             }}
           />
           <button onClick={() => file.current?.click()} disabled={uploading} className="flex w-full items-center justify-center gap-2 rounded-md bg-accent px-3 py-2 text-sm font-semibold text-white hover:bg-accent-2 disabled:opacity-50 sm:w-auto">
-            <Upload className="size-4" /> {uploading ? "Uploading…" : "Change avatar"}
+            <Upload className="size-4" /> {uploading ? t("Uploading…") : t("Change avatar")}
           </button>
         </div>
         <div className="space-y-6 bg-side p-4">
@@ -393,13 +410,13 @@ function AccountSection() {
             <div className="flex gap-2">
               <input value={status} maxLength={80} onChange={(e) => setStatus(e.target.value)} placeholder="🎧 cooking beats" className="min-w-0 flex-1 rounded-md bg-rail px-3 py-2 outline-none focus:ring-2 focus:ring-accent/60" />
               <select value={clearAfter} onChange={(e) => setClearAfter(e.target.value)} className="rounded-md bg-rail px-2 py-2 text-sm outline-none" aria-label="Clear status after">
-                <option value="keep">{me.status_until ? `Clears ${new Date(me.status_until).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : "Don't clear"}</option>
-                <option value="30">Clear in 30 min</option>
-                <option value="60">Clear in 1 hour</option>
-                <option value="240">Clear in 4 hours</option>
-                <option value="today">Clear tonight</option>
-                <option value="week">Clear in a week</option>
-                {me.status_until && <option value="never">Don&apos;t clear</option>}
+                <option value="keep">{me.status_until ? `${t("Clears")} ${new Date(me.status_until).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : t("Don't clear")}</option>
+                <option value="30">{t("Clear in 30 min")}</option>
+                <option value="60">{t("Clear in 1 hour")}</option>
+                <option value="240">{t("Clear in 4 hours")}</option>
+                <option value="today">{t("Clear tonight")}</option>
+                <option value="week">{t("Clear in a week")}</option>
+                {me.status_until && <option value="never">{t("Don't clear")}</option>}
               </select>
             </div>
           </div>
@@ -418,7 +435,7 @@ function AccountSection() {
               }}
               className="rounded-md bg-ok px-4 py-2 text-sm font-semibold text-white hover:bg-ok/85 disabled:opacity-40"
             >
-              Save Changes
+              {t("Save Changes")}
             </button>
           </div>
 
@@ -478,7 +495,7 @@ function AccountSection() {
               ))}
               {me.avatar_url && (
                 <button onClick={() => void updateMyProfile({ avatar_url: null })} className="rounded-md px-3 text-sm text-dnd hover:underline">
-                  Remove avatar image
+                  {t("Remove avatar image")}
                 </button>
               )}
             </div>
@@ -503,6 +520,7 @@ function useDevices() {
 }
 
 function VoiceSection() {
+  const t = useT();
   const s = useCall((st) => st.settings);
   const clearActive = useCall((st) => st.clearActive);
   const inCall = useCall((st) => st.status !== "idle");
@@ -616,7 +634,7 @@ function VoiceSection() {
         <div className="flex items-center gap-3">
           {!inCall && (
             <button onClick={() => setTesting((v) => !v)} className={cn("rounded-md px-4 py-2 text-sm font-semibold text-white", testing ? "bg-dnd" : "bg-accent hover:bg-accent-2")}>
-              {testing ? "Stop Testing" : "Let's Check"}
+              {testing ? t("Stop Testing") : t("Let's Check")}
             </button>
           )}
           <div className="relative h-3 flex-1 overflow-hidden rounded-full bg-rail">
@@ -632,7 +650,7 @@ function VoiceSection() {
         {(["vad", "ptt"] as const).map((m) => (
           <label key={m} className={cn("flex cursor-pointer items-center gap-3 rounded-md px-3 py-2.5", s.mode === m ? "bg-active" : "bg-side hover:bg-hover")}>
             <input type="radio" checked={s.mode === m} onChange={() => void updateSettings({ mode: m })} className="size-4 accent-accent" />
-            {m === "vad" ? "Voice Activity" : "Push to Talk"}
+            {m === "vad" ? t("Voice Activity") : t("Push to Talk")}
           </label>
         ))}
       </div>
@@ -643,7 +661,7 @@ function VoiceSection() {
           <div className="flex items-center gap-3">
             <kbd className="min-w-28 rounded-md border border-line bg-rail px-3 py-2 text-center font-mono">{recordingKey ? "Press a key…" : s.pttKey.replace(/^Key|^Digit/, "")}</kbd>
             <button onClick={() => setRecordingKey(true)} className="rounded-md bg-side px-4 py-2 text-sm font-semibold hover:bg-hover">
-              {recordingKey ? "Recording…" : "Edit Keybind"}
+              {recordingKey ? t("Recording…") : t("Edit Keybind")}
             </button>
           </div>
           <p className="mt-2 text-xs text-sub">Hold the key while the app is focused to talk. (Browsers can&apos;t capture keys when the tab is in the background.)</p>
@@ -670,8 +688,8 @@ function VoiceSection() {
           ] as [NoiseMode, string, string][]
         ).map(([id, label, hint]) => (
           <button key={id} onClick={() => void updateSettings({ noiseMode: id })} className={cn("rounded-xl p-3 text-left ring-2 transition", s.noiseMode === id ? "bg-accent/15 ring-accent" : "bg-side ring-transparent hover:bg-hover")}>
-            <span className="block font-semibold">{label}</span>
-            <span className="mt-0.5 block text-xs text-sub">{hint}</span>
+            <span className="block font-semibold">{t(label)}</span>
+            <span className="mt-0.5 block text-xs text-sub">{t(hint)}</span>
           </button>
         ))}
       </div>
@@ -689,8 +707,8 @@ function VoiceSection() {
             ] as [VoiceQuality, string, string][]
           ).map(([q, label, hint]) => (
             <button key={q} onClick={() => void updateSettings({ voiceQuality: q, qualityV: 3 })} className={cn("rounded-xl p-3 text-left ring-2 transition", s.voiceQuality === q ? "bg-accent/15 ring-accent" : "bg-side ring-transparent hover:bg-hover")}>
-              <span className="block font-semibold">{label}</span>
-              <span className="mt-0.5 block text-xs text-sub">{hint}</span>
+              <span className="block font-semibold">{t(label)}</span>
+              <span className="mt-0.5 block text-xs text-sub">{t(hint)}</span>
             </button>
           ))}
         </div>
@@ -729,7 +747,7 @@ function VoiceSection() {
             }}
             className="flex items-center gap-2 rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-2"
           >
-            <Camera className="size-4" /> Test Video
+            <Camera className="size-4" /> {t("Test Video")}
           </button>
         )}
       </div>
@@ -771,6 +789,7 @@ function VoiceSection() {
 }
 
 function NotificationSection() {
+  const t = useT();
   const { state, busy } = usePush();
   const isOwner = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null) >= 4);
   const [status, setStatus] = useState<{ web: boolean; fcm: boolean; devices: number } | null>(null);
@@ -789,7 +808,7 @@ function NotificationSection() {
     <>
       <H>Notifications</H>
       <div className="rounded-xl bg-side p-4">
-        <div className="font-medium">Push notifications on this device</div>
+        <div className="font-medium">{t("Push notifications on this device")}</div>
         <p className="mt-1 mb-3 text-sm text-sub">
           Get a notification for new messages and incoming calls — even when Nexus is closed. Muted chats and Do Not Disturb stay quiet; in spaces you only get @mentions.
         </p>
@@ -803,7 +822,7 @@ function NotificationSection() {
             )}
             {state === "on" && (
               <button onClick={() => void disablePush()} className="rounded-md bg-white/10 px-3 py-1.5 text-sm font-semibold hover:bg-white/15">
-                Turn off
+                {t("Turn off")}
               </button>
             )}
           </div>
@@ -822,7 +841,7 @@ function NotificationSection() {
           <span className="text-sm text-sub">Not supported here. Use Chrome, Edge, Firefox or Safari (on iPhone: the Home Screen app).</span>
         ) : (
           <button disabled={busy} onClick={() => void enablePush()} className="rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-2 disabled:opacity-60">
-            {busy ? "Turning on…" : "Turn on notifications"}
+            {busy ? t("Turning on…") : t("Turn on notifications")}
           </button>
         )}
         {status && <div className="mt-3 text-xs text-sub">Devices receiving your notifications: {status.devices}</div>}

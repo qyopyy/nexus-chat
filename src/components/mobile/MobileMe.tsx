@@ -21,6 +21,7 @@ import { supabase } from "@/lib/supabase";
 import { roleRank } from "@/lib/theme";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/store";
 import { setPref, usePrefs } from "@/lib/prefs";
 import Avatar from "@/components/ui/Avatar";
 import NameTag, { Badges } from "@/components/ui/NameTag";
@@ -37,6 +38,7 @@ const STATUSES: { id: UserStatus; label: string; dot: string }[] = [
 ];
 
 export default function MobileMe() {
+  const t = useT();
   const me = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
   const myStatus = useApp((s) => s.myStatus);
   const friends = useApp((s) => s.friendships.filter((f) => f.status === "accepted").length);
@@ -55,7 +57,7 @@ export default function MobileMe() {
       <span className="grid size-8 place-items-center rounded-[9px] text-white" style={{ background: tint }}>
         {icon}
       </span>
-      <span className="flex-1 text-[16px]">{label}</span>
+      <span className="flex-1 text-[16px]">{t(label)}</span>
       {right}
       <ChevronRight className="size-5 text-sub/70" />
     </button>
@@ -64,7 +66,7 @@ export default function MobileMe() {
   return (
     <div ref={scroller} className="h-full overflow-y-auto overscroll-contain">
       <LargeTitle
-        title="You"
+        title={t("You")}
         scroller={scroller}
         right={
           <button onClick={() => openModal("settings")} className="grid size-10 place-items-center rounded-full text-accent active:bg-white/10" aria-label="Settings">
@@ -110,7 +112,7 @@ export default function MobileMe() {
             ].map(([n, l]) => (
               <div key={l as string} className="rounded-2xl bg-white/[.05] py-2.5">
                 <div className="text-lg font-bold tabular-nums">{n}</div>
-                <div className="text-[12px] text-sub">{l}</div>
+                <div className="text-[12px] text-sub">{t(String(l))}</div>
               </div>
             ))}
           </div>
@@ -122,8 +124,8 @@ export default function MobileMe() {
         <div className="flex items-center gap-3">
           <span className="grid size-12 place-items-center rounded-2xl bg-black/25 text-2xl ring-1 ring-white/10">📲</span>
           <div className="min-w-0 flex-1">
-            <div className="text-[20px] font-extrabold text-white">Phone Link &amp; Drop</div>
-            <div className="truncate text-[13px] text-white/70">Send files between devices · link your phone</div>
+            <div className="text-[20px] font-extrabold text-white">{t("Phone Link & Drop")}</div>
+            <div className="truncate text-[13px] text-white/70">{t("Send files between devices · link your phone")}</div>
           </div>
           <ChevronRight className="size-5 shrink-0 text-white/60" />
         </div>
@@ -149,7 +151,7 @@ export default function MobileMe() {
                 <span className="size-1.5 rounded-full bg-[#86efac]" />
               </div>
               <div className="text-[20px] font-extrabold text-white">Wump</div>
-              <div className="truncate text-[13px] text-white/70">Nearby · friends · realtime DMs</div>
+              <div className="truncate text-[13px] text-white/70">{t("Nearby · friends · realtime DMs")}</div>
             </div>
             <MapPin className="size-5 shrink-0 text-[#86efac]" />
           </div>
@@ -168,7 +170,7 @@ export default function MobileMe() {
             className={cn("flex items-center justify-center gap-1.5 rounded-xl py-2 text-[13px] font-semibold transition", myStatus === s.id ? "bg-white/[.12] text-txt" : "text-sub")}
           >
             <span className={cn("size-2 rounded-full", s.dot)} />
-            {s.label}
+            {t(s.label)}
           </button>
         ))}
       </div>
@@ -221,14 +223,14 @@ export default function MobileMe() {
       </div>
 
       <div className="mx-4 mt-4 overflow-hidden rounded-2xl bg-side">
-        {row(<Settings className="size-[18px]" />, "#4e5058", "Settings", () => openModal("settings"), <span className="mr-1 text-sm text-sub">All settings</span>)}
+        {row(<Settings className="size-[18px]" />, "#4e5058", "Settings", () => openModal("settings"), <span className="mr-1 text-sm text-sub">{t("All settings")}</span>)}
       </div>
 
       <div className="mx-4 mt-4 overflow-hidden rounded-2xl bg-side [&>button+button]:border-t [&>button+button]:border-white/[.05]">
         {row(<UserPen className="size-[18px]" />, "#5865f2", "Edit profile", () => openModal("settings", "account"))}
-        {row(<Shield className="size-[18px]" />, "#10b981", "Nexus Guard — link shield & 24/7 watch", () => window.location.assign("/guard"), <span className="mr-1 text-sm text-sub">Protect</span>)}
-        {row(<Shield className="size-[18px]" />, "#fb7185", "Video converter — MOV and HEVC to MP4", () => window.location.assign("/convert"), <span className="mr-1 text-sm text-sub">Convert</span>)}
-        {row(<Shield className="size-[18px]" />, "#23a55a", "Security & 2FA", () => openModal("settings", "account"), <span className="mr-1 text-sm text-sub">Authy · Flipper</span>)}
+        {row(<Shield className="size-[18px]" />, "#10b981", "Nexus Guard — link shield & 24/7 watch", () => window.location.assign("/guard"), <span className="mr-1 text-sm text-sub">{t("Protect")}</span>)}
+        {row(<Shield className="size-[18px]" />, "#fb7185", "Video converter — MOV and HEVC to MP4", () => window.location.assign("/convert"), <span className="mr-1 text-sm text-sub">{t("Convert")}</span>)}
+        {row(<Shield className="size-[18px]" />, "#23a55a", "Security & 2FA", () => openModal("settings", "account"), <span className="mr-1 text-sm text-sub">{t("Authy · Flipper")}</span>)}
         {row(<Sparkles className="size-[18px]" />, "#eb459e", "Avatar & decorations", () => openModal("settings", "account"))}
         {row(<Palette className="size-[18px]" />, "#9b59b6", "Themes & appearance", () => openModal("settings", "appearance"))}
       </div>
@@ -243,7 +245,7 @@ export default function MobileMe() {
         {row(
           buttonFx ? <Volume2 className="size-[18px]" /> : <VolumeX className="size-[18px]" />,
           "#5865f2",
-          `Button FX ${buttonFx ? "on" : "off"}`,
+          buttonFx ? "Button FX on" : "Button FX off",
           () => {
             haptic.select();
             setPref("buttonFx", !buttonFx);
@@ -270,16 +272,16 @@ export default function MobileMe() {
 
       <div className="mx-4 mt-4 overflow-hidden rounded-2xl bg-side [&>a+a]:border-t [&>a+a]:border-white/[.05]">
         <a href="/iphone" className="flex w-full items-center px-4 py-3.5 text-[16px] font-semibold active:bg-white/[.06]">
-          iPhone tools
+          {t("iPhone tools")}
         </a>
         <a href="/locator" className="flex w-full items-center px-4 py-3.5 text-[16px] font-semibold active:bg-white/[.06]">
-          Locator
+          {t("Locator")}
         </a>
         <a href="/share" className="flex w-full items-center px-4 py-3.5 text-[16px] font-semibold active:bg-white/[.06]">
-          Share &amp; Link (Drop)
+          {t("Share & Link (Drop)")}
         </a>
         <a href="/phone" className="flex w-full items-center px-4 py-3.5 text-[16px] font-semibold active:bg-white/[.06]">
-          Phone Link
+          {t("Phone Link")}
         </a>
       </div>
 
@@ -291,7 +293,7 @@ export default function MobileMe() {
           }}
           className="flex w-full items-center justify-center gap-2 py-3.5 text-[16px] font-semibold text-[#ff6b6b] active:bg-white/[.06]"
         >
-          <LogOut className="size-[18px]" /> Log out
+          <LogOut className="size-[18px]" /> {t("Log out")}
         </button>
       </div>
 
