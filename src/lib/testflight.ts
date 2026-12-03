@@ -1,7 +1,7 @@
 /** TestFlight public invite links — shared as nexusproject.cc/beta (all apps) or /beta/<app> (one app). */
 import { SITE } from "@/lib/seo";
 
-export type TfApp = "nexus" | "wump" | "browser" | "link";
+export type TfApp = "nexus" | "wump" | "browser" | "link" | "tv";
 export type TfLink = { app: TfApp; url: string; note: string | null; opens: number; updated_at: string };
 
 export const TF_APPS: { id: TfApp; name: string; blurb: string; color: string }[] = [
@@ -9,6 +9,7 @@ export const TF_APPS: { id: TfApp; name: string; blurb: string; color: string }[
   { id: "wump", name: "Wump", blurb: "Live map with your friends", color: "#22c55e" },
   { id: "browser", name: "Nexus Browser", blurb: "Private browser with shields", color: "#0ea5e9" },
   { id: "link", name: "Nexus Link", blurb: "Your link-in-bio page", color: "#f97316" },
+  { id: "tv", name: "Nexus TV", blurb: "Nexus on Apple TV", color: "#7cff6b" },
 ];
 
 export const TF_URL_RE = /^https:\/\/testflight\.apple\.com\/join\/[A-Za-z0-9]{6,16}$/;
