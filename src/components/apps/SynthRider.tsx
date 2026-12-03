@@ -25,10 +25,26 @@ import {
   saveRider,
   type RiderSave,
 } from "@/lib/synthRider";
-import { useApp } from "@/store/app";
+import { toast, useApp } from "@/store/app";
 import RiderTrack from "./RiderTrack";
+import { RIDER_THEMES, backgroundFileOk, loadBackground, saveBackground, themeById } from "@/lib/riderLook";
 
 const LEGACY_BEST = "nx.synth-rider-best";
+
+async function fitBackground(file: File): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const max = 1280;
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bmp.width * scale));
+  canvas.height = Math.max(1, Math.round(bmp.height * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return "";
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  const png = file.type === "image/png" || file.name.toLowerCase().endsWith(".png");
+  return canvas.toDataURL(png ? "image/png" : "image/jpeg", 0.82);
+}
 
 type Ghost = { y: number; color: string; name: string; score: number; at: number; verified: boolean };
 type BikeFilter = "all" | "owned" | "shop" | "pass";
@@ -51,6 +67,7 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
   const [clearedNow, setClearedNow] = useState(false);
   const [bikeQuery, setBikeQuery] = useState("");
   const [bikeFilter, setBikeFilter] = useState<BikeFilter>("all");
+  const [background, setBackground] = useState<string | null>(null);
   const saveRef = useRef(save);
   const userRef = useRef(userId);
   const roomRef = useRef(room);
@@ -76,6 +93,7 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     pull();
+    setBackground(loadBackground(userId));
   }, [userId]);
 
   useEffect(() => {
@@ -435,6 +453,66 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
             </div>
           </section>
 
+          <section>
+            <h3 className="mb-2 text-xs font-bold tracking-widest text-white/50 uppercase">Theme</h3>
+            <div className="grid grid-cols-2 gap-2">
+              {RIDER_THEMES.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    const next = { ...save, theme: item.id };
+                    saveRef.current = next;
+                    setSave(next);
+                    saveRider(userId, next);
+                  }}
+                  className={`rounded-2xl px-3 py-3 text-left ${save.theme === item.id ? "bg-white text-black" : "bg-white/10"}`}
+                >
+                  <span className="block text-sm font-bold">{item.name}</span>
+                  <span className="mt-2 flex gap-1">
+                    {item.sky.map((color) => <span key={color} className="size-3 rounded-full" style={{ background: color }} />)}
+                    <span className="size-3 rounded-full" style={{ background: item.line }} />
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <label className="cursor-pointer rounded-full bg-white px-3 py-1.5 text-xs font-black text-black">
+                Upload PNG or JPG
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    const problem = backgroundFileOk(file);
+                    if (problem) {
+                      toast(problem, "error");
+                      return;
+                    }
+                    void (async () => {
+                      const url = await fitBackground(file);
+                      if (url.length > 1_800_000) {
+                        toast("That picture is still too large after scaling", "error");
+                        return;
+                      }
+                      saveBackground(userId, url);
+                      setBackground(url);
+                    })();
+                  }}
+                />
+              </label>
+              {background && (
+                <button type="button" onClick={() => { saveBackground(userId, null); setBackground(null); }} className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold">
+                  Use theme sky
+                </button>
+              )}
+            </div>
+            {background && <img src={background} alt="" className="mt-2 h-24 w-full rounded-2xl object-cover" />}
+          </section>
+
           <section className="rounded-2xl bg-white/10 p-3">
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -598,10 +676,12 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <RiderTrack
+      <RiderTrack
       runId={runId}
       map={map}
       bikeColor={bike.color}
+      theme={themeById(save.theme)}
+      background={background}
       best={save.best}
       over={over}
       earned={earned}
