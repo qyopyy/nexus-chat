@@ -43,9 +43,14 @@ export type RiderSave = {
   passXp: number;
   runs: number;
   theme: string;
+  engines: string[];
+  engine: string;
 };
 
-export type RiderRules = { coinMultiplier: number; featured: string };
+export type RiderRules = { coinMultiplier: number; featured: string; featuredEngine: string };
+
+const ENGINE_IDS = ["pulse", "torque", "overdrive", "gyro", "nitro", "founder"];
+const ENGINE_PAY: Record<string, number> = { pulse: 1, torque: 1.1, overdrive: 1.25, gyro: 1.15, nitro: 1.35, founder: 1.6 };
 
 export const RIDER_MAPS: RiderMap[] = [
   { id: "night", name: "Night wire", level: 1, target: 20, line: "#ff4df0", sky: ["#14001f", "#3a0a4a", "#ff2bd6"], sun: "#ffb4a2", amp: 0.16, freq: 0.0075, speed: 260, slack: 46 },
@@ -113,7 +118,7 @@ export const mapById = (id: string) => RIDER_MAPS.find((m) => m.id === id) ?? RI
 export const bikeById = (id: string) => RIDER_BIKES.find((b) => b.id === id) ?? RIDER_BIKES[0];
 
 export function freshSave(): RiderSave {
-  return { coins: 0, best: 0, bikes: ["stock"], cleared: [], bike: "stock", map: "night", pass: false, grantPass: false, verified: false, passXp: 0, runs: 0, theme: "synth" };
+  return { coins: 0, best: 0, bikes: ["stock"], cleared: [], bike: "stock", map: "night", pass: false, grantPass: false, verified: false, passXp: 0, runs: 0, theme: "synth", engines: ["pulse"], engine: "pulse" };
 }
 
 export function loadRider(userId: string): RiderSave {
@@ -123,6 +128,8 @@ export function loadRider(userId: string): RiderSave {
     const p = JSON.parse(raw) as Partial<RiderSave>;
     const base = freshSave();
     const owned = Array.isArray(p.bikes) ? p.bikes.filter((id) => RIDER_BIKES.some((b) => b.id === id)) : [];
+    const engines = Array.isArray(p.engines) ? p.engines.filter((id) => ENGINE_IDS.includes(id)) : [];
+    const engine = ENGINE_IDS.includes(String(p.engine)) ? String(p.engine) : "pulse";
     return withOwnedBike({
       coins: Math.max(0, Math.floor(Number(p.coins) || 0)),
       best: Math.max(0, Math.floor(Number(p.best) || 0)),
@@ -136,6 +143,8 @@ export function loadRider(userId: string): RiderSave {
       passXp: Math.max(0, Math.min(1_000_000, Math.floor(Number(p.passXp) || 0))),
       runs: Math.max(0, Math.floor(Number(p.runs) || 0)),
       theme: ["synth", "ice", "midnight", "sunset", "outrun"].includes(String(p.theme)) ? String(p.theme) : "synth",
+      engines: engines.length ? engines : ["pulse"],
+      engine: engines.includes(engine) ? engine : "pulse",
     });
   } catch {
     return freshSave();
@@ -166,9 +175,10 @@ export function loadRules(): RiderRules {
     return {
       coinMultiplier: Number.isFinite(mult) && mult > 0 && mult <= 5 ? mult : 1,
       featured: RIDER_MAPS.some((m) => m.id === p.featured) ? (p.featured as string) : "night",
+      featuredEngine: ENGINE_IDS.includes(String(p.featuredEngine)) ? String(p.featuredEngine) : "pulse",
     };
   } catch {
-    return { coinMultiplier: 1, featured: "night" };
+    return { coinMultiplier: 1, featured: "night", featuredEngine: "pulse" };
   }
 }
 
@@ -218,6 +228,7 @@ export function finishRun(save: RiderSave, map: RiderMap, bike: RiderBike, score
   const firstClear = score >= map.target && !save.cleared.includes(map.id);
   let payout = score * gateCoins(bike, rules) + (firstClear ? clearBonus(map, bike, rules) : 0);
   const passXp = Math.min(1_000_000, save.passXp + Math.max(0, score));
+  payout = Math.round(payout * (ENGINE_PAY[save.engine] ?? 1));
   if (hasPass(save)) {
     payout = Math.round(payout * 1.5);
     payout += Math.max(0, passLevel(passXp) - passLevel(save.passXp)) * 50;

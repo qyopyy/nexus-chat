@@ -27,6 +27,7 @@ import {
 } from "@/lib/synthRider";
 import { toast, useApp } from "@/store/app";
 import RiderTrack from "./RiderTrack";
+import { RIDER_ENGINES, buyEngine, engineById } from "@/lib/riderEngine";
 import { RIDER_THEMES, backgroundFileOk, loadBackground, saveBackground, themeById } from "@/lib/riderLook";
 
 const LEGACY_BEST = "nx.synth-rider-best";
@@ -454,6 +455,43 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
           </section>
 
           <section>
+            <h3 className="mb-2 text-xs font-bold tracking-widest text-white/50 uppercase">Engines</h3>
+            <div className="grid gap-2">
+              {RIDER_ENGINES.map((item) => {
+                const owned = save.engines.includes(item.id);
+                const selected = save.engine === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (!owned) {
+                        const deal = buyEngine(save, item);
+                        if (!deal) return;
+                        const next = { ...save, ...deal };
+                        saveRef.current = next;
+                        setSave(next);
+                        saveRider(userId, next);
+                        return;
+                      }
+                      const next = { ...save, engine: item.id };
+                      saveRef.current = next;
+                      setSave(next);
+                      saveRider(userId, next);
+                    }}
+                    className={`rounded-2xl px-3 py-3 text-left ${selected ? "bg-white text-black" : "bg-white/10"}`}
+                  >
+                    <span className="block text-sm font-bold">{item.name}</span>
+                    <span className={`block text-xs ${selected ? "text-black/60" : "text-white/55"}`}>
+                      {owned ? `Top ${item.top} · flip ${item.flip} · boosts ${item.boosts}${loadRules().featuredEngine === item.id ? " · featured" : ""}` : item.price > save.coins ? `Need ${item.price.toLocaleString()} coins` : `Buy for ${item.price.toLocaleString()} coins`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section>
             <h3 className="mb-2 text-xs font-bold tracking-widest text-white/50 uppercase">Theme</h3>
             <div className="grid grid-cols-2 gap-2">
               {RIDER_THEMES.map((item) => (
@@ -680,6 +718,7 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
       runId={runId}
       map={map}
       bikeColor={bike.color}
+      engine={engineById(save.engine)}
       theme={themeById(save.theme)}
       background={background}
       best={save.best}

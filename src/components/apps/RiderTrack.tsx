@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import RiderDeck from "./RiderDeck";
+import type { RiderEngine } from "@/lib/riderEngine";
+import { landingOk } from "@/lib/riderEngine";
 import type { RiderMap } from "@/lib/synthRider";
 import { themeById, type RiderTheme } from "@/lib/riderLook";
 
@@ -11,6 +13,7 @@ export default function RiderTrack({
   runId,
   map,
   bikeColor,
+  engine,
   theme,
   background,
   best,
@@ -24,6 +27,7 @@ export default function RiderTrack({
   runId: number;
   map: RiderMap;
   bikeColor: string;
+  engine: RiderEngine;
   theme: RiderTheme;
   background: string | null;
   best: number;
@@ -38,9 +42,12 @@ export default function RiderTrack({
   const scoreRef = useRef(0);
   const crashRef = useRef(onCrash);
   const hintRef = useRef("hold to accelerate");
+  const wantBoost = useRef(false);
   crashRef.current = onCrash;
   const [score, setScore] = useState(0);
   const [hint, setHint] = useState("hold to accelerate");
+  const [streak, setStreak] = useState(0);
+  const [boosts, setBoosts] = useState(engine.boosts);
 
   useEffect(() => {
     const cv = ref.current;
@@ -72,6 +79,9 @@ export default function RiderTrack({
     let run = true;
     let crashed = false;
     let points = 0;
+    let streak = 0;
+    let boostsLeft = engine.boosts;
+    let boostTime = 0;
     const stars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random() * 0.7, s: Math.random() * 1.8 + 0.3 }));
     const look = themeById(theme.id);
     const photo = background ? new Image() : null;
@@ -103,7 +113,15 @@ export default function RiderTrack({
         pointer(e.type === "keydown");
       }
     };
+    const boostKey = (e: KeyboardEvent) => {
+      if (e.code !== "KeyB" || e.type !== "keydown") return;
+      if (boostsLeft <= 0 || boostTime > 0) return;
+      boostsLeft -= 1;
+      boostTime = 0.45;
+      setBoosts(boostsLeft);
+    };
     window.addEventListener("keydown", key);
+    window.addEventListener("keydown", boostKey);
     window.addEventListener("keyup", key);
 
     let last = performance.now();
@@ -112,8 +130,16 @@ export default function RiderTrack({
       const dt = Math.min(0.033, (now - last) / 1000);
       last = now;
       if (run) {
-        speed += (hold && grounded ? 260 : -140) * dt;
-        speed = Math.max(140, Math.min(760, speed));
+        if (wantBoost.current && boostsLeft > 0 && boostTime <= 0) {
+          wantBoost.current = false;
+          boostsLeft -= 1;
+          boostTime = 0.45;
+          setBoosts(boostsLeft);
+        } else wantBoost.current = false;
+        if (boostTime > 0) boostTime -= dt;
+        speed += (hold && grounded ? engine.accel : -engine.brake) * dt;
+        if (boostTime > 0) speed += engine.accel * 1.4 * dt;
+        speed = Math.max(140, Math.min(engine.top * (boostTime > 0 ? 1.2 : 1), speed));
         dist += speed * dt;
         const gy = ground(dist);
         const slope = ground(dist + 12) - gy;
@@ -128,19 +154,21 @@ export default function RiderTrack({
         } else {
           vy += 1100 * dt;
           y += vy * dt;
-          angVel += (hold ? 3.4 : -0.15) * dt;
+          angVel += (hold ? engine.flip : -0.15) * dt;
           angVel = Math.max(-7, Math.min(7, angVel));
           angle += angVel * dt;
           if (y >= gy) {
             const target = Math.atan2(slope, 18);
-            let delta = angle - target;
-            while (delta > Math.PI) delta -= Math.PI * 2;
-            while (delta < -Math.PI) delta += Math.PI * 2;
-            if (Math.abs(delta) < 0.9) {
+            if (landingOk(angle, target, engine.grip)) {
               grounded = true;
               angle = target;
               angVel = 0;
               y = gy;
+              streak += 1;
+              points += streak;
+              if (boostsLeft < engine.boosts) boostsLeft += 1;
+              setStreak(streak);
+              setBoosts(boostsLeft);
             } else crash();
           }
         }
@@ -231,9 +259,10 @@ export default function RiderTrack({
       cv.removeEventListener("pointerup", up);
       cv.removeEventListener("pointercancel", up);
       window.removeEventListener("keydown", key);
+      window.removeEventListener("keydown", boostKey);
       window.removeEventListener("keyup", key);
     };
-  }, [runId, map, bikeColor, theme, background]);
+  }, [runId, map, bikeColor, theme, background, engine]);
 
   return (
     <div className="relative h-full min-h-0 flex-1 bg-black">
@@ -244,11 +273,20 @@ export default function RiderTrack({
         </button>
         <div className="text-center">
           <div className="font-mono text-4xl font-black tracking-tight text-white">{score}</div>
-          <div className="text-[11px] font-semibold tracking-widest text-white/70 uppercase">{map.name} · best {best}</div>
+          <div className="text-[11px] font-semibold tracking-widest text-white/70 uppercase">{engine.name} · {map.name} · best {best}</div>
         </div>
         <div className="w-10" />
       </div>
-      {!over && <p className="pointer-events-none absolute top-24 left-0 right-0 text-center text-lg font-black tracking-wide text-white">{hint}</p>}
+      {!over && (
+        <>
+          <p className="pointer-events-none absolute top-24 left-0 right-0 text-center text-lg font-black tracking-wide text-white">{hint}{streak > 1 ? ` · ${streak} clean` : ""}</p>
+          {engine.boosts > 0 && (
+            <button type="button" onClick={() => { wantBoost.current = true; }} className="absolute right-3 bottom-20 rounded-full bg-white px-4 py-2 text-xs font-black text-black">
+              Boost {boosts}
+            </button>
+          )}
+        </>
+      )}
       <RiderDeck />
       {over && (
         <div className="absolute bottom-24 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
