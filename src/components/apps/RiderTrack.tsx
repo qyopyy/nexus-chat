@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import RiderDeck from "./RiderDeck";
 import type { RiderEngine } from "@/lib/riderEngine";
-import { landingOk } from "@/lib/riderEngine";
+import { flipRate, landingOk, leavesWire } from "@/lib/riderEngine";
 import type { RiderMap } from "@/lib/synthRider";
 import { themeById, type RiderTheme } from "@/lib/riderLook";
 
@@ -137,7 +137,7 @@ export default function RiderTrack({
           setBoosts(boostsLeft);
         } else wantBoost.current = false;
         if (boostTime > 0) boostTime -= dt;
-        speed += (hold && grounded ? engine.accel : -engine.brake) * dt;
+        if (grounded) speed += (hold ? engine.accel : -engine.brake) * dt;
         if (boostTime > 0) speed += engine.accel * 1.4 * dt;
         speed = Math.max(140, Math.min(engine.top * (boostTime > 0 ? 1.2 : 1), speed));
         dist += speed * dt;
@@ -146,16 +146,15 @@ export default function RiderTrack({
         if (grounded) {
           y = gy;
           angle = Math.atan2(slope, 18);
-          if (slope < -7 && speed > 360) {
+          if (leavesWire(slope, speed)) {
             grounded = false;
-            vy = slope * 10;
-            angVel = hold ? 2.4 : 0.6;
+            vy = -140;
+            angVel = hold ? -1.8 : 0;
           }
         } else {
           vy += 1100 * dt;
           y += vy * dt;
-          angVel += (hold ? engine.flip : -0.15) * dt;
-          angVel = Math.max(-7, Math.min(7, angVel));
+          angVel = flipRate(hold, engine.flip, angVel, dt);
           angle += angVel * dt;
           if (y >= gy) {
             const target = Math.atan2(slope, 18);
