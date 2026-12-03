@@ -6,9 +6,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Daily cron (vercel.json — Hobby-safe) + manual admin purge.
- * Clears process-local API caches so the server stays fast and fresh.
- * Use `0 * * * *` on Vercel Pro if you want hourly.
+ * Every two hours. Drops cache entries older than two hours and keeps the fresh ones,
+ * so the next visitor still gets a fast answer. `?all=1` wipes the memory cache.
  */
 export async function GET(req: NextRequest) {
   if (!authorizeCron(req)) {
@@ -16,7 +15,7 @@ export async function GET(req: NextRequest) {
   }
   const before = cacheStats();
   const pruned = cachePrune();
-  const cleared = cacheClearAll();
+  const cleared = req.nextUrl.searchParams.get("all") === "1" ? cacheClearAll() : { buckets: 0, entries: 0 };
   return NextResponse.json(
     {
       ok: true,
@@ -25,7 +24,7 @@ export async function GET(req: NextRequest) {
       cleared,
       before,
       after: cacheStats(),
-      note: "In-memory API caches cleared. Static /_next chunks stay immutable; HTML/API already no-store.",
+      note: "Public pages and their Supabase reads are kept for two hours on Vercel, then fetched again.",
     },
     {
       headers: {

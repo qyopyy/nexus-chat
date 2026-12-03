@@ -1,4 +1,5 @@
 import { renderGramProfile, gramNotFound, type PublicGram } from "@/lib/gramPage";
+import { contentCacheControl, supabasePublic } from "@/lib/contentCache";
 
 export const dynamic = "force-dynamic";
 
@@ -10,16 +11,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ username
   const base = new URL(req.url).origin;
   let data: PublicGram | null = null;
   try {
-    const r = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/gram_profile`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", Authorization: `Bearer ${process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ""}` },
-      body: JSON.stringify({ p_username: name }),
-      cache: "no-store",
-    });
+    const r = await fetch(
+      `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/gram_profile`,
+      supabasePublic(
+        { "Content-Type": "application/json", apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "", Authorization: `Bearer ${process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? ""}` },
+        JSON.stringify({ p_username: name }),
+      ),
+    );
     if (r.ok) data = (await r.json()) as PublicGram | null;
   } catch {
     /* network */
   }
   if (!data) return new Response(gramNotFound(name, base), { status: 404, headers: html });
-  return new Response(renderGramProfile(data, base), { headers: { ...html, "Cache-Control": "public, max-age=30, s-maxage=30" } });
+  return new Response(renderGramProfile(data, base), { headers: { ...html, "Cache-Control": contentCacheControl } });
 }

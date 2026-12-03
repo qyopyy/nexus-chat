@@ -1,3 +1,4 @@
+import { contentCacheControl, supabasePublic } from "@/lib/contentCache";
 import { mediaUrl } from "@/lib/gramPageMedia";
 import { absoluteUrl, esc, jsonLd, seoHead, socialPostingLd, truncate } from "@/lib/seo";
 
@@ -45,7 +46,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   let author: Profile | null = null;
 
   try {
-    const pr = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/gram_posts?id=eq.${contentId}&select=*`, { headers, cache: "no-store" });
+    const pr = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/gram_posts?id=eq.${contentId}&select=*`, supabasePublic(headers));
     if (pr.ok) {
       const rows = (await pr.json()) as Post[];
       if (rows[0]) {
@@ -54,7 +55,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       }
     }
     if (!post) {
-      const sr = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/gram_stories?id=eq.${contentId}&select=*`, { headers, cache: "no-store" });
+      const sr = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/gram_stories?id=eq.${contentId}&select=*`, supabasePublic(headers));
       if (sr.ok) {
         const rows = (await sr.json()) as Story[];
         if (rows[0] && new Date(rows[0].expires_at).getTime() > Date.now()) {
@@ -65,7 +66,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     }
     const authorId = post?.author_id ?? story?.author_id;
     if (authorId) {
-      const ar = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/profiles?id=eq.${authorId}&select=id,username,display_name,avatar_url,avatar_color`, { headers, cache: "no-store" });
+      const ar = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/profiles?id=eq.${authorId}&select=id,username,display_name,avatar_url,avatar_color`, supabasePublic(headers));
       if (ar.ok) author = ((await ar.json()) as Profile[])[0] ?? null;
     }
   } catch {
@@ -156,5 +157,5 @@ ${jsonLd(ld)}
 <p style="margin-top:18px;text-align:center;font-size:12px;color:rgba(255,255,255,.4)">Made with ❤️ by Nexus Project / qyopy · <a href="${esc(absoluteUrl("/", base))}" style="color:#9fb3ff">Share Nexus</a></p>
 </div></body></html>`;
 
-  return new Response(body, { headers: { ...html, "Cache-Control": "public, max-age=60, s-maxage=120" } });
+  return new Response(body, { headers: { ...html, "Cache-Control": contentCacheControl } });
 }

@@ -45,3 +45,10 @@ export function renderImageUrl(url: string, width: number): string | null {
 export function fitPublicImage(url: string | null | undefined, _width: number): string | null | undefined {
   return url;
 }
+
+/** A photo we can paint. Empty and resized addresses are skipped so the circle shows initials instead of a blank image. */
+export function profilePhotoUrl(url: string | null | undefined): string | null {
+  const s = (url ?? "").trim();
+  if (!s || s.includes("/render/image/")) return null;
+  return s;
+}

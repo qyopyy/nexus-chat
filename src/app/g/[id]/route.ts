@@ -1,3 +1,4 @@
+import { contentCacheControl, supabasePublic } from "@/lib/contentCache";
 import { mediaUrl } from "@/lib/gramPageMedia";
 import { absoluteUrl, esc, jsonLd, seoHead, socialPostingLd, truncate } from "@/lib/seo";
 
@@ -32,13 +33,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   let post: Post | null = null;
   let author: Profile | null = null;
   try {
-    const r = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/gram_posts?id=eq.${postId}&select=*`, { headers, cache: "no-store" });
+    const r = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/gram_posts?id=eq.${postId}&select=*`, supabasePublic(headers));
     if (r.ok) {
       const rows = (await r.json()) as Post[];
       post = rows[0] ?? null;
     }
     if (post) {
-      const pr = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/profiles?id=eq.${post.author_id}&select=id,username,display_name,avatar_url,avatar_color`, { headers, cache: "no-store" });
+      const pr = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/profiles?id=eq.${post.author_id}&select=id,username,display_name,avatar_url,avatar_color`, supabasePublic(headers));
       if (pr.ok) author = ((await pr.json()) as Profile[])[0] ?? null;
     }
   } catch {
@@ -118,5 +119,5 @@ ${jsonLd(ld)}
 <p style="margin-top:18px;text-align:center;font-size:12px;color:rgba(255,255,255,.4)">Made with ❤️ by Nexus Project / qyopy · <a href="${esc(absoluteUrl("/", base))}" style="color:#9fb3ff">Share Nexus</a></p>
 </div></body></html>`;
 
-  return new Response(body, { headers: { ...html, "Cache-Control": "public, max-age=60, s-maxage=120" } });
+  return new Response(body, { headers: { ...html, "Cache-Control": contentCacheControl } });
 }

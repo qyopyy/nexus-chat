@@ -1,8 +1,8 @@
 /**
  * Shared in-memory API caches (followers, unfurl, …).
- * Cleared by /api/cache/purge (daily Vercel cron on Hobby; hourly on Pro if configured)
- * so serverless instances stay lean and fresh.
+ * Entries live for two hours. /api/cache/purge drops anything older than that.
  */
+import { CONTENT_CACHE_MS } from "./contentCache";
 
 export type CacheEntry<T> = { at: number; value: T };
 
@@ -41,8 +41,7 @@ export function cachePrune(name?: string): number {
   const targets = name ? [bucket(name)] : [...buckets.values()];
   for (const b of targets) {
     for (const [k, v] of b) {
-      // entries without explicit TTL are kept until hard clear; prune only very old (>2h)
-      if (now - v.at > 2 * 60 * 60_000) {
+      if (now - v.at > CONTENT_CACHE_MS) {
         b.delete(k);
         removed++;
       }

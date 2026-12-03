@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const noStore = "no-store, no-cache, must-revalidate, max-age=0";
+/** Public profile and post pages. Vercel keeps them for two hours, then fetches Supabase again. */
+const twoHours = "public, max-age=7200, s-maxage=7200, stale-while-revalidate=7200";
 /** Hashed JS/CSS must stay cacheable — CDN no-store on chunks breaks mid-session navigations (e.g. opening Servers). */
 const immutable = "public, max-age=31536000, immutable";
 
@@ -68,6 +70,39 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+        ],
+      },
+      // Listed after the catch-all so these public pages keep the two-hour cache.
+      {
+        source: "/u/:path*",
+        headers: [
+          { key: "Cache-Control", value: twoHours },
+          { key: "CDN-Cache-Control", value: twoHours },
+          { key: "Vercel-CDN-Cache-Control", value: twoHours },
+        ],
+      },
+      {
+        source: "/n/:path*",
+        headers: [
+          { key: "Cache-Control", value: twoHours },
+          { key: "CDN-Cache-Control", value: twoHours },
+          { key: "Vercel-CDN-Cache-Control", value: twoHours },
+        ],
+      },
+      {
+        source: "/g/:path*",
+        headers: [
+          { key: "Cache-Control", value: twoHours },
+          { key: "CDN-Cache-Control", value: twoHours },
+          { key: "Vercel-CDN-Cache-Control", value: twoHours },
+        ],
+      },
+      {
+        source: "/api/profile/:path*",
+        headers: [
+          { key: "Cache-Control", value: twoHours },
+          { key: "CDN-Cache-Control", value: twoHours },
+          { key: "Vercel-CDN-Cache-Control", value: twoHours },
         ],
       },
       // admin / distribution workspace: never framed by other sites (clickjacking)

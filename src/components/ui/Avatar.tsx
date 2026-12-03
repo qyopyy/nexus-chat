@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useApp } from "@/store/app";
+import { profilePhotoUrl } from "@/lib/imageFit";
 import { cn, initials } from "@/lib/utils";
 
 const STATUS_COLOR: Record<string, string> = {
@@ -46,7 +48,11 @@ export default function Avatar({
   const status = useApp((s) => (userId ? s.presence[userId]?.status ?? "offline" : "offline"));
   const label = name ?? profile?.display_name ?? "?";
   const bg = color ?? profile?.avatar_color ?? "#5865F2";
-  const img = url ?? profile?.avatar_url;
+  const img = profilePhotoUrl(url ?? profile?.avatar_url);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    setBroken(false);
+  }, [img]);
   const dot = Math.max(10, Math.round(size * 0.3));
   const deco = plain ? null : decoration !== undefined ? decoration : profile?.avatar_decoration;
 
@@ -61,10 +67,10 @@ export default function Avatar({
           square ? "rounded-2xl" : "rounded-full",
           speaking && "speaking-ring",
         )}
-        style={{ background: img ? undefined : `linear-gradient(135deg, ${bg}, ${bg}cc)`, fontSize: size * 0.38 }}
+        style={{ background: img && !broken ? undefined : `linear-gradient(135deg, ${bg}, ${bg}cc)`, fontSize: size * 0.38 }}
       >
-        {img ? (
-          <img src={img} alt="" width={size} height={size} loading={size >= 64 ? "eager" : "lazy"} decoding="async" className="size-full object-cover" />
+        {img && !broken ? (
+          <img src={img} alt="" width={size} height={size} loading={size >= 64 ? "eager" : "lazy"} decoding="async" className="size-full object-cover" onError={() => setBroken(true)} />
         ) : (
           initials(label)
         )}
