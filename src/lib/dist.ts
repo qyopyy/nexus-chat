@@ -262,6 +262,12 @@ export async function approveAndSend(releaseId: string, onProgress: (p: SendProg
         const owner = (await supabase.from("dist_releases").select("owner_id").eq("id", releaseId).maybeSingle()).data?.owner_id as string | undefined;
         const hit = await shieldCheck(new File([blob], j.name, { type: j.content_type }), "release", owner);
         if (hit) throw new Error(`“${j.name}” matches “${hit.title}”, a song protected by Nexus Shield. It can't be distributed until its owner unlocks it.`);
+        const { data: coded } = await supabase.from("dist_tracks").select("isrc").eq("id", j.track_id).maybeSingle();
+        if (coded?.isrc) {
+          const { proBlockMessage, shieldProBlock } = await import("./shield");
+          const isrcHit = await shieldProBlock(coded.isrc, "send");
+          if (isrcHit) throw new Error(proBlockMessage(isrcHit, "send"));
+        }
       }
       const res = await xhrPut(j.upload_url, blob, { "Content-Type": j.content_type, "x-upsert": "true" }, (p) =>
         onProgress({ step: `Uploading ${j.name} — ${Math.round(p * 100)}%`, done: i + p, total: jobs.length }),

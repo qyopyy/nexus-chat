@@ -25,6 +25,15 @@ test("multi-artist strings become credits", () => {
   assert.equal(P.creditsFromArtist("Solo")[0].role, "Primary artist");
   assert.equal(P.artistLine([]), "");
 });
+test("Shield 360 Pro is for premium, VIP, and admins", () => {
+  assert.equal(P.shieldProAllowed({ tier: 2, role: "member" }), true);
+  assert.equal(P.shieldProAllowed({ tier: 5, role: "member" }), true);
+  assert.equal(P.shieldProAllowed({ tier: 0, role: "vip" }), true);
+  assert.equal(P.shieldProAllowed({ tier: 0, role: "admin" }), true);
+  assert.equal(P.shieldProAllowed({ tier: 0, role: "founder" }), true);
+  assert.equal(P.shieldProAllowed({ tier: 1, role: "member" }), false);
+  assert.equal(P.shieldProAllowed({ tier: 0, role: "moderator" }), false);
+});
 test("release details keep credits unless the artist line changes", () => {
   const kept = P.releaseDetails({ title: "  1755  ", artist: "Martin", isrc: "qt6hv2600014", upc: "123456789012" }, [{ name: "Martin", role: "Primary artist", split: 100 }]);
   assert.equal(kept.ok, true);

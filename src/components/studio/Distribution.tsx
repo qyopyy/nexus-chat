@@ -839,9 +839,24 @@ function TrackRow(props: {
               <In label="ISRC (optional)" placeholder="Leave empty to get one assigned" {...field("isrc")} onChange={(v) => setLocal({ ...local, isrc: v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) })} onBlur={() => {
                 const v = (local.isrc ?? "").trim();
                 if (v && !isrcValid(v)) return toast("ISRC looks like CC-XXX-YY-NNNNN (12 characters)", "error");
-                void persist({ isrc: v || null });
+                void (async () => {
+                  if (v) {
+                    const { proBlockMessage, shieldProBlock } = await import("@/lib/shield");
+                    const hit = await shieldProBlock(v, "release");
+                    if (hit) return toast(proBlockMessage(hit, "release"), "error");
+                  }
+                  void persist({ isrc: v || null });
+                })();
               }} />
-              {canEdit && !local.isrc && <IsrcGen title={local.title || t.title} artist={local.primary_artist_name || r.primary_artist_name} onPick={(v) => (setLocal({ ...local, isrc: v }), void persist({ isrc: v }))} />}
+              {canEdit && !local.isrc && <IsrcGen title={local.title || t.title} artist={local.primary_artist_name || r.primary_artist_name} onPick={(v) => {
+                void (async () => {
+                  const { proBlockMessage, shieldProBlock } = await import("@/lib/shield");
+                  const hit = await shieldProBlock(v, "release");
+                  if (hit) return toast(proBlockMessage(hit, "release"), "error");
+                  setLocal({ ...local, isrc: v });
+                  void persist({ isrc: v });
+                })();
+              }} />}
             </div>
             <Sel label="Language" value={local.language ?? r.language ?? "English"} options={LANGUAGES} onChange={(v) => void persist({ language: v })} />
             <label className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 sm:mt-5">
