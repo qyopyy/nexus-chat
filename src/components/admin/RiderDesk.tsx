@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { grantBadge, listUsers, refreshBadges, revokeBadge } from "@/lib/admin";
+import { setPremium } from "@/lib/adminTools";
 import { useParty } from "@/lib/party";
+import { grantRiderFlags } from "@/lib/riderRemote";
 import { RIDER_BIKES, RIDER_MAPS, RIDER_SAVE_EVENT, loadRider, loadRules, saveRider, saveRules, type RiderRules } from "@/lib/synthRider";
-import { useApp } from "@/store/app";
+import { roleRank } from "@/lib/theme";
+import { toast, useApp } from "@/store/app";
 
 type LiveRider = { name: string; score: number; map: string };
 
@@ -17,6 +21,9 @@ export default function RiderDesk() {
   const [rules, setRules] = useState<RiderRules>({ coinMultiplier: 1, featured: "night" });
   const [coins, setCoins] = useState(0);
   const [live, setLive] = useState<Record<string, LiveRider>>({});
+  const [who, setWho] = useState("");
+  const [busy, setBusy] = useState(false);
+  const rank = roleRank(useApp((s) => (s.userId ? s.profiles[s.userId]?.site_role : null)));
 
   const pull = () => {
     setRules(loadRules());
@@ -57,6 +64,54 @@ export default function RiderDesk() {
     setCoins(save.coins + amount);
   };
 
+  const account = async () => {
+    const name = who.trim().replace(/^@/, "").toLowerCase();
+    if (!name) return null;
+    const rows = await listUsers(name);
+    return rows.find((row) => row.username.toLowerCase() === name) ?? null;
+  };
+
+  const givePlan = async (days: number) => {
+    setBusy(true);
+    const hit = await account();
+    if (!hit) toast("No account with that username", "error");
+    else await setPremium(hit.id, "premium", days);
+    setBusy(false);
+  };
+
+  const setCheck = async (on: boolean) => {
+    setBusy(true);
+    const hit = await account();
+    if (!hit) {
+      toast("No account with that username", "error");
+      setBusy(false);
+      return;
+    }
+    await refreshBadges();
+    const badge = Object.values(useApp.getState().badges).find((b) => b.key === "verified");
+    if (!badge) {
+      toast("The verified badge is not in the catalog", "error");
+      setBusy(false);
+      return;
+    }
+    if (on) await grantBadge(hit.id, badge.id);
+    else await revokeBadge(hit.id, badge.id);
+    const err = await grantRiderFlags(hit.username, { verified: on });
+    toast(err ?? (on ? "Blue check on" : "Blue check off"), err ? "error" : "success");
+    setBusy(false);
+  };
+
+  const setPass = async (on: boolean) => {
+    setBusy(true);
+    const hit = await account();
+    if (!hit) toast("No account with that username", "error");
+    else {
+      const err = await grantRiderFlags(hit.username, { pass: on });
+      toast(err ?? (on ? "Rider Pass on" : "Rider Pass off"), err ? "error" : "success");
+    }
+    setBusy(false);
+  };
+
   return (
     <div className="space-y-4">
       <div className="rounded-xl bg-side p-4">
@@ -74,6 +129,21 @@ export default function RiderDesk() {
           <button type="button" onClick={() => grant(500)} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold">Grant 500</button>
         </div>
       </div>
+      {rank >= 3 && (
+        <div className="rounded-xl bg-side p-4">
+          <h3 className="font-bold">Free premium and blue check</h3>
+          <p className="mt-1 text-sm text-sub">Founders, owners, and admins can give Nexus Premium, the Rider Pass, and the blue check to any username. Premium is the site plan. The pass and the check follow that account into Synth Rider.</p>
+          <input value={who} onChange={(e) => setWho(e.target.value)} placeholder="username" className="mt-3 w-full rounded-xl bg-bg px-3 py-2 text-sm outline-none" data-i18n-skip />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" disabled={busy} onClick={() => void givePlan(365)} className="rounded-full bg-accent px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Free Premium · 1 year</button>
+            <button type="button" disabled={busy} onClick={() => void givePlan(3650)} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Free lifetime</button>
+            <button type="button" disabled={busy} onClick={() => void setPass(true)} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Give Rider Pass</button>
+            <button type="button" disabled={busy} onClick={() => void setPass(false)} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Remove pass</button>
+            <button type="button" disabled={busy} onClick={() => void setCheck(true)} className="rounded-full bg-[#1d9bf0] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Blue check</button>
+            <button type="button" disabled={busy} onClick={() => void setCheck(false)} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Remove check</button>
+          </div>
+        </div>
+      )}
       <div className="rounded-xl bg-side p-4">
         <h3 className="font-bold">Maps</h3>
         <ul className="mt-2 space-y-1 text-sm">

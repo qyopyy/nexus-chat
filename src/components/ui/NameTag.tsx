@@ -61,16 +61,13 @@ export function Badges({ userId, size = "sm", max = 6, className }: { userId: st
   );
 }
 
-/** White glowing verified checkmark — always rendered after the name and every other badge */
+/** Blue verified checkmark — always rendered after the name and every other badge */
 export function VerifiedCheck({ size = 14, className }: { size?: number; className?: string }) {
   return (
     <span title="Verified" className={cn("verified-glow inline-grid shrink-0 place-items-center", className)} style={{ width: size, height: size }}>
       <svg viewBox="0 0 24 24" width={size} height={size} aria-label="Verified">
-        <path
-          fill="#fff"
-          d="M12 1.5l2.6 1.9 3.2-.2 1 3.1 2.6 1.9-1 3.1 1 3.1-2.6 1.9-1 3.1-3.2-.2L12 22.5l-2.6-1.9-3.2.2-1-3.1L2.6 15.8l1-3.1-1-3.1 2.6-1.9 1-3.1 3.2.2z"
-        />
-        <path fill="none" stroke="#0b0c10" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" d="M7.6 12.3l3 3 5.8-6.1" />
+        <circle cx="12" cy="12" r="10" fill="#1d9bf0" />
+        <path fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" d="M7.2 12.2l3.1 3.1 6.4-6.6" />
       </svg>
     </span>
   );

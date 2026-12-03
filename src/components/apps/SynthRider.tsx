@@ -3,19 +3,25 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import Avatar from "@/components/ui/Avatar";
+import { VerifiedCheck } from "@/components/ui/NameTag";
 import { useParty } from "@/lib/party";
+import { loadRiderRemote, markRiderPass } from "@/lib/riderRemote";
 import {
+  PASS_PRICE,
   RIDER_BIKES,
   RIDER_MAPS,
   RIDER_SAVE_EVENT,
   bikeById,
   buyBike,
+  buyPass,
   finishRun,
   freshSave,
+  hasPass,
   loadRider,
   loadRules,
   mapById,
   mapOpen,
+  passLevel,
   saveRider,
   type RiderSave,
 } from "@/lib/synthRider";
@@ -23,9 +29,10 @@ import { useApp } from "@/store/app";
 
 const LEGACY_BEST = "nx.synth-rider-best";
 
-type Ghost = { y: number; color: string; name: string; score: number; at: number };
+type Ghost = { y: number; color: string; name: string; score: number; at: number; verified: boolean };
+type BikeFilter = "all" | "owned" | "shop" | "pass";
 
-/** Synthwave rider: four maps, a garage of bikes, coins, and Nexus Party ghosts. */
+/** Synthwave rider: ten maps, fifty extra bikes, a pass, and Nexus Party ghosts. */
 export default function SynthRider({ onBack }: { onBack: () => void }) {
   const userId = useApp((s) => s.userId) ?? "";
   const profile = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
@@ -41,6 +48,8 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
   const [runId, setRunId] = useState(0);
   const [earned, setEarned] = useState(0);
   const [clearedNow, setClearedNow] = useState(false);
+  const [bikeQuery, setBikeQuery] = useState("");
+  const [bikeFilter, setBikeFilter] = useState<BikeFilter>("all");
   const saveRef = useRef(save);
   const userRef = useRef(userId);
   const roomRef = useRef(room);
@@ -69,6 +78,24 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
   }, [userId]);
 
   useEffect(() => {
+    if (!userId) return;
+    let cancel = false;
+    void loadRiderRemote().then((remote) => {
+      if (cancel || !remote) return;
+      const cur = loadRider(userId);
+      const badges = useApp.getState().badges;
+      const owned = useApp.getState().userBadges[userId] ?? [];
+      const siteCheck = owned.some((id) => badges[id]?.key === "verified");
+      const next = { ...cur, grantPass: remote.pass, verified: remote.verified || siteCheck };
+      if (next.grantPass === cur.grantPass && next.verified === cur.verified) return;
+      saveRider(userId, next);
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [userId]);
+
+  useEffect(() => {
     const onSave = () => {
       if (phase === "garage") pull();
     };
@@ -87,6 +114,7 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
         name: String(p.name || "Rider").slice(0, 24),
         score: Math.max(0, Math.floor(Number(p.score) || 0)),
         at: performance.now(),
+        verified: p.verified === true,
       });
     });
   }, [room]);
@@ -247,7 +275,7 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
         }
         if (now - sent > 120) {
           sent = now;
-          roomRef.current?.send("rider", { y: H ? y / H : 0.5, color: bike.color, name: nameRef.current, score: shown, map: map.id });
+          roomRef.current?.send("rider", { y: H ? y / H : 0.5, color: bike.color, name: nameRef.current, score: shown, map: map.id, verified: saveRef.current.verified });
         }
         if (pop) {
           pop.life -= dt;
@@ -323,7 +351,20 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
         ctx.globalAlpha = 1;
         ctx.fillStyle = "#fff";
         ctx.font = "600 11px ui-sans-serif, system-ui";
-        ctx.fillText(ghost.name, -18, -28);
+        ctx.fillText(ghost.name, ghost.verified ? -8 : -18, -28);
+        if (ghost.verified) {
+          ctx.fillStyle = "#1d9bf0";
+          ctx.beginPath();
+          ctx.arc(-16, -32, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(-18, -32);
+          ctx.lineTo(-16, -30);
+          ctx.lineTo(-13, -34);
+          ctx.stroke();
+        }
         ctx.restore();
         ghostN += 1;
       }
@@ -377,16 +418,19 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
             </button>
             <div>
               <h2 className="text-lg font-black">Synth Rider</h2>
-              <p className="text-xs text-white/60">Levels, bikes, and your Nexus Party</p>
+              <p className="text-xs text-white/60">10 maps · {RIDER_BIKES.length} bikes · Rider Pass</p>
             </div>
           </div>
 
           <section className="flex items-center gap-3 rounded-2xl bg-white/10 p-3">
             <Avatar userId={userId || null} name={display} color={profile?.avatar_color} url={profile?.avatar_url} size={52} />
             <div className="min-w-0 flex-1">
-              <div className="truncate font-bold" data-i18n-skip>{display}</div>
+              <div className="flex items-center gap-1 truncate font-bold" data-i18n-skip>
+                {display}
+                {save.verified && <VerifiedCheck size={16} />}
+              </div>
               {profile?.username && <div className="truncate text-xs text-white/55" data-i18n-skip>@{profile.username}</div>}
-              <div className="mt-1 text-sm text-white/80">{save.coins.toLocaleString()} coins · best {save.best} · {save.cleared.length}/{RIDER_MAPS.length} levels</div>
+              <div className="mt-1 text-sm text-white/80">{save.coins.toLocaleString()} coins · best {save.best} · {save.cleared.length}/{RIDER_MAPS.length} levels · pass {passLevel(save.passXp)}</div>
             </div>
           </section>
 
@@ -408,6 +452,32 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
                 </button>
               )}
             </div>
+          </section>
+
+          <section className="rounded-2xl bg-white/10 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-bold">Rider Pass {hasPass(save) ? "· owned" : ""}</div>
+                <p className="text-xs text-white/60">Level {passLevel(save.passXp)} of 20. The pass pays half again as many coins, opens ten bikes, and unlocks Violet storm and Founder night.</p>
+              </div>
+            </div>
+            {!hasPass(save) && (
+              <button
+                type="button"
+                disabled={save.coins < PASS_PRICE}
+                onClick={() => {
+                  const next = buyPass(save);
+                  if (!next) return;
+                  saveRef.current = next;
+                  setSave(next);
+                  saveRider(userId, next);
+                  if (userId) void markRiderPass();
+                }}
+                className="mt-3 rounded-full bg-[#1d9bf0] px-4 py-2 text-xs font-black text-white disabled:opacity-40"
+              >
+                {save.coins < PASS_PRICE ? `Need ${PASS_PRICE} coins` : `Buy the pass · ${PASS_PRICE} coins`}
+              </button>
+            )}
           </section>
 
           <section>
@@ -433,7 +503,7 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
                     <span>
                       <span className="block text-sm font-bold">Level {item.level} · {item.name}</span>
                       <span className={`block text-xs ${selected ? "text-black/60" : "text-white/55"}`}>
-                        {open ? `Ride to ${item.target}${save.cleared.includes(item.id) ? " · cleared" : ""}${featured ? " · featured" : ""}` : `Clear level ${item.level - 1} first`}
+                        {open ? `Ride to ${item.target}${save.cleared.includes(item.id) ? " · cleared" : ""}${featured ? " · featured" : ""}${item.pass ? " · pass" : ""}` : item.pass && !hasPass(save) ? "Rider Pass" : `Clear level ${item.level - 1} first`}
                       </span>
                     </span>
                     <span className="size-3 rounded-full" style={{ background: item.line }} />
@@ -444,11 +514,33 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
           </section>
 
           <section>
-            <h3 className="mb-2 text-xs font-bold tracking-widest text-white/50 uppercase">Bikes</h3>
-            <div className="grid gap-2">
-              {RIDER_BIKES.map((item) => {
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold tracking-widest text-white/50 uppercase">Bikes · {save.bikes.length}/{RIDER_BIKES.length}</h3>
+            </div>
+            <input
+              value={bikeQuery}
+              onChange={(e) => setBikeQuery(e.target.value)}
+              placeholder="Search bikes"
+              className="mb-2 w-full rounded-xl bg-white/10 px-3 py-2 text-sm outline-none"
+            />
+            <div className="mb-2 flex flex-wrap gap-1">
+              {(["all", "owned", "shop", "pass"] as BikeFilter[]).map((id) => (
+                <button key={id} type="button" onClick={() => setBikeFilter(id)} className={`rounded-full px-3 py-1 text-xs font-bold ${bikeFilter === id ? "bg-white text-black" : "bg-white/10"}`}>
+                  {id === "all" ? "All" : id === "owned" ? "Owned" : id === "shop" ? "Shop" : "Pass"}
+                </button>
+              ))}
+            </div>
+            <div className="grid max-h-80 gap-2 overflow-y-auto">
+              {RIDER_BIKES.filter((item) => {
+                if (bikeQuery && !item.name.toLowerCase().includes(bikeQuery.trim().toLowerCase())) return false;
+                if (bikeFilter === "owned") return save.bikes.includes(item.id);
+                if (bikeFilter === "shop") return !item.pass && !save.bikes.includes(item.id);
+                if (bikeFilter === "pass") return !!item.pass;
+                return true;
+              }).map((item) => {
                 const owned = save.bikes.includes(item.id);
                 const selected = save.bike === item.id;
+                const locked = !!item.pass && !hasPass(save);
                 return (
                   <button
                     key={item.id}
@@ -467,12 +559,12 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
                       setSave(next);
                       saveRider(userId, next);
                     }}
-                    className={`flex items-center justify-between rounded-2xl px-3 py-3 text-left ${selected ? "bg-white text-black" : "bg-white/10"}`}
+                    className={`flex items-center justify-between rounded-2xl px-3 py-3 text-left ${selected ? "bg-white text-black" : "bg-white/10"} ${locked ? "opacity-60" : ""}`}
                   >
                     <span>
                       <span className="block text-sm font-bold">{item.name}</span>
                       <span className={`block text-xs ${selected ? "text-black/60" : "text-white/55"}`}>
-                        {owned ? `Climb ${item.climb}× · coins ${item.pay}×` : item.price > save.coins ? `Need ${item.price} coins` : `Buy for ${item.price} coins`}
+                        {owned ? `Climb ${item.climb}× · coins ${item.pay}×` : locked ? "Rider Pass" : item.price === 0 ? "Claim" : item.price > save.coins ? `Need ${item.price.toLocaleString()} coins` : `Buy for ${item.price.toLocaleString()} coins`}
                       </span>
                     </span>
                     <span className="size-3 rounded-full" style={{ background: item.color }} />
