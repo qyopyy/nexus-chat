@@ -41,6 +41,7 @@ export type RiderSave = {
   /** Blue check. Follows the account. */
   verified: boolean;
   passXp: number;
+  runs: number;
 };
 
 export type RiderRules = { coinMultiplier: number; featured: string };
@@ -111,7 +112,7 @@ export const mapById = (id: string) => RIDER_MAPS.find((m) => m.id === id) ?? RI
 export const bikeById = (id: string) => RIDER_BIKES.find((b) => b.id === id) ?? RIDER_BIKES[0];
 
 export function freshSave(): RiderSave {
-  return { coins: 0, best: 0, bikes: ["stock"], cleared: [], bike: "stock", map: "night", pass: false, grantPass: false, verified: false, passXp: 0 };
+  return { coins: 0, best: 0, bikes: ["stock"], cleared: [], bike: "stock", map: "night", pass: false, grantPass: false, verified: false, passXp: 0, runs: 0 };
 }
 
 export function loadRider(userId: string): RiderSave {
@@ -132,6 +133,7 @@ export function loadRider(userId: string): RiderSave {
       grantPass: p.grantPass === true,
       verified: p.verified === true,
       passXp: Math.max(0, Math.min(1_000_000, Math.floor(Number(p.passXp) || 0))),
+      runs: Math.max(0, Math.floor(Number(p.runs) || 0)),
     });
   } catch {
     return freshSave();
@@ -224,5 +226,6 @@ export function finishRun(save: RiderSave, map: RiderMap, bike: RiderBike, score
     best: Math.max(save.best, score),
     cleared: firstClear ? [...save.cleared, map.id] : save.cleared,
     passXp,
+    runs: save.runs + 1,
   };
 }
