@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanTranslation, compileMatchers, fill, parseJsonObject, translateText } from "./core.ts";
+import { cleanTranslation, compileMatchers, fill, parseJsonObject, translateText, uiPhrase } from "./core.ts";
 import { HU, EN_KEYS } from "./dict.ts";
 import { chromeDict } from "./chrome.ts";
 import { guessLang, LANGS, langByCode } from "./langs.ts";
@@ -30,6 +30,12 @@ test("pet engine messages are translated by template", () => {
   assert.equal(tr("12 days old"), "12 napos");
   assert.equal(tr("Mochi is wearing the bow tie!"), "Mochi viseli ezt: csokornyakkendő!");
 });
+test("interface phrases are short labels, not links or names", () => {
+  assert.equal(uiPhrase("Leave now"), true);
+  assert.equal(uiPhrase("https://nexusproject.cc"), false);
+  assert.equal(uiPhrase("@qyopy"), false);
+  assert.equal(uiPhrase("12"), false);
+});
 test("unknown text stays English", () => {
   assert.equal(tr("Something new"), "Something new");
   assert.equal(translateText("constructor", HU, M), "constructor");
@@ -52,7 +58,7 @@ test("language list", () => {
   assert.equal(new Set(LANGS.map((l) => l.code)).size, LANGS.length);
   assert.equal(langByCode("hu")?.name, "Magyar");
   assert.equal(guessLang(["hu-HU", "en"]), "hu");
-  assert.equal(guessLang(["pt-BR"]), "pt");
+  assert.equal(guessLang(["pt-BR"]), "pt-BR");
   assert.equal(guessLang(["zh-TW"]), "zh-TW");
   assert.equal(guessLang(["xx"]), "en");
 });

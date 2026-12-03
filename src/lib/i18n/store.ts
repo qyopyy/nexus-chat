@@ -6,6 +6,7 @@ import { BUILTIN, guessLang, isLang, langByCode } from "./langs";
 import { cleanTranslation, compileMatchers, fill, translateText, type Dict, type Matcher } from "./core";
 import { HU, EN_KEYS } from "./dict";
 import { chromeDict } from "./chrome";
+import { extraDict } from "./extraCache";
 
 const LANG_KEY = "nx.lang";
 const CACHE = (c: string) => `nx.i18n.v1.${c}`;
@@ -24,10 +25,10 @@ type State = {
 function dictFor(code: string): Dict {
   const chrome = chromeDict(code);
   if (code === "en") return {};
-  if (code === "hu") return { ...chrome, ...HU };
+  if (code === "hu") return { ...chrome, ...HU, ...extraDict(code) };
   try {
     const raw = localStorage.getItem(CACHE(code));
-    if (raw) return { ...chrome, ...cleanTranslation(ENID, JSON.parse(raw)) };
+    if (raw) return { ...chrome, ...cleanTranslation(ENID, JSON.parse(raw)), ...extraDict(code) };
   } catch {
     /* cache unreadable: translate again */
   }
@@ -108,7 +109,9 @@ export function useT() {
   const dict = useLang((s) => s.dict);
   return (key: string, vars?: Record<string, string | number>): string => {
     const v = dict[key];
-    return fill(typeof v === "string" && v ? v : key, vars);
+    if (typeof v === "string" && v) return fill(v, vars);
+    if (typeof window !== "undefined") void import("./auto").then((m) => m.notePhrase(key));
+    return fill(key, vars);
   };
 }
 /** Hook: translates a finished English message (from the pet engine) by template. */

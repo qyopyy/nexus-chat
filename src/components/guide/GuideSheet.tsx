@@ -11,6 +11,7 @@ import { askGuide, placeForGuide, starter, type GuideAction, type GuideReply } f
 import { useLang, useT } from "@/lib/i18n/store";
 import { newestHandset } from "@/lib/phonePlugins";
 import { cn } from "@/lib/utils";
+import UiTranslator from "@/components/i18n/UiTranslator";
 
 type Msg = { id: number; from: "me" | "ai"; text: string; reply?: GuideReply };
 
@@ -40,6 +41,7 @@ export function GuideHost() {
   }, []);
   return (
     <>
+      <UiTranslator />
       {!open && (
         <button
           type="button"
