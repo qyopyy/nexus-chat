@@ -3,6 +3,14 @@ import type { NextConfig } from "next";
 const noStore = "no-store, no-cache, must-revalidate, max-age=0";
 /** Public profile and post pages. Vercel keeps them for two hours, then fetches Supabase again. */
 const twoHours = "public, max-age=7200, s-maxage=7200, stale-while-revalidate=7200";
+/** Cloudflare edge TTL. The browser still uses Cache-Control; this header is not forwarded to visitors. */
+const cloudflareTwoHours = "max-age=7200";
+const cached = [
+  { key: "Cache-Control", value: twoHours },
+  { key: "CDN-Cache-Control", value: twoHours },
+  { key: "Vercel-CDN-Cache-Control", value: twoHours },
+  { key: "Cloudflare-CDN-Cache-Control", value: cloudflareTwoHours },
+];
 /** Hashed JS/CSS must stay cacheable — CDN no-store on chunks breaks mid-session navigations (e.g. opening Servers). */
 const immutable = "public, max-age=31536000, immutable";
 
@@ -75,35 +83,19 @@ const nextConfig: NextConfig = {
       // Listed after the catch-all so these public pages keep the two-hour cache.
       {
         source: "/u/:path*",
-        headers: [
-          { key: "Cache-Control", value: twoHours },
-          { key: "CDN-Cache-Control", value: twoHours },
-          { key: "Vercel-CDN-Cache-Control", value: twoHours },
-        ],
+        headers: cached,
       },
       {
         source: "/n/:path*",
-        headers: [
-          { key: "Cache-Control", value: twoHours },
-          { key: "CDN-Cache-Control", value: twoHours },
-          { key: "Vercel-CDN-Cache-Control", value: twoHours },
-        ],
+        headers: cached,
       },
       {
         source: "/g/:path*",
-        headers: [
-          { key: "Cache-Control", value: twoHours },
-          { key: "CDN-Cache-Control", value: twoHours },
-          { key: "Vercel-CDN-Cache-Control", value: twoHours },
-        ],
+        headers: cached,
       },
       {
         source: "/api/profile/:path*",
-        headers: [
-          { key: "Cache-Control", value: twoHours },
-          { key: "CDN-Cache-Control", value: twoHours },
-          { key: "Vercel-CDN-Cache-Control", value: twoHours },
-        ],
+        headers: cached,
       },
       // admin / distribution workspace: never framed by other sites (clickjacking)
       {
