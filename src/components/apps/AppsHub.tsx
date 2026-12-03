@@ -92,6 +92,7 @@ import LinkBioHub, { openLinkBio } from "@/components/linkbio/LinkBioHub";
 import MuseBooth from "@/components/muse/MuseBooth";
 import NexusWeather from "@/components/weather/NexusWeather";
 import SynthRider from "@/components/apps/SynthRider";
+import Subvita from "@/components/apps/Subvita";
 import IpaDownloads from "@/components/apps/IpaDownloads";
 import TestFlightInvites from "@/components/apps/TestFlightInvites";
 import { openBump } from "@/lib/bump";
@@ -150,6 +151,7 @@ type ToolId =
   | "worldclock"
   | "phonecheck"
   | "rider"
+  | "subvita"
   | ProToolId;
 
 const TOOLS: {
@@ -171,6 +173,15 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#ff2bd6,#14001f 55%,#7cff6b)",
     emoji: "🏍️",
     Icon: Bike,
+  },
+  {
+    id: "subvita",
+    name: "Subvita",
+    tag: "Custom link · phone remote",
+    desc: "Paste a video link and play it here. On Apple TV, the same app is the phone controller: type the code on the TV and send the link or move with the pad.",
+    bg: "linear-gradient(135deg,#7CFF3A,#071433 60%,#ff3df2)",
+    emoji: "▶️",
+    Icon: Film,
   },
   {
     id: "phonecheck",
@@ -684,6 +695,13 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
         <p className="max-w-sm text-sm text-sub">Call anyone on Nexus with voice or video, keep recents, and dial real phone numbers when the owner has switched that on.</p>
         <a href="/call/app" className="rounded-full bg-accent px-6 py-3 font-bold text-white">Open Nexus Call</a>
         <button onClick={backToGrid} className="text-sm text-sub hover:text-txt">Back</button>
+      </div>
+    );
+  }
+  if (tool === "subvita") {
+    return (
+      <div className="relative h-full min-h-0 flex-1">
+        <Subvita onBack={backToGrid} />
       </div>
     );
   }
