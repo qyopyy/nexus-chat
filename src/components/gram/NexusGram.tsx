@@ -5,6 +5,7 @@ import { ArrowLeft, Bookmark, Clapperboard, Compass, Heart, House, Megaphone, Pl
 import { useApp } from "@/store/app";
 import { myRank } from "@/lib/admin";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/store";
 import {
   feed,
   fmt,
@@ -39,6 +40,7 @@ import GramAdmin from "./GramAdmin";
 import { StoryTray, StoryViewer } from "./Stories";
 
 export default function NexusGram({ mobile }: { mobile?: boolean }) {
+  const t = useT();
   const stack = useGram((s) => s.stack);
   const meId = useApp((s) => s.userId);
   const me = useApp((s) => (meId ? s.profiles[meId] : undefined));
@@ -90,23 +92,23 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
           {!mobile && (
             <nav className="ml-2 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
               {nav.map((n) => (
-                <button key={n.id} onClick={n.go} className={cn("flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium", n.on ? "bg-white/10 text-white" : "text-white/45 hover:bg-white/5 hover:text-white")} aria-label={n.label} title={n.label}>
+                <button key={n.id} onClick={n.go} className={cn("flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium", n.on ? "bg-white/10 text-white" : "text-white/45 hover:bg-white/5 hover:text-white")} aria-label={t(n.label)} title={t(n.label)}>
                   {n.icon}
-                  <span className="hidden lg:inline">{n.label}</span>
+                  <span className="hidden lg:inline">{t(n.label)}</span>
                 </button>
               ))}
             </nav>
           )}
           <div className={cn("flex shrink-0 items-center gap-0.5", mobile ? "ml-auto" : "ml-auto")}>
             {staff && (
-              <button onClick={() => gramHome({ view: "admin" })} className={cn("tap-target grid place-items-center rounded-lg", r.view === "admin" ? "bg-white/10 text-white" : "text-white/45 hover:bg-white/5")} aria-label="Admin" title="Admin">
+              <button onClick={() => gramHome({ view: "admin" })} className={cn("tap-target grid place-items-center rounded-lg", r.view === "admin" ? "bg-white/10 text-white" : "text-white/45 hover:bg-white/5")} aria-label={t("Admin")} title={t("Admin")}>
                 <Shield className="size-5" />
               </button>
             )}
-            <button onClick={() => openPulse()} className="tap-target grid place-items-center rounded-lg text-white/45 hover:bg-white/5 hover:text-white" aria-label="Pulse feed" title="Pulse">
+            <button onClick={() => openPulse()} className="tap-target grid place-items-center rounded-lg text-white/45 hover:bg-white/5 hover:text-white" aria-label={t("Pulse feed")} title={t("Pulse")}>
               <Megaphone className="size-5" />
             </button>
-            <button onClick={() => useGram.setState({ create: r.view === "shorts" ? "short" : "post", remixOf: null })} className="tap-target ml-0.5 grid place-items-center rounded-xl bg-white text-black" aria-label="Create" title="Create">
+            <button onClick={() => useGram.setState({ create: r.view === "shorts" ? "short" : "post", remixOf: null })} className="tap-target ml-0.5 grid place-items-center rounded-xl bg-white text-black" aria-label={t("Create")} title={t("Create")}>
               <SquarePlus className="size-5" />
             </button>
           </div>
@@ -121,11 +123,11 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
                   "flex min-h-11 min-w-[3.1rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[10px] font-semibold leading-none tracking-wide",
                   n.on ? "bg-white/10 text-white" : "text-white/45 active:bg-white/5",
                 )}
-                aria-label={n.label}
-                title={n.label}
+                aria-label={t(n.label)}
+                title={t(n.label)}
               >
                 {n.icon}
-                <span>{n.label}</span>
+                <span>{t(n.label)}</span>
               </button>
             ))}
           </nav>
@@ -200,6 +202,7 @@ function Sentinel({ onHit }: { onHit: () => void }) {
 }
 
 function Home() {
+  const t = useT();
   const [scope, setScope] = useState<"discover" | "following">("discover");
   const { rows, setRows, done, more } = useFeed(scope, null);
   return (
@@ -213,7 +216,7 @@ function Home() {
           ] as const
         ).map(([k, l]) => (
           <button key={k} onClick={() => setScope(k)} className={cn("flex-1 rounded-lg py-1.5", scope === k ? "bg-white text-black" : "text-white/50")}>
-            {l}
+            {t(l)}
           </button>
         ))}
       </div>
@@ -235,7 +238,7 @@ function Home() {
             ),
           )}
           {!done && <Sentinel onHit={more} />}
-          {done && <p className="py-6 text-center text-xs text-white/35">You&apos;re all caught up</p>}
+          {done && <p className="py-6 text-center text-xs text-white/35">{t("You're all caught up")}</p>}
         </div>
       )}
     </div>
@@ -243,24 +246,25 @@ function Home() {
 }
 
 function Saved() {
+  const t = useT();
   const [rows, setRows] = useState<Post[] | null>(null);
   useEffect(() => {
     void savedFeed().then(setRows);
   }, []);
-  if (rows === null) return <div className="grid h-48 place-items-center text-sm text-white/40">Loading saved…</div>;
+  if (rows === null) return <div className="grid h-48 place-items-center text-sm text-white/40">{t("Loading saved…")}</div>;
   if (!rows.length)
     return (
       <div className="px-6 py-16 text-center">
         <Bookmark className="mx-auto size-10 text-white/30" />
-        <p className="mt-3 font-semibold">No saved posts yet</p>
-        <p className="mt-1 text-sm text-white/45">Tap the bookmark on any post to keep it here.</p>
+        <p className="mt-3 font-semibold">{t("No saved posts yet")}</p>
+        <p className="mt-1 text-sm text-white/45">{t("Tap the bookmark on any post to keep it here.")}</p>
       </div>
     );
   return (
     <div className="space-y-2 pb-10 sm:space-y-4 sm:px-3">
       <div className="px-4 pt-4">
-        <h2 className="text-lg font-semibold">Saved</h2>
-        <p className="text-sm text-white/45">{rows.length} posts</p>
+        <h2 className="text-lg font-semibold">{t("Saved")}</h2>
+        <p className="text-sm text-white/45">{rows.length} {t("posts")}</p>
       </div>
       {rows.map((p) => (
         <PostCard key={p.id} post={p} onRemoved={() => setRows((r) => (r ?? []).filter((x) => x.id !== p.id))} />
@@ -270,13 +274,14 @@ function Saved() {
 }
 
 function Empty({ following }: { following: boolean }) {
+  const t = useT();
   return (
     <div className="px-6 py-16 text-center">
       <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-white/5 text-xl font-black">N</div>
-      <p className="mt-3 font-semibold">{following ? "Nothing from people you follow yet" : "No posts yet"}</p>
-      <p className="mt-1 text-sm text-white/45">{following ? "Follow people from Explore or Shorts to fill your feed." : "Share a photo, Short, or story to get started."}</p>
+      <p className="mt-3 font-semibold">{following ? t("Nothing from people you follow yet") : t("No posts yet")}</p>
+      <p className="mt-1 text-sm text-white/45">{following ? t("Follow people from Explore or Shorts to fill your feed.") : t("Share a photo, Short, or story to get started.")}</p>
       <button onClick={() => useGram.setState({ create: "post", remixOf: null })} className="mt-4 rounded-full bg-white px-5 py-2 font-semibold text-black">
-        Create a post
+        {t("Create a post")}
       </button>
     </div>
   );
@@ -284,6 +289,7 @@ function Empty({ following }: { following: boolean }) {
 
 /** a Short inside the home feed: tap to open the Shorts player */
 function ShortTeaser({ p }: { p: Post }) {
+  const t = useT();
   const author = useApp((s) => s.profiles[p.author_id]);
   const m = p.media[0];
   return (
@@ -291,7 +297,7 @@ function ShortTeaser({ p }: { p: Post }) {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={mediaUrl(m.type === "video" ? m.poster : m.path)} alt="" loading="lazy" className="h-full w-full object-cover" />
       <span className="absolute top-3 left-3 flex items-center gap-1 rounded-md bg-black/55 px-2.5 py-1 text-xs font-semibold text-white">
-        <Clapperboard className="size-3.5" /> Short
+        <Clapperboard className="size-3.5" /> {t("Short")}
       </span>
       <span className="absolute inset-0 grid place-items-center">
         <span className="grid size-14 place-items-center rounded-full bg-black/45 backdrop-blur">
@@ -315,6 +321,7 @@ function ShortTeaser({ p }: { p: Post }) {
 }
 
 function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: GramGenre }) {
+  const t = useT();
   const discover = useFeed("discover", null);
   const [filterRows, setFilterRows] = useState<Post[] | null>(null);
   const [q, setQ] = useState(tag ?? "");
@@ -352,15 +359,15 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search #hashtags"
+            placeholder={t("Search #hashtags")}
             className="min-h-11 min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-white/25"
           />
           <button type="submit" className="min-h-11 shrink-0 rounded-xl bg-white px-4 text-sm font-semibold text-black">
-            Go
+            {t("Go")}
           </button>
         </form>
         <div>
-          <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-white/40 uppercase">Music genres</p>
+          <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-white/40 uppercase">{t("Music genres")}</p>
           <div className="flex flex-wrap gap-1.5">
             {GRAM_GENRES.map((g) => (
               <button
@@ -409,7 +416,7 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
                   : `#${tag}`}
             </p>
             <button onClick={() => gramHome({ view: "explore" })} className="text-white/45 hover:text-white">
-              Clear
+              {t("Clear")}
             </button>
           </div>
         )}
@@ -445,21 +452,22 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
 }
 
 function Insights() {
+  const t = useT();
   const [data, setData] = useState<Awaited<ReturnType<typeof myCreatorInsights>> | null>(null);
   useEffect(() => {
     void myCreatorInsights().then(setData);
   }, []);
-  if (!data) return <div className="grid h-48 place-items-center text-sm text-white/40">Loading your pulse…</div>;
+  if (!data) return <div className="grid h-48 place-items-center text-sm text-white/40">{t("Loading your pulse…")}</div>;
   const { totals, top, posts, saves } = data;
   return (
     <div className="space-y-5 px-4 py-5 pb-12">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Creator Pulse</h2>
-          <p className="text-sm text-white/45">How your posts are landing</p>
+          <h2 className="text-lg font-semibold">{t("Creator Pulse")}</h2>
+          <p className="text-sm text-white/45">{t("How your posts are landing")}</p>
         </div>
         <button onClick={() => gramHome({ view: "memories" })} className="rounded-full bg-white/8 px-3 py-1.5 text-xs font-semibold hover:bg-white/12">
-          On this day
+          {t("On this day")}
         </button>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -471,12 +479,12 @@ function Insights() {
         ].map(([l, n]) => (
           <div key={l as string} className="rounded-2xl bg-white/5 px-3 py-3">
             <div className="text-xl font-semibold tabular-nums">{fmt(n as number)}</div>
-            <div className="text-xs text-white/45">{l as string}</div>
+            <div className="text-xs text-white/45">{t(l as string)}</div>
           </div>
         ))}
       </div>
       <div>
-        <h3 className="mb-2 text-sm font-semibold text-white/70">Top posts</h3>
+        <h3 className="mb-2 text-sm font-semibold text-white/70">{t("Top posts")}</h3>
         {!top.length ? (
           <p className="text-sm text-white/40">Share something to see insights here.</p>
         ) : (
@@ -533,10 +541,11 @@ function Memories() {
 }
 
 function OnePost({ id }: { id: string }) {
+  const t = useT();
   const [p, setP] = useState<Post | null | undefined>(undefined);
   useEffect(() => void getPost(id).then(setP), [id]);
   if (p === undefined) return <div className="m-3 h-[420px] animate-pulse rounded-2xl bg-white/5" />;
-  if (p === null) return <p className="py-16 text-center text-white/45">This post was deleted.</p>;
+  if (p === null) return <p className="py-16 text-center text-white/45">{t("This post was deleted.")}</p>;
   return (
     <div className="py-3 sm:px-3">
       <PostCard post={p} onRemoved={gramBack} />

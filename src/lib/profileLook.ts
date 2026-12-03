@@ -1,5 +1,7 @@
-// Profile banner + colour helpers (pure, no DOM): one place that turns a saved banner colour / image into valid CSS,
+// Profile banner + colour helpers: one place that turns a saved banner colour / image into valid CSS,
 // and decides how a picked picture is uploaded. Saved banner_color can be "#hex" or a whole "linear-gradient(...)".
+
+import { imageFitReady, renderImageUrl } from "./imageFit";
 
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 const GRADIENT = /^(linear|radial|conic)-gradient\(.+\)$/i;
@@ -32,7 +34,11 @@ export function bannerStyle(
   color: string | null | undefined,
   fallback?: string | null,
 ): { background?: string; backgroundImage?: string; backgroundSize?: string; backgroundPosition?: string } {
-  if (url && /^https?:\/\//i.test(url)) return { backgroundImage: `linear-gradient(0deg, rgba(0,0,0,0), rgba(0,0,0,0)), url("${url.replace(/["\\\n\r]/g, "")}")`, backgroundSize: "cover", backgroundPosition: "center" };
+  if (url && /^https?:\/\//i.test(url)) {
+    // A CSS background can't fall back, so the small copy is used only after an avatar load has proved resizing works.
+    const paint = imageFitReady() ? (renderImageUrl(url, 1280) ?? url) : url;
+    return { backgroundImage: `linear-gradient(0deg, rgba(0,0,0,0), rgba(0,0,0,0)), url("${paint.replace(/["\\\n\r]/g, "")}")`, backgroundSize: "cover", backgroundPosition: "center" };
+  }
   return { background: bannerBackground(color || fallback, fallback ?? "#5865f2") };
 }
 

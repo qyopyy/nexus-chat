@@ -1,6 +1,6 @@
 "use client";
 
-import { primeSignedUrl, storageRef } from "./storage";
+import { primeSignedUrl, storageRef, warmSignedUrls } from "./storage";
 import { supabase, errorText } from "./supabase";
 import { previewLine, readsFromRows, reactionSame, restoreContent } from "./hundred";
 import { findChannel, useApp, toast } from "@/store/app";
@@ -13,6 +13,12 @@ import { prefs } from "./prefs";
 import type { ChatListItem, Conversation, Friendship, Message, Profile, Reaction, Space, SpaceMember } from "./types";
 
 const PAGE = 50;
+
+/** Last page of each chat, so opening it again paints before the network answers. */
+const messageCache = new Map<string, { messages: Message[]; hasMore: boolean }>();
+function rememberMessages(convId: string, messages: Message[], hasMore: boolean) {
+  messageCache.set(convId, { messages: messages.filter((m) => !m.pending), hasMore });
+}
 const set = useApp.setState;
 const get = useApp.getState;
 
@@ -94,7 +100,7 @@ async function uploadProfileImage(kind: "banner" | "avatar", file: File): Promis
       ext = e;
     }
     const path = `${id}/${kind}-${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("avatars").upload(path, blob, { upsert: true, contentType: blob.type || `image/${ext === "jpg" ? "jpeg" : ext}` });
+    const { error } = await supabase.storage.from("avatars").upload(path, blob, { upsert: true, contentType: blob.type || `image/${ext === "jpg" ? "jpeg" : ext}`, cacheControl: "31536000" });
     if (error) {
       toast(errorText(error), "error");
       return false;
@@ -390,13 +396,14 @@ export const expired = (m: { created_at: string }, ttl: number | null | undefine
 export const isTimerNotice = (m: { content: string | null; attachment_url?: string | null }) => !!m.content?.startsWith("⏱ ") && !m.attachment_url;
 
 export async function loadMessages(convId: string) {
+  const cached = messageCache.get(convId);
   useChat.setState({
     conversationId: convId,
-    messages: [],
+    messages: cached?.messages ?? [],
     reactions: {},
     reads: {},
-    loading: true,
-    hasMore: true,
+    loading: !cached,
+    hasMore: cached?.hasMore ?? true,
     replyTo: null,
     editingId: null,
     typing: {},
@@ -408,10 +415,14 @@ export async function loadMessages(convId: string) {
     .order("created_at", { ascending: false })
     .limit(PAGE);
   if (useChat.getState().conversationId !== convId) return;
-  const { decryptMessages } = await import("./e2ee");
-  const msgs = await decryptMessages(((data ?? []) as Message[]).reverse());
+  const raw = ((data ?? []) as Message[]).reverse();
+  const msgs = raw.some((m) => m.content?.startsWith("nx1:")) ? await (await import("./e2ee")).decryptMessages(raw) : raw;
   if (useChat.getState().conversationId !== convId) return;
-  useChat.setState({ messages: msgs, loading: false, hasMore: msgs.length === PAGE });
+  const pending = useChat.getState().messages.filter((m) => m.pending);
+  const next = [...msgs, ...pending.filter((m) => !msgs.some((x) => x.id === m.id))];
+  useChat.setState({ messages: next, loading: false, hasMore: msgs.length === PAGE });
+  rememberMessages(convId, msgs, msgs.length === PAGE);
+  void warmSignedUrls(msgs.map((m) => m.attachment_url));
   void loadTtl(convId);
   purgeExpired(convId);
   await Promise.all([loadReactions(msgs.map((m) => m.id)), loadProfiles(msgs.map((m) => m.author_id)), markRead(convId), loadReadStates(convId)]);
@@ -428,7 +439,7 @@ export async function loadOlder() {
   if (!st.conversationId || st.loading || !st.hasMore || st.messages.length === 0) return;
   const convId = st.conversationId;
   useChat.setState({ loading: true });
-  const { data } = await supabase
+    const { data } = await supabase
     .from("messages")
     .select("*")
     .eq("conversation_id", convId)
@@ -436,10 +447,15 @@ export async function loadOlder() {
     .order("created_at", { ascending: false })
     .limit(PAGE);
   if (useChat.getState().conversationId !== convId) return;
-  const { decryptMessages } = await import("./e2ee");
-  const older = await decryptMessages(((data ?? []) as Message[]).reverse());
+  const rawOlder = ((data ?? []) as Message[]).reverse();
+  const older = rawOlder.some((m) => m.content?.startsWith("nx1:")) ? await (await import("./e2ee")).decryptMessages(rawOlder) : rawOlder;
   if (useChat.getState().conversationId !== convId) return;
-  useChat.setState((s) => ({ messages: [...older, ...s.messages], loading: false, hasMore: older.length === PAGE }));
+  useChat.setState((s) => {
+    const messages = [...older, ...s.messages];
+    rememberMessages(convId, messages, older.length === PAGE);
+    return { messages, loading: false, hasMore: older.length === PAGE };
+  });
+  void warmSignedUrls(older.map((m) => m.attachment_url));
   await Promise.all([loadReactions(older.map((m) => m.id)), loadProfiles(older.map((m) => m.author_id))]);
 }
 
@@ -490,8 +506,6 @@ export async function sendMessage(convId: string, content: string, file?: File |
     const rank = roleRank(get().profiles[me]?.site_role);
     const block = chatAttachmentBlock(file.size, rank);
     if (block) return toast(`${block} This one is ${file.size.toLocaleString()} bytes.`, "error");
-    const { malwareGate } = await import("./malwareGuard");
-    if (await malwareGate(file, { fileName: file.name, context: "chat" })) return;
   }
   const effect = chosenEffect ?? (text ? effectForText(text) : null);
   if (effect) playEffect(effect);
@@ -526,6 +540,9 @@ export async function sendMessage(convId: string, content: string, file?: File |
   void import("./sounds").then(({ sfx }) => sfx.send());
 
   if (file) {
+    const scan = import("./malwareGuard")
+      .then(({ malwareGate }) => malwareGate(file, { fileName: file.name, context: "chat" }))
+      .catch(() => false);
     let upload: Blob = file;
     let contentType = file.type || "application/octet-stream";
     let name = file.name.replace(/[^\w.\-]+/g, "_") || "file";
@@ -535,9 +552,10 @@ export async function sendMessage(convId: string, content: string, file?: File |
       const webImage = /^image\/(jpeg|png|webp|avif|gif)$/i.test(file.type) || (!file.type && /\.(jpe?g|png|webp|avif|gif)$/i.test(file.name));
       const webVideo = /^video\/(mp4|webm)$/i.test(file.type) && /\.(mp4|webm)$/i.test(file.name);
       const largeReadyImage = webImage && file.size > 20 * 1024 * 1024;
+      const alreadySmall = webImage && file.size > 0 && file.size <= 900_000 && /jpeg|jpg|webp/i.test(`${file.type} ${file.name}`);
       if (/^image\//.test(file.type) || /\.(jpe?g|png|webp|heic|heif|avif|gif)$/i.test(file.name)) {
-        if ((hd && webImage) || largeReadyImage) {
-          /* original quality — upload untouched */
+        if ((hd && webImage) || largeReadyImage || alreadySmall) {
+          /* small or original-quality photos upload as they are — recompressing them is slower than sending */
         } else if (!/^image\/gif$/i.test(file.type) && !/\.gif$/i.test(file.name)) {
           const { compressImage } = await import("./compressMedia");
           // HD: HEIC/other formats still become JPEG (so everyone can see them) but at near-full resolution
@@ -599,6 +617,10 @@ export async function sendMessage(convId: string, content: string, file?: File |
     const body = upload instanceof File ? upload : new File([upload], name, { type: contentType });
     contentType = body.type || contentType;
 
+    if (await scan) {
+      dropTemp(tempId);
+      return;
+    }
     // Shield / YouTube CID on the (possibly compressed) payload — cheaper on phones
     if (/^(audio|video)\//.test(contentType) || /\.(mp3|wav|m4a|aac|ogg|mp4|mov|webm|mkv)$/i.test(name)) {
       const { shieldGate } = await import("./shield");
@@ -670,6 +692,8 @@ export async function sendMessage(convId: string, content: string, file?: File |
     };
   });
   bumpChatList(real);
+  const shown = useChat.getState();
+  if (shown.conversationId === convId) rememberMessages(convId, shown.messages, shown.hasMore);
   return real;
 }
 

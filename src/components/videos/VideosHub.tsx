@@ -31,6 +31,7 @@ import { addToPlaylist, createPlaylist, deletePlaylist, getPlaylist, myPlaylists
 import { sendMessage } from "@/lib/data";
 import { myRank } from "@/lib/admin";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/store";
 import { linkLabel, platformById } from "@/lib/links";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
@@ -41,6 +42,7 @@ import type { Video, VideoChapter, VideoComment } from "@/lib/types";
 
 /** The video platform: home feed, search, subscriptions, watch page, channels */
 export default function VideosHub({ mobile }: { mobile?: boolean }) {
+  const t = useT();
   const stack = useStudio((s) => s.videoStack);
   const route = stack[stack.length - 1];
   return (
@@ -53,8 +55,8 @@ export default function VideosHub({ mobile }: { mobile?: boolean }) {
         {route.view === "playlist" && <PlaylistView id={route.id} />}
         {route.view === "create" && (
           <div className="mx-auto max-w-5xl p-3 sm:p-5">
-            <h1 className="text-xl font-bold">Create a music video</h1>
-            <p className="mb-4 text-sm text-sub">Turn a song + cover art into an animated visualizer for Videos, NexusGram Shorts, TikTok, Snapchat or Reels.</p>
+            <h1 className="text-xl font-bold">{t("Create a music video")}</h1>
+            <p className="mb-4 text-sm text-sub">{t("Turn a song and cover art into an animated visualizer for Videos, NexusGram Shorts, TikTok, Snapchat or Reels.")}</p>
             <VisualizerMaker />
           </div>
         )}
@@ -64,6 +66,7 @@ export default function VideosHub({ mobile }: { mobile?: boolean }) {
 }
 
 function TopBar({ mobile, canBack, route }: { mobile?: boolean; canBack: boolean; route: VideosRoute }) {
+  const t = useT();
   const [q, setQ] = useState(route.view === "home" ? (route.q ?? "") : "");
   return (
     <header className={cn("flex shrink-0 items-center gap-2 border-b border-black/20 px-3", mobile ? "pt-safe-3 pb-2" : "h-14")}>
@@ -76,7 +79,7 @@ function TopBar({ mobile, canBack, route }: { mobile?: boolean; canBack: boolean
         <span className="grid size-7 place-items-center rounded-lg bg-gradient-to-br from-accent to-[#eb459e] text-white">
           <Clapperboard className="size-4" />
         </span>
-        <span className={cn(mobile ? "text-xl" : "text-lg", "hidden min-[400px]:inline")}>Videos</span>
+        <span className={cn(mobile ? "text-xl" : "text-lg", "hidden min-[400px]:inline")}>{t("Videos")}</span>
       </button>
       <form
         onSubmit={(e) => {
@@ -86,7 +89,7 @@ function TopBar({ mobile, canBack, route }: { mobile?: boolean; canBack: boolean
         className="mx-auto flex h-10 min-w-0 flex-1 items-center rounded-full bg-side pl-3 md:max-w-xl"
       >
         <Search className="size-4 shrink-0 text-sub" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search videos" className="min-w-0 flex-1 bg-transparent px-2 text-[15px] outline-none placeholder:text-sub" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search videos")} className="min-w-0 flex-1 bg-transparent px-2 text-[15px] outline-none placeholder:text-sub" />
         {q && (
           <button type="button" onClick={() => setQ("")} className="px-2" aria-label="Clear">
             <X className="size-4 text-sub" />
@@ -94,7 +97,7 @@ function TopBar({ mobile, canBack, route }: { mobile?: boolean; canBack: boolean
         )}
       </form>
       <button onClick={() => videosGo({ view: "create" })} className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-side px-3 text-sm font-semibold hover:bg-hover" title="Create a music visualizer video">
-        <Sparkles className="size-4" /> <span className="hidden sm:inline">Create</span>
+        <Sparkles className="size-4" /> <span className="hidden sm:inline">{t("Create")}</span>
       </button>
       <button
         onClick={() => {
@@ -104,10 +107,10 @@ function TopBar({ mobile, canBack, route }: { mobile?: boolean; canBack: boolean
         className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-side px-3 text-sm font-semibold hover:bg-hover"
         title="Upload a video"
       >
-        <Upload className="size-4" /> <span className="hidden sm:inline">Upload</span>
+        <Upload className="size-4" /> <span className="hidden sm:inline">{t("Upload")}</span>
       </button>
       <button onClick={() => useApp.setState({ hub: "studio" })} className="hidden h-10 shrink-0 items-center rounded-full bg-accent px-3 text-sm font-semibold text-white hover:bg-accent-2 sm:flex">
-        Studio
+        {t("Studio")}
       </button>
     </header>
   );
@@ -118,6 +121,7 @@ async function byIds(ids: string[]) {
   return vids.filter((x): x is Video => !!x);
 }
 function Home({ q, tab = "all" }: { q?: string; tab?: "all" | "subs" | "later" | "history" | "playlists" }) {
+  const t = useT();
   const [list, setList] = useState<Video[] | null>(null);
   const [pls, setPls] = useState<VideoPlaylist[] | null>(null);
   useEffect(() => {
@@ -149,7 +153,7 @@ function Home({ q, tab = "all" }: { q?: string; tab?: "all" | "subs" | "later" |
           <span className="min-w-0 flex-1">
             <span className="block text-[10px] font-semibold tracking-[0.2em] text-[#bf94ff] uppercase">Live</span>
             <span className="block text-lg font-black">Nexus Live</span>
-            <span className="block text-sm text-white/75">Go live in HD or 4K · camera & screen share</span>
+            <span className="block text-sm text-white/75">{t("Go live in HD or 4K · camera and screen share")}</span>
           </span>
         </button>
         <button
@@ -161,7 +165,7 @@ function Home({ q, tab = "all" }: { q?: string; tab?: "all" | "subs" | "later" |
           <span className="min-w-0 flex-1">
             <span className="block text-[10px] font-semibold tracking-[0.2em] text-[#8ecdf8] uppercase">Social</span>
             <span className="block text-lg font-black">Pulse</span>
-            <span className="block text-sm text-white/75">Twitter-style posts, likes, follows & reposts</span>
+            <span className="block text-sm text-white/75">{t("Twitter-style posts, likes, follows and reposts")}</span>
           </span>
         </button>
       </div>
@@ -180,13 +184,13 @@ function Home({ q, tab = "all" }: { q?: string; tab?: "all" | "subs" | "later" |
             onClick={() => videosGo({ view: "home", q, tab: id })}
             className={cn("shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold", tab === id ? "bg-txt text-chat" : "bg-side hover:bg-hover")}
           >
-            {label}
+            {t(label)}
           </button>
         ))}
         {q && <span className="flex shrink-0 items-center rounded-lg bg-accent/15 px-3 py-1.5 text-sm text-accent">“{q}”</span>}
         {tab === "history" && (list?.length ?? 0) > 0 && (
           <button onClick={() => (clearHistory(), setList([]))} className="ml-auto shrink-0 rounded-lg px-3 py-1.5 text-sm text-sub hover:bg-hover">
-            Clear history
+            {t("Clear history")}
           </button>
         )}
         {tab === "playlists" && (
@@ -271,6 +275,7 @@ function Grid({ children }: { children: React.ReactNode }) {
 
 // ------------------------------------------------------------------ watch page
 function Watch({ k, t, playlistId }: { k: string; t?: number; playlistId?: string }) {
+  const tr = useT();
   const me = useApp((s) => s.userId);
   const [v, setV] = useState<Video | null | undefined>(undefined);
   const [mine, setMine] = useState(0);
@@ -323,8 +328,8 @@ function Watch({ k, t, playlistId }: { k: string; t?: number; playlistId?: strin
     });
   }, [playlistId]);
 
-  if (v === undefined) return <div className="grid h-60 place-items-center text-sub">Loading…</div>;
-  if (v === null) return <div className="grid h-60 place-items-center text-sub">This video isn&apos;t available.</div>;
+  if (v === undefined) return <div className="grid h-60 place-items-center text-sub">{tr("Loading…")}</div>;
+  if (v === null) return <div className="grid h-60 place-items-center text-sub">{tr("This video isn't available.")}</div>;
 
   const doReact = async (val: number) => {
     const next = mine === val ? 0 : val;
@@ -344,7 +349,7 @@ function Watch({ k, t, playlistId }: { k: string; t?: number; playlistId?: strin
               <Avatar userId={v.owner_id} size={40} plain />
               <div className="min-w-0 text-left">
                 <NameTag userId={v.owner_id} className="font-semibold" maxBadges={3} />
-                <div className="text-xs text-sub">{fmtViews(sub.count)} subscribers</div>
+                <div className="text-xs text-sub">{fmtViews(sub.count)} {tr("subscribers")}</div>
               </div>
             </button>
             {me !== v.owner_id && (
@@ -355,7 +360,7 @@ function Watch({ k, t, playlistId }: { k: string; t?: number; playlistId?: strin
                 }}
                 className={cn("rounded-full px-4 py-2 text-sm font-semibold", sub.subscribed ? "bg-side text-txt" : "bg-txt text-chat")}
               >
-                {sub.subscribed ? "Subscribed" : "Subscribe"}
+                {sub.subscribed ? tr("Subscribed") : tr("Subscribe")}
               </button>
             )}
             <div className="ml-auto flex items-center gap-2">
@@ -369,7 +374,7 @@ function Watch({ k, t, playlistId }: { k: string; t?: number; playlistId?: strin
                 </button>
               </div>
               <button onClick={() => setShare(true)} className="flex items-center gap-1.5 rounded-full bg-side px-3.5 py-2 text-sm font-semibold hover:bg-hover">
-                <Share2 className="size-[18px]" /> Share
+                <Share2 className="size-[18px]" /> {tr("Share")}
               </button>
               {canDownloadVideos() && (
                 <button
@@ -377,7 +382,7 @@ function Watch({ k, t, playlistId }: { k: string; t?: number; playlistId?: strin
                   className="flex items-center gap-1.5 rounded-full bg-side px-3.5 py-2 text-sm font-semibold hover:bg-hover"
                   title="Download video (VIP, mods & admins)"
                 >
-                  <Download className="size-[18px]" /> Download
+                  <Download className="size-[18px]" /> {tr("Download")}
                 </button>
               )}
               <button
@@ -388,19 +393,19 @@ function Watch({ k, t, playlistId }: { k: string; t?: number; playlistId?: strin
                 }}
                 className={cn("flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold", later ? "bg-txt text-chat" : "bg-side hover:bg-hover")}
               >
-                <Bookmark className={cn("size-[18px]", later && "fill-current")} /> {later ? "Saved" : "Save"}
+                <Bookmark className={cn("size-[18px]", later && "fill-current")} /> {later ? tr("Saved") : tr("Save")}
               </button>
               <button onClick={() => setAddPl(true)} className="flex items-center gap-1.5 rounded-full bg-side px-3.5 py-2 text-sm font-semibold hover:bg-hover" title="Add to playlist">
-                <ListVideo className="size-[18px]" /> Playlist
+                <ListVideo className="size-[18px]" /> {tr("Playlist")}
               </button>
               {me === v.owner_id && (
                 <button onClick={() => setClip(true)} className="flex items-center gap-1.5 rounded-full bg-side px-3.5 py-2 text-sm font-semibold hover:bg-hover" title="Cut a vertical Short from this video">
-                  <Scissors className="size-[18px]" /> Make a Short
+                  <Scissors className="size-[18px]" /> {tr("Make a Short")}
                 </button>
               )}
               {me === v.owner_id && (
                 <button onClick={() => setEditChapters(true)} className="flex items-center gap-1.5 rounded-full bg-side px-3.5 py-2 text-sm font-semibold hover:bg-hover" title="Edit chapters">
-                  Chapters
+                  {tr("Chapters")}
                 </button>
               )}
               {myRank() >= 2 && me !== v.owner_id && (
@@ -424,7 +429,7 @@ function Watch({ k, t, playlistId }: { k: string; t?: number; playlistId?: strin
               {v.views.toLocaleString()} views · {new Date(v.published_at ?? v.created_at).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" })}
               {v.tags.length > 0 && <span className="ml-2 font-normal text-accent">{v.tags.slice(0, 3).map((x) => `#${x}`).join(" ")}</span>}
             </div>
-            <div className={cn("mt-1 whitespace-pre-wrap break-words", !descOpen && "line-clamp-3")}>{v.description ? <Description text={v.description} /> : <span className="text-sub">No description</span>}</div>
+            <div className={cn("mt-1 whitespace-pre-wrap break-words", !descOpen && "line-clamp-3")}>{v.description ? <Description text={v.description} /> : <span className="text-sub">{tr("No description")}</span>}</div>
             {descOpen && v.links.length > 0 && (
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 {v.links.map((l, i) => (
@@ -434,15 +439,15 @@ function Watch({ k, t, playlistId }: { k: string; t?: number; playlistId?: strin
             )}
             {descOpen && (
               <button onClick={(e) => (e.stopPropagation(), setDescOpen(false))} className="mt-2 font-semibold">
-                Show less
+                {tr("Show less")}
               </button>
             )}
-            {!descOpen && <span className="font-semibold">...more</span>}
+            {!descOpen && <span className="font-semibold">{tr("...more")}</span>}
           </div>
 
           {(v.chapters?.length ?? 0) > 0 && (
             <div className="mt-3 overflow-hidden rounded-xl border border-line/50">
-              <div className="bg-side/60 px-3 py-2 text-xs font-bold tracking-wide text-sub uppercase">Chapters</div>
+              <div className="bg-side/60 px-3 py-2 text-xs font-bold tracking-wide text-sub uppercase">{tr("Chapters")}</div>
               <div className="max-h-48 overflow-y-auto">
                 {v.chapters!.map((c, i) => (
                   <button
@@ -474,7 +479,7 @@ function Watch({ k, t, playlistId }: { k: string; t?: number; playlistId?: strin
 
       <aside className="w-full shrink-0 space-y-1 px-2 lg:w-[400px] lg:px-0">
         <div className="flex items-center justify-between px-1 pb-1">
-          <div className="font-bold">{plQueue ? plQueue.title : "Up next"}</div>
+          <div className="font-bold">{plQueue ? plQueue.title : tr("Up next")}</div>
           {playlistId && (
             <button onClick={() => videosGo({ view: "playlist", id: playlistId })} className="text-xs font-semibold text-accent hover:underline">
               Open playlist
@@ -975,6 +980,7 @@ function CommentRow({ c, replies, owner, staff, v, onChange }: { c: VideoComment
 
 // ------------------------------------------------------------------ channel page
 function Channel({ userId }: { userId: string }) {
+  const tr = useT();
   const p = useApp((s) => s.profiles[userId]);
   const me = useApp((s) => s.userId);
   const [list, setList] = useState<Video[] | null>(null);
@@ -986,7 +992,7 @@ function Channel({ userId }: { userId: string }) {
     void playlistsOf(userId).then(setPls);
     void subscription(userId).then(setSub);
   }, [userId, me]);
-  if (!p) return <div className="p-6 text-sub">Loading…</div>;
+  if (!p) return <div className="p-6 text-sub">{tr("Loading…")}</div>;
   const banner = p.banner_color || p.avatar_color;
   return (
     <div className="mx-auto max-w-[1400px] pb-12">
@@ -1001,7 +1007,7 @@ function Channel({ userId }: { userId: string }) {
         <div className="min-w-0 flex-1">
           <NameTag userId={userId} className="text-3xl font-black" badgeSize="lg" />
           <div className="mt-1 text-sm text-sub">
-            @{p.username} · {fmtViews(sub.count)} subscribers · {list?.length ?? 0} videos
+            @{p.username} · {fmtViews(sub.count)} {tr("subscribers")} · {list?.length ?? 0} {tr("videos")}
           </div>
           {(p.channel_description || p.bio) && <p className="mt-2 line-clamp-3 max-w-2xl text-sm text-sub">{p.channel_description || p.bio}</p>}
           {!!p.links?.length && (
@@ -1022,11 +1028,11 @@ function Channel({ userId }: { userId: string }) {
                 }}
                 className={cn("rounded-full px-5 py-2 text-sm font-semibold", sub.subscribed ? "bg-side" : "bg-txt text-chat")}
               >
-                {sub.subscribed ? "Subscribed" : "Subscribe"}
+                {sub.subscribed ? tr("Subscribed") : tr("Subscribe")}
               </button>
             ) : (
               <button onClick={() => useApp.setState({ hub: "studio" })} className="rounded-full bg-side px-5 py-2 text-sm font-semibold hover:bg-hover">
-                Manage videos
+                {tr("Manage videos")}
               </button>
             )}
           </div>
