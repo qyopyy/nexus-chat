@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, Award, BadgeCheck, Ban, Bell, ChevronRight, Clock, Construction, Download, Eraser, Flag, Gift, LifeBuoy, Lock, MessageSquare, Mic, RotateCcw, Search, Settings2, Shield, Trash2, Users } from "lucide-react";
+import { Activity, Award, BadgeCheck, Ban, Bell, Bike, ChevronRight, Clock, Construction, Download, Eraser, Flag, Gift, LifeBuoy, Lock, MessageSquare, Mic, RotateCcw, Search, Settings2, Shield, Trash2, Users } from "lucide-react";
 import TicketsTab from "@/components/admin/TicketsTab";
 import ServerVerifyTab from "@/components/admin/ServerVerifyTab";
 import { ActivityChart, MemberAdminExtras, MessageSearchTab, ReportsTab, SiteSettingsTab } from "@/components/admin/AdminTools";
@@ -12,6 +12,7 @@ import { ClaimsTab, VaultTab } from "@/components/admin/AdminExtras";
 import GiftLinksPanel from "@/components/admin/GiftLinksPanel";
 import DevelopmentModePanel from "@/components/admin/DevelopmentModePanel";
 import { ModerationControls } from "@/components/admin/ModTools";
+import RiderDesk from "@/components/admin/RiderDesk";
 import AdminSafety from "@/components/admin/AdminSafety";
 import { useApp } from "@/store/app";
 import {
@@ -34,7 +35,7 @@ import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import type { AdminAction, AdminUserRow, Profile } from "@/lib/types";
 
-type Tab = "overview" | "members" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev";
+type Tab = "overview" | "members" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev" | "rider";
 const EMPTY: string[] = [];
 
 export default function AdminPanel({ focusUser }: { focusUser: string | null }) {
@@ -64,6 +65,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
     { id: "claims", label: "Artist claims", icon: <Mic className="size-4" />, min: 3 },
     { id: "vault", label: "File vault", icon: <Lock className="size-4" />, min: 3 },
     { id: "audit", label: "Audit Log", icon: <Clock className="size-4" />, min: 2 },
+    { id: "rider", label: "Synth Rider", icon: <Bike className="size-4" />, min: 2 },
   ];
 
   return (
@@ -121,6 +123,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
       {tab === "claims" && rank >= 3 && <ClaimsTab />}
       {tab === "vault" && rank >= 3 && <VaultTab />}
       {tab === "audit" && <Audit />}
+      {tab === "rider" && <RiderDesk />}
     </>
   );
 }

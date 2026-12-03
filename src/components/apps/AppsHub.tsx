@@ -166,8 +166,8 @@ const TOOLS: {
   {
     id: "rider",
     name: "Synth Rider",
-    tag: "Synthwave · hold to ride the line",
-    desc: "Ride a neon wire through a synthwave night. Hold to climb, release to drop, and stay on the line. Each gate you clear is another point.",
+    tag: "Levels · bikes · party",
+    desc: "Ride neon wires across four maps. Earn coins, buy bikes, and race the people in your Nexus Party.",
     bg: "linear-gradient(135deg,#ff2bd6,#14001f 55%,#7cff6b)",
     emoji: "🏍️",
     Icon: Bike,

@@ -2,27 +2,120 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
+import Avatar from "@/components/ui/Avatar";
+import { useParty } from "@/lib/party";
+import {
+  RIDER_BIKES,
+  RIDER_MAPS,
+  RIDER_SAVE_EVENT,
+  bikeById,
+  buyBike,
+  finishRun,
+  freshSave,
+  loadRider,
+  loadRules,
+  mapById,
+  mapOpen,
+  saveRider,
+  type RiderSave,
+} from "@/lib/synthRider";
+import { useApp } from "@/store/app";
 
-const BEST_KEY = "nx.synth-rider-best";
+const LEGACY_BEST = "nx.synth-rider-best";
 
-/** Synthwave endless rider: hold to climb the neon wire, release to drop. Stay on the line. */
+type Ghost = { y: number; color: string; name: string; score: number; at: number };
+
+/** Synthwave rider: four maps, a garage of bikes, coins, and Nexus Party ghosts. */
 export default function SynthRider({ onBack }: { onBack: () => void }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+  const userId = useApp((s) => s.userId) ?? "";
+  const profile = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
+  const room = useParty((s) => s.room);
+  const code = useParty((s) => s.code);
+  const partyCount = useParty((s) => s.players.length);
+  const setPartyOpen = useParty((s) => s.setOpen);
+  const [save, setSave] = useState<RiderSave>(() => freshSave());
+  const [phase, setPhase] = useState<"garage" | "ride">("garage");
   const [score, setScore] = useState(0);
-  const [best, setBest] = useState(0);
   const [over, setOver] = useState(false);
   const [hint, setHint] = useState(true);
   const [runId, setRunId] = useState(0);
+  const [earned, setEarned] = useState(0);
+  const [clearedNow, setClearedNow] = useState(false);
+  const saveRef = useRef(save);
+  const userRef = useRef(userId);
+  const roomRef = useRef(room);
+  const nameRef = useRef(profile?.display_name || "Rider");
+  const settled = useRef(true);
+  const live = useRef(0);
+  const ghosts = useRef(new Map<string, Ghost>());
+  saveRef.current = save;
+  userRef.current = userId;
+  roomRef.current = room;
+  nameRef.current = profile?.display_name || "Rider";
+
+  const pull = () => {
+    const loaded = loadRider(userRef.current);
+    const legacy = Number(localStorage.getItem(LEGACY_BEST) || 0) || 0;
+    if (legacy > loaded.best) {
+      loaded.best = legacy;
+      saveRider(userRef.current, loaded);
+    }
+    saveRef.current = loaded;
+    setSave(loaded);
+  };
 
   useEffect(() => {
-    setBest(Number(localStorage.getItem(BEST_KEY) || 0) || 0);
-  }, []);
+    pull();
+  }, [userId]);
 
   useEffect(() => {
+    const onSave = () => {
+      if (phase === "garage") pull();
+    };
+    window.addEventListener(RIDER_SAVE_EVENT, onSave);
+    return () => window.removeEventListener(RIDER_SAVE_EVENT, onSave);
+  }, [phase, userId]);
+
+  useEffect(() => {
+    if (!room) return;
+    room.on("rider", (p) => {
+      const id = String(p.from || "");
+      if (!id) return;
+      ghosts.current.set(id, {
+        y: Math.max(0, Math.min(1, Number(p.y) || 0.5)),
+        color: String(p.color || "#ffffff"),
+        name: String(p.name || "Rider").slice(0, 24),
+        score: Math.max(0, Math.floor(Number(p.score) || 0)),
+        at: performance.now(),
+      });
+    });
+  }, [room]);
+
+  const bank = (points: number) => {
+    if (settled.current) return;
+    settled.current = true;
+    const disk = loadRider(userRef.current);
+    const cur = { ...disk, map: saveRef.current.map, bike: saveRef.current.bike };
+    const map = mapById(cur.map);
+    const bike = bikeById(cur.bike);
+    const next = finishRun(cur, map, bike, Math.floor(points), loadRules());
+    saveRef.current = next;
+    saveRider(userRef.current, next);
+    setSave(next);
+    setEarned(next.coins - cur.coins);
+    setClearedNow(!cur.cleared.includes(map.id) && next.cleared.includes(map.id));
+  };
+
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (phase !== "ride") return;
     const cv = ref.current;
     if (!cv) return;
     const ctx = cv.getContext("2d");
     if (!ctx) return;
+    const map = mapById(saveRef.current.map);
+    const bike = bikeById(saveRef.current.bike);
+    settled.current = false;
     let W = 1;
     let H = 1;
     const resize = () => {
@@ -38,9 +131,9 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
     ro.observe(cv);
 
     const bikeX = () => W * 0.28;
-    const pathY = (world: number) => H * 0.58 + Math.sin(world * 0.0075) * H * 0.16 + Math.sin(world * 0.0026 + 1.3) * H * 0.09;
+    const pathY = (world: number) => H * 0.58 + Math.sin(world * map.freq) * H * map.amp + Math.sin(world * map.freq * 0.35 + 1.3) * H * map.amp * 0.55;
     let dist = 0;
-    let y = 0;
+    let y = pathY(0);
     let vy = 0;
     let hold = false;
     let run = true;
@@ -48,24 +141,45 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
     let off = 0;
     let points = 0;
     let shown = 0;
-    let pop: { x: number; y: number; life: number } | null = null;
+    let sent = 0;
+    let pop: { x: number; y: number; life: number; text: string } | null = null;
     let gates: { at: number; taken: boolean }[] = [];
     let nextGate = 420;
     const stars = Array.from({ length: 48 }, () => ({ x: Math.random(), y: Math.random() * 0.55, s: Math.random() * 1.6 + 0.4 }));
 
-    const seedY = () => {
-      y = pathY(0);
+    const drawBike = (color: string, scale = 1) => {
+      ctx.save();
+      ctx.scale(scale, scale);
+      ctx.strokeStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(-16, 8, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(14, 8, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-16, 8);
+      ctx.lineTo(0, -6);
+      ctx.lineTo(16, 6);
+      ctx.lineTo(4, 8);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(2, -10, 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     };
-    seedY();
 
     const crash = () => {
       if (crashed) return;
       crashed = true;
       run = false;
-      const prev = Number(localStorage.getItem(BEST_KEY) || 0) || 0;
-      if (points > prev) localStorage.setItem(BEST_KEY, String(points));
-      setBest(Math.max(prev, points));
-      setScore(points);
+      live.current = points;
+      bank(points);
+      setScore(Math.floor(points));
       setOver(true);
     };
 
@@ -97,9 +211,9 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
       const dt = Math.min(0.033, (now - last) / 1000);
       last = now;
       if (run) {
-        const speed = 260 + Math.min(220, points * 4);
+        const speed = map.speed + Math.min(220, points * 4);
         dist += speed * dt;
-        vy += (hold ? -1500 : 1100) * dt;
+        vy += (hold ? -1500 * bike.climb : 1100) * dt;
         vy *= 0.985;
         y += vy * dt;
         y = Math.max(36, Math.min(H - 28, y));
@@ -110,7 +224,7 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
         gates = gates.filter((g) => g.at > dist - 80);
         const line = pathY(dist);
         const gap = Math.abs(y - line);
-        if (gap < 46) {
+        if (gap < map.slack) {
           off = 0;
           points += dt * 6;
         } else {
@@ -120,15 +234,20 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
         for (const g of gates) {
           if (!g.taken && g.at <= dist) {
             g.taken = true;
-            if (gap < 54) {
+            if (gap < map.slack + 8) {
               points += 1;
-              pop = { x: bikeX(), y: y - 28, life: 0.7 };
+              pop = { x: bikeX(), y: y - 28, life: 0.7, text: "+1" };
             }
           }
         }
+        live.current = points;
         if (Math.floor(points) !== shown) {
           shown = Math.floor(points);
           setScore(shown);
+        }
+        if (now - sent > 120) {
+          sent = now;
+          roomRef.current?.send("rider", { y: H ? y / H : 0.5, color: bike.color, name: nameRef.current, score: shown, map: map.id });
         }
         if (pop) {
           pop.life -= dt;
@@ -138,13 +257,13 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
       }
 
       const sky = ctx.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(0, "#14001f");
-      sky.addColorStop(0.45, "#3a0a4a");
-      sky.addColorStop(0.72, "#ff2bd6");
-      sky.addColorStop(1, "#1a0530");
+      sky.addColorStop(0, map.sky[0]);
+      sky.addColorStop(0.45, map.sky[1]);
+      sky.addColorStop(0.72, map.sky[2]);
+      sky.addColorStop(1, map.sky[0]);
       ctx.fillStyle = sky;
       ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = "#ffb4a2";
+      ctx.fillStyle = map.sun;
       ctx.beginPath();
       ctx.arc(W * 0.72, H * 0.62, Math.min(W, H) * 0.16, 0, Math.PI * 2);
       ctx.fill();
@@ -156,7 +275,7 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
       ctx.lineWidth = 1;
       const horizon = H * 0.62;
       for (let i = 0; i < 8; i++) {
-        const gy = horizon + ((i / 8) * (H - horizon));
+        const gy = horizon + (i / 8) * (H - horizon);
         ctx.beginPath();
         ctx.moveTo(0, gy);
         ctx.lineTo(W, gy);
@@ -170,12 +289,13 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
         if (x === 0) ctx.moveTo(x, py);
         else ctx.lineTo(x, py);
       }
-      ctx.strokeStyle = "rgba(255,43,214,.35)";
+      ctx.strokeStyle = map.line;
+      ctx.globalAlpha = 0.35;
       ctx.lineWidth = 16;
       ctx.stroke();
-      ctx.strokeStyle = "#ff4df0";
+      ctx.globalAlpha = 1;
       ctx.lineWidth = 4;
-      ctx.shadowColor = "#ff2bd6";
+      ctx.shadowColor = map.line;
       ctx.shadowBlur = 16;
       ctx.stroke();
       ctx.shadowBlur = 0;
@@ -189,37 +309,36 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
         ctx.strokeRect(sx - 10, gy - 26, 20, 52);
       }
 
+      const nowMs = performance.now();
+      let ghostN = 0;
+      for (const [id, ghost] of ghosts.current) {
+        if (nowMs - ghost.at > 2000) {
+          ghosts.current.delete(id);
+          continue;
+        }
+        ctx.save();
+        ctx.translate(bikeX() - 56 - ghostN * 36, ghost.y * H);
+        ctx.globalAlpha = 0.85;
+        drawBike(ghost.color, 0.8);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#fff";
+        ctx.font = "600 11px ui-sans-serif, system-ui";
+        ctx.fillText(ghost.name, -18, -28);
+        ctx.restore();
+        ghostN += 1;
+      }
+
       ctx.save();
       ctx.translate(bikeX(), y);
-      ctx.strokeStyle = "#7cff6b";
-      ctx.fillStyle = "#7cff6b";
-      ctx.shadowColor = "#7cff6b";
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(-16, 8, 7, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(14, 8, 7, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-16, 8);
-      ctx.lineTo(0, -6);
-      ctx.lineTo(16, 6);
-      ctx.lineTo(4, 8);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(2, -10, 5, 0, Math.PI * 2);
-      ctx.stroke();
+      drawBike(bike.color);
       ctx.restore();
       ctx.shadowBlur = 0;
 
       if (pop && pop.life > 0) {
         ctx.globalAlpha = Math.max(0, pop.life);
-        ctx.fillStyle = "#7cff6b";
+        ctx.fillStyle = bike.color;
         ctx.font = "700 18px ui-sans-serif, system-ui";
-        ctx.fillText("+1", pop.x + 16, pop.y);
+        ctx.fillText(pop.text, pop.x + 16, pop.y);
         ctx.globalAlpha = 1;
       }
 
@@ -234,6 +353,7 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
     return () => {
       run = false;
       cancelAnimationFrame(raf);
+      if (!settled.current) bank(live.current);
       ro.disconnect();
       cv.removeEventListener("pointerdown", down);
       cv.removeEventListener("pointerup", up);
@@ -241,26 +361,188 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
       window.removeEventListener("keydown", key);
       window.removeEventListener("keyup", key);
     };
-  }, [runId]);
+  }, [phase, runId]);
+
+  const map = mapById(save.map);
+  const bike = bikeById(save.bike);
+  const display = profile?.display_name || "Rider";
+
+  if (phase === "garage") {
+    return (
+      <div className="h-full min-h-0 flex-1 overflow-y-auto bg-[#120818] text-white">
+        <div className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-4 pb-16">
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={onBack} className="grid size-10 place-items-center rounded-full bg-white/10" aria-label="Back to apps">
+              <ArrowLeft className="size-5" />
+            </button>
+            <div>
+              <h2 className="text-lg font-black">Synth Rider</h2>
+              <p className="text-xs text-white/60">Levels, bikes, and your Nexus Party</p>
+            </div>
+          </div>
+
+          <section className="flex items-center gap-3 rounded-2xl bg-white/10 p-3">
+            <Avatar userId={userId || null} name={display} color={profile?.avatar_color} url={profile?.avatar_url} size={52} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-bold" data-i18n-skip>{display}</div>
+              {profile?.username && <div className="truncate text-xs text-white/55" data-i18n-skip>@{profile.username}</div>}
+              <div className="mt-1 text-sm text-white/80">{save.coins.toLocaleString()} coins · best {save.best} · {save.cleared.length}/{RIDER_MAPS.length} levels</div>
+            </div>
+          </section>
+
+          <section className="rounded-2xl bg-white/10 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-bold">Nexus Party</div>
+                <p className="text-xs text-white/60">
+                  {userId
+                    ? code
+                      ? <>Code <span data-i18n-skip>{code}</span> · {partyCount} in the party. Their bikes show up while you ride.</>
+                      : "Create or join a party, then ride together."
+                    : "Sign in to keep this garage on your account and ride with a party."}
+                </p>
+              </div>
+              {userId && (
+                <button type="button" onClick={() => setPartyOpen(true)} className="shrink-0 rounded-full bg-cyan-300 px-3 py-1.5 text-xs font-black text-black">
+                  {code ? <span data-i18n-skip>{code}</span> : "Party"}
+                </button>
+              )}
+            </div>
+          </section>
+
+          <section>
+            <h3 className="mb-2 text-xs font-bold tracking-widest text-white/50 uppercase">Maps</h3>
+            <div className="grid gap-2">
+              {RIDER_MAPS.map((item) => {
+                const open = mapOpen(save, item);
+                const selected = save.map === item.id;
+                const featured = loadRules().featured === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={!open}
+                    onClick={() => {
+                      const next = { ...save, map: item.id };
+                      saveRef.current = next;
+                      setSave(next);
+                      saveRider(userId, next);
+                    }}
+                    className={`flex items-center justify-between rounded-2xl px-3 py-3 text-left ${selected ? "bg-white text-black" : "bg-white/10"} ${open ? "" : "opacity-45"}`}
+                  >
+                    <span>
+                      <span className="block text-sm font-bold">Level {item.level} · {item.name}</span>
+                      <span className={`block text-xs ${selected ? "text-black/60" : "text-white/55"}`}>
+                        {open ? `Ride to ${item.target}${save.cleared.includes(item.id) ? " · cleared" : ""}${featured ? " · featured" : ""}` : `Clear level ${item.level - 1} first`}
+                      </span>
+                    </span>
+                    <span className="size-3 rounded-full" style={{ background: item.line }} />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <section>
+            <h3 className="mb-2 text-xs font-bold tracking-widest text-white/50 uppercase">Bikes</h3>
+            <div className="grid gap-2">
+              {RIDER_BIKES.map((item) => {
+                const owned = save.bikes.includes(item.id);
+                const selected = save.bike === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      if (!owned) {
+                        const next = buyBike(save, item);
+                        if (!next) return;
+                        saveRef.current = next;
+                        setSave(next);
+                        saveRider(userId, next);
+                        return;
+                      }
+                      const next = { ...save, bike: item.id };
+                      saveRef.current = next;
+                      setSave(next);
+                      saveRider(userId, next);
+                    }}
+                    className={`flex items-center justify-between rounded-2xl px-3 py-3 text-left ${selected ? "bg-white text-black" : "bg-white/10"}`}
+                  >
+                    <span>
+                      <span className="block text-sm font-bold">{item.name}</span>
+                      <span className={`block text-xs ${selected ? "text-black/60" : "text-white/55"}`}>
+                        {owned ? `Climb ${item.climb}× · coins ${item.pay}×` : item.price > save.coins ? `Need ${item.price} coins` : `Buy for ${item.price} coins`}
+                      </span>
+                    </span>
+                    <span className="size-3 rounded-full" style={{ background: item.color }} />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <button
+            type="button"
+            disabled={!mapOpen(save, map) || !save.bikes.includes(bike.id)}
+            onClick={() => {
+              setScore(0);
+              setOver(false);
+              setHint(true);
+              setEarned(0);
+              setClearedNow(false);
+              setRunId((n) => n + 1);
+              setPhase("ride");
+            }}
+            className="rounded-full bg-white py-3 text-sm font-black text-black disabled:opacity-40"
+          >
+            Ride {map.name}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="relative h-full min-h-0 flex-1 bg-black">
       <canvas ref={ref} className="absolute inset-0 h-full w-full touch-none" aria-label="Synth Rider" />
       <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-3 pt-[max(10px,env(safe-area-inset-top))]">
-        <button type="button" onClick={onBack} className="pointer-events-auto grid size-10 place-items-center rounded-full bg-black/45 text-white" aria-label="Back to apps">
+        <button
+          type="button"
+          onClick={() => {
+            bank(live.current);
+            setPhase("garage");
+          }}
+          className="pointer-events-auto grid size-10 place-items-center rounded-full bg-black/45 text-white"
+          aria-label="Back to garage"
+        >
           <ArrowLeft className="size-5" />
         </button>
         <div className="text-center">
           <div className="font-mono text-4xl font-black tracking-tight text-white drop-shadow-[0_0_12px_rgba(124,255,107,.8)]">{score}</div>
-          <div className="text-[11px] font-semibold tracking-widest text-white/70 uppercase">Best {best}</div>
+          <div className="text-[11px] font-semibold tracking-widest text-white/70 uppercase">{map.name} · {score >= map.target ? "clear" : `to ${map.target}`} · best {save.best}</div>
         </div>
-        <div className="size-10" />
+        <div className="pointer-events-none min-w-10 text-right text-xs font-bold text-white/80">{code ? partyCount : ""}</div>
       </div>
       {hint && !over && <p className="pointer-events-none absolute bottom-16 left-0 right-0 text-center text-sm font-semibold text-white/80">Hold to rise · release to drop</p>}
       {over && (
-        <button type="button" onClick={() => { setOver(false); setScore(0); setHint(true); setRunId((n) => n + 1); }} className="absolute bottom-16 left-1/2 -translate-x-1/2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-black">
-          Ride again
-        </button>
+        <div className="absolute bottom-16 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
+          <p className="text-sm font-bold text-white">{clearedNow ? `Level clear · +${earned} coins` : `+${earned} coins`}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setOver(false);
+              setScore(0);
+              setHint(true);
+              setEarned(0);
+              setClearedNow(false);
+              setRunId((n) => n + 1);
+            }}
+            className="rounded-full bg-white px-5 py-2.5 text-sm font-bold text-black"
+          >
+            Ride again
+          </button>
+        </div>
       )}
     </div>
   );

@@ -47,7 +47,7 @@ export const useParty = create<Party>((set, get) => {
   };
   const start = (code: string, me: string, name: string) => {
     get().room?.leave();
-    const room = openRoom("party", code, me, name, ["kick", "pos"]);
+    const room = openRoom("party", code, me, name, ["kick", "pos", "rider"]);
     room.onPlayers((players) => set({ players }));
     room.on("kick", (p) => {
       if (String(p.to) === me) drop("The party leader removed you.");
