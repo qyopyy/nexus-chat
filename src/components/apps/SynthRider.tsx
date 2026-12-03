@@ -51,7 +51,7 @@ type Ghost = { y: number; color: string; name: string; score: number; at: number
 type BikeFilter = "all" | "owned" | "shop" | "pass";
 
 /** Synthwave rider: ten maps, fifty extra bikes, a pass, and Nexus Party ghosts. */
-export default function SynthRider({ onBack }: { onBack: () => void }) {
+export default function SynthRider({ onBack, standalone = false }: { onBack: () => void; standalone?: boolean }) {
   const userId = useApp((s) => s.userId) ?? "";
   const profile = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
   const room = useParty((s) => s.room);
@@ -433,9 +433,11 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
       <div className="h-full min-h-0 flex-1 overflow-y-auto bg-[#120818] text-white">
         <div className="mx-auto flex max-w-lg flex-col gap-4 px-4 py-4 pb-16">
           <div className="flex items-center gap-3">
+            {standalone ? <div className="size-10" /> : (
             <button type="button" onClick={onBack} className="grid size-10 place-items-center rounded-full bg-white/10" aria-label="Back to apps">
               <ArrowLeft className="size-5" />
             </button>
+            )}
             <div>
               <h2 className="text-lg font-black">Synth Rider</h2>
               <p className="text-xs text-white/60">Hold to accelerate · flip in the air · synthwave</p>
