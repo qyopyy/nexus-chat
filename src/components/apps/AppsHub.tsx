@@ -47,6 +47,7 @@ import {
   GraduationCap,
   Cloud,
   Bus,
+  Bike,
   type LucideIcon,
 } from "lucide-react";
 import { useApp } from "@/store/app";
@@ -90,6 +91,7 @@ import BrowserHub from "@/components/browser/BrowserHub";
 import LinkBioHub, { openLinkBio } from "@/components/linkbio/LinkBioHub";
 import MuseBooth from "@/components/muse/MuseBooth";
 import NexusWeather from "@/components/weather/NexusWeather";
+import SynthRider from "@/components/apps/SynthRider";
 import IpaDownloads from "@/components/apps/IpaDownloads";
 import TestFlightInvites from "@/components/apps/TestFlightInvites";
 import { openBump } from "@/lib/bump";
@@ -147,6 +149,7 @@ type ToolId =
   | "planner"
   | "worldclock"
   | "phonecheck"
+  | "rider"
   | ProToolId;
 
 const TOOLS: {
@@ -160,6 +163,15 @@ const TOOLS: {
   iconSrc?: string;
   Icon: LucideIcon;
 }[] = [
+  {
+    id: "rider",
+    name: "Synth Rider",
+    tag: "Synthwave · hold to ride the line",
+    desc: "Ride a neon wire through a synthwave night. Hold to climb, release to drop, and stay on the line. Each gate you clear is another point.",
+    bg: "linear-gradient(135deg,#ff2bd6,#14001f 55%,#7cff6b)",
+    emoji: "🏍️",
+    Icon: Bike,
+  },
   {
     id: "phonecheck",
     name: "Phone check",
@@ -672,6 +684,13 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
         <p className="max-w-sm text-sm text-sub">Call anyone on Nexus with voice or video, keep recents, and dial real phone numbers when the owner has switched that on.</p>
         <a href="/call/app" className="rounded-full bg-accent px-6 py-3 font-bold text-white">Open Nexus Call</a>
         <button onClick={backToGrid} className="text-sm text-sub hover:text-txt">Back</button>
+      </div>
+    );
+  }
+  if (tool === "rider") {
+    return (
+      <div className="relative h-full min-h-0 flex-1">
+        <SynthRider onBack={backToGrid} />
       </div>
     );
   }
