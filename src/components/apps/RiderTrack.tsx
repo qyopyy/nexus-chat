@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
 import RiderDeck from "./RiderDeck";
 import type { RiderEngine } from "@/lib/riderEngine";
 import { flipRate, landingOk, leavesWire } from "@/lib/riderEngine";
 import type { RiderMap } from "@/lib/synthRider";
-import { themeById, type RiderTheme } from "@/lib/riderLook";
+import type { RiderTheme } from "@/lib/riderLook";
 
 /** Neon line rider: hold speeds you up on the wire, and flips you in the air. */
 export default function RiderTrack({
@@ -17,6 +16,8 @@ export default function RiderTrack({
   theme,
   background,
   best,
+  multiplier,
+  elixirs,
   onExit,
   onCrash,
   over,
@@ -31,6 +32,8 @@ export default function RiderTrack({
   theme: RiderTheme;
   background: string | null;
   best: number;
+  multiplier: number;
+  elixirs: number;
   onExit: (score: number) => void;
   onCrash: (score: number) => void;
   over: boolean;
@@ -43,14 +46,20 @@ export default function RiderTrack({
   const crashRef = useRef(onCrash);
   const hintRef = useRef("hold to accelerate");
   const wantBoost = useRef(false);
+  const pausedRef = useRef(false);
   crashRef.current = onCrash;
   const [score, setScore] = useState(0);
   const [hint, setHint] = useState("hold to accelerate");
+  const [mission, setMission] = useState(false);
+  const [pausedOn, setPausedOn] = useState(false);
   const [streak, setStreak] = useState(0);
   const [boosts, setBoosts] = useState(engine.boosts);
   const [hand, setHand] = useState(true);
 
   useEffect(() => {
+    setMission(false);
+    setPausedOn(false);
+    pausedRef.current = false;
     const cv = ref.current;
     if (!cv) return;
     const ctx = cv.getContext("2d");
@@ -68,7 +77,7 @@ export default function RiderTrack({
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(cv);
-    const ground = (world: number) => H * 0.68 + Math.sin(world * map.freq) * H * map.amp + Math.sin(world * map.freq * 0.35 + 1.1) * H * map.amp * 0.45;
+    const ground = (world: number) => H * 0.6 + Math.sin(world * map.freq) * H * map.amp * 0.85 + Math.sin(world * map.freq * 0.37 + 1.2) * H * map.amp * 0.28;
     let dist = 0;
     let speed = 220;
     let y = 0;
@@ -83,8 +92,7 @@ export default function RiderTrack({
     let streak = 0;
     let boostsLeft = engine.boosts;
     let boostTime = 0;
-    const stars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random() * 0.7, s: Math.random() * 1.8 + 0.3 }));
-    const look = themeById(theme.id);
+    const stars = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random() * 0.7, s: Math.random() * 1.6 + 0.4 }));
     const photo = background ? new Image() : null;
     if (photo && background) photo.src = background;
 
@@ -131,7 +139,7 @@ export default function RiderTrack({
     const frame = (now: number) => {
       const dt = Math.min(0.033, (now - last) / 1000);
       last = now;
-      if (run) {
+      if (run && !pausedRef.current) {
         if (wantBoost.current && boostsLeft > 0 && boostTime <= 0) {
           wantBoost.current = false;
           boostsLeft -= 1;
@@ -178,7 +186,8 @@ export default function RiderTrack({
           scoreRef.current = points;
           setScore(points);
         }
-        const nextHint = grounded ? "hold to accelerate" : "hold to flip";
+        if (points >= map.target) setMission(true);
+        const nextHint = grounded ? "hold to accelerate" : "hold to flip in the air";
         if (nextHint !== hintRef.current) {
           hintRef.current = nextHint;
           setHint(nextHint);
@@ -190,63 +199,81 @@ export default function RiderTrack({
         const dw = photo.naturalWidth * scale;
         const dh = photo.naturalHeight * scale;
         ctx.drawImage(photo, (W - dw) / 2, (H - dh) / 2, dw, dh);
-        ctx.fillStyle = "rgba(0,0,0,.28)";
+        ctx.fillStyle = "rgba(6,16,40,.55)";
         ctx.fillRect(0, 0, W, H);
       } else {
         const sky = ctx.createLinearGradient(0, 0, 0, H);
-        sky.addColorStop(0, look.sky[0]);
-        sky.addColorStop(0.55, look.sky[1]);
-        sky.addColorStop(1, look.sky[2]);
+        sky.addColorStop(0, "#071433");
+        sky.addColorStop(0.42, "#0c3268");
+        sky.addColorStop(1, "#07101c");
         ctx.fillStyle = sky;
         ctx.fillRect(0, 0, W, H);
       }
-      ctx.fillStyle = look.sun;
-      ctx.globalAlpha = 0.85;
-      ctx.beginPath();
-      ctx.arc(W * 0.72, H * 0.58, Math.min(W, H) * 0.16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = "rgba(255,255,255,.8)";
-      for (const s of stars) ctx.fillRect(((s.x * W - dist * 0.05) % W + W) % W, s.y * H, s.s, s.s);
+      ctx.fillStyle = "rgba(255,255,255,.85)";
+      for (const s of stars) ctx.fillRect(((s.x * W - dist * 0.04) % W + W) % W, s.y * H * 0.72, s.s, s.s);
+      ctx.fillStyle = "#071833";
+      for (let i = 0; i < 7; i++) {
+        const span = W * 2.4;
+        const base = ((i * W * 0.42 - dist * 0.12) % span + span) % span - W * 0.5;
+        const peak = H * (0.16 + (i % 3) * 0.05);
+        ctx.beginPath();
+        ctx.moveTo(base, H * 0.84);
+        ctx.lineTo(base + W * 0.18, H * 0.84 - peak);
+        ctx.lineTo(base + W * 0.28, H * 0.84 - peak * 0.45);
+        ctx.lineTo(base + W * 0.46, H * 0.84);
+        ctx.fill();
+      }
 
-      const bikeX = W * 0.22;
+      const bikeX = W * 0.2;
       ctx.beginPath();
-      for (let x = 0; x <= W; x += 8) {
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      for (let x = 0; x <= W; x += 6) {
         const py = ground(dist + (x - bikeX));
         if (x === 0) ctx.moveTo(x, py);
         else ctx.lineTo(x, py);
       }
-      ctx.strokeStyle = look.line;
-      ctx.lineWidth = 14;
-      ctx.shadowColor = look.line;
+      ctx.strokeStyle = "#ff3df2";
+      ctx.lineWidth = 8;
+      ctx.shadowColor = "#ff4df0";
       ctx.shadowBlur = 18;
       ctx.stroke();
       ctx.shadowBlur = 0;
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2.4;
       ctx.stroke();
 
       ctx.save();
-      ctx.translate(bikeX, y - 16);
+      ctx.translate(bikeX, y - 10);
       ctx.rotate(angle);
-      ctx.strokeStyle = "#fff";
+      ctx.scale(0.78, 0.78);
+      ctx.strokeStyle = "#ffffff";
       ctx.fillStyle = bikeColor;
-      ctx.lineWidth = 3;
-      ctx.shadowColor = bikeColor;
-      ctx.shadowBlur = 12;
+      ctx.lineWidth = 2.2;
+      ctx.lineJoin = "round";
       ctx.beginPath();
-      ctx.arc(-16, 10, 9, 0, Math.PI * 2);
+      ctx.arc(-20, 8, 6.2, 0, Math.PI * 2);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(18, 10, 9, 0, Math.PI * 2);
+      ctx.arc(16, 8, 6.2, 0, Math.PI * 2);
       ctx.stroke();
       ctx.beginPath();
-      ctx.moveTo(-18, 8);
-      ctx.quadraticCurveTo(0, -16, 22, 6);
-      ctx.quadraticCurveTo(6, 14, -18, 8);
+      ctx.arc(-20, 8, 1.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(16, 8, 1.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-22, 7);
+      ctx.lineTo(-4, 7);
+      ctx.lineTo(4, -1);
+      ctx.lineTo(24, 1);
+      ctx.lineTo(20, 8);
+      ctx.lineTo(-6, 10);
+      ctx.closePath();
       ctx.fill();
+      ctx.stroke();
       ctx.restore();
-      ctx.shadowBlur = 0;
 
       if (run) raf = requestAnimationFrame(frame);
     };
@@ -268,28 +295,47 @@ export default function RiderTrack({
   return (
     <div className="relative h-full min-h-0 flex-1 bg-black">
       <canvas ref={ref} className="absolute inset-0 h-full w-full touch-none" aria-label="Rider" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-3 pt-[max(10px,env(safe-area-inset-top))]">
-        <button type="button" onClick={() => onExit(scoreRef.current)} className="pointer-events-auto grid size-10 place-items-center rounded-full bg-black/45 text-white" aria-label="Back to garage">
-          <ArrowLeft className="size-5" />
-        </button>
-        <div className="text-center">
-          <div className="font-mono text-4xl font-black tracking-tight text-white">{score}</div>
-          <div className="text-[11px] font-semibold tracking-widest text-white/70 uppercase">{engine.name} · {map.name} · best {best}</div>
+      <div className="pointer-events-none absolute inset-x-0 top-0 px-3 pt-[max(8px,env(safe-area-inset-top))] text-white">
+        {mission && (
+          <div className="mx-auto mb-1 w-fit border border-white/80 bg-black/20 px-3 py-1 text-[11px] font-black tracking-[0.18em]">✓ MISSION completed</div>
+        )}
+        <div className="flex items-start justify-between">
+          <button
+            type="button"
+            onClick={() => {
+              pausedRef.current = !pausedRef.current;
+              setPausedOn(pausedRef.current);
+            }}
+            className="pointer-events-auto text-lg font-black tracking-widest text-white/80"
+            aria-label={pausedOn ? "Resume" : "Pause"}
+          >
+            {pausedOn ? "▶" : "Ⅱ"} <span className="text-sm font-bold text-white/45">bonus</span>
+          </button>
+          <div className="relative text-center">
+            <div className="absolute -top-1 right-[-18px] rounded bg-[#c6ff3a] px-1 text-[10px] font-black text-black">x{Math.max(1, multiplier)}</div>
+            <div className="text-5xl font-black leading-none">{score}</div>
+          </div>
+          <div className="text-sm font-black text-white/80">◆ {elixirs}</div>
         </div>
-        <div className="w-10" />
       </div>
       {!over && (
         <>
-          <p className="pointer-events-none absolute top-16 left-0 right-0 text-center text-2xl font-black tracking-wide text-white">{hint}{streak > 1 ? ` · ${streak} clean` : ""}</p>
-          {hand && (
-            <div className="pointer-events-none absolute right-8 bottom-28 text-4xl" aria-hidden>✋</div>
-          )}
+          <p className="pointer-events-none absolute inset-x-0 bottom-24 text-center text-xl font-semibold text-white">{hint}{streak > 1 ? ` · ${streak} clean` : ""}</p>
+          {hand && <div className="pointer-events-none absolute right-8 bottom-36 text-4xl" aria-hidden>✋</div>}
           {engine.boosts > 0 && (
-            <button type="button" onClick={() => { wantBoost.current = true; }} className="absolute right-3 bottom-20 rounded-full bg-white px-4 py-2 text-xs font-black text-black">
+            <button type="button" onClick={() => { wantBoost.current = true; }} className="absolute right-3 bottom-28 rounded-full bg-white px-3 py-1.5 text-xs font-black text-black">
               Boost {boosts}
             </button>
           )}
         </>
+      )}
+      {pausedOn && !over && (
+        <div className="absolute inset-0 grid place-items-center bg-black/45">
+          <div className="flex flex-col gap-2">
+            <button type="button" onClick={() => { pausedRef.current = false; setPausedOn(false); }} className="rounded-full bg-white px-6 py-2 text-sm font-black text-black">resume</button>
+            <button type="button" onClick={() => onExit(scoreRef.current)} className="rounded-full bg-white/15 px-6 py-2 text-sm font-black text-white">garage · best {best}</button>
+          </div>
+        </div>
       )}
       <RiderDeck />
       {over && (
