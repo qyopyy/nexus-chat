@@ -36,7 +36,7 @@ import {
 import { checkStatus, clipFromFile, copyrightCheck } from "@/lib/audio";
 import { cn } from "@/lib/utils";
 import { ProPanel, ShieldCommand } from "./ShieldPro";
-import { creditsFromArtist } from "@/lib/shieldPro";
+import { creditsFromArtist, releaseDetails } from "@/lib/shieldPro";
 import { buildCertificate } from "@/lib/certificate";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
@@ -137,7 +137,7 @@ export default function ShieldStudio() {
         <div className="mt-1 text-2xl font-black sm:text-3xl">Lock your unreleased music</div>
         <p className="mt-1 max-w-2xl text-sm text-white/80">
           Upload your songs once. Nexus stores an audio fingerprint and keeps the original in your private vault (only you can download it). Until you unlock a song, nobody else can send it in chats, post
-          it as a video, play it in a space or submit it for distribution — even re-encoded, cut or quieter copies are recognised.
+          it as a video, play it in a space or submit it for distribution — even re-encoded, cut or quieter copies are recognised. Open a protected song to change its release title, artist, ISRC and UPC.
         </p>
         {tier < NEED.shield && (
           <button onClick={() => openModal("premium", needPlan(NEED.shield).id)} className="mt-3 flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-black text-black">
@@ -498,7 +498,7 @@ function WorkRow({ w, mine, blocked, onChange, onRemoved }: { w: ShieldWork; min
               </button>
             </div>
           )}
-          {mine && <CodesRow w={w} onChange={onChange} />}
+          {mine && <ReleaseDetails w={w} onChange={onChange} />}
           {mine && <Switches w={w} onChange={onChange} />}
           {mine && <ProPanel w={w} onChange={onChange} />}
           <AcrRow w={w} mine={mine} onChange={onChange} />
@@ -609,45 +609,54 @@ function Switches({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork) =>
   );
 }
 
-function CodesRow({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork) => void }) {
+function ReleaseDetails({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork) => void }) {
+  const [title, setTitle] = useState(w.title);
+  const [artist, setArtist] = useState(w.artist ?? "");
   const [isrc, setIsrc] = useState(w.isrc ?? "");
   const [upc, setUpc] = useState(w.upc ?? "");
-  const inp = "w-full rounded-lg border border-line bg-transparent px-2.5 py-1.5 font-mono text-sm outline-none focus:border-accent";
-  const save = async (patch: Partial<ShieldWork>) => {
-    const x = await updateWork(w.id, patch);
-    if (x) onChange(x);
+  const [busy, setBusy] = useState(false);
+  const inp = "w-full rounded-lg border border-line bg-transparent px-2.5 py-1.5 text-sm outline-none focus:border-accent";
+  useEffect(() => {
+    setTitle(w.title);
+    setArtist(w.artist ?? "");
+    setIsrc(w.isrc ?? "");
+    setUpc(w.upc ?? "");
+  }, [w.id, w.updated_at, w.title, w.artist, w.isrc, w.upc]);
+  const save = async () => {
+    const parsed = releaseDetails({ title, artist, isrc, upc }, w.credits);
+    if (!parsed.ok) return toast(parsed.error, "error");
+    setBusy(true);
+    const x = await updateWork(w.id, parsed.value);
+    setBusy(false);
+    if (x) {
+      onChange(x);
+      toast("Release details saved", "success");
+    }
   };
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid gap-2 sm:grid-cols-2">
+      <label className="block sm:col-span-2">
+        <span className="mb-0.5 block text-xs text-sub">Release title</span>
+        <input className={inp} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label className="block sm:col-span-2">
+        <span className="mb-0.5 block text-xs text-sub">Artist</span>
+        <input className={inp} value={artist} maxLength={200} placeholder="Artist" onChange={(e) => setArtist(e.target.value)} />
+      </label>
       <label className="block">
         <span className="mb-0.5 block text-xs text-sub">ISRC</span>
-        <input
-          className={inp}
-          value={isrc}
-          placeholder="CC-XXX-YY-NNNNN"
-          onChange={(e) => setIsrc(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12))}
-          onBlur={() => {
-            if (isrc === (w.isrc ?? "")) return;
-            if (isrc && !/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc)) return toast("ISRC looks like CCXXXYYNNNNN (12 characters)", "error");
-            void save({ isrc: isrc || null });
-          }}
-        />
+        <input className={cn(inp, "font-mono")} value={isrc} placeholder="CCXXXYYNNNNN" onChange={(e) => setIsrc(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12))} />
       </label>
       <label className="block">
         <span className="mb-0.5 block text-xs text-sub">UPC / EAN</span>
-        <input
-          className={inp}
-          inputMode="numeric"
-          value={upc}
-          placeholder="12–14 digits"
-          onChange={(e) => setUpc(e.target.value.replace(/\D/g, "").slice(0, 14))}
-          onBlur={() => {
-            if (upc === (w.upc ?? "")) return;
-            if (upc && !/^\d{12,14}$/.test(upc)) return toast("UPC is 12–14 digits", "error");
-            void save({ upc: upc || null });
-          }}
-        />
+        <input className={cn(inp, "font-mono")} inputMode="numeric" value={upc} placeholder="12–14 digits" onChange={(e) => setUpc(e.target.value.replace(/\D/g, "").slice(0, 14))} />
       </label>
+      <div className="sm:col-span-2">
+        <button type="button" disabled={busy} onClick={() => void save()} className="rounded-full bg-white px-4 py-1.5 text-xs font-bold text-black disabled:opacity-50">
+          {busy ? "Saving…" : "Save details"}
+        </button>
+        {w.meta_seal && <p className="mt-1 text-[11px] text-sub">Saving a new title or artist means the old seal no longer matches. Seal the song again after you save.</p>}
+      </div>
     </div>
   );
 }

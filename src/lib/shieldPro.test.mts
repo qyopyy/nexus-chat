@@ -25,6 +25,23 @@ test("multi-artist strings become credits", () => {
   assert.equal(P.creditsFromArtist("Solo")[0].role, "Primary artist");
   assert.equal(P.artistLine([]), "");
 });
+test("release details keep credits unless the artist line changes", () => {
+  const kept = P.releaseDetails({ title: "  1755  ", artist: "Martin", isrc: "qt6hv2600014", upc: "123456789012" }, [{ name: "Martin", role: "Primary artist", split: 100 }]);
+  assert.equal(kept.ok, true);
+  if (!kept.ok) return;
+  assert.equal(kept.value.title, "1755");
+  assert.equal(kept.value.artist, "Martin");
+  assert.equal(kept.value.isrc, "QT6HV2600014");
+  assert.equal(kept.value.upc, "123456789012");
+  assert.equal(kept.value.credits[0].split, 100);
+  const renamed = P.releaseDetails({ title: "1755", artist: "Martin feat. Lia", isrc: "", upc: "" }, kept.value.credits);
+  assert.equal(renamed.ok, true);
+  if (!renamed.ok) return;
+  assert.equal(P.artistLine(renamed.value.credits), "Martin feat. Lia");
+  assert.equal(P.releaseDetails({ title: " ", artist: "", isrc: "", upc: "" }, []).ok, false);
+  assert.equal(P.releaseDetails({ title: "A", artist: "", isrc: "NOPE", upc: "" }, []).ok, false);
+  assert.equal(P.releaseDetails({ title: "A", artist: "", isrc: "", upc: "12" }, []).ok, false);
+});
 test("credit issues", () => {
   assert.deepEqual(P.creditIssues([{ name: "A", role: "Primary artist", split: 60 }, { name: "B", role: "Producer", split: 40 }]), []);
   assert.match(P.creditIssues([{ name: "A", role: "Primary artist", split: 60 }, { name: "B", role: "Producer", split: 30 }])[0], /90%/);

@@ -37,6 +37,26 @@ export function creditsFromArtist(artist: string | null | undefined): Credit[] {
   return cleanCredits([...split(main).map((name) => ({ name, role: "Primary artist" })), ...split(feat).map((name) => ({ name, role: "Featured artist" }))]);
 }
 
+export type ReleaseDetails = { title: string; artist: string | null; isrc: string | null; upc: string | null; credits: Credit[] };
+
+/** Title, artist line, ISRC and UPC for a protected song. Credits stay when the artist line did not change. */
+export function releaseDetails(
+  input: { title: string; artist: string; isrc: string; upc: string },
+  credits: Credit[] | null | undefined,
+): { ok: true; value: ReleaseDetails } | { ok: false; error: string } {
+  const title = clean(input.title, 200);
+  if (!title) return { ok: false, error: "Add a release title" };
+  const artist = clean(input.artist, 200);
+  const isrc = clean(input.isrc, 20).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+  if (isrc && !/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc)) return { ok: false, error: "ISRC looks like CCXXXYYNNNNN (12 characters)" };
+  const upc = clean(input.upc, 20).replace(/\D/g, "").slice(0, 14);
+  if (upc && !/^\d{12,14}$/.test(upc)) return { ok: false, error: "UPC is 12–14 digits" };
+  const kept = cleanCredits(credits);
+  const sameArtist = artistLine(kept) === artist;
+  const next = sameArtist ? kept : creditsFromArtist(artist);
+  return { ok: true, value: { title, artist: artist || null, isrc: isrc || null, upc: upc || null, credits: next } };
+}
+
 /** display line: "A, B feat. C" */
 export function artistLine(credits: Credit[] | null | undefined): string {
   const c = cleanCredits(credits);
