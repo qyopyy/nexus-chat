@@ -1,8 +1,7 @@
-import type { CapacitorConfig } from "@capacitor/cli";
-
 const serverUrl = process.env.RIDER_URL || process.env.NEXUS_URL || "https://nexusproject.cc/rider/app";
 
-const config: CapacitorConfig = {
+/** Plain JS so the iOS build does not need a TypeScript install. */
+module.exports = {
   appId: "hu.qyopy.rider",
   appName: "Synth Rider",
   webDir: "www",
@@ -16,5 +15,3 @@ const config: CapacitorConfig = {
     contentInset: "never",
   },
 };
-
-export default config;
