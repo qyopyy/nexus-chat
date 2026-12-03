@@ -7,6 +7,7 @@
 // Matching counts hashes that line up at the same time offset, so it survives re-encoding, volume changes and cuts.
 
 import { useResumableUpload } from "./attachmentLimit";
+import { SHIELD_FILE_MAX } from "./shieldLimit";
 import { cleanCredits, type Credit } from "./shieldPro";
 import { resumableStorageUpload, xhrStorageUpload } from "./storageUpload";
 import { supabase, errorText } from "./supabase";
@@ -14,6 +15,7 @@ import { useApp, toast } from "@/store/app";
 import { clipFromMedia, decodeFile, decodeLimit, fft, resample } from "./audio";
 
 export const SR = 8000;
+export { SHIELD_FILE_MAX } from "./shieldLimit";
 const N = 1024;
 const HOP = 512;
 const BANDS = [
@@ -406,6 +408,7 @@ export async function removeDoc(d: ShieldDoc) {
 export type RegisterStep = { step: string; p: number };
 /** fingerprint the whole song, keep the original in the owner-only vault, lock it */
 export async function registerWork(file: File, meta: { title: string; artist?: string; isrc?: string; upc?: string; docs?: { file: File; kind: DocKind }[]; unlock_at?: string | null; allow_users?: string[]; keepFile: boolean; block_where?: string[]; credits?: Credit[] }, onStep: (s: RegisterStep) => void) {
+  if (file.size > SHIELD_FILE_MAX) throw new Error("Each song can be up to 5 GB");
   const me = useApp.getState().userId!;
   onStep({ step: "Reading audio…", p: 0.02 });
   const buf = await decodeFile(file);
