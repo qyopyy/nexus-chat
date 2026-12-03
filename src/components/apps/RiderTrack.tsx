@@ -4,12 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import RiderDeck from "./RiderDeck";
 import type { RiderMap } from "@/lib/synthRider";
+import { themeById, type RiderTheme } from "@/lib/riderLook";
 
 /** Neon line rider: hold speeds you up on the wire, and flips you in the air. */
 export default function RiderTrack({
   runId,
   map,
   bikeColor,
+  theme,
+  background,
   best,
   onExit,
   onCrash,
@@ -21,6 +24,8 @@ export default function RiderTrack({
   runId: number;
   map: RiderMap;
   bikeColor: string;
+  theme: RiderTheme;
+  background: string | null;
   best: number;
   onExit: (score: number) => void;
   onCrash: (score: number) => void;
@@ -68,6 +73,9 @@ export default function RiderTrack({
     let crashed = false;
     let points = 0;
     const stars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random() * 0.7, s: Math.random() * 1.8 + 0.3 }));
+    const look = themeById(theme.id);
+    const photo = background ? new Image() : null;
+    if (photo && background) photo.src = background;
 
     const crash = () => {
       if (crashed) return;
@@ -148,14 +156,22 @@ export default function RiderTrack({
         }
       }
 
-      const sky = ctx.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(0, "#050018");
-      sky.addColorStop(0.55, "#12082e");
-      sky.addColorStop(0.82, map.sky[2]);
-      sky.addColorStop(1, "#07010f");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = map.sun;
+      if (photo && photo.complete && photo.naturalWidth > 0) {
+        const scale = Math.max(W / photo.naturalWidth, H / photo.naturalHeight);
+        const dw = photo.naturalWidth * scale;
+        const dh = photo.naturalHeight * scale;
+        ctx.drawImage(photo, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        ctx.fillStyle = "rgba(0,0,0,.28)";
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        const sky = ctx.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, look.sky[0]);
+        sky.addColorStop(0.55, look.sky[1]);
+        sky.addColorStop(1, look.sky[2]);
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, W, H);
+      }
+      ctx.fillStyle = look.sun;
       ctx.globalAlpha = 0.85;
       ctx.beginPath();
       ctx.arc(W * 0.72, H * 0.58, Math.min(W, H) * 0.16, 0, Math.PI * 2);
@@ -171,9 +187,9 @@ export default function RiderTrack({
         if (x === 0) ctx.moveTo(x, py);
         else ctx.lineTo(x, py);
       }
-      ctx.strokeStyle = map.line;
+      ctx.strokeStyle = look.line;
       ctx.lineWidth = 14;
-      ctx.shadowColor = map.line;
+      ctx.shadowColor = look.line;
       ctx.shadowBlur = 18;
       ctx.stroke();
       ctx.shadowBlur = 0;
@@ -217,7 +233,7 @@ export default function RiderTrack({
       window.removeEventListener("keydown", key);
       window.removeEventListener("keyup", key);
     };
-  }, [runId, map, bikeColor]);
+  }, [runId, map, bikeColor, theme, background]);
 
   return (
     <div className="relative h-full min-h-0 flex-1 bg-black">
