@@ -5,6 +5,7 @@ import FitBoot from "@/components/FitBoot";
 import ScaleBoot from "@/components/ScaleBoot";
 import ScrollBoot from "@/components/ScrollBoot";
 import PerfBoot from "@/components/PerfBoot";
+import TvHint from "@/components/TvHint";
 import { Analytics } from "@vercel/analytics/next";
 import { SITE } from "@/lib/seo";
 import "./globals.css";
@@ -101,6 +102,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ScrollBoot />
         <PerfBoot />
         <Analytics />
+        <TvHint />
       </body>
     </html>
   );
