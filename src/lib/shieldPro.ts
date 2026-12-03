@@ -37,6 +37,15 @@ export function creditsFromArtist(artist: string | null | undefined): Credit[] {
   return cleanCredits([...split(main).map((name) => ({ name, role: "Primary artist" })), ...split(feat).map((name) => ({ name, role: "Featured artist" }))]);
 }
 
+export const PRO_LAYERS = ["acr", "audible", "instagram", "isrc", "spotify"] as const;
+export type ProLayer = (typeof PRO_LAYERS)[number];
+
+/** Premium plans, VIP, and admins (including owner and founder) can enroll a track in Shield 360 Pro. */
+export function shieldProAllowed(input: { tier: number; role?: string | null }): boolean {
+  if (input.role === "vip" || input.role === "admin" || input.role === "owner" || input.role === "founder") return true;
+  return input.tier >= 2;
+}
+
 export type ReleaseDetails = { title: string; artist: string | null; isrc: string | null; upc: string | null; credits: Credit[] };
 
 /** Title, artist line, ISRC and UPC for a protected song. Credits stay when the artist line did not change. */

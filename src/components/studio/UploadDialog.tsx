@@ -127,8 +127,15 @@ function Dialog({ editId, onClose }: { editId: string | null; onClose: () => voi
     try {
       setFile(f);
       setPreview(URL.createObjectURL(f));
-      const { shieldGate } = await import("@/lib/shield");
+      const { shieldGate, shieldProScan } = await import("@/lib/shield");
       if (await shieldGate(f, "video")) {
+        setFile(null);
+        setPreview(null);
+        return;
+      }
+      const pro = await shieldProScan(f, "video");
+      if (pro) {
+        toast(pro, "error");
         setFile(null);
         setPreview(null);
         return;

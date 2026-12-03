@@ -173,6 +173,57 @@ export async function shieldGate(file: File | Blob, context: Parameters<typeof s
   return true;
 }
 
+const PRO_WANTED: Partial<Record<ShieldContext, string[]>> = {
+  video: ["instagram", "isrc", "spotify", "audible"],
+  short: ["instagram", "isrc", "spotify", "audible"],
+  release: ["isrc", "spotify"],
+  send: ["isrc", "spotify"],
+};
+
+/** ISRC registered on a Pro track. Blocks store delivery, Spotify matches, Audible Magic matches, and videos. */
+export async function shieldProBlock(isrc: string, context: ShieldContext): Promise<ShieldHit | null> {
+  const layers = PRO_WANTED[context] ?? ["isrc"];
+  const { data, error } = await supabase.rpc("shield_pro_block", { p_isrc: isrc, p_layers: layers, p_context: context });
+  if (error) return null;
+  const hit = ((data ?? []) as ShieldHit[])[0] ?? null;
+  if (hit && context !== "tool") void supabase.rpc("shield_log", { p_work: hit.work_id, p_context: context, p_score: hit.score });
+  return hit;
+}
+
+export function proBlockMessage(hit: ShieldHit, context: ShieldContext) {
+  const where = context === "video" || context === "short" ? "a video that uses this track" : context === "send" || context === "release" ? "delivery of this ISRC to Spotify and other stores" : "this upload";
+  return `🛡️ Shield 360 Pro stopped ${where}: “${hit.title}”${hit.artist ? ` by ${hit.artist}` : ""} is registered.`;
+}
+
+/** Scan a clip with ACRCloud and Audible Magic, then block if the ISRC belongs to a Pro track. */
+export async function shieldProScan(file: File | Blob, context: ShieldContext): Promise<string | null> {
+  if (context !== "video" && context !== "short" && context !== "release") return null;
+  try {
+    const { clipFromFile, copyrightCheck } = await import("./audio");
+    const f = file instanceof File ? file : new File([file], "audio", { type: file.type || "application/octet-stream" });
+    const clip = await clipFromFile(f);
+    const report = await copyrightCheck(clip, { kind: context === "release" ? "track" : "video" });
+    for (const match of report.matches ?? []) {
+      if (!match.isrc) continue;
+      const hit = await shieldProBlock(match.isrc, context);
+      if (hit) return proBlockMessage(hit, context);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** Enroll a song the caller owns. Premium, VIP, and admins only. */
+export async function addShieldPro(workId: string): Promise<ShieldWork | null> {
+  const { data, error } = await supabase.rpc("shield_add_pro", { p_work: workId });
+  if (error) {
+    toast(errorText(error), "error");
+    return null;
+  }
+  return (data ?? null) as ShieldWork | null;
+}
+
 // ------------------------------------------------------------------ protection switches
 export const ALL_WHERE = ["chat", "video", "space", "release", "send", "sound", "short"] as const;
 /** "TikTok sound block": nobody can reuse the song as a sound clip, in a short, or as a video soundtrack */
@@ -216,6 +267,8 @@ export type ShieldWork = {
   hash_count: number;
   policy?: "block" | "track";
   content_id?: boolean;
+  pro?: boolean;
+  pro_layers?: string[];
   block_where?: string[];
   notify_owner?: boolean;
   strict?: boolean;

@@ -13,6 +13,7 @@ import {
   listDocs,
   listEvents,
   listWorks,
+  addShieldPro,
   registerWork,
   removeDoc,
   removeWork,
@@ -36,7 +37,7 @@ import {
 import { checkStatus, clipFromFile, copyrightCheck } from "@/lib/audio";
 import { cn } from "@/lib/utils";
 import { ProPanel, ShieldCommand } from "./ShieldPro";
-import { creditsFromArtist, releaseDetails } from "@/lib/shieldPro";
+import { creditsFromArtist, releaseDetails, shieldProAllowed } from "@/lib/shieldPro";
 import { buildCertificate } from "@/lib/certificate";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
@@ -53,6 +54,8 @@ export default function ShieldStudio() {
   const myName = useApp((s) => s.profiles[s.userId ?? ""]?.display_name ?? "");
   const staff = myRank() >= 3;
   const tier = useMyTier();
+  const role = useApp((s) => (s.userId ? s.profiles[s.userId]?.site_role : null));
+  const pro = shieldProAllowed({ tier, role });
   const [all, setAll] = useState(false);
   const [works, setWorks] = useState<ShieldWork[] | null>(null);
   const [events, setEvents] = useState<ShieldEvent[]>([]);
@@ -204,7 +207,7 @@ export default function ShieldStudio() {
                 <button
                   disabled={acrBusy}
                   onClick={async () => {
-                    if (!gate(NEED.acr, "ACRCloud sync")) return;
+                    if (!pro) return toast("Shield 360 Pro is included with Premium, VIP, and admins", "info");
                     setAcrBusy(true);
                     const mine = works.filter((w) => w.owner_id === me);
                     const r = await syncAllAcr(mine);
@@ -498,6 +501,7 @@ function WorkRow({ w, mine, blocked, onChange, onRemoved }: { w: ShieldWork; min
               </button>
             </div>
           )}
+          {mine && <ProTrack w={w} onChange={onChange} />}
           {mine && <ReleaseDetails w={w} onChange={onChange} />}
           {mine && <Switches w={w} onChange={onChange} />}
           {mine && <ProPanel w={w} onChange={onChange} />}
@@ -609,6 +613,50 @@ function Switches({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork) =>
   );
 }
 
+function ProTrack({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork) => void }) {
+  const tier = useMyTier();
+  const role = useApp((s) => (s.userId ? s.profiles[s.userId]?.site_role : null));
+  const allowed = shieldProAllowed({ tier, role });
+  const [busy, setBusy] = useState(false);
+  const layers = w.pro_layers ?? [];
+  const add = async () => {
+    if (!allowed) {
+      toast("Shield 360 Pro is included with Premium, VIP, and admins", "info");
+      if (tier < 2) openModal("premium", needPlan(NEED.shield).id);
+      return;
+    }
+    setBusy(true);
+    const row = await addShieldPro(w.id);
+    if (row?.file_path) await syncAcr(row.id);
+    setBusy(false);
+    if (!row) return;
+    onChange(row);
+    toast("Added to Shield 360 Pro — ACRCloud, Audible Magic, Instagram video, ISRC, and Spotify", "success");
+  };
+  if (w.pro) {
+    return (
+      <div className="rounded-lg bg-black/20 px-3 py-2 text-xs text-sub">
+        <div className="font-semibold text-txt">Shield 360 Pro</div>
+        <p className="mt-1">This track is registered beyond ACRCloud. A video uploaded with it is blocked, its ISRC is blocked globally, Spotify delivery of that ISRC is blocked, and Audible Magic matches on that ISRC are blocked.</p>
+        <div className="mt-2 flex flex-wrap gap-1">
+          {layers.map((id) => (
+            <span key={id} className="rounded-full bg-white/10 px-2 py-0.5 font-bold uppercase">{id === "acr" ? "ACRCloud" : id === "audible" ? "Audible Magic" : id === "instagram" ? "Instagram video" : id === "isrc" ? "ISRC" : "Spotify"}</span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-lg bg-black/20 px-3 py-2">
+      <div className="text-sm font-semibold">Shield 360 Pro</div>
+      <p className="mt-1 text-xs text-sub">Add this track for Premium, VIP, and admins. It keeps the Nexus fingerprint and also turns on ACRCloud, Audible Magic, an Instagram-style video block, a global ISRC block, and a Spotify block.</p>
+      <button type="button" disabled={busy} onClick={() => void add()} className="mt-2 rounded-full bg-accent px-4 py-1.5 text-xs font-bold text-white disabled:opacity-50">
+        {busy ? "Adding…" : "Add track"}
+      </button>
+    </div>
+  );
+}
+
 function ReleaseDetails({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork) => void }) {
   const [title, setTitle] = useState(w.title);
   const [artist, setArtist] = useState(w.artist ?? "");
@@ -663,6 +711,9 @@ function ReleaseDetails({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWo
 
 function AcrRow({ w, mine, onChange }: { w: ShieldWork; mine: boolean; onChange: (w: ShieldWork) => void }) {
   const [busy, setBusy] = useState(false);
+  const tier = useMyTier();
+  const role = useApp((s) => (s.userId ? s.profiles[s.userId]?.site_role : null));
+  const pro = shieldProAllowed({ tier, role });
   const label =
     w.acr_status === "ready" ? "Registered in your ACRCloud bucket" : w.acr_status === "pending" ? "Uploading to ACRCloud…" : w.acr_status === "error" ? `ACRCloud: ${w.acr_error ?? "failed"}` : w.acr_status === "skipped" ? `ACRCloud: ${w.acr_error ?? "skipped"}` : "Not sent to ACRCloud yet";
   return (
@@ -673,7 +724,10 @@ function AcrRow({ w, mine, onChange }: { w: ShieldWork; mine: boolean; onChange:
         <button
           disabled={busy}
           onClick={async () => {
-            if (!gate(NEED.acr, "ACRCloud sync")) return;
+            if (!pro) {
+              toast("Shield 360 Pro is included with Premium, VIP, and admins", "info");
+              return;
+            }
             setBusy(true);
             const r = await syncAcr(w.id);
             setBusy(false);
