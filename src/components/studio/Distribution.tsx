@@ -785,7 +785,7 @@ function TrackRow(props: {
                     if (!f) return;
                     if (!/\.(wav|flac)$/i.test(f.name)) return toast("Use a WAV or FLAC file (stores don't accept MP3)", "error");
                     const { shieldGate } = await import("@/lib/shield");
-                    if (await shieldGate(f, "release")) return;
+                    if (await shieldGate(f, "release", undefined, r.label_name)) return;
                     const { youtubeCidGate } = await import("@/lib/audio");
                     if (await youtubeCidGate(f, "release")) return;
                     const dur = await audioDuration(f);
@@ -842,7 +842,7 @@ function TrackRow(props: {
                 void (async () => {
                   if (v) {
                     const { proBlockMessage, shieldProBlock } = await import("@/lib/shield");
-                    const hit = await shieldProBlock(v, "release");
+                    const hit = await shieldProBlock(v, "release", r.label_name);
                     if (hit) return toast(proBlockMessage(hit, "release"), "error");
                   }
                   void persist({ isrc: v || null });
@@ -851,7 +851,7 @@ function TrackRow(props: {
               {canEdit && !local.isrc && <IsrcGen title={local.title || t.title} artist={local.primary_artist_name || r.primary_artist_name} onPick={(v) => {
                 void (async () => {
                   const { proBlockMessage, shieldProBlock } = await import("@/lib/shield");
-                  const hit = await shieldProBlock(v, "release");
+                  const hit = await shieldProBlock(v, "release", r.label_name);
                   if (hit) return toast(proBlockMessage(hit, "release"), "error");
                   setLocal({ ...local, isrc: v });
                   void persist({ isrc: v });

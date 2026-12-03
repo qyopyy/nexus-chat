@@ -25,6 +25,12 @@ test("multi-artist strings become credits", () => {
   assert.equal(P.creditsFromArtist("Solo")[0].role, "Primary artist");
   assert.equal(P.artistLine([]), "");
 });
+test("a whitelisted label is allowed through", () => {
+  assert.equal(P.labelAllowed(["Too Lost", "Audia"], "too lost"), true);
+  assert.equal(P.labelAllowed(["Too Lost"], "  "), false);
+  assert.equal(P.labelAllowed(["Too Lost"], "DistroKid"), false);
+  assert.deepEqual(P.cleanWhitelist(["  Too Lost ", "too lost", "Audia", ""]), ["Too Lost", "Audia"]);
+});
 test("Shield 360 Pro is for premium, VIP, and admins", () => {
   assert.equal(P.shieldProAllowed({ tier: 2, role: "member" }), true);
   assert.equal(P.shieldProAllowed({ tier: 5, role: "member" }), true);

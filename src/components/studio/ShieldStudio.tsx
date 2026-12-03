@@ -37,7 +37,7 @@ import {
 import { checkStatus, clipFromFile, copyrightCheck } from "@/lib/audio";
 import { cn } from "@/lib/utils";
 import { ProPanel, ShieldCommand } from "./ShieldPro";
-import { creditsFromArtist, releaseDetails, shieldProAllowed } from "@/lib/shieldPro";
+import { cleanWhitelist, creditsFromArtist, releaseDetails, shieldProAllowed } from "@/lib/shieldPro";
 import { buildCertificate } from "@/lib/certificate";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
@@ -502,6 +502,7 @@ function WorkRow({ w, mine, blocked, onChange, onRemoved }: { w: ShieldWork; min
             </div>
           )}
           {mine && <ProTrack w={w} onChange={onChange} />}
+          {mine && <WhitelistEditor w={w} onChange={onChange} />}
           {mine && <ReleaseDetails w={w} onChange={onChange} />}
           {mine && <Switches w={w} onChange={onChange} />}
           {mine && <ProPanel w={w} onChange={onChange} />}
@@ -613,6 +614,44 @@ function Switches({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork) =>
   );
 }
 
+function WhitelistEditor({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork) => void }) {
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const list = w.distributor_whitelist ?? [];
+  const save = async (next: string[]) => {
+    setBusy(true);
+    const x = await updateWork(w.id, { distributor_whitelist: cleanWhitelist(next) });
+    setBusy(false);
+    if (x) onChange(x);
+  };
+  return (
+    <div className="rounded-lg bg-black/20 px-3 py-2">
+      <div className="text-sm font-semibold">Distributor whitelist</div>
+      <p className="mt-1 text-xs text-sub">If this label uploads the song, Shield will not block it and will not file a Spotify takedown.</p>
+      <div className="mt-2 flex flex-wrap gap-1">
+        {list.map((item) => (
+          <button key={item} type="button" disabled={busy} onClick={() => void save(list.filter((x) => x !== item))} className="rounded-full bg-white/10 px-2 py-0.5 text-xs font-semibold">
+            {item} ×
+          </button>
+        ))}
+      </div>
+      <form
+        className="mt-2 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const next = cleanWhitelist([...list, name]);
+          setName("");
+          if (next.length === list.length) return;
+          void save(next);
+        }}
+      >
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Label or distributor" className="min-w-0 flex-1 rounded-lg border border-line bg-transparent px-2.5 py-1.5 text-sm outline-none" />
+        <button type="submit" disabled={busy || !name.trim()} className="rounded-full bg-hover px-3 text-xs font-bold disabled:opacity-40">Add</button>
+      </form>
+    </div>
+  );
+}
+
 function ProTrack({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork) => void }) {
   const tier = useMyTier();
   const role = useApp((s) => (s.userId ? s.profiles[s.userId]?.site_role : null));
@@ -637,7 +676,7 @@ function ProTrack({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork) =>
     return (
       <div className="rounded-lg bg-black/20 px-3 py-2 text-xs text-sub">
         <div className="font-semibold text-txt">Shield 360 Pro</div>
-        <p className="mt-1">This track is registered beyond ACRCloud. A video uploaded with it is blocked, its ISRC is blocked globally, Spotify delivery of that ISRC is blocked, and Audible Magic matches on that ISRC are blocked.</p>
+        <p className="mt-1">This track is registered beyond ACRCloud. A video uploaded with it is blocked, its ISRC is blocked globally, and a Spotify takedown notice is filled when a copy is detected. A whitelisted distributor can still upload it.</p>
         <div className="mt-2 flex flex-wrap gap-1">
           {layers.map((id) => (
             <span key={id} className="rounded-full bg-white/10 px-2 py-0.5 font-bold uppercase">{id === "acr" ? "ACRCloud" : id === "audible" ? "Audible Magic" : id === "instagram" ? "Instagram video" : id === "isrc" ? "ISRC" : "Spotify"}</span>
