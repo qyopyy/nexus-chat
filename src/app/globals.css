@@ -862,3 +862,10 @@ html[data-hidden] *::after { animation-play-state: paused !important; }
 }
 .live-heart { animation: live-heart 1.6s ease-out forwards; pointer-events: none; }
 html[data-perf="lite"] .live-heart { animation-duration: .01s; }
+
+/* Apple TV: the remote needs a focus ring you can see from the sofa. */
+html.nx-tv { font-size: 22px; }
+html.nx-tv :focus-visible {
+  outline: 4px solid #7cff6b !important;
+  outline-offset: 4px;
+}

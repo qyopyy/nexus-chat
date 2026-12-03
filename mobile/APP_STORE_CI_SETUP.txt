@@ -32,6 +32,7 @@ B) Create an App Store provisioning profile (one per app)
 You need a separate App Store Connect profile for EACH bundle you upload:
 
   Nexus   hu.qyopy.nexus.B44X8B76QR
+  Apple TV  hu.qyopy.nexus.tv   (Actions → Nexus Apple TV creates this App ID and uploads TestFlight)
   Wump    hu.qyopy.bump.B44X8B76QR
   Browser hu.qyopy.browser.B44X8B76QR
   Link    hu.qyopy.link
