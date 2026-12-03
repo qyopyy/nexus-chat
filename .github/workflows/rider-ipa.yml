@@ -61,6 +61,9 @@ jobs:
           pb "Add :ITSAppUsesNonExemptEncryption bool false"
           pb "Set :UIUserInterfaceStyle Dark"
           pb "Add :UIUserInterfaceStyle string Dark"
+          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationPortrait" "$PLIST"
           pb "Set :CFBundleShortVersionString ${APP_VERSION}"
           pb "Add :CFBundleShortVersionString string ${APP_VERSION}"
           pb "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}"

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PASS_PRICE, RIDER_BIKES, RIDER_MAPS, buyBike, buyPass, finishRun, freshSave, hasPass, mapOpen } from "./synthRider.ts";
+import { PASS_PRICE, PREMIUM_PASS_PRICE, RIDER_BIKES, RIDER_MAPS, applyRiderGrant, buyBike, buyPass, buyPremiumPass, claimQuest, drinkElixir, finishRun, freshSave, hasPass, hasPremium, mapOpen, questDone } from "./synthRider.ts";
 
 const stock = RIDER_BIKES[0];
 const comet = RIDER_BIKES[1];
@@ -49,4 +49,32 @@ test("the garage has fifty extra bikes and a pass that unlocks the last maps", (
   const plain = finishRun(freshSave(), night, stock, 10, rules);
   const boosted = finishRun({ ...freshSave(), pass: true }, night, stock, 10, rules);
   assert.ok(boosted.coins > plain.coins);
+});
+
+test("side quests, elixirs, and a staff grant add coins once", () => {
+  const two = { ...freshSave(), runs: 2 };
+  assert.equal(questDone(two, "starter"), true);
+  const claimed = claimQuest(two, "starter");
+  assert.equal(claimed?.coins, 80);
+  assert.equal(claimQuest(claimed!, "starter"), null);
+  const drunk = drinkElixir({ ...freshSave(), elixirs: 1 });
+  assert.equal(drunk?.elixirs, 0);
+  assert.equal(drunk?.xpBoost, 3);
+  const doubled = finishRun(drunk!, night, stock, 10, rules);
+  assert.equal(doubled.passXp, 20);
+  assert.equal(doubled.xpBoost, 2);
+  const premium = buyPremiumPass({ ...freshSave(), coins: PREMIUM_PASS_PRICE });
+  assert.equal(hasPremium(premium!), true);
+  assert.equal(hasPass(premium!), true);
+  const granted = applyRiderGrant(freshSave(), {
+    pass: true, verified: true, premium: true, grantCoins: 25, grantElixirs: 4, xpBoost: 1, motors: ["motor-1"], skins: ["comet"],
+  });
+  assert.equal(granted.coins, 25);
+  assert.equal(granted.elixirs, 4);
+  assert.ok(granted.engines.includes("motor-1"));
+  assert.ok(granted.bikes.includes("comet"));
+  const again = applyRiderGrant(granted, {
+    pass: true, verified: true, premium: true, grantCoins: 25, grantElixirs: 4, xpBoost: 1, motors: ["motor-1"], skins: ["comet"],
+  });
+  assert.equal(again.coins, 25);
 });

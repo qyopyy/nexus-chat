@@ -40,8 +40,23 @@ export type RiderSave = {
   grantPass: boolean;
   /** Blue check. Follows the account. */
   verified: boolean;
+  /** Bought on this device. */
+  premiumPass: boolean;
+  /** Turned on by a founder or admin. Follows the account. */
+  grantPremium: boolean;
   passXp: number;
   runs: number;
+  /** Score added up across runs. Side quests read this. */
+  scoreSum: number;
+  /** Elixir flasks. One drink starts three boosted runs. */
+  elixirs: number;
+  /** Runs left where score XP is doubled. */
+  xpBoost: number;
+  claimedQuests: string[];
+  /** How much of the staff grant has already been added to this device. */
+  seenCoins: number;
+  seenElixirs: number;
+  seenBoost: number;
   theme: string;
   engines: string[];
   engine: string;
@@ -51,6 +66,19 @@ export type RiderRules = { coinMultiplier: number; featured: string; featuredEng
 
 const ENGINE_IDS = ["pulse", "torque", "overdrive", "gyro", "nitro", "founder"];
 const ENGINE_PAY: Record<string, number> = { pulse: 1, torque: 1.1, overdrive: 1.25, gyro: 1.15, nitro: 1.35, founder: 1.6 };
+
+function knownEngine(id: string) {
+  if (ENGINE_IDS.includes(id)) return true;
+  const n = Number(/^motor-(\d+)$/.exec(id)?.[1]);
+  return n >= 1 && n <= 50;
+}
+
+function enginePayOf(id: string) {
+  if (ENGINE_PAY[id]) return ENGINE_PAY[id];
+  const n = Number(/^motor-(\d+)$/.exec(id)?.[1]);
+  if (n >= 1 && n <= 50) return Math.round((1.05 + (n % 5) * 0.08) * 100) / 100;
+  return 1;
+}
 
 export const RIDER_MAPS: RiderMap[] = [
   { id: "night", name: "Night wire", level: 1, target: 20, line: "#ff4df0", sky: ["#14001f", "#3a0a4a", "#ff2bd6"], sun: "#ffb4a2", amp: 0.16, freq: 0.0075, speed: 260, slack: 46 },
@@ -103,8 +131,18 @@ const EXTRA_BIKES: RiderBike[] = EXTRA_BIKE_NAMES.map((name, i) => {
 export const RIDER_BIKES: RiderBike[] = [...STARTER_BIKES, ...EXTRA_BIKES];
 
 export const PASS_PRICE = 2500;
+export const PREMIUM_PASS_PRICE = 8000;
 export const PASS_XP_STEP = 80;
 export const PASS_LEVEL_CAP = 20;
+
+export const RIDER_QUESTS = [
+  { id: "starter", name: "Starter missions", detail: "Play 2 runs", reward: "80 coins" },
+  { id: "score", name: "Hot lap", detail: "Score 40 in one run", reward: "1 elixir" },
+  { id: "clear", name: "First clear", detail: "Clear a level", reward: "120 coins" },
+  { id: "marathon", name: "Long night", detail: "Earn 200 score across runs", reward: "2 XP boost runs" },
+] as const;
+
+const QUEST_IDS = RIDER_QUESTS.map((quest) => quest.id);
 
 export function hasPass(save: RiderSave) {
   return save.pass || save.grantPass;
@@ -118,7 +156,12 @@ export const mapById = (id: string) => RIDER_MAPS.find((m) => m.id === id) ?? RI
 export const bikeById = (id: string) => RIDER_BIKES.find((b) => b.id === id) ?? RIDER_BIKES[0];
 
 export function freshSave(): RiderSave {
-  return { coins: 0, best: 0, bikes: ["stock"], cleared: [], bike: "stock", map: "night", pass: false, grantPass: false, verified: false, passXp: 0, runs: 0, theme: "synth", engines: ["pulse"], engine: "pulse" };
+  return {
+    coins: 0, best: 0, bikes: ["stock"], cleared: [], bike: "stock", map: "night",
+    pass: false, grantPass: false, verified: false, premiumPass: false, grantPremium: false,
+    passXp: 0, runs: 0, scoreSum: 0, elixirs: 0, xpBoost: 0, claimedQuests: [],
+    seenCoins: 0, seenElixirs: 0, seenBoost: 0, theme: "synth", engines: ["pulse"], engine: "pulse",
+  };
 }
 
 export function loadRider(userId: string): RiderSave {
@@ -128,8 +171,8 @@ export function loadRider(userId: string): RiderSave {
     const p = JSON.parse(raw) as Partial<RiderSave>;
     const base = freshSave();
     const owned = Array.isArray(p.bikes) ? p.bikes.filter((id) => RIDER_BIKES.some((b) => b.id === id)) : [];
-    const engines = Array.isArray(p.engines) ? p.engines.filter((id) => ENGINE_IDS.includes(id)) : [];
-    const engine = ENGINE_IDS.includes(String(p.engine)) ? String(p.engine) : "pulse";
+    const engines = Array.isArray(p.engines) ? p.engines.filter((id) => knownEngine(id)) : [];
+    const engine = knownEngine(String(p.engine)) ? String(p.engine) : "pulse";
     return withOwnedBike({
       coins: Math.max(0, Math.floor(Number(p.coins) || 0)),
       best: Math.max(0, Math.floor(Number(p.best) || 0)),
@@ -140,8 +183,17 @@ export function loadRider(userId: string): RiderSave {
       pass: p.pass === true,
       grantPass: p.grantPass === true,
       verified: p.verified === true,
+      premiumPass: p.premiumPass === true,
+      grantPremium: p.grantPremium === true,
       passXp: Math.max(0, Math.min(1_000_000, Math.floor(Number(p.passXp) || 0))),
       runs: Math.max(0, Math.floor(Number(p.runs) || 0)),
+      scoreSum: Math.max(0, Math.floor(Number(p.scoreSum) || 0)),
+      elixirs: Math.max(0, Math.floor(Number(p.elixirs) || 0)),
+      xpBoost: Math.max(0, Math.floor(Number(p.xpBoost) || 0)),
+      claimedQuests: Array.isArray(p.claimedQuests) ? p.claimedQuests.filter((id) => (QUEST_IDS as readonly string[]).includes(id)) : [],
+      seenCoins: Math.max(0, Math.floor(Number(p.seenCoins) || 0)),
+      seenElixirs: Math.max(0, Math.floor(Number(p.seenElixirs) || 0)),
+      seenBoost: Math.max(0, Math.floor(Number(p.seenBoost) || 0)),
       theme: ["synth", "ice", "midnight", "sunset", "outrun"].includes(String(p.theme)) ? String(p.theme) : "synth",
       engines: engines.length ? engines : ["pulse"],
       engine: engines.includes(engine) ? engine : "pulse",
@@ -175,7 +227,7 @@ export function loadRules(): RiderRules {
     return {
       coinMultiplier: Number.isFinite(mult) && mult > 0 && mult <= 5 ? mult : 1,
       featured: RIDER_MAPS.some((m) => m.id === p.featured) ? (p.featured as string) : "night",
-      featuredEngine: ENGINE_IDS.includes(String(p.featuredEngine)) ? String(p.featuredEngine) : "pulse",
+      featuredEngine: knownEngine(String(p.featuredEngine)) ? String(p.featuredEngine) : "pulse",
     };
   } catch {
     return { coinMultiplier: 1, featured: "night", featuredEngine: "pulse" };
@@ -223,22 +275,99 @@ export function buyPass(save: RiderSave): RiderSave | null {
   return { ...save, coins: save.coins - PASS_PRICE, pass: true };
 }
 
+export function hasPremium(save: RiderSave) {
+  return save.premiumPass || save.grantPremium;
+}
+
+/** Premium pass includes the Rider Pass perks and opens the last ten motors. */
+export function buyPremiumPass(save: RiderSave): RiderSave | null {
+  if (hasPremium(save) || save.coins < PREMIUM_PASS_PRICE) return null;
+  return { ...save, coins: save.coins - PREMIUM_PASS_PRICE, premiumPass: true, pass: true };
+}
+
+export function questDone(save: RiderSave, id: string) {
+  if (id === "starter") return save.runs >= 2;
+  if (id === "score") return save.best >= 40;
+  if (id === "clear") return save.cleared.length >= 1;
+  if (id === "marathon") return save.scoreSum >= 200;
+  return false;
+}
+
+export function claimQuest(save: RiderSave, id: string): RiderSave | null {
+  if (!questDone(save, id) || save.claimedQuests.includes(id)) return null;
+  const claimedQuests = [...save.claimedQuests, id];
+  if (id === "starter") return { ...save, claimedQuests, coins: save.coins + 80 };
+  if (id === "score") return { ...save, claimedQuests, elixirs: save.elixirs + 1 };
+  if (id === "clear") return { ...save, claimedQuests, coins: save.coins + 120 };
+  if (id === "marathon") return { ...save, claimedQuests, xpBoost: save.xpBoost + 2 };
+  return null;
+}
+
+/** Drink one elixir. The next three runs earn double XP. */
+export function drinkElixir(save: RiderSave): RiderSave | null {
+  if (save.elixirs < 1) return null;
+  return { ...save, elixirs: save.elixirs - 1, xpBoost: save.xpBoost + 3 };
+}
+
+export type RiderGrant = {
+  pass: boolean;
+  verified: boolean;
+  premium: boolean;
+  grantCoins: number;
+  grantElixirs: number;
+  xpBoost: number;
+  motors: string[];
+  skins: string[];
+};
+
+/** Fold a staff grant into the device wallet once. Later grants add only the new amount. */
+export function applyRiderGrant(save: RiderSave, grant: RiderGrant): RiderSave {
+  const engines = [...save.engines];
+  for (const id of grant.motors) if (knownEngine(id) && !engines.includes(id)) engines.push(id);
+  const bikes = [...save.bikes];
+  for (const id of grant.skins) if (RIDER_BIKES.some((bike) => bike.id === id) && !bikes.includes(id)) bikes.push(id);
+  return withOwnedBike({
+    ...save,
+    coins: save.coins + Math.max(0, grant.grantCoins - save.seenCoins),
+    elixirs: save.elixirs + Math.max(0, grant.grantElixirs - save.seenElixirs),
+    xpBoost: save.xpBoost + Math.max(0, grant.xpBoost - save.seenBoost),
+    seenCoins: Math.max(save.seenCoins, grant.grantCoins),
+    seenElixirs: Math.max(save.seenElixirs, grant.grantElixirs),
+    seenBoost: Math.max(save.seenBoost, grant.xpBoost),
+    engines,
+    bikes,
+    engine: engines.includes(save.engine) ? save.engine : engines[0] ?? "pulse",
+    grantPass: grant.pass,
+    grantPremium: grant.premium,
+  });
+}
+
 /** Finish a run: coins for gates, a clear bonus the first time the target is met, and a new best. */
 export function finishRun(save: RiderSave, map: RiderMap, bike: RiderBike, score: number, rules: RiderRules): RiderSave {
   const firstClear = score >= map.target && !save.cleared.includes(map.id);
   let payout = score * gateCoins(bike, rules) + (firstClear ? clearBonus(map, bike, rules) : 0);
-  const passXp = Math.min(1_000_000, save.passXp + Math.max(0, score));
-  payout = Math.round(payout * (ENGINE_PAY[save.engine] ?? 1));
-  if (hasPass(save)) {
-    payout = Math.round(payout * 1.5);
-    payout += Math.max(0, passLevel(passXp) - passLevel(save.passXp)) * 50;
+  const gained = Math.max(0, score) * (save.xpBoost > 0 ? 2 : 1);
+  const passXp = Math.min(1_000_000, save.passXp + gained);
+  const levels = Math.max(0, passLevel(passXp) - passLevel(save.passXp));
+  payout = Math.round(payout * enginePayOf(save.engine));
+  if (hasPremium(save)) payout = Math.round(payout * 2);
+  else if (hasPass(save)) payout = Math.round(payout * 1.5);
+  if (hasPass(save) || hasPremium(save)) payout += levels * 50;
+  let elixirs = save.elixirs;
+  for (let step = 1; step <= levels; step++) {
+    const level = passLevel(save.passXp) + step;
+    if (level % 3 === 0) elixirs += 1;
+    else payout += 20 * level;
   }
   return {
     ...save,
     coins: save.coins + payout,
+    elixirs,
     best: Math.max(save.best, score),
     cleared: firstClear ? [...save.cleared, map.id] : save.cleared,
     passXp,
+    scoreSum: save.scoreSum + Math.max(0, score),
+    xpBoost: save.xpBoost > 0 ? save.xpBoost - 1 : 0,
     runs: save.runs + 1,
   };
 }
