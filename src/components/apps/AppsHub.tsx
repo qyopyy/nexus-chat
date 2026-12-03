@@ -166,8 +166,8 @@ const TOOLS: {
   {
     id: "rider",
     name: "Synth Rider",
-    tag: "Levels · bikes · party",
-    desc: "Ride neon wires across four maps. Earn coins, buy bikes, and race the people in your Nexus Party.",
+    tag: "Pass · 54 bikes · party",
+    desc: "Ten neon maps, fifty extra bikes, and a Rider Pass. Earn coins, ride with your Nexus Party, and wear a blue check when staff verify you.",
     bg: "linear-gradient(135deg,#ff2bd6,#14001f 55%,#7cff6b)",
     emoji: "🏍️",
     Icon: Bike,
