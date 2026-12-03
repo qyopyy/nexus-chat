@@ -26,6 +26,20 @@ export const RIDER_ENGINES: RiderEngine[] = [
 
 export const engineById = (id: string) => RIDER_ENGINES.find((e) => e.id === id) ?? RIDER_ENGINES[0];
 
+/** Canvas Y grows downward, so a drop ahead is a positive slope. You leave the wire on that drop. */
+export function leavesWire(slope: number, speed: number): boolean {
+  return slope > 8 && speed > 340;
+}
+
+/**
+ * Hold rotates the bike nose-up. Canvas rotation is clockwise, so a backflip is negative.
+ * Releasing eases the spin instead of adding the other way.
+ */
+export function flipRate(hold: boolean, flip: number, angVel: number, dt: number): number {
+  const next = hold ? angVel - flip * dt : angVel * Math.max(0, 1 - 2.5 * dt);
+  return Math.max(-7, Math.min(7, next));
+}
+
 export function landingOk(angle: number, target: number, grip: number): boolean {
   let delta = angle - target;
   while (delta > Math.PI) delta -= Math.PI * 2;
