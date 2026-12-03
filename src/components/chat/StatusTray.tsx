@@ -5,6 +5,7 @@ import { useApp, toast } from "@/store/app";
 import { supabase } from "@/lib/supabase";
 import { deleteStatus, listStatuses, postPhotoStatus, postTextStatus, statusPhotoUrl, type NexusStatus } from "@/lib/nexusStatus";
 import Avatar from "@/components/ui/Avatar";
+import { useT } from "@/lib/i18n/store";
 
 function StatusPhoto({ path }: { path: string }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -23,6 +24,7 @@ function StatusPhoto({ path }: { path: string }) {
 
 export default function StatusTray() {
   const me = useApp((s) => s.userId);
+  const t = useT();
   const profiles = useApp((s) => s.profiles);
   const spaces = useApp((s) => s.spaces);
   const [rows, setRows] = useState<NexusStatus[]>([]);
@@ -62,7 +64,7 @@ export default function StatusTray() {
       <div className="no-scrollbar flex gap-3 overflow-x-auto">
         <button type="button" onClick={() => setOpen(true)} className="flex w-14 shrink-0 flex-col items-center gap-1 text-[11px] text-sub">
           <span className="grid size-12 place-items-center rounded-full border border-dashed border-white/20 text-lg">+</span>
-          Status
+          {t("Status")}
         </button>
         {people.filter((id) => rows.some((row) => row.user_id === id)).map((id) => (
           <button key={id} type="button" onClick={() => setViewer(id)} className="flex w-14 shrink-0 flex-col items-center gap-1">

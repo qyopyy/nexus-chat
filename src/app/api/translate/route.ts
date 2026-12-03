@@ -25,23 +25,44 @@ export async function GET(req: NextRequest) {
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return wumpJson({ error: "AI translation isn't set up on this server yet (ANTHROPIC_API_KEY). Showing English." }, 503);
 
-  const system = `You translate user-interface text of a friendly mobile app (a virtual pet, a map with public transport, camera tools) from English into ${lang.en}. You get one JSON object whose keys are the English texts and whose values are empty. Reply with ONLY a JSON object with the same keys; each value is the translation. Rules: keep every {placeholder} exactly as written; keep emoji; keep proper names (Nexus, Nexus Map, Nexus Pet, MÁV, HÉV, BKK, Volán, OpenStreetMap) untranslated; keep it short and natural, as a native speaker would write a button or a notification; no explanations.`;
-  const body = Object.fromEntries(EN_KEYS.map((k) => [k, ""]));
+  const models = [process.env.TRANSLATE_MODEL, "claude-haiku-4-5", "claude-3-5-haiku-latest"].filter((m, i, all): m is string => !!m && all.indexOf(m) === i);
+  const system = `You translate short user-interface text of the Nexus app from English into ${lang.en}. You get one JSON object whose keys are the English texts and whose values are empty. Reply with ONLY a JSON object with the same keys; each value is the translation. Rules: keep every {placeholder} exactly as written; keep emoji; keep proper names (Nexus, Nexus Map, Nexus Pet, MÁV, HÉV, BKK, Volán, OpenStreetMap) untranslated; keep it short and natural; no explanations.`;
+  const chunks: string[][] = [];
+  for (let i = 0; i < EN_KEYS.length; i += 40) chunks.push(EN_KEYS.slice(i, i + 40));
+  const merged: Dict = {};
   try {
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({ model: process.env.TRANSLATE_MODEL || "claude-haiku-5-5", max_tokens: 16000, system, messages: [{ role: "user", content: JSON.stringify(body) }] }),
-      signal: AbortSignal.timeout(55_000),
-    });
-    if (!r.ok) return wumpJson({ error: "The translation service is busy. Showing English." }, 502);
-    const j = (await r.json()) as { content?: { type: string; text?: string }[] };
-    const text = (j.content ?? []).map((c) => (c.type === "text" ? c.text ?? "" : "")).join("");
-    const dict = cleanTranslation(ENID, parseJsonObject(text));
-    if (Object.keys(dict).length < EN_KEYS.length * 0.5) return wumpJson({ error: "The translation came back incomplete. Showing English." }, 502);
-    memo.set(code, { at: Date.now(), dict });
-    return wumpJson({ dict }, 200, 86400);
+    for (const keys of chunks) {
+      const piece = await translateChunk(keys, system, key, models);
+      Object.assign(merged, cleanTranslation(ENID, piece));
+    }
+    if (Object.keys(merged).length < 8) return wumpJson({ error: "The translation came back incomplete. Showing English." }, 502);
+    memo.set(code, { at: Date.now(), dict: merged });
+    return wumpJson({ dict: merged }, 200, 86400);
   } catch {
     return wumpJson({ error: "Could not translate right now. Showing English." }, 502);
   }
+}
+
+async function translateChunk(keys: string[], system: string, key: string, models: string[]) {
+  const body = Object.fromEntries(keys.map((k) => [k, ""]));
+  let last = 0;
+  for (const model of models) {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model, max_tokens: 4000, system, messages: [{ role: "user", content: JSON.stringify(body) }] }),
+      signal: AbortSignal.timeout(25_000),
+    });
+    last = r.status;
+    if (!r.ok) {
+      if (r.status === 404 || r.status === 400) continue;
+      break;
+    }
+    const j = (await r.json()) as { content?: { type: string; text?: string }[] };
+    const text = (j.content ?? []).map((c) => (c.type === "text" ? c.text ?? "" : "")).join("");
+    const parsed = parseJsonObject(text);
+    if (parsed) return parsed;
+  }
+  if (last) throw new Error(String(last));
+  return null;
 }

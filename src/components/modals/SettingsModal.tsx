@@ -63,6 +63,7 @@ const MOBILE_GROUPS: { title: string; items: [Section, string, React.ReactNode, 
 
 /** phone settings home: every page in an iOS-style list */
 function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; isAdmin: boolean; onPick: (s: Section) => void }) {
+  const t = useT();
   const panelOn = useDistributionPanelEnabled();
   const groups = isStaff
     ? [...MOBILE_GROUPS, { title: "Staff", items: [["admin", "Admin Panel", <Shield key="ad" className="size-[18px]" />, "#ed4245"], ...(isAdmin ? [["devmode", "Dev / updating", <Construction key="dv" className="size-[18px]" />, "#f0a020"]] : [])] as [Section, string, React.ReactNode, string][] }]
@@ -70,7 +71,7 @@ function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; is
   return (
     <div className="pb-safe-4 sm:hidden">
       <div className="sticky top-0 z-10 flex items-center gap-2 bg-chat/95 px-4 pt-safe-3 pb-2 backdrop-blur">
-        <h1 className="flex-1 text-[28px] font-bold tracking-tight">Settings</h1>
+        <h1 className="flex-1 text-[28px] font-bold tracking-tight">{t("Settings")}</h1>
         <button onClick={closeModal} className="grid size-9 place-items-center rounded-full bg-hover text-sub" aria-label="Close settings">
           <X className="size-5" />
         </button>
@@ -82,14 +83,14 @@ function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; is
       </div>
       {groups.map((g) => (
         <div key={g.title} className="mt-3 px-4">
-          <div className="mb-1.5 px-1 text-xs font-bold tracking-wide text-sub uppercase">{g.title}</div>
+          <div className="mb-1.5 px-1 text-xs font-bold tracking-wide text-sub uppercase">{t(g.title)}</div>
           <div className="overflow-hidden rounded-2xl bg-side">
             {g.items.map(([id, label, icon, color], i) => (
               <button key={id} onClick={() => onPick(id)} className={cn("flex min-h-[52px] w-full items-center gap-3 px-3.5 text-left active:bg-white/[.06]", i > 0 && "border-t border-white/[.05]")}>
                 <span className="grid size-8 shrink-0 place-items-center rounded-lg text-white" style={{ background: color }}>
                   {icon}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[16px]">{label}</span>
+                <span className="min-w-0 flex-1 truncate text-[16px]">{t(label)}</span>
                 <ChevronRight className="size-4 text-sub" />
               </button>
             ))}
@@ -101,7 +102,7 @@ function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; is
           <MapPin className="size-5" /> Locator
         </a>
         <a href="/phone" className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-side px-3.5 text-left font-semibold active:bg-white/[.06]">
-          <MonitorSmartphone className="size-5" /> Phone Link
+          <MonitorSmartphone className="size-5" /> {t("Phone Link")}
         </a>
         {panelOn && (
           <a href="/panel" className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-side px-3.5 text-left font-semibold active:bg-white/[.06]">
@@ -109,7 +110,7 @@ function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; is
           </a>
         )}
         <button onClick={() => openModal("premium")} className="flex min-h-[52px] w-full items-center gap-3 rounded-2xl bg-side px-3.5 text-left font-semibold text-[#f0b232] active:bg-white/[.06]">
-          <Crown className="size-5" /> Nexus Premium
+          <Crown className="size-5" /> {t("Nexus Premium")}
         </button>
       </div>
       <div className="mt-4 px-4">
@@ -121,7 +122,7 @@ function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; is
           }}
           className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-side font-semibold text-[#ff6b6b] active:bg-white/[.06]"
         >
-          <LogOut className="size-[18px]" /> Log out
+          <LogOut className="size-[18px]" /> {t("Log out")}
         </button>
       </div>
     </div>
@@ -166,15 +167,15 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
       <aside className="hidden w-[260px] shrink-0 justify-end bg-side py-14 pr-2 sm:flex">
         <div className="w-[200px] space-y-0.5 text-[15px]">
           <p className="px-2.5 pb-1 text-xs font-bold tracking-wide text-sub uppercase">User Settings</p>
-          {nav("account", "My Account", <User className="size-4" />)}
-          {nav("connections", "Connections", <Link2 className="size-4" />)}
-          {nav("privacy", "Privacy & Safety", <ShieldCheck className="size-4" />)}
-          {nav("network", "Network & Ad blocking", <Wifi className="size-4" />)}
+          {nav("account", t("My Account"), <User className="size-4" />)}
+          {nav("connections", t("Connections"), <Link2 className="size-4" />)}
+          {nav("privacy", t("Privacy & Safety"), <ShieldCheck className="size-4" />)}
+          {nav("network", t("Network & Ad blocking"), <Wifi className="size-4" />)}
           <p className="px-2.5 pt-4 pb-1 text-xs font-bold tracking-wide text-sub uppercase">App Settings</p>
-          {nav("language", "Language", <Languages className="size-4" />)}
-          {nav("appearance", "Appearance", <Palette className="size-4" />)}
-          {nav("accessibility", "Accessibility", <Accessibility className="size-4" />)}
-          {nav("chat", "Chat & Typing", <Keyboard className="size-4" />)}
+          {nav("language", t("Language"), <Languages className="size-4" />)}
+          {nav("appearance", t("Appearance & fonts"), <Palette className="size-4" />)}
+          {nav("accessibility", t("Accessibility"), <Accessibility className="size-4" />)}
+          {nav("chat", t("Chat & Typing"), <Keyboard className="size-4" />)}
           {nav("emojis", "Custom emojis", <Smile className="size-4" />)}
           {nav("voice", "Voice & Video", <Mic className="size-4" />)}
           {nav("vavatar", "V-Avatar", <Sparkles className="size-4" />)}

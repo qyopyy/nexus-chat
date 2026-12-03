@@ -7,6 +7,7 @@ import { friendIds, openDM } from "@/lib/data";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
+import { useT } from "@/lib/i18n/store";
 
 /** Instagram/Telegram-style row of friends who are online — gradient ring when they're in voice or live */
 export default function StoriesStrip() {
@@ -14,6 +15,7 @@ export default function StoriesStrip() {
   const profiles = useApp((s) => s.profiles);
   const friendships = useApp((s) => s.friendships);
   const me = useApp((s) => s.userId);
+  const t = useT();
 
   const online = useMemo(() => {
     const ids = friendIds().filter((id) => presence[id]);
@@ -30,7 +32,7 @@ export default function StoriesStrip() {
             <Plus className="size-3.5" strokeWidth={3} />
           </span>
         </span>
-        <span className="w-full truncate text-center text-[11px] text-sub">Add friend</span>
+        <span className="w-full truncate text-center text-[11px] text-sub">{t("Add friend")}</span>
       </button>
 
       {online.length === 0 && (
@@ -38,7 +40,7 @@ export default function StoriesStrip() {
           onClick={() => openModal("newGroup")}
           className="flex h-[58px] shrink-0 items-center rounded-full border border-dashed border-white/15 px-4 text-xs text-sub active:scale-95"
         >
-          No friends online right now
+          {t("No friends online right now")}
         </button>
       )}
 
