@@ -40,6 +40,27 @@ export function creditsFromArtist(artist: string | null | undefined): Credit[] {
 export const PRO_LAYERS = ["acr", "audible", "instagram", "isrc", "spotify"] as const;
 export type ProLayer = (typeof PRO_LAYERS)[number];
 
+/** A whitelisted distributor or label may upload the recording without a block. */
+export function labelAllowed(list: string[] | null | undefined, label: string | null | undefined): boolean {
+  const want = (label ?? "").trim().toLowerCase();
+  if (!want) return false;
+  return (list ?? []).some((item) => item.trim().toLowerCase() === want);
+}
+
+export function cleanWhitelist(list: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of list) {
+    const name = raw.replace(/\s+/g, " ").trim().slice(0, 80);
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
 /** Premium plans, VIP, and admins (including owner and founder) can enroll a track in Shield 360 Pro. */
 export function shieldProAllowed(input: { tier: number; role?: string | null }): boolean {
   if (input.role === "vip" || input.role === "admin" || input.role === "owner" || input.role === "founder") return true;

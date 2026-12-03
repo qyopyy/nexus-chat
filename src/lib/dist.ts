@@ -259,13 +259,15 @@ export async function approveAndSend(releaseId: string, onProgress: (p: SendProg
       if (j.track_id) {
         onProgress({ step: `Shield check: ${j.name}…`, done: i, total: jobs.length });
         const { shieldCheck } = await import("./shield");
-        const owner = (await supabase.from("dist_releases").select("owner_id").eq("id", releaseId).maybeSingle()).data?.owner_id as string | undefined;
-        const hit = await shieldCheck(new File([blob], j.name, { type: j.content_type }), "release", owner);
-        if (hit) throw new Error(`“${j.name}” matches “${hit.title}”, a song protected by Nexus Shield. It can't be distributed until its owner unlocks it.`);
+        const rel = (await supabase.from("dist_releases").select("owner_id, label_name").eq("id", releaseId).maybeSingle()).data as { owner_id?: string; label_name?: string | null } | null;
+        const owner = rel?.owner_id;
+        const label = rel?.label_name ?? null;
+        const hit = await shieldCheck(new File([blob], j.name, { type: j.content_type }), "release", owner, label);
+        if (hit) throw new Error(`“${j.name}” matches “${hit.title}”, a song protected by Nexus Shield. It can't be distributed until its owner unlocks it, unless the label is on that song's distributor whitelist.`);
         const { data: coded } = await supabase.from("dist_tracks").select("isrc").eq("id", j.track_id).maybeSingle();
         if (coded?.isrc) {
           const { proBlockMessage, shieldProBlock } = await import("./shield");
-          const isrcHit = await shieldProBlock(coded.isrc, "send");
+          const isrcHit = await shieldProBlock(coded.isrc, "send", label);
           if (isrcHit) throw new Error(proBlockMessage(isrcHit, "send"));
         }
       }

@@ -153,21 +153,26 @@ export type ShieldHit = { work_id: string; title: string; artist: string | null;
  * `as` = check on behalf of another user (admins sending a member's release).
  */
 export type ShieldContext = "chat" | "video" | "release" | "space" | "tool" | "send" | "sound" | "short";
-export async function shieldCheck(file: File | Blob, context: ShieldContext, as?: string): Promise<ShieldHit | null> {
+export async function shieldCheck(file: File | Blob, context: ShieldContext, as?: string, label?: string | null): Promise<ShieldHit | null> {
   const f = file instanceof File ? file : new File([file], "audio", { type: file.type });
   if (!isMedia(f)) return null;
   const [print, hash] = await Promise.all([queryPrint(f), sha256(f).catch(() => null)]);
   if (!print?.h.length && !hash) return null;
-  const { data, error } = await supabase.rpc("shield_check", { p_hashes: print?.h ?? [], p_times: print?.t ?? [], p_context: context, p_as: as ?? null, p_sha256: hash });
+  const { data, error } = await supabase.rpc("shield_check", { p_hashes: print?.h ?? [], p_times: print?.t ?? [], p_context: context, p_as: as ?? null, p_sha256: hash, p_label: label ?? null });
   if (error) return null; // fail open on network errors — distribution is re-checked by admins
   const hit = ((data ?? []) as ShieldHit[])[0] ?? null;
-  if (hit && context !== "tool") void supabase.rpc("shield_log", { p_work: hit.work_id, p_context: context, p_score: hit.score });
+  if (hit && context !== "tool") void noteBlock(hit.work_id, context, hit.score);
   return hit;
 }
 
+async function noteBlock(workId: string, context: ShieldContext, score: number, spotifyUrl?: string | null) {
+  await supabase.rpc("shield_log", { p_work: workId, p_context: context, p_score: score });
+  if (spotifyUrl) await supabase.rpc("shield_queue_spotify", { p_work: workId, p_context: context, p_url: spotifyUrl });
+}
+
 /** shows the standard "blocked" message; returns true when the upload must stop */
-export async function shieldGate(file: File | Blob, context: Parameters<typeof shieldCheck>[1], as?: string) {
-  const hit = await shieldCheck(file, context, as);
+export async function shieldGate(file: File | Blob, context: Parameters<typeof shieldCheck>[1], as?: string, label?: string | null) {
+  const hit = await shieldCheck(file, context, as, label);
   if (!hit) return false;
   toast(`🛡️ Blocked by Nexus Shield: “${hit.title}”${hit.artist ? ` by ${hit.artist}` : ""} is protected. Ask the owner to unlock it.`, "error");
   return true;
@@ -181,12 +186,12 @@ const PRO_WANTED: Partial<Record<ShieldContext, string[]>> = {
 };
 
 /** ISRC registered on a Pro track. Blocks store delivery, Spotify matches, Audible Magic matches, and videos. */
-export async function shieldProBlock(isrc: string, context: ShieldContext): Promise<ShieldHit | null> {
+export async function shieldProBlock(isrc: string, context: ShieldContext, label?: string | null, spotifyUrl?: string | null): Promise<ShieldHit | null> {
   const layers = PRO_WANTED[context] ?? ["isrc"];
-  const { data, error } = await supabase.rpc("shield_pro_block", { p_isrc: isrc, p_layers: layers, p_context: context });
+  const { data, error } = await supabase.rpc("shield_pro_block", { p_isrc: isrc, p_layers: layers, p_context: context, p_label: label ?? null });
   if (error) return null;
   const hit = ((data ?? []) as ShieldHit[])[0] ?? null;
-  if (hit && context !== "tool") void supabase.rpc("shield_log", { p_work: hit.work_id, p_context: context, p_score: hit.score });
+  if (hit && context !== "tool") void noteBlock(hit.work_id, context, hit.score, spotifyUrl);
   return hit;
 }
 
@@ -196,7 +201,7 @@ export function proBlockMessage(hit: ShieldHit, context: ShieldContext) {
 }
 
 /** Scan a clip with ACRCloud and Audible Magic, then block if the ISRC belongs to a Pro track. */
-export async function shieldProScan(file: File | Blob, context: ShieldContext): Promise<string | null> {
+export async function shieldProScan(file: File | Blob, context: ShieldContext, label?: string | null): Promise<string | null> {
   if (context !== "video" && context !== "short" && context !== "release") return null;
   try {
     const { clipFromFile, copyrightCheck } = await import("./audio");
@@ -205,7 +210,8 @@ export async function shieldProScan(file: File | Blob, context: ShieldContext): 
     const report = await copyrightCheck(clip, { kind: context === "release" ? "track" : "video" });
     for (const match of report.matches ?? []) {
       if (!match.isrc) continue;
-      const hit = await shieldProBlock(match.isrc, context);
+      const spotifyUrl = match.spotify_id ? `https://open.spotify.com/track/${match.spotify_id}` : null;
+      const hit = await shieldProBlock(match.isrc, context, label, spotifyUrl);
       if (hit) return proBlockMessage(hit, context);
     }
   } catch {
@@ -269,6 +275,7 @@ export type ShieldWork = {
   content_id?: boolean;
   pro?: boolean;
   pro_layers?: string[];
+  distributor_whitelist?: string[];
   block_where?: string[];
   notify_owner?: boolean;
   strict?: boolean;
