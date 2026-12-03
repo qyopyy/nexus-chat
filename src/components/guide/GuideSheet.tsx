@@ -45,9 +45,9 @@ export function GuideHost() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label={t("Nexus Guide")}
-          title="Nexus Guide (Ctrl/⌘ J)"
+          title={t("Nexus Guide")}
           className="fixed right-3 z-[70] grid size-12 place-items-center rounded-full bg-accent text-white shadow-lg"
-          style={{ bottom: "calc(env(safe-area-inset-bottom) + 4.75rem)" }}
+          style={{ top: "calc(env(safe-area-inset-top) + 7.25rem)" }}
         >
           <Sparkles className="size-5" />
         </button>
