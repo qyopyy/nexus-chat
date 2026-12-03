@@ -1,0 +1,101 @@
+name: Synth Rider desktop (.exe / .dmg)
+
+# Windows portable SynthRider.exe plus a one-click installer, and a Mac SynthRider.dmg.
+# Both open https://nexusproject.cc/rider/app. Unsigned Mac build: right-click → Open the first time.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Synth Rider web entry URL (leave empty for production /rider/app)"
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - "desktop-rider/**"
+      - "mobile-rider/resources/icon-1024.png"
+      - ".github/workflows/rider-desktop.yml"
+  pull_request:
+    paths:
+      - "desktop-rider/**"
+      - "mobile-rider/resources/icon-1024.png"
+      - ".github/workflows/rider-desktop.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop-rider
+    env:
+      RIDER_URL: ${{ github.event.inputs.url || vars.RIDER_URL || 'https://nexusproject.cc/rider/app' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Icon
+        shell: bash
+        run: cp ../mobile-rider/resources/icon-1024.png icon.png
+      - name: Install and build
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SynthRider-windows
+          path: desktop-rider/dist/*.exe
+          if-no-files-found: error
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="rider-win-${GITHUB_RUN_NUMBER}"
+          FILES=$(ls dist/*.exe)
+          test -n "$FILES"
+          gh release create "$TAG" $FILES --repo "$GITHUB_REPOSITORY" \
+            --title "Synth Rider Windows ${GITHUB_RUN_NUMBER}" \
+            --notes "SynthRider.exe is the portable app. SynthRider-Setup.exe installs it. Opens: ${RIDER_URL}"
+
+  macos:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: desktop-rider
+    env:
+      RIDER_URL: ${{ github.event.inputs.url || vars.RIDER_URL || 'https://nexusproject.cc/rider/app' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Icon
+        run: cp ../mobile-rider/resources/icon-1024.png icon.png
+      - name: Install and build
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist:mac
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SynthRider-macos
+          path: desktop-rider/dist/*.dmg
+          if-no-files-found: error
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="rider-mac-${GITHUB_RUN_NUMBER}"
+          FILES=$(ls dist/*.dmg)
+          test -n "$FILES"
+          gh release create "$TAG" $FILES --repo "$GITHUB_REPOSITORY" \
+            --title "Synth Rider macOS ${GITHUB_RUN_NUMBER}" \
+            --notes "SynthRider.dmg. Unsigned: right-click the app and choose Open the first time. Opens: ${RIDER_URL}"
