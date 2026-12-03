@@ -1,0 +1,16 @@
+{
+  "name": "nexus-rider-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Synth Rider iOS shell. The game stays on the website; this IPA opens it full screen.",
+  "scripts": {
+    "cap:sync": "cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.6.0",
+    "@capacitor/ios": "^8.6.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.0"
+  }
+}

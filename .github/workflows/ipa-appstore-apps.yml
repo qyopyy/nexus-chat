@@ -18,6 +18,7 @@ on:
           - snap
           - camera
           - map
+          - rider
         default: wump
       url:
         description: "Live site URL override (leave empty for production)"
@@ -121,6 +122,16 @@ jobs:
               echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_MAP" >> "$GITHUB_OUTPUT"
               echo "env_url_key=MAP_URL" >> "$GITHUB_OUTPUT"
               ;;
+            rider)
+              echo "dir=mobile-rider" >> "$GITHUB_OUTPUT"
+              echo "bundle=hu.qyopy.rider" >> "$GITHUB_OUTPUT"
+              echo "display=Synth Rider" >> "$GITHUB_OUTPUT"
+              echo "ipa=SynthRider-AppStore.ipa" >> "$GITHUB_OUTPUT"
+              echo "tag_prefix=rider-appstore" >> "$GITHUB_OUTPUT"
+              echo "url=${{ github.event.inputs.url || vars.RIDER_URL || 'https://nexusproject.cc/rider/app' }}" >> "$GITHUB_OUTPUT"
+              echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_RIDER" >> "$GITHUB_OUTPUT"
+              echo "env_url_key=RIDER_URL" >> "$GITHUB_OUTPUT"
+              ;;
             *)
               echo "::error::Unknown app ${APP_KEY}"
               exit 1
@@ -136,6 +147,7 @@ jobs:
           PROFILE_SNAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_SNAP }}
           PROFILE_CAMERA: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_CAMERA }}
           PROFILE_MAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_MAP }}
+          PROFILE_RIDER: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_RIDER }}
         run: |
           set -euo pipefail
           missing=""
@@ -154,6 +166,7 @@ jobs:
             APPLE_PROVISION_PROFILE_BASE64_SNAP) PROFILE="$PROFILE_SNAP" ;;
             APPLE_PROVISION_PROFILE_BASE64_CAMERA) PROFILE="$PROFILE_CAMERA" ;;
             APPLE_PROVISION_PROFILE_BASE64_MAP) PROFILE="$PROFILE_MAP" ;;
+            APPLE_PROVISION_PROFILE_BASE64_RIDER) PROFILE="$PROFILE_RIDER" ;;
           esac
           if [ -z "$PROFILE" ]; then
             if [ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" ] && [ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}" ]; then
@@ -200,6 +213,7 @@ jobs:
           PROFILE_SNAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_SNAP }}
           PROFILE_CAMERA: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_CAMERA }}
           PROFILE_MAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_MAP }}
+          PROFILE_RIDER: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_RIDER }}
           BUNDLE_ID: ${{ steps.app.outputs.bundle }}
         run: |
           set -euo pipefail
@@ -211,6 +225,7 @@ jobs:
             APPLE_PROVISION_PROFILE_BASE64_SNAP) PROFILE_B64="$PROFILE_SNAP" ;;
             APPLE_PROVISION_PROFILE_BASE64_CAMERA) PROFILE_B64="$PROFILE_CAMERA" ;;
             APPLE_PROVISION_PROFILE_BASE64_MAP) PROFILE_B64="$PROFILE_MAP" ;;
+            APPLE_PROVISION_PROFILE_BASE64_RIDER) PROFILE_B64="$PROFILE_RIDER" ;;
           esac
           CERT_PATH="$RUNNER_TEMP/dist.p12"
           PROFILE_PATH="$RUNNER_TEMP/app.mobileprovision"
