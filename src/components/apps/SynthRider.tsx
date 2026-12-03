@@ -455,7 +455,7 @@ export default function SynthRider({ onBack, standalone = false }: { onBack: () 
 
   if (phase === "garage") {
     return (
-      <div className="mx-auto flex h-full min-h-0 w-full max-w-[430px] flex-1 flex-col bg-[#070b18] text-white">
+      <div className="mx-auto flex h-full min-h-0 w-full max-w-[430px] flex-1 flex-col bg-[#071433] text-white">
         {desk === "arcade" && !tune ? (
           <RiderMenu
             name={display}
@@ -819,6 +819,8 @@ export default function SynthRider({ onBack, standalone = false }: { onBack: () 
       theme={themeById(save.theme)}
       background={background}
       best={save.best}
+      multiplier={loadRules().coinMultiplier}
+      elixirs={save.elixirs}
       over={over}
       earned={earned}
       cleared={clearedNow}

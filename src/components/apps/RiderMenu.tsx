@@ -38,7 +38,7 @@ export default function RiderMenu({
   const starter = Math.min(2, runs);
   const leagues = runs >= 4;
   return (
-    <div className="relative min-h-0 flex-1 overflow-hidden bg-[#070b18] text-white">
+    <div className="relative min-h-0 flex-1 overflow-hidden bg-[#071433] text-white">
       <div className="flex items-start justify-between gap-2 px-3 pt-3">
         <div className="flex min-w-0 items-center gap-2">
           <div className="grid size-11 place-items-center rounded-full border border-[#d6ff4a] bg-[#10200a] text-xs font-black text-[#d6ff4a]">x{multiplier}</div>
