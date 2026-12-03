@@ -166,8 +166,8 @@ const TOOLS: {
   {
     id: "rider",
     name: "Synth Rider",
-    tag: "Pass · 54 bikes · party",
-    desc: "Ten neon maps, fifty extra bikes, and a Rider Pass. Earn coins, ride with your Nexus Party, and wear a blue check when staff verify you.",
+    tag: "Hold · flip · synthwave",
+    desc: "A neon bike on a glowing wire. Hold to accelerate, flip in the air, skip synthwave tracks, and Premium can play Spotify likes, playlists, and search.",
     bg: "linear-gradient(135deg,#ff2bd6,#14001f 55%,#7cff6b)",
     emoji: "🏍️",
     Icon: Bike,

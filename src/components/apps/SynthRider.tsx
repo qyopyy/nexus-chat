@@ -26,6 +26,7 @@ import {
   type RiderSave,
 } from "@/lib/synthRider";
 import { useApp } from "@/store/app";
+import RiderTrack from "./RiderTrack";
 
 const LEGACY_BEST = "nx.synth-rider-best";
 
@@ -418,7 +419,7 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
             </button>
             <div>
               <h2 className="text-lg font-black">Synth Rider</h2>
-              <p className="text-xs text-white/60">10 maps · {RIDER_BIKES.length} bikes · Rider Pass</p>
+              <p className="text-xs text-white/60">Hold to accelerate · flip in the air · synthwave</p>
             </div>
           </div>
 
@@ -578,6 +579,7 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
             type="button"
             disabled={!mapOpen(save, map) || !save.bikes.includes(bike.id)}
             onClick={() => {
+              settled.current = false;
               setScore(0);
               setOver(false);
               setHint(true);
@@ -586,9 +588,9 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
               setRunId((n) => n + 1);
               setPhase("ride");
             }}
-            className="rounded-full bg-white py-3 text-sm font-black text-black disabled:opacity-40"
+            className="rounded-full bg-[#39e07a] py-3 text-sm font-black text-black disabled:opacity-40"
           >
-            Ride {map.name}
+            play
           </button>
         </div>
       </div>
@@ -596,46 +598,31 @@ export default function SynthRider({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <div className="relative h-full min-h-0 flex-1 bg-black">
-      <canvas ref={ref} className="absolute inset-0 h-full w-full touch-none" aria-label="Synth Rider" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-3 pt-[max(10px,env(safe-area-inset-top))]">
-        <button
-          type="button"
-          onClick={() => {
-            bank(live.current);
-            setPhase("garage");
-          }}
-          className="pointer-events-auto grid size-10 place-items-center rounded-full bg-black/45 text-white"
-          aria-label="Back to garage"
-        >
-          <ArrowLeft className="size-5" />
-        </button>
-        <div className="text-center">
-          <div className="font-mono text-4xl font-black tracking-tight text-white drop-shadow-[0_0_12px_rgba(124,255,107,.8)]">{score}</div>
-          <div className="text-[11px] font-semibold tracking-widest text-white/70 uppercase">{map.name} · {score >= map.target ? "clear" : `to ${map.target}`} · best {save.best}</div>
-        </div>
-        <div className="pointer-events-none min-w-10 text-right text-xs font-bold text-white/80">{code ? partyCount : ""}</div>
-      </div>
-      {hint && !over && <p className="pointer-events-none absolute bottom-16 left-0 right-0 text-center text-sm font-semibold text-white/80">Hold to rise · release to drop</p>}
-      {over && (
-        <div className="absolute bottom-16 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
-          <p className="text-sm font-bold text-white">{clearedNow ? `Level clear · +${earned} coins` : `+${earned} coins`}</p>
-          <button
-            type="button"
-            onClick={() => {
-              setOver(false);
-              setScore(0);
-              setHint(true);
-              setEarned(0);
-              setClearedNow(false);
-              setRunId((n) => n + 1);
-            }}
-            className="rounded-full bg-white px-5 py-2.5 text-sm font-bold text-black"
-          >
-            Ride again
-          </button>
-        </div>
-      )}
-    </div>
+    <RiderTrack
+      runId={runId}
+      map={map}
+      bikeColor={bike.color}
+      best={save.best}
+      over={over}
+      earned={earned}
+      cleared={clearedNow}
+      onExit={(n) => {
+        bank(n);
+        setPhase("garage");
+      }}
+      onCrash={(n) => {
+        bank(n);
+        setScore(n);
+        setOver(true);
+      }}
+      onAgain={() => {
+        settled.current = false;
+        setOver(false);
+        setScore(0);
+        setEarned(0);
+        setClearedNow(false);
+        setRunId((n) => n + 1);
+      }}
+    />
   );
 }
