@@ -41,8 +41,7 @@ export function renderImageUrl(url: string, width: number): string | null {
   return `${path}${join}width=${px}&quality=72&resize=cover${hash === -1 ? "" : base.slice(hash)}`;
 }
 
-/** URL to paint. Unknown projects try the small copy; a failed load turns that off for the session. */
-export function fitPublicImage(url: string | null | undefined, width: number): string | null | undefined {
-  if (!url || flag() === "0") return url;
-  return renderImageUrl(url, width) ?? url;
+/** Always the original file. This project's Storage does not serve resized copies, and a rewritten URL comes back blank. */
+export function fitPublicImage(url: string | null | undefined, _width: number): string | null | undefined {
+  return url;
 }

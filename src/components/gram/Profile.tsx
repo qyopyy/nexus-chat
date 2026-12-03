@@ -7,7 +7,6 @@ import { useApp, toast } from "@/store/app";
 import { openDM, sendFriendRequest, updateMyProfile, uploadAvatar, uploadBanner } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/store";
-import { fitPublicImage, markImageFit } from "@/lib/imageFit";
 import { changeUsername, fmt, followList, gramGo, mediaUrl, profile, publicProfileUrl, setFollow, useGram, type GramProfile } from "@/lib/gram";
 import type { ProfileLink } from "@/lib/types";
 import Avatar from "@/components/ui/Avatar";
@@ -42,20 +41,7 @@ export default function Profile({ username }: { username: string }) {
       <div className="relative h-44 w-full overflow-hidden sm:h-56 sm:rounded-b-3xl" style={{ background: banner ? undefined : bannerBackground(p.banner_color || p.avatar_color, "#5865f2", "#12062b") }}>
         {banner && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={fitPublicImage(banner, 1400) ?? banner}
-            alt=""
-            className="h-full w-full object-cover"
-            onLoad={() => {
-              if ((fitPublicImage(banner, 1400) ?? "").includes("/render/image/")) markImageFit(true);
-            }}
-            onError={(e) => {
-              if (e.currentTarget.src !== banner) {
-                markImageFit(false);
-                e.currentTarget.src = banner;
-              }
-            }}
-          />
+          <img src={banner} alt="" className="h-full w-full object-cover" />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-chat via-transparent to-transparent" />
       </div>

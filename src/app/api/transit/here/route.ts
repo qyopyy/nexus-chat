@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
     const hit = stops[0]?.s;
     if (!hit) return wumpJson({ error: "No stop near this location." }, 404);
     return wumpJson({
-      place: { id: hit.id, net: hit.net, name: hit.name, settlement: hit.settlement, kind: "station" },
+      place: { id: hit.id, net: hit.net, name: hit.name, settlement: hit.settlement, settlementId: hit.settlementId, kind: "station" },
       lat: hit.lat,
       lng: hit.lng,
     }, 200, 30);

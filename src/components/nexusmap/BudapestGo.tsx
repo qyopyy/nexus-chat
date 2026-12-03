@@ -125,9 +125,11 @@ export default function BudapestGo({
         from: String(from.id),
         fromNet: String(from.net),
         fromName: from.name,
+        fromTown: String(from.settlementId ?? 0),
         to: String(b.id),
         toNet: String(b.net),
         toName: b.name,
+        toTown: String(b.settlementId ?? 0),
         date: today(),
         time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
       });

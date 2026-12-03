@@ -6,12 +6,13 @@ import { timetableBoard, type Timetable } from "./timetable.ts";
 test("places are parsed and sanitised", () => {
   const p = parsePlaces({ results: [{ lsname: "Budapest-Keleti", ls_id: "1234", network_id: 1, settlement_name: "Budapest", type: "megallo" }, { lsname: "<b>x</b>", ls_id: 0 }, { lsname: "Győr", ls_id: 9, network_id: 2, type: "telepules" }, null] });
   assert.equal(p.length, 2);
-  assert.deepEqual(p[0], { id: 1234, net: 1, name: "Budapest-Keleti", settlement: "Budapest", kind: "station" });
+  assert.deepEqual(p[0], { id: 1234, net: 1, name: "Budapest-Keleti", settlement: "Budapest", kind: "station", settlementId: 0 });
   assert.equal(p[1].kind, "settlement");
   const prefix = parsePlaces({ results: [{ lsname: "Szigethalom", ls_id: 0, settlement_id: 1327, type: "SITE_TYPE" }, { lsname: "Szigethalom, autóbusz-állomás", ls_id: "18563", network_id: 1, settlement_name: "Szigethalom", type: "LS_TYPE" }] });
   assert.equal(prefix[0].kind, "settlement");
   assert.equal(prefix[0].id, 1327);
   assert.equal(prefix[1].name, "Szigethalom, autóbusz-állomás");
+  assert.equal(prefix[0].settlementId, 1327);
   assert.equal(bestPlace(prefix, "Szig")?.name, "Szigethalom, autóbusz-állomás");
   assert.deepEqual(parsePlaces("nope"), []);
   assert.deepEqual(parsePlaces({ results: "x" }), []);
@@ -63,6 +64,15 @@ test("request bodies carry what the timetable expects", () => {
   assert.equal(body.params.min, "05");
   assert.deepEqual(body.params.networks, [1, 2]);
   assert.deepEqual(body.params.searchInput, { from: { ls_id: 1 }, to: { ls_id: 2 }, through: null });
+  assert.equal(body.params.honnan_ls_id, 1);
+  assert.equal(body.params.hova_ls_id, 2);
+  const town = { id: 9, net: 0, name: "Győr", settlement: "Győr", kind: "settlement" as const, settlementId: 9 };
+  const stop = { id: 18569, net: 1, name: "Szigethalom, autóbusz-forduló", settlement: "Szigethalom", kind: "station" as const, settlementId: 1327 };
+  const trip = routesBody(town, stop, { date: "2026-12-03", hh: 8, mm: 40 });
+  assert.equal(trip.params.honnan_ls_id, 0);
+  assert.equal(trip.params.honnan_settlement_id, 9);
+  assert.equal(trip.params.hova_ls_id, 18569);
+  assert.equal(trip.params.hova_settlement_id, 1327);
 });
 
 test("errors, best match, inputs", () => {

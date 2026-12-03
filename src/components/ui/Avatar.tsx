@@ -1,8 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useApp } from "@/store/app";
-import { fitPublicImage, markImageFit } from "@/lib/imageFit";
 import { cn, initials } from "@/lib/utils";
 
 const STATUS_COLOR: Record<string, string> = {
@@ -49,12 +47,6 @@ export default function Avatar({
   const label = name ?? profile?.display_name ?? "?";
   const bg = color ?? profile?.avatar_color ?? "#5865F2";
   const img = url ?? profile?.avatar_url;
-  const full = img ?? null;
-  const fitted = full ? fitPublicImage(full, size * 2) ?? full : null;
-  const [src, setSrc] = useState(fitted);
-  useEffect(() => {
-    setSrc(fitted);
-  }, [fitted]);
   const dot = Math.max(10, Math.round(size * 0.3));
   const deco = plain ? null : decoration !== undefined ? decoration : profile?.avatar_decoration;
 
@@ -71,26 +63,8 @@ export default function Avatar({
         )}
         style={{ background: img ? undefined : `linear-gradient(135deg, ${bg}, ${bg}cc)`, fontSize: size * 0.38 }}
       >
-        {src ? (
-          <img
-            src={src}
-            alt=""
-            width={size}
-            height={size}
-            loading="lazy"
-            decoding="async"
-            fetchPriority={size >= 64 ? "high" : "low"}
-            className="size-full object-cover"
-            onLoad={() => {
-              if (src.includes("/render/image/")) markImageFit(true);
-            }}
-            onError={() => {
-              if (full && src !== full) {
-                markImageFit(false);
-                setSrc(full);
-              }
-            }}
-          />
+        {img ? (
+          <img src={img} alt="" width={size} height={size} loading={size >= 64 ? "eager" : "lazy"} decoding="async" className="size-full object-cover" />
         ) : (
           initials(label)
         )}
