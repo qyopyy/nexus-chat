@@ -6,7 +6,9 @@
 //   hash = f1(9 bits) | f2(9 bits) | Δt(6 bits), stored with the anchor's frame time.
 // Matching counts hashes that line up at the same time offset, so it survives re-encoding, volume changes and cuts.
 
+import { useResumableUpload } from "./attachmentLimit";
 import { cleanCredits, type Credit } from "./shieldPro";
+import { resumableStorageUpload, xhrStorageUpload } from "./storageUpload";
 import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { clipFromMedia, decodeFile, decodeLimit, fft, resample } from "./audio";
@@ -350,6 +352,20 @@ export async function listDocs(workId: string) {
   const { data } = await supabase.from("shield_docs").select("*").eq("work_id", workId).order("created_at", { ascending: false });
   return (data ?? []) as ShieldDoc[];
 }
+/** Phone browsers hang on the normal storage upload after the CORS check. Use the same XHR / resumable path as chat and Acetate. */
+async function putVault(path: string, file: Blob, contentType: string, onProgress?: (ratio: number) => void) {
+  const send = useResumableUpload(file.size) ? resumableStorageUpload : xhrStorageUpload;
+  await send({
+    bucket: "shield-vault",
+    path,
+    blob: file,
+    contentType: contentType || "application/octet-stream",
+    upsert: !useResumableUpload(file.size),
+    timeoutMs: 20 * 60 * 1000,
+    onProgress,
+  });
+}
+
 export async function uploadDoc(workId: string, file: File, kind: DocKind) {
   if (file.size > DOC_MAX) {
     toast("Documents can be up to 25 MB", "error");
@@ -358,9 +374,10 @@ export async function uploadDoc(workId: string, file: File, kind: DocKind) {
   const me = useApp.getState().userId!;
   const safe = file.name.replace(/[^\w.\-]+/g, "_").slice(-120);
   const path = `${me}/${workId}/docs/${crypto.randomUUID().slice(0, 8)}-${safe}`;
-  const up = await supabase.storage.from("shield-vault").upload(path, file, { contentType: file.type || "application/octet-stream" });
-  if (up.error) {
-    toast(`Upload failed: ${up.error.message}`, "error");
+  try {
+    await putVault(path, file, file.type || "application/octet-stream");
+  } catch (e) {
+    toast(`Upload failed: ${(e as Error).message}`, "error");
     return null;
   }
   const { data, error } = await supabase
@@ -420,9 +437,15 @@ export async function registerWork(file: File, meta: { title: string; artist?: s
       onStep({ step: "Saving the original to your private vault…", p: 0.55 });
       const ext = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
       const path = `${me}/${w.id}/original.${ext}`;
-      const up = await supabase.storage.from("shield-vault").upload(path, file, { contentType: file.type || "application/octet-stream", upsert: true });
-      if (up.error) throw new Error(`Vault upload failed: ${up.error.message}`);
-      await supabase.from("shield_works").update({ file_path: path }).eq("id", w.id);
+      try {
+        await putVault(path, file, file.type || "application/octet-stream", (ratio) => {
+          onStep({ step: `Saving the original to your private vault… ${Math.round(ratio * 100)}%`, p: 0.55 + 0.14 * Math.min(1, ratio) });
+        });
+      } catch (e) {
+        throw new Error(`Vault upload failed: ${(e as Error).message}`);
+      }
+      const saved = await supabase.from("shield_works").update({ file_path: path }).eq("id", w.id);
+      if (saved.error) throw new Error(errorText(saved.error));
     }
     const B = 15000;
     for (let i = 0; i < fp.h.length; i += B) {
