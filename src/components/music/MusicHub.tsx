@@ -10,6 +10,7 @@ import { useMusic, musicBack, musicGo, musicHome } from "@/store/music";
 import { listArtistPages, loadPosts, loadWatchlist, sp, spotifyConfig, fmtNum, type SpAlbum, type SpArtist, type Watch } from "@/lib/music";
 import { myRank } from "@/lib/admin";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/store";
 import { VerifiedCheck } from "@/components/ui/NameTag";
 import ArtistView, { ReleaseGrid } from "./ArtistView";
 import ToolView, { ToolsGrid } from "./Tools";
@@ -21,6 +22,7 @@ import type { ArtistPage, ArtistPost } from "@/lib/types";
 
 /** Music tab: artist showcase, watchlist releases, artist pages & posts, code lookup, your Spotify */
 export default function MusicHub({ mobile }: { mobile?: boolean }) {
+  const t = useT();
   const stack = useMusic((s) => s.stack);
   const route = stack[stack.length - 1];
 
@@ -35,7 +37,7 @@ export default function MusicHub({ mobile }: { mobile?: boolean }) {
           <span className="grid size-9 shrink-0 place-items-center text-xl">🎧</span>
         )}
         <button onClick={musicHome} className={cn("min-w-0 truncate font-bold", mobile ? "text-xl tracking-tight" : "text-base")}>
-          Music
+          {t("Music")}
         </button>
         <div className="ml-auto flex min-w-0 items-center gap-1.5">
           <PremiumPill compact={mobile} />
@@ -43,7 +45,7 @@ export default function MusicHub({ mobile }: { mobile?: boolean }) {
             onClick={() => useApp.setState(mobile ? { mobileTab: "games" } : { hub: "games" })}
             className="flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-[#ff2bd6] to-[#7c4dff] px-2.5 py-1 text-xs font-bold whitespace-nowrap text-white active:scale-95 sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-sm"
           >
-            <Gamepad2 className="size-3.5 sm:size-4" /> Games
+            <Gamepad2 className="size-3.5 sm:size-4" /> {t("Games")}
           </button>
         </div>
       </header>
@@ -60,6 +62,7 @@ export default function MusicHub({ mobile }: { mobile?: boolean }) {
 }
 
 function Home() {
+  const t = useT();
   const [configured, setConfigured] = useState<boolean | null>(null);
   const [pages, setPages] = useState<ArtistPage[]>([]);
   const [spInfo, setSpInfo] = useState<Record<string, SpArtist>>({});
@@ -120,7 +123,7 @@ function Home() {
       <div className="sticky top-0 z-10 -mx-3 bg-chat/90 px-3 pt-1 pb-2 backdrop-blur sm:-mx-5 sm:px-5">
         <label className="flex h-11 items-center gap-2 rounded-xl bg-side px-3">
           <Search className="size-4 text-sub" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search artists on Spotify" className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-sub" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search artists on Spotify")} className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-sub" />
           {q && (
             <button onClick={() => setQ("")} aria-label="Clear">
               <X className="size-4 text-sub" />
@@ -141,12 +144,12 @@ function Home() {
                   {pages.some((p) => p.spotify_id === a.id && p.verified) && <VerifiedCheck size={14} />}
                 </div>
                 <div className="truncate text-xs text-sub">
-                  {fmtNum(a.followers)} followers{a.genres[0] ? ` · ${a.genres.slice(0, 2).join(", ")}` : ""}
+                  {fmtNum(a.followers)} {t("followers")}{a.genres[0] ? ` · ${a.genres.slice(0, 2).join(", ")}` : ""}
                 </div>
               </div>
             </button>
           ))}
-          {results?.length === 0 && <p className="p-4 text-center text-sm text-sub">No artists found.</p>}
+          {results?.length === 0 && <p className="p-4 text-center text-sm text-sub">{t("No artists found.")}</p>}
         </section>
       ) : (
         <>
@@ -166,7 +169,7 @@ function Home() {
             <span className="min-w-0 flex-1">
               <span className="block text-[10px] font-semibold tracking-[0.2em] text-white/80 uppercase">Live</span>
               <span className="block text-lg font-black">Nexus Radio</span>
-              <span className="block text-sm text-white/80">Add any song — everyone listens together and can jam live</span>
+              <span className="block text-sm text-white/80">{t("Add any song — everyone listens together and can jam live")}</span>
             </span>
           </button>
 
@@ -179,7 +182,7 @@ function Home() {
             <span className="min-w-0 flex-1">
               <span className="block text-[10px] font-semibold tracking-[0.2em] text-[#c4a574]/80 uppercase">Studio</span>
               <span className="block text-lg font-black">Cutroom</span>
-              <span className="block text-sm text-[#cfc8ba]/80">Versioned cuts, share links, profiles & follows — pin a track to Link</span>
+              <span className="block text-sm text-[#cfc8ba]/80">{t("Versioned cuts, share links, profiles and follows — pin a track to Link")}</span>
             </span>
           </button>
 
@@ -192,13 +195,13 @@ function Home() {
             <span className="text-4xl">🎮</span>
             <span className="min-w-0 flex-1">
               <span className="block text-lg font-black">Games</span>
-              <span className="block text-sm text-white/80">Neon Streets city driving, Beat Bird, Blocks & more — with leaderboards</span>
+              <span className="block text-sm text-white/80">{t("Neon Streets city driving, Beat Bird, Blocks and more — with leaderboards")}</span>
             </span>
             <Gamepad2 className="size-6" />
           </button>
 
           <section>
-            <h2 className="mb-2 text-lg font-bold">Music tools</h2>
+            <h2 className="mb-2 text-lg font-bold">{t("Music tools")}</h2>
             <ToolsGrid />
           </section>
 
@@ -206,13 +209,13 @@ function Home() {
           <div className="no-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 sm:-mx-5 sm:px-5">
             <Tool icon={<Barcode className="size-5" />} label="ISRC / UPC lookup" onClick={() => musicGo({ view: "lookup" })} color="#5865F2" />
             <Tool icon={<LibraryIcon className="size-5" />} label="My Spotify" onClick={() => musicGo({ view: "library" })} color="#1DB954" />
-            <Tool icon={<Sparkles className="size-5" />} label="Claim your artist page" onClick={() => document.querySelector<HTMLInputElement>("input[placeholder='Search artists on Spotify']")?.focus()} color="#EB459E" />
+            <Tool icon={<Sparkles className="size-5" />} label="Claim your artist page" onClick={() => (document.querySelector<HTMLInputElement>("input[type='text'], input:not([type])") ?? document.querySelector("input"))?.focus()} color="#EB459E" />
           </div>
 
           {/* showcase */}
           {showcase.length > 0 && (
             <section>
-              <h2 className="mb-2.5 text-xl font-black">Artist showcase</h2>
+              <h2 className="mb-2.5 text-xl font-black">{t("Artist showcase")}</h2>
               <div className="no-scrollbar -mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 sm:-mx-5 sm:px-5">
                 {showcase.map((p) => {
                   const info = p.spotify_id ? spInfo[p.spotify_id] : undefined;
@@ -232,7 +235,7 @@ function Home() {
                         </div>
                         <div className="truncate text-xs text-white/70">
                           @{p.handle}
-                          {info?.followers != null && ` · ${fmtNum(info.followers)} followers`}
+                          {info?.followers != null && ` · ${fmtNum(info.followers)} ${t("followers")}`}
                         </div>
                       </div>
                     </button>
@@ -245,7 +248,7 @@ function Home() {
           {/* watchlist releases */}
           <section>
             <div className="mb-2.5 flex items-center gap-2">
-              <h2 className="text-xl font-black">New from your watchlist</h2>
+              <h2 className="text-xl font-black">{t("New from your watchlist")}</h2>
               <BellRing className="size-4 text-sub" />
             </div>
             {watch.length > 0 && (
@@ -259,20 +262,20 @@ function Home() {
               </div>
             )}
             {watch.length === 0 ? (
-              <p className="rounded-2xl bg-side p-5 text-sm text-sub">Search an artist and tap “Watch releases” — their new drops land here.</p>
+              <p className="rounded-2xl bg-side p-5 text-sm text-sub">{t("Search an artist and tap Watch releases — their new drops land here.")}</p>
             ) : releases === null ? (
-              <p className="text-sm text-sub">Loading releases…</p>
+              <p className="text-sm text-sub">{t("Loading releases…")}</p>
             ) : releases.length ? (
               <ReleaseGrid items={releases.slice(0, 12)} />
             ) : (
-              <p className="text-sm text-sub">{configured ? "No releases found yet." : "Releases appear once Spotify is connected."}</p>
+              <p className="text-sm text-sub">{configured ? t("No releases found yet.") : t("Releases appear once Spotify is connected.")}</p>
             )}
           </section>
 
           {/* posts */}
           {posts.length > 0 && (
             <section>
-              <h2 className="mb-2.5 text-xl font-black">Latest from artists</h2>
+              <h2 className="mb-2.5 text-xl font-black">{t("Latest from artists")}</h2>
               <div className="space-y-3">
                 {posts.map((p) => (
                   <PostCard key={p.id} post={p} page={pageById[p.page_id]} onRemoved={() => setPosts((l) => l.filter((x) => x.id !== p.id))} />
@@ -283,7 +286,7 @@ function Home() {
 
           {fresh.length > 0 && (
             <section>
-              <h2 className="mb-2.5 text-xl font-black">Fresh on Spotify</h2>
+              <h2 className="mb-2.5 text-xl font-black">{t("Fresh on Spotify")}</h2>
               <ReleaseGrid items={fresh.slice(0, 12)} />
             </section>
           )}
@@ -294,12 +297,13 @@ function Home() {
 }
 
 function Tool({ icon, label, onClick, color }: { icon: React.ReactNode; label: string; onClick: () => void; color: string }) {
+  const t = useT();
   return (
     <button onClick={onClick} className="flex shrink-0 items-center gap-2.5 rounded-2xl bg-side py-2.5 pr-4 pl-2.5 text-sm font-semibold hover:bg-hover active:scale-[.98]">
       <span className="grid size-9 place-items-center rounded-xl text-white" style={{ background: color }}>
         {icon}
       </span>
-      {label}
+      {t(label)}
     </button>
   );
 }

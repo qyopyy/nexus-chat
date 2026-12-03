@@ -8,7 +8,7 @@ import { supabase } from "./supabase";
 // Raw storage links therefore don't open for anyone — admins can still open any file through the vault.
 
 const PRIVATE_BUCKETS = new Set(["attachments", "space-music", "nexus-radio"]);
-const TTL = 60 * 60; // seconds
+const TTL = 6 * 60 * 60; // seconds — same URL stays valid so the browser can reuse the picture
 const cache = new Map<string, { url: string; exp: number }>();
 const inflight = new Map<string, Promise<string | null>>();
 
@@ -48,6 +48,32 @@ export async function signedUrl(url: string | null | undefined): Promise<string 
   })();
   inflight.set(key, job);
   return job;
+}
+
+/** Sign every attachment on a page in one request per bucket, so photos don't each wait their own round trip. */
+export async function warmSignedUrls(urls: (string | null | undefined)[]) {
+  const groups = new Map<string, string[]>();
+  for (const url of urls) {
+    const p = parseStorageUrl(url);
+    if (!p || !PRIVATE_BUCKETS.has(p.bucket)) continue;
+    const hit = cache.get(`${p.bucket}/${p.path}`);
+    if (hit && hit.exp > Date.now() + 60_000) continue;
+    const list = groups.get(p.bucket) ?? [];
+    list.push(p.path);
+    groups.set(p.bucket, list);
+  }
+  await Promise.all(
+    [...groups.entries()].map(async ([bucket, paths]) => {
+      const unique = [...new Set(paths)].slice(0, 100);
+      if (!unique.length) return;
+      const { data, error } = await supabase.storage.from(bucket).createSignedUrls(unique, TTL);
+      if (error || !data) return;
+      for (const row of data) {
+        if (!row.signedUrl || !row.path) continue;
+        cache.set(`${bucket}/${row.path}`, { url: row.signedUrl, exp: Date.now() + TTL * 1000 });
+      }
+    }),
+  );
 }
 
 /** Remember a local blob URL for a freshly uploaded object so the sender never waits for signing */

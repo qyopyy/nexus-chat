@@ -46,7 +46,7 @@ export async function xhrStorageUpload(opts: StorageUploadOpts): Promise<void> {
     x.setRequestHeader("apikey", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "");
     x.setRequestHeader("Content-Type", type);
     x.setRequestHeader("x-upsert", opts.upsert ? "true" : "false");
-    x.setRequestHeader("cache-control", "3600");
+    x.setRequestHeader("cache-control", "31536000");
     x.upload.onprogress = (e) => {
       if (e.lengthComputable && opts.onProgress) opts.onProgress(e.loaded / e.total);
     };
@@ -97,7 +97,7 @@ export async function resumableStorageUpload(opts: StorageUploadOpts): Promise<v
         bucketName: opts.bucket,
         objectName: opts.path,
         contentType: opts.contentType || opts.blob.type || "application/octet-stream",
-        cacheControl: "3600",
+        cacheControl: "31536000",
       },
       onError: (err) => reject(err instanceof Error ? err : new Error("Upload failed")),
       onProgress: (sent, total) => {

@@ -6,6 +6,8 @@ import { BadgeCheck, Camera, Clapperboard, Copy, Grid3x3, Heart, ImagePlus, Mess
 import { useApp, toast } from "@/store/app";
 import { openDM, sendFriendRequest, updateMyProfile, uploadAvatar, uploadBanner } from "@/lib/data";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/store";
+import { fitPublicImage, markImageFit } from "@/lib/imageFit";
 import { changeUsername, fmt, followList, gramGo, mediaUrl, profile, publicProfileUrl, setFollow, useGram, type GramProfile } from "@/lib/gram";
 import type { ProfileLink } from "@/lib/types";
 import Avatar from "@/components/ui/Avatar";
@@ -15,6 +17,7 @@ import { Ring } from "./Stories";
 import { detectPlatform } from "@/lib/links";
 
 export default function Profile({ username }: { username: string }) {
+  const t = useT();
   const meId = useApp((s) => s.userId);
   const friendships = useApp((s) => s.friendships);
   const [p, setP] = useState<GramProfile | null | undefined>(undefined);
@@ -26,8 +29,8 @@ export default function Profile({ username }: { username: string }) {
   const load = useCallback(() => void profile(username).then(setP), [username]);
   useEffect(() => load(), [load]);
 
-  if (p === undefined) return <div className="grid h-60 place-items-center text-sub">Loading…</div>;
-  if (p === null) return <div className="grid h-60 place-items-center text-sub">This account doesn&apos;t exist.</div>;
+  if (p === undefined) return <div className="grid h-60 place-items-center text-sub">{t("Loading…")}</div>;
+  if (p === null) return <div className="grid h-60 place-items-center text-sub">{t("This account doesn't exist.")}</div>;
   const mine = p.id === meId;
   const fr = friendships.find((f) => (f.requester_id === p.id && f.addressee_id === meId) || (f.addressee_id === p.id && f.requester_id === meId));
   const grid = p.grid.filter((g) => g.kind === tab);
@@ -39,7 +42,20 @@ export default function Profile({ username }: { username: string }) {
       <div className="relative h-44 w-full overflow-hidden sm:h-56 sm:rounded-b-3xl" style={{ background: banner ? undefined : bannerBackground(p.banner_color || p.avatar_color, "#5865f2", "#12062b") }}>
         {banner && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={banner} alt="" className="h-full w-full object-cover" />
+          <img
+            src={fitPublicImage(banner, 1400) ?? banner}
+            alt=""
+            className="h-full w-full object-cover"
+            onLoad={() => {
+              if ((fitPublicImage(banner, 1400) ?? "").includes("/render/image/")) markImageFit(true);
+            }}
+            onError={(e) => {
+              if (e.currentTarget.src !== banner) {
+                markImageFit(false);
+                e.currentTarget.src = banner;
+              }
+            }}
+          />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-chat via-transparent to-transparent" />
       </div>
@@ -48,9 +64,9 @@ export default function Profile({ username }: { username: string }) {
         <div className="flex items-end gap-4">
           {p.stories.length ? <Ring userId={p.id} size={104} unseen onClick={() => useGram.setState({ story: { authors: [p.id], index: 0 } })} /> : <Avatar userId={p.id} size={112} plain className="ring-4 ring-chat" />}
           <div className="mb-1 grid flex-1 grid-cols-3 text-center">
-            <Stat n={p.posts} label="posts" />
-            <Stat n={p.followers} label="followers" onClick={async () => setList({ which: "followers", ids: await followList(p.id, "followers") })} />
-            <Stat n={p.following} label="following" onClick={async () => setList({ which: "following", ids: await followList(p.id, "following") })} />
+            <Stat n={p.posts} label={t("posts")} />
+            <Stat n={p.followers} label={t("followers")} onClick={async () => setList({ which: "followers", ids: await followList(p.id, "followers") })} />
+            <Stat n={p.following} label={t("following")} onClick={async () => setList({ which: "following", ids: await followList(p.id, "following") })} />
           </div>
         </div>
         <div className="mt-3 flex items-center gap-1.5 text-xl font-black">
@@ -58,7 +74,7 @@ export default function Profile({ username }: { username: string }) {
           {p.verified && <BadgeCheck className="size-5 text-[#4cb3ff]" aria-label="Verified" />}
         </div>
         <div className="text-sm text-sub">
-          @{live?.username ?? p.username} · {fmt(p.likes)} likes{p.follows_you && !mine ? " · follows you" : ""}
+          @{live?.username ?? p.username} · {fmt(p.likes)} {t("likes")}{p.follows_you && !mine ? ` · ${t("follows you")}` : ""}
         </div>
         {(live?.bio ?? p.bio) && <p className="mt-2 text-sm whitespace-pre-wrap">{live?.bio ?? p.bio}</p>}
         {!!(live?.links ?? []).length && (
@@ -77,7 +93,7 @@ export default function Profile({ username }: { username: string }) {
           {mine ? (
             <>
               <button onClick={() => setEdit(true)} className="min-h-11 min-w-[42%] flex-1 rounded-xl bg-hover px-3 py-2.5 text-sm font-bold hover:bg-active">
-                Edit profile
+                {t("Edit profile")}
               </button>
               <button
                 onClick={() => {
@@ -86,10 +102,10 @@ export default function Profile({ username }: { username: string }) {
                 }}
                 className="flex min-h-11 min-w-[42%] flex-1 items-center justify-center gap-1.5 rounded-xl bg-hover px-3 py-2.5 text-sm font-bold hover:bg-active"
               >
-                <Copy className="size-4 shrink-0" /> Share
+                <Copy className="size-4 shrink-0" /> {t("Share")}
               </button>
               <button onClick={() => useGram.setState({ create: "story", remixOf: null })} className="min-h-11 rounded-xl bg-hover px-3 py-2.5 text-sm font-bold hover:bg-active">
-                + Story
+                + {t("Story")}
               </button>
             </>
           ) : (
@@ -101,10 +117,10 @@ export default function Profile({ username }: { username: string }) {
                 }}
                 className={cn("min-h-11 min-w-[42%] flex-1 rounded-xl px-3 py-2.5 text-sm font-bold", p.is_following ? "bg-hover hover:bg-active" : "bg-accent text-white")}
               >
-                {p.is_following ? "Following" : p.follows_you ? "Follow back" : "Follow"}
+                {p.is_following ? t("Following") : p.follows_you ? t("Follow back") : t("Follow")}
               </button>
               <button onClick={() => void openDM(p.id).then(() => useApp.setState({ hub: null, mobileTab: "chats" }))} className="flex min-h-11 min-w-[42%] flex-1 items-center justify-center gap-1.5 rounded-xl bg-hover px-3 py-2.5 text-sm font-bold hover:bg-active">
-                <MessageCircle className="size-4 shrink-0" /> Message
+                <MessageCircle className="size-4 shrink-0" /> {t("Message")}
               </button>
               {fr?.status !== "accepted" && (
                 <button
@@ -116,7 +132,7 @@ export default function Profile({ username }: { username: string }) {
                   className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-hover px-3 py-2.5 text-sm font-bold hover:bg-active disabled:opacity-50 sm:w-auto"
                   title="Add friend"
                 >
-                  <UserPlus className="size-4 shrink-0" /> {fr?.status === "pending" ? "Requested" : "Add friend"}
+                  <UserPlus className="size-4 shrink-0" /> {fr?.status === "pending" ? t("Requested") : t("Add friend")}
                 </button>
               )}
             </>
