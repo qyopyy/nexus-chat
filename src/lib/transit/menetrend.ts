@@ -5,7 +5,7 @@ import type { Mode } from "./types";
 export const MENETREND_URL = "https://menetrendek.hu/menetrend/interface/index.php";
 export const MENETREND_MAP_URL = "https://menetrendek.hu/menetrend/newinterface/index.php";
 
-export type Place = { id: number; net: number; name: string; settlement: string; kind: "station" | "settlement" | "address" };
+export type Place = { id: number; net: number; name: string; settlement: string; kind: "station" | "settlement" | "address"; settlementId?: number };
 export type Leg = { company: string; from: string; to: string; dep: string; arr: string; km: number; fare: number; line: string; walk: boolean; minutes: number };
 export type Journey = { dep: string; arr: string; minutes: number; transfers: number; fare: number; legs: Leg[]; nextDay: boolean };
 
@@ -61,6 +61,7 @@ export function parsePlaces(json: unknown): Place[] {
       name,
       settlement: str(r.settlement_name),
       kind: settlement ? "settlement" : type === "cim" || type === "address" ? "address" : "station",
+      settlementId: num(r.settlement_id) || (settlement ? id : 0),
     });
     if (out.length >= 12) break;
   }
@@ -88,6 +89,10 @@ export function routesBody(from: Place, to: Place, when: When) {
       rendezes: "1",
       honnan: from.name,
       hova: to.name,
+      honnan_ls_id: from.kind === "settlement" ? 0 : from.id,
+      hova_ls_id: to.kind === "settlement" ? 0 : to.id,
+      honnan_settlement_id: from.settlementId || (from.kind === "settlement" ? from.id : 0),
+      hova_settlement_id: to.settlementId || (to.kind === "settlement" ? to.id : 0),
       networks: nets,
       searchInput: { from: { ls_id: from.id }, to: { ls_id: to.id }, through: null },
     },
@@ -157,7 +162,7 @@ export function bestPlace(places: Place[], typed: string): Place | null {
 export const isDay = (s: unknown): s is string => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 export const isTime = (s: unknown): s is string => typeof s === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 
-export type NearbyStop = { id: number; net: number; name: string; settlement: string; lat: number; lng: number };
+export type NearbyStop = { id: number; net: number; name: string; settlement: string; settlementId: number; lat: number; lng: number };
 export type BoardRow = { line: string; destination: string; at: string; minutes: number; lastAt: string | null; operator: string; mode: Mode };
 
 const NETWORKS = [1, 2, 3, 10, 11, 12, 13, 14, 24, 25];
@@ -212,7 +217,7 @@ export function parseNearbyStops(json: unknown): NearbyStop[] {
     const lat = num(r.gpsy);
     const lng = num(r.gpsx);
     if (!id || !name || Math.abs(lat) < 0.01 || Math.abs(lng) < 0.01) continue;
-    out.push({ id, net: num(r.network_id), name, settlement: str(r.settlement_name, 60), lat, lng });
+    out.push({ id, net: num(r.network_id), name, settlement: str(r.settlement_name, 60), settlementId: num(r.settlement_id), lat, lng });
   }
   return out;
 }

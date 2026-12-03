@@ -123,7 +123,7 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
       setTo(b);
       setFromText(a.name);
       setToText(b.name);
-      const qs = new URLSearchParams({ from: String(a.id), fromNet: String(a.net), fromName: a.name, to: String(b.id), toNet: String(b.net), toName: b.name, date, time });
+      const qs = new URLSearchParams({ from: String(a.id), fromNet: String(a.net), fromName: a.name, fromTown: String(a.settlementId ?? 0), to: String(b.id), toNet: String(b.net), toName: b.name, toTown: String(b.settlementId ?? 0), date, time });
       const r = await fetch(`/api/transit/journey?${qs}`);
       const j = (await r.json()) as { journeys?: Journey[]; error?: string };
       if (!r.ok || j.error) return setErr(j.error ? t(j.error) : t("The timetable is busy. Try again in a minute."));
