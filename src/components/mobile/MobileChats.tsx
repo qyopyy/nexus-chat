@@ -18,6 +18,7 @@ import StatusTray from "@/components/chat/StatusTray";
 import PushPrompt from "./PushPrompt";
 import SwipeRow from "./SwipeRow";
 import LargeTitle from "./LargeTitle";
+import { useT } from "@/lib/i18n/store";
 import NotificationPanel, { NotificationBellButton } from "@/components/chat/NotificationPanel";
 import type { ChatListItem } from "@/lib/types";
 
@@ -32,6 +33,7 @@ const FILTERS = [
 ] as const;
 
 export default function MobileChats() {
+  const t = useT();
   const chatList = useApp((s) => s.chatList);
   const profiles = useApp((s) => s.profiles);
   const unread = useApp((s) => s.unread);
@@ -115,7 +117,7 @@ export default function MobileChats() {
     <div className="flex h-full min-h-0 flex-col">
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <LargeTitle
-          title="Chats"
+          title={t("Chats")}
           scroller={scroller}
           right={
             <div className="flex items-center">
@@ -145,7 +147,7 @@ export default function MobileChats() {
               value={q}
               onFocus={() => setSearching(true)}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Search chats and friends"
+              placeholder={t("Search chats and friends")}
               className="h-10 w-full rounded-xl bg-white/[.07] pr-9 pl-10 text-[16px] outline-none placeholder:text-sub/80"
             />
             {q && (
@@ -163,7 +165,7 @@ export default function MobileChats() {
               }}
               className="animate-fade text-[16px] text-accent"
             >
-              Cancel
+              {t("Cancel")}
             </button>
           )}
         </div>
@@ -187,7 +189,7 @@ export default function MobileChats() {
                     on ? "bg-accent text-white" : "bg-white/[.07] text-sub",
                   )}
                 >
-                  {f.label}
+                  {t(f.label)}
                   {n > 0 && <span className={cn("rounded-full px-1.5 text-[11px]", on ? "bg-white/25" : "bg-white/10 text-txt")}>{n}</span>}
                 </button>
               );

@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { BUILTIN, guessLang, isLang, langByCode } from "./langs";
 import { cleanTranslation, compileMatchers, fill, translateText, type Dict, type Matcher } from "./core";
 import { HU, EN_KEYS } from "./dict";
+import { chromeDict } from "./chrome";
 
 const LANG_KEY = "nx.lang";
 const CACHE = (c: string) => `nx.i18n.v1.${c}`;
@@ -21,18 +22,18 @@ type State = {
 };
 
 function dictFor(code: string): Dict {
+  const chrome = chromeDict(code);
   if (code === "en") return {};
-  if (code === "hu") return HU;
+  if (code === "hu") return { ...chrome, ...HU };
   try {
     const raw = localStorage.getItem(CACHE(code));
-    if (raw) return cleanTranslation(ENID, JSON.parse(raw));
+    if (raw) return { ...chrome, ...cleanTranslation(ENID, JSON.parse(raw)) };
   } catch {
     /* cache unreadable: translate again */
   }
-  return {};
+  return chrome;
 }
 const matchersFor = (d: Dict) => compileMatchers(Object.keys(d));
-const HU_M = matchersFor(HU);
 
 function apply(code: string) {
   const l = langByCode(code);
@@ -57,10 +58,10 @@ export const useLang = create<State>((set, get) => ({
     }
     if (!isLang(code)) code = typeof navigator !== "undefined" && (navigator.languages ?? [navigator.language]).some((x) => /^hu/i.test(x)) ? "hu" : "en";
     const d = dictFor(code);
-    set({ lang: code, dict: d, matchers: code === "hu" ? HU_M : matchersFor(d) });
+    set({ lang: code, dict: d, matchers: matchersFor(d) });
     apply(code);
-    // a language that was chosen earlier but whose translation never arrived: try again quietly
-    if (!BUILTIN.includes(code) && !Object.keys(d).length) void get().setLang(code);
+    // Fill the rest of the dictionary in the background. The chrome strings are already showing.
+    if (!BUILTIN.includes(code)) void get().setLang(code);
   },
   setLang: async (code) => {
     if (!isLang(code)) return;
@@ -70,25 +71,34 @@ export const useLang = create<State>((set, get) => ({
       /* private mode */
     }
     apply(code);
-    if (BUILTIN.includes(code)) return set({ lang: code, dict: code === "hu" ? HU : {}, matchers: code === "hu" ? HU_M : [], busy: false, error: null });
+    if (BUILTIN.includes(code)) {
+      const built = dictFor(code);
+      return set({ lang: code, dict: built, matchers: code === "hu" ? matchersFor(built) : [], busy: false, error: null });
+    }
     const cached = dictFor(code);
-    if (Object.keys(cached).length) return set({ lang: code, dict: cached, matchers: matchersFor(cached), busy: false, error: null });
-    set({ lang: code, dict: {}, matchers: [], busy: true, error: null });
+    const chromeOnly = Object.keys(cached).length > 0 && Object.keys(cached).length <= Object.keys(chromeDict(code)).length + 2;
+    if (Object.keys(cached).length && !chromeOnly) return set({ lang: code, dict: cached, matchers: matchersFor(cached), busy: false, error: null });
+    set({ lang: code, dict: cached, matchers: matchersFor(cached), busy: true, error: null });
     try {
       const r = await fetch(`/api/translate?lang=${encodeURIComponent(code)}`);
       const j = (await r.json()) as { dict?: unknown; error?: string };
       if (get().lang !== code) return; // they picked something else meanwhile
-      if (!r.ok || !j.dict) return set({ busy: false, error: j.error ?? "Could not translate right now. Showing English." });
-      const d = cleanTranslation(ENID, j.dict);
-      if (Object.keys(d).length < EN_KEYS.length * 0.5) return set({ busy: false, error: "The translation came back incomplete. Showing English." });
+      const ai = cleanTranslation(ENID, j.dict);
+      const merged = { ...chromeDict(code), ...ai };
+      if (!r.ok || Object.keys(ai).length < 8) {
+        return set({ dict: Object.keys(merged).length ? merged : {}, matchers: matchersFor(merged), busy: false, error: Object.keys(merged).length ? null : (j.error ?? "Could not translate right now. Showing English.") });
+      }
       try {
-        localStorage.setItem(CACHE(code), JSON.stringify(d));
+        localStorage.setItem(CACHE(code), JSON.stringify(merged));
       } catch {
         /* storage full: it will be fetched again next time */
       }
-      set({ dict: d, matchers: matchersFor(d), busy: false, error: null });
+      set({ dict: merged, matchers: matchersFor(merged), busy: false, error: null });
     } catch {
-      if (get().lang === code) set({ busy: false, error: "No connection. Showing English." });
+      if (get().lang === code) {
+        const keep = dictFor(code);
+        set({ dict: keep, matchers: matchersFor(keep), busy: false, error: Object.keys(keep).length ? null : "No connection. Showing English." });
+      }
     }
   },
 }));
