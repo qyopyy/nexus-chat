@@ -9,11 +9,13 @@ import { musicHome } from "@/store/music";
 import { videosHome } from "@/store/studio";
 import { gramHome } from "@/lib/gram";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/store";
 import Avatar from "@/components/ui/Avatar";
 
 type Tab = "chats" | "spaces" | "gram" | "videos" | "music" | "friends" | "me";
 
 export default function TabBar() {
+  const t = useT();
   const tab = useApp((s) => s.mobileTab);
   const playing = useGames((s) => s.playing);
   const me = useApp((s) => s.userId);
@@ -65,7 +67,7 @@ export default function TabBar() {
                 useApp.setState({ mobileTab: it.id, mobileSidebar: true });
               }}
               className={cn("relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 pt-1.5 pb-1 transition active:scale-90", active ? "text-accent" : "text-sub")}
-              aria-label={it.label}
+              aria-label={t(it.label)}
             >
               <span className="relative grid size-7 place-items-center">
                 {it.icon}
@@ -75,7 +77,7 @@ export default function TabBar() {
                   </span>
                 )}
               </span>
-              <span className="max-w-full truncate text-[10px] font-semibold tracking-wide max-[360px]:text-[9px]">{it.label}</span>
+              <span className="max-w-full truncate text-[10px] font-semibold tracking-wide max-[360px]:text-[9px]">{t(it.label)}</span>
             </button>
           );
         })}

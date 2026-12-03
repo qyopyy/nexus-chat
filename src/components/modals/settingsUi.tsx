@@ -1,16 +1,28 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/store";
 
-export const H = ({ children }: { children: React.ReactNode }) => <h2 className="mb-5 text-xl font-bold">{children}</h2>;
-export const Label = ({ children }: { children: React.ReactNode }) => <div className="mb-2 text-xs font-bold tracking-wide text-sub uppercase">{children}</div>;
+function textOf(node: React.ReactNode, t: (s: string) => string) {
+  return typeof node === "string" ? t(node.trim()) : node;
+}
+
+export const H = ({ children }: { children: React.ReactNode }) => {
+  const t = useT();
+  return <h2 className="mb-5 text-xl font-bold">{textOf(children, t)}</h2>;
+};
+export const Label = ({ children }: { children: React.ReactNode }) => {
+  const t = useT();
+  return <div className="mb-2 text-xs font-bold tracking-wide text-sub uppercase">{textOf(children, t)}</div>;
+};
 
 export function Select({ value, onChange, options }: { value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+  const t = useT();
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className="w-full cursor-pointer rounded-md bg-rail px-3 py-2.5 outline-none focus:ring-2 focus:ring-accent/60">
       {options.map((o) => (
         <option key={o.value} value={o.value}>
-          {o.label}
+          {t(o.label)}
         </option>
       ))}
     </select>
@@ -18,11 +30,12 @@ export function Select({ value, onChange, options }: { value: string; onChange: 
 }
 
 export function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  const t = useT();
   return (
     <label className="flex cursor-pointer items-center justify-between gap-4 border-b border-line/60 py-3">
       <span>
-        <span className="block font-medium">{label}</span>
-        {hint && <span className="block text-sm text-sub">{hint}</span>}
+        <span className="block font-medium">{t(label)}</span>
+        {hint && <span className="block text-sm text-sub">{t(hint)}</span>}
       </span>
       <button
         type="button"

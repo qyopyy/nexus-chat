@@ -3,12 +3,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, Download, Globe, Loader2, Shield, Wifi } from "lucide-react";
 import { toast } from "@/store/app";
+import { useT } from "@/lib/i18n/store";
 import { cn } from "@/lib/utils";
 import { loadTurn } from "@/lib/call";
 import { DNS_PRESETS, cleanNextDnsId, loadNetPrefs, resolvePreset, saveNetPrefs, type NetPrefs } from "@/lib/netPrefs";
 
-const H = ({ children }: { children: React.ReactNode }) => <h2 className="mb-5 text-xl font-bold">{children}</h2>;
-const Label = ({ children }: { children: React.ReactNode }) => <div className="mb-2 text-xs font-bold tracking-wide text-sub uppercase">{children}</div>;
+const H = ({ children }: { children: React.ReactNode }) => {
+  const t = useT();
+  return <h2 className="mb-5 text-xl font-bold">{typeof children === "string" ? t(children) : children}</h2>;
+};
+const Label = ({ children }: { children: React.ReactNode }) => {
+  const t = useT();
+  return <div className="mb-2 text-xs font-bold tracking-wide text-sub uppercase">{typeof children === "string" ? t(children) : children}</div>;
+};
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
 function copy(t: string) {
@@ -16,12 +23,13 @@ function copy(t: string) {
   toast("Copied", "success");
 }
 function Row({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  const t = useT();
   return (
     <div className="flex items-center gap-2 rounded-lg bg-rail px-3 py-2">
       <div className="min-w-0 flex-1">
-        <div className="text-[11px] font-semibold text-sub">{label}</div>
+        <div className="text-[11px] font-semibold text-sub">{t(label)}</div>
         <div className="truncate font-mono text-[13px]">{value}</div>
-        {hint && <div className="text-[11px] text-faint">{hint}</div>}
+        {hint && <div className="text-[11px] text-faint">{t(hint)}</div>}
       </div>
       <button onClick={() => copy(value)} className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-hover" aria-label={`Copy ${label}`}>
         <Copy className="size-4" />
@@ -30,11 +38,12 @@ function Row({ label, value, hint }: { label: string; value: string; hint?: stri
   );
 }
 function Toggle({ on, onChange, label, hint, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: React.ReactNode; disabled?: boolean }) {
+  const t = useT();
   return (
     <button disabled={disabled} onClick={() => onChange(!on)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-hover disabled:opacity-50">
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{label}</span>
-        {hint && <span className="block text-xs text-sub">{hint}</span>}
+        <span className="block font-semibold">{t(label)}</span>
+        {hint && <span className="block text-xs text-sub">{typeof hint === "string" ? t(hint) : hint}</span>}
       </span>
       <span className={cn("relative h-6 w-11 shrink-0 rounded-full transition", on ? "bg-ok" : "bg-rail")}>
         <span className={cn("absolute top-0.5 size-5 rounded-full bg-white transition-all", on ? "left-[22px]" : "left-0.5")} />
