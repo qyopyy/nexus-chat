@@ -1,6 +1,7 @@
 name: Synth Rider iOS app (.ipa)
 
-# Standalone SynthRider.ipa (bundle hu.qyopy.rider).
+# Unsigned SynthRider.ipa (bundle hu.qyopy.rider) for Sideloadly / AltStore.
+# Sideloadly signs it with your Apple ID. Do not upload this IPA to the App Store.
 # Opens https://nexusproject.cc/rider/app — the same game as Nexus Apps.
 on:
   workflow_dispatch:
@@ -87,6 +88,8 @@ jobs:
       - name: Build (unsigned)
         run: |
           cd ios/App
+          # Do NOT pass PRODUCT_BUNDLE_IDENTIFIER — it stamps every framework with the
+          # same id (Sideloadly DuplicateIdentifier). Capacitor appId sets the App target.
           if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
           set -o pipefail
           ok=0
@@ -106,6 +109,7 @@ jobs:
             sleep $((attempt * 20))
           done
           test "$ok" = 1
+          test -d build/App.xcarchive/Products/Applications/App.app
 
       - name: Package IPA
         run: |
@@ -133,7 +137,7 @@ jobs:
             --title "Synth Rider iOS build ${GITHUB_RUN_NUMBER}" \
             --notes "Standalone **Synth Rider** IPA (bundle \`hu.qyopy.rider\`).
 
-          Install with Sideloadly / AltStore using your Apple ID.
-          Opens: ${RIDER_URL}
+          Unsigned on purpose. In Sideloadly: pick SynthRider.ipa, enter your Apple ID, and install.
+          Bundle id: \`hu.qyopy.rider\`. Opens: ${RIDER_URL}
 
           The same game stays in Nexus Apps. The screens update when the website is deployed."

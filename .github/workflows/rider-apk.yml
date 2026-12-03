@@ -1,0 +1,137 @@
+name: Synth Rider Android app (.apk)
+
+# Installable SynthRider.apk (package hu.qyopy.rider). Allow "Install unknown apps".
+# Opens https://nexusproject.cc/rider/app — the same game as Nexus Apps and the IPA.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Synth Rider web entry URL (leave empty for production /rider/app)"
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - "mobile-rider/**"
+      - ".github/workflows/rider-apk.yml"
+  pull_request:
+    paths:
+      - "mobile-rider/**"
+      - ".github/workflows/rider-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: mobile-rider
+    env:
+      RIDER_URL: ${{ github.event.inputs.url || vars.RIDER_URL || 'https://nexusproject.cc/rider/app' }}
+      NEXUS_URL: ${{ github.event.inputs.url || vars.RIDER_URL || 'https://nexusproject.cc/rider/app' }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
+
+      - name: Create Android project
+        run: |
+          echo "Synth Rider app will open: $RIDER_URL"
+          npx cap add android
+          npx cap sync android
+
+      - name: Permissions, icon, version
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          if ! command -v convert >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends imagemagick
+          fi
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          for p in INTERNET ACCESS_NETWORK_STATE; do
+            grep -q "android.permission.$p\"" "$MANIFEST" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$p\" />\n    <application#" "$MANIFEST"
+          done
+
+          test -f resources/icon-1024.png
+          RES=android/app/src/main/res
+          rm -rf "$RES/mipmap-anydpi-v26"
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            dir="$RES/mipmap-${d%%:*}"; size="${d##*:}"; mkdir -p "$dir"
+            convert resources/icon-1024.png -resize ${size}x${size} "$dir/ic_launcher.png"
+            cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
+            cp "$dir/ic_launcher.png" "$dir/ic_launcher_foreground.png"
+          done
+
+          GRADLE=android/app/build.gradle
+          VER=$(node -p "require('./package.json').version")
+          sed -i "s/versionCode [0-9]*/versionCode ${GITHUB_RUN_NUMBER}/" "$GRADLE"
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${VER}\"/" "$GRADLE"
+
+      - name: Build debug APK (sideload)
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../SynthRider.apk
+          ls -lh ../SynthRider.apk
+
+      - name: Build signed release
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/rider.jks"
+          cd android
+          ./gradlew --no-daemon bundleRelease assembleRelease \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/rider.jks" \
+            -Pandroid.injected.signing.store.password="$KS_PASS" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASS"
+          cp app/build/outputs/bundle/release/app-release.aab ../SynthRider-release.aab
+          cp app/build/outputs/apk/release/app-release.apk ../SynthRider-release.apk
+          ls -lh ../SynthRider-release.*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SynthRider-android
+          path: mobile-rider/SynthRider.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_KEYSTORE == 'true'
+        with:
+          name: SynthRider-android-release
+          path: |
+            mobile-rider/SynthRider-release.aab
+            mobile-rider/SynthRider-release.apk
+          if-no-files-found: error
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="rider-android-${GITHUB_RUN_NUMBER}"
+          FILES="SynthRider.apk"
+          [ -f SynthRider-release.apk ] && FILES="$FILES SynthRider-release.apk SynthRider-release.aab"
+          gh release create "$TAG" $FILES --repo "$GITHUB_REPOSITORY" \
+            --title "Synth Rider Android build ${GITHUB_RUN_NUMBER}" \
+            --notes "SynthRider.apk installs beside the other Nexus apps (package \`hu.qyopy.rider\`). Allow Install unknown apps. Opens: ${RIDER_URL}
+
+          The same game stays in Nexus Apps."
