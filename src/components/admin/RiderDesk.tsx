@@ -5,6 +5,7 @@ import { grantBadge, listUsers, refreshBadges, revokeBadge } from "@/lib/admin";
 import { setPremium } from "@/lib/adminTools";
 import { useParty } from "@/lib/party";
 import { grantRiderFlags } from "@/lib/riderRemote";
+import { RIDER_ENGINES } from "@/lib/riderEngine";
 import { RIDER_BIKES, RIDER_MAPS, RIDER_SAVE_EVENT, loadRider, loadRules, saveRider, saveRules, type RiderRules } from "@/lib/synthRider";
 import { roleRank } from "@/lib/theme";
 import { toast, useApp } from "@/store/app";
@@ -18,7 +19,7 @@ export default function RiderDesk() {
   const code = useParty((s) => s.code);
   const players = useParty((s) => s.players);
   const room = useParty((s) => s.room);
-  const [rules, setRules] = useState<RiderRules>({ coinMultiplier: 1, featured: "night" });
+  const [rules, setRules] = useState<RiderRules>({ coinMultiplier: 1, featured: "night", featuredEngine: "pulse" });
   const [coins, setCoins] = useState(0);
   const [live, setLive] = useState<Record<string, LiveRider>>({});
   const [who, setWho] = useState("");
@@ -153,6 +154,34 @@ export default function RiderDesk() {
               <button type="button" onClick={() => apply({ ...rules, featured: map.id })} className={`rounded-full px-2 py-1 text-xs font-bold ${rules.featured === map.id ? "bg-accent text-white" : "bg-bg"}`}>
                 {rules.featured === map.id ? "Featured" : "Feature"}
               </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="rounded-xl bg-side p-4">
+        <h3 className="font-bold">Engines</h3>
+        <p className="mt-1 text-sm text-sub">Grant an engine onto this staff account on this device, or mark one as the featured engine the garage highlights.</p>
+        <ul className="mt-2 space-y-1 text-sm">
+          {RIDER_ENGINES.map((engine) => (
+            <li key={engine.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span>{engine.name} · top {engine.top} · flip {engine.flip} · boosts {engine.boosts}</span>
+              <span className="flex gap-1">
+                <button type="button" onClick={() => apply({ ...rules, featuredEngine: engine.id })} className={`rounded-full px-2 py-1 text-xs font-bold ${rules.featuredEngine === engine.id ? "bg-accent text-white" : "bg-bg"}`}>
+                  {rules.featuredEngine === engine.id ? "Featured" : "Feature"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const save = loadRider(userId);
+                    if (save.engines.includes(engine.id)) return;
+                    saveRider(userId, { ...save, engines: [...save.engines, engine.id], engine: engine.id });
+                    toast(`${engine.name} granted on this device`, "success");
+                  }}
+                  className="rounded-full bg-bg px-2 py-1 text-xs font-bold"
+                >
+                  Grant
+                </button>
+              </span>
             </li>
           ))}
         </ul>
