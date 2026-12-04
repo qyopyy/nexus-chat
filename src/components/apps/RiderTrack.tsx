@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import RiderDeck from "./RiderDeck";
 import type { RiderEngine } from "@/lib/riderEngine";
-import { flipRate, landingOk, leavesWire } from "@/lib/riderEngine";
+import { advanceRide, startRide, stepRide, wireHeight } from "@/lib/riderEngine";
 import type { RiderMap } from "@/lib/synthRider";
 import type { RiderTheme } from "@/lib/riderLook";
 
@@ -46,6 +46,7 @@ export default function RiderTrack({
   const crashRef = useRef(onCrash);
   const hintRef = useRef("hold to accelerate");
   const wantBoost = useRef(false);
+  const clearInputRef = useRef<() => void>(() => {});
   const pausedRef = useRef(false);
   crashRef.current = onCrash;
   const [score, setScore] = useState(0);
@@ -77,123 +78,96 @@ export default function RiderTrack({
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(cv);
-    const ground = (world: number) => H * 0.6 + Math.sin(world * map.freq) * H * map.amp * 0.85 + Math.sin(world * map.freq * 0.37 + 1.2) * H * map.amp * 0.28;
-    let dist = 0;
-    let speed = 220;
-    let y = 0;
-    let vy = 0;
-    let angle = 0;
-    let angVel = 0;
-    let grounded = true;
-    let hold = false;
+    const ride = startRide(map, engine);
+    const scale = () => Math.min(H / 640, W / 320);
+    const ground = (x: number) => H * 0.6 + wireHeight(x, map) * scale();
+    const keys = new Set<string>();
+    const pointers = new Set<number>();
     let run = true;
-    let crashed = false;
-    let points = 0;
-    let streak = 0;
-    let boostsLeft = engine.boosts;
-    let boostTime = 0;
+    let last = performance.now();
+    let remainder = 0;
+    setScore(0);
+    scoreRef.current = 0;
+    setStreak(0);
+    setBoosts(engine.boosts);
+    setHand(true);
+    hintRef.current = "hold to accelerate";
+    setHint(hintRef.current);
+    const clearInput = () => {
+      pointers.clear();
+      keys.clear();
+      wantBoost.current = false;
+      remainder = 0;
+      last = performance.now();
+    };
+    clearInputRef.current = clearInput;
+    clearInput();
     const stars = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random() * 0.7, s: Math.random() * 1.6 + 0.4 }));
     const photo = background ? new Image() : null;
     if (photo && background) photo.src = background;
 
-    const crash = () => {
-      if (crashed) return;
-      crashed = true;
-      run = false;
-      scoreRef.current = points;
-      crashRef.current(points);
+    const pause = () => {
+      if (!run) return;
+      clearInput();
+      pausedRef.current = true;
+      setPausedOn(true);
     };
-
-    const pointer = (down: boolean) => {
-      hold = down;
-      if (down) setHand(false);
-    };
+    const visibility = () => { if (document.hidden) pause(); };
     const down = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest("button")) return;
+      if (!run || pausedRef.current || e.button !== 0) return;
       cv.setPointerCapture(e.pointerId);
-      pointer(true);
+      pointers.add(e.pointerId);
+      setHand(false);
     };
-    const up = () => pointer(false);
+    const up = (e: PointerEvent) => { pointers.delete(e.pointerId); };
     cv.addEventListener("pointerdown", down);
     cv.addEventListener("pointerup", up);
     cv.addEventListener("pointercancel", up);
+    cv.addEventListener("lostpointercapture", up);
     const key = (e: KeyboardEvent) => {
+      if (e.type === "keyup") { keys.delete(e.code); return; }
+      if (!run || pausedRef.current || (e.target instanceof Element && e.target.closest("input,textarea,button,select,[contenteditable=true]"))) return;
+      if (e.code === "KeyB" && !e.repeat) wantBoost.current = true;
       if (e.code === "Space" || e.code === "ArrowUp") {
         e.preventDefault();
-        pointer(e.type === "keydown");
+        keys.add(e.code);
+        setHand(false);
       }
     };
-    const boostKey = (e: KeyboardEvent) => {
-      if (e.code !== "KeyB" || e.type !== "keydown") return;
-      if (boostsLeft <= 0 || boostTime > 0) return;
-      boostsLeft -= 1;
-      boostTime = 0.45;
-      setBoosts(boostsLeft);
-    };
+    window.addEventListener("blur", pause);
+    document.addEventListener("visibilitychange", visibility);
     window.addEventListener("keydown", key);
-    window.addEventListener("keydown", boostKey);
     window.addEventListener("keyup", key);
 
-    let last = performance.now();
     let raf = 0;
     const frame = (now: number) => {
-      const dt = Math.min(0.033, (now - last) / 1000);
-      last = now;
       if (run && !pausedRef.current) {
-        if (wantBoost.current && boostsLeft > 0 && boostTime <= 0) {
+        const previousStreak = ride.streak;
+        const previousBoosts = ride.boosts;
+        const previousScore = ride.points;
+        remainder = advanceRide(remainder, (now - last) / 1000, () => {
+          stepRide(ride, map, engine, pointers.size > 0 || keys.size > 0, wantBoost.current);
           wantBoost.current = false;
-          boostsLeft -= 1;
-          boostTime = 0.45;
-          setBoosts(boostsLeft);
-        } else wantBoost.current = false;
-        if (boostTime > 0) boostTime -= dt;
-        if (grounded) speed += (hold ? engine.accel : -engine.brake) * dt;
-        if (boostTime > 0) speed += engine.accel * 1.4 * dt;
-        speed = Math.max(140, Math.min(engine.top * (boostTime > 0 ? 1.2 : 1), speed));
-        dist += speed * dt;
-        const gy = ground(dist);
-        const slope = ground(dist + 12) - gy;
-        if (grounded) {
-          y = gy;
-          angle = Math.atan2(slope, 18);
-          if (leavesWire(slope, speed)) {
-            grounded = false;
-            vy = -140;
-            angVel = hold ? -1.8 : 0;
-          }
-        } else {
-          vy += 1100 * dt;
-          y += vy * dt;
-          angVel = flipRate(hold, engine.flip, angVel, dt);
-          angle += angVel * dt;
-          if (y >= gy) {
-            const target = Math.atan2(slope, 18);
-            if (landingOk(angle, target, engine.grip)) {
-              grounded = true;
-              angle = target;
-              angVel = 0;
-              y = gy;
-              streak += 1;
-              points += streak;
-              if (boostsLeft < engine.boosts) boostsLeft += 1;
-              setStreak(streak);
-              setBoosts(boostsLeft);
-            } else crash();
-          }
+        });
+        if (previousStreak !== ride.streak) setStreak(ride.streak);
+        if (previousBoosts !== ride.boosts) setBoosts(ride.boosts);
+        if (previousScore !== ride.points) {
+          scoreRef.current = ride.points;
+          setScore(ride.points);
+          if (previousScore < map.target && ride.points >= map.target) setMission(true);
         }
-        points = Math.floor(dist / 48);
-        if (points !== scoreRef.current) {
-          scoreRef.current = points;
-          setScore(points);
-        }
-        if (points >= map.target) setMission(true);
-        const nextHint = grounded ? "hold to accelerate" : "hold to flip in the air";
-        if (nextHint !== hintRef.current) {
+        const nextHint = ride.grounded ? "hold to accelerate" : "hold to flip in the air";
+        if (hintRef.current !== nextHint) {
           hintRef.current = nextHint;
           setHint(nextHint);
         }
+        if (ride.crashed) {
+          run = false;
+          crashRef.current(ride.points);
+        }
       }
-
+      last = now;
+      const { dist, angle } = ride;
       if (photo && photo.complete && photo.naturalWidth > 0) {
         const scale = Math.max(W / photo.naturalWidth, H / photo.naturalHeight);
         const dw = photo.naturalWidth * scale;
@@ -229,7 +203,7 @@ export default function RiderTrack({
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       for (let x = 0; x <= W; x += 6) {
-        const py = ground(dist + (x - bikeX));
+        const py = ground(dist + (x - bikeX) / scale());
         if (x === 0) ctx.moveTo(x, py);
         else ctx.lineTo(x, py);
       }
@@ -244,9 +218,10 @@ export default function RiderTrack({
       ctx.stroke();
 
       ctx.save();
-      ctx.translate(bikeX, y - 10);
+      ctx.translate(bikeX, H * 0.6 + ride.y * scale());
       ctx.rotate(angle);
-      ctx.scale(0.78, 0.78);
+      ctx.scale(0.78 * scale(), 0.78 * scale());
+      ctx.translate(0, -14);
       ctx.strokeStyle = "#ffffff";
       ctx.fillStyle = bikeColor;
       ctx.lineWidth = 2.2;
@@ -277,7 +252,6 @@ export default function RiderTrack({
 
       if (run) raf = requestAnimationFrame(frame);
     };
-    y = ground(0);
     raf = requestAnimationFrame(frame);
     return () => {
       run = false;
@@ -287,7 +261,9 @@ export default function RiderTrack({
       cv.removeEventListener("pointerup", up);
       cv.removeEventListener("pointercancel", up);
       window.removeEventListener("keydown", key);
-      window.removeEventListener("keydown", boostKey);
+      cv.removeEventListener("lostpointercapture", up);
+      window.removeEventListener("blur", pause);
+      document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("keyup", key);
     };
   }, [runId, map, bikeColor, theme, background, engine]);
@@ -303,6 +279,7 @@ export default function RiderTrack({
           <button
             type="button"
             onClick={() => {
+              clearInputRef.current();
               pausedRef.current = !pausedRef.current;
               setPausedOn(pausedRef.current);
             }}
@@ -332,7 +309,7 @@ export default function RiderTrack({
       {pausedOn && !over && (
         <div className="absolute inset-0 grid place-items-center bg-black/45">
           <div className="flex flex-col gap-2">
-            <button type="button" onClick={() => { pausedRef.current = false; setPausedOn(false); }} className="rounded-full bg-white px-6 py-2 text-sm font-black text-black">resume</button>
+            <button type="button" onClick={() => { clearInputRef.current(); pausedRef.current = false; setPausedOn(false); }} className="rounded-full bg-white px-6 py-2 text-sm font-black text-black">resume</button>
             <button type="button" onClick={() => onExit(scoreRef.current)} className="rounded-full bg-white/15 px-6 py-2 text-sm font-black text-white">garage · best {best}</button>
           </div>
         </div>

@@ -101,3 +101,83 @@ export function claimMotor(
   if (engine.gate === "pass" && !pass && !premium) return null;
   return { engines: [...save.engines, engine.id], engine: engine.id };
 }
+
+type Terrain = { freq: number; amp: number };
+
+// World units are independent of canvas size and orientation. Positive Y is down.
+export function wireHeight(x: number, map: Terrain): number {
+  const phase = x * map.freq;
+  return 640 * map.amp * (0.85 * Math.sin(phase) + 0.28 * Math.sin(phase * 0.37 + 1.2));
+}
+
+const gravity = 1100;
+export const rideTick = 1 / 120;
+
+export function startRide(map: Terrain, engine: RiderEngine) {
+  return {
+    dist: 0, speed: 220, y: wireHeight(0, map), vy: 0, angle: Math.atan((wireHeight(1, map) - wireHeight(-1, map)) / 2),
+    spin: 0, grounded: true, crashed: false, streak: 0, bonus: 0, points: 0,
+    boosts: engine.boosts, boostTime: 0,
+  };
+}
+
+export function stepRide(s: ReturnType<typeof startRide>, map: Terrain, engine: RiderEngine, held: boolean, boost: boolean) {
+  if (s.crashed) return;
+  if (boost && s.boosts > 0 && s.boostTime <= 0) {
+    s.boosts--;
+    s.boostTime = 0.45;
+  }
+  let accel = s.grounded ? (held ? engine.accel : -engine.brake) : 0;
+  if (s.boostTime > 0) accel += engine.accel * 1.4;
+  s.speed = Math.max(140, Math.min(engine.top * (s.boostTime > 0 ? 1.2 : 1), s.speed + accel * rideTick));
+  s.boostTime = Math.max(0, s.boostTime - rideTick);
+
+  const x = s.dist;
+  const height = wireHeight(x, map);
+  const ahead = wireHeight(x + 1, map);
+  const behind = wireHeight(x - 1, map);
+  const slope = (ahead - behind) / 2;
+  const curvature = ahead + behind - 2 * height;
+  // At a crest the track can fall away faster than gravity pulls the bike down.
+  if (s.grounded && curvature * s.speed * s.speed > gravity) {
+    s.grounded = false;
+    s.vy = slope * s.speed;
+    s.spin = held ? -1.8 : 0;
+  }
+  s.dist += s.speed * rideTick;
+  const floor = wireHeight(s.dist, map);
+  const tangent = Math.atan((wireHeight(s.dist + 1, map) - wireHeight(s.dist - 1, map)) / 2);
+  if (!s.grounded) {
+    s.y += s.vy * rideTick + 0.5 * gravity * rideTick * rideTick;
+    s.vy += gravity * rideTick;
+    s.spin = flipRate(held, engine.flip, s.spin, rideTick);
+    s.angle += s.spin * rideTick;
+    if (!held) {
+      // Let the suspension settle toward the upcoming surface along the shortest arc.
+      const error = tangent - s.angle;
+      s.angle += Math.atan2(Math.sin(error), Math.cos(error)) * (1 - Math.exp(-4 * rideTick));
+    }
+    if (s.y >= floor && s.vy >= s.speed * Math.tan(tangent)) {
+      s.y = floor;
+      if (landingOk(s.angle, tangent, engine.grip)) {
+        s.grounded = true;
+        s.bonus += ++s.streak;
+        s.boosts = Math.min(engine.boosts, s.boosts + 1);
+      } else s.crashed = true;
+    }
+  }
+  if (s.grounded) {
+    s.y = floor;
+    s.angle = tangent;
+    s.spin = 0;
+  }
+  s.points = Math.floor(s.dist / 48) + s.bonus;
+}
+
+/** Limit catch-up to twelve physics ticks after a rendering stall. */
+export function advanceRide(remainder: number, elapsed: number, tick: () => void): number {
+  const total = remainder + Math.min(0.1, Math.max(0, elapsed));
+  const count = Math.floor(total / rideTick + 1e-9);
+  for (let i = 0; i < count; i++) tick();
+  return Math.max(0, total - count * rideTick);
+}

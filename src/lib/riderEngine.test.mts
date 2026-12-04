@@ -41,3 +41,39 @@ test("buying an engine spends coins and a second buy does nothing", () => {
   assert.ok(bought?.engines.includes("torque"));
   assert.equal(buyEngine({ coins: 10, engines: ["pulse"], engine: "pulse" }, RIDER_ENGINES[1]), null);
 });
+
+test("the same ride has identical physics and scoring across refresh rates", async () => {
+  const { startRide, stepRide, advanceRide } = await import("./riderEngine.ts");
+  const map = { freq: 0.0075, amp: 0.16 };
+  const motor = engineById("pulse");
+  const replay = (hz: number) => {
+    const s = startRide(map, motor);
+    let remainder = 0;
+    for (let frame = 0; frame < hz * 8; frame++) {
+      remainder = advanceRide(remainder, 1 / hz, () => stepRide(s, map, motor, s.grounded, false));
+    }
+    return s;
+  };
+  const ride = replay(60);
+  assert.ok(ride.streak > 0);
+  assert.equal(ride.crashed, false);
+  assert.equal(ride.points, Math.floor(ride.dist / 48) + ride.bonus);
+  for (const hz of [30, 90, 120, 144]) assert.deepEqual(replay(hz), ride);
+});
+
+test("a stall has bounded catch-up and a crash freezes the result", async () => {
+  const { advanceRide, startRide, stepRide } = await import("./riderEngine.ts");
+  let ticks = 0;
+  advanceRide(0, 10, () => ticks++);
+  assert.equal(ticks, 12);
+  const map = { freq: 0.0075, amp: 0.16 };
+  const engine = engineById("torque");
+  const ride = startRide(map, engine);
+  stepRide(ride, map, engine, true, true);
+  assert.equal(ride.boosts, 0);
+  for (let i = 0; i < 3600 && !ride.crashed; i++) stepRide(ride, map, engine, true, false);
+  assert.ok(ride.crashed);
+  const end = { ...ride };
+  stepRide(ride, map, engine, false, true);
+  assert.deepEqual(ride, end);
+});
