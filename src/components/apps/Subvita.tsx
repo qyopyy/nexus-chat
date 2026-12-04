@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { newRoomCode, openRoom, validRoomCode, type Room } from "@/lib/room";
-import { isDirectVideo, tvCmd, videoLink, type TvCmd } from "@/lib/subvita";
+import { isDirectVideo, subvitoUrl, tvCmd, videoLink, type TvCmd } from "@/lib/subvita";
 import { applyTvCmd } from "@/lib/tvPad";
 import { useApp } from "@/store/app";
 
@@ -14,6 +14,25 @@ export default function Subvita({ onBack }: { onBack: () => void }) {
   const name = useApp((s) => (s.userId ? s.profiles[s.userId]?.display_name : "") || "Phone");
   const [raw, setRaw] = useState("");
   const [url, setUrl] = useState<string | null>(null);
+  const [resolved, setResolved] = useState<{ page: string; src: string } | null>(null);
+  const source = url && (isDirectVideo(url) ? (subvitoUrl(url)?.href || url) : resolved?.page === url ? resolved.src : null);
+  const [lookup, setLookup] = useState("");
+  useEffect(() => {
+    setLookup("");
+    if (!url || !subvitoUrl(url) || isDirectVideo(url)) return;
+    const controller = new AbortController();
+    setLookup("Finding the episode video…");
+    fetch(`/api/subvito?url=${encodeURIComponent(url)}`, { signal: controller.signal })
+      .then(async response => {
+        const result = await response.json();
+        if (!response.ok || !result.src) throw new Error(result.error || "Video unavailable.");
+        if (!controller.signal.aborted) {
+          setResolved({ page: url, src: result.src });
+          setLookup("");
+        }
+      }).catch(e => { if (!controller.signal.aborted) setLookup(e.message); });
+    return () => controller.abort();
+  }, [url]);
   const [problem, setProblem] = useState("");
   const [code, setCode] = useState("");
   const [room, setRoom] = useState<Room | null>(null);
@@ -21,10 +40,10 @@ export default function Subvita({ onBack }: { onBack: () => void }) {
 
   useEffect(() => {
     const saved = sessionStorage.getItem(LINK_KEY);
-    if (saved) setUrl(saved);
+    if (saved) setUrl(videoLink(saved));
     const onLink = (event: Event) => {
       const next = (event as CustomEvent<string>).detail;
-      if (typeof next === "string") setUrl(next);
+      if (typeof next === "string") setUrl(videoLink(next));
     };
     window.addEventListener("nx-subvita-link", onLink);
     return () => window.removeEventListener("nx-subvita-link", onLink);
@@ -92,8 +111,8 @@ export default function Subvita({ onBack }: { onBack: () => void }) {
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
         <div className="overflow-hidden rounded-2xl bg-black">
-          {url && isDirectVideo(url) ? (
-            <video key={url} src={url} controls autoPlay playsInline className="aspect-video w-full bg-black" />
+          {source ? (
+            <video key={source} src={source} controls autoPlay playsInline className="aspect-video w-full bg-black" />
           ) : url ? (
             <iframe title="Custom link" src={url} sandbox="allow-scripts allow-presentation allow-forms" className="aspect-video w-full bg-black" />
           ) : (
@@ -104,6 +123,14 @@ export default function Subvita({ onBack }: { onBack: () => void }) {
           <input value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="https://…" className="min-w-0 flex-1 rounded-xl bg-white/10 px-3 py-2 text-sm outline-none" />
           <button type="submit" className="rounded-full bg-[#7CFF3A] px-4 py-2 text-sm font-black text-black">Play</button>
         </form>
+        {lookup && <p role="status" className="text-sm text-white/70">{lookup}</p>}
+        {url && <div className="flex flex-wrap gap-3 text-sm font-bold">
+          <a href={url} target="_blank" rel="noopener noreferrer" className="rounded-full bg-white/10 px-4 py-2">Open original link ↗</a>
+          {source && subvitoUrl(source) && <a href={`/api/subvito?download=1&url=${encodeURIComponent(source)}`} download className="rounded-full bg-white/10 px-4 py-2">Download video</a>}
+          {source && <button className="rounded-full bg-[#7CFF3A] px-4 py-2 text-black" onClick={() => {
+            window.location.assign(`/watch#${new URLSearchParams({ room: newRoomCode(), src: source })}`);
+          }}>Watch together</button>}
+        </div>}
         <section className="rounded-2xl bg-white/10 p-3">
           <h3 className="text-sm font-black">Phone controller</h3>
           <p className="mt-1 text-xs text-white/60">On the Apple TV, the code is in the corner. Type it here. The pad moves and clicks on the TV.</p>
