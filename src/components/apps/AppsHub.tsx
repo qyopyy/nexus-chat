@@ -91,6 +91,7 @@ import BrowserHub from "@/components/browser/BrowserHub";
 import LinkBioHub, { openLinkBio } from "@/components/linkbio/LinkBioHub";
 import MuseBooth from "@/components/muse/MuseBooth";
 import NexusWeather from "@/components/weather/NexusWeather";
+import PermitPatrol from "./PermitPatrol";
 import SynthRider from "@/components/apps/SynthRider";
 import Subvita from "@/components/apps/Subvita";
 import IpaDownloads from "@/components/apps/IpaDownloads";
@@ -151,6 +152,7 @@ type ToolId =
   | "worldclock"
   | "phonecheck"
   | "rider"
+  | "permitpatrol"
   | "subvita"
   | ProToolId;
 
@@ -173,6 +175,11 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#ff2bd6,#14001f 55%,#7cff6b)",
     emoji: "🏍️",
     Icon: Bike,
+  },
+  {
+    id: "permitpatrol", name: "Permit Patrol", tag: "Tactical comedy RPG",
+    desc: "Fight city hall one square at a time in three turn-based cases.",
+    bg: "linear-gradient(135deg,#526946,#19353a)", emoji: "🧾", Icon: Clipboard,
   },
   {
     id: "subvita",
@@ -698,6 +705,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
       </div>
     );
   }
+  if (tool === "permitpatrol") return <PermitPatrol onBack={backToGrid} />;
   if (tool === "subvita") {
     return (
       <div className="relative h-full min-h-0 flex-1">

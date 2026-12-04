@@ -9,7 +9,7 @@ import { loadRiderRemote, markRiderPass, markRiderPremium } from "@/lib/riderRem
 import {
   PASS_PRICE,
   PREMIUM_PASS_PRICE,
-  RIDER_BIKES,
+  RIDER_BIKES, RIDER_PAINTS, profileLevel, buyBoost,
   RIDER_MAPS,
   RIDER_QUESTS,
   RIDER_SAVE_EVENT,
@@ -118,7 +118,7 @@ export default function SynthRider({ onBack, standalone = false }: { onBack: () 
       const owned = useApp.getState().userBadges[userId] ?? [];
       const siteCheck = owned.some((id) => badges[id]?.key === "verified");
       const next = applyRiderGrant(
-        { ...cur, verified: remote.verified || siteCheck || cur.verified },
+        { ...cur, verified: remote.verified || siteCheck },
         remote,
       );
       saveRider(userId, next);
@@ -439,6 +439,7 @@ export default function SynthRider({ onBack, standalone = false }: { onBack: () 
 
   const map = mapById(save.map);
   const bike = bikeById(save.bike);
+  const paintColor = RIDER_PAINTS.find(p => p.id === save.paint)?.color || bike.color;
   const display = profile?.display_name || "Rider";
 
   const play = () => {
@@ -460,13 +461,13 @@ export default function SynthRider({ onBack, standalone = false }: { onBack: () 
           <RiderMenu
             name={display}
             verified={save.verified}
-            level={passLevel(save.passXp)}
+            level={profileLevel(save.profileXp)}
             coins={save.coins}
             multiplier={loadRules().coinMultiplier}
             elixirs={save.elixirs}
             best={save.best}
             runs={save.runs}
-            bikeColor={bike.color}
+            bikeColor={paintColor}
             onPlay={play}
             onPlus={() => setDesk("quests")}
             onTune={() => setTune(true)}
@@ -491,11 +492,24 @@ export default function SynthRider({ onBack, standalone = false }: { onBack: () 
                 {display}
                 {save.verified && <VerifiedCheck size={16} />}
               </div>
+              <div className="text-sm">Rider level {profileLevel(save.profileXp)} · {save.profileXp % 150}/150 XP</div>
               {profile?.username && <div className="truncate text-xs text-white/55" data-i18n-skip>@{profile.username}</div>}
               <div className="mt-1 text-sm text-white/80">{save.coins.toLocaleString()} coins · best {save.best} · {save.cleared.length}/{RIDER_MAPS.length} levels · pass {passLevel(save.passXp)}</div>
             </div>
           </section>
 
+          {desk === "cards" && <section>
+            <h3 className="mb-2 text-sm font-bold">Bike paint</h3>
+            <div className="flex flex-wrap gap-2">{RIDER_PAINTS.map(paint => <button key={paint.id}
+              disabled={profileLevel(save.profileXp) < paint.level} aria-pressed={save.paint === paint.id}
+              onClick={() => saveRider(userId, { ...save, paint: paint.id })}
+              className="rounded-full border px-3 py-2 text-xs aria-pressed:bg-white/20 disabled:opacity-40"
+              style={{ borderColor: paint.color || bike.color }}>{paint.name}{profileLevel(save.profileXp) < paint.level && ` · Lv ${paint.level}`}</button>)}</div>
+          </section>}
+          {desk === "shop" && <button className="rounded-xl bg-white/10 p-3 text-left disabled:opacity-50" disabled={save.coins < 100}
+            onClick={() => { const next = buyBoost(loadRider(userId)); if (next) saveRider(userId, next); }}>
+            Buy 3 double-XP runs · 100 coins <small>({save.xpBoost} runs remaining)</small>
+          </button>}
           <section className={desk === "motors" ? "max-h-[70vh] overflow-y-auto" : "hidden"}>
             <h3 className="mb-2 text-xs font-bold tracking-widest text-white/50 uppercase">Motors · {save.engines.length}/{RIDER_ENGINES.length}</h3>
             <div className="grid gap-2">
@@ -728,7 +742,7 @@ export default function SynthRider({ onBack, standalone = false }: { onBack: () 
                     <span>
                       <span className="block text-sm font-bold">Level {item.level} · {item.name}</span>
                       <span className={`block text-xs ${selected ? "text-black/60" : "text-white/55"}`}>
-                        {open ? `Ride to ${item.target}${save.cleared.includes(item.id) ? " · cleared" : ""}${featured ? " · featured" : ""}${item.pass ? " · pass" : ""}` : item.pass && !hasPass(save) ? "Rider Pass" : `Clear level ${item.level - 1} first`}
+                        {open ? `Ride to ${item.target}${save.cleared.includes(item.id) ? " · cleared" : ""}${featured ? " · featured" : ""}${item.pass ? " · pass" : ""}` : item.pass && !hasPass(save) ? "Rider Pass" : `Clear level ${item.id === "tidal-relay" ? 8 : item.level - 1} first`}
                       </span>
                     </span>
                     <span className="size-3 rounded-full" style={{ background: item.line }} />
@@ -814,7 +828,7 @@ export default function SynthRider({ onBack, standalone = false }: { onBack: () 
       <RiderTrack
       runId={runId}
       map={map}
-      bikeColor={bike.color}
+      bikeColor={paintColor}
       engine={engineById(save.engine)}
       theme={themeById(save.theme)}
       background={background}

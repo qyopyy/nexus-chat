@@ -77,61 +77,59 @@ export default function RiderDesk() {
     return rows.find((row) => row.username.toLowerCase() === name) ?? null;
   };
 
-  const givePlan = async (days: number) => {
+  const runAction = async (action: () => Promise<void>) => {
     setBusy(true);
+    try { await action(); }
+    catch (error) { toast(error instanceof Error ? error.message : "The request failed. Try again.", "error"); }
+    finally { setBusy(false); }
+  };
+
+  const givePlan = async (days: number) => {
     const hit = await account();
     if (!hit) toast("No account with that username", "error");
     else await setPremium(hit.id, "premium", days);
-    setBusy(false);
   };
 
   const setCheck = async (on: boolean) => {
-    setBusy(true);
     const hit = await account();
     if (!hit) {
       toast("No account with that username", "error");
-      setBusy(false);
       return;
     }
     await refreshBadges();
     const badge = Object.values(useApp.getState().badges).find((b) => b.key === "verified");
     if (!badge) {
       toast("The verified badge is not in the catalog", "error");
-      setBusy(false);
       return;
     }
-    if (on) await grantBadge(hit.id, badge.id);
-    else await revokeBadge(hit.id, badge.id);
+    const changed = await (on ? grantBadge : revokeBadge)(hit.id, badge.id);
+    if (!changed) return;
     const err = await grantRiderFlags(hit.username, { verified: on });
     toast(err ?? (on ? "Blue check on" : "Blue check off"), err ? "error" : "success");
-    setBusy(false);
   };
 
-  const whole = (raw: string) => {
-    const n = Math.floor(Number(raw.replace(/,/g, "")));
-    return Number.isFinite(n) && n > 0 ? n : 0;
+  const whole = (raw: string, limit = 1_000_000_000_000) => {
+    if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw.trim())) return 0;
+    const n = Number(raw.trim().replace(/,/g, ""));
+    return Number.isSafeInteger(n) && n > 0 && n <= limit ? n : 0;
   };
 
   const givePack = async (pack: { coins?: number; elixirs?: number; premium?: boolean; motor?: string; skin?: string; xpBoost?: number }) => {
-    setBusy(true);
     const hit = await account();
     if (!hit) toast("No account with that username", "error");
     else {
       const err = await grantRiderPack(hit.username, pack);
       toast(err ?? "Rider grant saved. It shows up the next time they open the game.", err ? "error" : "success");
     }
-    setBusy(false);
   };
 
   const setPass = async (on: boolean) => {
-    setBusy(true);
     const hit = await account();
     if (!hit) toast("No account with that username", "error");
     else {
       const err = await grantRiderFlags(hit.username, { pass: on });
       toast(err ?? (on ? "Rider Pass on" : "Rider Pass off"), err ? "error" : "success");
     }
-    setBusy(false);
   };
 
   return (
@@ -157,12 +155,12 @@ export default function RiderDesk() {
           <p className="mt-1 text-sm text-sub">Founders, owners, and admins can give Nexus Premium, the Rider Pass, and the blue check to any username. Premium is the site plan. The pass and the check follow that account into Synth Rider.</p>
           <input value={who} onChange={(e) => setWho(e.target.value)} placeholder="username" className="mt-3 w-full rounded-xl bg-bg px-3 py-2 text-sm outline-none" data-i18n-skip />
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={() => void givePlan(365)} className="rounded-full bg-accent px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Free Premium · 1 year</button>
-            <button type="button" disabled={busy} onClick={() => void givePlan(3650)} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Free lifetime</button>
-            <button type="button" disabled={busy} onClick={() => void setPass(true)} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Give Rider Pass</button>
-            <button type="button" disabled={busy} onClick={() => void setPass(false)} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Remove pass</button>
-            <button type="button" disabled={busy} onClick={() => void setCheck(true)} className="rounded-full bg-[#1d9bf0] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Blue check</button>
-            <button type="button" disabled={busy} onClick={() => void setCheck(false)} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Remove check</button>
+            <button type="button" disabled={busy} onClick={() => void runAction(() => givePlan(365))} className="rounded-full bg-accent px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Free Premium · 1 year</button>
+            <button type="button" disabled={busy} onClick={() => void runAction(() => givePlan(3650))} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Free Premium · 10 years</button>
+            <button type="button" disabled={busy} onClick={() => void runAction(() => setPass(true))} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Give Rider Pass</button>
+            <button type="button" disabled={busy} onClick={() => void runAction(() => setPass(false))} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Remove pass</button>
+            <button type="button" disabled={busy} onClick={() => void runAction(() => setCheck(true))} className="rounded-full bg-[#1d9bf0] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Blue check</button>
+            <button type="button" disabled={busy} onClick={() => void runAction(() => setCheck(false))} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Remove check</button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {(["member", "vip", "moderator", "admin"] as const).map((role) => (
@@ -170,16 +168,14 @@ export default function RiderDesk() {
                 key={role}
                 type="button"
                 disabled={busy}
-                onClick={() => void (async () => {
-                  setBusy(true);
+                onClick={() => void runAction(async () => {
                   const hit = await account();
                   if (!hit) toast("No account with that username", "error");
                   else {
                     const ok = await setRole(hit.id, role);
                     toast(ok ? `@${hit.username} is ${role}` : "Could not change that role", ok ? "success" : "error");
                   }
-                  setBusy(false);
-                })()}
+                })}
                 className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40"
               >
                 Role · {role}
@@ -197,7 +193,7 @@ export default function RiderDesk() {
               <input value={boostAmt} onChange={(e) => setBoostAmt(e.target.value)} inputMode="numeric" className="mt-1 w-full rounded-xl bg-bg px-3 py-2 text-sm" />
             </label>
           </div>
-          <p className="mt-2 text-xs text-sub">Type any whole amount. Elixirs and coins are added to that account, with no preset cap in this box.</p>
+          <p className="mt-2 text-xs text-sub">Enter a positive whole number. Each grant supports up to one trillion coins or elixirs, or one billion boost runs.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <select value={motorId} onChange={(e) => setMotorId(e.target.value)} className="max-w-full rounded-xl bg-bg px-2 py-1.5 text-xs">
               {RIDER_ENGINES.map((engine) => <option key={engine.id} value={engine.id}>{engine.name}</option>)}
@@ -207,13 +203,13 @@ export default function RiderDesk() {
             </select>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={() => void givePack({ coins: whole(money) })} className="rounded-full bg-accent px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Add coins</button>
-            <button type="button" disabled={busy} onClick={() => void givePack({ elixirs: whole(elixirAmt) })} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Add elixirs</button>
-            <button type="button" disabled={busy} onClick={() => void givePack({ xpBoost: whole(boostAmt) })} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Add XP boost</button>
-            <button type="button" disabled={busy} onClick={() => void givePack({ motor: motorId })} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Give motor</button>
-            <button type="button" disabled={busy} onClick={() => void givePack({ skin: skinId })} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Give skin</button>
-            <button type="button" disabled={busy} onClick={() => void givePack({ premium: true })} className="rounded-full bg-[#ffe14a] px-3 py-1.5 text-xs font-black text-black disabled:opacity-40">Give premium pass</button>
-            <button type="button" disabled={busy} onClick={() => void givePack({ premium: false })} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Remove premium pass</button>
+            <button type="button" disabled={busy || !whole(money)} onClick={() => void runAction(() => givePack({ coins: whole(money) }))} className="rounded-full bg-accent px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">Add coins</button>
+            <button type="button" disabled={busy || !whole(elixirAmt)} onClick={() => void runAction(() => givePack({ elixirs: whole(elixirAmt) }))} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Add elixirs</button>
+            <button type="button" disabled={busy || !whole(boostAmt, 1_000_000_000)} onClick={() => void runAction(() => givePack({ xpBoost: whole(boostAmt, 1_000_000_000) }))} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Add XP boost</button>
+            <button type="button" disabled={busy} onClick={() => void runAction(() => givePack({ motor: motorId }))} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Give motor</button>
+            <button type="button" disabled={busy} onClick={() => void runAction(() => givePack({ skin: skinId }))} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Give bike</button>
+            <button type="button" disabled={busy} onClick={() => void runAction(() => givePack({ premium: true }))} className="rounded-full bg-[#ffe14a] px-3 py-1.5 text-xs font-black text-black disabled:opacity-40">Give premium pass</button>
+            <button type="button" disabled={busy} onClick={() => void runAction(() => givePack({ premium: false }))} className="rounded-full bg-bg px-3 py-1.5 text-xs font-bold disabled:opacity-40">Remove premium pass</button>
           </div>
         </div>
       )}

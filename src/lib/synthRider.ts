@@ -44,6 +44,8 @@ export type RiderSave = {
   premiumPass: boolean;
   /** Turned on by a founder or admin. Follows the account. */
   grantPremium: boolean;
+  profileXp: number;
+  paint: string;
   passXp: number;
   runs: number;
   /** Score added up across runs. Side quests read this. */
@@ -91,6 +93,12 @@ export const RIDER_MAPS: RiderMap[] = [
   { id: "chrome", name: "Chrome city", level: 8, target: 280, line: "#9ad7ff", sky: ["#071018", "#123044", "#1a1030"], sun: "#dff4ff", amp: 0.17, freq: 0.016, speed: 460, slack: 28 },
   { id: "storm", name: "Violet storm", level: 9, target: 340, line: "#b388ff", sky: ["#120818", "#3a1464", "#1a0530"], sun: "#e0d4ff", amp: 0.28, freq: 0.015, speed: 500, slack: 26, pass: true },
   { id: "founder", name: "Founder night", level: 10, target: 420, line: "#ffd45a", sky: ["#140c00", "#3a2408", "#1a0530"], sun: "#ffe7a3", amp: 0.22, freq: 0.018, speed: 540, slack: 24, pass: true },
+  { id: "tidal-relay", name: "Tidal relay", level: 11, target: 300, line: "#55e6bd", sky: ["#071529", "#163451", "#227c85"], sun: "#fce9ae", amp: 0.15, freq: 0.013, speed: 420, slack: 28 },
+  { id: "glass-viaduct", name: "Glass viaduct", level: 12, target: 355, line: "#83bfff", sky: ["#071529", "#163451", "#227c85"], sun: "#fce9ae", amp: 0.22, freq: 0.009, speed: 432, slack: 28 },
+  { id: "polar-switchback", name: "Polar switchback", level: 13, target: 410, line: "#b7edff", sky: ["#071529", "#163451", "#227c85"], sun: "#fce9ae", amp: 0.21, freq: 0.012, speed: 444, slack: 28 },
+  { id: "lantern-docks", name: "Lantern docks", level: 14, target: 465, line: "#ffd26a", sky: ["#071529", "#163451", "#227c85"], sun: "#fce9ae", amp: 0.18, freq: 0.017, speed: 456, slack: 28 },
+  { id: "copper-canyon", name: "Copper canyon", level: 15, target: 520, line: "#ff976b", sky: ["#071529", "#163451", "#227c85"], sun: "#fce9ae", amp: 0.24, freq: 0.0105, speed: 468, slack: 28 },
+  { id: "aurora-summit", name: "Aurora summit", level: 16, target: 575, line: "#adff89", sky: ["#071529", "#163451", "#227c85"], sun: "#fce9ae", amp: 0.25, freq: 0.014, speed: 480, slack: 28 },
 ];
 
 const STARTER_BIKES: RiderBike[] = [
@@ -128,7 +136,26 @@ const EXTRA_BIKES: RiderBike[] = EXTRA_BIKE_NAMES.map((name, i) => {
   };
 });
 
-export const RIDER_BIKES: RiderBike[] = [...STARTER_BIKES, ...EXTRA_BIKES];
+export const RIDER_BIKES: RiderBike[] = [...STARTER_BIKES, ...EXTRA_BIKES,
+  { id: "kite", name: "Signal Kite", color: "#68dfea", price: 600, climb: 1.16, pay: 1.2 },
+  { id: "courier", name: "Copper Courier", color: "#fe9457", price: 950, climb: 1.12, pay: 1.4 },
+  { id: "wisp", name: "Polar Wisp", color: "#c5eaff", price: 1400, climb: 1.24, pay: 1.55 },
+  { id: "mantis", name: "Circuit Mantis", color: "#97ed50", price: 1900, climb: 1.2, pay: 1.7 },
+];
+
+export const RIDER_PAINTS = [
+  { id: "factory", name: "Factory finish", color: "", level: 1 },
+  { id: "pearl", name: "Pearl", color: "#fff2dd", level: 1 },
+  { id: "lagoon", name: "Blue lagoon", color: "#27ccec", level: 2 },
+  { id: "mango", name: "Mango", color: "#ffab39", level: 3 },
+  { id: "orchid", name: "Electric orchid", color: "#db73ff", level: 4 },
+  { id: "lava", name: "Lava", color: "#ff5943", level: 5 },
+];
+
+export const profileLevel = (xp: number) => 1 + Math.floor(xp / 150);
+export function buyBoost(save: RiderSave): RiderSave | null {
+  return save.coins >= 100 ? { ...save, coins: save.coins - 100, xpBoost: save.xpBoost + 3 } : null;
+}
 
 export const PASS_PRICE = 2500;
 export const PREMIUM_PASS_PRICE = 8000;
@@ -145,7 +172,7 @@ export const RIDER_QUESTS = [
 const QUEST_IDS = RIDER_QUESTS.map((quest) => quest.id);
 
 export function hasPass(save: RiderSave) {
-  return save.pass || save.grantPass;
+  return save.pass || save.grantPass || hasPremium(save);
 }
 
 export function passLevel(xp: number) {
@@ -159,7 +186,7 @@ export function freshSave(): RiderSave {
   return {
     coins: 0, best: 0, bikes: ["stock"], cleared: [], bike: "stock", map: "night",
     pass: false, grantPass: false, verified: false, premiumPass: false, grantPremium: false,
-    passXp: 0, runs: 0, scoreSum: 0, elixirs: 0, xpBoost: 0, claimedQuests: [],
+    paint: "factory", profileXp: 0, passXp: 0, runs: 0, scoreSum: 0, elixirs: 0, xpBoost: 0, claimedQuests: [],
     seenCoins: 0, seenElixirs: 0, seenBoost: 0, theme: "synth", engines: ["pulse"], engine: "pulse",
   };
 }
@@ -173,7 +200,10 @@ export function loadRider(userId: string): RiderSave {
     const owned = Array.isArray(p.bikes) ? p.bikes.filter((id) => RIDER_BIKES.some((b) => b.id === id)) : [];
     const engines = Array.isArray(p.engines) ? p.engines.filter((id) => knownEngine(id)) : [];
     const engine = knownEngine(String(p.engine)) ? String(p.engine) : "pulse";
+    const profileXp = Math.max(0, Math.floor(Number(p.profileXp ?? p.passXp) || 0));
     return withOwnedBike({
+      profileXp,
+      paint: RIDER_PAINTS.find(paint => paint.id === p.paint && paint.level <= profileLevel(profileXp))?.id ?? "factory",
       coins: Math.max(0, Math.floor(Number(p.coins) || 0)),
       best: Math.max(0, Math.floor(Number(p.best) || 0)),
       bikes: owned.length ? owned : base.bikes,
@@ -249,6 +279,8 @@ const RULES_KEY = "nx.rider.rules";
 /** A map is open when it is level 1, already cleared, or the previous level is cleared. Pass maps also need the Rider Pass. */
 export function mapOpen(save: RiderSave, map: RiderMap): boolean {
   if (map.pass && !hasPass(save)) return false;
+  if (save.cleared.includes(map.id)) return true;
+  if (map.id === "tidal-relay") return save.cleared.includes("chrome");
   if (map.level <= 1) return true;
   const prev = RIDER_MAPS.find((m) => m.level === map.level - 1);
   return !!prev && save.cleared.includes(prev.id);
@@ -366,8 +398,9 @@ export function finishRun(save: RiderSave, map: RiderMap, bike: RiderBike, score
     best: Math.max(save.best, score),
     cleared: firstClear ? [...save.cleared, map.id] : save.cleared,
     passXp,
+    profileXp: save.profileXp + gained,
     scoreSum: save.scoreSum + Math.max(0, score),
-    xpBoost: save.xpBoost > 0 ? save.xpBoost - 1 : 0,
+    xpBoost: save.xpBoost > 0 && score > 0 ? save.xpBoost - 1 : save.xpBoost,
     runs: save.runs + 1,
   };
 }

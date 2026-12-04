@@ -29,9 +29,9 @@ test("buying a bike spends coins and a short run does not unlock the map", () =>
   assert.ok(cleared.coins > 20);
 });
 
-test("the garage has fifty extra bikes and a pass that unlocks the last maps", () => {
-  assert.equal(RIDER_BIKES.length, 54);
-  assert.equal(new Set(RIDER_BIKES.map((b) => b.id)).size, 54);
+test("the garage includes the expanded bike catalog and a pass that unlocks the last maps", () => {
+  assert.equal(RIDER_BIKES.length, 58);
+  assert.equal(new Set(RIDER_BIKES.map((b) => b.id)).size, 58);
   assert.equal(RIDER_BIKES.filter((b) => b.pass).length, 10);
   const storm = RIDER_MAPS.find((m) => m.id === "storm");
   assert.ok(storm);
@@ -77,4 +77,44 @@ test("side quests, elixirs, and a staff grant add coins once", () => {
     pass: true, verified: true, premium: true, grantCoins: 25, grantElixirs: 4, xpBoost: 1, motors: ["motor-1"], skins: ["comet"],
   });
   assert.equal(again.coins, 25);
+});
+
+test("new free tracks branch from Chrome and premium grants include pass tracks", () => {
+  const branch = RIDER_MAPS[10];
+  assert.ok(mapOpen({ ...freshSave(), cleared: ["chrome"] }, branch));
+  assert.equal(mapOpen(freshSave(), branch), false);
+  assert.ok(mapOpen({ ...freshSave(), grantPremium: true, cleared: ["chrome"] }, RIDER_MAPS[8]));
+  for (const map of RIDER_MAPS.slice(11)) {
+    assert.ok(mapOpen({ ...freshSave(), cleared: [RIDER_MAPS[map.level-2].id] }, map));
+  }
+});
+
+test("boost bundles stack, affect both XP totals, and survive a zero-score run", async () => {
+  const { buyBoost, profileLevel } = await import("./synthRider.ts");
+  assert.equal(buyBoost(freshSave()), null);
+  const bought = buyBoost({ ...freshSave(), coins: 101, xpBoost: 1, profileXp: 140 })!;
+  assert.equal(bought.coins, 1);
+  assert.equal(finishRun(bought,night,stock,0,rules).xpBoost, 4);
+  const result = finishRun(bought,night,stock,5,rules);
+  assert.equal(result.xpBoost, 3);
+  assert.equal(profileLevel(result.profileXp), 2);
+  assert.equal(result.passXp, 10);
+});
+
+test("older profiles carry their earned XP into the new level and paint system", async () => {
+  const { loadRider, profileLevel } = await import("./synthRider.ts");
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  try {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+      getItem: () => JSON.stringify({ passXp: 325, coins: 75, bikes: ["comet"], bike: "comet", paint: "lava" }),
+    } });
+    const saved = loadRider("legacy");
+    assert.equal(profileLevel(saved.profileXp), 3);
+    assert.equal(saved.paint, "factory");
+    assert.equal(saved.bike, "comet");
+    assert.equal(saved.coins, 75);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
 });

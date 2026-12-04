@@ -46,11 +46,13 @@ export async function setRole(userId: string, role: Profile["site_role"]) {
 export async function grantBadge(userId: string, badgeId: string) {
   const r = await call("admin_grant_badge", { p_user: userId, p_badge: badgeId });
   if (r) await refreshBadges();
+  return !!r;
 }
 
 export async function revokeBadge(userId: string, badgeId: string) {
   const r = await call("admin_revoke_badge", { p_user: userId, p_badge: badgeId });
   if (r) await refreshBadges();
+  return !!r;
 }
 
 export async function createBadge(name: string, icon: string, color: string, description: string, key?: string) {
