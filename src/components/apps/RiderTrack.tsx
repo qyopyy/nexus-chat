@@ -78,6 +78,7 @@ export default function RiderTrack({
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(cv);
+    const palette = theme.id === "synth" ? map : theme;
     const ride = startRide(map, engine);
     const scale = () => Math.min(H / 640, W / 320);
     const ground = (x: number) => H * 0.6 + wireHeight(x, map) * scale();
@@ -177,9 +178,9 @@ export default function RiderTrack({
         ctx.fillRect(0, 0, W, H);
       } else {
         const sky = ctx.createLinearGradient(0, 0, 0, H);
-        sky.addColorStop(0, "#071433");
-        sky.addColorStop(0.42, "#0c3268");
-        sky.addColorStop(1, "#07101c");
+        sky.addColorStop(0, palette.sky[0]);
+        sky.addColorStop(0.42, palette.sky[1]);
+        sky.addColorStop(1, palette.sky[2]);
         ctx.fillStyle = sky;
         ctx.fillRect(0, 0, W, H);
       }
@@ -207,9 +208,9 @@ export default function RiderTrack({
         if (x === 0) ctx.moveTo(x, py);
         else ctx.lineTo(x, py);
       }
-      ctx.strokeStyle = "#ff3df2";
+      ctx.strokeStyle = palette.line;
       ctx.lineWidth = 8;
-      ctx.shadowColor = "#ff4df0";
+      ctx.shadowColor = palette.line;
       ctx.shadowBlur = 18;
       ctx.stroke();
       ctx.shadowBlur = 0;

@@ -47,7 +47,7 @@ export default function RiderMenu({
               {name}
               {verified && <VerifiedCheck size={14} />}
             </div>
-            <div className="text-center text-lg font-black text-[#ffe14a]">{level}</div>
+            <div className="text-center text-lg font-black text-[#ffe14a]">Lv {level}</div>
             <div className="text-center text-[10px] text-white/60">{coins.toLocaleString()} coins</div>
           </div>
         </div>

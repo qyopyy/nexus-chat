@@ -394,8 +394,9 @@ export function MemberAdminExtras({ userId, canManage, onChanged }: { userId: st
   };
   const run = async (fn: () => Promise<boolean>) => {
     setBusy(true);
-    if (await fn()) await refresh();
-    setBusy(false);
+    try { if (await fn()) await refresh(); }
+    catch (error) { toast(error instanceof Error ? error.message : "Account update failed", "error"); }
+    finally { setBusy(false); }
   };
 
   return (
