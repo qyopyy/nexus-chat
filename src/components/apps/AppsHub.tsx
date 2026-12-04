@@ -177,8 +177,8 @@ const TOOLS: {
   {
     id: "subvita",
     name: "Subvita",
-    tag: "Custom link · phone remote",
-    desc: "Paste a video link and play it here. On Apple TV, the same app is the phone controller: type the code on the TV and send the link or move with the pad.",
+    tag: "SubVito · watch together · TV remote",
+    desc: "Open a SubVito episode, download its video, or invite friends to watch in sync. Pair a phone with Apple TV to control playback.",
     bg: "linear-gradient(135deg,#7CFF3A,#071433 60%,#ff3df2)",
     emoji: "▶️",
     Icon: Film,

@@ -14,3 +14,14 @@ test("the phone remote only sends known buttons", () => {
   assert.equal(tvCmd("select"), "select");
   assert.equal(tvCmd("hack"), null);
 });
+
+test("SubVito episode sources resolve relative paths and upgrade the published HTTP file", async () => {
+  const { episodeSource, subvitoUrl } = await import("./subvita.ts");
+  const page = new URL("https://subvito.eu/29-evad/29x01/");
+  assert.equal(episodeSource('<video><source src="http://spdl.subvito.eu/episodes/S29/movie.mp4?a=1&amp;b=2"></video>', page),
+    "https://spdl.subvito.eu/episodes/S29/movie.mp4?a=1&b=2");
+  assert.equal(episodeSource("<video src='/media/test.webm'>", page), "https://subvito.eu/media/test.webm");
+  assert.equal(episodeSource('<source src="https://elsewhere.test/v.mp4">', page), null);
+  for (const url of ["https://subvito.eu.example/a", "https://subvito.eu:8080/a", "https://u@subvito.eu/a"])
+    assert.equal(subvitoUrl(url), null);
+});
