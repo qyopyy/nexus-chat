@@ -1,0 +1,202 @@
+[
+  {
+    "name": "Red flash",
+    "command": "/redflash",
+    "prompt": "Keep my face, outfit and pose. Reframe as a close vertical portrait shot slightly from above, with a small clockwise tilt. Hit my face and jacket with a hard cherry-red flash. Let the red spill form a tight pool on the wall behind my head, fall off quickly at the shoulders, and leave the far corners cold charcoal. Keep pores and jacket creases sharp."
+  },
+  {
+    "name": "Wall shadow",
+    "command": "/wallshadow",
+    "prompt": "Keep my identity and clothes. Place me one step in front of a pale gray wall, full body with my shoes in frame. Shoot from just above eye level with a wide lens. Fire a small white flash from camera right so my head and shoulders cast one bold, hard-edged silhouette to the left. Keep whites bright, floor shadows dense and the corners slightly dark."
+  },
+  {
+    "name": "Ghost trail",
+    "command": "/ghosttrail",
+    "prompt": "Keep me in my original outfit, standing still and sharp beside a low stone wall at night. Make a single translucent trail from my earlier position sweep left across the frame, as if a slow shutter recorded my movement before a flash froze me. Stretch the pale fabric into horizontal streaks. Keep my final face, shoes and the masonry crisp."
+  },
+  {
+    "name": "Fisheye street",
+    "command": "/fisheyestreet",
+    "prompt": "Keep my face and outfit. Frame me close beside a corrugated shop shutter at night using a very wide fisheye lens tilted slightly downward. Bow the shutter lines around the edges. Freeze me with direct white flash while distant traffic lights streak outward along the street. Let the strongest distortion sit at the frame edges and preserve my facial proportions."
+  },
+  {
+    "name": "Glass camera",
+    "command": "/glasscamera",
+    "prompt": "Turn my portrait into a forced-perspective fashion poster. Use an extreme close crop of my outfit as the background, then seat a miniature, full-body version of me on the top edge of a translucent phone camera settings panel. Let my shoes hang in front of the glass. Add restrained white flash, timer and exposure icons. Refract the garment color through the panel and keep my face clear."
+  },
+  {
+    "name": "Burning newspaper",
+    "command": "/burnnewspaper",
+    "prompt": "Keep my face, pose and clothing. Put me in a pale concrete studio and suspend loose newspaper sheets in a broken oval around me. Curl the nearest pages toward the lens and give their torn edges narrow electric-blue flames with tiny amber tips. Leave an open gap around my face. Add soft page shadows to the floor so the sheets feel suspended at different distances."
+  },
+  {
+    "name": "Alley clones",
+    "command": "/alleyclones",
+    "prompt": "Build a vertical wide-angle alley portrait with four versions of me wearing the exact outfit in my source photo. Put one standing in the center, one sitting on a low ledge, one farther down the alley and one extremely close to the camera with only their hands and torso entering from the top. Match the overcast light, vanishing point and contact shadows across all four poses."
+  },
+  {
+    "name": "Diamond rain",
+    "command": "/diamondrain",
+    "prompt": "Keep my identity and clothes. Seat me on the edge of a giant faceted silver gem above cobalt clouds. Let one shoe drop toward the lens. Suspend smaller clear diamonds at several distances, with a few bright streaks falling behind me. Reflect blue sky in the silver facets and keep the brightest glints away from my face."
+  },
+  {
+    "name": "Blue monster",
+    "command": "/bluemonster",
+    "prompt": "Keep my face and outfit. Place me on a dim city street at blue hour, one hand extended. A serpentine dragon made of black smoke coils upward from my palm, its electric-blue eye level with mine. Leave a slim gap between our profiles. Cast a cold reflection on my cheek and fingers while the distant buildings fade into haze."
+  },
+  {
+    "name": "Paris maps",
+    "command": "/parismaps",
+    "prompt": "Keep my face and streetwear. Place me full-length on a sunlit Paris boulevard with the Arc de Triomphe visible down the street. Frame the scene as a phone map preview, with a slim search field reading “Paris, France” at the top and a rounded place card labeled “Paris” across the bottom. Keep my shoes above the card and match my shadow to the trees."
+  },
+  {
+    "name": "Share sheet",
+    "command": "/sharesheet",
+    "prompt": "Build a portrait phone share sheet featuring three different street photos of me in the same outfit. In the largest center image, show me hanging from a blue scaffold bar with one shoe toward the lens. Use narrower standing portraits on each side. Add a white selection header and a short row of share icons below the photos. Keep the central image dominant."
+  },
+  {
+    "name": "Chain swing",
+    "command": "/chainswing",
+    "prompt": "Against a deep blue sky, bring a giant ringed hand in from the top of the frame holding both ends of a silver chain. Seat a miniature version of me in my original outfit at the bottom of the loop, balanced just above a small white cloud. Match the sun direction on my face, the knuckles and the links. Leave open sky around the silhouette."
+  },
+  {
+    "name": "Impossible staircase",
+    "command": "/impossiblestairs",
+    "prompt": "Place multiple versions of me in the same outfit across a tall, gray concrete stairwell. Curve the flights in overlapping spirals around circular skylights. Put the largest figure on the lowest foreground steps and scale down the distant figures with perspective. Let cool daylight skim the stair edges and keep my outfit as the only strong color."
+  },
+  {
+    "name": "Door peephole",
+    "command": "/doorpeephole",
+    "prompt": "Keep my face and outfit recognizable. Photograph me from just above eye level through a round door peephole. Curve the lines of the metal shutter behind me around the glass. Surround the circular image with a thick brushed-metal rim, one bright glint and solid black corners."
+  },
+  {
+    "name": "Car window",
+    "command": "/carwindow",
+    "prompt": "Keep my face and outfit. Show me full length on a daylight street beside a parked red car. Shoot from the passenger seat of a different car. Frame me between its dark roofline and open window sill, with its side mirror close to the lens in the lower left. Focus on me across the street."
+  },
+  {
+    "name": "Hard sun fisheye",
+    "command": "/fisheyefashion",
+    "prompt": "Keep my face and outfit. Lean me against a low stone wall with one knee bent. Shoot full length from near pavement level in hard afternoon sunlight. Use fisheye distortion to bow the building above me, leave a sliver of deep blue sky and let my body cast a short, sharply outlined shadow on the textured stone."
+  },
+  {
+    "name": "Security cam",
+    "command": "/securitycam",
+    "prompt": "Keep my likeness and clothes. Seat me in a shop stockroom among boxes and clothing racks. Frame the whole room from a fixed camera high in one corner, with my shoes and the floor visible. Use flat overhead light, muted color, mild compression grain and a small timestamp in the upper left."
+  },
+  {
+    "name": "Nighttime flash",
+    "command": "/nighttimeflash",
+    "prompt": "Keep my face and clothing. Pose me leaning on a stone window ledge after dark, ankles loosely crossed. Frame my full outfit with a slight handheld tilt. Use hard on-camera flash so fabric, skin and the nearest stonework stand out while the recessed windows fall into deep shadow."
+  },
+  {
+    "name": "Phantom",
+    "command": "/phantom",
+    "prompt": "Keep my face and outfit. Stage a full-length night portrait beside a low red sports car. Place me just ahead of the front wheel. Let the bodywork catch a thin red highlight and cast a red pool across the pavement. Use cool backlight through a little haze to separate my silhouette from the dark wall."
+  },
+  {
+    "name": "Cinematic photo",
+    "command": "/cinematicphoto",
+    "prompt": "Keep my identity and outfit. Frame me from the hips up against ridged metal siding. Let low amber sidelight rake across the ridges and pick out my cheek, knuckles and fabric folds. Keep the opposite side in rich shadow with restrained saturation and fine film grain."
+  },
+  {
+    "name": "Last tram",
+    "command": "/lasttram",
+    "prompt": "Keep my face and outfit. Seat me beside the window of a nearly empty Budapest tram at dusk. Frame me from across the aisle, with a yellow grab rail at one edge. Catch the reflection of my eyes in the glass and let the Danube bridge lights stretch into short amber lines beyond it."
+  },
+  {
+    "name": "Corner shop",
+    "command": "/cornershop",
+    "prompt": "Keep my likeness and clothes. Photograph me from inside a drinks fridge as I reach for a bottle. Use out-of-focus bottle necks to frame the bottom corners. Let the fridge light hit my hand and face while the shop behind me falls into warmer, softer light."
+  },
+  {
+    "name": "Puddle flip",
+    "command": "/puddleflip",
+    "prompt": "Build an upside-down street portrait from my photo. Fill most of the frame with my reflection in a rain puddle, then rotate the image so my reflected face reads upright. Leave my real shoes upside down at the top edge. A single ripple should bend the reflected buildings beside my shoulder."
+  },
+  {
+    "name": "Last wash",
+    "command": "/lastwash",
+    "prompt": "Keep my face and clothes. Photograph me sitting beside a row of laundromat dryers at midnight, chin resting on one hand. Frame the shot straight on. Freeze my expression while a red garment makes a soft circular streak behind one glass dryer door."
+  },
+  {
+    "name": "Blue hour court",
+    "command": "/bluehourcourt",
+    "prompt": "Keep my face and outfit. Place me on a faded outdoor basketball court just after sunset. Shoot full length from the far sideline with the backboard small above my shoulder. Let one floodlight throw my long shadow across a painted white arc and leave the sky deep cobalt."
+  },
+  {
+    "name": "Marble eclipse",
+    "command": "/marbleeclipse",
+    "prompt": "Use my face, clothing and mirror-selfie pose. Set the shot in white-veined black marble. Frame a round backlit mirror directly behind my head so only a slim crescent of cherry-red light escapes on one side. Carry that crescent into a faint red reflection on the polished floor."
+  },
+  {
+    "name": "Prism slice",
+    "command": "/prismslice",
+    "prompt": "Keep my face, pose and clothes. Shoot a tight portrait in neutral window light with a triangular glass prism against the lens edge. Put one narrow band of spectral color across my cheek and let the prism repeat a sliver of my collar in the lower corner. Keep both eyes clear and sharp."
+  },
+  {
+    "name": "Pool light",
+    "command": "/poollight",
+    "prompt": "Keep my features and outfit. Seat me on the tile edge of an indoor pool at night with my shoes on dry ground. Frame my profile above the waterline. Let turquoise light bouncing from the water cast broken wave patterns under my jaw and across the wall behind me."
+  },
+  {
+    "name": "Silver lift",
+    "command": "/silverlift",
+    "prompt": "Keep my likeness and outfit. Center my full-body reflection between the brushed steel walls of a narrow elevator. Use a single overhead strip to draw a white line down each wall. Catch a thin second reflection of my sleeve in the polished door seam as the doors begin to close."
+  },
+  {
+    "name": "Projector dust",
+    "command": "/projectordust",
+    "prompt": "Keep my face and clothing. Stand me beside the beam of an old slide projector in a dark room. Project a faded sunset onto the wall so its horizon crosses my jacket and its sky warms one side of my face. Show dust suspended only inside the beam."
+  },
+  {
+    "name": "Xerox flyer",
+    "command": "/xeroxflyer",
+    "prompt": "Turn my portrait into a photocopied gig flyer pasted to rough concrete. Keep my face legible in chunky black halftone dots. Tear away a strip below my shoulder to reveal an electric-green sheet underneath. Light the paper from the side so the lifted fibers cast tiny shadows."
+  },
+  {
+    "name": "Contact sheet",
+    "command": "/contactsheet",
+    "prompt": "Make a single strip of three black-and-white film frames of me in the same outfit against one plain wall. In the first I glance down, in the second I turn, and in the third I meet the lens. Keep camera position and exposure fixed, with thin black borders and a red grease-pencil circle around the final frame."
+  },
+  {
+    "name": "Crt closeup",
+    "command": "/crtcloseup",
+    "prompt": "Show my source portrait playing on a small curved CRT television in a dim bedroom. Shoot close enough to see the scan lines and a little color bleed on the bright edges of my shirt. Keep the glass bezel visible and catch a soft reflection of a window in one corner of the screen."
+  },
+  {
+    "name": "Riso duo",
+    "command": "/risoduo",
+    "prompt": "Reprint my portrait as a two-ink risograph on cream stock. Build facial shadows with cobalt dots and pick out my jewelry and garment folds in vermilion. Shift the red plate a hair to the right so a fine colored edge appears along my jaw. Let the unprinted paper supply the highlights."
+  },
+  {
+    "name": "Record sleeve",
+    "command": "/recordsleeve",
+    "prompt": "Keep my likeness and outfit. Photograph me holding a vinyl sleeve in front of my torso. Print a close crop of the same shirt on the sleeve and line up its collar and seams with my real clothing. Leave my face above the square and a thumb over its worn cardboard edge to sell the illusion."
+  },
+  {
+    "name": "Pocket city",
+    "command": "/pocketcity",
+    "prompt": "Keep my face and jacket. Frame me waist-up with one hand opening a jacket pocket. Build a miniature city block inside it, its rooftops peeking over the stitched edge. A tiny lit apartment window should cast a warm square onto my fingertip."
+  },
+  {
+    "name": "Moon receipt",
+    "command": "/moonreceipt",
+    "prompt": "Keep my face and streetwear. Show me outside a closed corner shop holding a long curling receipt. Have a tiny three-dimensional moon rise from the paper where the total would be. Let its cool glow shine through the thin paper and between my fingers."
+  },
+  {
+    "name": "Lace orbit",
+    "command": "/laceorbit",
+    "prompt": "Keep my face and outfit. Shoot low with one sneaker large in the foreground and my face visible above it. Let one lace unthread from its top eyelet, make a single weightless orbit around my shoulders, then drop back toward the shoe. Keep the woven fibers sharp nearest the lens."
+  },
+  {
+    "name": "Snow room",
+    "command": "/snowroom",
+    "prompt": "Place a miniature version of me in my original outfit inside a clear snow globe on a windowsill. Build a tiny street corner around my feet, complete with a glowing crossing signal. Put a few flakes in front of my coat and magnify just the outer edge of the street through the thick curved glass."
+  },
+  {
+    "name": "Paper portal",
+    "command": "/paperportal",
+    "prompt": "Preserve my face and outfit in a full-length street portrait printed on matte paper. Fold the lower corner forward and let one of my shoes step over the fold onto the real tabletop. Match the printed pavement to the table perspective and cast a small physical shadow beneath the escaping shoe."
+  }
+]
