@@ -62,6 +62,7 @@ import { DEFAULT_AVATAR, normalizeAvatar, type VAvatar } from "@/lib/vavatar";
 import { cn } from "@/lib/utils";
 import SnapAvatarEditor from "./SnapAvatarEditor";
 import SnapAvatarStage, { type AvatarHandle } from "./SnapAvatarStage";
+import SnapCameraPresets from "./SnapCameraPresets";
 import SnapGallery from "./SnapGallery";
 import SnapShareSheet from "./SnapShareSheet";
 import { roundPosition, sendText, snapNote, type GridStyle, type SnapPrefs } from "@/lib/snapPrefs";
@@ -224,7 +225,7 @@ export default function SnapCamera({
   const [ratio, setRatio] = useState(() => ratioByKey(store.get("snap.ratio")).key);
   const [effectRaw, setEffect] = useState(() => effectByKeyAll(store.get("snap.effect")).key);
   const [expiry, setExpiry] = useState<number | null>(() => parseExpiry(store.get("snap.expiry")));
-  const [panel, setPanel] = useState<null | "effects" | "settings" | "caption">(null);
+  const [panel, setPanel] = useState<null | "effects" | "settings" | "caption" | "presets">(null);
   const [timer, setTimer] = useState(() => parseTimer(store.get("snap.timer")));
   const [countdown, setCountdown] = useState<number | null>(null);
   const [grid, setGrid] = useState(() => store.get("snap.grid") === "1");
@@ -1525,6 +1526,9 @@ export default function SnapCamera({
                   <Grid3x3 className="size-5" />
                 </Tool>
               )}
+              <button type="button" aria-expanded={panel === "presets"} onClick={() => setPanel((p) => p === "presets" ? null : "presets")} className={cn("flex min-h-10 shrink-0 flex-col items-center justify-center rounded-xl px-1 text-[10px] font-semibold", panel === "presets" ? "bg-white text-black" : "bg-black/60 text-white")} aria-label="Camera Presets">
+                <Images className="size-4" /> Presets
+              </button>
               <Tool label="Caption and frames" on={panel === "caption" || !!caption || !!sticker || overlay !== "none"} onClick={() => setPanel((p) => (p === "caption" ? null : "caption"))}>
                 <Type className="size-5" />
               </Tool>
@@ -1602,6 +1606,7 @@ export default function SnapCamera({
             }}
           />
           <div className={cn("relative z-20 px-4 pb-safe-2", compact ? "pt-1.5" : "pt-3")}>
+            {panel === "presets" && <SnapCameraPresets onClose={() => setPanel(null)} />}
             {panel === "effects" && (
               <PanelBox title="Effects" onClose={() => setPanel(null)}>
               <div className="flex flex-wrap gap-1.5 text-[11px]">
