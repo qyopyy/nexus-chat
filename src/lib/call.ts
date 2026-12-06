@@ -1435,11 +1435,20 @@ export function stepDown() {
   broadcastState();
 }
 
+let joinRequest = 0;
 export async function joinCall(conversationId: string, opts: { video?: boolean; listenOnly?: boolean } = {}) {
-  if (!me) return;
-  const st = get();
-  if (st.conversationId === conversationId && st.status !== "idle") return;
-  if (st.status !== "idle") await leaveCall();
+  const request = ++joinRequest;
+  const account = me;
+  if (!account) return false;
+  if (get().conversationId === conversationId && get().status !== "idle") return true;
+  const { data: allowed, error } = await supabase.rpc("pin_call_topic_allowed", { p_topic: "call:" + conversationId });
+  if (request !== joinRequest || me !== account) return false;
+  if (error || !allowed) {
+    toast(error ? "Couldn't check call access. Try again." : "This call is closed or requires admission through Call rooms.", "error");
+    return false;
+  }
+  if (get().status !== "idle") await leaveCall();
+  if (request !== joinRequest || me !== account) return false;
 
   stopRing();
   mySession = crypto.randomUUID();
@@ -1458,7 +1467,7 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
 
   ensureAudio();
   await Promise.all([buildMic(), loadTurn()]);
-  if (get().conversationId !== conversationId) return; // left while waiting for permission
+  if (get().conversationId !== conversationId) return false; // left while waiting for permission
   joinBoostUntil = performance.now() + 2000;
   applyMuteState();
   startTick();
@@ -1549,6 +1558,7 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
   sfx.join();
   startQualityMonitor();
   if (opts.video) await toggleVideo();
+  return true;
 }
 
 export async function leaveCall() {
@@ -1632,8 +1642,7 @@ export function unlockCallAudio() {
 /** Start a call in a DM/group and ring the other members. */
 export async function startCall(conversationId: string, opts: { video?: boolean } = {}) {
   unlockCallAudio();
-  await joinCall(conversationId, opts);
-  if (!me) return;
+  if (!await joinCall(conversationId, opts) || !me) return;
   const { error } = await supabase.from("call_events").insert({ conversation_id: conversationId, caller_id: me, kind: "ring" });
   if (!error) {
     set({ outgoingRing: conversationId });
