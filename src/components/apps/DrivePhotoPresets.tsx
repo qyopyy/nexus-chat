@@ -5,6 +5,7 @@ import { useLiveMap } from "@/lib/liveConfig";
 import { uploadVault, type VaultFile } from "@/lib/protect";
 import { ALL_EFFECTS, BASE_EFFECT_KEYS, applyEffectAll } from "@/lib/snapKit";
 import { availableLooks, packFlags } from "@/lib/snapPack";
+import PresetImageEdit from "../snap/PresetImageEdit";
 import { toast } from "@/store/app";
 
 async function renderCopy(src: string, file: VaultFile, look: typeof ALL_EFFECTS[number]) {
@@ -44,6 +45,7 @@ async function renderCopy(src: string, file: VaultFile, look: typeof ALL_EFFECTS
 
 export default function DrivePhotoPresets({ file, src, onSaved }: { file: VaultFile; src: string; onSaved: (copy: VaultFile) => void }) {
   const looks = availableLooks(ALL_EFFECTS, BASE_EFFECT_KEYS, packFlags(useLiveMap()));
+  const [aiOpen, setAiOpen] = useState(false);
   const [key, setKey] = useState("none");
   const [busy, setBusy] = useState(false);
   const look = looks.find(l => l.key === key) ?? looks[0];
@@ -62,8 +64,18 @@ export default function DrivePhotoPresets({ file, src, onSaved }: { file: VaultF
   };
   return <div className="flex min-h-0 flex-1 flex-col gap-2">
     <img src={src} alt={file.title || file.name} className="min-h-0 w-full flex-1 object-contain" style={{ filter: look.css }} />
+    {aiOpen && <PresetImageEdit load={async () => {
+      const response = await fetch(src);
+      if (!response.ok) throw new Error("Could not load the Drive photo.");
+      const blob = await response.blob();
+      return new File([blob], file.name, { type: blob.type || file.mime || "image/jpeg" });
+    }} action="Save edited copy" onClose={() => setAiOpen(false)} onApply={async edited => {
+      const saved = await uploadVault(edited, file.folder, undefined, { kind: "artwork", original: true });
+      onSaved(saved); setAiOpen(false); toast("Edited copy saved to Drive", "success");
+    }} />}
     <div className="flex shrink-0 items-center justify-between gap-2 px-3 text-xs">
       <b>Photo presets</b>
+      {!aiOpen && <button type="button" className="rounded-full bg-white/10 px-3 py-1.5" onClick={() => setAiOpen(true)}>Camera commands</button>}
       {look.key !== "none" && <button type="button" disabled={busy} onClick={() => void save()} className="rounded-full bg-emerald-400 px-3 py-1.5 font-bold text-black">{busy ? "Saving…" : "Save copy"}</button>}
     </div>
     <div role="group" aria-label="Photo presets" className="flex shrink-0 gap-1.5 overflow-x-auto px-3 pb-1 text-xs">

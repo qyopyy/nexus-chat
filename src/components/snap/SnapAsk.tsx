@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import PresetImageEdit from "./PresetImageEdit";
+import { cameraPreset } from "@/lib/cameraPreset";
 import Modal from "@/components/ui/Modal";
 import { supabase } from "@/lib/supabase";
 import { prepareSnapMedia } from "@/lib/snapAskMedia";
@@ -15,6 +17,7 @@ export default function SnapAsk({ initial, account, onClose }: { initial: File |
     } catch { return []; }
   });
   const [question, setQuestion] = useState("");
+  const preset = cameraPreset(question);
   const [file, setFile] = useState<File | null>(initial);
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
@@ -30,7 +33,7 @@ export default function SnapAsk({ initial, account, onClose }: { initial: File |
 
   const choose = (next: File | null) => { setFile(next); cache.current = null; setError(""); };
   const submit = async () => {
-    if (task.current || (!question.trim() && !file)) return;
+    if (preset || task.current || (!question.trim() && !file)) return;
     const controller = new AbortController();
     task.current = controller;
     setError("");
@@ -75,14 +78,17 @@ export default function SnapAsk({ initial, account, onClose }: { initial: File |
       </div>
       <form className="space-y-2" onSubmit={e => { e.preventDefault(); void submit(); }}>
         <textarea value={question} onChange={e => setQuestion(e.target.value)} disabled={!!pending} maxLength={3000} rows={2} placeholder="Ask a question…" aria-label="Question" className="w-full rounded-xl bg-rail p-3 text-sm" />
-        <p className="text-xs text-sub">Send shares your question and selected media with OpenAI. Videos share four still frames without audio.</p>
+        {preset && (file?.type.startsWith("image/") ? <PresetImageEdit key={preset.command + file.name + file.lastModified} initial={preset.command}
+          load={async () => file} action="Use edited photo" onApply={edited => { choose(edited); setQuestion(""); }} onClose={() => setQuestion("")} />
+          : <p role="status">Add a photo to run {preset.command}.</p>)}
+        {!preset && <p className="text-xs text-sub">Send shares your question and selected media with OpenAI. Videos share four still frames without audio.</p>}
         {file && <div className="flex items-center justify-between gap-2 text-sm"><span className="truncate">{file.name}</span><button type="button" disabled={!!pending} onClick={() => choose(null)}>Remove</button></div>}
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative cursor-pointer rounded-lg bg-side px-3 py-2 text-sm">{file ? "Replace" : "Add photo or video"}
             <input aria-label="Photo or video" type="file" accept="image/*,video/*" disabled={!!pending} className="absolute inset-0 w-full cursor-pointer opacity-0" onChange={e => { const f = e.target.files?.[0]; if (f) choose(f); e.target.value = ""; }} />
           </label>
           <button type="button" disabled={!!pending} onClick={() => { setTurns([]); setQuestion(""); choose(null); }} className="text-sm text-sub">New chat</button>
-          <button disabled={!!pending || (!question.trim() && !file)} className="ml-auto rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Send</button>
+          {!preset && <button disabled={!!pending || (!question.trim() && !file)} className="ml-auto rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Send</button>}
         </div>
         {pending && <p role="status" className="text-sm text-sub">{pending}</p>}
         {error && <p role="alert" className="text-sm text-dnd">{error}</p>}
