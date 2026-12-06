@@ -1,7 +1,7 @@
 import { snapProviderRequest } from "@/lib/snapAiProvider";
 import { rateLimit } from "@/lib/apiGuard";
-import { userFromRequest } from "@/lib/soundcloudServer";
-import { maxAskBytes, parseSnapAsk } from "@/lib/snapAsk";
+import { authenticatedRequest } from "@/lib/soundcloudServer";
+import { canUseExtendedSnap, maxAskBytes, parseSnapAsk } from "@/lib/snapAsk";
 
 export const maxDuration = 60;
 const fail = (error: string, status: number) => Response.json({ error }, { status });
@@ -9,7 +9,8 @@ const fail = (error: string, status: number) => Response.json({ error }, { statu
 export async function POST(req: Request) {
   const limited = rateLimit(req, "snap-ask", 16, 60_000);
   if (limited) return limited;
-  if (!await userFromRequest(req)) return fail("Sign in to Nexus to ask a question.", 401);
+  const session = await authenticatedRequest(req);
+  if (!session) return fail("Sign in to Nexus to ask a question.", 401);
   const key = process.env.OPENAI_API_KEY?.trim();
   if (!key) return fail("Snap AI has not been configured on this Nexus server.", 503);
   const reader = req.body?.getReader();
@@ -30,6 +31,11 @@ export async function POST(req: Request) {
   let body: ReturnType<typeof parseSnapAsk> = null;
   try { body = parseSnapAsk(JSON.parse(json)); } catch { /* malformed input */ }
   if (!body) return fail("Invalid question or attachment.", 400);
+  if (body.extended) {
+    const { data, error } = await session.client.from("profiles").select("site_role").eq("id", session.user.id).maybeSingle();
+    if (error) return fail("Could not verify Extended mode access. Try again.", 503);
+    if (!canUseExtendedSnap(data?.site_role)) return fail("Your account does not have Extended mode access.", 403);
+  }
   const content: Record<string, string>[] = [{ type: "input_text", text: body.question }];
   for (const frame of body.frames) {
     if (frame.seconds !== undefined) content.push({ type: "input_text", text: `Video frame at ${frame.seconds.toFixed(2)} seconds` });
@@ -41,7 +47,7 @@ export async function POST(req: Request) {
     const response = await snapProviderRequest(() => fetch("https://api.openai.com/v1/responses", {
       method: "POST", cache: "no-store",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: process.env.OPENAI_SNAP_MODEL || "gpt-4.1-mini", store: false, max_output_tokens: 1000,
+      body: JSON.stringify({ model: process.env.OPENAI_SNAP_MODEL || "gpt-4.1-mini", store: false, max_output_tokens: body.limits.outputTokens,
         instructions: "You are Snap AI in Nexus Snap. Help with everyday questions in the user's language. For video questions you see only the supplied timestamped stills and have no audio. Be clear about details you cannot determine.",
         input }),
       signal,
