@@ -9,6 +9,7 @@ import { canUseExtendedSnap, snapLimits, type SnapFrame, type SnapTurn } from "@
 import { parseSnapCommand, snapCommands } from "@/lib/snapCommands";
 import { weatherText } from "@/lib/deviceBar";
 import type { PlaceForecast } from "@/lib/weatherForecast";
+import SnapAppearance, { useSnapAppearance } from "./SnapAppearance";
 import SnapResize from "./SnapResize";
 
 const writingPrompts = [
@@ -22,6 +23,7 @@ const mediaPrompts = [
 ];
 
 export default function SnapAsk({ initial, account, siteRole, onClose }: { initial: File | null; account: string; siteRole?: string; onClose: () => void }) {
+  const appearance = useSnapAppearance(account);
   const storage = `nx.snap.ask.${account}`;
   const eligible = canUseExtendedSnap(siteRole);
   const [extended, setExtended] = useState(false);
@@ -159,11 +161,12 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
     }
   };
 
-  return <Modal open onClose={onClose} title="Snap AI" className="max-w-lg text-txt">
+  return <Modal open onClose={onClose} title="Snap AI" style={appearance.style} className="max-w-lg text-txt">
     <div className="flex max-h-[72dvh] flex-col gap-3 overflow-y-auto">
+      <SnapAppearance selection={appearance.selection} select={appearance.select} />
       <div className="min-h-16 overflow-y-auto space-y-3" role="log" aria-label="Conversation">
         {!turns.length && <p className="text-sm text-sub">Ask an everyday question, get help with a caption, or explore a photo or clip.</p>}
-        {turns.map((t,i) => <div key={i} className={t.role === "user" ? "ml-8 rounded-xl bg-accent/15 p-3" : "mr-4 rounded-xl bg-side p-3"}>
+        {turns.map((t,i) => <div key={i} className={t.role === "user" ? "ml-8 rounded-xl bg-bubble-me p-3 text-[color:var(--snap-on-bubble-me,var(--color-txt))]" : "mr-4 rounded-xl bg-bubble p-3"}>
           <b className="text-xs">{t.role === "user" ? "You" : "Snap AI"}</b><p className="whitespace-pre-wrap break-words text-sm">{t.text}</p>
           {t.role === "assistant" && <button className="mt-2 text-xs underline" onClick={async () => {
             try { await navigator.clipboard.writeText(t.text); setCopyStatus("Reply copied."); }
@@ -213,7 +216,7 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
           </label>
           <button type="button" disabled={!!pending} onClick={() => { setTurns([]); setQuestion(""); setCopyStatus(""); choose(null); }} className="text-sm text-sub">New chat</button>
           {pending && <button type="button" onClick={() => { task.current?.abort(); task.current = null; setPending(""); }} className="ml-auto rounded-lg bg-side px-4 py-2 text-sm">Stop</button>}
-          {!pending && !isResize && <button disabled={blocked} className="ml-auto rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{isWeather ? "Check weather" : waitSeconds ? `Send in ${waitSeconds}s` : "Send"}</button>}
+          {!pending && !isResize && <button disabled={blocked} className="ml-auto rounded-lg bg-accent px-4 py-2 text-sm font-bold text-[color:var(--snap-on-accent,white)] disabled:opacity-50">{isWeather ? "Check weather" : waitSeconds ? `Send in ${waitSeconds}s` : "Send"}</button>}
         </div>
         {pending && <p role="status" className="text-sm text-sub">{pending}</p>}
         {error && <p role="alert" className="text-sm text-dnd">{error}</p>}

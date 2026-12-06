@@ -54,7 +54,7 @@ export default function SnapResize({ file }: { file: File | null }) {
     <p className="text-xs text-sub">Fits the whole photo with transparent padding. Resizing happens on your device.</p>
     {!valid && <p role="alert">Choose 1–4096 pixels per side.</p>}
     {(!file || !file.type.startsWith("image/")) && <p>Select a photo to resize.</p>}
-    <button type="button" className="rounded-lg bg-accent px-3 py-2 disabled:opacity-50" disabled={!valid || !file?.type.startsWith("image/") || (!!job && !error && !url)} onClick={() => setJob(j => j + 1)}>{job && !url && !error ? "Resizing…" : "Resize image"}</button>
+    <button type="button" className="rounded-lg bg-accent text-[color:var(--snap-on-accent,white)] px-3 py-2 disabled:opacity-50" disabled={!valid || !file?.type.startsWith("image/") || (!!job && !error && !url)} onClick={() => setJob(j => j + 1)}>{job && !url && !error ? "Resizing…" : "Resize image"}</button>
     {url && <a className="block underline" href={url} download={`${file?.name.replace(/\.[^.]*$/, "")}-${w}x${h}.png`}>Download {w} × {h} PNG</a>}
     {error && <p role="alert">{error}</p>}
   </div>;

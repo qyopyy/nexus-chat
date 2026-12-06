@@ -12,6 +12,7 @@ export default function Modal({
   children,
   footer,
   className,
+  style,
 }: {
   open: boolean;
   onClose: () => void;
@@ -20,6 +21,7 @@ export default function Modal({
   children: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
+  style?: React.CSSProperties;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -33,6 +35,7 @@ export default function Modal({
     <div className="fixed inset-0 z-50 grid animate-fade place-items-center bg-black/70 p-4" onMouseDown={onClose}>
       <div
         className={cn("relative w-full max-w-md animate-pop overflow-hidden rounded-xl bg-chat shadow-2xl", className)}
+        style={style}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <button onClick={onClose} className="absolute top-3 right-3 rounded p-1 text-sub hover:text-txt" aria-label="Close">
