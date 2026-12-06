@@ -1,5 +1,6 @@
 "use client";
 
+import CallRooms from "../call/CallRooms";
 import { ActivityText } from "@/components/profile/NowPlaying";
 import { useMemo, useState } from "react";
 import { Check, MessageCircle, Phone, UserMinus, UserPlus, Users, X } from "lucide-react";
@@ -14,6 +15,7 @@ import NameTag from "@/components/ui/NameTag";
 type Tab = "online" | "all" | "pending" | "add";
 
 export default function FriendsView() {
+  const [rooms, setRooms] = useState(false);
   const [tab, setTab] = useState<Tab>("online");
   const friendships = useApp((s) => s.friendships);
   const presence = useApp((s) => s.presence);
@@ -47,6 +49,7 @@ export default function FriendsView() {
 
   return (
     <div className="flex h-full min-h-0">
+      {rooms && <CallRooms source={null} onClose={() => setRooms(false)} />}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="shrink-0 border-b border-black/25 md:flex md:h-14 md:items-center md:gap-2 md:px-3 md:shadow-sm">
           <div className="flex items-center gap-2 px-4 pt-2 pb-2 md:p-0">
@@ -61,6 +64,7 @@ export default function FriendsView() {
           </div>
           <div className="mx-1 hidden h-6 w-px bg-line md:block" />
           <div className="no-scrollbar flex items-center gap-2 overflow-x-auto px-4 pb-3 md:gap-2 md:p-0">
+            <button type="button" className="shrink-0 rounded-full bg-side px-3 py-1 text-sm font-semibold" onClick={() => setRooms(true)}>Call rooms</button>
             {(["online", "all", "pending"] as const).map((t) => (
               <button
                 key={t}

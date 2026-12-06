@@ -284,6 +284,9 @@ export function useRealtime(userId: string | null) {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "call_events" }, ({ new: row }) => {
         onCallEvent(row as CallEvent);
       })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "pin_call_guests", filter: `user_id=eq.${userId}` }, ({ new: row }) => {
+        if (row.invited && useApp.getState().myStatus !== "dnd") toast("New group call invitation. Open Call rooms in a chat to join.");
+      })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "game_invites" }, ({ new: row }) => {
         onInviteRow(row as Parameters<typeof onInviteRow>[0]);
       })
