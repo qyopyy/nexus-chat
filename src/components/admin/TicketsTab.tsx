@@ -18,29 +18,46 @@ export default function TicketsTab() {
   const [rows, setRows] = useState<Ticket[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const [hasNext, setHasNext] = useState(false);
+  const [oldest, setOldest] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const load = () => setRevision(n => n + 1);
+  const pageSize = 25;
+  useEffect(() => {
+    let current = true;
     setRows(null);
     setError(null);
-    let q = supabase.from("support_tickets").select("id,ticket_no,name,email,category,subject,status,user_id,created_at,updated_at").order("updated_at", { ascending: false }).limit(100);
-    if (status !== "all") q = q.eq("status", status);
-    const { data, error: queryError } = await q;
-    if (queryError) {
-      setError(queryError.message);
-      setRows([]);
-      return;
-    }
-    setRows((data ?? []) as Ticket[]);
-  }, [status]);
-  useEffect(() => {
-    void load();
-  }, [load]);
+    const fetchPage = async () => {
+      let q = supabase.from("support_tickets").select("id,ticket_no,name,email,category,subject,status,user_id,created_at,updated_at");
+      if (status !== "all") q = q.eq("status", status);
+      if (search) {
+        const number = /^#?(\d+)$/.exec(search);
+        if (number) q = q.eq("ticket_no", number[1]);
+        else q = q.ilike("subject", "%" + search.replace(/[\\%_]/g, "\\$&") + "%");
+      }
+      const start = page * pageSize;
+      const { data, error } = await q.order("updated_at", { ascending: oldest }).order("id", { ascending: oldest }).range(start, start + pageSize);
+      if (!current) return;
+      if (error) throw error;
+      if (!data?.length && page > 0) { setPage(page - 1); return; }
+      setHasNext((data?.length ?? 0) > pageSize);
+      setRows((data ?? []).slice(0, pageSize) as Ticket[]);
+    };
+    void fetchPage().catch(e => {
+      if (current) { setError(errorText(e)); setRows([]); setHasNext(false); }
+    });
+    return () => { current = false; };
+  }, [status, page, oldest, search, revision]);
 
   return (
     <>
       <div className="mb-3 flex items-center gap-2">
         <div className="flex rounded-lg bg-side p-1">
           {(["open", "answered", "closed", "all"] as const).map((s) => (
-            <button key={s} onClick={() => setStatus(s)} className={cn("rounded-md px-3 py-1.5 text-sm font-semibold capitalize", status === s ? "bg-accent text-white" : "text-sub hover:text-txt")}>
+            <button key={s} onClick={() => { setStatus(s); setPage(0); setOpen(null); }} className={cn("rounded-md px-3 py-1.5 text-sm font-semibold capitalize", status === s ? "bg-accent text-white" : "text-sub hover:text-txt")}>
               {s}
             </button>
           ))}
@@ -49,11 +66,17 @@ export default function TicketsTab() {
           Contact page ↗
         </a>
       </div>
+      <form className="mb-3 flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); setSearch(query.trim()); setPage(0); setOpen(null); }}>
+        <input aria-label="Ticket number or subject" placeholder="Ticket # or subject" value={query} onChange={e => setQuery(e.target.value)} className="min-w-0 flex-1 rounded bg-side px-2 py-1" />
+        <button className="rounded bg-side px-2">Search</button>
+        <button type="button" className="rounded bg-side px-2" onClick={() => { setOldest(!oldest); setPage(0); }}>{oldest ? "Oldest first" : "Newest first"}</button>
+        <button type="button" className="rounded bg-side px-2" onClick={load}>Refresh</button>
+      </form>
       {error && <p className="mb-3 rounded-xl bg-side px-3 py-2 text-sm text-[#ff8a8c]">{error}</p>}
       {rows === null ? (
         <p className="py-6 text-center text-sub">Loading…</p>
-      ) : rows.length === 0 ? (
-        <p className="rounded-xl bg-side py-10 text-center text-sub">No {status === "all" ? "" : status} tickets. 🎉</p>
+      ) : error ? null : rows.length === 0 ? (
+        <p className="rounded-xl bg-side py-10 text-center text-sub">{search ? "No matching tickets." : "No tickets in this queue."}</p>
       ) : (
         <div className="space-y-1.5">
           {rows.map((t) => (
@@ -73,6 +96,11 @@ export default function TicketsTab() {
           ))}
         </div>
       )}
+      {rows && !error && (page > 0 || hasNext) && <div className="mt-3 flex justify-between text-sm">
+        <button disabled={page === 0} onClick={() => setPage(p => p - 1)}>Previous</button>
+        <span>Page {page + 1}</span>
+        <button disabled={!hasNext} onClick={() => setPage(p => p + 1)}>Next</button>
+      </div>}
     </>
   );
 }

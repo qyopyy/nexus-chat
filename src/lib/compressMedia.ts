@@ -466,25 +466,41 @@ async function probe(file: Blob): Promise<{ w: number; h: number; dur: number; f
 
 /** Downscale + high-quality JPEG (keeps PNG only when it stays smaller). */
 export async function compressImage(file: File, maxEdge = 1600, quality = 0.9): Promise<{ blob: Blob; w: number; h: number }> {
-  const bmp = await createImageBitmap(file).catch(() => null);
-  if (!bmp) return { blob: file, w: 0, h: 0 };
-  const k = Math.min(1, maxEdge / Math.max(bmp.width, bmp.height));
-  const w = Math.round(bmp.width * k);
-  const h = Math.round(bmp.height * k);
-  const smallEnough = k === 1 && file.size < 900_000 && /jpe?g|webp/i.test(file.type);
-  if (smallEnough) {
-    bmp.close();
-    return { blob: file, w, h };
+  const bitmap = typeof createImageBitmap === "function" ? await createImageBitmap(file).catch(() => null) : null;
+  let source: ImageBitmap | HTMLImageElement;
+  let url: string | undefined;
+  try {
+    if (bitmap) source = bitmap;
+    else {
+      url = URL.createObjectURL(file);
+      const img = new Image();
+      const loaded = new Promise<boolean>(resolve => {
+        img.onload = () => resolve(true);
+        img.onerror = () => resolve(false);
+      });
+      img.src = url;
+      if (!(await loaded)) return { blob: file, w: 0, h: 0 };
+      source = img;
+    }
+    const width = bitmap?.width ?? (source as HTMLImageElement).naturalWidth;
+    const height = bitmap?.height ?? (source as HTMLImageElement).naturalHeight;
+    const k = Math.min(1, maxEdge / Math.max(width, height));
+    const w = Math.max(1, Math.round(width * k));
+    const h = Math.max(1, Math.round(height * k));
+    if (k === 1 && file.size < 900_000 && /jpe?g|webp/i.test(file.type)) return { blob: file, w, h };
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d");
+    if (!g) throw new Error("Could not resize the picture.");
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(source, 0, 0, w, h);
+    const jpeg = await new Promise<Blob>((resolve, reject) => c.toBlob(b => b ? resolve(b) : reject(new Error("Could not encode the picture.")), "image/jpeg", quality));
+    if (k === 1 && /png/i.test(file.type) && file.size < jpeg.size) return { blob: file, w, h };
+    return { blob: jpeg, w, h };
+  } finally {
+    bitmap?.close();
+    if (url) URL.revokeObjectURL(url);
   }
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const g = c.getContext("2d")!;
-  g.imageSmoothingEnabled = true;
-  g.imageSmoothingQuality = "high";
-  g.drawImage(bmp, 0, 0, w, h);
-  bmp.close();
-  const jpeg = await new Promise<Blob>((res) => c.toBlob((b) => res(b ?? file), "image/jpeg", quality));
-  if (/png/i.test(file.type) && file.size < jpeg.size) return { blob: file, w, h };
-  return { blob: jpeg, w, h };
 }

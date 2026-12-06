@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bannerBackground, bannerStyle, isAnimatedWebp, normalizeHex, planProfileImage, uploadable } from "./profileLook.ts";
+import { bannerBackground, bannerStyle, isAnimatedWebp, normalizeHex, planProfileImage, profileImageType, uploadable } from "./profileLook.ts";
 
 test("banner colour: hex, gradient, junk", () => {
   assert.equal(normalizeHex("#ABC"), "#aabbcc");
@@ -22,12 +22,12 @@ test("banner style: picture wins, hostile urls are cleaned", () => {
   assert.equal(bannerStyle("javascript:alert(1)", "#fff").background, "linear-gradient(135deg, #ffffff, #ffffff66)");
 });
 
-test("upload plan: animated kept, heic refused, big refused", () => {
+test("upload plan: animated kept, heic sent to decoder, big refused", () => {
   assert.deepEqual(planProfileImage({ type: "image/gif", size: 2e6 }), { ok: true, keepOriginal: true, ext: "gif" });
   assert.equal((planProfileImage({ type: "image/gif", size: 9e6 }) as { ok: false }).ok, false);
   assert.deepEqual(planProfileImage({ type: "image/png", size: 2e6 }), { ok: true, keepOriginal: false, ext: "jpg" });
   assert.deepEqual(planProfileImage({ type: "image/webp", size: 2e6 }, true), { ok: true, keepOriginal: true, ext: "webp" });
-  assert.match((planProfileImage({ type: "image/heic", size: 2e6 }) as { error: string }).error, /HEIC/);
+  assert.deepEqual(planProfileImage({ type: "image/heic", size: 2e6 }), { ok: true, keepOriginal: false, ext: "jpg" });
   assert.equal(planProfileImage({ type: "image/png", size: 50e6 }).ok, false);
   assert.equal(planProfileImage({ type: "application/pdf", size: 10 }).ok, false);
   assert.equal(uploadable("image/heic"), null);
@@ -46,4 +46,12 @@ test("animated webp detection", () => {
   assert.equal(isAnimatedWebp(mk(true)), true);
   assert.equal(isAnimatedWebp(mk(false)), false);
   assert.equal(isAnimatedWebp(new Uint8Array(4)), false);
+});
+
+
+test("mobile file pickers preserve GIF and WebP even without a MIME type", () => {
+  const bytes = (s: string) => new TextEncoder().encode(s);
+  assert.equal(profileImageType("", bytes("GIF89a")), "image/gif");
+  assert.equal(profileImageType("", bytes("RIFF0000WEBP")), "image/webp");
+  assert.equal(profileImageType("image/png", bytes("test")), "image/png");
 });
