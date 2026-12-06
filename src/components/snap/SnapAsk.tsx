@@ -6,6 +6,11 @@ import { supabase } from "@/lib/supabase";
 import { prepareSnapMedia } from "@/lib/snapAskMedia";
 import { canUseExtendedSnap, snapLimits, type SnapFrame, type SnapTurn } from "@/lib/snapAsk";
 
+import { parseSnapCommand, snapCommands } from "@/lib/snapCommands";
+import { weatherText } from "@/lib/deviceBar";
+import type { PlaceForecast } from "@/lib/weatherForecast";
+import SnapResize from "./SnapResize";
+
 const writingPrompts = [
   ["Plan my day", "Help me plan my day. Ask about my priorities and available time first."],
   ["Draft a reply", "Help me draft a reply. Ask who I’m replying to and what I want to say."],
@@ -32,6 +37,10 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
     try { return (sessionStorage.getItem(storage + ".draft") || "").slice(0, snapLimits.extended.question); }
     catch { return ""; }
   });
+  const slash = parseSnapCommand(question);
+  const isWeather = slash?.command?.name === "weather";
+  const isResize = slash?.command?.name === "resize";
+  const localCommand = isResize || isWeather;
   const [file, setFile] = useState<File | null>(initial);
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
@@ -69,7 +78,7 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
     setMediaError("");
     setPrepared(null);
     setExcluded([]);
-    if (!file) return;
+    if (!file || localCommand) return;
     const controller = new AbortController();
     void prepareSnapMedia(file, controller.signal).then(result => {
       if (!controller.signal.aborted) setPrepared({ file, frames: result });
@@ -77,7 +86,7 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
       if (!controller.signal.aborted) setMediaError(e instanceof Error ? e.message : "Could not read the attachment.");
     });
     return () => controller.abort();
-  }, [file]);
+  }, [file, localCommand]);
   const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => () => { task.current?.abort(); }, []);
@@ -87,13 +96,34 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
   }, [storage, turns, pending]);
 
   const choose = (next: File | null) => { setFile(next); setError(""); };
+  const expandedPrompt = slash?.command?.prompt ? [slash.command.prompt, slash.args].filter(Boolean).join("\n") : question.trim();
+  const tooLong = Math.max(expandedPrompt.length, question.length) > limits.question;
+  const blocked = tooLong || isResize || (isWeather
+    ? !slash?.args || slash.args.length > 80
+    : !!(slash && !slash.command) || waitSeconds > 0 || (!!file && !selectedFrames.length) || (!question.trim() && !file));
   const submit = async () => {
-    if (question.length > limits.question || task.current || Date.now() < retryUntil || (file && !selectedFrames.length) || (!question.trim() && !file)) return;
+    if (blocked || task.current) return;
     const controller = new AbortController();
     task.current = controller;
     setError("");
     const prompt = question.trim() || "Describe what you can see.";
     try {
+      if (isWeather && slash) {
+        setPending("Checking weather…");
+        const response = await fetch(`/api/weather/forecast?${new URLSearchParams({ q: slash.args })}`, { signal: controller.signal });
+        const forecast = await response.json() as PlaceForecast & { error?: string };
+        controller.signal.throwIfAborted();
+        if (!response.ok || !forecast.now) throw new Error(forecast.error || "Weather is unavailable.");
+        const { now } = forecast;
+        const day = forecast.days[0];
+        const place = [forecast.name, forecast.country].filter(Boolean).join(", ");
+        const text = `${place} · ${now.tempC}°C · ${weatherText(now.code, now.isDay).text}` +
+          (day ? `\nHigh ${day.maxC}°C · Low ${day.minC}°C` : "") +
+          (now.time ? `\n${now.time.replace("T", " ")} local time · Open-Meteo` : "");
+        setTurns([...turns, { role: "user", text: prompt }, { role: "assistant", text }].slice(-limits.turns) as SnapTurn[]);
+        setQuestion("");
+        return;
+      }
       setPending("Thinking…");
       const { data } = await supabase.auth.getSession();
       controller.signal.throwIfAborted();
@@ -101,7 +131,7 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
       const res = await fetch("/api/snap/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
-        body: JSON.stringify({ mode, question: prompt, history: turns.slice(-limits.turns).map(t => ({ role: t.role, text: t.text.slice(0, limits.turnChars) })), frames: selectedFrames }),
+        body: JSON.stringify({ mode, question: expandedPrompt || prompt, history: turns.slice(-limits.turns).map(t => ({ role: t.role, text: t.text.slice(0, limits.turnChars) })), frames: selectedFrames }),
         signal: controller.signal,
       });
       const result = await res.json().catch(() => null);
@@ -147,19 +177,27 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
         {!pending && !question && <div className="flex flex-wrap gap-2">
           {(file ? mediaPrompts : writingPrompts).map(([label, prompt]) => <button key={label} type="button" className="rounded-full bg-side px-3 py-1 text-xs"
             onClick={() => { setQuestion(prompt); input.current?.focus(); }}>{label}</button>)}
+          <button type="button" className="rounded-full bg-side px-3 py-1 text-xs" onClick={() => { setQuestion("/"); input.current?.focus(); }}>Slash commands</button>
         </div>}
         {eligible && <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={mode === "extended"} disabled={!!pending} onChange={e => setExtended(e.target.checked)} />
           Extended mode
         </label>}
         {mode === "extended" && <p className="text-xs text-sub">Ask up to 12,000 characters, include 32 recent messages, and get longer replies.</p>}
-        {question.length > limits.question && <p role="alert" className="text-xs text-dnd">Shorten your draft to {limits.question.toLocaleString()} characters to send in this mode.</p>}
+        {tooLong && <p role="alert" className="text-xs text-dnd">Shorten your draft to {limits.question.toLocaleString()} characters to send in this mode.</p>}
         <textarea ref={input} value={question} onChange={e => setQuestion(e.target.value)} disabled={!!pending} maxLength={limits.question} rows={2} placeholder="Ask a question…" aria-label="Question" className="w-full rounded-xl bg-rail p-3 text-sm" />
-        <p className="text-xs text-sub">Send shares your question and selected media with OpenAI. For video, choose which sampled frames to share. Audio is omitted.</p>
+        {slash && !slash.command && <div className="flex flex-wrap gap-2" aria-label="Slash commands">
+          {snapCommands.filter(c => c.name.startsWith(slash.token) || (c.name === "weather" && "wheather".startsWith(slash.token))).map(c =>
+            <button type="button" key={c.name} className="rounded-lg bg-side px-2 py-1 text-sm" onClick={() => { setQuestion("/" + c.name + " " + slash.args); input.current?.focus(); }}>/{c.name} · {c.hint}</button>)}
+          {!!slash.token && <button type="button" className="text-xs underline" onClick={() => setQuestion("/")}>Show all commands</button>}
+        </div>}
+        {isResize && <SnapResize key={file ? file.name + file.lastModified : ""} file={file} />}
+        {isWeather && <p className="text-xs text-sub">Enter a city after /weather, e.g. /weather Budapest. Nexus Weather looks up the city using Open-Meteo.</p>}
+        {!localCommand && <p className="text-xs text-sub">Send shares your question and selected media with OpenAI. For video, choose which sampled frames to share. Audio is omitted.</p>}
         {file && <div className="flex items-center justify-between gap-2 text-sm"><span className="truncate">{file.name}</span><button type="button" disabled={!!pending} onClick={() => choose(null)}>Remove</button></div>}
-        {file && !prepared && !mediaError && <p role="status" className="text-xs text-sub">Preparing preview…</p>}
+        {!localCommand && file && !prepared && !mediaError && <p role="status" className="text-xs text-sub">Preparing preview…</p>}
         {file && mediaError && <p role="alert" className="text-sm text-dnd">{mediaError}</p>}
-        {frames.length > 0 && <div className="flex flex-wrap gap-2">
+        {!localCommand && frames.length > 0 && <div className="flex flex-wrap gap-2">
           {frames.map((frame, i) => frame.seconds === undefined
             ? <img key={i} src={frame.image} alt="Photo to send" className="h-20 max-w-full rounded-lg object-contain" />
             : <button key={i} type="button" disabled={!!pending} aria-label={`Frame at ${frame.seconds.toFixed(1)} seconds`} aria-pressed={!excluded.includes(i)}
@@ -170,12 +208,12 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
               </button>)}
         </div>}
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative cursor-pointer rounded-lg bg-side px-3 py-2 text-sm">{file ? "Replace" : "Add photo or video"}
-            <input aria-label="Photo or video" type="file" accept="image/*,video/*" disabled={!!pending} className="absolute inset-0 w-full cursor-pointer opacity-0" onChange={e => { const f = e.target.files?.[0]; if (f) choose(f); e.target.value = ""; }} />
+          <label className="relative cursor-pointer rounded-lg bg-side px-3 py-2 text-sm">{file ? "Replace" : isResize ? "Add photo" : "Add photo or video"}
+            <input aria-label="Photo or video" type="file" accept={isResize ? "image/*" : "image/*,video/*"} disabled={!!pending} className="absolute inset-0 w-full cursor-pointer opacity-0" onChange={e => { const f = e.target.files?.[0]; if (f) choose(f); e.target.value = ""; }} />
           </label>
           <button type="button" disabled={!!pending} onClick={() => { setTurns([]); setQuestion(""); setCopyStatus(""); choose(null); }} className="text-sm text-sub">New chat</button>
           {pending && <button type="button" onClick={() => { task.current?.abort(); task.current = null; setPending(""); }} className="ml-auto rounded-lg bg-side px-4 py-2 text-sm">Stop</button>}
-          {!pending && <button disabled={question.length > limits.question || waitSeconds > 0 || (!!file && !selectedFrames.length) || (!question.trim() && !file)} className="ml-auto rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{waitSeconds ? `Send in ${waitSeconds}s` : "Send"}</button>}
+          {!pending && !isResize && <button disabled={blocked} className="ml-auto rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{isWeather ? "Check weather" : waitSeconds ? `Send in ${waitSeconds}s` : "Send"}</button>}
         </div>
         {pending && <p role="status" className="text-sm text-sub">{pending}</p>}
         {error && <p role="alert" className="text-sm text-dnd">{error}</p>}
