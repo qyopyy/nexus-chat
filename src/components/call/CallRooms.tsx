@@ -14,6 +14,8 @@ const button = "rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white 
 const validPin = (s: string) => /^[0-9]{4}$/.test(s);
 
 export default function CallRooms({ source, onClose }: { source: string | null; onClose: () => void }) {
+  const user = useApp(s => s.userId);
+  const [enabled, setEnabled] = useState(false);
   const spaces = useApp(s => s.spaces);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,10 +31,15 @@ export default function CallRooms({ source, onClose }: { source: string | null; 
   const lock = useRef(false);
   const room = rooms.find(r => r.id === selected);
   const reload = useCallback(async () => {
+    if (!user) return;
+    const pref = await supabase.from("user_privacy").select("pin_calls_enabled").eq("user_id",user).maybeSingle();
+    if (pref.error) throw new Error(pref.error.message);
+    setEnabled(!!pref.data?.pin_calls_enabled);
+    if (!pref.data?.pin_calls_enabled) { setRooms([]); return; }
     const { data, error } = await supabase.rpc("pin_call_list");
     if (error) throw new Error(error.message);
     setRooms(data || []);
-  }, []);
+  }, [user]);
   useEffect(() => {
     const refresh = () => { void reload().catch(e => setError(e.message)).finally(() => setLoading(false)); };
     refresh();
@@ -61,6 +68,8 @@ export default function CallRooms({ source, onClose }: { source: string | null; 
   }
   return createPortal(<Modal open title="Call rooms" onClose={onClose}>
     <div className="max-h-[70dvh] space-y-4 overflow-y-auto text-txt">
+      {!enabled && <p role="status">{loading ? "Loading…" : "Enable PIN-protected calls in Settings → Privacy & Safety to use call rooms."}</p>}
+      {enabled && <>
       <details className="rounded-lg bg-side p-3" open={!rooms.length && !loading || undefined}>
         <summary className="cursor-pointer font-semibold">Create a PIN call</summary>
         <div className="mt-2 space-y-2">
@@ -96,6 +105,7 @@ export default function CallRooms({ source, onClose }: { source: string | null; 
           await reload(); setSelected(""); setMessage("Room closed to new connections.");
         })}>Close entry</button>}
       </div>}
+      </>}
       {message && <p role="status" className="text-sm">{message}</p>}
       {error && <p role="alert" className="text-sm text-dnd">{error}</p>}
     </div>
