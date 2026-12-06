@@ -62,6 +62,7 @@ import { DEFAULT_AVATAR, normalizeAvatar, type VAvatar } from "@/lib/vavatar";
 import { cn } from "@/lib/utils";
 import SnapAvatarEditor from "./SnapAvatarEditor";
 import SnapAvatarStage, { type AvatarHandle } from "./SnapAvatarStage";
+import SnapAsk from "./SnapAsk";
 import SnapCameraPresets from "./SnapCameraPresets";
 import SnapGallery from "./SnapGallery";
 import SnapShareSheet from "./SnapShareSheet";
@@ -287,6 +288,8 @@ export default function SnapCamera({
   const [cams, setCams] = useState<{ id: string; label: string }[]>([]);
   const [qInfo, setQInfo] = useState(() => snapQueueInfo());
   const [saved, setSaved] = useState<Saved | null>(null);
+  const account = useApp(s => s.userId);
+  const [asking, setAsking] = useState(false);
   const [gallery, setGallery] = useState(false);
   const [voice, setVoice] = useState(false);
   const [picker, setPicker] = useState(false);
@@ -540,10 +543,10 @@ export default function SnapCamera({
 
   // (re)start the camera when the side, mode or quality changes
   useEffect(() => {
-    if (shot || gallery || voice || avatarOn || liveOpen) return;
+    if (shot || asking || gallery || voice || avatarOn || liveOpen) return;
     void start(facing, mode === "video", qKey);
     return stop;
-  }, [facing, mode, qKey, camTick, shot, gallery, voice, avatarOn, liveOpen, start, stop]);
+  }, [facing, mode, qKey, camTick, shot, asking, gallery, voice, avatarOn, liveOpen, start, stop]);
 
   /** next webcam / lens: picks the following camera in the list and restarts the preview */
   const nextCamera = useCallback(() => {
@@ -569,7 +572,7 @@ export default function SnapCamera({
 
   // iOS stops the camera when another app (like the iPhone Camera) takes it. Bring it back when we return.
   useEffect(() => {
-    if (shot || gallery || voice || avatarOn || liveOpen) return;
+    if (shot || asking || gallery || voice || avatarOn || liveOpen) return;
     const back = () => {
       if (document.visibilityState !== "visible" || recording) return;
       if (streamRef.current && streamIsDead(streamRef.current.getVideoTracks()[0])) void start(facing, mode === "video", qKey);
@@ -582,7 +585,7 @@ export default function SnapCamera({
       window.removeEventListener("focus", back);
       window.removeEventListener("pageshow", back);
     };
-  }, [shot, gallery, voice, avatarOn, liveOpen, recording, facing, mode, qKey, start]);
+  }, [shot, asking, gallery, voice, avatarOn, liveOpen, recording, facing, mode, qKey, start]);
 
   // keep the screen on while the camera is open
   useEffect(() => {
@@ -1254,7 +1257,7 @@ export default function SnapCamera({
   // Space / Enter (or a Bluetooth remote) works as the shutter on the camera screen
   const shootRef = useRef(shoot);
   shootRef.current = shoot;
-  const keyOk = prefs.keyboardShutter && !shot && !gallery && panel === null;
+  const keyOk = prefs.keyboardShutter && !shot && !asking && !gallery && panel === null;
   useEffect(() => {
     if (!keyOk) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1430,6 +1433,8 @@ export default function SnapCamera({
             "NEXUS SNAP"
           )}
         </div>
+        <button type="button" disabled={!account || recording || countdown !== null} onClick={() => setAsking(true)}
+          className="shrink-0 rounded-full bg-white/10 px-3 py-2 text-xs font-bold disabled:opacity-40">Ask AI</button>
         {!shot && !avatarOn ? (
           <button
             type="button"
@@ -1931,6 +1936,7 @@ export default function SnapCamera({
           onClose={() => setEditor(false)}
         />
       )}
+      {asking && account && <SnapAsk key={account} initial={shot && !shot.live ? shot.file : null} account={account} onClose={() => setAsking(false)} />}
       {settings && <SnapSettings onClose={() => setSettings(false)} />}
       {liveOpen && <SnapLive onClose={() => setLiveOpen(false)} />}
       {petOpen && (
