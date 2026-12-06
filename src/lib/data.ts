@@ -68,11 +68,20 @@ export async function updateMyProfile(
   quiet = false,
 ) {
   const id = get().userId;
-  if (!id) return;
+  if (id) await saveProfilePatch(id, patch, quiet);
+}
+
+async function saveProfilePatch(id: string, patch: Parameters<typeof updateMyProfile>[0], quiet = false): Promise<boolean> {
+  if (get().userId !== id) return false;
   const { data, error } = await supabase.from("profiles").update(patch).eq("id", id).select().single();
-  if (error) return toast(errorText(error), "error");
+  if (get().userId !== id) return false;
+  if (error || !data) {
+    toast(error ? errorText(error) : "The profile could not be saved.", "error");
+    return false;
+  }
   mergeProfiles([data as Profile]);
   if (!quiet) toast("Profile updated", "success");
+  return true;
 }
 
 /** Shared by banner + avatar: keeps animated GIF/WebP animated, shrinks the rest, refuses what browsers can't show. */
@@ -80,9 +89,10 @@ async function uploadProfileImage(kind: "banner" | "avatar", file: File): Promis
   const id = get().userId;
   if (!id) return false;
   try {
-    const { planProfileImage, isAnimatedWebp, uploadable } = await import("./profileLook");
-    const head = file.type === "image/webp" ? new Uint8Array(await file.slice(0, 256).arrayBuffer()) : new Uint8Array();
-    const plan = planProfileImage(file, isAnimatedWebp(head));
+    const { planProfileImage, profileImageType, isAnimatedWebp, uploadable } = await import("./profileLook");
+    const head = new Uint8Array(await file.slice(0, 256).arrayBuffer());
+    const type = profileImageType(file.type, head);
+    const plan = planProfileImage({ type, size: file.size }, isAnimatedWebp(head));
     if (!plan.ok) {
       toast(plan.error, "error");
       return false;
@@ -91,7 +101,9 @@ async function uploadProfileImage(kind: "banner" | "avatar", file: File): Promis
     let ext = plan.ext;
     if (!plan.keepOriginal) {
       const { compressImage } = await import("./compressMedia");
-      blob = (await compressImage(file, kind === "banner" ? 1920 : 720, kind === "banner" ? 0.86 : 0.88)).blob;
+      const image = await compressImage(file, kind === "banner" ? 1920 : 720, kind === "banner" ? 0.86 : 0.88);
+      if (!image.w || !image.h) throw new Error("This picture could not be opened. Try a JPG, PNG or WebP.");
+      blob = image.blob;
       const e = uploadable(blob.type);
       if (!e) {
         toast("This picture format isn't supported here. Use JPG, PNG or WebP.", "error");
@@ -99,15 +111,14 @@ async function uploadProfileImage(kind: "banner" | "avatar", file: File): Promis
       }
       ext = e;
     }
-    const path = `${id}/${kind}-${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("avatars").upload(path, blob, { upsert: true, contentType: blob.type || `image/${ext === "jpg" ? "jpeg" : ext}`, cacheControl: "31536000" });
+    const path = `${id}/${kind}-${crypto.randomUUID()}.${ext}`;
+    const { error } = await supabase.storage.from("avatars").upload(path, blob, { contentType: `image/${ext === "jpg" ? "jpeg" : ext}`, cacheControl: "31536000" });
     if (error) {
       toast(errorText(error), "error");
       return false;
     }
     const { data } = supabase.storage.from("avatars").getPublicUrl(path);
-    await updateMyProfile(kind === "banner" ? { banner_url: data.publicUrl } : { avatar_url: data.publicUrl });
-    return true;
+    return await saveProfilePatch(id, kind === "banner" ? { banner_url: data.publicUrl } : { avatar_url: data.publicUrl });
   } catch (error) {
     toast(`Couldn't upload that picture: ${errorText(error)}`, "error");
     return false;

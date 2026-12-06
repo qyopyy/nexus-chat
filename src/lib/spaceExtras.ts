@@ -20,29 +20,37 @@ export async function uploadSpaceImage(spaceId: string, file: File, kind: "icon"
     toast(`${kind} must be under ${max} MB`, "error");
     return null;
   }
-  const { compressImage } = await import("./compressMedia");
-  const size = kind === "icon" ? 512 : kind === "banner" ? 1600 : 1920;
-  const { blob } = await compressImage(file, size, 0.86);
-  const path = `${me}/space-${spaceId}-${kind}-${Date.now()}.jpg`;
-  const { error } = await supabase.storage.from("avatars").upload(path, blob, { upsert: true, contentType: blob.type || "image/jpeg" });
-  if (error) {
+  try {
+    const { compressImage } = await import("./compressMedia");
+    const size = kind === "icon" ? 512 : kind === "banner" ? 1600 : 1920;
+    const { blob, w, h } = await compressImage(file, size, 0.86);
+    const { uploadable } = await import("./profileLook");
+    const ext = uploadable(blob.type);
+    if (!ext || !w || !h) throw new Error("Pick a readable JPG, PNG or WebP.");
+    const path = `${me}/space-${spaceId}-${kind}-${crypto.randomUUID()}.${ext}`;
+    const { error } = await supabase.storage.from("avatars").upload(path, blob, { contentType: blob.type || "image/jpeg" });
+    if (error) {
+      toast(errorText(error), "error");
+      return null;
+    }
+    const { data } = supabase.storage.from("avatars").getPublicUrl(path);
+    const patch =
+      kind === "icon"
+        ? { p_icon_url: data.publicUrl }
+        : kind === "banner"
+          ? { p_banner_url: data.publicUrl }
+          : { p_background_url: data.publicUrl };
+    const { error: e2 } = await supabase.rpc("space_set_appearance", { p_space: spaceId, ...patch });
+    if (ok(e2)) {
+      await refreshSpaces();
+      toast("Updated", "success");
+      return data.publicUrl;
+    }
+    return null;
+  } catch (error) {
     toast(errorText(error), "error");
     return null;
   }
-  const { data } = supabase.storage.from("avatars").getPublicUrl(path);
-  const patch =
-    kind === "icon"
-      ? { p_icon_url: data.publicUrl }
-      : kind === "banner"
-        ? { p_banner_url: data.publicUrl }
-        : { p_background_url: data.publicUrl };
-  const { error: e2 } = await supabase.rpc("space_set_appearance", { p_space: spaceId, ...patch });
-  if (ok(e2)) {
-    await refreshSpaces();
-    toast("Updated", "success");
-    return data.publicUrl;
-  }
-  return null;
 }
 
 export async function clearSpaceMedia(spaceId: string, which: "icon" | "banner" | "background") {

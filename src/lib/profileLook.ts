@@ -45,6 +45,14 @@ export const MAX_PICK_BYTES = 40 * 1024 * 1024;
 const OK_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
 
+/** Some mobile file pickers omit the MIME type. Recognize formats that must keep their frames. */
+export function profileImageType(mime: string, head: Uint8Array): string {
+  const signature = String.fromCharCode(...head.subarray(0, 12));
+  if (signature.startsWith("GIF87a") || signature.startsWith("GIF89a")) return "image/gif";
+  if (signature.startsWith("RIFF") && signature.slice(8) === "WEBP") return "image/webp";
+  return mime.toLowerCase();
+}
+
 /** True if these first bytes of a WebP file carry an animation chunk (ANIM). */
 export function isAnimatedWebp(head: Uint8Array): boolean {
   if (head.length < 16) return false;
@@ -63,7 +71,6 @@ export function planProfileImage(file: { type: string; size: number }, animatedW
   const type = (file.type || "").toLowerCase();
   if (file.size <= 0) return { ok: false, error: "That file is empty." };
   if (file.size > MAX_PICK_BYTES) return { ok: false, error: "That picture is over 40 MB. Pick a smaller one." };
-  if (/heic|heif/.test(type)) return { ok: false, error: "HEIC photos can't be used here. Take a screenshot of it, or export it as JPG." };
   if (type && !type.startsWith("image/")) return { ok: false, error: "Pick an image (JPG, PNG, WebP or GIF)." };
   const animated = type === "image/gif" || (type === "image/webp" && animatedWebp);
   if (animated) {

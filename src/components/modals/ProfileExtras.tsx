@@ -56,7 +56,7 @@ export default function ProfileExtras() {
           {!me.banner_url && <div className="grid size-full place-items-center text-sm text-sub">No image — your banner color is used</div>}
           <div className="absolute right-2 bottom-2 flex gap-2">
             {me.banner_url && (
-              <button onClick={() => void updateMyProfile({ banner_url: null })} className="rounded-md bg-black/60 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur hover:bg-black/75">
+              <button disabled={busy} onClick={() => void updateMyProfile({ banner_url: null })} className="rounded-md bg-black/60 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur hover:bg-black/75">
                 Remove
               </button>
             )}
@@ -73,7 +73,7 @@ export default function ProfileExtras() {
           ref={bannerInput}
           type="file"
           hidden
-          accept="image/png,image/jpeg,image/gif,image/webp"
+          accept="image/*"
           onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = "";

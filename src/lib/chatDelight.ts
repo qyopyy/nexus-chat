@@ -43,8 +43,7 @@ export async function isMessageSaved(messageId: string) {
 export async function listSavedMessages(limit = 50) {
   const { data, error } = await supabase.rpc("list_saved_messages", { p_limit: limit });
   if (error) {
-    toast(errorText(error), "error");
-    return [] as SavedRow[];
+    throw error;
   }
   const rows = (data ?? []) as SavedRow[];
   await loadProfiles(rows.map((r) => r.author_id));
