@@ -62,7 +62,7 @@ export default function CallStage({
   const layout = useCall((s) => s.layout);
   const watching = useCall((s) => !!s.watch);
   const status = useCall((s) => s.status);
-  const error = useCall((s) => s.error);
+  const error = useCall((s) => s.error || s.micError);
   const ringing = useCall((s) => s.outgoingRing === conversationId);
   const members = useApp((s) => s.convMembers[conversationId]);
   const dmPartner = useApp((s) => s.chatList.find((c) => c.id === conversationId)?.other_user_id ?? null);
