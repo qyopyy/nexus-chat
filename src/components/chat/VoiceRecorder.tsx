@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Mic, Pause, SendHorizontal, Trash2 } from "lucide-react";
+import { openMicrophone, micFailure } from "@/lib/microphone";
 import { cn } from "@/lib/utils";
 import { clock, downsamplePeaks, elapsedMs, levelFromBytes, voiceName } from "@/lib/voiceWave";
 
@@ -83,11 +84,8 @@ export default function VoiceRecorder({
           ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } }
           : { echoCancellation: true, noiseSuppression: true, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } };
         let stream: MediaStream;
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({ audio });
-        } catch {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: true }); // some phones refuse the extra settings
-        }
+        try { stream = await openMicrophone(audio); }
+        catch (e) { throw new Error(micFailure(e)); }
         if (!alive) {
           stream.getTracks().forEach((t) => t.stop());
           return;

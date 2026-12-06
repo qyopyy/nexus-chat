@@ -10,6 +10,7 @@
  */
 
 import { create } from "zustand";
+import { openMicrophone, micFailure } from "./microphone";
 import { loadNetPrefs } from "./netPrefs";
 import { newRoomCode } from "./room";
 import { NEED, gate as premiumGate, myTier } from "./premium";
@@ -120,6 +121,8 @@ type CallState = {
   speaking: boolean;
   pttActive: boolean;
   inputLevel: number;
+  micLabel: string;
+  micError: string | null;
   localCam: MediaStream | null;
   localScreen: MediaStream | null;
   participants: Record<string, RemoteParticipant>;
@@ -192,6 +195,8 @@ export const useCall = create<CallState>(() => ({
   speaking: false,
   pttActive: false,
   inputLevel: 0,
+  micLabel: "",
+  micError: null,
   localCam: null,
   localScreen: null,
   participants: {},
@@ -394,19 +399,6 @@ export function micConstraints(s: VoiceSettings): MediaTrackConstraints {
   return c;
 }
 
-async function acquireMic(): Promise<MediaStream> {
-  const s = get().settings;
-  const base = micConstraints(s);
-  if (s.inputDeviceId && s.inputDeviceId !== "default") {
-    try {
-      return await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: s.inputDeviceId } } });
-    } catch {
-      /* device vanished — fall back to default */
-    }
-  }
-  return navigator.mediaDevices.getUserMedia({ audio: base });
-}
-
 /** Make sure every peer has our mic sender (needed if peers joined before mic permission, or after rebuild). */
 function attachMicToPeers() {
   const mt = micTrack();
@@ -430,9 +422,12 @@ function attachMicToPeers() {
   }
 }
 
+let micRequest = 0;
 async function buildMic() {
+  const request = ++micRequest;
   const a = ensureAudio();
   await a.resume().catch(() => {});
+  if (request !== micRequest) return;
   if (!inputGain) {
     inputGain = a.createGain();
     localAnalyser = a.createAnalyser();
@@ -446,16 +441,30 @@ async function buildMic() {
   }
   inputGain.gain.value = get().settings.inputVolume;
   try {
-    const stream = await acquireMic();
+    const settings = get().settings;
+    const stream = await openMicrophone(micConstraints(settings), settings.inputDeviceId);
+    if (request !== micRequest) { stream.getTracks().forEach(t => t.stop()); return; }
     micSource?.disconnect();
     micRaw?.getTracks().forEach((t) => t.stop());
     micRaw = stream;
+    const track = stream.getAudioTracks()[0];
+    set({ micLabel: track.label || "Microphone active", micError: null });
+    track.onended = () => {
+      if (micRaw !== stream) return;
+      set({ micLabel: "", micError: "Microphone disconnected. Reconnect it or select another input in Voice settings." });
+    };
     micSource = a.createMediaStreamSource(stream);
     await buildVoiceChain(a);
+    if (request !== micRequest) return;
     micSource.connect(voiceIn!);
     attachMicToPeers();
-  } catch {
-    set({ error: "Microphone unavailable — you joined in listen-only mode. Check browser mic permission and try Voice settings." });
+  } catch (e) {
+    if (request !== micRequest) return;
+    micSource?.disconnect();
+    micRaw?.getTracks().forEach(t => t.stop());
+    micRaw = null;
+    micSource = null;
+    set({ micLabel: "", micError: micFailure(e) });
   }
 }
 
@@ -1558,6 +1567,8 @@ export async function leaveCall() {
     avatarEngine.stop();
     avatarEngine = null;
   }
+  ++micRequest;
+  set({ micLabel: "", micError: null });
   stopStream(get().localCam);
   stopStream(get().localScreen);
   micSource?.disconnect();
@@ -1938,7 +1949,7 @@ export async function updateSettings(patch: Partial<VoiceSettings>) {
 
   const inCall = get().status !== "idle";
   const micChanged =
-    (patch.inputDeviceId !== undefined && patch.inputDeviceId !== prev.inputDeviceId) ||
+    (patch.inputDeviceId !== undefined && (patch.inputDeviceId !== prev.inputDeviceId || !micRaw?.getAudioTracks().some(t => t.readyState === "live"))) ||
     (patch.noiseSuppression !== undefined && patch.noiseSuppression !== prev.noiseSuppression) ||
     (patch.echoCancellation !== undefined && patch.echoCancellation !== prev.echoCancellation) ||
     (patch.autoGainControl !== undefined && patch.autoGainControl !== prev.autoGainControl) ||
