@@ -8,6 +8,8 @@ import { fmtBytes, type VaultFile } from "@/lib/protect";
 import { isHls, isLossless, playableKind } from "@/lib/driveFolders";
 import { offlineUrl } from "@/lib/driveOffline";
 
+import DrivePhotoPresets from "./DrivePhotoPresets";
+
 export type PlayItem = { kind: "file"; f: VaultFile } | { kind: "url"; url: string; name: string; media: "video" | "audio" };
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -43,7 +45,7 @@ const clock = (s: number) => {
  * Streams straight from storage: the browser asks for byte ranges, so playback starts at once and
  * seeking works without downloading the whole file. If the file is kept offline, that copy is played instead.
  */
-export function DrivePlayer({ item, list, onPick, onClose, onShare }: { item: PlayItem; list: VaultFile[]; onPick: (f: VaultFile) => void; onClose: () => void; onShare?: (f: VaultFile) => void }) {
+export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy }: { item: PlayItem; list: VaultFile[]; onPick: (f: VaultFile) => void; onClose: () => void; onShare?: (f: VaultFile) => void; onSavedCopy: (f: VaultFile) => void }) {
   const f = item.kind === "file" ? item.f : null;
   const name = item.kind === "file" ? item.f.title?.trim() || item.f.name : item.name;
   const media = item.kind === "file" ? playableKind(item.f.name, item.f.mime) : item.media;
@@ -260,9 +262,10 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare }: { item: Pl
             </div>
             <p className="hidden text-[11px] text-white/40 sm:block">Space play/pause · ← → seek 5 s · M mute · F full screen</p>
           </>
-        ) : media === "image" && src ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt={name} className="max-h-[78dvh] w-full rounded-2xl object-contain" />
+        ) : media === "image" && src && f ? (
+          <div className="flex h-[min(74dvh,800px)] min-h-0 flex-col">
+            <DrivePhotoPresets key={f.id} file={f} src={src} onSaved={onSavedCopy} />
+          </div>
         ) : media === "pdf" && src ? (
           <iframe src={src} title={name} className="h-[78dvh] w-full rounded-2xl bg-white" />
         ) : (
