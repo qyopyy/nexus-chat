@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     }
     json += decoder.decode();
   } finally { reader.releaseLock(); }
-  let body;
+  let body: ReturnType<typeof parseSnapAsk> = null;
   try { body = parseSnapAsk(JSON.parse(json)); } catch { /* malformed input */ }
   if (!body) return fail("Invalid question or attachment.", 400);
   const content: Record<string, string>[] = [{ type: "input_text", text: body.question }];
@@ -35,6 +35,7 @@ export async function POST(req: Request) {
     if (frame.seconds !== undefined) content.push({ type: "input_text", text: `Video frame at ${frame.seconds.toFixed(2)} seconds` });
     content.push({ type: "input_image", image_url: frame.image, detail: "auto" });
   }
+  const input = [...body.history.map(t => ({ role: t.role, content: t.text })), { role: "user", content }];
   try {
     const signal = AbortSignal.any([req.signal, AbortSignal.timeout(45_000)]);
     const response = await snapProviderRequest(() => fetch("https://api.openai.com/v1/responses", {
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model: process.env.OPENAI_SNAP_MODEL || "gpt-4.1-mini", store: false, max_output_tokens: 1000,
         instructions: "You are Snap AI in Nexus Snap. Help with everyday questions in the user's language. For video questions you see only the supplied timestamped stills and have no audio. Be clear about details you cannot determine.",
-        input: [...body.history.map(t => ({ role: t.role, content: t.text })), { role: "user", content }] }),
+        input }),
       signal,
     }), signal);
     if (!response.ok) return response;
