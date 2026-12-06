@@ -365,7 +365,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
 
       {drag && <div className="pointer-events-none absolute inset-0 z-50 grid place-items-center border-4 border-dashed border-sky-400 bg-black/60 text-lg font-bold">Drop to upload to {path || "Drive"}</div>}
 
-      {play && <DrivePlayer item={play} list={queue} onPick={openFile} onClose={() => setPlay(null)} onShare={(f) => void openShare(f)} />}
+      {play && <DrivePlayer key={play.kind === "file" ? play.f.id : play.url} onSavedCopy={() => void load()} item={play} list={queue} onPick={openFile} onClose={() => setPlay(null)} onShare={(f) => void openShare(f)} />}
       {shareFor && (
         <ShareDialog
           f={shareFor}
