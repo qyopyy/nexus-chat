@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Modal from "@/components/ui/Modal";
 import { supabase } from "@/lib/supabase";
 import { prepareSnapMedia } from "@/lib/snapAskMedia";
-import type { SnapFrame, SnapTurn } from "@/lib/snapAsk";
+import { canUseExtendedSnap, snapLimits, type SnapFrame, type SnapTurn } from "@/lib/snapAsk";
 
 const writingPrompts = [
   ["Plan my day", "Help me plan my day. Ask about my priorities and available time first."],
@@ -16,16 +16,20 @@ const mediaPrompts = [
   ["Describe it", "Describe the important visual details in the selected image or frames."],
 ];
 
-export default function SnapAsk({ initial, account, onClose }: { initial: File | null; account: string; onClose: () => void }) {
+export default function SnapAsk({ initial, account, siteRole, onClose }: { initial: File | null; account: string; siteRole?: string; onClose: () => void }) {
   const storage = `nx.snap.ask.${account}`;
+  const eligible = canUseExtendedSnap(siteRole);
+  const [extended, setExtended] = useState(false);
+  const mode = eligible && extended ? "extended" : "standard";
+  const limits = snapLimits[mode];
   const [turns, setTurns] = useState<SnapTurn[]>(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(storage) || "[]");
-      return Array.isArray(saved) ? saved.filter(t => t && ["user","assistant"].includes(t.role) && typeof t.text === "string").slice(-12) : [];
+      return Array.isArray(saved) ? saved.filter(t => t && ["user","assistant"].includes(t.role) && typeof t.text === "string").slice(-snapLimits.extended.turns) : [];
     } catch { return []; }
   });
   const [question, setQuestion] = useState(() => {
-    try { return (sessionStorage.getItem(storage + ".draft") || "").slice(0, 3000); }
+    try { return (sessionStorage.getItem(storage + ".draft") || "").slice(0, snapLimits.extended.question); }
     catch { return ""; }
   });
   const [file, setFile] = useState<File | null>(initial);
@@ -84,7 +88,7 @@ export default function SnapAsk({ initial, account, onClose }: { initial: File |
 
   const choose = (next: File | null) => { setFile(next); setError(""); };
   const submit = async () => {
-    if (task.current || Date.now() < retryUntil || (file && !selectedFrames.length) || (!question.trim() && !file)) return;
+    if (question.length > limits.question || task.current || Date.now() < retryUntil || (file && !selectedFrames.length) || (!question.trim() && !file)) return;
     const controller = new AbortController();
     task.current = controller;
     setError("");
@@ -97,11 +101,12 @@ export default function SnapAsk({ initial, account, onClose }: { initial: File |
       const res = await fetch("/api/snap/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
-        body: JSON.stringify({ question: prompt, history: turns.slice(-12), frames: selectedFrames }),
+        body: JSON.stringify({ mode, question: prompt, history: turns.slice(-limits.turns).map(t => ({ role: t.role, text: t.text.slice(0, limits.turnChars) })), frames: selectedFrames }),
         signal: controller.signal,
       });
       const result = await res.json().catch(() => null);
       controller.signal.throwIfAborted();
+      if (res.status === 403 && mode === "extended") setExtended(false);
       if (res.status === 429 || res.status === 503) {
         const delay = Number(res.headers.get("Retry-After"));
         if (Number.isFinite(delay) && delay > 0) {
@@ -112,7 +117,7 @@ export default function SnapAsk({ initial, account, onClose }: { initial: File |
       }
       if (!res.ok || !result?.text) throw new Error(result?.error || "Could not get an answer. Try again.");
       const note = file ? ` [${file.name}]` : "";
-      setTurns([...turns, { role: "user", text: (prompt + note).slice(0,8000) }, { role: "assistant", text: result.text.slice(0,8000) }].slice(-12) as SnapTurn[]);
+      setTurns([...turns, { role: "user", text: (prompt + note).slice(0, limits.turnChars) }, { role: "assistant", text: result.text.slice(0, limits.turnChars) }].slice(-limits.turns) as SnapTurn[]);
       setQuestion("");
     } catch (e) {
       if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Could not send this question.");
@@ -143,7 +148,13 @@ export default function SnapAsk({ initial, account, onClose }: { initial: File |
           {(file ? mediaPrompts : writingPrompts).map(([label, prompt]) => <button key={label} type="button" className="rounded-full bg-side px-3 py-1 text-xs"
             onClick={() => { setQuestion(prompt); input.current?.focus(); }}>{label}</button>)}
         </div>}
-        <textarea ref={input} value={question} onChange={e => setQuestion(e.target.value)} disabled={!!pending} maxLength={3000} rows={2} placeholder="Ask a question…" aria-label="Question" className="w-full rounded-xl bg-rail p-3 text-sm" />
+        {eligible && <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={mode === "extended"} disabled={!!pending} onChange={e => setExtended(e.target.checked)} />
+          Extended mode
+        </label>}
+        {mode === "extended" && <p className="text-xs text-sub">Ask up to 12,000 characters, include 32 recent messages, and get longer replies.</p>}
+        {question.length > limits.question && <p role="alert" className="text-xs text-dnd">Shorten your draft to {limits.question.toLocaleString()} characters to send in this mode.</p>}
+        <textarea ref={input} value={question} onChange={e => setQuestion(e.target.value)} disabled={!!pending} maxLength={limits.question} rows={2} placeholder="Ask a question…" aria-label="Question" className="w-full rounded-xl bg-rail p-3 text-sm" />
         <p className="text-xs text-sub">Send shares your question and selected media with OpenAI. For video, choose which sampled frames to share. Audio is omitted.</p>
         {file && <div className="flex items-center justify-between gap-2 text-sm"><span className="truncate">{file.name}</span><button type="button" disabled={!!pending} onClick={() => choose(null)}>Remove</button></div>}
         {file && !prepared && !mediaError && <p role="status" className="text-xs text-sub">Preparing preview…</p>}
@@ -164,7 +175,7 @@ export default function SnapAsk({ initial, account, onClose }: { initial: File |
           </label>
           <button type="button" disabled={!!pending} onClick={() => { setTurns([]); setQuestion(""); setCopyStatus(""); choose(null); }} className="text-sm text-sub">New chat</button>
           {pending && <button type="button" onClick={() => { task.current?.abort(); task.current = null; setPending(""); }} className="ml-auto rounded-lg bg-side px-4 py-2 text-sm">Stop</button>}
-          {!pending && <button disabled={waitSeconds > 0 || (!!file && !selectedFrames.length) || (!question.trim() && !file)} className="ml-auto rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{waitSeconds ? `Send in ${waitSeconds}s` : "Send"}</button>}
+          {!pending && <button disabled={question.length > limits.question || waitSeconds > 0 || (!!file && !selectedFrames.length) || (!question.trim() && !file)} className="ml-auto rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{waitSeconds ? `Send in ${waitSeconds}s` : "Send"}</button>}
         </div>
         {pending && <p role="status" className="text-sm text-sub">{pending}</p>}
         {error && <p role="alert" className="text-sm text-dnd">{error}</p>}
