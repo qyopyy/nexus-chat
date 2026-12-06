@@ -136,6 +136,7 @@ export function ConnectionsSection() {
 type Privacy = {
   dm_from: "everyone" | "servers" | "friends" | "nobody";
   friend_requests: "everyone" | "mutuals" | "nobody";
+  pin_calls_enabled: boolean;
   server_call_join: boolean;
   game_invites: boolean;
   show_stats: boolean;
@@ -152,6 +153,7 @@ type Privacy = {
 const PRIV_DEF: Privacy = {
   dm_from: "servers",
   friend_requests: "everyone",
+  pin_calls_enabled: false,
   server_call_join: true,
   game_invites: true,
   show_stats: true,
@@ -201,7 +203,7 @@ export function PrivacySection() {
     void supabase
       .from("user_privacy")
       .select(
-        "dm_from,friend_requests,server_call_join,game_invites,show_stats,show_online,read_receipts,profile_discoverable,wump_default_visible,wump_precision,wump_allow_background,wump_allow_nearby_alerts,wump_who_can_invite,wump_share_enabled",
+        "dm_from,friend_requests,pin_calls_enabled,server_call_join,game_invites,show_stats,show_online,read_receipts,profile_discoverable,wump_default_visible,wump_precision,wump_allow_background,wump_allow_nearby_alerts,wump_who_can_invite,wump_share_enabled",
       )
       .eq("user_id", me)
       .maybeSingle()
@@ -276,6 +278,7 @@ export function PrivacySection() {
             ]}
           />
           <div className="h-4" />
+          <Toggle label="PIN-protected calls" hint="Create, receive invites to, and join rooms that require a four-digit PIN." checked={p.pin_calls_enabled} onChange={(v) => void save({ pin_calls_enabled: v })} />
           <Toggle label="Connected server calls" hint="List and join PIN calls in your servers. Turning this off also hides server calls you host from new joiners." checked={p.server_call_join} onChange={(v) => void save({ server_call_join: v })} />
           <Toggle label="Allow game invites" hint="Friends can send you a “join my game” popup." checked={p.game_invites} onChange={(v) => void save({ game_invites: v })} />
           <Toggle label="Show my profile views and likes" hint="When off, other people can still like your profile but won't see the numbers." checked={p.show_stats} onChange={(v) => void save({ show_stats: v })} />
