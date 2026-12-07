@@ -1,5 +1,7 @@
 "use client";
 
+import { ChatLockSettings } from "../ChatDeviceLock";
+
 import { useEffect, useState } from "react";
 import { useApp, toast } from "@/store/app";
 import { supabase } from "@/lib/supabase";
@@ -250,6 +252,7 @@ export function PrivacySection() {
     <>
       <H>Privacy &amp; Safety</H>
       <EncryptionSection />
+      {me && <ChatLockSettings key={me} user={me} />}
       {!p ? (
         <div className="h-40 animate-pulse rounded-xl bg-side" />
       ) : (
