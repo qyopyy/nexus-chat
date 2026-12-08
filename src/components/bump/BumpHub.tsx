@@ -88,6 +88,7 @@ import { pauseBumpMusic, playBumpTrack, useBumpMusic } from "@/lib/bumpMusic";
 import { fetchWumpPrivacy, loadWumpPrivacyLocal, saveWumpPrivacy, type WumpPrivacy } from "@/lib/wumpPrivacy";
 import { heartbeatArgs, privacyEventName } from "@/lib/hundred";
 import { quietHoursActive, useQuietHoursActive } from "@/lib/wumpQuiet";
+import WumpSheet from "./WumpSheet";
 import WumpOnboarding from "./WumpOnboarding";
 import WumpTogetherPanel from "./WumpTogetherPanel";
 import WumpWilds from "./WumpWilds";
@@ -631,13 +632,7 @@ export default function BumpHub({
     } catch {
       /* private mode */
     }
-    if (!me) return;
-    const current = privacy ?? (await fetchWumpPrivacy(me));
-    try {
-      setPrivacy(await saveWumpPrivacy(me, { wump_onboarded_at: new Date().toISOString() }, current));
-    } catch {
-      /* column may not be migrated yet — local flag still hides the sheet */
-    }
+    patchOnboardingPrivacy({ wump_onboarded_at: new Date().toISOString() });
   }
 
   async function saveHomeFromOnboarding() {
@@ -683,8 +678,8 @@ export default function BumpHub({
   return (
     <>
       {shareFriendOpen && (
-        <div className="fixed inset-0 z-[95] flex items-end justify-center bg-black/60 sm:items-center" onClick={() => setShareFriendOpen(false)}>
-          <div className="w-full max-w-md rounded-t-3xl bg-chat p-5 pb-safe-4 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <WumpSheet label="Share Wump with a friend" dismissOnBackdrop onDismiss={() => setShareFriendOpen(false)}>
+          <div className="max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl bg-chat p-5 text-txt" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center gap-2">
               <MapPin className="size-5 text-accent" />
               <span className="flex-1 text-lg font-bold">Share {WUMP} with a friend</span>
@@ -696,7 +691,7 @@ export default function BumpHub({
             {!friendIds.length ? (
               <p className="py-8 text-center text-sm text-sub">Add Nexus friends first, then share your {WUMP} pin.</p>
             ) : (
-              <ul className="max-h-[50dvh] space-y-1 overflow-y-auto">
+              <ul className="space-y-1">
                 {friendIds.map((id) => (
                   <li key={id}>
                     <button
@@ -722,7 +717,7 @@ export default function BumpHub({
               </ul>
             )}
           </div>
-        </div>
+        </WumpSheet>
       )}
 
     <div
@@ -769,7 +764,7 @@ export default function BumpHub({
             <button
               type="button"
               disabled={busy}
-              onClick={() => void (live ? stop() : goLive())}
+              onClick={() => void goLive()}
               className={cn(
                 "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition",
                 live ? "bg-white/10 text-ok" : "bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30",

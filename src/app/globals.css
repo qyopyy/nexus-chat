@@ -776,6 +776,27 @@ html.streamer .sensitive:hover { filter: none; }
 @media (hover: none) { .dx-btn:not(.dx-btn-primary):hover { background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.012)); } }
 
 /* ------------------------------------------------------------------ Wump looks (themes / backgrounds / arrows) */
+/* Allow a Wump sheet to use the viewport above Nexus navigation and the home indicator. */
+.wump-sheet[open] {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: max(.75rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right))
+           max(.75rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left));
+  overflow: hidden;
+  color: inherit;
+  background: transparent;
+}
+.wump-sheet::backdrop { background: rgb(0 0 0 / 55%); }
+@media (min-width: 640px) { .wump-sheet[open] { align-items: center; } }
+
 .wump-look { position: relative; isolation: isolate; }
 .wump-look::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 .wump-look[data-wump-bg="aurora"]::before {
