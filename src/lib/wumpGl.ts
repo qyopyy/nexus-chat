@@ -468,6 +468,7 @@ export async function newWumpGlMap(
   center: [number, number] = [47.5, 19.05],
   zoom = 14,
   style: WumpMapStyle = "streets",
+  { cooperativeGestures = false } = {},
 ): Promise<{ map: LMap; setStyle: (s: WumpMapStyle) => void; style: () => WumpMapStyle }> {
   const ml = await loadMl();
   if (typeof ml.supported === "function" && !ml.supported()) throw new Error("This device can’t show the map");
@@ -486,6 +487,7 @@ export async function newWumpGlMap(
     minZoom: 2,
     maxZoom: 20,
     attributionControl: { compact: true },
+    cooperativeGestures,
     dragRotate: true,
     pitchWithRotate: false,
     touchZoomRotate: true,
@@ -514,7 +516,9 @@ export async function newWumpGlMap(
   let sy = 0;
   let swallowed = false;
   const down = (e: PointerEvent) => {
-    if ((e.target as HTMLElement | null)?.closest?.(".wump-pin")) return;
+    if (press != null) window.clearTimeout(press);
+    press = null;
+    if (!e.isPrimary || (e.target as HTMLElement | null)?.closest?.(".wump-pin")) return;
     sx = e.clientX;
     sy = e.clientY;
     swallowed = false;
@@ -587,6 +591,7 @@ export async function newWumpGlMap(
       mlMap.fitBounds(b, { padding: paddingOf(o), maxZoom: typeof o?.maxZoom === "number" ? o.maxZoom : 17 });
     },
     remove() {
+      up();
       window.clearTimeout(clusterTimer);
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
