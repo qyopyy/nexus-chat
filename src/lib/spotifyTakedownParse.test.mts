@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classifyTakedownQuery, explainSpotifyFailure, explainSpotifyMessage, takedownTarget, SPOTIFY_PREMIUM_OWNER } from "./spotifyTakedownParse.ts";
+import { classifyTakedownQuery, explainSpotifyFailure, explainSpotifyMessage, pickTakedownCredentials, takedownTarget, SPOTIFY_PREMIUM_OWNER } from "./spotifyTakedownParse.ts";
 
 const ID = "4cOdK2wGLETKBW3PvgPWqT";
 const FRAGMENT = "26dlsi%3D70f330dd3f3d4e1a&~channel=instagram&feature=organic&_branch_match_id=1661839579850332232";
@@ -57,4 +57,11 @@ test("the premium-owner 403 is explained without treating it as a bad key", () =
   assert.match(SPOTIFY_PREMIUM_OWNER, /Premium/);
   assert.equal(explainSpotifyFailure(404, body), null);
   assert.equal(explainSpotifyFailure(403, "User not registered in the Developer Dashboard"), null);
+});
+
+test("takedown prefers its own app pair and ignores a half-filled one", () => {
+  assert.equal(pickTakedownCredentials({ takedownId: "new-app", takedownSecret: "", id: "old-app", secret: "old-secret" }, { id: "vault-app", secret: "vault-secret" })?.source, "takedown-vault");
+  assert.equal(pickTakedownCredentials({ takedownId: "new-app", takedownSecret: "new-secret", id: "old-app", secret: "old-secret" }, { id: "vault-app", secret: "vault-secret" })?.id, "new-app");
+  assert.equal(pickTakedownCredentials({ id: "old-app", secret: "old-secret" }, null)?.source, "app");
+  assert.equal(pickTakedownCredentials({}, { id: "", secret: "x" }), null);
 });

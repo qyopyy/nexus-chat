@@ -82,3 +82,25 @@ export function explainSpotifyFailure(status: number, body: string): string | nu
 export function explainSpotifyMessage(message: string) {
   return explainSpotifyFailure(0, message) ?? message;
 }
+
+export type SpotifyAppPair = { id: string; secret: string; source: "takedown-env" | "takedown-vault" | "app" };
+
+function completePair(id?: string | null, secret?: string | null) {
+  const a = String(id ?? "").trim();
+  const b = String(secret ?? "").trim();
+  return a && b ? { id: a, secret: b } : null;
+}
+
+/** Takedown uses its own app when that pair is set, then the vault pair, then the general Spotify app. A half-filled pair is ignored. */
+export function pickTakedownCredentials(
+  env: { takedownId?: string | null; takedownSecret?: string | null; id?: string | null; secret?: string | null },
+  vault: { id?: string | null; secret?: string | null } | null,
+): SpotifyAppPair | null {
+  const dedicated = completePair(env.takedownId, env.takedownSecret);
+  if (dedicated) return { ...dedicated, source: "takedown-env" };
+  const stored = completePair(vault?.id, vault?.secret);
+  if (stored) return { ...stored, source: "takedown-vault" };
+  const app = completePair(env.id, env.secret);
+  if (app) return { ...app, source: "app" };
+  return null;
+}
