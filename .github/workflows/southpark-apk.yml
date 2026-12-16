@@ -1,0 +1,106 @@
+name: Fractured Stick Android (.apk)
+
+# Debug-signed APK for sideload. Bundle hu.qyopy.southpark.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "games/southpark/**"
+      - ".github/workflows/southpark-apk.yml"
+  pull_request:
+    paths:
+      - "games/southpark/**"
+      - ".github/workflows/southpark-apk.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  southpark-apk:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: games/southpark
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install and build the web game
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Create Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Icon and version
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          if ! command -v convert >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends imagemagick
+          fi
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          for p in INTERNET ACCESS_NETWORK_STATE VIBRATE; do
+            grep -q "android.permission.$p\"" "$MANIFEST" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$p\" />\n    <application#" "$MANIFEST"
+          done
+
+          test -f resources/icon-1024.png
+          RES=android/app/src/main/res
+          rm -rf "$RES/mipmap-anydpi-v26"
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            dir="$RES/mipmap-${d%%:*}"; size="${d##*:}"; mkdir -p "$dir"
+            convert resources/icon-1024.png -resize ${size}x${size} "$dir/ic_launcher.png"
+            cp "$dir/ic_launcher.png" "$dir/ic_launcher_round.png"
+            cp "$dir/ic_launcher.png" "$dir/ic_launcher_foreground.png"
+          done
+
+          GRADLE=android/app/build.gradle
+          VER=$(node -p "require('./package.json').version")
+          sed -i "s/versionCode [0-9]*/versionCode ${GITHUB_RUN_NUMBER}/" "$GRADLE"
+          sed -i "s/versionName \"[^\"]*\"/versionName \"${VER}\"/" "$GRADLE"
+          grep -n "version" "$GRADLE"
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ok=0
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon assembleDebug; then
+              ok=1
+              break
+            fi
+            echo "Gradle attempt ${attempt} failed"
+            sleep $((attempt * 30))
+          done
+          test "$ok" = 1
+          cp app/build/outputs/apk/debug/app-debug.apk ../FracturedStick.apk
+          ls -lh ../FracturedStick.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FracturedStick-apk
+          path: games/southpark/FracturedStick.apk
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="southpark-android-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" FracturedStick.apk --repo "$GITHUB_REPOSITORY" \
+            --title "Fractured Stick Android ${GITHUB_RUN_NUMBER}" \
+            --notes "Debug-signed **Fractured Stick** APK (\`hu.qyopy.southpark\`). Allow install from unknown sources."
