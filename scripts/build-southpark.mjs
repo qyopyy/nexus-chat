@@ -8,7 +8,13 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const game = join(root, 'src/components/games/southpark');
 const out = join(root, 'public/southpark');
 
-execSync('npm install --no-audit --no-fund', { cwd: game, stdio: 'inherit' });
+// Vercel sets NODE_ENV=production, which makes npm skip devDependencies.
+// The game typecheck and Vite build need typescript, vite, and @types/three.
+execSync('npm install --no-audit --no-fund --include=dev', {
+  cwd: game,
+  stdio: 'inherit',
+  env: { ...process.env, NODE_ENV: 'development' },
+});
 execSync('npm run build', { cwd: game, stdio: 'inherit' });
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
