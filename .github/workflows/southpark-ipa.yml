@@ -52,6 +52,8 @@ jobs:
           pb "Set :CFBundleDisplayName Fractured Stick"
           pb "Add :CFBundleDisplayName string Fractured Stick"
           pb "Add :ITSAppUsesNonExemptEncryption bool false"
+          pb "Add :NSMicrophoneUsageDescription string Fractured Stick uses the microphone for voice chat in a room."
+          pb "Set :NSMicrophoneUsageDescription Fractured Stick uses the microphone for voice chat in a room."
           pb "Add :UIStatusBarStyle string UIStatusBarStyleLightContent"
           pb "Add :UIViewControllerBasedStatusBarAppearance bool false"
           pb "Set :UIUserInterfaceStyle Dark"

@@ -53,7 +53,7 @@ jobs:
             sudo apt-get install -y -qq --no-install-recommends imagemagick
           fi
           MANIFEST=android/app/src/main/AndroidManifest.xml
-          for p in INTERNET ACCESS_NETWORK_STATE VIBRATE; do
+          for p in INTERNET ACCESS_NETWORK_STATE VIBRATE RECORD_AUDIO MODIFY_AUDIO_SETTINGS; do
             grep -q "android.permission.$p\"" "$MANIFEST" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$p\" />\n    <application#" "$MANIFEST"
           done
 

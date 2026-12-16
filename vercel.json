@@ -18,5 +18,5 @@
     "silent": true
   },
   "installCommand": "npm ci --no-audit --no-fund",
-  "buildCommand": "next build"
+  "buildCommand": "npm run build:southpark && next build"
 }

@@ -7,6 +7,7 @@ node_modules/
 .next/
 out/
 build/
+public/southpark/
 dist/
 *.tsbuildinfo
 next-env.d.ts

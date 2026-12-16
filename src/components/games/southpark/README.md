@@ -21,6 +21,10 @@ npm run dev
 - M is the town map and fast travel. J or Tab opens the book (party, quests, gear, crafting, perks). Esc pauses.
 - In combat, click a blue tile to move and a highlighted tile to use the selected ability. Space hits the timing ring.
 
+## Live updates
+
+The iPhone and Android apps open `https://nexusproject.cc/southpark/`. That page is rebuilt on every site deploy, and the phone loads it on launch, so quests, characters, and the rest of the game update without a new IPA or APK. Install the shell once. A new install is only needed when the native shell itself changes (icon, permissions, bundle id). The phone needs a connection to pick up a deploy.
+
 ## Shells
 
 - iOS: unsigned IPA, bundle `hu.qyopy.southpark`, for Sideloadly or AltStore.
