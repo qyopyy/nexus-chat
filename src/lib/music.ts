@@ -3,6 +3,7 @@
 import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { loadProfiles } from "./data";
+import { explainSpotifyMessage } from "./spotifyTakedownParse";
 import type { ArtistClaim, ArtistComment, ArtistPage, ArtistPost } from "./types";
 
 // ------------------------------------------------------------------ Spotify proxy (edge function)
@@ -45,11 +46,12 @@ export async function sp<T>(action: string, args: Record<string, unknown> = {}):
     const e = new SpotifyError(errorText(error));
     try {
       const j = await (error as { context?: Response }).context?.json();
-      if (j?.error) e.message = j.error;
+      if (j?.error) e.message = explainSpotifyMessage(String(j.error));
       if (j?.not_configured) e.notConfigured = true;
     } catch {
       /* not json */
     }
+    e.message = explainSpotifyMessage(e.message);
     throw e;
   }
   return data as T;

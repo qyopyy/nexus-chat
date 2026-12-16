@@ -1,7 +1,11 @@
 // Nexus Spotify proxy — keeps the client secret server-side.
 // Secrets: SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET (Spotify developer dashboard).
+// Read on each token fetch so a warm isolate drops a cached token when the key pair changes.
+// A Development Mode app whose owner has no Premium gets 403 on catalog calls (including
+// GET /tracks/{id}) even after a successful client-credentials token. That is Spotify's rule.
 // Falls back to Deezer's public API for ISRC/UPC lookups when Spotify isn't configured.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { classifyTakedownQuery, explainSpotifyFailure, takedownTarget } from "../_shared/spotifyTakedownParse.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -11,34 +15,60 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-const CLIENT_ID = Deno.env.get("SPOTIFY_CLIENT_ID") ?? "";
-const CLIENT_SECRET = Deno.env.get("SPOTIFY_CLIENT_SECRET") ?? "";
-const configured = !!(CLIENT_ID && CLIENT_SECRET);
+function spotifyCreds() {
+  const id = (Deno.env.get("SPOTIFY_CLIENT_ID") ?? "").trim();
+  const secret = (Deno.env.get("SPOTIFY_CLIENT_SECRET") ?? "").trim();
+  return { id, secret, configured: Boolean(id && secret) };
+}
 
-let token: { value: string; exp: number } | null = null;
+function credStamp(id: string, secret: string) {
+  let h = 2166136261;
+  const s = `${id}\0${secret}`;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+let token: { value: string; exp: number; stamp: string } | null = null;
 async function appToken() {
-  if (token && token.exp > Date.now() + 30_000) return token.value;
+  const { id, secret } = spotifyCreds();
+  const stamp = credStamp(id, secret);
+  if (token && token.stamp === stamp && token.exp > Date.now() + 30_000) return token.value;
   const res = await fetch("https://accounts.spotify.com/api/token", {
     method: "POST",
     headers: {
-      Authorization: "Basic " + btoa(`${CLIENT_ID}:${CLIENT_SECRET}`),
+      Authorization: "Basic " + btoa(`${id}:${secret}`),
       "Content-Type": "application/x-www-form-urlencoded",
     },
     body: "grant_type=client_credentials",
   });
-  if (!res.ok) throw new Error(`Spotify auth failed (${res.status}) — check the client ID/secret`);
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 160);
+    throw new Error(explainSpotifyFailure(res.status, body) ?? `Spotify auth failed (${res.status}) — check the client ID/secret`);
+  }
   const j = await res.json();
-  token = { value: j.access_token, exp: Date.now() + j.expires_in * 1000 };
+  token = { value: j.access_token, exp: Date.now() + j.expires_in * 1000, stamp };
   return token.value;
 }
 
 const cache = new Map<string, { at: number; data: unknown }>();
+let cacheApp = "";
 async function sp(path: string, ttl = 300_000): Promise<any> {
+  const app = spotifyCreds().id;
+  if (app !== cacheApp) {
+    cache.clear();
+    cacheApp = app;
+  }
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < ttl) return hit.data;
   const res = await fetch(`https://api.spotify.com/v1${path}`, { headers: { Authorization: `Bearer ${await appToken()}` } });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Spotify ${res.status}: ${(await res.text()).slice(0, 160)}`);
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 500);
+    throw new Error(explainSpotifyFailure(res.status, body) ?? `Spotify ${res.status}: ${body.slice(0, 160)}`);
+  }
   const data = await res.json();
   if (cache.size > 500) cache.clear();
   cache.set(path, { at: Date.now(), data });
@@ -102,12 +132,9 @@ async function deezerUpc(upc: string) {
 }
 
 function parseSpotifyUrl(input: string): { kind: string; id: string } | null {
-  const s = input.trim();
-  let m = s.match(/^spotify:(track|album|artist):([A-Za-z0-9]+)$/);
-  if (m) return { kind: m[1], id: m[2] };
-  m = s.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|album|artist)\/([A-Za-z0-9]+)/);
-  if (m) return { kind: m[1], id: m[2] };
-  return null;
+  const parsed = classifyTakedownQuery(input);
+  if (!parsed.ok || parsed.kind === "isrc") return null;
+  return { kind: parsed.kind, id: parsed.id };
 }
 
 Deno.serve(async (req: Request) => {
@@ -122,7 +149,9 @@ Deno.serve(async (req: Request) => {
   const action = String(b.action ?? "");
 
   try {
-    if (action === "config") return json({ configured, client_id: CLIENT_ID || null });
+    const creds = spotifyCreds();
+    const configured = creds.configured;
+    if (action === "config") return json({ configured, client_id: creds.id || null });
 
     // ISRC / UPC lookups work even without Spotify keys (Deezer fallback)
     if (action === "isrc") {
@@ -183,8 +212,11 @@ Deno.serve(async (req: Request) => {
       }
       /** Resolve a Spotify URL or ISRC into fields for an instant copyright notice */
       case "takedown_lookup": {
-        const url = String(b.url ?? "").trim();
-        const isrcIn = String(b.isrc ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const raw = String(b.url ?? "").trim() || String(b.isrc ?? "").trim();
+        const target = takedownTarget(raw);
+        if ("error" in target) return json({ error: target.error }, 400);
+        const url = "url" in target ? target.url : "";
+        const isrcIn = "isrc" in target ? target.isrc : "";
         let track: ReturnType<typeof trackLite> = null;
         let album: ReturnType<typeof albumLite> = null;
         let upc: string | null = null;
