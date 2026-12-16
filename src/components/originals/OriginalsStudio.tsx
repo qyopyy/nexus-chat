@@ -2,20 +2,26 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { toast } from "@/store/app";
+import dynamic from "next/dynamic";
+import type { Session } from "@supabase/supabase-js";
+import { toast, useApp } from "@/store/app";
 import { buildArtTrack } from "@/lib/artTrack";
-import { SOUNDCLOUD_PROXY_MAX } from "@/lib/originalsCore";
+import { SOUNDCLOUD_PROXY_MAX, type OriginalsTab } from "@/lib/originalsCore";
+import { mfaNeedsChallenge } from "@/lib/mfa";
 import { connectSoundCloud, soundCloudStatus, uploadSoundCloudTrack } from "@/lib/soundcloudClient";
-import { fmtMs, type SpPlaylist, type SpRelease, type SpTrack } from "@/lib/spotifyParse";
-import { spAddToPlaylist, spCreatePlaylist, spPlay, spPlaylists, spPlaylistTracks, spSearchTracks, spTrackRelease, startSdk } from "@/lib/spotifyPlayer";
-import { connectSpotify, startSpotifySync, useSpotifyUser } from "@/lib/spotifyUser";
+import { supabase } from "@/lib/supabase";
+import { startSpotifySync } from "@/lib/spotifyUser";
 import { clearYouTubeSession, readYouTubeSession, uploadArtTrackToYouTube, youtubeUploadAuthUrl, type YtUploadSession } from "@/lib/youtubeUpload";
 import { cn } from "@/lib/utils";
+import SpotifyPanel from "@/components/nexusmap/SpotifyPanel";
+import Toasts from "@/components/ui/Toasts";
 
-type Tab = "youtube" | "soundcloud" | "listen";
+const AuthScreen = dynamic(() => import("@/components/AuthScreen"), { ssr: false });
 
-export default function OriginalsStudio() {
-  const [tab, setTab] = useState<Tab>("youtube");
+type Tab = OriginalsTab;
+
+export default function OriginalsStudio({ initialTab = "youtube" }: { initialTab?: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   return (
     <div className="min-h-dvh bg-[#0c0e12] text-white">
       <header className="border-b border-white/10 px-4 py-4 sm:px-8">
@@ -41,6 +47,7 @@ export default function OriginalsStudio() {
         {tab === "soundcloud" && <SoundCloudPane />}
         {tab === "listen" && <ListenPane />}
       </main>
+      <Toasts />
     </div>
   );
 }
@@ -127,6 +134,13 @@ function SoundCloudPane() {
   const [busy, setBusy] = useState("");
   const [url, setUrl] = useState("");
   useEffect(() => {
+    const sc = new URLSearchParams(window.location.search).get("sc");
+    if (sc && sc !== "connected") {
+      toast(sc === "denied" ? "SoundCloud connection cancelled." : "SoundCloud didn't connect. Try again.", "error");
+      const url = new URL(window.location.href);
+      url.searchParams.delete("sc");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+    }
     void soundCloudStatus().then((status) => {
       setConnected(!!status.connected);
       setName(status.username || "");
@@ -182,138 +196,78 @@ function SoundCloudPane() {
 }
 
 function ListenPane() {
-  const connected = useSpotifyUser((s) => s.connected);
-  const me = useSpotifyUser((s) => s.me);
-  const premium = me?.product === "premium";
-  const [query, setQuery] = useState("");
-  const [tracks, setTracks] = useState<SpTrack[]>([]);
-  const [playlists, setPlaylists] = useState<SpPlaylist[]>([]);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [playlistTracks, setPlaylistTracks] = useState<SpTrack[]>([]);
-  const [picked, setPicked] = useState<SpTrack | null>(null);
-  const [release, setRelease] = useState<SpRelease | null>(null);
-  const [playlistName, setPlaylistName] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => startSpotifySync(), []);
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+  const [auth, setAuth] = useState(false);
+  const [mfa, setMfa] = useState(false);
+  const [mfaChecked, setMfaChecked] = useState(false);
+
   useEffect(() => {
-    if (!connected) return;
-    void spPlaylists(null).then((page) => setPlaylists(page.items)).catch((error) => toast((error as Error).message, "error"));
-  }, [connected]);
+    void supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setReady(true);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+      setSession(next);
+      setReady(true);
+      if (next) setAuth(false);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, []);
 
-  const search = async () => {
-    setBusy(true);
-    try {
-      const page = await spSearchTracks(query);
-      setTracks(page.tracks);
-      setOpenId(null);
-    } catch (error) {
-      toast((error as Error).message, "error");
+  useEffect(() => {
+    if (!session) {
+      setMfa(false);
+      setMfaChecked(true);
+      return;
     }
-    setBusy(false);
-  };
+    let dead = false;
+    setMfaChecked(false);
+    void mfaNeedsChallenge().then((needed) => {
+      if (dead) return;
+      setMfa(needed);
+      setMfaChecked(true);
+    });
+    return () => {
+      dead = true;
+    };
+  }, [session]);
 
-  const openPlaylist = async (id: string) => {
-    setBusy(true);
-    setOpenId(id);
-    try {
-      const page = await spPlaylistTracks(id);
-      setPlaylistTracks(page.tracks);
-    } catch (error) {
-      toast((error as Error).message, "error");
-    }
-    setBusy(false);
-  };
+  useEffect(() => {
+    if (!session || mfa) return;
+    useApp.setState({ userId: session.user.id });
+    startSpotifySync();
+  }, [session, mfa]);
 
-  const choose = async (track: SpTrack) => {
-    setPicked(track);
-    setRelease(null);
-    try {
-      const detail = await spTrackRelease(track.id);
-      if (detail) setRelease(detail.release);
-    } catch (error) {
-      toast((error as Error).message, "error");
-    }
-  };
-
-  const play = async (track: SpTrack, context?: string) => {
-    if (!premium) return toast("Spotify Premium is required to play. Sign in with the Premium account.", "error");
-    try {
-      const device = await startSdk("Nexus Listen");
-      await spPlay({ uris: context ? undefined : [track.uri], context, offsetUri: track.uri, deviceId: device || undefined });
-    } catch (error) {
-      toast((error as Error).message, "error");
-    }
-  };
-
-  const rows = openId ? playlistTracks : tracks;
+  if (!ready || (session && !mfaChecked)) return <p className="text-sm text-white/50">Loading Nexus Listen…</p>;
+  if (!session || auth || mfa) {
+    return (
+      <section className="overflow-hidden rounded-3xl bg-[#0c1220] ring-1 ring-white/10">
+        {!session && !auth ? (
+          <div className="grid gap-3 p-6">
+            <div className="text-xs font-bold tracking-wide text-[#1DB954] uppercase">Nexus Listen</div>
+            <p className="max-w-md text-sm text-white/70">Spotify stays on your Nexus account, so the same library opens here and in the phone app.</p>
+            <button type="button" onClick={() => setAuth(true)} className="w-fit rounded-full bg-white px-4 py-2 text-sm font-bold text-black">Sign in to Nexus</button>
+          </div>
+        ) : (
+          <AuthScreen initialMode={mfa ? "mfa" : "login"} />
+        )}
+      </section>
+    );
+  }
 
   return (
-    <section className="grid gap-4 lg:grid-cols-[240px_1fr]">
-      <aside className="rounded-3xl bg-white/5 p-4 ring-1 ring-white/10">
-        <div className="text-xs font-bold tracking-wide text-[#1DB954] uppercase">Nexus Listen</div>
-        <p className="mt-2 text-xs text-white/55">Catalog, metadata, and copyright lines come from the Spotify API. Playback uses your Premium login.</p>
-        {!connected ? (
-          <button type="button" className="mt-4 w-full rounded-full bg-[#1DB954] py-2 text-sm font-bold text-black" onClick={() => void connectSpotify("/originals").catch((error) => toast((error as Error).message, "error"))}>Sign in with Spotify</button>
-        ) : (
-          <div className="mt-3 text-sm">
-            <div className="font-semibold">{me?.name}</div>
-            <div className={premium ? "text-[#1DB954]" : "text-amber-200"}>{premium ? "Premium" : "Not Premium — playback stays off"}</div>
-          </div>
-        )}
-        <div className="mt-4 text-xs font-bold tracking-wide text-white/40 uppercase">Playlists</div>
-        <ul className="mt-2 space-y-1">
-          {playlists.map((playlist) => (
-            <li key={playlist.id}>
-              <button type="button" className={cn("w-full truncate rounded-lg px-2 py-1 text-left text-sm", openId === playlist.id ? "bg-white/15" : "hover:bg-white/10")} onClick={() => void openPlaylist(playlist.id)}>{playlist.name}</button>
-            </li>
-          ))}
-        </ul>
-        {connected && (
-          <form className="mt-3 grid gap-2" onSubmit={(e) => {
-            e.preventDefault();
-            void spCreatePlaylist(playlistName).then((playlist) => {
-              setPlaylists((list) => [playlist, ...list]);
-              setPlaylistName("");
-              toast(`Playlist “${playlist.name}” created`, "success");
-            }).catch((error) => toast((error as Error).message, "error"));
-          }}>
-            <input className={input} value={playlistName} placeholder="New playlist" onChange={(e) => setPlaylistName(e.target.value)} />
-            <button className="rounded-full bg-white/10 py-1.5 text-xs font-bold" type="submit">Create private playlist</button>
-          </form>
-        )}
-      </aside>
-      <div className="grid gap-4">
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void search(); }}>
-          <input className={input} value={query} placeholder="Search Spotify" onChange={(e) => setQuery(e.target.value)} />
-          <button className="rounded-full bg-white px-4 text-sm font-bold text-black" type="submit" disabled={busy}>Search</button>
-        </form>
-        {picked && (
-          <article className="rounded-3xl bg-[#12151c] p-4 ring-1 ring-white/10">
-            <div className="text-lg font-bold">{picked.name}</div>
-            <div className="text-sm text-white/70">{picked.artists}{release?.album ? ` · ${release.album}` : picked.album ? ` · ${picked.album}` : ""}</div>
-            <dl className="mt-3 grid gap-1 text-sm text-white/80">
-              <div>Length {fmtMs(picked.ms)}{picked.explicit ? " · Explicit" : ""}</div>
-              {release?.label && <div>Label {release.label}</div>}
-              {release?.releaseDate && <div>Released {release.releaseDate}</div>}
-              <div className="font-semibold text-white">{release?.copyright || "Spotify didn't return a copyright line for this recording."}</div>
-            </dl>
-          </article>
-        )}
-        <ul className="divide-y divide-white/10 overflow-hidden rounded-3xl bg-white/5 ring-1 ring-white/10">
-          {rows.map((track) => (
-            <li key={track.uri} className="flex items-center gap-3 px-3 py-2">
-              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void choose(track)}>
-                <div className="truncate text-sm font-semibold">{track.name}</div>
-                <div className="truncate text-xs text-white/50">{track.artists}</div>
-              </button>
-              <button type="button" className="text-xs font-bold text-[#1DB954]" onClick={() => void play(track, openId ? `spotify:playlist:${openId}` : undefined)}>Play</button>
-              {openId == null && playlists[0] && (
-                <button type="button" className="text-xs text-white/60" onClick={() => void spAddToPlaylist(playlists[0].id, track.uri).then(() => toast("Added to playlist", "success")).catch((error) => toast((error as Error).message, "error"))}>Add</button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </div>
+    <section className="h-[min(920px,calc(100dvh-8.5rem))]">
+      <SpotifyPanel
+        signedIn
+        embedded
+        closable={false}
+        mode="listen"
+        returnTo="/originals?tab=listen"
+        deviceName="Nexus Listen"
+        onClose={() => undefined}
+        onNeedSignIn={() => setAuth(true)}
+      />
     </section>
   );
 }

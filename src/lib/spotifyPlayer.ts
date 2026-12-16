@@ -79,14 +79,22 @@ export const spNext = () => call<null>("POST", "/me/player/next");
 export const spPrev = () => call<null>("POST", "/me/player/previous");
 export const spSeek = (ms: number) => call<null>("PUT", `/me/player/seek?position_ms=${Math.max(0, Math.round(ms))}`);
 export const spVolume = (pct: number) => call<null>("PUT", `/me/player/volume?volume_percent=${Math.max(0, Math.min(100, Math.round(pct)))}`);
-export const spShuffle = (on: boolean) => call<null>("PUT", `/me/player/shuffle?state=${on}`);
+export const spShuffle = (on: boolean, deviceId?: string) =>
+  call<null>("PUT", `/me/player/shuffle?state=${on}${deviceId ? `&device_id=${encodeURIComponent(deviceId)}` : ""}`);
 export const spRepeat = (state: SpRepeat) => call<null>("PUT", `/me/player/repeat?state=${state}`);
 export async function spTrackRelease(id: string): Promise<{ track: NonNullable<ReturnType<typeof parseTrack>>; release: SpRelease } | null> {
   const track = await call<Raw>("GET", `/tracks/${encodeURIComponent(id)}`);
   const parsed = parseTrack(track);
   if (!parsed) return null;
   const albumId = typeof track?.album?.id === "string" ? track.album.id : "";
-  const album = albumId ? await call<Raw>("GET", `/albums/${encodeURIComponent(albumId)}`) : null;
+  let album: Raw | null = null;
+  if (albumId) {
+    try {
+      album = await call<Raw>("GET", `/albums/${encodeURIComponent(albumId)}`);
+    } catch {
+      album = null;
+    }
+  }
   return { track: parsed, release: parseRelease(track, album) };
 }
 

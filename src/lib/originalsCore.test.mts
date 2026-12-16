@@ -1,7 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clipField, copyrightLine, safeNext, ytPrivacy } from "./originalsCore.ts";
+import { clipField, copyrightLine, originalsTab, safeNext, ytPrivacy } from "./originalsCore.ts";
 import { parseRelease } from "./spotifyParse.ts";
+
+test("originals opens the tab the user just left", () => {
+  assert.equal(originalsTab(""), "youtube");
+  assert.equal(originalsTab("?tab=listen"), "listen");
+  assert.equal(originalsTab("?tab=soundcloud"), "soundcloud");
+  assert.equal(originalsTab("?tab=listen&spotify=connected"), "listen");
+  assert.equal(originalsTab("?spotify=connected"), "listen");
+  assert.equal(originalsTab("?sc=connected"), "soundcloud");
+  assert.equal(originalsTab("?sc=denied"), "soundcloud");
+  assert.equal(originalsTab("?tab=nope"), "youtube");
+});
 
 test("return paths stay on this site", () => {
   assert.equal(safeNext("/originals", "/acetate/app"), "/originals");

@@ -65,7 +65,7 @@ export const GUIDE: GuideEntry[] = [
 
   // ── Media
   { id: "music", title: "Music", area: "Media", what: "Music player, library and playlists.", where: "Home → Music in the rail.", keys: ["songs", "playlist", "player", "listen", "spotify", "tracks"], action: H("music", "Open Music") },
-  { id: "originals", title: "Originals", area: "Create", what: "Upload your audio and cover to YouTube or SoundCloud, and browse Spotify with metadata, copyright lines, search, and playlists.", where: "/originals", keys: ["youtube upload", "soundcloud upload", "spotify premium", "copyright", "art track", "cover"], action: R("/originals", "Open Originals") },
+  { id: "originals", title: "Originals", area: "Create", what: "Upload your audio and cover to YouTube or SoundCloud. Nexus Listen plays Spotify with search, playlists, devices, and copyright lines.", where: "/originals?tab=listen", keys: ["youtube upload", "soundcloud upload", "spotify premium", "copyright", "art track", "cover", "nexus listen"], action: R("/originals?tab=listen", "Open Nexus Listen") },
   { id: "videos", title: "Videos", area: "Media", what: "Video hub.", where: "Home → Videos in the rail.", keys: ["watch", "clips", "youtube", "video"], action: H("videos", "Open Videos") },
   { id: "games", title: "Games", area: "Media", what: "Games hub, including Flappy Happy races that use a room code.", where: "Home → Games in the rail.", keys: ["play", "arcade", "game", "flappy", "room code"], action: H("games", "Open Games") },
   { id: "riftforge", title: "Riftforge", area: "Media", what: "A lane battle and a block world, with powers, skins, and a staff admin panel.", where: "Games → Riftforge.", keys: ["rift", "forge", "mmo", "abilities", "skins"], action: H("games", "Open Games") },

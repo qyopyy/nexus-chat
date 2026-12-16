@@ -160,6 +160,19 @@ function Home() {
             </div>
           )}
 
+          <a
+            href="/originals?tab=listen"
+            className="flex w-full items-center gap-3 rounded-2xl p-4 text-left text-white"
+            style={{ background: "linear-gradient(135deg,#052e16 0%,#14532d 55%,#0b1528 100%)" }}
+          >
+            <span className="grid size-12 place-items-center rounded-xl bg-[#1DB954] text-2xl text-black">♪</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[10px] font-semibold tracking-[0.2em] text-[#86efac] uppercase">Spotify</span>
+              <span className="block text-lg font-black">Nexus Listen</span>
+              <span className="block text-sm text-white/80">{t("Search, playlists, and playback on this phone or in the browser. Copyright lines included.")}</span>
+            </span>
+          </a>
+
           <button
             onClick={() => void openRadio()}
             className="flex w-full items-center gap-3 rounded-2xl p-4 text-left text-white"
