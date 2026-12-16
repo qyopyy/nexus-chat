@@ -6,11 +6,11 @@ on:
   push:
     branches: [main]
     paths:
-      - "games/southpark/**"
+      - "src/components/games/southpark/**"
       - ".github/workflows/southpark-desktop.yml"
   pull_request:
     paths:
-      - "games/southpark/**"
+      - "src/components/games/southpark/**"
       - ".github/workflows/southpark-desktop.yml"
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
     runs-on: windows-latest
     defaults:
       run:
-        working-directory: games/southpark
+        working-directory: src/components/games/southpark
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,7 +36,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: FracturedStick-windows
-          path: games/southpark/release/*.exe
+          path: src/components/games/southpark/release/*.exe
           if-no-files-found: error
       - name: Publish release
         if: github.event_name != 'pull_request'
@@ -55,7 +55,7 @@ jobs:
     runs-on: macos-15
     defaults:
       run:
-        working-directory: games/southpark
+        working-directory: src/components/games/southpark
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -71,8 +71,8 @@ jobs:
         with:
           name: FracturedStick-macos
           path: |
-            games/southpark/release/*.dmg
-            games/southpark/release/*.zip
+            src/components/games/southpark/release/*.dmg
+            src/components/games/southpark/release/*.zip
           if-no-files-found: error
       - name: Publish release
         if: github.event_name != 'pull_request'

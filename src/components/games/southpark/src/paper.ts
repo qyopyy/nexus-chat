@@ -60,9 +60,31 @@ export function charStyle(id: string, era: string, customColor = '#2563eb'): Sty
     boss_chaos: { coat: '#4c1d95', pants: '#09090b', gloves: '#facc15', cape: '#dc2626', hat: 'wizard', weapon: 'stick', mask: 'coon' },
     canadian_prince: { coat: '#dc2626', pants: '#f8fafc', gloves: '#fde047', hat: 'crown', weapon: 'sword' },
     dire_wolf: { coat: '#57534e', pants: '#292524', gloves: '#1c1917', hat: 'bear', weapon: 'claws', skin: '#a8a29e' },
-    barking_spider: { coat: '#166534', pants: '#14532d', gloves: '#84cc16', hat: 'none', weapon: 'claws', skin: '#4ade80' }
+    barking_spider: { coat: '#166534', pants: '#14532d', gloves: '#84cc16', hat: 'none', weapon: 'claws', skin: '#4ade80' },
+    clyde: { coat: '#65a30d', pants: '#1c1917', gloves: '#86efac', hat: 'hero_hair', weapon: 'claws' },
+    token: { coat: '#7c3aed', pants: '#1e1b4b', gloves: '#c4b5fd', hat: 'black_hair', weapon: 'sword', cape: '#4c1d95' },
+    jimmy: { coat: '#0284c7', pants: '#0f172a', gloves: '#fde047', hat: 'beanie_stan', weapon: 'staff' },
+    timmy: { coat: '#f97316', pants: '#7c2d12', gloves: '#fdba74', hat: 'headband', weapon: 'hammer' },
+    bebe: { coat: '#db2777', pants: '#fbcfe8', gloves: '#fde047', hat: 'beret', weapon: 'phone' },
+    heidi: { coat: '#0d9488', pants: '#134e4a', gloves: '#99f6e4', hat: 'chullo', weapon: 'stick' },
+    nichole: { coat: '#2563eb', pants: '#1e3a8a', gloves: '#bfdbfe', hat: 'hero_hair', weapon: 'staff', cape: '#1d4ed8' },
+    scott: { coat: '#b45309', pants: '#44403c', gloves: '#fde68a', hat: 'ushanka', weapon: 'sword' }
   };
-  const style = { ...(map[id] || map.sixth_grader) };
+  const known = map[id];
+  if (!known) {
+    let h = 0;
+    for (let i = 0; i < id.length; i++) h = (h * 33 + id.charCodeAt(i)) >>> 0;
+    const hats = ['beanie_stan', 'beret', 'chullo', 'headband', 'black_hair', 'hero_hair', 'ushanka', 'tiara', 'hunter', 'spiky'];
+    return {
+      coat: `hsl(${h % 360} 58% 42%)`,
+      pants: `hsl(${(h >>> 8) % 360} 42% 24%)`,
+      gloves: '#fcd5b5',
+      hat: hats[h % hats.length],
+      weapon: h % 2 === 0 ? 'stick' : null,
+      wide: false
+    };
+  }
+  const style = { ...known };
   style.wide = WIDE.has(id);
   return style;
 }

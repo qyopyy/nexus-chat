@@ -6,12 +6,12 @@ on:
   push:
     branches: [main]
     paths:
-      - "games/southpark/**"
+      - "src/components/games/southpark/**"
       - ".github/workflows/southpark-ipa.yml"
       - ".github/scripts/fix-ios-framework-ids.sh"
   pull_request:
     paths:
-      - "games/southpark/**"
+      - "src/components/games/southpark/**"
       - ".github/workflows/southpark-ipa.yml"
       - ".github/scripts/fix-ios-framework-ids.sh"
 
@@ -23,7 +23,7 @@ jobs:
     runs-on: macos-15
     defaults:
       run:
-        working-directory: games/southpark
+        working-directory: src/components/games/southpark
     steps:
       - uses: actions/checkout@v4
 
@@ -129,7 +129,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: FracturedStick-ipa
-          path: games/southpark/FracturedStick.ipa
+          path: src/components/games/southpark/FracturedStick.ipa
 
       - name: Publish release
         if: github.event_name != 'pull_request'
