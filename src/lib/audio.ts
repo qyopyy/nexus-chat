@@ -6,6 +6,15 @@
 //   fingerprintClip → 12 s 8 kHz mono WAV clip for the copyright check (≈190 KB)
 //   copyrightCheck → sends the clip to the `audiocheck` function (ACRCloud fingerprint match)
 
+import {
+  cidHardBlock,
+  contentIdEnabledFor,
+  fileIsRasterImage,
+  fileLooksLikeScreenCapture,
+  wavIsNonMusical,
+  wavIsSilence,
+} from "./contentId";
+import { prefs } from "./prefs";
 import { supabase } from "./supabase";
 
 export type AudioReport = {
@@ -47,6 +56,8 @@ export type CheckMatch = {
   /** Audible Magic rule code (block / allow / …) */
   rule?: string | null;
   shield?: boolean;
+  /** Server says this hit is the uploader's own recording. */
+  own?: boolean;
 };
 export type AudioCheck = {
   id: string;
@@ -614,32 +625,45 @@ async function fnError(error: unknown) {
   return (error as Error)?.message ?? "Request failed";
 }
 
-export async function copyrightCheck(clip: Uint8Array, target: { kind: "track" | "video" | "tool"; id?: string }): Promise<AudioCheck> {
-  const { data, error } = await supabase.functions.invoke("audiocheck", { body: { action: "check", target_kind: target.kind, target_id: target.id ?? null, sample: b64(clip) } });
+export async function copyrightCheck(
+  clip: Uint8Array,
+  target: { kind: "track" | "video" | "tool"; id?: string },
+  opts?: { capture?: boolean },
+): Promise<AudioCheck> {
+  const { data, error } = await supabase.functions.invoke("audiocheck", {
+    body: { action: "check", target_kind: target.kind, target_id: target.id ?? null, sample: b64(clip), capture: !!opts?.capture },
+  });
   if (error) throw new Error(await fnError(error));
   return data as AudioCheck;
 }
 
 /**
  * Global YouTube Content ID gate — separate from Nexus Shield Content ID.
- * When the staff live switch is on, commercial/YouTube catalog matches hard-block the upload.
+ * When the staff live switch is on, commercial catalog matches hard-block the upload.
  * Returns true when the upload must stop.
+ * Screenshots and quiet screen recordings are not music: a YouTube id on a weak or silent clip does not block.
  */
 export async function youtubeCidGate(file: File | Blob, context: "chat" | "video" | "release" | "space") {
   try {
-    if (!(await youtubeCidEnabled())) return false;
+    if (!contentIdEnabledFor(context, prefs().contentId)) return false;
     const f = file instanceof File ? file : new File([file], "audio", { type: file.type || "application/octet-stream" });
+    if (await fileIsRasterImage(f)) return false;
     const media = /^(audio|video)\//.test(f.type) || /\.(mp3|wav|flac|m4a|aac|ogg|opus|mp4|mov|m4v|webm|mkv)$/i.test(f.name);
     if (!media) return false;
+    if (!(await youtubeCidEnabled())) return false;
     const { toast } = await import("@/store/app");
-    const clip = await clipFromFile(f);
+    const [clip, capture] = await Promise.all([clipFromFile(f), fileLooksLikeScreenCapture(f)]);
+    // Silence and near-silent screen-capture audio fingerprint as junk and used to false-match.
+    if (wavIsSilence(clip) || (capture && wavIsNonMusical(clip))) return false;
     const kind = context === "video" ? "video" : context === "release" ? "track" : "tool";
-    const c = await copyrightCheck(clip, { kind });
+    const c = await copyrightCheck(clip, { kind }, { capture });
     if (c.status !== "blocked") return false;
-    const hit = c.matches.find((m) => m.youtube_id) ?? c.matches[0];
+    // The check used to block on any YouTube id, even when the score was missing or low.
+    if (!cidHardBlock(c.matches, { capture })) return false;
+    const hit = [...(c.matches ?? [])].filter((m) => !m.shield && !m.own).sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0] ?? c.matches?.[0];
     toast(
       c.note ??
-        `Blocked by global YouTube Content ID: “${hit?.title ?? "copyrighted audio"}”${hit?.artists?.[0] ? ` by ${hit.artists[0]}` : ""}. Staff can turn this off in Studio → Content ID.`,
+        `Blocked by global YouTube Content ID: “${hit?.title ?? "copyrighted audio"}”${hit?.artists?.[0] ? ` by ${hit.artists[0]}` : ""}. You can turn this off in Settings → Privacy & Safety.`,
       "error",
     );
     return true;

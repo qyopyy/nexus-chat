@@ -430,16 +430,24 @@ Deno.serve(async (req: Request) => {
           matches = [...shieldHits, ...matches].slice(0, 8);
           status = "match";
         }
-        // Global Content ID block (YouTube catalog via ACRCloud + Audible Magic block rules) — separate from per-work Shield Content ID.
+        matches = matches.map((m) => (m.shield ? m : { ...m, own: isOwn(m) }));
+        // Global Content ID block — same bar as src/lib/contentId.ts (cidHardBlock).
+        // A YouTube id used to block by itself. Screen recordings and screenshots then matched
+        // on silence, a notification, or a low-confidence hit and the upload was refused.
+        // Screen captures (client sends capture: true) need a clearer score.
         if (youtubeCidBlock) {
+          const capture = b.capture === true;
+          const scoreMin = capture ? 90 : 70;
+          const amMin = capture ? 70 : 40;
+          const scoreOf = (m: { score?: number | null }) => (typeof m.score === "number" && Number.isFinite(m.score) ? m.score : 0);
           const commercial = matches.filter((m) => !m.shield && !isOwn(m));
-          const ytHit = commercial.find((m) => m.youtube_id);
-          const amBlock = commercial.find((m) => amBlocks(m.rule));
-          if (commercial.length && (ytHit || amBlock || commercial.some((m) => (m.score ?? 0) >= 70))) {
+          const amBlock = commercial.find((m) => amBlocks(m.rule) && scoreOf(m) >= amMin);
+          const strong = commercial.find((m) => !amBlocks(m.rule) && scoreOf(m) >= scoreMin);
+          if (amBlock || strong) {
             status = "blocked";
-            const hit = amBlock ?? ytHit ?? commercial[0];
+            const hit = (amBlock ?? strong)!;
             const by = amBlock ? `Audible Magic rule “${amBlock.rule}”` : "global YouTube Content ID";
-            note = `Blocked by ${by}: “${hit.title}”${hit.artists?.[0] ? ` by ${hit.artists[0]}` : ""}${ytHit?.youtube_id && !amBlock ? ` (YouTube ${ytHit.youtube_id})` : ""}`.slice(0, 500);
+            note = `Blocked by ${by}: “${hit.title}”${hit.artists?.[0] ? ` by ${hit.artists[0]}` : ""}${strong?.youtube_id && !amBlock ? ` (YouTube ${strong.youtube_id})` : ""}`.slice(0, 500);
           }
         }
         const allFailed = Object.values(engines).length > 0 && Object.values(engines).every((v) => v === "error");

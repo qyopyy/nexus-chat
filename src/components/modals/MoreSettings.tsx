@@ -195,6 +195,18 @@ function DevicePrivacy() {
   );
 }
 
+export function ContentIdToggle() {
+  const on = usePrefs((s) => s.contentId);
+  return (
+    <Toggle
+      label="Content ID checking"
+      hint="When on, music in audio and video you send can be blocked if it matches a copyrighted recording. Screenshots and quiet screen recordings are not treated as music. Turn this off to send attachments without a Content ID check."
+      checked={on !== false}
+      onChange={(v) => setPref("contentId", v)}
+    />
+  );
+}
+
 export function PrivacySection() {
   const me = useApp((s) => s.userId);
   const myStatus = useApp((s) => s.myStatus);
@@ -251,6 +263,9 @@ export function PrivacySection() {
   return (
     <>
       <H>Privacy &amp; Safety</H>
+      <Label>Content ID</Label>
+      <ContentIdToggle />
+      <div className="h-6" />
       <EncryptionSection />
       {me && <ChatLockSettings key={me} user={me} />}
       {!p ? (
@@ -462,6 +477,9 @@ export function ChatPrefsBlock() {
   const now = new Date();
   return (
     <>
+      <Hr />
+      <Label>Content ID</Label>
+      <ContentIdToggle />
       <Hr />
       <Label>Messages</Label>
       <Toggle label="Enter sends the message" hint={p.enterToSend ? "Shift + Enter makes a new line." : "Enter makes a new line — press Ctrl/⌘ + Enter to send."} checked={p.enterToSend} onChange={(v) => setPref("enterToSend", v)} />
