@@ -6,6 +6,7 @@ import { toast } from "@/store/app";
 import { NEED, gate } from "@/lib/premium";
 import { cn } from "@/lib/utils";
 import { spotifyConfig, spotifyTakedownLookup, type TakedownLookup } from "@/lib/music";
+import { takedownTarget } from "@/lib/spotifyTakedownParse";
 import {
   PLATFORM,
   emptyContact,
@@ -91,13 +92,13 @@ export default function SpotifyTakedown() {
 
   const lookup = async () => {
     const q = query.split(/\n+/).map((line) => line.trim()).find(Boolean) ?? "";
-    if (!q) return toast("Paste a Spotify track link or ISRC", "error");
+    const target = takedownTarget(q);
+    if ("error" in target) return toast(target.error, "error");
     if (!configured) return toast("Spotify API keys aren't on the server yet", "error");
     setLooking(true);
     setHit(null);
     try {
-      const isUrl = /spotify\.com|spotify:/i.test(q);
-      const data = await spotifyTakedownLookup(isUrl ? { url: q } : { isrc: q });
+      const data = await spotifyTakedownLookup(target);
       setHit(data);
       if (!signature && contact.name) setSignature(contact.name);
       toast("Track resolved — review and send the notice", "success");
@@ -159,8 +160,12 @@ export default function SpotifyTakedown() {
     let sent = 0;
     try {
       for (const line of lines) {
-        const isUrl = /spotify\.com|spotify:/i.test(line);
-        const data = await spotifyTakedownLookup(isUrl ? { url: line } : { isrc: line });
+        const target = takedownTarget(line);
+        if ("error" in target) {
+          toast(target.error, "error");
+          continue;
+        }
+        const data = await spotifyTakedownLookup(target);
         const next: Draft = {
           platform: "spotify",
           work_title: data.work_title,
