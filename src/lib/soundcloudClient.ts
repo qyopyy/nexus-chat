@@ -46,9 +46,13 @@ export async function soundCloudStatus(library = false) {
   return readJson(res);
 }
 
-export async function connectSoundCloud() {
+export async function connectSoundCloud(next?: string) {
   const token = await bearer();
-  const res = await fetch("/api/acetate/soundcloud/connect", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+  const res = await fetch("/api/acetate/soundcloud/connect", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(next ? { next } : {}),
+  });
   const data = await readJson(res);
   if (!data.url) throw new Error("SoundCloud not configured");
   window.location.assign(data.url);
@@ -70,6 +74,20 @@ export async function resolveSoundCloud(url: string) {
   const data = await readJson(res);
   if (!data.track) throw new Error("SoundCloud didn't return that track");
   return data.track;
+}
+
+export async function uploadSoundCloudTrack(fields: { title: string; description: string; sharing: "public" | "private"; audio: File; artwork?: File | null }) {
+  const token = await bearer();
+  const body = new FormData();
+  body.set("title", fields.title);
+  body.set("description", fields.description);
+  body.set("sharing", fields.sharing);
+  body.set("audio", fields.audio, fields.audio.name);
+  if (fields.artwork) body.set("artwork", fields.artwork, fields.artwork.name);
+  const res = await fetch("/api/soundcloud/upload", { method: "POST", headers: { Authorization: `Bearer ${token}` }, body });
+  const data = (await res.json().catch(() => ({}))) as { error?: string; url?: string; title?: string };
+  if (!res.ok) throw new Error(data.error || "SoundCloud upload failed");
+  return data;
 }
 
 export async function downloadSoundCloud(id: string) {

@@ -19,6 +19,8 @@ const SCOPES = [
   "user-top-read",
   "playlist-read-private",
   "playlist-read-collaborative",
+  "playlist-modify-public",
+  "playlist-modify-private",
   "user-follow-read",
   // Nexus Map player: control playback on your Spotify devices (Premium) and play in the browser where that works
   "user-modify-playback-state",

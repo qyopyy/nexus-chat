@@ -897,6 +897,18 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
             </button>
           )}
 
+          <a href="/originals" className="group relative block w-full overflow-hidden rounded-3xl text-left ring-1 ring-white/15 transition hover:-translate-y-0.5" style={{ background: "linear-gradient(135deg,#1a120c 0%,#3b0764 45%,#7f1d1d 100%)" }}>
+            <div className="relative flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+              <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-white text-2xl sm:size-20">♪</span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-bold tracking-[0.14em] text-white/70 uppercase">YouTube · SoundCloud · Spotify</div>
+                <div className="mt-1 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Originals</div>
+                <p className="mt-1 max-w-xl text-sm text-white/75">Upload an audio file with a cover photo to your YouTube or SoundCloud account, or search and play with a Spotify Premium login. Metadata includes the copyright line.</p>
+              </div>
+              <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-5 py-2.5 text-sm font-bold text-black">Open</span>
+            </div>
+          </a>
+
           <TestFlightInvites />
 
           <IpaDownloads />
