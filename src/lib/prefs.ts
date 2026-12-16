@@ -76,6 +76,11 @@ export type Prefs = {
   messageSounds: boolean;
   /** Play a sound when you send a message */
   sendSounds: boolean;
+  /**
+   * Check audio and video attachments for copyrighted music (Shield + YouTube Content ID).
+   * Off sends screenshots, screen recordings, and other attachments without that block.
+   */
+  contentId: boolean;
   /** Incoming message sound pack */
   messageSound: MessageSoundId;
   /** Outgoing send sound pack */
@@ -122,17 +127,20 @@ export const PREF_DEFAULTS: Prefs = {
   sendSounds: true,
   messageSound: "ping",
   sendSound: "pop",
+  contentId: true,
   devMode: false,
 };
 
 export const usePrefs = create<Prefs>()(
   persist(() => ({ ...PREF_DEFAULTS }), {
     name: "nexus.prefs",
-    version: 6,
+    version: 7,
     migrate: (persisted, from) => {
       const p = { ...PREF_DEFAULTS, ...((persisted as object) ?? {}) };
       // v5: welcome splash off by default (Settings → Appearance / Chat)
       if (from != null && from < 5) p.welcomeSplash = false;
+      // v7: Content ID stays on for existing devices until they turn it off
+      if (from != null && from < 7) p.contentId = true;
       return p;
     },
   }),
