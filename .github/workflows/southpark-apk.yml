@@ -6,11 +6,11 @@ on:
   push:
     branches: [main]
     paths:
-      - "games/southpark/**"
+      - "src/components/games/southpark/**"
       - ".github/workflows/southpark-apk.yml"
   pull_request:
     paths:
-      - "games/southpark/**"
+      - "src/components/games/southpark/**"
       - ".github/workflows/southpark-apk.yml"
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     defaults:
       run:
-        working-directory: games/southpark
+        working-directory: src/components/games/southpark
     steps:
       - uses: actions/checkout@v4
 
@@ -93,7 +93,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: FracturedStick-apk
-          path: games/southpark/FracturedStick.apk
+          path: src/components/games/southpark/FracturedStick.apk
 
       - name: Publish release
         if: github.event_name != 'pull_request'

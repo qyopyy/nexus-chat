@@ -1,4 +1,6 @@
 /* Gameplay database ported unchanged from Open-World Edition v2 worldData.js. */
+import { installContent } from './extras';
+
 export const GAME_DB = {
   // 9 PLAYABLE HEROES (New Kid + 8 Swappable Buddies across both Eras)
   heroes: {
@@ -940,3 +942,5 @@ export const GAME_DB = {
     }
   }
 };
+
+installContent(GAME_DB as unknown as Parameters<typeof installContent>[0]);

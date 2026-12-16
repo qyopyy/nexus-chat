@@ -1,6 +1,6 @@
 # South Park: The Fractured Stick — Open-World Edition 3.0
 
-A personal fan RPG. Version 3.0 keeps the Open-World Edition's seven districts, six-chapter campaign, nine side quests, nine heroes, three summons, six shops, crafting, and perk tree, and plays them in a real-time 3D scene.
+A personal fan RPG. Version 3.0 keeps the Open-World Edition's seven districts, six-chapter campaign, nine original side quests, nine heroes, three summons, six shops, crafting, and perk tree, and plays them in a real-time 3D scene. Fifty-five more side quests and eight more recruitable buddies are in the town as well.
 
 The pictures and the music are drawn and synthesized in code. Nothing here is ripped from the show or the commercial games.
 
