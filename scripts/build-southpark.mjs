@@ -15,7 +15,11 @@ execSync('npm install --no-audit --no-fund --include=dev', {
   stdio: 'inherit',
   env: { ...process.env, NODE_ENV: 'development' },
 });
-execSync('npm run build', { cwd: game, stdio: 'inherit' });
+// The installed app opens /southpark/. Next.js redirects that to /southpark,
+// so a relative ./assets URL would leave the game folder and 404. Absolute
+// /southpark/ paths keep the scripts and styles on the live site. Desktop
+// and native builds still use the default relative base.
+execSync('npm run build -- --base /southpark/', { cwd: game, stdio: 'inherit' });
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(game, 'dist'), out, { recursive: true });
