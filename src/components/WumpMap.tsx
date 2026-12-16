@@ -28,8 +28,8 @@ import {
 } from "@/lib/geo";
 import { loadWumpGl, newWumpGlMap } from "@/lib/wumpGl";
 import { pinAgeSeconds, pinIsLive, wumpBasemapCredit } from "@/lib/wumpMapStyle";
-import WumpMapTools from "./WumpMapTools";
-import WumpLiveWith from "./WumpLiveWith";
+import WumpMapTools from "./bump/WumpMapTools";
+import WumpLiveWith from "./bump/WumpLiveWith";
 import { useWumpPlus, wumpPlusStyles, PLUS_GOLD, type WumpPlusStyle } from "@/lib/wumpPlus";
 import { effectiveLook, useWumpLook, wumpTheme } from "@/lib/wumpLook";
 import { formatMeters } from "@/lib/location";
