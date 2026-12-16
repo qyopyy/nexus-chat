@@ -1,11 +1,14 @@
 // Nexus Spotify proxy — keeps the client secret server-side.
-// Secrets: SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET (Spotify developer dashboard).
+// Secrets: SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET for catalog features.
+// Takedown resolve prefers SPOTIFY_TAKEDOWN_CLIENT_ID / SPOTIFY_TAKEDOWN_CLIENT_SECRET,
+// then the vault pair named spotify_takedown_client_id / spotify_takedown_client_secret.
+// Never log those values.
 // Read on each token fetch so a warm isolate drops a cached token when the key pair changes.
 // A Development Mode app whose owner has no Premium gets 403 on catalog calls (including
 // GET /tracks/{id}) even after a successful client-credentials token. That is Spotify's rule.
 // Falls back to Deezer's public API for ISRC/UPC lookups when Spotify isn't configured.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { classifyTakedownQuery, explainSpotifyFailure, takedownTarget } from "../_shared/spotifyTakedownParse.ts";
+import { classifyTakedownQuery, explainSpotifyFailure, pickTakedownCredentials, takedownTarget } from "../_shared/spotifyTakedownParse.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -31,15 +34,56 @@ function credStamp(id: string, secret: string) {
   return (h >>> 0).toString(16);
 }
 
-let token: { value: string; exp: number; stamp: string } | null = null;
-async function appToken() {
-  const { id, secret } = spotifyCreds();
-  const stamp = credStamp(id, secret);
-  if (token && token.stamp === stamp && token.exp > Date.now() + 30_000) return token.value;
+type AppPair = { id: string; secret: string };
+
+let vaultPair: { id: string; secret: string; exp: number } | null = null;
+async function vaultTakedownPair(): Promise<AppPair | null> {
+  if (vaultPair && vaultPair.exp > Date.now()) return vaultPair;
+  const url = Deno.env.get("SUPABASE_URL") ?? "";
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!url || !key) return null;
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/internal_spotify_takedown_creds`, {
+      method: "POST",
+      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!res.ok) return null;
+    const row = await res.json() as { client_id?: string | null; client_secret?: string | null };
+    const id = String(row?.client_id ?? "").trim();
+    const secret = String(row?.client_secret ?? "").trim();
+    if (!id || !secret) return null;
+    vaultPair = { id, secret, exp: Date.now() + 60_000 };
+    return vaultPair;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveTakedownCreds(): Promise<AppPair> {
+  const general = spotifyCreds();
+  const picked = pickTakedownCredentials(
+    {
+      takedownId: Deno.env.get("SPOTIFY_TAKEDOWN_CLIENT_ID"),
+      takedownSecret: Deno.env.get("SPOTIFY_TAKEDOWN_CLIENT_SECRET"),
+      id: general.id,
+      secret: general.secret,
+    },
+    await vaultTakedownPair(),
+  );
+  if (!picked) throw new Error("Spotify isn't connected yet — an admin needs to add the Spotify API keys.");
+  return picked;
+}
+
+const tokens = new Map<string, { value: string; exp: number }>();
+async function accessToken(creds: AppPair) {
+  const stamp = credStamp(creds.id, creds.secret);
+  const hit = tokens.get(stamp);
+  if (hit && hit.exp > Date.now() + 30_000) return hit.value;
   const res = await fetch("https://accounts.spotify.com/api/token", {
     method: "POST",
     headers: {
-      Authorization: "Basic " + btoa(`${id}:${secret}`),
+      Authorization: "Basic " + btoa(`${creds.id}:${creds.secret}`),
       "Content-Type": "application/x-www-form-urlencoded",
     },
     body: "grant_type=client_credentials",
@@ -49,21 +93,16 @@ async function appToken() {
     throw new Error(explainSpotifyFailure(res.status, body) ?? `Spotify auth failed (${res.status}) — check the client ID/secret`);
   }
   const j = await res.json();
-  token = { value: j.access_token, exp: Date.now() + j.expires_in * 1000, stamp };
-  return token.value;
+  tokens.set(stamp, { value: j.access_token, exp: Date.now() + j.expires_in * 1000 });
+  return j.access_token as string;
 }
 
 const cache = new Map<string, { at: number; data: unknown }>();
-let cacheApp = "";
-async function sp(path: string, ttl = 300_000): Promise<any> {
-  const app = spotifyCreds().id;
-  if (app !== cacheApp) {
-    cache.clear();
-    cacheApp = app;
-  }
-  const hit = cache.get(path);
+async function sp(path: string, ttl = 300_000, creds: AppPair = spotifyCreds()): Promise<any> {
+  const key = `${credStamp(creds.id, creds.secret)}:${path}`;
+  const hit = cache.get(key);
   if (hit && Date.now() - hit.at < ttl) return hit.data;
-  const res = await fetch(`https://api.spotify.com/v1${path}`, { headers: { Authorization: `Bearer ${await appToken()}` } });
+  const res = await fetch(`https://api.spotify.com/v1${path}`, { headers: { Authorization: `Bearer ${await accessToken(creds)}` } });
   if (res.status === 404) return null;
   if (!res.ok) {
     const body = (await res.text()).slice(0, 500);
@@ -71,7 +110,7 @@ async function sp(path: string, ttl = 300_000): Promise<any> {
   }
   const data = await res.json();
   if (cache.size > 500) cache.clear();
-  cache.set(path, { at: Date.now(), data });
+  cache.set(key, { at: Date.now(), data });
   return data;
 }
 
@@ -215,6 +254,8 @@ Deno.serve(async (req: Request) => {
         const raw = String(b.url ?? "").trim() || String(b.isrc ?? "").trim();
         const target = takedownTarget(raw);
         if ("error" in target) return json({ error: target.error }, 400);
+        const td = await resolveTakedownCreds();
+        const lookup = (path: string) => sp(path, 300_000, td);
         const url = "url" in target ? target.url : "";
         const isrcIn = "isrc" in target ? target.isrc : "";
         let track: ReturnType<typeof trackLite> = null;
@@ -226,32 +267,32 @@ Deno.serve(async (req: Request) => {
             return json({ error: "Paste a Spotify track or album link (open.spotify.com/track/…)" }, 400);
           }
           if (p.kind === "track") {
-            const t = await sp(`/tracks/${p.id}`);
+            const t = await lookup(`/tracks/${p.id}`);
             if (!t) return json({ error: "Track not found on Spotify" }, 404);
             track = trackLite(t);
             const albumId = t.album?.id;
-            const full = albumId ? await sp(`/albums/${albumId}`).catch(() => null) : null;
+            const full = albumId ? await lookup(`/albums/${albumId}`).catch(() => null) : null;
             album = full ? albumLite(full) : t.album ? albumLite(t.album) : null;
             upc = full?.external_ids?.upc ?? null;
           } else {
-            const a = await sp(`/albums/${p.id}`);
+            const a = await lookup(`/albums/${p.id}`);
             if (!a) return json({ error: "Album not found on Spotify" }, 404);
             album = albumLite(a);
             upc = a.external_ids?.upc ?? null;
             const firstId = a.tracks?.items?.[0]?.id;
             if (firstId) {
-              const t = await sp(`/tracks/${firstId}`).catch(() => null);
+              const t = await lookup(`/tracks/${firstId}`).catch(() => null);
               track = trackLite(t);
             }
           }
         } else if (isrcIn) {
           if (!/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrcIn)) return json({ error: "That doesn't look like an ISRC" }, 400);
-          const r = await sp(`/search?type=track&limit=5&q=${encodeURIComponent(`isrc:${isrcIn}`)}`);
+          const r = await lookup(`/search?type=track&limit=5&q=${encodeURIComponent(`isrc:${isrcIn}`)}`);
           const t = r?.tracks?.items?.[0];
           if (!t) return json({ error: "No Spotify track found for that ISRC" }, 404);
           track = trackLite(t);
           const albumId = t.album?.id;
-          const full = albumId ? await sp(`/albums/${albumId}`).catch(() => null) : null;
+          const full = albumId ? await lookup(`/albums/${albumId}`).catch(() => null) : null;
           album = full ? albumLite(full) : t.album ? albumLite(t.album) : null;
           upc = full?.external_ids?.upc ?? null;
         } else {
