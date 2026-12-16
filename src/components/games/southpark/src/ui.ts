@@ -1,6 +1,8 @@
 import { GAME_DB } from './data/db';
 import { Game } from './sim';
 import type { QualityName } from './view';
+import { CLASSES, COATS, HATS, HAIRS, PANTS, SKINS, type KidLook } from './look';
+import { online } from './online';
 
 export type Settings = {
   quality: 'auto' | QualityName;
@@ -28,7 +30,7 @@ export function saveSettings(s: Settings) {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
 }
 
-type Mode = 'title' | 'loading' | 'play' | 'pause' | 'map' | 'phone' | 'shop' | 'dialogue' | 'settings' | 'slots';
+type Mode = 'title' | 'loading' | 'play' | 'pause' | 'map' | 'phone' | 'shop' | 'dialogue' | 'settings' | 'slots' | 'create' | 'online';
 
 export class UI {
   mode: Mode = 'title';
@@ -51,7 +53,8 @@ export class UI {
     };
     this.game.onDialogue = (title, lines, after) => this.dialogue(title, lines, after);
     this.game.blocked = () => this.mode !== 'play';
-    document.getElementById('btn-new')!.onclick = () => this.begin(true);
+    document.getElementById('btn-new')!.onclick = () => this.open('create');
+    document.getElementById('btn-online')!.onclick = () => this.open('online');
     document.getElementById('btn-continue')!.onclick = () => this.begin(false);
     document.getElementById('btn-slots')!.onclick = () => this.open('slots');
     document.getElementById('btn-settings')!.onclick = () => this.open('settings');
@@ -205,7 +208,7 @@ export class UI {
     document.getElementById('hud')!.classList.toggle('hidden', this.mode !== 'play' || this.game.combat.active);
     document.getElementById('dialogue')!.classList.toggle('hidden', this.mode !== 'dialogue');
     const panel = document.getElementById('panel')!;
-    const show = ['pause', 'map', 'phone', 'shop', 'settings', 'slots'].includes(this.mode);
+    const show = ['pause', 'map', 'phone', 'shop', 'settings', 'slots', 'create', 'online'].includes(this.mode);
     panel.classList.toggle('hidden', !show);
     if (!show) return;
     const title = document.getElementById('panel-title')!;
@@ -223,6 +226,8 @@ export class UI {
         row.appendChild(b);
       };
       add('Resume', () => this.open('play'));
+      add('New Kid', () => this.open('create'));
+      add('Online', () => this.open('online'));
       add('Save', () => { this.game.save(); });
       add('Map', () => this.open('map'));
       add('Book', () => this.open('phone'));
@@ -297,6 +302,12 @@ export class UI {
       help.textContent = 'Keyboard: WASD move, Shift sprint, Space dash, E talk or ambush, Q stun fart, R era, M map, J book, Esc pause. Gamepad: stick move, A talk, B dash, Y era, Back map, Start pause.';
       form.appendChild(help);
       body.appendChild(form);
+    } else if (this.mode === 'create') {
+      title.textContent = 'New Kid';
+      this.paintCreator(body);
+    } else if (this.mode === 'online') {
+      title.textContent = 'Play together';
+      this.paintOnline(body);
     } else if (this.mode === 'slots') {
       title.textContent = 'Save slots';
       body.innerHTML = '';
@@ -400,6 +411,158 @@ export class UI {
       });
     }
     body.appendChild(list);
+  }
+
+  private paintCreator(body: HTMLElement) {
+    const look = { ...this.game.look };
+    const form = document.createElement('div');
+    form.className = 'list';
+    const name = document.createElement('input');
+    name.value = look.name;
+    name.maxLength = 24;
+    name.placeholder = 'Name';
+    name.oninput = () => { look.name = name.value || 'The New Kid'; this.game.applyLook(look); };
+    form.appendChild(name);
+    const swatch = (label: string, colors: string[], key: 'skin' | 'hair' | 'coat' | 'pants') => {
+      const row = document.createElement('div');
+      row.className = 'item';
+      row.append(label);
+      colors.forEach((c) => {
+        const b = document.createElement('button');
+        b.className = 'btn';
+        b.style.background = c;
+        b.style.minWidth = '28px';
+        b.textContent = look[key] === c ? '•' : '';
+        b.onclick = () => { look[key] = c; this.game.applyLook(look); this.paint(); };
+        row.appendChild(b);
+      });
+      form.appendChild(row);
+    };
+    swatch('Skin', SKINS, 'skin');
+    swatch('Hair', HAIRS, 'hair');
+    swatch('Coat', COATS, 'coat');
+    swatch('Pants', PANTS, 'pants');
+    const hats = document.createElement('div');
+    hats.className = 'tabs';
+    HATS.forEach(([id, label]) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.classList.toggle('on', look.hat === id);
+      b.onclick = () => { look.hat = id; this.game.applyLook(look); this.paint(); };
+      hats.appendChild(b);
+    });
+    form.appendChild(hats);
+    const classes = document.createElement('div');
+    classes.className = 'tabs';
+    CLASSES.forEach((c) => {
+      const b = document.createElement('button');
+      b.textContent = c;
+      b.classList.toggle('on', look.className === c);
+      b.onclick = () => { look.className = c; this.game.applyLook(look); this.paint(); };
+      classes.appendChild(b);
+    });
+    form.appendChild(classes);
+    const note = document.createElement('p');
+    note.textContent = 'Fighter hits harder. Mage starts with a fuller fart gauge. Thief moves an extra tile. Healer has more health. This is your New Kid, the same role the original opens with.';
+    form.appendChild(note);
+    const go = document.createElement('button');
+    go.className = 'btn primary';
+    go.textContent = 'Start';
+    go.onclick = () => { this.game.applyLook(look); this.begin(true); };
+    form.appendChild(go);
+    body.appendChild(form);
+  }
+
+  private paintOnline(body: HTMLElement) {
+    const box = document.createElement('div');
+    box.className = 'list';
+    const status = document.createElement('p');
+    status.textContent = online.nexusName ? `Nexus: ${online.nexusName}` : 'Sign in with your Nexus email to send friend requests. Room chat and the microphone work either way.';
+    box.appendChild(status);
+    if (online.error) {
+      const err = document.createElement('p');
+      err.textContent = online.error;
+      box.appendChild(err);
+    }
+    const email = document.createElement('input');
+    email.placeholder = 'Nexus email';
+    email.autocomplete = 'username';
+    const pass = document.createElement('input');
+    pass.placeholder = 'Password';
+    pass.type = 'password';
+    pass.autocomplete = 'current-password';
+    const sign = document.createElement('button');
+    sign.className = 'btn';
+    sign.textContent = online.nexusName ? 'Sign out' : 'Sign in to Nexus';
+    sign.onclick = () => {
+      if (online.nexusName) void online.signOut().then(() => this.paint());
+      else void online.signIn(email.value, pass.value).then(() => this.paint());
+    };
+    box.append(email, pass, sign);
+    const friend = document.createElement('input');
+    friend.placeholder = 'Friend username';
+    const ask = document.createElement('button');
+    ask.className = 'btn';
+    ask.textContent = 'Send friend request';
+    ask.onclick = () => void online.friendRequest(friend.value).then((msg) => { this.toast('Nexus', msg); this.paint(); });
+    box.append(friend, ask);
+    const code = document.createElement('input');
+    code.placeholder = 'Invite code';
+    code.value = online.code;
+    code.maxLength = 6;
+    const host = document.createElement('button');
+    host.className = 'btn primary';
+    host.textContent = 'Host room';
+    host.onclick = () => void online.host(this.game.look.name, this.game.look).then(() => this.paint());
+    const join = document.createElement('button');
+    join.className = 'btn';
+    join.textContent = 'Join code';
+    join.onclick = () => void online.join(code.value, this.game.look.name, this.game.look).then(() => { this.begin(false); this.mode = 'play'; this.paint(); });
+    box.append(code, host, join);
+    if (online.code) {
+      const room = document.createElement('p');
+      room.textContent = `Room ${online.code} · ${online.status}. Share this code. Friends in the same district show up beside you.`;
+      box.appendChild(room);
+      const copy = document.createElement('button');
+      copy.className = 'btn';
+      copy.textContent = 'Copy invite code';
+      copy.onclick = () => void navigator.clipboard?.writeText(`Join me in Fractured Stick. ?play=${online.code}&g=southpark`);
+      const ping = document.createElement('button');
+      ping.className = 'btn';
+      ping.textContent = 'Send Nexus invite';
+      ping.onclick = () => void online.inviteFriend(friend.value, online.code).then(() => this.paint());
+      const mic = document.createElement('button');
+      mic.className = 'btn';
+      mic.textContent = online.micOn ? 'Mic on' : 'Turn mic on';
+      mic.onclick = () => void online.toggleMic().then(() => this.paint()).catch((e: Error) => { online.error = e.message; this.paint(); });
+      box.append(copy, ping, mic);
+      const log = document.createElement('div');
+      log.className = 'list';
+      online.chat.slice(-8).forEach((line) => {
+        const row = document.createElement('div');
+        row.textContent = `${line.name}: ${line.text}`;
+        log.appendChild(row);
+      });
+      const say = document.createElement('input');
+      say.placeholder = 'Chat';
+      say.onkeydown = (ev) => {
+        if (ev.key === 'Enter' && say.value.trim()) {
+          online.say(this.game.look.name, say.value.trim());
+          say.value = '';
+          this.paint();
+        }
+      };
+      box.append(log, say);
+      const play = document.createElement('button');
+      play.className = 'btn primary';
+      play.textContent = 'Enter the town';
+      play.onclick = () => { this.mode = 'play'; this.game.playing = true; this.paint(); };
+      box.appendChild(play);
+    }
+    body.appendChild(box);
+    void online.refreshAccount().then(() => {
+      if (this.mode === 'online' && online.nexusName && !status.textContent?.includes(online.nexusName)) this.paint();
+    });
   }
 
   private row(name: string, sub: string, action: string, fn: () => void) {

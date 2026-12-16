@@ -2,6 +2,8 @@ import { GAME_DB } from './data/db';
 import { sound } from './audio';
 import { haptic } from './haptics';
 import { Combat } from './combat';
+import { loadLook, saveLook, type KidLook } from './look';
+import { online } from './online';
 
 export const SAVE_PREFIX = 'sp_fractured_stick_v3_slot_';
 
@@ -54,6 +56,7 @@ export class Game {
   ownedArtifacts = ['tinfoil_core'];
   equippedArtifact = 'tinfoil_core';
   customSuitColor = '#2563eb';
+  look: KidLook = loadLook();
   inventory: Record<string, number> = { poofs: 3, kung_pao: 1, coffee: 2, taco: 1, quesadilla: 0 };
   followers = 120;
   selfies: string[] = [];
@@ -110,7 +113,7 @@ export class Game {
     this.equippedWeapon = 'wooden_twig';
     this.ownedArtifacts = ['tinfoil_core'];
     this.equippedArtifact = 'tinfoil_core';
-    this.customSuitColor = '#2563eb';
+    this.customSuitColor = this.look.coat;
     this.inventory = { poofs: 3, kung_pao: 1, coffee: 2, taco: 1, quesadilla: 0 };
     this.followers = 120;
     this.selfies = [];
@@ -132,7 +135,7 @@ export class Game {
       discoveredZones: this.discoveredZones, unlockedHeroes: this.unlockedHeroes, party: this.party,
       unlockedSummons: this.unlockedSummons, ownedWeapons: this.ownedWeapons, equippedWeapon: this.equippedWeapon,
       ownedArtifacts: this.ownedArtifacts, equippedArtifact: this.equippedArtifact,
-      customSuitColor: this.customSuitColor, inventory: this.inventory, followers: this.followers,
+      customSuitColor: this.look.coat, look: this.look, inventory: this.inventory, followers: this.followers,
       selfies: this.selfies, chinpokomon: this.chinpokomon, defeatedEncounters: this.defeatedEncounters,
       lootedProps: this.lootedProps, currentZoneId: this.currentZoneId, px: this.player.x, py: this.player.y,
       timeOfDay: this.timeOfDay, savedAt: Date.now()
@@ -185,7 +188,10 @@ export class Game {
       this.equippedWeapon = d.equippedWeapon || 'wooden_twig';
       this.ownedArtifacts = d.ownedArtifacts || ['tinfoil_core'];
       this.equippedArtifact = d.equippedArtifact || 'tinfoil_core';
-      this.customSuitColor = d.customSuitColor || '#2563eb';
+      this.look = { ...this.look, ...(d.look || {}) };
+      if (d.customSuitColor && !d.look) this.look.coat = d.customSuitColor;
+      this.customSuitColor = this.look.coat;
+      saveLook(this.look);
       this.inventory = d.inventory || { poofs: 3, kung_pao: 1, coffee: 2, taco: 1, quesadilla: 0 };
       this.followers = d.followers ?? 120;
       this.selfies = d.selfies || [];
@@ -593,6 +599,24 @@ export class Game {
     else if (cur.southZone) dir = 'SOUTH';
     else if (cur.westZone) dir = 'WEST';
     return { label: dest.name, arrow: dir };
+  }
+
+  applyLook(look: KidLook) {
+    this.look = look;
+    this.customSuitColor = look.coat;
+    saveLook(look);
+  }
+
+  get remotes() {
+    return online.remotes.filter((r) => r.zone === this.currentZoneId);
+  }
+
+  classBonus(kind: 'atk' | 'hp' | 'move' | 'fart') {
+    const c = this.look.className;
+    if (kind === 'atk') return c === 'Fighter' ? 6 : 0;
+    if (kind === 'hp') return c === 'Healer' ? 20 : 0;
+    if (kind === 'move') return c === 'Thief' ? 1 : 0;
+    return c === 'Mage' ? 15 : 0;
   }
 
   addShake(amount: number) {

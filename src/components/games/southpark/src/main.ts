@@ -2,6 +2,7 @@ import { Game } from './sim';
 import { View, detectQuality, type QualityName } from './view';
 import { UI, loadSettings } from './ui';
 import { sound } from './audio';
+import { online } from './online';
 
 window.addEventListener('error', (event) => {
   const node = document.createElement('pre');
@@ -100,6 +101,16 @@ function frame(now: number) {
     game.pollGamepad();
   }
   game.update(dt);
+  if (online.status === 'live' && game.playing) {
+    online.sendPose({
+      name: game.look.name,
+      look: game.look,
+      x: game.player.x,
+      y: game.player.y,
+      zone: game.currentZoneId,
+      facing: game.player.facing
+    });
+  }
   const menu = ui.mode === 'title' || ui.mode === 'pause' || ui.mode === 'settings' || ui.mode === 'slots';
   view.frame(game, dt, menu || ui.mode === 'title');
   view.drawOverlay(game);

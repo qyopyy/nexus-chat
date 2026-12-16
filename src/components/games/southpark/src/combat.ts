@@ -111,7 +111,7 @@ export class Combat {
     ];
     this.game.party.slice(0, 3).forEach((heroId, idx) => {
       const hData = GAME_DB.heroes[heroId as keyof typeof GAME_DB.heroes];
-      const maxHp = hData.hp + artifactHp + (this.game.level - 1) * 20;
+      const maxHp = hData.hp + artifactHp + (this.game.level - 1) * 20 + (heroId === 'newkid' ? this.game.classBonus('hp') : 0);
       this.units.push({
         uid: 'hero_' + heroId,
         id: heroId,
@@ -120,9 +120,9 @@ export class Combat {
         maxHp,
         hp: maxHp,
         atk: 0,
-        atkBonus: weaponAtk + perkAtk + (this.game.level - 1) * 4,
+        atkBonus: weaponAtk + perkAtk + (this.game.level - 1) * 4 + (heroId === 'newkid' ? this.game.classBonus('atk') : 0),
         speed: hData.speed,
-        moveRange: hData.moveRange + perkMove,
+        moveRange: hData.moveRange + perkMove + (heroId === 'newkid' ? this.game.classBonus('move') : 0),
         col: starts[idx].col,
         row: starts[idx].row,
         shield: isAmbush ? 32 : 0,
@@ -154,6 +154,8 @@ export class Combat {
       });
     });
     sound.startMusic(isZone8Bit ? 'canada_8bit' : this.game.era === 'hero' ? 'combat_hero' : 'combat_fantasy');
+    const fartFloor = 35 + this.game.classBonus('fart');
+    if (this.fartMeter < fartFloor) this.fartMeter = fartFloor;
     if (isAmbush) {
       this.addPopup(3, 1, 'AMBUSH! -18% HP + SHIELD', '#facc15');
       this.fartMeter = Math.min(100, this.fartMeter + 22);

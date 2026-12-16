@@ -1,3 +1,5 @@
+import type { KidLook } from './look';
+
 type Style = {
   coat: string;
   pants: string;
@@ -8,11 +10,12 @@ type Style = {
   skin?: string;
   mask?: string;
   wide?: boolean;
+  hair?: string;
 };
 
 const WIDE = new Set(['cartman', 'boss_chaos', 'manbearpig', 'mutant_clone']);
 
-export function charStyle(id: string, era: string, customColor = '#2563eb'): Style {
+export function charStyle(id: string, era: string, customColor = '#2563eb', look?: KidLook | null): Style {
   const hero = era === 'hero';
   const map: Record<string, Style> = {
     newkid: hero
@@ -86,20 +89,28 @@ export function charStyle(id: string, era: string, customColor = '#2563eb'): Sty
   }
   const style = { ...known };
   style.wide = WIDE.has(id);
+  if (id === 'newkid' && look) {
+    style.coat = look.coat;
+    style.pants = look.pants;
+    style.skin = look.skin;
+    style.hat = look.hat;
+    style.hair = look.hair;
+    style.weapon = look.className === 'Mage' ? 'staff' : look.className === 'Thief' ? 'sword' : look.className === 'Healer' ? 'hammer' : 'stick';
+  }
   return style;
 }
 
 const cache = new Map<string, HTMLCanvasElement>();
 
-export function paperCanvas(id: string, era: string, customColor = '#2563eb', pixel = false): HTMLCanvasElement {
-  const key = `${id}|${era}|${customColor}|${pixel ? 1 : 0}`;
+export function paperCanvas(id: string, era: string, customColor = '#2563eb', pixel = false, look?: KidLook | null): HTMLCanvasElement {
+  const key = `${id}|${era}|${customColor}|${pixel ? 1 : 0}|${look ? look.coat + look.hat + look.skin + look.hair + look.pants : ''}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 320;
   const g = c.getContext('2d')!;
-  const s = charStyle(id, era, customColor);
+  const s = charStyle(id, era, customColor, look);
   const skin = s.skin || '#fdcba8';
   const bw = s.wide ? 92 : 70;
   const cx = 128;
@@ -161,7 +172,7 @@ export function paperCanvas(id: string, era: string, customColor = '#2563eb', pi
   else if (hat === 'mysterion') shape('#1e1b4b', () => g.roundRect(cx - 40, 58, 80, 42, 6));
   else if (hat === 'beanie_stan') shape('#1d4ed8', () => g.arc(cx, 86, 34, Math.PI, 0));
   else if (hat === 'spiky') {
-    g.fillStyle = '#fde047';
+    g.fillStyle = s.hair || '#fde047';
     g.beginPath();
     for (let i = -2; i <= 2; i++) {
       g.lineTo(cx + i * 14, 92);
@@ -170,7 +181,7 @@ export function paperCanvas(id: string, era: string, customColor = '#2563eb', pi
     g.fill();
   } else if (hat === 'chullo') shape('#1e3a8a', () => g.roundRect(cx - 38, 64, 76, 34, 10));
   else if (hat === 'beret') shape('#db2777', () => g.ellipse(cx + 6, 78, 36, 16, -0.3, 0, Math.PI * 2));
-  else if (hat === 'hero_hair') shape('#fde047', () => g.arc(cx, 78, 34, Math.PI, 0));
+  else if (hat === 'hero_hair') shape(s.hair || '#fde047', () => g.arc(cx, 78, 34, Math.PI, 0));
   else if (hat === 'hunter') shape('#f97316', () => g.roundRect(cx - 42, 66, 84, 22, 4));
   else if (hat === 'black_hair') shape('#18181b', () => g.arc(cx, 82, 36, Math.PI, 0));
   else if (hat === 'headband') {
