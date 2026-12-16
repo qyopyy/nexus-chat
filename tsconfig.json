@@ -44,6 +44,9 @@
     "src/adapters/**",
     "src/application/**",
     "src/domain/**",
-    "playgta"
+    "playgta",
+    "src/components/games/southpark/src/**",
+    "src/components/games/southpark/capacitor.config.ts",
+    "src/components/games/southpark/vite.config.ts"
   ]
 }
