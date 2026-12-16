@@ -9,6 +9,7 @@ import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { GAME_DB } from './data/db';
 import { paperCanvas } from './paper';
+import type { KidLook } from './look';
 import type { Game } from './sim';
 
 export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
@@ -208,8 +209,8 @@ export class View {
     return t;
   }
 
-  private paperMaterial(id: string, era: string, color: string, pixel: boolean) {
-    const map = this.tex(paperCanvas(id, era, color, pixel));
+  private paperMaterial(id: string, era: string, color: string, pixel: boolean, look?: KidLook | null) {
+    const map = this.tex(paperCanvas(id, era, color, pixel, look));
     const mat = new THREE.ShaderMaterial({
       uniforms: { map: { value: map }, hurt: { value: 0 }, pixel: { value: pixel ? 1 : 0 } },
       vertexShader: PaperShader.vertexShader,
@@ -221,8 +222,8 @@ export class View {
     return mat;
   }
 
-  private makeActor(id: string, era: string, color: string, pixel: boolean) {
-    const mat = this.paperMaterial(id, era, color, pixel);
+  private makeActor(id: string, era: string, color: string, pixel: boolean, look?: KidLook | null) {
+    const mat = this.paperMaterial(id, era, color, pixel, look);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.55), mat);
     mesh.castShadow = false;
     return { mesh, key: '' };
@@ -378,14 +379,17 @@ export class View {
   private syncActors(game: Game) {
     const z = zoneOf(game.currentZoneId);
     const pixel = !!z.is8Bit;
-    const want: { id: string; x: number; y: number; era: string; hurt: number; bob: number; combat: boolean; col: number; row: number }[] = [];
+    const want: { id: string; x: number; y: number; era: string; hurt: number; bob: number; combat: boolean; col: number; row: number; tag?: string; look?: KidLook | null; coat?: string }[] = [];
     if (game.combat.active) {
       for (const u of game.combat.units) {
         if (u.hp <= 0) continue;
         want.push({ id: u.id, x: 0, y: 0, era: u.team === 'ally' ? game.era : 'hero', hurt: u.hurtFlash > 0 ? 0.65 : 0, bob: 0, combat: true, col: u.col, row: u.row });
       }
     } else {
-      want.push({ id: 'newkid', x: game.player.x, y: game.player.y, era: game.era, hurt: 0, bob: Math.sin(game.player.walkPhase) * 0.06, combat: false, col: 0, row: 0 });
+      want.push({ id: 'newkid', x: game.player.x, y: game.player.y, era: game.era, hurt: 0, bob: Math.sin(game.player.walkPhase) * 0.06, combat: false, col: 0, row: 0, tag: 'me', look: game.look, coat: game.look.coat });
+      for (const r of game.remotes) {
+        want.push({ id: 'newkid', x: r.x, y: r.y, era: 'fantasy', hurt: 0, bob: 0, combat: false, col: 0, row: 0, tag: r.id, look: r.look, coat: r.look?.coat || '#38bdf8' });
+      }
       game.party.slice(1, 3).forEach((id, i) => {
         const f = game.followersPos[i];
         if (f) want.push({ id, x: f.x, y: f.y, era: game.era, hurt: 0, bob: Math.sin(f.phase) * 0.05, combat: false, col: 0, row: 0 });
@@ -399,11 +403,12 @@ export class View {
       }
     }
     want.forEach((a, i) => {
-      const key = `${a.id}|${a.era}|${pixel && !a.combat}|${game.customSuitColor}`;
+      const coat = a.coat || game.customSuitColor;
+      const key = `${a.tag || a.id}|${a.era}|${pixel && !a.combat}|${coat}|${a.look?.hat || ''}|${a.look?.skin || ''}`;
       let slot = this.actorMeshes[i];
       if (!slot || slot.key !== key) {
         if (slot) slot.mesh.removeFromParent();
-        const made = this.makeActor(a.id, a.era, game.customSuitColor, pixel && !a.combat);
+        const made = this.makeActor(a.id, a.era, coat, pixel && !a.combat, a.look);
         slot = { mesh: made.mesh, key };
         this.actorMeshes[i] = slot;
       }
