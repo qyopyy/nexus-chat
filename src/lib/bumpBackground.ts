@@ -121,6 +121,7 @@ async function publishQuiet(loc: DeviceLocation, force = false) {
   }
   if (ok) {
     opts.onLocation?.(loc.lat, loc.lng, { heading: loc.heading, speed: loc.speed, accuracy: loc.accuracy });
+    void import("./wumpWalker").then((m) => m.noteWalk({ lat: loc.lat, lng: loc.lng, at: Date.now() }));
     // Fog-of-war style exploration cells (server-side, no IPA)
     void wumpExploreMark(loc.lat, loc.lng).then((r) => {
       if (r) opts.onExplore?.();
