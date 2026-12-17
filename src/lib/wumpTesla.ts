@@ -133,3 +133,94 @@ export function lowBatteryMessage(car: TeslaReading) {
   const range = car.rangeKm != null ? ` About ${car.rangeKm} km left.` : "";
   return `Usable battery is ${level}%.${range}`;
 }
+
+/** How far to look for a charger. Sparse on the map, so the search is wider than coffee, and never past 8 km. */
+export function chargerRadiusMeters(rangeKm: number | null) {
+  if (rangeKm == null || !Number.isFinite(rangeKm) || rangeKm <= 0) return 4000;
+  return Math.max(2500, Math.min(8000, Math.round(rangeKm * 1000 * 0.05)));
+}
+
+/** Rated range minus the road distance. Percent is a straight share of the current charge, not the car's own energy model. */
+export function arrivalCharge(rangeKm: number | null, battery: number | null, distanceMeters: number) {
+  if (rangeKm == null || !Number.isFinite(rangeKm) || rangeKm <= 0 || !Number.isFinite(distanceMeters) || distanceMeters < 0) return null;
+  const leftKm = rangeKm - distanceMeters / 1000;
+  const arrivalKm = Math.max(0, Math.round(leftKm));
+  const arrivalPercent = battery == null ? null : Math.max(0, Math.round(battery * Math.max(0, leftKm) / rangeKm));
+  return { arrivalKm, arrivalPercent, fits: leftKm >= 0 };
+}
+
+export function arrivalMessage(charge: ReturnType<typeof arrivalCharge>) {
+  if (!charge) return null;
+  if (!charge.fits) return "This drive is past the rated range.";
+  const percent = charge.arrivalPercent != null ? `, about ${charge.arrivalPercent}%` : "";
+  return `About ${charge.arrivalKm} km left on arrival${percent}.`;
+}
+
+export type DriveLog = {
+  carId: string;
+  startedAt: number;
+  lastAt: number;
+  lastLat: number | null;
+  lastLng: number | null;
+  meters: number;
+  energyWh: number;
+  startBattery: number | null;
+  lastBattery: number | null;
+};
+
+export type DriveSample = {
+  at: number;
+  lat: number | null;
+  lng: number | null;
+  powerKw: number | null;
+  battery: number | null;
+  online: boolean;
+};
+
+export function startDriveLog(carId: string, at: number, battery: number | null): DriveLog {
+  return {
+    carId,
+    startedAt: at,
+    lastAt: 0,
+    lastLat: null,
+    lastLng: null,
+    meters: 0,
+    energyWh: 0,
+    startBattery: battery,
+    lastBattery: battery,
+  };
+}
+
+/** Add one reading. A repeat timestamp is ignored. A gap over 45 seconds does not invent distance or energy. */
+export function stepDriveLog(log: DriveLog, sample: DriveSample): DriveLog {
+  if (sample.at <= log.lastAt) return log;
+  const first = log.lastAt === 0;
+  const dt = sample.at - log.lastAt;
+  const gapOk = !first && dt <= 45_000;
+  let meters = log.meters;
+  let energyWh = log.energyWh;
+  if (gapOk && sample.online && sample.lat != null && sample.lng != null && log.lastLat != null && log.lastLng != null) {
+    const moved = metersBetween([log.lastLat, log.lastLng], [sample.lat, sample.lng]);
+    if (moved >= 12 && moved <= 2000) meters += moved;
+  }
+  if (gapOk && sample.online && sample.powerKw != null) energyWh += sample.powerKw * (dt / 3_600_000) * 1000;
+  return {
+    ...log,
+    lastAt: sample.at,
+    lastLat: sample.lat ?? log.lastLat,
+    lastLng: sample.lng ?? log.lastLng,
+    meters,
+    energyWh,
+    startBattery: log.startBattery ?? sample.battery,
+    lastBattery: sample.battery ?? log.lastBattery,
+  };
+}
+
+export function driveSummary(log: DriveLog) {
+  const minutes = log.lastAt > log.startedAt ? Math.max(0, Math.round((log.lastAt - log.startedAt) / 60_000)) : 0;
+  const km = Math.round(log.meters / 100) / 10;
+  const kwh = Math.round(log.energyWh / 100) / 10;
+  const whPerKm = log.meters >= 500 ? Math.round(log.energyWh / (log.meters / 1000)) : null;
+  const batteryDrop = log.startBattery != null && log.lastBattery != null ? Math.round((log.startBattery - log.lastBattery) * 10) / 10 : null;
+  return { minutes, km, kwh, whPerKm, batteryDrop };
+}

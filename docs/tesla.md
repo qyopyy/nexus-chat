@@ -26,7 +26,9 @@ Geolocation is requested only when someone taps Go Live or Try again, not when t
 
 ## Your Tesla
 
-`/tesla` shows battery, range, temperature, climate, and lock state for a linked account. It is a reading screen: no commands, and no field that has to be typed. The same reading sits on the Wump map as a card, a range ring, and a pin you can tap to open this screen. A saved path says whether the rated range covers it. Copy status copies one line of battery, range, and motion. Settings → Connections → Open car screen goes there. The Wump iPhone app allows Tesla sign-in inside the app. See [Tesla Fleet API](tesla-fleet.md) for the one-time developer setup.
+`/tesla` shows battery, range, temperature, climate, and lock state for a linked account. It is a reading screen: no commands, and no field that has to be typed. While that screen is open it keeps a drive log for this visit: distance, time, energy, and Wh/km. A gap longer than 45 seconds is skipped, and it is not the car's own trip meter.
+
+The same reading sits on the Wump map as a card, a range ring, and a pin you can tap to open this screen. Show car recenters the map on the car, which matters when the car browser has no phone location. Charging and fuel search from the car, out to 8 km. Directions can start at the car, and a drive route says how much rated range would remain on arrival. A saved path says whether the rated range covers it. Copy status copies one line of battery, range, and motion. Settings → Connections → Open car screen goes there. The Wump iPhone app allows Tesla sign-in inside the app. See [Tesla Fleet API](tesla-fleet.md) for the one-time developer setup.
 
 ## Safety
 

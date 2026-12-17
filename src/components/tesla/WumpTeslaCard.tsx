@@ -5,7 +5,7 @@ import type { TeslaVehicle } from "@/lib/teslaFleet";
 import { batteryBand, carMotion, carStatusLine, comfortLine, lowBatteryMessage, motionLabel } from "@/lib/wumpTesla";
 
 /** Compact Tesla reading on the Wump map. The same lines appear on the car screen. */
-export default function WumpTeslaCard({ car, large }: { car: TeslaVehicle; large: boolean }) {
+export default function WumpTeslaCard({ car, large, onShow }: { car: TeslaVehicle; large: boolean; onShow?: () => void }) {
   const [copied, setCopied] = useState(false);
   const motion = motionLabel(carMotion(car));
   const comfort = comfortLine(car);
@@ -47,7 +47,12 @@ export default function WumpTeslaCard({ car, large }: { car: TeslaVehicle; large
         <p className={large ? "mt-2 text-base font-semibold text-[#3ddc84]" : "mt-1 text-[11px] font-semibold text-emerald-700"}>Battery is high.</p>
       ) : null}
       <div className="mt-2 flex flex-wrap gap-2">
-        <a href="/tesla" className={large ? "grid min-h-14 place-items-center rounded-full bg-white px-5 text-base font-bold text-black" : "rounded-full bg-slate-900 px-3 py-1 text-[11px] font-bold text-white"}>
+        {onShow && car.lat != null && car.lng != null ? (
+          <button type="button" onClick={onShow} className={large ? "min-h-14 rounded-full bg-white px-5 text-base font-bold text-black" : "rounded-full bg-slate-900 px-3 py-1 text-[11px] font-bold text-white"}>
+            Show car
+          </button>
+        ) : null}
+        <a href="/tesla" className={large ? "grid min-h-14 place-items-center rounded-full bg-white/15 px-5 text-base font-bold" : "rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-700"}>
           Car screen
         </a>
         <button type="button" onClick={() => void copy()} className={large ? "min-h-14 rounded-full bg-white/15 px-5 text-base font-bold" : "rounded-full bg-slate-100 px-3 py-1 text-[11px] font-bold text-slate-700"}>
