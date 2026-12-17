@@ -37,7 +37,9 @@ import { effectiveLook, useWumpLook, wumpTheme } from "@/lib/wumpLook";
 import { formatMeters } from "@/lib/location";
 import { CAR_MODE_EVENT } from "@/lib/carMode";
 import { useCarMode } from "@/lib/useCarMode";
-import { useTeslaMapPins } from "@/components/tesla/TeslaMapPins";
+import { useTeslaMapPins, useTeslaVehicles } from "@/components/tesla/TeslaMapPins";
+import WumpTeslaCard from "@/components/tesla/WumpTeslaCard";
+import { pathMeters, tripFitMessage, tripFitsRange } from "@/lib/wumpTesla";
 import { wumpGeocode, wumpPlaceShort } from "@/lib/wumpGeocode";
 import type { WumpSavedPlace } from "@/lib/wumpPlaces";
 import { wumpProfileUrl } from "@/lib/wumpPlaces";
@@ -163,7 +165,9 @@ export default function WumpMap({
   const followRef = useRef(true);
   const userPannedRef = useRef(false);
   const [ready, setReady] = useState(false);
-  useTeslaMapPins(mapRef, LRef, ready, car);
+  const teslaCars = useTeslaVehicles(ready);
+  useTeslaMapPins(mapRef, LRef, ready, car, teslaCars);
+  const teslaOnMap = teslaCars.find((item) => item.lat != null && item.lng != null) || teslaCars[0] || null;
   const [mapEpoch, setMapEpoch] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [follow, setFollow] = useState(true);
@@ -192,6 +196,7 @@ export default function WumpMap({
   const [checkins, setCheckins] = useState<CheckIn[]>([]);
   const checkinMarks = useRef<MarkerHandle[]>([]);
   const [shownPath, setShownPath] = useState<[number, number][] | null>(null);
+  const tripNote = !teslaOnMap || !shownPath || shownPath.length < 2 ? null : tripFitMessage(tripFitsRange(pathMeters(shownPath), teslaOnMap.rangeKm), teslaOnMap.name);
   const shownLine = useRef<{ remove: () => void } | null>(null);
   const [meetups, setMeetups] = useState<WumpMeetup[]>([]);
   const [activeMeetup, setActiveMeetup] = useState<string | null>(null);
@@ -993,6 +998,11 @@ export default function WumpMap({
         )}
       </div>
 
+      {teslaOnMap ? (
+        <div className={car ? "absolute top-20 left-4 z-20" : "absolute top-16 left-3 z-20"}>
+          <WumpTeslaCard car={teslaOnMap} large={car} />
+        </div>
+      ) : null}
       {car && locationNote && (
         <div className="absolute top-16 right-4 left-4 z-20 flex items-center gap-3 rounded-2xl bg-black/90 px-4 py-3 text-white shadow-xl ring-1 ring-white/30">
           <p className="min-w-0 flex-1 text-base font-semibold leading-snug">{locationNote}</p>
@@ -1184,9 +1194,12 @@ export default function WumpMap({
             </div>
           )}
           {shownPath && (
-            <button type="button" className="text-violet-700" onClick={() => setShownPath(null)}>
-              Hide saved path
-            </button>
+            <div>
+              {tripNote ? <div className={car ? "text-base" : "text-[11px]"}>{tripNote}</div> : null}
+              <button type="button" className="text-violet-700" onClick={() => setShownPath(null)}>
+                Hide saved path
+              </button>
+            </div>
           )}
         </div>
       )}

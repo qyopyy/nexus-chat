@@ -1,4 +1,5 @@
-// Shell 1.4.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
+// Shell 1.5.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
+// Tesla sign-in hosts match TESLA_IPA_HOSTS in src/lib/wumpTesla.ts.
 import type { CapacitorConfig } from "@capacitor/cli";
 
 // Standalone Wump shell (formerly Bump) — same Supabase backend as Nexus, dedicated bundle id + icon.
@@ -27,6 +28,9 @@ const config: CapacitorConfig = {
       "accounts.spotify.com",
       "accounts.google.com",
       "*.google.com",
+      "auth.tesla.com",
+      "*.tesla.com",
+      "*.vn.cloud.tesla.com",
       "maps.apple.com",
       // OpenStreetMap / CARTO / Esri tiles + geocode for the live Wump map
       "*.basemaps.cartocdn.com",
