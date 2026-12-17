@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/store/app";
-import type { TeslaVehicle } from "@/lib/teslaFleet";
+import { MODEL_MARK, autopilotLine, carSpecLine, modelChoices, pickCars, readTeslaChoice, writeTeslaChoice, type TeslaModelId, type TeslaVehicle } from "@/lib/teslaFleet";
 
 async function authHeader() {
   const { data } = await supabase.auth.getSession();
@@ -30,6 +30,8 @@ export default function TeslaConnect() {
   const [connected, setConnected] = useState(false);
   const [location, setLocation] = useState(true);
   const [vehicles, setVehicles] = useState<TeslaVehicle[]>([]);
+  const [picked, setPicked] = useState("");
+  const [type, setType] = useState<TeslaModelId | "all">("all");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
 
@@ -66,6 +68,9 @@ export default function TeslaConnect() {
   }, []);
 
   useEffect(() => {
+    const saved = readTeslaChoice();
+    setType(saved.type);
+    setPicked(saved.id);
     void load();
   }, [load]);
 
@@ -105,6 +110,20 @@ export default function TeslaConnect() {
     }
   }
 
+  const choices = modelChoices(vehicles);
+  const typeActive = type !== "all" && vehicles.some((item) => item.model === type) ? type : "all";
+  const garage = pickCars(vehicles, typeActive, picked);
+  function chooseType(next: TeslaModelId | "all") {
+    const id = pickCars(vehicles, next, picked).selected?.id || "";
+    setType(next);
+    setPicked(id);
+    writeTeslaChoice(next, id);
+  }
+  function chooseCar(id: string) {
+    setPicked(id);
+    writeTeslaChoice(typeActive, id);
+  }
+
   return (
     <div className="mt-4 overflow-hidden rounded-2xl bg-side ring-1 ring-line">
       <div className="flex items-center gap-3 p-4" style={{ background: "linear-gradient(135deg,#e82127aa,transparent)" }}>
@@ -123,14 +142,29 @@ export default function TeslaConnect() {
           </button>
         ) : (
           <>
+            {choices.length > 1 ? (
+              <div className="flex gap-2 overflow-x-auto">
+                <button type="button" aria-pressed={typeActive === "all"} onClick={() => chooseType("all")} className={`min-h-14 shrink-0 rounded-full px-4 font-bold ${typeActive === "all" ? "bg-white text-black" : "bg-hover"}`}>All</button>
+                {choices.map((item) => (
+                  <button key={item.id} type="button" aria-pressed={typeActive === item.id} onClick={() => chooseType(item.id)} className={`min-h-14 shrink-0 rounded-full px-4 font-bold ${typeActive === item.id ? "bg-white text-black" : "bg-hover"}`}>
+                    {item.mark} {item.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <ul className="space-y-2">
-              {vehicles.length === 0 ? <li className="text-sm text-sub">No cars on this Tesla account.</li> : null}
-              {vehicles.map((car) => (
-                <li key={car.id} className="flex min-h-14 items-center gap-3 rounded-2xl bg-black/25 px-3 py-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-bold">{car.name}</div>
-                    <div className="text-sm text-sub">{line(car)}{car.lat != null ? " · On the map" : ""}</div>
-                  </div>
+              {garage.cars.length === 0 ? <li className="text-sm text-sub">No cars on this Tesla account.</li> : null}
+              {garage.cars.map((car) => (
+                <li key={car.id}>
+                  <button type="button" aria-pressed={car.id === garage.selected?.id} onClick={() => chooseCar(car.id)} className={`flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left ${car.id === garage.selected?.id ? "bg-white text-black" : "bg-black/25"}`}>
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#e11d2e] text-sm font-black text-white">{MODEL_MARK[car.model]}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-bold">{car.name}</span>
+                      <span className={`block truncate text-sm ${car.id === garage.selected?.id ? "text-black/70" : "text-sub"}`}>{carSpecLine(car)}</span>
+                      {autopilotLine(car) ? <span className={`block truncate text-sm ${car.id === garage.selected?.id ? "text-black/70" : "text-sub"}`}>{autopilotLine(car)}</span> : null}
+                      <span className={`block truncate text-sm ${car.id === garage.selected?.id ? "text-black/70" : "text-sub"}`}>{line(car)}{car.lat != null ? " · On the map" : ""}</span>
+                    </span>
+                  </button>
                 </li>
               ))}
             </ul>

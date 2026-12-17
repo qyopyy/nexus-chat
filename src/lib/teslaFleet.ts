@@ -156,6 +156,46 @@ export type TeslaTelemetry = {
   chargerAmps: number | null;
   /** Acceleration Boost, Ludicrous, Plaid, or Performance, when the car reports one. */
   performance: string | null;
+  model: TeslaModelId;
+  year: number | null;
+  paint: string | null;
+  trim: string | null;
+  /** Full Self-Driving, Enhanced Autopilot, or Autopilot, when the car reports a package. */
+  autopilot: AutopilotPackage | null;
+  hardware: AutopilotHardware | null;
+  software: string | null;
+  /** A software update that is available, downloading, or installing. */
+  update: string | null;
+  autopark: string | null;
+  speedLimit: string | null;
+};
+
+export type TeslaModelId = "s" | "3" | "x" | "y" | "cybertruck" | "roadster" | "semi" | "tesla";
+
+export type AutopilotPackage = "fsd" | "enhanced" | "autopilot";
+
+export type AutopilotHardware = "ai4" | "hw3" | "hw2.5" | "hw2" | "hw1";
+
+export const MODEL_LABEL: Record<TeslaModelId, string> = {
+  s: "Model S",
+  "3": "Model 3",
+  x: "Model X",
+  y: "Model Y",
+  cybertruck: "Cybertruck",
+  roadster: "Roadster",
+  semi: "Semi",
+  tesla: "Tesla",
+};
+
+export const MODEL_MARK: Record<TeslaModelId, string> = {
+  s: "S",
+  "3": "3",
+  x: "X",
+  y: "Y",
+  cybertruck: "C",
+  roadster: "R",
+  semi: "T",
+  tesla: "T",
 };
 
 export type TeslaVehicle = {
@@ -194,6 +234,16 @@ export function blankTelemetry(): TeslaTelemetry {
     chargerVolts: null,
     chargerAmps: null,
     performance: null,
+    model: "tesla",
+    year: null,
+    paint: null,
+    trim: null,
+    autopilot: null,
+    hardware: null,
+    software: null,
+    update: null,
+    autopark: null,
+    speedLimit: null,
   };
 }
 
@@ -222,6 +272,342 @@ export function performanceLabel(input: { optionCodes?: unknown; hasLudicrous?: 
   if (codes.includes("FM3U") || /acceleration\s*boost/i.test(pack)) return "Acceleration Boost";
   if (codes.includes("FM3P") || codes.includes("BP02") || /^performance$/i.test(pack)) return "Performance";
   return null;
+}
+
+const VIN_YEAR: Record<string, number> = {
+  A: 2010, B: 2011, C: 2012, D: 2013, E: 2014, F: 2015, G: 2016, H: 2017, J: 2018, K: 2019,
+  L: 2020, M: 2021, N: 2022, P: 2023, R: 2024, S: 2025, T: 2026, V: 2027, W: 2028,
+};
+
+const VIN_MODEL: Record<string, TeslaModelId> = {
+  S: "s", "3": "3", X: "x", Y: "y", C: "cybertruck", R: "roadster", T: "semi",
+};
+
+const OPTION_MODEL: Record<string, TeslaModelId> = {
+  MDLS: "s", MDL3: "3", MDLX: "x", MDLY: "y",
+};
+
+const PAINT: Record<string, string> = {
+  PBSB: "Solid Black",
+  PPSW: "Pearl White",
+  PMNG: "Midnight Silver",
+  PMBL: "Deep Blue",
+  PPSR: "Red",
+  PPMR: "Red",
+  PPTI: "Midnight Cherry",
+  PMSG: "Stealth Grey",
+  PN00: "Midnight Silver",
+  PR00: "Red",
+  PB00: "Black",
+  PW00: "White",
+  PBCW: "White",
+  PBSL: "Silver",
+};
+
+function optionCodes(value: unknown) {
+  return typeof value === "string" ? value.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean) : [];
+}
+
+export function modelFromCarType(raw: unknown): TeslaModelId | null {
+  const value = typeof raw === "string" ? raw.toLowerCase().replace(/[\s_-]/g, "") : "";
+  if (!value) return null;
+  if (value.includes("cyber")) return "cybertruck";
+  if (value.includes("semi")) return "semi";
+  if (value.includes("roadster")) return "roadster";
+  if (value.includes("model3")) return "3";
+  if (value.includes("modely")) return "y";
+  if (value.includes("modelx")) return "x";
+  if (value.includes("models")) return "s";
+  return null;
+}
+
+export function modelFromVin(vin: unknown): TeslaModelId | null {
+  if (typeof vin !== "string" || vin.length < 4) return null;
+  return VIN_MODEL[vin[3].toUpperCase()] ?? null;
+}
+
+export function yearFromVin(vin: unknown) {
+  if (typeof vin !== "string" || vin.length < 10) return null;
+  return VIN_YEAR[vin[9].toUpperCase()] ?? null;
+}
+
+export function modelFromOptions(codes: unknown): TeslaModelId | null {
+  for (const code of optionCodes(codes)) {
+    if (OPTION_MODEL[code]) return OPTION_MODEL[code];
+  }
+  return null;
+}
+
+export function resolveModel(input: { carType?: unknown; optionCodes?: unknown; vin?: unknown }): TeslaModelId {
+  return modelFromCarType(input.carType) ?? modelFromOptions(input.optionCodes) ?? modelFromVin(input.vin) ?? "tesla";
+}
+
+export function paintName(raw: unknown, codes?: unknown) {
+  if (typeof raw === "string" && raw.trim()) {
+    const text = raw.trim();
+    if (PAINT[text.toUpperCase()]) return PAINT[text.toUpperCase()];
+    if (/[a-z]/i.test(text) && text.length > 3 && !/^[A-Z0-9]{2,6}$/.test(text)) return text.replace(/[_-]+/g, " ").slice(0, 32);
+  }
+  for (const code of optionCodes(codes)) {
+    if (PAINT[code]) return PAINT[code];
+  }
+  return null;
+}
+
+export function trimLabel(raw: unknown, performance: string | null) {
+  const text = typeof raw === "string" ? raw.trim().replace(/[_-]+/g, " ").replace(/\s+/g, " ") : "";
+  let trim: string | null = null;
+  if (/cyberbeast|^beast$/i.test(text)) trim = "Cyberbeast";
+  else if (/plaid/i.test(text)) trim = "Plaid";
+  else if (/ludicrous/i.test(text)) trim = "Ludicrous";
+  else if (/performance/i.test(text)) trim = "Performance";
+  else if (/long/i.test(text)) trim = "Long Range";
+  else if (/^[0-9]{2,3}d$/i.test(text.replace(/\s/g, ""))) trim = text.replace(/\s/g, "").toUpperCase();
+  else if (text) trim = text.slice(0, 24);
+  if (!trim && performance && performance !== "Acceleration Boost") return performance;
+  return trim;
+}
+
+const PACKAGE_RANK: Record<string, { id: AutopilotPackage; rank: number }> = {
+  APF2: { id: "fsd", rank: 3 },
+  APF1: { id: "enhanced", rank: 2 },
+  APPB: { id: "enhanced", rank: 2 },
+  APF0: { id: "autopilot", rank: 1 },
+  APBS: { id: "autopilot", rank: 1 },
+};
+
+const PACKAGE_LABEL: Record<AutopilotPackage, string> = {
+  fsd: "Full Self-Driving",
+  enhanced: "Enhanced Autopilot",
+  autopilot: "Autopilot",
+};
+
+const HARDWARE_LABEL: Record<AutopilotHardware, string> = {
+  ai4: "AI4",
+  hw3: "HW3",
+  "hw2.5": "HW2.5",
+  hw2: "HW2",
+  hw1: "HW1",
+};
+
+export function autopilotPackage(codes: unknown): AutopilotPackage | null {
+  let best: { id: AutopilotPackage; rank: number } | null = null;
+  for (const code of optionCodes(codes)) {
+    const found = PACKAGE_RANK[code];
+    if (found && (!best || found.rank > best.rank)) best = found;
+  }
+  return best?.id ?? null;
+}
+
+export function autopilotHardware(driverAssist: unknown, codes?: unknown): AutopilotHardware | null {
+  const listed = optionCodes(codes);
+  if (listed.includes("APH4")) return "ai4";
+  if (listed.includes("APH3")) return "hw3";
+  if (listed.includes("APH2")) return "hw2.5";
+  const value = typeof driverAssist === "string" ? driverAssist.toLowerCase().replace(/[\s_-]/g, "") : "";
+  if (!value || value === "none") return null;
+  if (value.includes("ap4") || value.includes("ai4") || value.includes("hw4")) return "ai4";
+  if (value.includes("ap3") || value.includes("hw3")) return "hw3";
+  if (value.includes("pascal2") || value.includes("hw25")) return "hw2.5";
+  if (value.includes("pascal") || value.includes("hw2")) return "hw2";
+  if (value.includes("mono")) return "hw1";
+  return null;
+}
+
+export function autopilotLabel(id: AutopilotPackage | null) {
+  return id ? PACKAGE_LABEL[id] : null;
+}
+
+export function hardwareLabel(id: AutopilotHardware | null) {
+  return id ? HARDWARE_LABEL[id] : null;
+}
+
+export function autopilotLine(car: { autopilot: AutopilotPackage | null; hardware: AutopilotHardware | null }) {
+  const bits = [autopilotLabel(car.autopilot), hardwareLabel(car.hardware)].filter(Boolean);
+  return bits.length ? bits.join(" · ") : null;
+}
+
+export function softwareVersion(raw: unknown) {
+  if (typeof raw !== "string") return null;
+  const token = raw.trim().split(/\s+/)[0] || "";
+  if (!/^\d{4}\.\d+/.test(token)) return null;
+  return token.slice(0, 24);
+}
+
+export function softwareUpdateLine(update: unknown) {
+  if (!update || typeof update !== "object") return null;
+  const row = update as { status?: unknown; download_perc?: unknown; install_perc?: unknown; version?: unknown };
+  const status = typeof row.status === "string" ? row.status.toLowerCase() : "";
+  if (!status || /unavailable|not_available|^none$/.test(status)) return null;
+  const version = softwareVersion(row.version);
+  const pct = num(row.install_perc) ?? num(row.download_perc);
+  const pctBit = pct != null && pct > 0 && pct <= 100 ? ` ${Math.round(pct)}%` : "";
+  const named = version ? ` ${version}` : "";
+  if (status.includes("install")) return `Installing${named}${pctBit}.`;
+  if (status.includes("download")) return `Downloading${named}${pctBit}.`;
+  if (status.includes("schedul")) return `Update scheduled${named}.`;
+  if (status.includes("available")) return `Update available${named}.`;
+  return null;
+}
+
+export function autoparkLine(raw: unknown) {
+  const value = typeof raw === "string" ? raw.toLowerCase() : "";
+  if (value === "ready" || value === "available") return "Autopark is ready.";
+  if (value === "active" || value === "in_progress" || value === "started") return "Autopark is active.";
+  return null;
+}
+
+export function speedLimitLine(mode: unknown) {
+  if (!mode || typeof mode !== "object") return null;
+  const row = mode as { active?: unknown; current_limit_mph?: unknown };
+  if (row.active !== true) return null;
+  const mph = num(row.current_limit_mph);
+  if (mph == null || mph <= 0 || mph > 200) return "Speed limit mode is on.";
+  return `Speed limit mode is on, at ${Math.round(mph * 1.609344)} km/h.`;
+}
+
+export type AssistCar = {
+  state: TeslaVehicle["state"];
+  battery: number | null;
+  usableBattery: number | null;
+  rangeKm: number | null;
+  charging: string | null;
+  minutesToFull: number | null;
+  speedKmh: number | null;
+  autopilot: AutopilotPackage | null;
+  hardware: AutopilotHardware | null;
+  software: string | null;
+  update: string | null;
+  autopark: string | null;
+  speedLimit: string | null;
+};
+
+const COMMAND_ASK = /\b(drive|steer|engage|enable|activate|summon|honk|unlock|lock|remote start|start climate|turn on)\b/i;
+
+export function assistBrief(car: AssistCar) {
+  const lines: string[] = [];
+  if ((car.speedKmh ?? 0) >= 5) lines.push("The car is moving. This screen is for a passenger, or while parked.");
+  const usable = car.usableBattery ?? car.battery;
+  if (usable != null && usable < 20) lines.push(`Usable battery is ${usable}%. Charge soon.`);
+  const who = autopilotLine(car);
+  if (who) lines.push(`${who}.`);
+  if (car.update) lines.push(car.update);
+  else if (car.software) lines.push(`Software ${car.software}.`);
+  if (car.state === "asleep") lines.push("The car is asleep. Nexus left it asleep.");
+  else if (car.charging && /charg/i.test(car.charging)) lines.push(car.minutesToFull != null ? `Charging. About ${car.minutesToFull} min to the limit.` : "Charging.");
+  else if (car.rangeKm != null) lines.push(`Rated range is ${car.rangeKm} km.`);
+  if (car.speedLimit) lines.push(car.speedLimit);
+  if (car.autopark) lines.push(car.autopark);
+  return lines.slice(0, 4);
+}
+
+export function answerAssist(car: AssistCar, question: string) {
+  const q = question.trim().slice(0, 300);
+  if (!q) return assistBrief(car).join(" ");
+  if (COMMAND_ASK.test(q)) return "Nexus only reads this car. It cannot drive it, engage Autopilot, or send a command.";
+  if (/autopilot|self-driving|\bfsd\b|hardware|\bai4\b|\bhw[1-4]\b/i.test(q)) {
+    const who = autopilotLine(car);
+    if (!who) return "This reading does not include an Autopilot package. Nexus cannot turn Autopilot on.";
+    return `This car reports ${who}. Nexus cannot turn it on. The driver stays in charge.`;
+  }
+  if (/charg|battery|limit/i.test(q)) {
+    const usable = car.usableBattery ?? car.battery;
+    if (car.charging && /charg/i.test(car.charging)) {
+      return car.minutesToFull != null ? `Charging. About ${car.minutesToFull} min to the limit.` : "The car is charging.";
+    }
+    if (usable == null) return "Battery is not in this reading.";
+    if (usable < 20) return `Usable battery is ${usable}%. Charge soon.`;
+    return `Battery is ${car.battery ?? usable}%${car.rangeKm != null ? `, with ${car.rangeKm} km of rated range` : ""}.`;
+  }
+  if (/range|trip|\bkm\b|far/i.test(q)) {
+    if (car.rangeKm == null) return "Rated range is not in this reading.";
+    return `Rated range is ${car.rangeKm} km. That is the car's rated figure, not a route.`;
+  }
+  if (/software|update|version/i.test(q)) {
+    if (car.update) return car.update;
+    if (car.software) return `Software ${car.software}.`;
+    return "Software version is not in this reading.";
+  }
+  if (/park/i.test(q)) return car.autopark || "Autopark is not reporting as ready.";
+  const brief = assistBrief(car).join(" ");
+  return brief || "No Autopilot or battery reading yet.";
+}
+
+export function carSpecLine(car: { year: number | null; model: TeslaModelId; paint: string | null; trim: string | null; performance: string | null }) {
+  const head = [car.year, MODEL_LABEL[car.model]].filter(Boolean).join(" ");
+  const boost = car.performance === "Acceleration Boost" && car.trim !== "Acceleration Boost" ? "Speed boost" : null;
+  const performance = car.performance && car.performance !== "Acceleration Boost" && car.trim !== car.performance ? car.performance : null;
+  return [head, car.trim, boost, performance, car.paint].filter(Boolean).join(" · ");
+}
+
+export type TeslaListed = {
+  id: string;
+  name: string;
+  state: TeslaVehicle["state"];
+  performance: string | null;
+  model: TeslaModelId;
+  year: number | null;
+  paint: string | null;
+  trim: string | null;
+  autopilot: AutopilotPackage | null;
+  hardware: AutopilotHardware | null;
+};
+
+export function mergeVehicle(car: TeslaListed, live: TeslaTelemetry): TeslaVehicle {
+  const model = live.model !== "tesla" ? live.model : car.model;
+  return {
+    ...car,
+    ...live,
+    performance: live.performance ?? car.performance,
+    model,
+    year: live.year ?? car.year,
+    paint: live.paint ?? car.paint,
+    trim: live.trim ?? car.trim,
+    autopilot: live.autopilot ?? car.autopilot,
+    hardware: live.hardware ?? car.hardware,
+  };
+}
+
+export function modelChoices(cars: { model: TeslaModelId }[]) {
+  const seen = new Set<TeslaModelId>();
+  const choices: { id: TeslaModelId; label: string; mark: string }[] = [];
+  for (const car of cars) {
+    if (seen.has(car.model)) continue;
+    seen.add(car.model);
+    choices.push({ id: car.model, label: MODEL_LABEL[car.model], mark: MODEL_MARK[car.model] });
+  }
+  return choices;
+}
+
+export function pickCars<T extends { id: string; model: TeslaModelId }>(cars: T[], type: TeslaModelId | "all", selectedId: string) {
+  const typed = type === "all" ? cars : cars.filter((car) => car.model === type);
+  const list = typed.length ? typed : cars;
+  const selected = list.find((car) => car.id === selectedId) || list[0] || null;
+  return { cars: list, selected };
+}
+
+const CHOICE_TYPES = new Set<string>(["all", "s", "3", "x", "y", "cybertruck", "roadster", "semi", "tesla"]);
+
+export function readTeslaChoice(): { type: TeslaModelId | "all"; id: string } {
+  if (typeof localStorage === "undefined") return { type: "all", id: "" };
+  try {
+    const type = localStorage.getItem("nx-tesla-type") || "all";
+    const id = localStorage.getItem("nx-tesla-car") || "";
+    return { type: CHOICE_TYPES.has(type) ? (type as TeslaModelId | "all") : "all", id };
+  } catch {
+    return { type: "all", id: "" };
+  }
+}
+
+export function writeTeslaChoice(type: TeslaModelId | "all", id: string) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem("nx-tesla-type", type);
+    if (id) localStorage.setItem("nx-tesla-car", id);
+    window.dispatchEvent(new Event("nx-tesla-choice"));
+  } catch {
+    /* private mode */
+  }
 }
 
 export function formatChargeMinutes(minutes: number | null) {
@@ -288,16 +674,28 @@ export function vehicleState(raw: unknown): TeslaVehicle["state"] {
   return "offline";
 }
 
-export function parseVehicleList(body: unknown): { id: string; name: string; state: TeslaVehicle["state"]; performance: string | null }[] {
+export function parseVehicleList(body: unknown): TeslaListed[] {
   const response = body && typeof body === "object" && "response" in body ? (body as { response: unknown }).response : body;
   if (!Array.isArray(response)) return [];
   return response.flatMap((row) => {
     if (!row || typeof row !== "object") return [];
-    const item = row as { id?: unknown; id_s?: unknown; vin?: unknown; display_name?: unknown; state?: unknown; option_codes?: unknown };
+    const item = row as { id?: unknown; id_s?: unknown; vin?: unknown; display_name?: unknown; state?: unknown; option_codes?: unknown; color?: unknown };
     const id = typeof item.id_s === "string" && item.id_s ? item.id_s : item.id != null ? String(item.id) : typeof item.vin === "string" ? item.vin : "";
     if (!id) return [];
     const name = typeof item.display_name === "string" && item.display_name.trim() ? item.display_name.trim() : "Tesla";
-    return [{ id, name: name.slice(0, 40), state: vehicleState(item.state), performance: performanceLabel({ optionCodes: item.option_codes }) }];
+    const performance = performanceLabel({ optionCodes: item.option_codes });
+    return [{
+      id,
+      name: name.slice(0, 40),
+      state: vehicleState(item.state),
+      performance,
+      model: resolveModel({ optionCodes: item.option_codes, vin: item.vin }),
+      year: yearFromVin(item.vin),
+      paint: paintName(item.color, item.option_codes),
+      trim: trimLabel(null, performance),
+      autopilot: autopilotPackage(item.option_codes),
+      hardware: autopilotHardware(null, item.option_codes),
+    }];
   });
 }
 
@@ -323,8 +721,25 @@ export function parseVehicleData(body: unknown, shareLocation: boolean): TeslaTe
       charger_actual_current?: unknown;
     };
     climate_state?: { inside_temp?: unknown; outside_temp?: unknown; is_climate_on?: unknown };
-    vehicle_state?: { locked?: unknown; odometer?: unknown; sentry_mode?: unknown };
-    vehicle_config?: { has_ludicrous_mode?: unknown; performance_package?: unknown };
+    vin?: unknown;
+    vehicle_state?: {
+      locked?: unknown;
+      odometer?: unknown;
+      sentry_mode?: unknown;
+      car_version?: unknown;
+      software_update?: unknown;
+      autopark_state_v2?: unknown;
+      autopark_state?: unknown;
+      speed_limit_mode?: unknown;
+    };
+    vehicle_config?: {
+      has_ludicrous_mode?: unknown;
+      performance_package?: unknown;
+      car_type?: unknown;
+      trim_badging?: unknown;
+      exterior_color?: unknown;
+      driver_assist?: unknown;
+    };
     drive_state?: { latitude?: unknown; longitude?: unknown; heading?: unknown; speed?: unknown; shift_state?: unknown; power?: unknown };
     location_data?: { latitude?: unknown; longitude?: unknown; heading?: unknown };
     option_codes?: unknown;
@@ -352,6 +767,12 @@ export function parseVehicleData(body: unknown, shareLocation: boolean): TeslaTe
   const ratedKm = milesToKm(charge?.battery_range);
   const estimatedKm = milesToKm(charge?.est_battery_range);
   const idealKm = milesToKm(charge?.ideal_battery_range);
+  const config = row.vehicle_config;
+  const performance = performanceLabel({
+    optionCodes: row.option_codes,
+    hasLudicrous: config?.has_ludicrous_mode,
+    performancePackage: config?.performance_package,
+  });
   return {
     battery: percent(charge?.battery_level),
     charging: chargingLabel(charge?.charging_state),
@@ -380,11 +801,17 @@ export function parseVehicleData(body: unknown, shareLocation: boolean): TeslaTe
     batteryHeater: flag(charge?.battery_heater_on),
     chargerVolts: volts != null && volts >= 0 && volts <= 1000 ? Math.round(volts) : null,
     chargerAmps: amps != null && amps >= 0 && amps <= 1000 ? Math.round(amps) : null,
-    performance: performanceLabel({
-      optionCodes: row.option_codes,
-      hasLudicrous: row.vehicle_config?.has_ludicrous_mode,
-      performancePackage: row.vehicle_config?.performance_package,
-    }),
+    performance,
+    model: resolveModel({ carType: config?.car_type, optionCodes: row.option_codes, vin: row.vin }),
+    year: yearFromVin(row.vin),
+    paint: paintName(config?.exterior_color, row.option_codes),
+    trim: trimLabel(config?.trim_badging, performance),
+    autopilot: autopilotPackage(row.option_codes),
+    hardware: autopilotHardware(config?.driver_assist, row.option_codes),
+    software: softwareVersion(row.vehicle_state?.car_version),
+    update: softwareUpdateLine(row.vehicle_state?.software_update),
+    autopark: autoparkLine(row.vehicle_state?.autopark_state_v2 ?? row.vehicle_state?.autopark_state),
+    speedLimit: speedLimitLine(row.vehicle_state?.speed_limit_mode),
   };
 }
 

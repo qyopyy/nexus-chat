@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { LMap, LeafletNS } from "@/lib/geo";
 import { supabase } from "@/lib/supabase";
-import type { TeslaVehicle } from "@/lib/teslaFleet";
+import { MODEL_MARK, readTeslaChoice, writeTeslaChoice, type TeslaVehicle } from "@/lib/teslaFleet";
 import { headingDegrees, pinCaption, rangeRingMeters } from "@/lib/wumpTesla";
 
 type Mark = { remove: () => void };
@@ -40,7 +40,7 @@ function escapePin(text: string) {
 }
 
 /** Draws connected Tesla cars on the Wump map when location was granted. */
-export function useTeslaMapPins(mapRef: RefObject<LMap | null>, LRef: RefObject<LeafletNS | null>, ready: boolean, large: boolean, vehicles: TeslaVehicle[]) {
+export function useTeslaMapPins(mapRef: RefObject<LMap | null>, LRef: RefObject<LeafletNS | null>, ready: boolean, large: boolean, vehicles: TeslaVehicle[], selectedId = "") {
   const marks = useRef<Mark[]>([]);
 
   useEffect(() => {
@@ -77,10 +77,11 @@ export function useTeslaMapPins(mapRef: RefObject<LMap | null>, LRef: RefObject<
         className: "",
         iconSize: [box + 8, box + 36],
         iconAnchor: [(box + 8) / 2, box + 8],
-        html: `<div style="position:relative;text-align:center">${arrow}<div style="width:${box + 8}px;height:${box + 8}px;border-radius:999px;background:#e11d2e;color:#fff;display:grid;place-items:center;font:800 ${large ? 16 : 12}px system-ui;border:3px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.4)">T</div><div style="margin-top:4px;background:rgba(6,10,16,.94);color:#fff;font:800 ${large ? 15 : 11}px system-ui;padding:4px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.45);white-space:nowrap">${escapePin(pinCaption(car))}</div></div>`,
+        html: `<div style="position:relative;text-align:center">${arrow}<div style="width:${box + 8}px;height:${box + 8}px;border-radius:999px;background:#e11d2e;color:#fff;display:grid;place-items:center;font:800 ${large ? 16 : 12}px system-ui;border:3px solid ${car.id === selectedId ? "#f0b232" : "#fff"};box-shadow:0 4px 14px rgba(0,0,0,.4)">${escapePin(MODEL_MARK[car.model] || "T")}</div><div style="margin-top:4px;background:rgba(6,10,16,.94);color:#fff;font:800 ${large ? 15 : 11}px system-ui;padding:4px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.45);white-space:nowrap">${escapePin(pinCaption(car))}</div></div>`,
       });
-      const marker = L.marker([car.lat, car.lng], { icon, zIndexOffset: 400 }).addTo(map);
+      const marker = L.marker([car.lat, car.lng], { icon, zIndexOffset: car.id === selectedId ? 500 : 400 }).addTo(map);
       marker.on?.("click", () => {
+        writeTeslaChoice(readTeslaChoice().type, car.id);
         window.location.assign("/tesla");
       });
       marks.current.push(marker);
@@ -89,5 +90,5 @@ export function useTeslaMapPins(mapRef: RefObject<LMap | null>, LRef: RefObject<
       marks.current.forEach((mark) => mark.remove());
       marks.current = [];
     };
-  }, [ready, large, mapRef, LRef, vehicles]);
+  }, [ready, large, mapRef, LRef, vehicles, selectedId]);
 }
