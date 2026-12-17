@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { formatChargeMinutes, percentUntilLimit, type TeslaVehicle } from "@/lib/teslaFleet";
+import { MODEL_MARK, carSpecLine, formatChargeMinutes, modelChoices, percentUntilLimit, pickCars, readTeslaChoice, writeTeslaChoice, type TeslaModelId, type TeslaVehicle } from "@/lib/teslaFleet";
 import { carMotion, carStatusLine, comfortLine, lowBatteryMessage, motionLabel } from "@/lib/wumpTesla";
 import { publishWumpPin } from "@/lib/wumpOpen";
 
@@ -81,6 +81,7 @@ export default function TeslaDash() {
   const [location, setLocation] = useState(true);
   const [vehicles, setVehicles] = useState<TeslaVehicle[]>([]);
   const [selected, setSelected] = useState("");
+  const [type, setType] = useState<TeslaModelId | "all">("all");
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState("");
   const [note, setNote] = useState("");
@@ -119,7 +120,13 @@ export default function TeslaDash() {
       setLocation(body.location !== false);
       setVehicles(body.vehicles || []);
       setUpdated(new Date());
-      setSelected((current) => current || body.vehicles?.[0]?.id || "");
+      setSelected((current) => {
+        const cars = body.vehicles || [];
+        if (current && cars.some((item) => item.id === current)) return current;
+        const saved = readTeslaChoice().id;
+        if (saved && cars.some((item) => item.id === saved)) return saved;
+        return cars[0]?.id || "";
+      });
     } catch (error) {
       setNote(error instanceof Error ? error.message : "Couldn't load your cars.");
     } finally {
@@ -139,6 +146,9 @@ export default function TeslaDash() {
       else if (reason === "revoked") setBanner("Tesla access expired. Connect again.");
       else setBanner("Couldn't connect Tesla.");
     }
+    const saved = readTeslaChoice();
+    setType(saved.type);
+    if (saved.id) setSelected(saved.id);
     void load();
   }, [load]);
 
@@ -176,7 +186,21 @@ export default function TeslaDash() {
     }
   }
 
-  const car = vehicles.find((item) => item.id === selected) || vehicles[0] || null;
+  const garage = pickCars(vehicles, type, selected);
+  const car = garage.selected;
+  const choices = modelChoices(vehicles);
+  const typeActive = type !== "all" && vehicles.some((item) => item.model === type) ? type : "all";
+  function chooseType(next: TeslaModelId | "all") {
+    const nextCar = pickCars(vehicles, next, selected).selected;
+    const id = nextCar?.id || "";
+    setType(next);
+    setSelected(id);
+    writeTeslaChoice(next, id);
+  }
+  function chooseCar(id: string) {
+    setSelected(id);
+    writeTeslaChoice(typeActive, id);
+  }
   const tiles = car ? tilesFor(car) : [];
   const battery = car?.battery;
   const untilLimit = car ? percentUntilLimit(car.battery, car.chargeLimit) : null;
@@ -197,7 +221,7 @@ export default function TeslaDash() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[1600px] flex-col gap-4 p-4 text-white md:p-6">
       <header className="flex items-center gap-3">
-        <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[#e11d2e] text-2xl font-black">T</div>
+        <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[#e11d2e] text-2xl font-black">{car ? MODEL_MARK[car.model] : "T"}</div>
         <div className="min-w-0 flex-1">
           <div className="text-2xl font-black tracking-tight">Tesla</div>
           <div className="truncate text-base text-white/70">
@@ -227,15 +251,33 @@ export default function TeslaDash() {
         </section>
       ) : (
         <>
-          {vehicles.length > 1 ? (
+          {choices.length > 1 ? (
             <div className="flex gap-2 overflow-x-auto pb-1">
-              {vehicles.map((item) => (
+              <button type="button" aria-pressed={typeActive === "all"} onClick={() => chooseType("all")} className={`min-h-14 shrink-0 rounded-full px-5 text-lg font-bold ${typeActive === "all" ? "bg-white text-black" : "bg-white/10"}`}>All</button>
+              {choices.map((item) => (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setSelected(item.id)}
-                  className={`min-h-14 shrink-0 rounded-full px-5 text-lg font-bold ${item.id === car?.id ? "bg-white text-black" : "bg-white/10"}`}
+                  aria-pressed={typeActive === item.id}
+                  onClick={() => chooseType(item.id)}
+                  className={`min-h-14 shrink-0 rounded-full px-5 text-lg font-bold ${typeActive === item.id ? "bg-white text-black" : "bg-white/10"}`}
                 >
+                  {item.mark} {item.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {garage.cars.length > 1 ? (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {garage.cars.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={item.id === car?.id}
+                  onClick={() => chooseCar(item.id)}
+                  className={`min-h-14 shrink-0 rounded-full px-5 text-left text-lg font-bold ${item.id === car?.id ? "bg-white text-black" : "bg-white/10"}`}
+                >
+                  <span className="mr-2 inline-grid size-7 place-items-center rounded-full bg-[#e11d2e] text-sm text-white">{MODEL_MARK[item.model]}</span>
                   {item.name}
                 </button>
               ))}
@@ -247,6 +289,7 @@ export default function TeslaDash() {
               <section className="flex flex-col justify-between rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
                 <div>
                   <div className="text-xl font-bold text-white/70">{car.name}</div>
+                  <div className="mt-1 text-lg font-semibold text-white/80">{carSpecLine(car)}</div>
                   {battery != null ? (
                     <>
                       <div className="mt-3 text-8xl font-black leading-none tabular-nums">

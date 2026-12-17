@@ -17,6 +17,7 @@ import {
   type TeslaTokenSet,
   type TeslaVehicle,
   blankTelemetry,
+  mergeVehicle,
   parseVehicleData,
   parseVehicleList,
   vehicleDataPath,
@@ -267,21 +268,21 @@ export async function listTeslaVehicles(jwt: string): Promise<{ connected: boole
   const vehicles: TeslaVehicle[] = [];
   for (const car of listed) {
     if (car.state !== "online") {
-      vehicles.push({ ...car, ...blankTelemetry(), performance: car.performance });
+      vehicles.push(mergeVehicle(car, blankTelemetry()));
       continue;
     }
     try {
       const data = await readVehicleData(account, car.id);
       const live = parseVehicleData(data, shareLocation);
-      vehicles.push({ ...car, ...live, performance: live.performance ?? car.performance });
+      vehicles.push(mergeVehicle(car, live));
     } catch (error) {
       const code = (error as { code?: string; status?: number }).code;
       const status = (error as { status?: number }).status;
       if (code === "asleep" || status === 408) {
-        vehicles.push({ ...car, state: "asleep", ...blankTelemetry(), performance: car.performance });
+        vehicles.push(mergeVehicle({ ...car, state: "asleep" }, blankTelemetry()));
         continue;
       }
-      vehicles.push({ ...car, ...blankTelemetry(), performance: car.performance });
+      vehicles.push(mergeVehicle(car, blankTelemetry()));
     }
   }
   return { connected: true, region: account.region, location: shareLocation, vehicles };

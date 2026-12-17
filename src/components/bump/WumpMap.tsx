@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookmarkPlus,
   Compass,
@@ -38,6 +38,7 @@ import { formatMeters } from "@/lib/location";
 import { CAR_MODE_EVENT } from "@/lib/carMode";
 import { useCarMode } from "@/lib/useCarMode";
 import { useTeslaMapPins, useTeslaVehicles } from "@/components/tesla/TeslaMapPins";
+import { modelChoices, pickCars, readTeslaChoice, writeTeslaChoice, type TeslaModelId } from "@/lib/teslaFleet";
 import WumpTeslaCard from "@/components/tesla/WumpTeslaCard";
 import { pathMeters, tripFitMessage, tripFitsRange } from "@/lib/wumpTesla";
 import { wumpGeocode, wumpPlaceShort } from "@/lib/wumpGeocode";
@@ -166,8 +167,32 @@ export default function WumpMap({
   const userPannedRef = useRef(false);
   const [ready, setReady] = useState(false);
   const teslaCars = useTeslaVehicles(ready);
-  useTeslaMapPins(mapRef, LRef, ready, car, teslaCars);
-  const teslaOnMap = teslaCars.find((item) => item.lat != null && item.lng != null) || teslaCars[0] || null;
+  const [teslaChoice, setTeslaChoice] = useState<{ type: TeslaModelId | "all"; id: string }>({ type: "all", id: "" });
+  useEffect(() => {
+    const read = () => setTeslaChoice(readTeslaChoice());
+    read();
+    window.addEventListener("storage", read);
+    window.addEventListener("nx-tesla-choice", read);
+    return () => {
+      window.removeEventListener("storage", read);
+      window.removeEventListener("nx-tesla-choice", read);
+    };
+  }, []);
+  const teslaGarage = useMemo(() => pickCars(teslaCars, teslaChoice.type, teslaChoice.id), [teslaCars, teslaChoice]);
+  const teslaType = teslaChoice.type !== "all" && teslaCars.some((item) => item.model === teslaChoice.type) ? teslaChoice.type : "all";
+  useTeslaMapPins(mapRef, LRef, ready, car, teslaGarage.cars, teslaGarage.selected?.id || "");
+  const teslaOnMap = teslaChoice.id
+    ? teslaGarage.selected
+    : teslaGarage.cars.find((item) => item.lat != null && item.lng != null) || teslaGarage.selected;
+  function chooseTeslaType(next: TeslaModelId | "all") {
+    const id = pickCars(teslaCars, next, teslaChoice.id).selected?.id || "";
+    writeTeslaChoice(next, id);
+    setTeslaChoice({ type: next, id });
+  }
+  function chooseTeslaCar(id: string) {
+    writeTeslaChoice(teslaType, id);
+    setTeslaChoice({ type: teslaType, id });
+  }
   const [mapEpoch, setMapEpoch] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [follow, setFollow] = useState(true);
@@ -1000,7 +1025,7 @@ export default function WumpMap({
 
       {teslaOnMap ? (
         <div className={car ? "absolute top-20 left-4 z-20" : "absolute top-16 left-3 z-20"}>
-          <WumpTeslaCard car={teslaOnMap} large={car} />
+          <WumpTeslaCard car={teslaOnMap} large={car} cars={teslaGarage.cars} types={modelChoices(teslaCars)} typeId={teslaType} onType={chooseTeslaType} onCar={chooseTeslaCar} />
         </div>
       ) : null}
       {car && locationNote && (

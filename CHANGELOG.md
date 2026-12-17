@@ -1,5 +1,9 @@
 # Changelog
 
+## December 17, 2026 — Tesla models
+
+- A linked Tesla is named Model S, 3, X, or Y, Cybertruck, Roadster, or Semi. The year comes from the VIN. Paint and trim show when Tesla sends them. Chips on `/tesla`, in Settings, and on the Wump map filter by type and pick a car. The map pin uses that model's letter. The choice stays in this browser. Nexus still does not send commands.
+
 ## December 17, 2026 — Wump 1.5.0 and the Tesla screen
 
 - Wump 1.5.0. A linked Tesla shows on the map as a card with battery, range, motion, and cabin temperature. The pin names speed and, while charging, the percent left until the charge limit. A ring shows rated range. A heading mark turns with the car. Tapping the pin opens the car screen.

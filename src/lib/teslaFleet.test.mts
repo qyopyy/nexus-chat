@@ -1,13 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  blankTelemetry,
+  carSpecLine,
   explainTesla,
   fallbackRegions,
   fleetBase,
   formatChargeMinutes,
   parseTokenSet,
+  mergeVehicle,
+  modelChoices,
   parseVehicleData,
   parseVehicleList,
+  pickCars,
   percentUntilLimit,
   performanceLabel,
   publicKeyPem,
@@ -55,7 +60,7 @@ test("token set and vehicle payloads", () => {
       { id: 5, display_name: "", state: "online" },
     ],
   });
-  assert.deepEqual(list[0], { id: "99", name: "Martin", state: "asleep", performance: null });
+  assert.deepEqual(list[0], { id: "99", name: "Martin", state: "asleep", performance: null, model: "tesla", year: null, paint: null, trim: null });
   assert.equal(list[1]?.name, "Tesla");
   const boosted = parseVehicleList({ response: [{ id_s: "7", display_name: "Long Range", state: "online", option_codes: "MDL3,FM3U" }] });
   assert.equal(boosted[0]?.performance, "Acceleration Boost");
@@ -140,6 +145,56 @@ test("token set and vehicle payloads", () => {
   assert.equal(teslaReturnPath("https://evil.example"), "/");
   assert.match(vehicleDataPath("car/1"), /vehicle_config/);
   assert.match(vehicleDataPath("car/1"), /car%2F1/);
+});
+
+test("model, year, paint, and trim come from the car", () => {
+  const y = parseVehicleList({
+    response: [{
+      id_s: "1",
+      display_name: "Red",
+      state: "asleep",
+      vin: "5YJYGDEE9RF000001",
+      option_codes: "MDLY,PPSW",
+    }],
+  });
+  assert.equal(y[0]?.model, "y");
+  assert.equal(y[0]?.year, 2024);
+  assert.equal(y[0]?.paint, "Pearl White");
+  const cyber = parseVehicleData({
+    response: {
+      vin: "7G2CEHED0RA000001",
+      vehicle_config: { car_type: "cybertruck", trim_badging: "beast", exterior_color: "PBSB" },
+    },
+  }, false);
+  assert.equal(cyber.model, "cybertruck");
+  assert.equal(cyber.year, 2024);
+  assert.equal(cyber.paint, "Solid Black");
+  assert.equal(cyber.trim, "Cyberbeast");
+  const plaid = parseVehicleData({
+    response: { vehicle_config: { car_type: "models2", trim_badging: "plaid" } },
+  }, false);
+  assert.equal(plaid.model, "s");
+  assert.equal(plaid.trim, "Plaid");
+  assert.equal(carSpecLine({ year: 2024, model: "y", paint: "Pearl White", trim: "Long Range", performance: "Acceleration Boost" }), "2024 Model Y · Long Range · Speed boost · Pearl White");
+  const asleep = mergeVehicle(y[0]!, blankTelemetry());
+  assert.equal(asleep.model, "y");
+  assert.equal(asleep.year, 2024);
+  assert.equal(asleep.paint, "Pearl White");
+  assert.equal(asleep.battery, null);
+  const live = mergeVehicle(y[0]!, { ...blankTelemetry(), model: "3", year: null, paint: null, trim: "Long Range" });
+  assert.equal(live.model, "3");
+  assert.equal(live.year, 2024);
+  assert.equal(live.trim, "Long Range");
+  const cars = [
+    { id: "a", model: "y" as const },
+    { id: "b", model: "3" as const },
+    { id: "c", model: "y" as const },
+  ];
+  assert.equal(modelChoices(cars).length, 2);
+  const picked = pickCars(cars, "y", "c");
+  assert.deepEqual(picked.cars.map((car) => car.id), ["a", "c"]);
+  assert.equal(picked.selected?.id, "c");
+  assert.equal(pickCars(cars, "cybertruck", "a").cars.length, 3);
 });
 
 test("tesla errors stay free of the raw body", () => {

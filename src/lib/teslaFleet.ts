@@ -156,6 +156,34 @@ export type TeslaTelemetry = {
   chargerAmps: number | null;
   /** Acceleration Boost, Ludicrous, Plaid, or Performance, when the car reports one. */
   performance: string | null;
+  model: TeslaModelId;
+  year: number | null;
+  paint: string | null;
+  trim: string | null;
+};
+
+export type TeslaModelId = "s" | "3" | "x" | "y" | "cybertruck" | "roadster" | "semi" | "tesla";
+
+export const MODEL_LABEL: Record<TeslaModelId, string> = {
+  s: "Model S",
+  "3": "Model 3",
+  x: "Model X",
+  y: "Model Y",
+  cybertruck: "Cybertruck",
+  roadster: "Roadster",
+  semi: "Semi",
+  tesla: "Tesla",
+};
+
+export const MODEL_MARK: Record<TeslaModelId, string> = {
+  s: "S",
+  "3": "3",
+  x: "X",
+  y: "Y",
+  cybertruck: "C",
+  roadster: "R",
+  semi: "T",
+  tesla: "T",
 };
 
 export type TeslaVehicle = {
@@ -194,6 +222,10 @@ export function blankTelemetry(): TeslaTelemetry {
     chargerVolts: null,
     chargerAmps: null,
     performance: null,
+    model: "tesla",
+    year: null,
+    paint: null,
+    trim: null,
   };
 }
 
@@ -222,6 +254,173 @@ export function performanceLabel(input: { optionCodes?: unknown; hasLudicrous?: 
   if (codes.includes("FM3U") || /acceleration\s*boost/i.test(pack)) return "Acceleration Boost";
   if (codes.includes("FM3P") || codes.includes("BP02") || /^performance$/i.test(pack)) return "Performance";
   return null;
+}
+
+const VIN_YEAR: Record<string, number> = {
+  A: 2010, B: 2011, C: 2012, D: 2013, E: 2014, F: 2015, G: 2016, H: 2017, J: 2018, K: 2019,
+  L: 2020, M: 2021, N: 2022, P: 2023, R: 2024, S: 2025, T: 2026, V: 2027, W: 2028,
+};
+
+const VIN_MODEL: Record<string, TeslaModelId> = {
+  S: "s", "3": "3", X: "x", Y: "y", C: "cybertruck", R: "roadster", T: "semi",
+};
+
+const OPTION_MODEL: Record<string, TeslaModelId> = {
+  MDLS: "s", MDL3: "3", MDLX: "x", MDLY: "y",
+};
+
+const PAINT: Record<string, string> = {
+  PBSB: "Solid Black",
+  PPSW: "Pearl White",
+  PMNG: "Midnight Silver",
+  PMBL: "Deep Blue",
+  PPSR: "Red",
+  PPMR: "Red",
+  PPTI: "Midnight Cherry",
+  PMSG: "Stealth Grey",
+  PN00: "Midnight Silver",
+  PR00: "Red",
+  PB00: "Black",
+  PW00: "White",
+  PBCW: "White",
+  PBSL: "Silver",
+};
+
+function optionCodes(value: unknown) {
+  return typeof value === "string" ? value.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean) : [];
+}
+
+export function modelFromCarType(raw: unknown): TeslaModelId | null {
+  const value = typeof raw === "string" ? raw.toLowerCase().replace(/[\s_-]/g, "") : "";
+  if (!value) return null;
+  if (value.includes("cyber")) return "cybertruck";
+  if (value.includes("semi")) return "semi";
+  if (value.includes("roadster")) return "roadster";
+  if (value.includes("model3")) return "3";
+  if (value.includes("modely")) return "y";
+  if (value.includes("modelx")) return "x";
+  if (value.includes("models")) return "s";
+  return null;
+}
+
+export function modelFromVin(vin: unknown): TeslaModelId | null {
+  if (typeof vin !== "string" || vin.length < 4) return null;
+  return VIN_MODEL[vin[3].toUpperCase()] ?? null;
+}
+
+export function yearFromVin(vin: unknown) {
+  if (typeof vin !== "string" || vin.length < 10) return null;
+  return VIN_YEAR[vin[9].toUpperCase()] ?? null;
+}
+
+export function modelFromOptions(codes: unknown): TeslaModelId | null {
+  for (const code of optionCodes(codes)) {
+    if (OPTION_MODEL[code]) return OPTION_MODEL[code];
+  }
+  return null;
+}
+
+export function resolveModel(input: { carType?: unknown; optionCodes?: unknown; vin?: unknown }): TeslaModelId {
+  return modelFromCarType(input.carType) ?? modelFromOptions(input.optionCodes) ?? modelFromVin(input.vin) ?? "tesla";
+}
+
+export function paintName(raw: unknown, codes?: unknown) {
+  if (typeof raw === "string" && raw.trim()) {
+    const text = raw.trim();
+    if (PAINT[text.toUpperCase()]) return PAINT[text.toUpperCase()];
+    if (/[a-z]/i.test(text) && text.length > 3 && !/^[A-Z0-9]{2,6}$/.test(text)) return text.replace(/[_-]+/g, " ").slice(0, 32);
+  }
+  for (const code of optionCodes(codes)) {
+    if (PAINT[code]) return PAINT[code];
+  }
+  return null;
+}
+
+export function trimLabel(raw: unknown, performance: string | null) {
+  const text = typeof raw === "string" ? raw.trim().replace(/[_-]+/g, " ").replace(/\s+/g, " ") : "";
+  let trim: string | null = null;
+  if (/cyberbeast|^beast$/i.test(text)) trim = "Cyberbeast";
+  else if (/plaid/i.test(text)) trim = "Plaid";
+  else if (/ludicrous/i.test(text)) trim = "Ludicrous";
+  else if (/performance/i.test(text)) trim = "Performance";
+  else if (/long/i.test(text)) trim = "Long Range";
+  else if (/^[0-9]{2,3}d$/i.test(text.replace(/\s/g, ""))) trim = text.replace(/\s/g, "").toUpperCase();
+  else if (text) trim = text.slice(0, 24);
+  if (!trim && performance && performance !== "Acceleration Boost") return performance;
+  return trim;
+}
+
+export function carSpecLine(car: { year: number | null; model: TeslaModelId; paint: string | null; trim: string | null; performance: string | null }) {
+  const head = [car.year, MODEL_LABEL[car.model]].filter(Boolean).join(" ");
+  const boost = car.performance === "Acceleration Boost" && car.trim !== "Acceleration Boost" ? "Speed boost" : null;
+  const performance = car.performance && car.performance !== "Acceleration Boost" && car.trim !== car.performance ? car.performance : null;
+  return [head, car.trim, boost, performance, car.paint].filter(Boolean).join(" · ");
+}
+
+export type TeslaListed = {
+  id: string;
+  name: string;
+  state: TeslaVehicle["state"];
+  performance: string | null;
+  model: TeslaModelId;
+  year: number | null;
+  paint: string | null;
+  trim: string | null;
+};
+
+export function mergeVehicle(car: TeslaListed, live: TeslaTelemetry): TeslaVehicle {
+  const model = live.model !== "tesla" ? live.model : car.model;
+  return {
+    ...car,
+    ...live,
+    performance: live.performance ?? car.performance,
+    model,
+    year: live.year ?? car.year,
+    paint: live.paint ?? car.paint,
+    trim: live.trim ?? car.trim,
+  };
+}
+
+export function modelChoices(cars: { model: TeslaModelId }[]) {
+  const seen = new Set<TeslaModelId>();
+  const choices: { id: TeslaModelId; label: string; mark: string }[] = [];
+  for (const car of cars) {
+    if (seen.has(car.model)) continue;
+    seen.add(car.model);
+    choices.push({ id: car.model, label: MODEL_LABEL[car.model], mark: MODEL_MARK[car.model] });
+  }
+  return choices;
+}
+
+export function pickCars<T extends { id: string; model: TeslaModelId }>(cars: T[], type: TeslaModelId | "all", selectedId: string) {
+  const typed = type === "all" ? cars : cars.filter((car) => car.model === type);
+  const list = typed.length ? typed : cars;
+  const selected = list.find((car) => car.id === selectedId) || list[0] || null;
+  return { cars: list, selected };
+}
+
+const CHOICE_TYPES = new Set<string>(["all", "s", "3", "x", "y", "cybertruck", "roadster", "semi", "tesla"]);
+
+export function readTeslaChoice(): { type: TeslaModelId | "all"; id: string } {
+  if (typeof localStorage === "undefined") return { type: "all", id: "" };
+  try {
+    const type = localStorage.getItem("nx-tesla-type") || "all";
+    const id = localStorage.getItem("nx-tesla-car") || "";
+    return { type: CHOICE_TYPES.has(type) ? (type as TeslaModelId | "all") : "all", id };
+  } catch {
+    return { type: "all", id: "" };
+  }
+}
+
+export function writeTeslaChoice(type: TeslaModelId | "all", id: string) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem("nx-tesla-type", type);
+    if (id) localStorage.setItem("nx-tesla-car", id);
+    window.dispatchEvent(new Event("nx-tesla-choice"));
+  } catch {
+    /* private mode */
+  }
 }
 
 export function formatChargeMinutes(minutes: number | null) {
@@ -288,16 +487,26 @@ export function vehicleState(raw: unknown): TeslaVehicle["state"] {
   return "offline";
 }
 
-export function parseVehicleList(body: unknown): { id: string; name: string; state: TeslaVehicle["state"]; performance: string | null }[] {
+export function parseVehicleList(body: unknown): TeslaListed[] {
   const response = body && typeof body === "object" && "response" in body ? (body as { response: unknown }).response : body;
   if (!Array.isArray(response)) return [];
   return response.flatMap((row) => {
     if (!row || typeof row !== "object") return [];
-    const item = row as { id?: unknown; id_s?: unknown; vin?: unknown; display_name?: unknown; state?: unknown; option_codes?: unknown };
+    const item = row as { id?: unknown; id_s?: unknown; vin?: unknown; display_name?: unknown; state?: unknown; option_codes?: unknown; color?: unknown };
     const id = typeof item.id_s === "string" && item.id_s ? item.id_s : item.id != null ? String(item.id) : typeof item.vin === "string" ? item.vin : "";
     if (!id) return [];
     const name = typeof item.display_name === "string" && item.display_name.trim() ? item.display_name.trim() : "Tesla";
-    return [{ id, name: name.slice(0, 40), state: vehicleState(item.state), performance: performanceLabel({ optionCodes: item.option_codes }) }];
+    const performance = performanceLabel({ optionCodes: item.option_codes });
+    return [{
+      id,
+      name: name.slice(0, 40),
+      state: vehicleState(item.state),
+      performance,
+      model: resolveModel({ optionCodes: item.option_codes, vin: item.vin }),
+      year: yearFromVin(item.vin),
+      paint: paintName(item.color, item.option_codes),
+      trim: trimLabel(null, performance),
+    }];
   });
 }
 
@@ -323,8 +532,9 @@ export function parseVehicleData(body: unknown, shareLocation: boolean): TeslaTe
       charger_actual_current?: unknown;
     };
     climate_state?: { inside_temp?: unknown; outside_temp?: unknown; is_climate_on?: unknown };
+    vin?: unknown;
     vehicle_state?: { locked?: unknown; odometer?: unknown; sentry_mode?: unknown };
-    vehicle_config?: { has_ludicrous_mode?: unknown; performance_package?: unknown };
+    vehicle_config?: { has_ludicrous_mode?: unknown; performance_package?: unknown; car_type?: unknown; trim_badging?: unknown; exterior_color?: unknown };
     drive_state?: { latitude?: unknown; longitude?: unknown; heading?: unknown; speed?: unknown; shift_state?: unknown; power?: unknown };
     location_data?: { latitude?: unknown; longitude?: unknown; heading?: unknown };
     option_codes?: unknown;
@@ -352,6 +562,12 @@ export function parseVehicleData(body: unknown, shareLocation: boolean): TeslaTe
   const ratedKm = milesToKm(charge?.battery_range);
   const estimatedKm = milesToKm(charge?.est_battery_range);
   const idealKm = milesToKm(charge?.ideal_battery_range);
+  const config = row.vehicle_config;
+  const performance = performanceLabel({
+    optionCodes: row.option_codes,
+    hasLudicrous: config?.has_ludicrous_mode,
+    performancePackage: config?.performance_package,
+  });
   return {
     battery: percent(charge?.battery_level),
     charging: chargingLabel(charge?.charging_state),
@@ -380,11 +596,11 @@ export function parseVehicleData(body: unknown, shareLocation: boolean): TeslaTe
     batteryHeater: flag(charge?.battery_heater_on),
     chargerVolts: volts != null && volts >= 0 && volts <= 1000 ? Math.round(volts) : null,
     chargerAmps: amps != null && amps >= 0 && amps <= 1000 ? Math.round(amps) : null,
-    performance: performanceLabel({
-      optionCodes: row.option_codes,
-      hasLudicrous: row.vehicle_config?.has_ludicrous_mode,
-      performancePackage: row.vehicle_config?.performance_package,
-    }),
+    performance,
+    model: resolveModel({ carType: config?.car_type, optionCodes: row.option_codes, vin: row.vin }),
+    year: yearFromVin(row.vin),
+    paint: paintName(config?.exterior_color, row.option_codes),
+    trim: trimLabel(config?.trim_badging, performance),
   };
 }
 
