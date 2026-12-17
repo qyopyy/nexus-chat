@@ -13,6 +13,7 @@ import { setPref, usePrefs } from "@/lib/prefs";
 import { loadBlocks, unblockUser, useBlocks } from "@/lib/blocks";
 import { NOTIF_DEFAULTS, deleteMyAccount, fromHHMM, getNotifPrefs, saveNotifPrefs, toHHMM, type NotifPrefs } from "@/lib/adminTools";
 import { Label, Toggle } from "./settingsUi";
+import WumpAlertToggles from "@/components/bump/WumpAlertToggles";
 import Avatar from "@/components/ui/Avatar";
 
 /* ───────────── Privacy → blocked people ───────────── */
@@ -150,6 +151,9 @@ export function NotificationPrefsBlock() {
             </label>
           </div>
           <Toggle label="Let calls ring through" hint="Calls still notify you during quiet hours." checked={p.quiet_allow_calls} onChange={(v) => void save({ quiet_allow_calls: v })} />
+        </div>
+        <div className="mt-4">
+          <WumpAlertToggles />
         </div>
       </div>
       {JSON.stringify({ ...p, wump_live: undefined }) !== JSON.stringify({ ...NOTIF_DEFAULTS, tz: p.tz, wump_live: undefined }) && (

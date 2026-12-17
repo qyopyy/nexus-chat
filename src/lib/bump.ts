@@ -233,6 +233,40 @@ function batteryFromLevel(level: number | null | undefined): number | null {
   return pct;
 }
 
+function nativeAppRunning() {
+  if (typeof window === "undefined") return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return !!cap?.isNativePlatform?.();
+}
+
+/**
+ * Live battery percent. Keeps reading while the Wump app is running with the screen locked.
+ * A browser tab is frozen by the phone once the screen is off, so the counter only continues in the installed app.
+ */
+export function watchBattery(onLevel: (pct: number | null) => void) {
+  if (typeof window === "undefined") return () => {};
+  let stop = false;
+  const read = () => {
+    void readBatteryPct().then((n) => {
+      if (!stop) onLevel(n);
+    });
+  };
+  read();
+  const timer = window.setInterval(read, nativeAppRunning() ? 5_000 : 15_000);
+  const onShow = () => read();
+  const onPushed = (ev: Event) => {
+    if (!stop) onLevel((ev as CustomEvent<number | null>).detail ?? null);
+  };
+  document.addEventListener("visibilitychange", onShow);
+  window.addEventListener("wump-battery-level", onPushed);
+  return () => {
+    stop = true;
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", onShow);
+    window.removeEventListener("wump-battery-level", onPushed);
+  };
+}
+
 /** Capacitor Device on the native shell, then the browser Battery API. Unknown stays null — never 0. */
 export async function readBatteryPct(): Promise<number | null> {
   if (typeof window === "undefined") return null;

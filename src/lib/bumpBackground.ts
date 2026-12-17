@@ -13,6 +13,8 @@ import { isNativeApp } from "./useMobile";
 import { haptic } from "./haptics";
 import { useApp } from "@/store/app";
 import { loadWumpPrivacyLocal, refreshWumpPrivacyThrottled } from "./wumpPrivacy";
+import { allowHourlyAlert, loadAlertPrefs } from "./wumpAlerts";
+import { quietHoursActive } from "./wumpQuiet";
 
 type CapLN = {
   requestPermissions?: () => Promise<{ display?: string }>;
@@ -112,6 +114,11 @@ async function publishQuiet(loc: DeviceLocation, force = false) {
   const priv = userId ? await refreshWumpPrivacyThrottled(userId) : loadWumpPrivacyLocal();
   if (!priv.wump_share_enabled) return;
   const ok = await bumpPublishSample(loc, opts.visible, opts.label, { geocode });
+  if (typeof window !== "undefined") {
+    const { readBatteryPct } = await import("./bump");
+    const pct = await readBatteryPct();
+    window.dispatchEvent(new CustomEvent("wump-battery-level", { detail: pct }));
+  }
   if (ok) {
     opts.onLocation?.(loc.lat, loc.lng, { heading: loc.heading, speed: loc.speed, accuracy: loc.accuracy });
     // Fog-of-war style exploration cells (server-side, no IPA)
@@ -123,6 +130,7 @@ async function publishQuiet(loc: DeviceLocation, force = false) {
 
 async function notifyNearby(rows: BumpNearby[]) {
   if (!opts.alerts) return;
+  if (!allowHourlyAlert(loadAlertPrefs(), quietHoursActive())) return;
   const priv = loadWumpPrivacyLocal();
   if (!priv.wump_allow_nearby_alerts) return;
   const fresh = rows.filter((r) => !knownNearby.has(r.user_id));
