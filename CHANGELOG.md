@@ -4,6 +4,13 @@
 
 - A linked Tesla is named Model S, 3, X, or Y, Cybertruck, Roadster, or Semi. The year comes from the VIN. Paint and trim show when Tesla sends them. Chips on `/tesla`, in Settings, and on the Wump map filter by type and pick a car. The map pin uses that model's letter. The choice stays in this browser. Nexus still does not send commands.
 
+## December 17, 2026 — Drive range on Wump and the car screen
+
+- Directions can start at the car. The route says how many rated kilometres, and about what percent, would remain on arrival. That percent is a share of the current charge, not the car's own energy model.
+- Charging and fuel are map categories. With a car on the map they search from the car, wider than coffee, and never past 8 km.
+- Show car recenters Wump on the Tesla. That still works when the car browser has no location of its own.
+- `/tesla` keeps a drive log for this visit: distance, time, energy, and Wh/km. A gap longer than 45 seconds is skipped. Reset clears it. It is not the car's trip meter.
+
 ## December 17, 2026 — Wump 1.5.0 and the Tesla screen
 
 - Wump 1.5.0. A linked Tesla shows on the map as a card with battery, range, motion, and cabin temperature. The pin names speed and, while charging, the percent left until the charge limit. A ring shows rated range. A heading mark turns with the car. Tapping the pin opens the car screen.

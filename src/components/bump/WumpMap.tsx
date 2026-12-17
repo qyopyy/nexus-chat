@@ -1025,7 +1025,28 @@ export default function WumpMap({
 
       {teslaOnMap ? (
         <div className={car ? "absolute top-20 left-4 z-20" : "absolute top-16 left-3 z-20"}>
-          <WumpTeslaCard car={teslaOnMap} large={car} cars={teslaGarage.cars} types={modelChoices(teslaCars)} typeId={teslaType} onType={chooseTeslaType} onCar={chooseTeslaCar} />
+          <WumpTeslaCard
+            car={teslaOnMap}
+            large={car}
+            cars={teslaGarage.cars}
+            types={modelChoices(teslaCars)}
+            typeId={teslaType}
+            onType={chooseTeslaType}
+            onCar={chooseTeslaCar}
+            onShow={
+              teslaOnMap.lat != null && teslaOnMap.lng != null
+                ? () => {
+                    followRef.current = false;
+                    setFollow(false);
+                    const map = mapRef.current;
+                    const at: [number, number] = [teslaOnMap.lat as number, teslaOnMap.lng as number];
+                    if (!map) return;
+                    if (map.flyTo) map.flyTo(at, 15, { duration: 0.6 });
+                    else map.setView(at, 15);
+                  }
+                : undefined
+            }
+          />
         </div>
       ) : null}
       {car && locationNote && (
@@ -1063,6 +1084,11 @@ export default function WumpMap({
         LRef={LRef}
         ready={ready}
         me={myLat != null && myLng != null ? [myLat, myLng] : null}
+        tesla={
+          teslaOnMap && teslaOnMap.lat != null && teslaOnMap.lng != null
+            ? { name: teslaOnMap.name, lat: teslaOnMap.lat, lng: teslaOnMap.lng, rangeKm: teslaOnMap.rangeKm, battery: teslaOnMap.usableBattery ?? teslaOnMap.battery }
+            : null
+        }
         tap={tapSave}
         onClearTap={() => {
           setTapSave(null);

@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { MODEL_MARK, carSpecLine, formatChargeMinutes, modelChoices, percentUntilLimit, pickCars, readTeslaChoice, writeTeslaChoice, type TeslaModelId, type TeslaVehicle } from "@/lib/teslaFleet";
-import { carMotion, carStatusLine, comfortLine, lowBatteryMessage, motionLabel } from "@/lib/wumpTesla";
+import { carMotion, carStatusLine, comfortLine, driveSummary, lowBatteryMessage, motionLabel, startDriveLog, stepDriveLog, type DriveLog } from "@/lib/wumpTesla";
 import { publishWumpPin } from "@/lib/wumpOpen";
 
 type Payload = { connected?: boolean; location?: boolean; vehicles?: TeslaVehicle[]; error?: string; code?: string };
@@ -25,6 +25,27 @@ function Tile({ label, value }: { label: string; value: string }) {
       <div className="mt-1 text-3xl font-black leading-tight tabular-nums">{value}</div>
     </div>
   );
+}
+
+const DRIVE_KEY = "nx-tesla-drive";
+
+function readDrive(id: string): DriveLog | null {
+  try {
+    const raw = sessionStorage.getItem(DRIVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as DriveLog;
+    return parsed.carId === id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDrive(log: DriveLog) {
+  try {
+    sessionStorage.setItem(DRIVE_KEY, JSON.stringify(log));
+  } catch {
+    /* private mode */
+  }
 }
 
 function km(value: number | null) {
@@ -86,6 +107,8 @@ export default function TeslaDash() {
   const [banner, setBanner] = useState("");
   const [note, setNote] = useState("");
   const [updated, setUpdated] = useState<Date | null>(null);
+  const driveRef = useRef<DriveLog | null>(null);
+  const [drive, setDrive] = useState<DriveLog | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -152,6 +175,25 @@ export default function TeslaDash() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    const current = vehicles.find((item) => item.id === selected) || vehicles[0];
+    if (!current || !updated) return;
+    const sample = {
+      at: updated.getTime(),
+      lat: current.lat,
+      lng: current.lng,
+      powerKw: current.powerKw,
+      battery: current.usableBattery ?? current.battery,
+      online: current.state === "online",
+    };
+    const stored = driveRef.current?.carId === current.id ? driveRef.current : readDrive(current.id);
+    const base = stored ?? startDriveLog(current.id, sample.at, sample.battery);
+    const next = stepDriveLog(base, sample);
+    driveRef.current = next;
+    writeDrive(next);
+    setDrive(next);
+  }, [vehicles, selected, updated]);
+
   const refreshing = vehicles.some((car) => car.state === "online");
   useEffect(() => {
     const timer = setInterval(() => void load(), refreshing ? 15_000 : 60_000);
@@ -207,6 +249,15 @@ export default function TeslaDash() {
   const speedCard = car ? showSpeedCard(car) : false;
   const comfort = car ? comfortLine(car) : null;
   const low = car ? lowBatteryMessage(car) : null;
+  const summary = drive && drive.carId === car?.id ? driveSummary(drive) : null;
+  const showDrive = summary != null && drive != null && (drive.meters >= 100 || Math.abs(drive.energyWh) >= 20);
+  const resetDrive = () => {
+    if (!car) return;
+    const fresh = startDriveLog(car.id, Date.now(), car.usableBattery ?? car.battery);
+    driveRef.current = fresh;
+    writeDrive(fresh);
+    setDrive(fresh);
+  };
   const copyStatus = async () => {
     if (!car) return;
     try {
@@ -363,6 +414,23 @@ export default function TeslaDash() {
           ) : (
             <p className="text-xl text-white/70">No cars on this Tesla account.</p>
           )}
+
+          {showDrive && summary ? (
+            <section className="rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-2xl font-black">This drive</h2>
+                <button type="button" onClick={resetDrive} className="min-h-14 rounded-full bg-white/10 px-5 text-lg font-bold">Reset</button>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Tile label="Distance" value={`${summary.km} km`} />
+                <Tile label="Time" value={`${summary.minutes} min`} />
+                <Tile label={summary.kwh < 0 ? "Regen" : "Energy"} value={`${Math.abs(summary.kwh)} kWh`} />
+                <Tile label="Use" value={summary.whPerKm == null ? "—" : `${summary.whPerKm} Wh/km`} />
+              </div>
+              {summary.batteryDrop != null ? <p className="mt-3 text-lg text-white/75">Battery {summary.batteryDrop >= 0 ? "down" : "up"} {Math.abs(summary.batteryDrop)}% since this screen opened.</p> : null}
+              <p className="mt-2 text-base text-white/50">Counted here while the car is online. A gap longer than 45 seconds is skipped. This is not the car's own trip meter.</p>
+            </section>
+          ) : null}
 
           {!location ? (
             <button type="button" disabled={busy} onClick={() => void connect()} className="min-h-14 rounded-full bg-white/10 px-6 text-lg font-semibold">
