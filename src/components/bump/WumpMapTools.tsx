@@ -385,7 +385,10 @@ export default function WumpMapTools({
             onFocus={() => setOpen(true)}
             placeholder={scope === "people" ? "Search friends & people" : scope === "songs" ? "Search Spotify songs" : "Search places"}
             enterKeyHint="search"
-            className="h-10 w-full rounded-2xl bg-white/95 pr-9 pl-9 text-[16px] text-slate-800 shadow-lg ring-1 ring-black/5 outline-none backdrop-blur placeholder:text-slate-400 focus:ring-sky-400 sm:text-sm"
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
+            className="h-10 w-full rounded-2xl bg-[#100c18] pr-9 pl-9 text-[16px] text-white shadow-lg ring-1 ring-white/10 outline-none backdrop-blur placeholder:text-white/50 focus:ring-[#00e5ff] sm:text-sm"
           />
           {(q || searching) && (
             <button onClick={() => (setQ(""), setResults([]), setPeople([]), setSongs([]), setPreview(null))} className="absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-slate-400 hover:text-slate-600" aria-label="Clear search">
@@ -393,7 +396,7 @@ export default function WumpMapTools({
             </button>
           )}
           {open && (
-            <div className="absolute inset-x-0 top-11 z-10 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/5">
+            <div className="wump-results absolute inset-x-0 top-11 z-10 overflow-hidden rounded-2xl bg-[#100c18] text-white shadow-2xl ring-1 ring-white/10">
               <div className="flex gap-1 border-b border-slate-100 p-1.5">
                 {SCOPES.map((sc) => (
                   <button
@@ -450,8 +453,8 @@ export default function WumpMapTools({
                         <button onClick={() => select(r)} className="flex w-full items-start gap-2.5 px-3 py-2 text-left hover:bg-slate-50">
                           <span className="mt-0.5 text-base">📍</span>
                           <span className="min-w-0">
-                            <span className="block truncate text-sm font-semibold text-slate-800">{r.name}</span>
-                            <span className="block truncate text-[11px] text-slate-500">{[r.kind, r.address].filter(Boolean).join(" · ")}</span>
+                            <span className="wump-loc block truncate text-sm font-semibold text-white">{r.name}</span>
+                            <span className="block truncate text-[11px] text-white/70">{[r.kind, r.address].filter(Boolean).join(" · ")}</span>
                           </span>
                         </button>
                       </li>
@@ -518,12 +521,12 @@ export default function WumpMapTools({
 
       {/* selected place / route card */}
       {sel && (
-        <div className="wump-bottom-card absolute inset-x-3 bottom-[7.75rem] z-30 overflow-hidden rounded-2xl bg-white/97 shadow-2xl ring-1 ring-black/8 backdrop-blur-md">
+        <div className="wump-place wump-bottom-card absolute inset-x-3 bottom-[7.75rem] z-30 overflow-hidden rounded-2xl bg-[#100c18]/95 text-white shadow-2xl ring-1 ring-white/15 backdrop-blur-md">
           <div className="flex items-start gap-3 p-3.5">
-            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-sky-50 text-lg">📍</div>
+            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-white/10 text-lg">📍</div>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-bold text-slate-900">{sel.name}</div>
-              <div className="mt-0.5 truncate text-[11px] text-slate-500">{[sel.kind, sel.address || `${sel.lat.toFixed(4)}, ${sel.lng.toFixed(4)}`].filter(Boolean).join(" · ")}</div>
+              <div className="wump-loc truncate text-sm font-bold text-white">{sel.name}</div>
+              <div className="mt-0.5 truncate text-[11px] text-white/75">{[sel.kind, sel.address || `${sel.lat.toFixed(4)}, ${sel.lng.toFixed(4)}`].filter(Boolean).join(" · ")}</div>
               {sel.open && <div className="mt-0.5 truncate text-[11px] text-emerald-700">🕑 {sel.open}</div>}
             </div>
             <button onClick={close} className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200" aria-label="Close">

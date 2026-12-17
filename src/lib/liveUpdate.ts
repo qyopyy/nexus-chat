@@ -5,7 +5,7 @@
  * and hard-reload once so users get the new UI without updating the APK/IPA.
  */
 
-import { isNativeApp } from "./useMobile";
+import { isBumpApp, isNativeApp } from "./useMobile";
 import { checkCapgoUpdate, notifyCapgoAppReady } from "./capgo";
 import { supabase } from "./supabase";
 
@@ -135,8 +135,8 @@ export function startLiveUpdates() {
     if (prev !== v.build) {
       localStorage.setItem(KEY, v.build);
       announce(v.build);
-      // Native shells + force flag: hard reload so realtime UI matches production.
-      if (native || sessionStorage.getItem("nexus.forceLiveReload") === "1") {
+      // Installed apps and the Wump shell reload immediately so the open map matches production.
+      if (native || isBumpApp() || sessionStorage.getItem("nexus.forceLiveReload") === "1") {
         reloadNow();
         return;
       }
