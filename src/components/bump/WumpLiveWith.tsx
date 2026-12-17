@@ -5,7 +5,7 @@ import { ArrowUpRight, Gauge, Ghost, MessageCircle, Navigation, User, X } from "
 import type { BumpNearby } from "@/lib/bump";
 import type { LMap, LeafletNS } from "@/lib/geo";
 import { externalMapsUrl, fmtDistance, fmtDuration, getRoute } from "@/lib/wumpMapApi";
-import { knownBatteryPct, walkMinutes } from "@/lib/wumpEdge";
+import { distanceLabel, knownBatteryPct, walkMinutes } from "@/lib/wumpEdge";
 import { useApp } from "@/store/app";
 import { wumpPresenceBits, type WumpNudgeKind } from "@/lib/wumpTogether";
 import { batteryLow, compassFromHeading, freshPin, shortPlace, speedKmh } from "@/lib/hundred";
@@ -49,6 +49,7 @@ export default function WumpLiveWith({
   ghosted,
   onToggleGhost,
   docked,
+  onQuickChat,
 }: {
   mapRef: React.RefObject<LMap | null>;
   LRef: React.RefObject<LeafletNS | null>;
@@ -63,10 +64,12 @@ export default function WumpLiveWith({
   ghosted?: boolean;
   onToggleGhost?: () => void;
   docked?: boolean;
+  onQuickChat?: (id: string, text: string) => void;
 }) {
   const p = useApp((s) => s.profiles[friendId]);
   const [now, setNow] = useState(() => Date.now());
   const [eta, setEta] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
   const line = useRef<Removable[]>([]);
   const panned = useRef(false);
   const lastFit = useRef(0);
@@ -207,8 +210,8 @@ export default function WumpLiveWith({
       {friend && (
         <div className="grid grid-cols-3 gap-px border-t border-slate-100 bg-slate-100 text-center">
           <div className="bg-white px-2 py-2">
-            <div className="text-sm font-black text-slate-900">{dist != null ? fmtDistance(dist) : "—"}</div>
-            <div className="text-[10px] font-semibold text-slate-400">{me ? "from you" : "away"}</div>
+            <div className="text-sm font-black text-slate-900">{dist != null ? distanceLabel(dist) : "—"}</div>
+            <div className="text-[10px] font-semibold text-slate-400">{me ? "metres · kilometres" : "away"}</div>
           </div>
           <div className="bg-white px-2 py-2">
             <div className="flex items-center justify-center gap-1 text-sm font-black text-slate-900">
@@ -233,7 +236,22 @@ export default function WumpLiveWith({
         </div>
       )}
 
-      {eta && <div className="border-t border-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-500">{eta}{walk && !eta.includes("walk") ? "" : ""}</div>}
+      {eta && <div className="border-t border-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-500">{eta}{walk ? ` · about ${walk} min on foot` : ""}</div>}
+      {onQuickChat && (
+        <form
+          className="flex gap-2 border-t border-slate-100 p-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const text = draft.trim();
+            if (!text) return;
+            onQuickChat(friendId, text);
+            setDraft("");
+          }}
+        >
+          <input value={draft} onChange={(e) => setDraft(e.target.value.slice(0, 280))} placeholder="Message" className="min-w-0 flex-1 rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-900 outline-none" />
+          <button type="submit" className="rounded-xl bg-[#ff2bd6] px-3 text-xs font-bold text-white">Send</button>
+        </form>
+      )}
 
       <div className="flex gap-2 border-t border-slate-100 p-2.5">
         {onMessage && (
