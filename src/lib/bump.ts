@@ -4,6 +4,8 @@ import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { loadProfiles } from "./data";
 import { getDeviceLocation, requestLocationPermission } from "./location";
+import { carLocationKindFromMessage, carLocationNotice } from "./carMode";
+import { publishCarLocation } from "./useCarMode";
 import { appleMapsLink, isAppleMapsUrl, scrapeAppleMaps, type AppleMapsPlace } from "./appleMaps";
 import { spotifyEmbed } from "./links";
 
@@ -237,10 +239,24 @@ export async function readBatteryPct(): Promise<number | null> {
   }
 }
 
+function inCarLayout() {
+  return typeof document !== "undefined" && document.documentElement.classList.contains("car-mode");
+}
+
+function toastLocationFailure(message: string) {
+  if (!inCarLayout()) {
+    toast(message, "error");
+    return;
+  }
+  const note = publishCarLocation(carLocationKindFromMessage(message));
+  toast(note || carLocationNotice("unavailable"), "error");
+}
+
 export async function bumpPublish(visible: BumpVisible = "friends", label?: string) {
   const perm = await requestLocationPermission();
   if (perm === "denied") {
-    toast("Location is off — enable it in iPhone Settings → Nexus → Location", "error");
+    if (inCarLayout()) toastLocationFailure("Location permission denied");
+    else toast("Location is off — enable it in iPhone Settings → Nexus → Location", "error");
     return null;
   }
   try {
@@ -284,7 +300,7 @@ export async function bumpPublish(visible: BumpVisible = "friends", label?: stri
     );
     return data as BumpPresenceRow;
   } catch (e) {
-    toast(e instanceof Error ? e.message : "Location failed", "error");
+    toastLocationFailure(e instanceof Error ? e.message : "Location failed");
     return null;
   }
 }

@@ -64,6 +64,10 @@ npm run dev
 
 The main application runs with Next.js. Open `http://localhost:3000`; the pre-save dashboard is at `http://localhost:3000/presave/index.html`.
 
+### Tesla browser
+
+Bookmark `/car` in the car browser. The landscape layout also turns on when the user agent contains `Tesla` or `QtCarBrowser`, and on a computer with `?car=1`. See [Nexus in a Tesla](docs/tesla.md).
+
 For a production build, run `npm run build`, then `npm start`. Validate changes with `npm run typecheck` and `npm test`.
 
 To run the legacy root `index.html` workspace instead, use `npm run start:static` (or `npm run dev:static` for live reload). Its pre-save entry is `http://localhost:3000/public/presave/index.html`.

@@ -59,7 +59,9 @@ import {
 } from "@/lib/bump";
 import { startBumpBackground, stopBumpBackground, updateBumpBackgroundOptions, WUMP_REFRESH_MS } from "@/lib/bumpBackground";
 import { appleMapsLink } from "@/lib/appleMaps";
-import { formatMeters } from "@/lib/location";
+import { formatMeters, geolocationSupport } from "@/lib/location";
+import { CAR_LOCATION_EVENT, carLocationNotice } from "@/lib/carMode";
+import { useCarMode } from "@/lib/useCarMode";
 import { fmtClock } from "@/lib/prefs";
 import { haptic } from "@/lib/haptics";
 import { isBumpApp, isNativeApp } from "@/lib/useMobile";
@@ -202,9 +204,29 @@ export default function BumpHub({
   const bumpOnly = standalone || isBumpApp();
   const quiet = useQuietHoursActive();
   const myUsername = me ? profiles[me]?.username || null : null;
+  const car = useCarMode();
+  const [carMore, setCarMore] = useState(false);
+  const [locHint, setLocHint] = useState<string | null>(null);
   const musicPlaying = useBumpMusic((s) => s.playing);
   const musicCurrentId = useBumpMusic((s) => s.currentId);
   const musicTracks = useBumpMusic((s) => s.tracks);
+
+  useEffect(() => {
+    if (!car) {
+      setLocHint(null);
+      return;
+    }
+    const support = geolocationSupport();
+    if (support !== "ok") setLocHint(carLocationNotice(support));
+    else if (navigator.permissions?.query) {
+      void navigator.permissions.query({ name: "geolocation" }).then((status) => {
+        if (status.state === "denied") setLocHint(carLocationNotice("denied"));
+      }).catch(() => undefined);
+    }
+    const onNote = (ev: Event) => setLocHint((ev as CustomEvent<string>).detail || carLocationNotice("unavailable"));
+    window.addEventListener(CAR_LOCATION_EVENT, onNote);
+    return () => window.removeEventListener(CAR_LOCATION_EVENT, onNote);
+  }, [car]);
 
   useEffect(() => {
     if (!me) return;
@@ -824,27 +846,38 @@ export default function BumpHub({
             <MapPin className={cn("size-5 shrink-0", live ? "text-ok" : "text-sub")} />
           </div>
 
-          <nav className="relative flex gap-1 overflow-x-auto px-3 pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {tabs.map((t) => (
+          <nav className="relative flex gap-2 overflow-x-auto px-3 pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {(car && !carMore ? tabs.filter((t) => t.id === "nearby" || t.id === "friends" || t.id === "messages") : tabs).map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  "shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition",
+                  "shrink-0 rounded-full font-semibold transition",
+                  car ? "min-h-14 px-5 text-base" : "px-3.5 py-1.5 text-xs",
                   tab === t.id ? "bg-accent text-white shadow-sm shadow-accent/25" : "bg-black/25 text-sub hover:bg-white/10 hover:text-txt",
                 )}
               >
-                {t.label}
+                {t.id === "nearby" && car ? "Map" : t.label}
               </button>
             ))}
+            {car && (
+              <button
+                type="button"
+                onClick={() => setCarMore((v) => !v)}
+                className="min-h-14 shrink-0 rounded-full bg-white/10 px-5 text-base font-semibold"
+              >
+                {carMore ? "Less" : "More"}
+              </button>
+            )}
           </nav>
         </header>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+      <div className={cn("min-h-0 flex-1", car && tab === "nearby" ? "relative overflow-hidden p-0" : "overflow-y-auto overscroll-contain p-4")}>
         {tab === "nearby" && (
-          <div className="mx-auto max-w-xl space-y-4">
+          <div className={cn(car ? "absolute inset-0" : "mx-auto max-w-xl space-y-4")}>
+            <div className={cn(car && "absolute inset-0")}>
             <WumpMap
               me={me}
               myLat={myLat}
@@ -885,11 +918,15 @@ export default function BumpHub({
               onNudge={(id, kind) => sendNudge(id, kind, false)}
               nudgeBurst={nudgeBurst}
               openPin={mapPin}
+              locationNote={car ? locHint : null}
               onPlaces={() => {
                 setPlacesPanel((v) => !v);
                 if (!live && !quietHoursActive()) void goLive();
               }}
             />
+            </div>
+            {!car && (
+            <>
             <WumpExplorePanel
               stats={explore}
               username={myUsername}
@@ -1243,6 +1280,8 @@ export default function BumpHub({
                 </button>
               </div>
             </section>
+            </>
+            )}
           </div>
         )}
 

@@ -14,7 +14,7 @@ import CallStage from "@/components/call/CallStage";
 import Avatar from "@/components/ui/Avatar";
 import MobileCallScreen from "@/components/call/MobileCallScreen";
 import MobileCallBar from "@/components/mobile/MobileCallBar";
-import { useIsMobile } from "@/lib/useMobile";
+import { useCompactNav } from "@/lib/useCarMode";
 import { isMuted } from "@/lib/admin";
 
 export default function ChatView({ conversationId }: { conversationId: string }) {
@@ -25,7 +25,7 @@ export default function ChatView({ conversationId }: { conversationId: string })
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [initialUnread] = useState(() => useApp.getState().unread[conversationId] ?? 0);
-  const mobile = useIsMobile();
+  const mobile = useCompactNav();
   const callMinimized = useApp((s) => s.callMinimized);
   const myProfile = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
   const muted = isMuted(myProfile);

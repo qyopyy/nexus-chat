@@ -8,8 +8,10 @@ import {
   Layers,
   Lock,
   LocateFixed,
+  Minus,
   Pause,
   Play,
+  Plus,
   MessageCircle,
   Ruler,
   Search,
@@ -33,6 +35,8 @@ import WumpLiveWith from "./WumpLiveWith";
 import { useWumpPlus, wumpPlusStyles, PLUS_GOLD, type WumpPlusStyle } from "@/lib/wumpPlus";
 import { effectiveLook, useWumpLook, wumpTheme } from "@/lib/wumpLook";
 import { formatMeters } from "@/lib/location";
+import { CAR_MODE_EVENT } from "@/lib/carMode";
+import { useCarMode } from "@/lib/useCarMode";
 import { wumpGeocode, wumpPlaceShort } from "@/lib/wumpGeocode";
 import type { WumpSavedPlace } from "@/lib/wumpPlaces";
 import { wumpProfileUrl } from "@/lib/wumpPlaces";
@@ -101,6 +105,7 @@ export default function WumpMap({
   onNudge,
   nudgeBurst,
   openPin,
+  locationNote,
 }: {
   me: string | null;
   myLat: number | null;
@@ -137,7 +142,10 @@ export default function WumpMap({
   nudgeBurst?: { id: number; emoji: string } | null;
   /** Opened from a chat card or ?pin=lat,lng. */
   openPin?: { lat: number; lng: number; name?: string | null } | null;
+  /** Shown on the map when the car browser cannot share a position. */
+  locationNote?: string | null;
 }) {
+  const car = useCarMode();
   const wrapRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LMap | null>(null);
   const LRef = useRef<LeafletNS | null>(null);
@@ -154,6 +162,7 @@ export default function WumpMap({
   const followRef = useRef(true);
   const userPannedRef = useRef(false);
   const [ready, setReady] = useState(false);
+  const [mapEpoch, setMapEpoch] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [follow, setFollow] = useState(true);
   const [mapStyle, setMapStyle] = useState<WumpMapStyle>(() => {
@@ -338,6 +347,12 @@ export default function WumpMap({
   }, [follow]);
 
   useEffect(() => {
+    const bump = () => setMapEpoch((n) => n + 1);
+    window.addEventListener(CAR_MODE_EVENT, bump);
+    return () => window.removeEventListener(CAR_MODE_EVENT, bump);
+  }, []);
+
+  useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
     let cancelled = false;
@@ -347,7 +362,8 @@ export default function WumpMap({
         if (cancelled || !wrapRef.current) return;
         LRef.current = L;
         const center: [number, number] = myLat != null && myLng != null ? [myLat, myLng] : [47.4979, 19.0402];
-        const { map, setStyle } = await newWumpGlMap(wrapRef.current, center, myLat != null ? 15 : 12, mapStyle, { cooperativeGestures: true });
+        const carNow = document.documentElement.classList.contains("car-mode");
+        const { map, setStyle } = await newWumpGlMap(wrapRef.current, center, myLat != null ? 15 : 12, mapStyle, { cooperativeGestures: !carNow });
         if (cancelled) {
           map.remove();
           return;
@@ -410,9 +426,9 @@ export default function WumpMap({
       }
       mapRef.current = null;
     };
-    // init once — position updates handled below
+    // Recreate only when car layout toggles so one-finger pan replaces ctrl+scroll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [mapEpoch]);
 
   useEffect(() => {
     if (!ready || !setStyleRef.current) return;
@@ -455,6 +471,7 @@ export default function WumpMap({
         plus?: boolean;
         focus?: boolean;
         arrow?: "classic" | "arrow" | "beam" | "orb" | "ghost" | "comet";
+        large?: boolean;
       },
     ) => {
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
@@ -519,6 +536,7 @@ export default function WumpMap({
         place,
         username,
         heading: myHeading ?? null,
+        large: car,
       });
 
       // Accuracy circle
@@ -584,6 +602,7 @@ export default function WumpMap({
         username,
         heading: n.heading ?? null,
         stale,
+        large: car,
       });
     }
 
@@ -605,13 +624,15 @@ export default function WumpMap({
       const id = `place:${n.user_id}`;
       wantPlaces.add(id);
       const existing = placeMarkersRef.current.get(id);
+      const placeIcon = wumpPlaceIcon(L, { title: n.profile_place_name, color: profiles[n.user_id]?.avatar_color || "#f59e0b", large: car });
       if (existing?.setLatLng) {
         existing.setLatLng([n.profile_place_lat, n.profile_place_lng]);
+        existing.setIcon?.(placeIcon);
         continue;
       }
       existing?.remove();
       const marker = L.marker([n.profile_place_lat, n.profile_place_lng], {
-        icon: wumpPlaceIcon(L, { title: n.profile_place_name, color: profiles[n.user_id]?.avatar_color || "#f59e0b" }),
+        icon: placeIcon,
       }).addTo(map) as unknown as MarkerHandle;
       marker.on?.("click", () => openPersonRef.current(n.user_id));
       placeMarkersRef.current.set(id, marker);
@@ -629,13 +650,15 @@ export default function WumpMap({
       const id = `saved:${s.id}`;
       wantSaved.add(id);
       const existing = savedMarkersRef.current.get(id);
+      const savedIcon = wumpPlaceIcon(L, { title: s.name, color: "#38bdf8", large: car });
       if (existing?.setLatLng) {
         existing.setLatLng([s.lat, s.lng]);
+        existing.setIcon?.(savedIcon);
         continue;
       }
       existing?.remove();
       const marker = L.marker([s.lat, s.lng], {
-        icon: wumpPlaceIcon(L, { title: s.name, color: "#38bdf8" }),
+        icon: savedIcon,
       }).addTo(map) as unknown as MarkerHandle;
       savedMarkersRef.current.set(id, marker);
     }
@@ -681,6 +704,7 @@ export default function WumpMap({
     theme.pin,
     layers.friends,
     layers.saved,
+    car,
   ]);
 
   useEffect(() => {
@@ -807,8 +831,19 @@ export default function WumpMap({
     setFollow(true);
     followRef.current = true;
     if (myLat != null && myLng != null) mapRef.current?.setView([myLat, myLng], 16);
-    else onGoLive?.();
+    else if (!locationNote) onGoLive?.();
     window.dispatchEvent(new Event("wump-recenter"));
+  };
+
+  const zoomBy = (delta: number) => {
+    const map = mapRef.current;
+    if (!map?.getZoom || !map.getCenter || !map.flyTo) return;
+    const z = Math.max(2, Math.min(20, map.getZoom() + delta));
+    const c = map.getCenter();
+    userPannedRef.current = true;
+    followRef.current = false;
+    setFollow(false);
+    map.flyTo([c.lat, c.lng], z, { duration: 0.2 });
   };
 
   const cycleStyle = () => setStyleMenu((o) => !o);
@@ -848,8 +883,8 @@ export default function WumpMap({
         : "Explore while Live";
 
   return (
-    <div className="relative mx-auto aspect-[9/14] w-full max-w-md overflow-hidden rounded-[2rem] bg-slate-200 shadow-2xl ring-1 ring-black/10">
-      <div ref={wrapRef} className="absolute inset-0 z-0 bg-[#e2e8f0] [&_.leaflet-control-attribution]:text-[9px]" />
+    <div className={cn("relative w-full overflow-hidden bg-slate-200 shadow-2xl ring-1 ring-black/10", car ? "absolute inset-0 h-full rounded-none shadow-none ring-0" : "mx-auto aspect-[9/14] max-w-md rounded-[2rem]")}>
+      <div ref={wrapRef} className="z-0 h-full w-full bg-[#e2e8f0] [&_.leaflet-control-attribution]:text-[9px]" style={{ height: "100%", width: "100%" }} />
       {look.tintMap && theme.tint && <div className="pointer-events-none absolute inset-0 z-[1]" style={{ background: theme.tint, mixBlendMode: "multiply" }} />}
 
       {err && (
@@ -956,7 +991,24 @@ export default function WumpMap({
         )}
       </div>
 
-      {!live && (
+      {car && locationNote && (
+        <div className="absolute top-16 right-4 left-4 z-20 flex items-center gap-3 rounded-2xl bg-black/90 px-4 py-3 text-white shadow-xl ring-1 ring-white/30">
+          <p className="min-w-0 flex-1 text-base font-semibold leading-snug">{locationNote}</p>
+          <button type="button" onClick={() => onGoLive?.()} className="min-h-14 shrink-0 rounded-full bg-white px-5 text-base font-bold text-slate-900">
+            Try again
+          </button>
+        </div>
+      )}
+      {!live && car && !locationNote && (
+        <button
+          type="button"
+          onClick={() => onGoLive?.()}
+          className="absolute bottom-36 left-1/2 z-20 min-h-14 -translate-x-1/2 rounded-full bg-sky-500 px-8 text-lg font-bold text-white shadow-xl"
+        >
+          Go Live
+        </button>
+      )}
+      {!live && !car && (
         <button
           type="button"
           onClick={() => onGoLive?.()}
@@ -1096,17 +1148,28 @@ export default function WumpMap({
           <Compass className="size-5" style={{ transform: `rotate(${-bearing}deg)` }} />
         </button>
       )}
+      {car && (
+        <div className="absolute right-4 bottom-44 z-20 flex flex-col gap-3">
+          <button type="button" onClick={() => zoomBy(1)} className="grid size-16 place-items-center rounded-full bg-black text-3xl font-bold text-white shadow-xl ring-2 ring-white/40" aria-label="Zoom in">
+            <Plus className="size-8" />
+          </button>
+          <button type="button" onClick={() => zoomBy(-1)} className="grid size-16 place-items-center rounded-full bg-black text-3xl font-bold text-white shadow-xl ring-2 ring-white/40" aria-label="Zoom out">
+            <Minus className="size-8" />
+          </button>
+        </div>
+      )}
       <button
         type="button"
         onClick={recenter}
         className={cn(
-          "absolute bottom-28 left-4 z-10 grid size-11 place-items-center rounded-full shadow-lg ring-1 transition",
+          "absolute left-4 z-10 grid place-items-center rounded-full shadow-lg ring-1 transition",
+          car ? "bottom-24 size-16" : "bottom-28 size-11",
           follow ? "bg-sky-500 text-white ring-sky-400/40" : "bg-white text-sky-600 ring-black/5",
         )}
         aria-label={follow ? "Following you" : "Recenter / follow"}
         title={follow ? "Following" : "Follow me"}
       >
-        {follow ? <LocateFixed className="size-5" /> : <Crosshair className="size-5" />}
+        {follow ? <LocateFixed className={car ? "size-8" : "size-5"} /> : <Crosshair className={car ? "size-8" : "size-5"} />}
       </button>
       {(measuring || shownPath) && (
         <div className="absolute bottom-44 left-4 z-10 max-w-[12rem] rounded-2xl bg-white/95 px-3 py-2 text-[11px] font-semibold text-slate-700 shadow-lg">
@@ -1166,7 +1229,7 @@ export default function WumpMap({
       <button
         type="button"
         onClick={onSearch}
-        className="absolute bottom-28 right-4 z-10 grid size-11 place-items-center rounded-full bg-white text-slate-500 shadow-lg ring-1 ring-black/5"
+        className={cn("absolute right-4 z-10 grid place-items-center rounded-full bg-white text-slate-700 shadow-lg ring-1 ring-black/5", car ? "bottom-24 size-16" : "bottom-28 size-11")}
         aria-label="Search people"
         title="Find friends"
       >

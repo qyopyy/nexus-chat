@@ -890,3 +890,62 @@ html.nx-tv :focus-visible {
   outline: 4px solid #7cff6b !important;
   outline-offset: 4px;
 }
+
+/*
+ * Tesla browser. Inline theme variables lose to these !important colors.
+ * Touch targets stay at least 56px in the chrome. Hover-only controls stay visible.
+ */
+html.car-mode {
+  --color-rail: #07080c !important;
+  --color-side: #10141c !important;
+  --color-chat: #0c1016 !important;
+  --color-panel: #141a24 !important;
+  --color-hover: #243044 !important;
+  --color-active: #31506e !important;
+  --color-input: #1a2330 !important;
+  --color-line: #9aafc6 !important;
+  --color-txt: #ffffff !important;
+  --color-sub: #d7e0ec !important;
+  --color-faint: #b7c4d4 !important;
+  --color-accent: #4cc2ff !important;
+  --color-accent-2: #7ad4ff !important;
+  --color-bubble-me: #145a86 !important;
+  --color-bubble: #1a2433 !important;
+  --color-menu: #07080c !important;
+  --color-wall: #0c1016 !important;
+  --msg-size: 20px !important;
+  font-size: 18px;
+}
+html.car-mode body { color: #fff; }
+html.car-mode[data-car-notice] body {
+  padding-top: calc(env(safe-area-inset-top) + 76px);
+}
+html.car-mode .msg-text { font-size: 20px !important; line-height: 1.45; }
+html.car-mode .text-xs { font-size: 15px; }
+html.car-mode .text-sm { font-size: 17px; }
+html.car-mode :focus-visible {
+  outline: 3px solid #ffe14a !important;
+  outline-offset: 3px;
+}
+html.car-mode, html.car-mode button, html.car-mode a { touch-action: manipulation; }
+html.car-mode .car-extra { display: none !important; }
+html.car-mode nav[aria-label="Servers"] { width: 88px; }
+html.car-mode nav[aria-label="Servers"] button,
+html.car-mode .bg-panel button,
+html.car-mode .wump-look > header nav button,
+html.car-mode aside button.rounded-xl,
+html.car-mode aside button.rounded-lg,
+html.car-mode aside a.rounded-lg {
+  min-height: 56px;
+  min-width: 56px;
+}
+html.car-mode .composer textarea { min-height: 56px; font-size: 18px; }
+@media (min-width: 768px) {
+  html.car-mode aside.bg-side { width: 420px; }
+}
+html.car-mode aside [class*="group-hover:opacity-100"],
+html.car-mode [class*="group-hover:opacity-100"] {
+  opacity: 1 !important;
+}
+html.car-mode .wump-look header p { display: none; }
+html.car-mode .wump-search .car-chip { min-height: 48px; padding-inline: 14px; font-size: 16px; }
