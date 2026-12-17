@@ -8,7 +8,9 @@ Tesla cars have no third-party app store. Nexus runs in the built-in browser, wh
 2. Car layout turns on by itself when the user agent looks like a Tesla. The `/car` bookmark and `?car=1` force it on, including on a computer. `?car=0` forces the normal layout.
 3. Settings → Accessibility → Car layout is Auto, On, or Off. Off ignores the car browser until you choose Auto again. The `/car` bookmark still opens the car layout.
 
-Chat uses a landscape split: the conversation list stays beside the thread, with larger type, higher contrast, and touch targets about 56px. Wump gives the map the rest of the screen, with large zoom and recenter buttons. One-finger pan and pinch work in car layout.
+Chat uses a landscape split: the conversation list stays beside the thread, with larger type, higher contrast, and touch targets about 56px. Games, converters, and the member column are tucked away so the thread stays readable. Four replies — OK, On my way, Parked, Call me — send with one tap and do not open the keyboard.
+
+Wump opens on the map. Map, Friends, and Chat are the large tabs; More reveals the rest. Place categories are taps. Search stays behind a Search button so the keyboard is not required to use the map. Zoom and recenter buttons are 64px, and one-finger pan works.
 
 ## Full screen
 
@@ -20,7 +22,7 @@ In the car, the passenger notice includes a Full screen button that opens that r
 
 ## Location
 
-Geolocation is requested only when someone taps Go Live or Try again, not when the map opens. If the car browser has no location API, blocks permission, or cannot get a fix, the map stays usable: pan, zoom, and open saved places. The pin is simply absent.
+Geolocation is requested only when someone taps Go Live or Try again, not when the map opens. If the car browser has no location API, has already blocked permission, or cannot get a fix, a banner says so and the map stays usable: pan, zoom, and open saved places. The pin is simply absent. The passenger notice sits above the app instead of covering the header.
 
 ## Safety
 

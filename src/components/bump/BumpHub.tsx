@@ -205,6 +205,7 @@ export default function BumpHub({
   const quiet = useQuietHoursActive();
   const myUsername = me ? profiles[me]?.username || null : null;
   const car = useCarMode();
+  const [carMore, setCarMore] = useState(false);
   const [locHint, setLocHint] = useState<string | null>(null);
   const musicPlaying = useBumpMusic((s) => s.playing);
   const musicCurrentId = useBumpMusic((s) => s.currentId);
@@ -217,6 +218,11 @@ export default function BumpHub({
     }
     const support = geolocationSupport();
     if (support !== "ok") setLocHint(carLocationNotice(support));
+    else if (navigator.permissions?.query) {
+      void navigator.permissions.query({ name: "geolocation" }).then((status) => {
+        if (status.state === "denied") setLocHint(carLocationNotice("denied"));
+      }).catch(() => undefined);
+    }
     const onNote = (ev: Event) => setLocHint((ev as CustomEvent<string>).detail || carLocationNotice("unavailable"));
     window.addEventListener(CAR_LOCATION_EVENT, onNote);
     return () => window.removeEventListener(CAR_LOCATION_EVENT, onNote);
@@ -840,20 +846,30 @@ export default function BumpHub({
             <MapPin className={cn("size-5 shrink-0", live ? "text-ok" : "text-sub")} />
           </div>
 
-          <nav className="relative flex gap-1 overflow-x-auto px-3 pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {tabs.map((t) => (
+          <nav className="relative flex gap-2 overflow-x-auto px-3 pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {(car && !carMore ? tabs.filter((t) => t.id === "nearby" || t.id === "friends" || t.id === "messages") : tabs).map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  "shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition",
+                  "shrink-0 rounded-full font-semibold transition",
+                  car ? "min-h-14 px-5 text-base" : "px-3.5 py-1.5 text-xs",
                   tab === t.id ? "bg-accent text-white shadow-sm shadow-accent/25" : "bg-black/25 text-sub hover:bg-white/10 hover:text-txt",
                 )}
               >
-                {t.label}
+                {t.id === "nearby" && car ? "Map" : t.label}
               </button>
             ))}
+            {car && (
+              <button
+                type="button"
+                onClick={() => setCarMore((v) => !v)}
+                className="min-h-14 shrink-0 rounded-full bg-white/10 px-5 text-base font-semibold"
+              >
+                {carMore ? "Less" : "More"}
+              </button>
+            )}
           </nav>
         </header>
       )}

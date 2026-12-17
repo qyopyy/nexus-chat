@@ -28,6 +28,7 @@ import AttachEditor, { shouldOpenAttachEditor } from "./AttachEditor";
 import { FORMAT_COLORS, VANISH_PICKS, wrapSelection } from "@/lib/chatFormat";
 import { charCountLabel, composerPlaceholder, editingEscape, extraFilesNote, firstDroppedFile, limitTone, overLimit, safeDraft, trimDraft } from "@/lib/hundred";
 import { QUICK_KEY, insertPhrase, loadQuickReplies, nextQuickReplies } from "@/lib/quickReplies";
+import { useCarMode } from "@/lib/useCarMode";
 import { duplicateSend, looksHeated } from "@/lib/chatStudio";
 import { chatAttachmentBlock } from "@/lib/attachmentLimit";
 import { roleRank } from "@/lib/theme";
@@ -45,6 +46,8 @@ export default function Composer({
   setFile: (f: File | null) => void;
 }) {
   const me = useApp((s) => s.userId);
+  const car = useCarMode();
+  const [carSending, setCarSending] = useState(false);
   useEffect(() => {
     startLiveConfig();
     startE2eeAutoLock();
@@ -277,6 +280,24 @@ export default function Composer({
   return (
     <div className="composer shrink-0 bg-wall px-2 pt-1.5 pb-safe-2 sm:px-6 sm:pb-3">
       <div className="mx-auto max-w-4xl">
+        {car && !editingId && (
+          <div className="mb-2 flex gap-2 overflow-x-auto">
+            {["OK", "On my way", "Parked", "Call me"].map((phrase) => (
+              <button
+                key={phrase}
+                type="button"
+                disabled={carSending}
+                className="min-h-14 shrink-0 rounded-full bg-white/10 px-5 text-base font-bold disabled:opacity-50"
+                onClick={() => {
+                  setCarSending(true);
+                  void sendMessage(conversationId, phrase).finally(() => setCarSending(false));
+                }}
+              >
+                {phrase}
+              </button>
+            ))}
+          </div>
+        )}
         {slow > 0 && (
           <div className="mb-1 flex items-center gap-1.5 px-2 text-xs font-semibold text-sub">
             <span className="animate-pulse">🐢</span> Slow mode is on · one message every {slow >= 60 ? `${Math.round(slow / 60)} min` : `${slow}s`}

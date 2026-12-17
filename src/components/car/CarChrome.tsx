@@ -18,14 +18,19 @@ export function CarNotice() {
   useEffect(() => {
     if (!car) {
       setOpen(false);
+      document.documentElement.removeAttribute("data-car-notice");
       return;
     }
     setTesla(isTeslaUserAgent(navigator.userAgent));
+    let show = true;
     try {
-      setOpen(sessionStorage.getItem(NOTICE_KEY) !== "1");
+      show = sessionStorage.getItem(NOTICE_KEY) !== "1";
     } catch {
-      setOpen(true);
+      show = true;
     }
+    setOpen(show);
+    if (show) document.documentElement.setAttribute("data-car-notice", "1");
+    else document.documentElement.removeAttribute("data-car-notice");
   }, [car]);
 
   if (!open) return null;
@@ -37,6 +42,7 @@ export function CarNotice() {
       /* private mode */
     }
     setOpen(false);
+    document.documentElement.removeAttribute("data-car-notice");
   };
 
   return (

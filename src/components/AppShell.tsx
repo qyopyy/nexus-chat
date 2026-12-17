@@ -396,7 +396,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
           )}
           </ErrorBoundary>
         </div>
-        {showMembers && conversationId && !hub && (
+        {showMembers && conversationId && !hub && !car && (
           <div className="hidden h-full w-[260px] shrink-0 border-l border-black/20 bg-side lg:block">
             <MemberList conversationId={conversationId} />
           </div>

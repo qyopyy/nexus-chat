@@ -13,6 +13,7 @@ import { startHeading, pingHeading, addCheckin } from "@/lib/wumpLive";
 import { wumpCreateMeetup, wumpRsvp } from "@/lib/wumpTogether";
 import { useApp, toast } from "@/store/app";
 import { cn } from "@/lib/utils";
+import { useCarMode } from "@/lib/useCarMode";
 import { bumpSearchPeople, bumpSearchSongs, bumpSetSong, type BumpPerson, type BumpSong } from "@/lib/bump";
 import Avatar from "@/components/ui/Avatar";
 import { WumpTrackPlayer } from "./WumpProfileBits";
@@ -67,6 +68,8 @@ export default function WumpMapTools({
   const [preview, setPreview] = useState<string | null>(null);
   const [songBusy, setSongBusy] = useState<string | null>(null);
   const onMap = new Set(liveIds ? liveIds.split(",") : []);
+  const car = useCarMode();
+  const [findOpen, setFindOpen] = useState(false);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<WumpSearchResult[]>([]);
@@ -349,8 +352,14 @@ export default function WumpMapTools({
   return (
     <>
       {/* search + categories */}
-      <div className="absolute top-[3.4rem] right-14 left-3 z-20">
+      <div className={cn("wump-search absolute right-14 left-3 z-20", car ? "top-16" : "top-[3.4rem]")}>
         <div className="relative z-10">
+          {car && !findOpen ? (
+            <button type="button" onClick={() => setFindOpen(true)} className="inline-flex min-h-14 items-center gap-2 rounded-full bg-white px-5 text-base font-bold text-slate-900 shadow-lg">
+              <Search className="size-5" /> Search
+            </button>
+          ) : (
+          <>
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
           <input
             value={q}
@@ -474,13 +483,15 @@ export default function WumpMapTools({
               )}
             </div>
           )}
+          </>
+          )}
         </div>
         <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
           {NEARBY_CATS.map((c) => (
             <button
               key={c.id}
               onClick={() => void showCat(c.id)}
-              className={cn("flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold shadow ring-1 backdrop-blur transition", cat === c.id ? "bg-sky-500 text-white ring-sky-400" : "bg-white/92 text-slate-700 ring-black/5")}
+              className={cn("car-chip flex shrink-0 items-center gap-1 rounded-full font-bold shadow ring-1 backdrop-blur transition", car ? "min-h-12 px-4 text-base" : "px-2.5 py-1 text-[11px]", cat === c.id ? "bg-sky-500 text-white ring-sky-400" : "bg-white/92 text-slate-700 ring-black/5")}
             >
               {catBusy && cat === c.id ? <Loader2 className="size-3 animate-spin" /> : <span>{c.emoji}</span>} {c.label}
               {cat === c.id && pois.length > 0 && <span className="opacity-80">· {pois.length}</span>}

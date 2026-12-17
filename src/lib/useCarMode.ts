@@ -29,6 +29,22 @@ function currentCarMode() {
   });
 }
 
+let historyWatched = false;
+
+/** Next.js changes the URL with pushState, which does not fire popstate. */
+function watchHistory() {
+  if (historyWatched || typeof history === "undefined") return;
+  historyWatched = true;
+  for (const name of ["pushState", "replaceState"] as const) {
+    const original = history[name];
+    history[name] = function (this: History, ...args: Parameters<typeof original>) {
+      const result = original.apply(this, args);
+      window.dispatchEvent(new Event(CAR_MODE_EVENT));
+      return result;
+    };
+  }
+}
+
 /** Car layout is on. Starts false so server and client markup match, then follows the boot class. */
 export function useCarMode() {
   const [on, setOn] = useState(false);
@@ -38,6 +54,7 @@ export function useCarMode() {
       applyCarClass(next);
       setOn(next);
     };
+    watchHistory();
     read();
     window.addEventListener(CAR_MODE_EVENT, read);
     window.addEventListener("popstate", read);
