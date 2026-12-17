@@ -53,7 +53,7 @@ node scripts/tesla-partner.mts
 
 That registers `nexusproject.cc` on the Europe and North America fleet hosts. The script prints status codes only.
 
-Apply the Supabase migration `supabase/migrations/20261217120000_tesla_accounts.sql` before anyone connects. It stores access and refresh tokens per user. Row level security lets only that user read or change their row.
+Apply the Supabase migration `supabase/migrations/20261217091420_tesla_accounts.sql` before anyone connects. It stores access and refresh tokens per user. Row level security lets only that user read or change their row.
 
 ## What the owner sees
 

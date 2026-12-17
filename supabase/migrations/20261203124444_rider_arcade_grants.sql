@@ -1,0 +1,1 @@
+-- applied from supabase/migrations/20261203150000_rider_arcade_grants.sql
