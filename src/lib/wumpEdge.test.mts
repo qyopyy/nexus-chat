@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { hangoutGroup, hangoutTitle, knownBatteryPct, selfPinCaption, walkMinutes } from "./wumpEdge.ts";
+import { distanceLabel, hangoutGroup, hangoutTitle, knownBatteryPct, selfPinCaption, walkMinutes } from "./wumpEdge.ts";
 
 test("known battery hides missing and zero", () => {
   assert.equal(knownBatteryPct(null), null);
@@ -33,6 +33,12 @@ test("hangout groups people who are actually close", () => {
   ], 150);
   assert.deepEqual(pair.map((p) => p.id), ["a", "b"]);
   assert.equal(hangoutTitle(pair), "Hanging out · Ada, Bo");
+});
+
+test("nearby distance shows metres and kilometres", () => {
+  assert.equal(distanceLabel(842), "842 m · 0.84 km");
+  assert.equal(distanceLabel(2400), "2,400 m · 2.40 km");
+  assert.equal(distanceLabel(null), null);
 });
 
 test("walk estimate stays empty without a distance", () => {

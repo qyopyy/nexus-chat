@@ -17,6 +17,7 @@ const CATS: Record<string, { label: string; q: string[] }> = {
   charging: { label: "Charging", q: ['nwr["amenity"="charging_station"]'] },
   fuel: { label: "Fuel", q: ['nwr["amenity"="fuel"]'] },
   music: { label: "Music", q: ['nwr["amenity"~"^(music_venue|nightclub)$"]', 'nwr["shop"="music"]'] },
+  wifi: { label: "Free Wi-Fi", q: ['nwr["internet_access:fee"="no"]', 'nwr["internet_access"="wlan"]["fee"!="yes"]'] },
 };
 const NEARBY_CATS = Object.entries(CATS).map(([id, c]) => ({ id, label: c.label }));
 
@@ -51,7 +52,7 @@ export async function GET(req: NextRequest) {
         const lat = e.lat ?? e.center?.lat;
         const lng = e.lon ?? e.center?.lon;
         const t = e.tags ?? {};
-        const name = t.name || (wide ? t.operator || t.brand || (cat === "charging" ? "Charging station" : "Fuel station") : "");
+        const name = t.name || (cat === "wifi" ? "Free Wi-Fi" : wide ? t.operator || t.brand || (cat === "charging" ? "Charging station" : "Fuel station") : "");
         if (lat == null || lng == null || !name) return null;
         const addr = [[t["addr:street"], t["addr:housenumber"]].filter(Boolean).join(" "), t["addr:city"]].filter(Boolean).join(", ") || null;
         const site = t.website || t["contact:website"] || null;

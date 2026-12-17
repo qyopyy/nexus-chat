@@ -247,6 +247,7 @@ export const WUMP_STYLE_LABEL: Record<WumpMapStyle, string> = { streets: "Street
 const MT = process.env.NEXT_PUBLIC_MAPTILER_KEY || "";
 type TileDef = { url: string; attr: string; maxZoom: number; subdomains?: string; tileSize?: number; zoomOffset?: number; overlay?: { url: string; attr: string; subdomains?: string } };
 const OSM_STREETS = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+/** Esri World Imagery. Zoom 19 is the sharpest keyless satellite these tiles publish. */
 const ESRI_SATELLITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 /** Place names for the satellite hybrid. CARTO's label tiles have required an API key since September 2026 and otherwise render as a watermark. */
 const ESRI_LABELS = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
@@ -255,11 +256,11 @@ const ESRI_LABELS = "https://server.arcgisonline.com/ArcGIS/rest/services/Refere
 export const KEYLESS_WUMP_TILES: Record<WumpMapStyle, TileDef> = {
   streets: { url: OSM_STREETS, attr: "© OpenStreetMap contributors", maxZoom: 19 },
   dark: { url: OSM_STREETS, attr: "© OpenStreetMap contributors", maxZoom: 19 },
-  satellite: { url: ESRI_SATELLITE, attr: "© Esri, Maxar, Earthstar Geographics", maxZoom: 18 },
+  satellite: { url: ESRI_SATELLITE, attr: "© Esri, Maxar, Earthstar Geographics", maxZoom: 19 },
   hybrid: {
     url: ESRI_SATELLITE,
     attr: "© Esri, Maxar, Earthstar Geographics",
-    maxZoom: 18,
+    maxZoom: 19,
     overlay: { url: ESRI_LABELS, attr: "© Esri" },
   },
   outdoors: { url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", attr: "© OpenStreetMap © OpenTopoMap (CC-BY-SA)", maxZoom: 17, subdomains: "abc" },
@@ -354,6 +355,8 @@ export const wumpAvatarIcon = (
     arrow?: "classic" | "arrow" | "beam" | "orb" | "ghost" | "comet";
     /** Short chips: battery, speed, Home, music. One row, not a second name pill. */
     badges?: string[];
+    /** Cartoon face SVG. Used instead of the initial. */
+    face?: string | null;
   },
 ) => {
   if (opts.me && opts.arrow && opts.arrow !== "classic" && opts.arrow !== "ghost") return wumpArrowIcon(L, opts.arrow, opts.color || "#0ea5e9", opts.heading ?? null, !!opts.plus, opts.emoji ?? null);
@@ -361,7 +364,9 @@ export const wumpAvatarIcon = (
   const box = opts.large ? 64 : 44;
   const glyphSize = opts.large ? 26 : 20;
   const initialSize = opts.large ? 22 : 15;
-  const glyph = opts.emoji
+  const glyph = opts.face
+    ? `<span style="display:block;width:${box - 8}px;height:${box - 8}px;border-radius:999px;overflow:hidden;background:#fff">${opts.face}</span>`
+    : opts.emoji
     ? `<span style="font-size:${glyphSize}px;line-height:1">${escHtml(opts.emoji.slice(0, 16))}</span>`
     : `<span style="font:800 ${initialSize}px system-ui;color:#fff">${escHtml(opts.initial.slice(0, 1).toUpperCase())}</span>`;
   const glow = opts.plus ? `,0 0 0 2px #facc15,0 0 16px rgba(250,204,21,.75)` : "";
