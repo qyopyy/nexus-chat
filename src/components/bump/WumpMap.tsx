@@ -54,6 +54,7 @@ import { getRoute } from "@/lib/wumpMapApi";
 import { freshPin, motionClass, prefersReducedMotion, shortPlace, trailEventName } from "@/lib/hundred";
 import { distanceLabel, hangoutGroup, hangoutTitle, knownBatteryPct, metersBetween, type WumpShareMode } from "@/lib/wumpEdge";
 import { loadMyMoji, mojiFromId, mojiSvg, saveMyMoji, MOJI_HAIRS, MOJI_SKINS, type WumpMoji } from "@/lib/wumpMoji";
+import { WALKER_OUTFITS, buyOutfit, loadWalker, nextRank, noteWalk, rankForXp, saveWalker, type WalkerState } from "@/lib/wumpWalker";
 import WumpArcade from "./WumpArcade";
 import WumpAlertToggles from "./WumpAlertToggles";
 import { toast, useApp } from "@/store/app";
@@ -269,9 +270,19 @@ export default function WumpMap({
   const [arcade, setArcade] = useState(false);
   const [mojiOpen, setMojiOpen] = useState(false);
   const [myMoji, setMyMoji] = useState<WumpMoji | null>(null);
+  const [walker, setWalker] = useState<WalkerState | null>(null);
   useEffect(() => {
     if (me) setMyMoji(loadMyMoji(me));
+    setWalker(loadWalker());
   }, [me]);
+  useEffect(() => {
+    if (!live || myLat == null || myLng == null) return;
+    const result = noteWalk({ lat: myLat, lng: myLng, at: Date.now() });
+    if (result.xp > 0 || result.rankUp) {
+      setWalker(result.state);
+      if (result.rankUp) toast(`${result.rankUp.name} · +${result.coins} coins`, "success");
+    }
+  }, [live, myLat, myLng]);
   const PLUS_STYLES: WumpMapStyle[] = ["satellite", "hybrid", "outdoors"];
   const visibleNearby = nearby.filter((n) => !hiddenFriends.includes(n.user_id));
 
@@ -1037,6 +1048,7 @@ export default function WumpMap({
       <div className="wump-hud absolute top-3 left-3 right-14 z-10 space-y-1.5">
         <div className="wump-glass inline-flex max-w-full items-center gap-2 rounded-2xl px-2.5 py-1.5 backdrop-blur-md">
           <span className="text-[10px] font-black tracking-[0.18em] text-[#7af6ff]">WUMP</span>
+          {walker && <span className="text-[10px] font-bold text-[#ffe56a]">{rankForXp(walker.xp).name}</span>}
           <span className={cn("size-2 shrink-0 rounded-full", live ? "animate-pulse bg-[#00e5ff] shadow-[0_0_8px_#00e5ff]" : "bg-white/30")} />
           <span className="truncate text-[11px] font-semibold text-white/90">
             {live ? `${liveFriends} live · ${visibleNearby.length} nearby` : `${viewsToday} on map`}
@@ -1611,9 +1623,21 @@ export default function WumpMap({
       {mojiOpen && myMoji && (
         <div className="wump-glass absolute inset-x-3 z-40 rounded-3xl p-4 text-white" style={{ bottom: "calc(var(--wump-dock, 0px) + 0.75rem)" }}>
           <div className="mb-2 flex items-center">
-            <div className="flex-1 text-sm font-bold">Your cartoon</div>
+            <div className="flex-1 text-sm font-bold">{walker ? rankForXp(walker.xp).name : "Character"}</div>
             <button type="button" className="text-xs font-bold text-white/60" onClick={() => setMojiOpen(false)}>Done</button>
           </div>
+          {walker && (
+            <div className="mb-3">
+              <div className="flex justify-between text-[11px] font-semibold text-white/70">
+                <span>{walker.xp.toLocaleString()} XP</span>
+                <span>{walker.coins} coins</span>
+              </div>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+                <div className="h-full bg-[#00e5ff]" style={{ width: `${Math.min(100, nextRank(walker.xp) ? ((walker.xp - rankForXp(walker.xp).xp) / (nextRank(walker.xp)!.xp - rankForXp(walker.xp).xp)) * 100 : 100)}%` }} />
+              </div>
+              <p className="mt-1 text-[11px] text-white/50">{nextRank(walker.xp) ? `${nextRank(walker.xp)!.xp - walker.xp} XP to ${nextRank(walker.xp)!.name}` : "Top Nexus rank"} · XP only counts real walking</p>
+            </div>
+          )}
           <div className="mb-3 h-16 w-16" dangerouslySetInnerHTML={{ __html: mojiSvg(myMoji) }} />
           <div className="mb-2 flex gap-2">
             {MOJI_SKINS.map((skin) => (
@@ -1630,6 +1654,36 @@ export default function WumpMap({
               <button key={mood} type="button" className="rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold" onClick={() => { const next = { ...myMoji, mood }; setMyMoji(next); saveMyMoji(next); }}>{mood}</button>
             ))}
           </div>
+          {walker && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {WALKER_OUTFITS.map((outfit) => {
+                const owned = walker.unlocked.includes(outfit.id);
+                return (
+                  <button
+                    key={outfit.id}
+                    type="button"
+                    className="rounded-full px-3 py-1 text-[11px] font-bold text-[#120818]"
+                    style={{ background: outfit.color }}
+                    onClick={() => {
+                      if (!owned) {
+                        const bought = buyOutfit(walker, outfit.id);
+                        if (!bought.ok) {
+                          toast(bought.reason || "Not enough coins", "info");
+                          return;
+                        }
+                        setWalker(saveWalker(bought.state));
+                      }
+                      const next = { ...myMoji, outfit: outfit.id };
+                      setMyMoji(next);
+                      saveMyMoji(next);
+                    }}
+                  >
+                    {outfit.name}{owned ? "" : ` · ${outfit.cost}`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
       {profileHref && (
