@@ -1,5 +1,12 @@
 # Changelog
 
+## December 17, 2026 — Wump 1.5.0 and the Tesla screen
+
+- Wump 1.5.0. A linked Tesla shows on the map as a card with battery, range, motion, and cabin temperature. The pin names speed and, while charging, the percent left until the charge limit. A ring shows rated range. A heading mark turns with the car. Tapping the pin opens the car screen.
+- A saved path says whether the car's rated range covers it, and by how many kilometres.
+- Usable battery under 20% is called out on the map and on `/tesla`. Copy status copies one line on both.
+- The Wump IPA shell allows Tesla sign-in hosts so Connect can finish inside the app. The shell still loads `/wump/app`.
+
 ## December 1, 2026 — Distro 1.2.0 and a desk round
 
 - Distro 1.2.0. The release builder walks through metadata, tracks, a cover check (square JPG or PNG, at least 1400px, 3000px preferred, under 10 MB), ISRC and UPC, and credits, then creates a draft. The calendar and countdowns use the release dates already stored. Catalog desk lints a release against store rules, bulk-edits drafts and releases sent back for changes, and exports the catalog as CSV or JSON. Analytics adds cover and UPC coverage from those same rows. Artist rows open a profile of that artist's releases, genres, and next date. Collaborator invites and the Paper theme wait on migration `supabase/migrations/20261201140000_dist_collaborators.sql`, which is not applied to the live database. Smart-link views stay on the existing analytics. No stream numbers are invented. No new environment variables.

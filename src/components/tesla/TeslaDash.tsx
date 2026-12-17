@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { formatChargeMinutes, percentUntilLimit, type TeslaVehicle } from "@/lib/teslaFleet";
+import { carMotion, carStatusLine, comfortLine, lowBatteryMessage, motionLabel } from "@/lib/wumpTesla";
 import { publishWumpPin } from "@/lib/wumpOpen";
 
 type Payload = { connected?: boolean; location?: boolean; vehicles?: TeslaVehicle[]; error?: string; code?: string };
@@ -13,10 +14,8 @@ async function sessionJwt() {
 }
 
 function statusLine(car: TeslaVehicle) {
-  if (car.state === "asleep") return "Asleep";
-  if (car.state === "offline") return "Offline";
-  const bits = [car.gear, car.charging, formatChargeMinutes(car.minutesToFull)].filter(Boolean);
-  return bits.join(" · ") || "Online";
+  const bits = [motionLabel(carMotion(car)), car.gear, car.charging && carMotion(car) !== "charging" ? car.charging : null, formatChargeMinutes(car.minutesToFull)].filter(Boolean);
+  return bits.join(" · ");
 }
 
 function Tile({ label, value }: { label: string; value: string }) {
@@ -76,6 +75,7 @@ function tilesFor(car: TeslaVehicle) {
 
 export default function TeslaDash() {
   const [ready, setReady] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [connected, setConnected] = useState(false);
   const [location, setLocation] = useState(true);
@@ -181,6 +181,18 @@ export default function TeslaDash() {
   const battery = car?.battery;
   const untilLimit = car ? percentUntilLimit(car.battery, car.chargeLimit) : null;
   const speedCard = car ? showSpeedCard(car) : false;
+  const comfort = car ? comfortLine(car) : null;
+  const low = car ? lowBatteryMessage(car) : null;
+  const copyStatus = async () => {
+    if (!car) return;
+    try {
+      await navigator.clipboard.writeText(carStatusLine(car));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[1600px] flex-col gap-4 p-4 text-white md:p-6">
@@ -255,6 +267,8 @@ export default function TeslaDash() {
                         {untilLimit != null && car.chargeLimit != null ? <div>{untilLimit}% until the {car.chargeLimit}% limit</div> : null}
                       </div>
                       <div className="mt-4 text-xl font-semibold leading-snug">{statusLine(car)}</div>
+                      {comfort ? <div className="mt-1 text-lg text-white/80">{comfort}</div> : null}
+                      {low ? <div className="mt-3 rounded-2xl bg-[#f0b232] px-4 py-3 text-lg font-bold text-black">{low}</div> : null}
                     </>
                   ) : (
                     <>
@@ -277,6 +291,7 @@ export default function TeslaDash() {
                     </button>
                   ) : null}
                   <button type="button" onClick={() => void load()} className="min-h-14 rounded-full bg-white/10 px-6 text-lg font-bold">Refresh</button>
+                  <button type="button" onClick={() => void copyStatus()} className="min-h-14 rounded-full bg-white/10 px-6 text-lg font-bold">{copied ? "Copied" : "Copy status"}</button>
                 </div>
               </section>
               {speedCard && car ? (
