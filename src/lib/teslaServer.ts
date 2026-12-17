@@ -267,20 +267,21 @@ export async function listTeslaVehicles(jwt: string): Promise<{ connected: boole
   const vehicles: TeslaVehicle[] = [];
   for (const car of listed) {
     if (car.state !== "online") {
-      vehicles.push({ ...car, ...blankTelemetry() });
+      vehicles.push({ ...car, ...blankTelemetry(), performance: car.performance });
       continue;
     }
     try {
       const data = await readVehicleData(account, car.id);
-      vehicles.push({ ...car, ...parseVehicleData(data, shareLocation) });
+      const live = parseVehicleData(data, shareLocation);
+      vehicles.push({ ...car, ...live, performance: live.performance ?? car.performance });
     } catch (error) {
       const code = (error as { code?: string; status?: number }).code;
       const status = (error as { status?: number }).status;
       if (code === "asleep" || status === 408) {
-        vehicles.push({ ...car, state: "asleep", ...blankTelemetry() });
+        vehicles.push({ ...car, state: "asleep", ...blankTelemetry(), performance: car.performance });
         continue;
       }
-      vehicles.push({ ...car, ...blankTelemetry() });
+      vehicles.push({ ...car, ...blankTelemetry(), performance: car.performance });
     }
   }
   return { connected: true, region: account.region, location: shareLocation, vehicles };

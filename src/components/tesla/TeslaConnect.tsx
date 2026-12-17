@@ -17,7 +17,9 @@ function line(car: TeslaVehicle) {
   if (car.state === "offline") return "Offline";
   const bits = [
     car.battery != null ? `${car.battery}%` : null,
+    car.usableBattery != null && car.usableBattery !== car.battery ? `usable ${car.usableBattery}%` : null,
     car.rangeKm != null ? `${car.rangeKm.toLocaleString("en-US")} km` : null,
+    car.performance === "Acceleration Boost" ? "Speed boost" : car.performance,
     car.charging,
   ].filter(Boolean);
   return bits.join(" · ") || "Online";

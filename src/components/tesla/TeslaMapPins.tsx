@@ -31,7 +31,7 @@ export function useTeslaMapPins(mapRef: RefObject<LMap | null>, LRef: RefObject<
       const box = large ? 28 : 18;
       for (const car of body.vehicles || []) {
         if (car.lat == null || car.lng == null) continue;
-        const label = `${car.name}${car.battery != null ? ` · ${car.battery}%` : ""}${car.rangeKm != null ? ` · ${car.rangeKm} km` : ""}`;
+        const label = `${car.name}${car.battery != null ? ` · ${car.battery}%` : ""}${car.rangeKm != null ? ` · ${car.rangeKm} km` : ""}${car.speedKmh != null && car.speedKmh > 0 ? ` · ${car.speedKmh} km/h` : ""}`;
         const icon = L.divIcon({
           className: "",
           iconSize: [box + 8, box + 28],
