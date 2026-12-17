@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/store/app";
-import { MODEL_MARK, carSpecLine, modelChoices, pickCars, readTeslaChoice, writeTeslaChoice, type TeslaModelId, type TeslaVehicle } from "@/lib/teslaFleet";
+import { MODEL_MARK, autopilotLine, carSpecLine, modelChoices, pickCars, readTeslaChoice, writeTeslaChoice, type TeslaModelId, type TeslaVehicle } from "@/lib/teslaFleet";
 
 async function authHeader() {
   const { data } = await supabase.auth.getSession();
@@ -161,6 +161,7 @@ export default function TeslaConnect() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-bold">{car.name}</span>
                       <span className={`block truncate text-sm ${car.id === garage.selected?.id ? "text-black/70" : "text-sub"}`}>{carSpecLine(car)}</span>
+                      {autopilotLine(car) ? <span className={`block truncate text-sm ${car.id === garage.selected?.id ? "text-black/70" : "text-sub"}`}>{autopilotLine(car)}</span> : null}
                       <span className={`block truncate text-sm ${car.id === garage.selected?.id ? "text-black/70" : "text-sub"}`}>{line(car)}{car.lat != null ? " · On the map" : ""}</span>
                     </span>
                   </button>

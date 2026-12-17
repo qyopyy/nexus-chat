@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  answerAssist,
+  assistBrief,
+  autopilotLine,
   blankTelemetry,
   carSpecLine,
   explainTesla,
@@ -60,7 +63,7 @@ test("token set and vehicle payloads", () => {
       { id: 5, display_name: "", state: "online" },
     ],
   });
-  assert.deepEqual(list[0], { id: "99", name: "Martin", state: "asleep", performance: null, model: "tesla", year: null, paint: null, trim: null });
+  assert.deepEqual(list[0], { id: "99", name: "Martin", state: "asleep", performance: null, model: "tesla", year: null, paint: null, trim: null, autopilot: null, hardware: null });
   assert.equal(list[1]?.name, "Tesla");
   const boosted = parseVehicleList({ response: [{ id_s: "7", display_name: "Long Range", state: "online", option_codes: "MDL3,FM3U" }] });
   assert.equal(boosted[0]?.performance, "Acceleration Boost");
@@ -195,6 +198,40 @@ test("model, year, paint, and trim come from the car", () => {
   assert.deepEqual(picked.cars.map((car) => car.id), ["a", "c"]);
   assert.equal(picked.selected?.id, "c");
   assert.equal(pickCars(cars, "cybertruck", "a").cars.length, 3);
+});
+
+test("autopilot package and assist stay read-only", () => {
+  const listed = parseVehicleList({
+    response: [{ id_s: "1", display_name: "Red", state: "asleep", option_codes: "MDLY,APF2,APH4" }],
+  });
+  assert.equal(listed[0]?.autopilot, "fsd");
+  assert.equal(listed[0]?.hardware, "ai4");
+  const asleep = mergeVehicle(listed[0]!, blankTelemetry());
+  assert.equal(asleep.autopilot, "fsd");
+  assert.equal(autopilotLine(asleep), "Full Self-Driving · AI4");
+  const live = parseVehicleData({
+    response: {
+      option_codes: "APF1",
+      vehicle_config: { driver_assist: "TeslaAP3" },
+      vehicle_state: {
+        car_version: "2025.44.3 9d3c1a",
+        software_update: { status: "downloading", download_perc: 40, version: "2025.44.25" },
+        autopark_state_v2: "ready",
+        speed_limit_mode: { active: true, current_limit_mph: 50 },
+      },
+    },
+  }, false);
+  assert.equal(live.autopilot, "enhanced");
+  assert.equal(live.hardware, "hw3");
+  assert.equal(live.software, "2025.44.3");
+  assert.equal(live.update, "Downloading 2025.44.25 40%.");
+  assert.equal(live.autopark, "Autopark is ready.");
+  assert.equal(live.speedLimit, "Speed limit mode is on, at 80 km/h.");
+  const moving = { ...asleep, speedKmh: 30, battery: 18, usableBattery: 16, rangeKm: 40 };
+  assert.match(assistBrief(moving)[0] || "", /moving/);
+  assert.match(answerAssist(moving, "turn on autopilot"), /cannot drive/);
+  assert.match(answerAssist(moving, "what autopilot does this car have"), /Full Self-Driving/);
+  assert.match(answerAssist(moving, "should I charge"), /Charge soon/);
 });
 
 test("tesla errors stay free of the raw body", () => {

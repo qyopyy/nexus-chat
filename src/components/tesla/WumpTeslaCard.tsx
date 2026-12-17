@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MODEL_MARK, carSpecLine, modelChoices, type TeslaModelId, type TeslaVehicle } from "@/lib/teslaFleet";
+import { MODEL_MARK, autopilotLine, carSpecLine, modelChoices, type TeslaModelId, type TeslaVehicle } from "@/lib/teslaFleet";
 import { batteryBand, carMotion, carStatusLine, comfortLine, lowBatteryMessage, motionLabel } from "@/lib/wumpTesla";
 
 /** Compact Tesla reading on the Wump map. The same lines appear on the car screen. */
@@ -30,6 +30,7 @@ export default function WumpTeslaCard({
   const low = lowBatteryMessage(car);
   const band = batteryBand(car);
   const spec = carSpecLine(car);
+  const pilot = autopilotLine(car);
   const choices = types && types.length ? types : modelChoices(cars || []);
   const chip = large ? "min-h-12 shrink-0 rounded-full px-4 text-base font-bold" : "shrink-0 rounded-full px-2 py-1 text-[11px] font-bold";
   const copy = async () => {
@@ -55,6 +56,7 @@ export default function WumpTeslaCard({
         <div className="min-w-0 flex-1">
           <div className={large ? "truncate text-xl font-black" : "truncate text-sm font-black"}>{car.name}</div>
           <div className={large ? "truncate text-base font-semibold text-white/70" : "truncate text-[11px] font-semibold text-slate-500"}>{spec}</div>
+          {pilot ? <div className={large ? "truncate text-base font-semibold text-white/80" : "truncate text-[11px] font-semibold text-slate-600"}>{pilot}</div> : null}
           <div className={large ? "text-lg font-semibold text-white/80" : "text-[11px] font-semibold text-slate-500"}>
             {car.battery != null ? `${car.battery}%` : motion}
             {car.rangeKm != null ? ` · ${car.rangeKm} km` : ""}

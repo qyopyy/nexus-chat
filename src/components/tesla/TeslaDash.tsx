@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { MODEL_MARK, carSpecLine, formatChargeMinutes, modelChoices, percentUntilLimit, pickCars, readTeslaChoice, writeTeslaChoice, type TeslaModelId, type TeslaVehicle } from "@/lib/teslaFleet";
 import { carMotion, carStatusLine, comfortLine, driveSummary, lowBatteryMessage, motionLabel, startDriveLog, stepDriveLog, type DriveLog } from "@/lib/wumpTesla";
+import TeslaAssist from "@/components/tesla/TeslaAssist";
 import { publishWumpPin } from "@/lib/wumpOpen";
 
 type Payload = { connected?: boolean; location?: boolean; vehicles?: TeslaVehicle[]; error?: string; code?: string };
@@ -414,6 +415,8 @@ export default function TeslaDash() {
           ) : (
             <p className="text-xl text-white/70">No cars on this Tesla account.</p>
           )}
+
+          {car ? <TeslaAssist key={car.id} car={car} /> : null}
 
           {showDrive && summary ? (
             <section className="rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">

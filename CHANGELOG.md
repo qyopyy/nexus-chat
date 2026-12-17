@@ -1,5 +1,10 @@
 # Changelog
 
+## December 17, 2026 — Autopilot and assist
+
+- A linked Tesla shows Full Self-Driving, Enhanced Autopilot, or Autopilot, plus AI4, HW3, or an older computer, when the car reports them. Software version, an update in progress, Autopark ready, and speed limit mode show on the same reading.
+- Assist on `/tesla` answers Autopilot, charge, range, and software from that reading. It cannot drive the car or turn Autopilot on.
+
 ## December 17, 2026 — Tesla models
 
 - A linked Tesla is named Model S, 3, X, or Y, Cybertruck, Roadster, or Semi. The year comes from the VIN. Paint and trim show when Tesla sends them. Chips on `/tesla`, in Settings, and on the Wump map filter by type and pick a car. The map pin uses that model's letter. The choice stays in this browser. Nexus still does not send commands.

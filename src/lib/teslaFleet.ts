@@ -160,9 +160,21 @@ export type TeslaTelemetry = {
   year: number | null;
   paint: string | null;
   trim: string | null;
+  /** Full Self-Driving, Enhanced Autopilot, or Autopilot, when the car reports a package. */
+  autopilot: AutopilotPackage | null;
+  hardware: AutopilotHardware | null;
+  software: string | null;
+  /** A software update that is available, downloading, or installing. */
+  update: string | null;
+  autopark: string | null;
+  speedLimit: string | null;
 };
 
 export type TeslaModelId = "s" | "3" | "x" | "y" | "cybertruck" | "roadster" | "semi" | "tesla";
+
+export type AutopilotPackage = "fsd" | "enhanced" | "autopilot";
+
+export type AutopilotHardware = "ai4" | "hw3" | "hw2.5" | "hw2" | "hw1";
 
 export const MODEL_LABEL: Record<TeslaModelId, string> = {
   s: "Model S",
@@ -226,6 +238,12 @@ export function blankTelemetry(): TeslaTelemetry {
     year: null,
     paint: null,
     trim: null,
+    autopilot: null,
+    hardware: null,
+    software: null,
+    update: null,
+    autopark: null,
+    speedLimit: null,
   };
 }
 
@@ -350,6 +368,171 @@ export function trimLabel(raw: unknown, performance: string | null) {
   return trim;
 }
 
+const PACKAGE_RANK: Record<string, { id: AutopilotPackage; rank: number }> = {
+  APF2: { id: "fsd", rank: 3 },
+  APF1: { id: "enhanced", rank: 2 },
+  APPB: { id: "enhanced", rank: 2 },
+  APF0: { id: "autopilot", rank: 1 },
+  APBS: { id: "autopilot", rank: 1 },
+};
+
+const PACKAGE_LABEL: Record<AutopilotPackage, string> = {
+  fsd: "Full Self-Driving",
+  enhanced: "Enhanced Autopilot",
+  autopilot: "Autopilot",
+};
+
+const HARDWARE_LABEL: Record<AutopilotHardware, string> = {
+  ai4: "AI4",
+  hw3: "HW3",
+  "hw2.5": "HW2.5",
+  hw2: "HW2",
+  hw1: "HW1",
+};
+
+export function autopilotPackage(codes: unknown): AutopilotPackage | null {
+  let best: { id: AutopilotPackage; rank: number } | null = null;
+  for (const code of optionCodes(codes)) {
+    const found = PACKAGE_RANK[code];
+    if (found && (!best || found.rank > best.rank)) best = found;
+  }
+  return best?.id ?? null;
+}
+
+export function autopilotHardware(driverAssist: unknown, codes?: unknown): AutopilotHardware | null {
+  const listed = optionCodes(codes);
+  if (listed.includes("APH4")) return "ai4";
+  if (listed.includes("APH3")) return "hw3";
+  if (listed.includes("APH2")) return "hw2.5";
+  const value = typeof driverAssist === "string" ? driverAssist.toLowerCase().replace(/[\s_-]/g, "") : "";
+  if (!value || value === "none") return null;
+  if (value.includes("ap4") || value.includes("ai4") || value.includes("hw4")) return "ai4";
+  if (value.includes("ap3") || value.includes("hw3")) return "hw3";
+  if (value.includes("pascal2") || value.includes("hw25")) return "hw2.5";
+  if (value.includes("pascal") || value.includes("hw2")) return "hw2";
+  if (value.includes("mono")) return "hw1";
+  return null;
+}
+
+export function autopilotLabel(id: AutopilotPackage | null) {
+  return id ? PACKAGE_LABEL[id] : null;
+}
+
+export function hardwareLabel(id: AutopilotHardware | null) {
+  return id ? HARDWARE_LABEL[id] : null;
+}
+
+export function autopilotLine(car: { autopilot: AutopilotPackage | null; hardware: AutopilotHardware | null }) {
+  const bits = [autopilotLabel(car.autopilot), hardwareLabel(car.hardware)].filter(Boolean);
+  return bits.length ? bits.join(" · ") : null;
+}
+
+export function softwareVersion(raw: unknown) {
+  if (typeof raw !== "string") return null;
+  const token = raw.trim().split(/\s+/)[0] || "";
+  if (!/^\d{4}\.\d+/.test(token)) return null;
+  return token.slice(0, 24);
+}
+
+export function softwareUpdateLine(update: unknown) {
+  if (!update || typeof update !== "object") return null;
+  const row = update as { status?: unknown; download_perc?: unknown; install_perc?: unknown; version?: unknown };
+  const status = typeof row.status === "string" ? row.status.toLowerCase() : "";
+  if (!status || /unavailable|not_available|^none$/.test(status)) return null;
+  const version = softwareVersion(row.version);
+  const pct = num(row.install_perc) ?? num(row.download_perc);
+  const pctBit = pct != null && pct > 0 && pct <= 100 ? ` ${Math.round(pct)}%` : "";
+  const named = version ? ` ${version}` : "";
+  if (status.includes("install")) return `Installing${named}${pctBit}.`;
+  if (status.includes("download")) return `Downloading${named}${pctBit}.`;
+  if (status.includes("schedul")) return `Update scheduled${named}.`;
+  if (status.includes("available")) return `Update available${named}.`;
+  return null;
+}
+
+export function autoparkLine(raw: unknown) {
+  const value = typeof raw === "string" ? raw.toLowerCase() : "";
+  if (value === "ready" || value === "available") return "Autopark is ready.";
+  if (value === "active" || value === "in_progress" || value === "started") return "Autopark is active.";
+  return null;
+}
+
+export function speedLimitLine(mode: unknown) {
+  if (!mode || typeof mode !== "object") return null;
+  const row = mode as { active?: unknown; current_limit_mph?: unknown };
+  if (row.active !== true) return null;
+  const mph = num(row.current_limit_mph);
+  if (mph == null || mph <= 0 || mph > 200) return "Speed limit mode is on.";
+  return `Speed limit mode is on, at ${Math.round(mph * 1.609344)} km/h.`;
+}
+
+export type AssistCar = {
+  state: TeslaVehicle["state"];
+  battery: number | null;
+  usableBattery: number | null;
+  rangeKm: number | null;
+  charging: string | null;
+  minutesToFull: number | null;
+  speedKmh: number | null;
+  autopilot: AutopilotPackage | null;
+  hardware: AutopilotHardware | null;
+  software: string | null;
+  update: string | null;
+  autopark: string | null;
+  speedLimit: string | null;
+};
+
+const COMMAND_ASK = /\b(drive|steer|engage|enable|activate|summon|honk|unlock|lock|remote start|start climate|turn on)\b/i;
+
+export function assistBrief(car: AssistCar) {
+  const lines: string[] = [];
+  if ((car.speedKmh ?? 0) >= 5) lines.push("The car is moving. This screen is for a passenger, or while parked.");
+  const usable = car.usableBattery ?? car.battery;
+  if (usable != null && usable < 20) lines.push(`Usable battery is ${usable}%. Charge soon.`);
+  const who = autopilotLine(car);
+  if (who) lines.push(`${who}.`);
+  if (car.update) lines.push(car.update);
+  else if (car.software) lines.push(`Software ${car.software}.`);
+  if (car.state === "asleep") lines.push("The car is asleep. Nexus left it asleep.");
+  else if (car.charging && /charg/i.test(car.charging)) lines.push(car.minutesToFull != null ? `Charging. About ${car.minutesToFull} min to the limit.` : "Charging.");
+  else if (car.rangeKm != null) lines.push(`Rated range is ${car.rangeKm} km.`);
+  if (car.speedLimit) lines.push(car.speedLimit);
+  if (car.autopark) lines.push(car.autopark);
+  return lines.slice(0, 4);
+}
+
+export function answerAssist(car: AssistCar, question: string) {
+  const q = question.trim().slice(0, 300);
+  if (!q) return assistBrief(car).join(" ");
+  if (COMMAND_ASK.test(q)) return "Nexus only reads this car. It cannot drive it, engage Autopilot, or send a command.";
+  if (/autopilot|self-driving|\bfsd\b|hardware|\bai4\b|\bhw[1-4]\b/i.test(q)) {
+    const who = autopilotLine(car);
+    if (!who) return "This reading does not include an Autopilot package. Nexus cannot turn Autopilot on.";
+    return `This car reports ${who}. Nexus cannot turn it on. The driver stays in charge.`;
+  }
+  if (/charg|battery|limit/i.test(q)) {
+    const usable = car.usableBattery ?? car.battery;
+    if (car.charging && /charg/i.test(car.charging)) {
+      return car.minutesToFull != null ? `Charging. About ${car.minutesToFull} min to the limit.` : "The car is charging.";
+    }
+    if (usable == null) return "Battery is not in this reading.";
+    if (usable < 20) return `Usable battery is ${usable}%. Charge soon.`;
+    return `Battery is ${car.battery ?? usable}%${car.rangeKm != null ? `, with ${car.rangeKm} km of rated range` : ""}.`;
+  }
+  if (/range|trip|\bkm\b|far/i.test(q)) {
+    if (car.rangeKm == null) return "Rated range is not in this reading.";
+    return `Rated range is ${car.rangeKm} km. That is the car's rated figure, not a route.`;
+  }
+  if (/software|update|version/i.test(q)) {
+    if (car.update) return car.update;
+    if (car.software) return `Software ${car.software}.`;
+    return "Software version is not in this reading.";
+  }
+  if (/park/i.test(q)) return car.autopark || "Autopark is not reporting as ready.";
+  const brief = assistBrief(car).join(" ");
+  return brief || "No Autopilot or battery reading yet.";
+}
+
 export function carSpecLine(car: { year: number | null; model: TeslaModelId; paint: string | null; trim: string | null; performance: string | null }) {
   const head = [car.year, MODEL_LABEL[car.model]].filter(Boolean).join(" ");
   const boost = car.performance === "Acceleration Boost" && car.trim !== "Acceleration Boost" ? "Speed boost" : null;
@@ -366,6 +549,8 @@ export type TeslaListed = {
   year: number | null;
   paint: string | null;
   trim: string | null;
+  autopilot: AutopilotPackage | null;
+  hardware: AutopilotHardware | null;
 };
 
 export function mergeVehicle(car: TeslaListed, live: TeslaTelemetry): TeslaVehicle {
@@ -378,6 +563,8 @@ export function mergeVehicle(car: TeslaListed, live: TeslaTelemetry): TeslaVehic
     year: live.year ?? car.year,
     paint: live.paint ?? car.paint,
     trim: live.trim ?? car.trim,
+    autopilot: live.autopilot ?? car.autopilot,
+    hardware: live.hardware ?? car.hardware,
   };
 }
 
@@ -506,6 +693,8 @@ export function parseVehicleList(body: unknown): TeslaListed[] {
       year: yearFromVin(item.vin),
       paint: paintName(item.color, item.option_codes),
       trim: trimLabel(null, performance),
+      autopilot: autopilotPackage(item.option_codes),
+      hardware: autopilotHardware(null, item.option_codes),
     }];
   });
 }
@@ -533,8 +722,24 @@ export function parseVehicleData(body: unknown, shareLocation: boolean): TeslaTe
     };
     climate_state?: { inside_temp?: unknown; outside_temp?: unknown; is_climate_on?: unknown };
     vin?: unknown;
-    vehicle_state?: { locked?: unknown; odometer?: unknown; sentry_mode?: unknown };
-    vehicle_config?: { has_ludicrous_mode?: unknown; performance_package?: unknown; car_type?: unknown; trim_badging?: unknown; exterior_color?: unknown };
+    vehicle_state?: {
+      locked?: unknown;
+      odometer?: unknown;
+      sentry_mode?: unknown;
+      car_version?: unknown;
+      software_update?: unknown;
+      autopark_state_v2?: unknown;
+      autopark_state?: unknown;
+      speed_limit_mode?: unknown;
+    };
+    vehicle_config?: {
+      has_ludicrous_mode?: unknown;
+      performance_package?: unknown;
+      car_type?: unknown;
+      trim_badging?: unknown;
+      exterior_color?: unknown;
+      driver_assist?: unknown;
+    };
     drive_state?: { latitude?: unknown; longitude?: unknown; heading?: unknown; speed?: unknown; shift_state?: unknown; power?: unknown };
     location_data?: { latitude?: unknown; longitude?: unknown; heading?: unknown };
     option_codes?: unknown;
@@ -601,6 +806,12 @@ export function parseVehicleData(body: unknown, shareLocation: boolean): TeslaTe
     year: yearFromVin(row.vin),
     paint: paintName(config?.exterior_color, row.option_codes),
     trim: trimLabel(config?.trim_badging, performance),
+    autopilot: autopilotPackage(row.option_codes),
+    hardware: autopilotHardware(config?.driver_assist, row.option_codes),
+    software: softwareVersion(row.vehicle_state?.car_version),
+    update: softwareUpdateLine(row.vehicle_state?.software_update),
+    autopark: autoparkLine(row.vehicle_state?.autopark_state_v2 ?? row.vehicle_state?.autopark_state),
+    speedLimit: speedLimitLine(row.vehicle_state?.speed_limit_mode),
   };
 }
 
