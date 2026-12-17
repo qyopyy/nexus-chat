@@ -142,6 +142,20 @@ export type TeslaTelemetry = {
   lng: number | null;
   heading: number | null;
   speedKmh: number | null;
+  /** Instantaneous motor power. Negative means regen. */
+  powerKw: number | null;
+  /** Usable state of charge. It can sit below the displayed percent when the pack is cold. */
+  usableBattery: number | null;
+  estimatedKm: number | null;
+  idealKm: number | null;
+  energyAddedKwh: number | null;
+  addedKm: number | null;
+  chargeRateKmh: number | null;
+  batteryHeater: boolean | null;
+  chargerVolts: number | null;
+  chargerAmps: number | null;
+  /** Acceleration Boost, Ludicrous, Plaid, or Performance, when the car reports one. */
+  performance: string | null;
 };
 
 export type TeslaVehicle = {
@@ -169,6 +183,17 @@ export function blankTelemetry(): TeslaTelemetry {
     lng: null,
     heading: null,
     speedKmh: null,
+    powerKw: null,
+    usableBattery: null,
+    estimatedKm: null,
+    idealKm: null,
+    energyAddedKwh: null,
+    addedKm: null,
+    chargeRateKmh: null,
+    batteryHeater: null,
+    chargerVolts: null,
+    chargerAmps: null,
+    performance: null,
   };
 }
 
@@ -178,8 +203,25 @@ export function teslaReturnPath(next: unknown) {
 }
 
 export function vehicleDataPath(id: string) {
-  const endpoints = "charge_state;climate_state;vehicle_state;drive_state;location_data";
+  const endpoints = "charge_state;climate_state;vehicle_state;drive_state;location_data;vehicle_config";
   return `/api/1/vehicles/${encodeURIComponent(id)}/vehicle_data?endpoints=${encodeURIComponent(endpoints)}`;
+}
+
+/** How many percent remain before charging stops. */
+export function percentUntilLimit(battery: number | null, limit: number | null) {
+  if (battery == null || limit == null) return null;
+  return Math.max(0, limit - battery);
+}
+
+/** Acceleration Boost and the other performance packages Tesla reports. */
+export function performanceLabel(input: { optionCodes?: unknown; hasLudicrous?: unknown; performancePackage?: unknown }) {
+  const codes = typeof input.optionCodes === "string" ? input.optionCodes.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean) : [];
+  const pack = typeof input.performancePackage === "string" ? input.performancePackage.trim() : "";
+  if (/plaid/i.test(pack)) return "Plaid";
+  if (input.hasLudicrous === true || codes.includes("BP01") || codes.includes("ACL1") || /ludicrous/i.test(pack)) return "Ludicrous";
+  if (codes.includes("FM3U") || /acceleration\s*boost/i.test(pack)) return "Acceleration Boost";
+  if (codes.includes("FM3P") || codes.includes("BP02") || /^performance$/i.test(pack)) return "Performance";
+  return null;
 }
 
 export function formatChargeMinutes(minutes: number | null) {
@@ -246,16 +288,16 @@ export function vehicleState(raw: unknown): TeslaVehicle["state"] {
   return "offline";
 }
 
-export function parseVehicleList(body: unknown): { id: string; name: string; state: TeslaVehicle["state"] }[] {
+export function parseVehicleList(body: unknown): { id: string; name: string; state: TeslaVehicle["state"]; performance: string | null }[] {
   const response = body && typeof body === "object" && "response" in body ? (body as { response: unknown }).response : body;
   if (!Array.isArray(response)) return [];
   return response.flatMap((row) => {
     if (!row || typeof row !== "object") return [];
-    const item = row as { id?: unknown; id_s?: unknown; vin?: unknown; display_name?: unknown; state?: unknown };
+    const item = row as { id?: unknown; id_s?: unknown; vin?: unknown; display_name?: unknown; state?: unknown; option_codes?: unknown };
     const id = typeof item.id_s === "string" && item.id_s ? item.id_s : item.id != null ? String(item.id) : typeof item.vin === "string" ? item.vin : "";
     if (!id) return [];
     const name = typeof item.display_name === "string" && item.display_name.trim() ? item.display_name.trim() : "Tesla";
-    return [{ id, name: name.slice(0, 40), state: vehicleState(item.state) }];
+    return [{ id, name: name.slice(0, 40), state: vehicleState(item.state), performance: performanceLabel({ optionCodes: item.option_codes }) }];
   });
 }
 
@@ -272,11 +314,20 @@ export function parseVehicleData(body: unknown, shareLocation: boolean): TeslaTe
       time_to_full_charge?: unknown;
       minutes_to_full_charge?: unknown;
       charger_power?: unknown;
+      usable_battery_level?: unknown;
+      charge_energy_added?: unknown;
+      charge_miles_added_rated?: unknown;
+      charge_rate?: unknown;
+      battery_heater_on?: unknown;
+      charger_voltage?: unknown;
+      charger_actual_current?: unknown;
     };
     climate_state?: { inside_temp?: unknown; outside_temp?: unknown; is_climate_on?: unknown };
     vehicle_state?: { locked?: unknown; odometer?: unknown; sentry_mode?: unknown };
-    drive_state?: { latitude?: unknown; longitude?: unknown; heading?: unknown; speed?: unknown; shift_state?: unknown };
+    vehicle_config?: { has_ludicrous_mode?: unknown; performance_package?: unknown };
+    drive_state?: { latitude?: unknown; longitude?: unknown; heading?: unknown; speed?: unknown; shift_state?: unknown; power?: unknown };
     location_data?: { latitude?: unknown; longitude?: unknown; heading?: unknown };
+    option_codes?: unknown;
   }) : {};
   const charge = row.charge_state;
   const drive = row.drive_state;
@@ -294,10 +345,17 @@ export function parseVehicleData(body: unknown, shareLocation: boolean): TeslaTe
       : null;
   const kw = num(charge?.charger_power);
   const mph = shareLocation ? num(drive?.speed) : null;
+  const power = num(drive?.power);
+  const energy = num(charge?.charge_energy_added);
+  const volts = num(charge?.charger_voltage);
+  const amps = num(charge?.charger_actual_current);
+  const ratedKm = milesToKm(charge?.battery_range);
+  const estimatedKm = milesToKm(charge?.est_battery_range);
+  const idealKm = milesToKm(charge?.ideal_battery_range);
   return {
     battery: percent(charge?.battery_level),
     charging: chargingLabel(charge?.charging_state),
-    rangeKm: milesToKm(charge?.battery_range ?? charge?.est_battery_range ?? charge?.ideal_battery_range),
+    rangeKm: ratedKm ?? estimatedKm ?? idealKm,
     chargeLimit: percent(charge?.charge_limit_soc),
     minutesToFull: minutes,
     chargerKw: kw != null && kw >= 0 && kw <= 500 ? Math.round(kw) : null,
@@ -312,6 +370,21 @@ export function parseVehicleData(body: unknown, shareLocation: boolean): TeslaTe
     lng: inRange ? lng : null,
     heading: inRange ? heading : null,
     speedKmh: mph != null && mph >= 0 && mph <= 250 ? Math.round(mph * 1.609344) : null,
+    powerKw: power != null && power >= -500 && power <= 800 ? Math.round(power) : null,
+    usableBattery: percent(charge?.usable_battery_level),
+    estimatedKm,
+    idealKm,
+    energyAddedKwh: energy != null && energy >= 0 && energy <= 200 ? Math.round(energy * 10) / 10 : null,
+    addedKm: milesToKm(charge?.charge_miles_added_rated),
+    chargeRateKmh: milesToKm(charge?.charge_rate),
+    batteryHeater: flag(charge?.battery_heater_on),
+    chargerVolts: volts != null && volts >= 0 && volts <= 1000 ? Math.round(volts) : null,
+    chargerAmps: amps != null && amps >= 0 && amps <= 1000 ? Math.round(amps) : null,
+    performance: performanceLabel({
+      optionCodes: row.option_codes,
+      hasLudicrous: row.vehicle_config?.has_ludicrous_mode,
+      performancePackage: row.vehicle_config?.performance_package,
+    }),
   };
 }
 
