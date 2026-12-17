@@ -123,19 +123,109 @@ export function explainTesla(status: number, body: string): TeslaFailure {
   return { code: "tesla", message: "Tesla couldn't complete that request." };
 }
 
+/** Live readings. Fleet API distances are miles; these fields are already converted. */
+export type TeslaTelemetry = {
+  battery: number | null;
+  charging: string | null;
+  rangeKm: number | null;
+  chargeLimit: number | null;
+  minutesToFull: number | null;
+  chargerKw: number | null;
+  insideC: number | null;
+  outsideC: number | null;
+  climateOn: boolean | null;
+  locked: boolean | null;
+  odometerKm: number | null;
+  sentry: boolean | null;
+  gear: string | null;
+  lat: number | null;
+  lng: number | null;
+  heading: number | null;
+  speedKmh: number | null;
+};
+
 export type TeslaVehicle = {
   id: string;
   name: string;
   state: "online" | "asleep" | "offline";
-  battery: number | null;
-  charging: string | null;
-  lat: number | null;
-  lng: number | null;
-  heading: number | null;
-};
+} & TeslaTelemetry;
+
+export function blankTelemetry(): TeslaTelemetry {
+  return {
+    battery: null,
+    charging: null,
+    rangeKm: null,
+    chargeLimit: null,
+    minutesToFull: null,
+    chargerKw: null,
+    insideC: null,
+    outsideC: null,
+    climateOn: null,
+    locked: null,
+    odometerKm: null,
+    sentry: null,
+    gear: null,
+    lat: null,
+    lng: null,
+    heading: null,
+    speedKmh: null,
+  };
+}
+
+/** Only the car screen may be used as the OAuth return path. */
+export function teslaReturnPath(next: unknown) {
+  return next === "/tesla" ? "/tesla" : "/";
+}
+
+export function vehicleDataPath(id: string) {
+  const endpoints = "charge_state;climate_state;vehicle_state;drive_state;location_data";
+  return `/api/1/vehicles/${encodeURIComponent(id)}/vehicle_data?endpoints=${encodeURIComponent(endpoints)}`;
+}
+
+export function formatChargeMinutes(minutes: number | null) {
+  if (minutes == null || minutes <= 0) return null;
+  const whole = Math.round(minutes);
+  const hours = Math.floor(whole / 60);
+  const rest = whole % 60;
+  if (hours <= 0) return `${rest} min`;
+  if (rest === 0) return `${hours} h`;
+  return `${hours} h ${rest} min`;
+}
 
 function num(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function milesToKm(value: unknown) {
+  const miles = num(value);
+  if (miles == null || miles < 0 || miles > 1_000_000) return null;
+  return Math.round(miles * 1.609344);
+}
+
+function tempC(value: unknown) {
+  const n = num(value);
+  if (n == null || n < -60 || n > 80) return null;
+  return Math.round(n * 10) / 10;
+}
+
+function percent(value: unknown) {
+  const n = num(value);
+  if (n == null) return null;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function flag(value: unknown) {
+  return typeof value === "boolean" ? value : null;
+}
+
+function gearLabel(value: unknown) {
+  if (typeof value !== "string") return null;
+  const gear = value.toUpperCase();
+  if (gear === "P") return "Parked";
+  if (gear === "D") return "Driving";
+  if (gear === "R") return "Reverse";
+  if (gear === "N") return "Neutral";
+  return null;
 }
 
 export function chargingLabel(state: unknown) {
@@ -169,20 +259,59 @@ export function parseVehicleList(body: unknown): { id: string; name: string; sta
   });
 }
 
-export function parseVehicleData(body: unknown, shareLocation: boolean): Pick<TeslaVehicle, "battery" | "charging" | "lat" | "lng" | "heading"> {
+export function parseVehicleData(body: unknown, shareLocation: boolean): TeslaTelemetry {
   const response = body && typeof body === "object" && "response" in body ? (body as { response: unknown }).response : body;
-  const row = response && typeof response === "object" ? (response as { charge_state?: { battery_level?: unknown; charging_state?: unknown }; drive_state?: { latitude?: unknown; longitude?: unknown; heading?: unknown } }) : {};
-  const battery = num(row.charge_state?.battery_level);
-  const lat = shareLocation ? num(row.drive_state?.latitude) : null;
-  const lng = shareLocation ? num(row.drive_state?.longitude) : null;
-  const heading = shareLocation ? num(row.drive_state?.heading) : null;
+  const row = response && typeof response === "object" ? (response as {
+    charge_state?: {
+      battery_level?: unknown;
+      charging_state?: unknown;
+      battery_range?: unknown;
+      est_battery_range?: unknown;
+      ideal_battery_range?: unknown;
+      charge_limit_soc?: unknown;
+      time_to_full_charge?: unknown;
+      minutes_to_full_charge?: unknown;
+      charger_power?: unknown;
+    };
+    climate_state?: { inside_temp?: unknown; outside_temp?: unknown; is_climate_on?: unknown };
+    vehicle_state?: { locked?: unknown; odometer?: unknown; sentry_mode?: unknown };
+    drive_state?: { latitude?: unknown; longitude?: unknown; heading?: unknown; speed?: unknown; shift_state?: unknown };
+    location_data?: { latitude?: unknown; longitude?: unknown; heading?: unknown };
+  }) : {};
+  const charge = row.charge_state;
+  const drive = row.drive_state;
+  const located = row.location_data;
+  const lat = shareLocation ? num(drive?.latitude) ?? num(located?.latitude) : null;
+  const lng = shareLocation ? num(drive?.longitude) ?? num(located?.longitude) : null;
+  const heading = shareLocation ? num(drive?.heading) ?? num(located?.heading) : null;
   const inRange = lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+  const directMinutes = num(charge?.minutes_to_full_charge);
+  const hourMinutes = num(charge?.time_to_full_charge);
+  const minutes = directMinutes != null && directMinutes > 0 && directMinutes < 24 * 60
+    ? Math.round(directMinutes)
+    : hourMinutes != null && hourMinutes > 0 && hourMinutes <= 48
+      ? Math.round(hourMinutes * 60)
+      : null;
+  const kw = num(charge?.charger_power);
+  const mph = shareLocation ? num(drive?.speed) : null;
   return {
-    battery: battery != null ? Math.max(0, Math.min(100, Math.round(battery))) : null,
-    charging: chargingLabel(row.charge_state?.charging_state),
+    battery: percent(charge?.battery_level),
+    charging: chargingLabel(charge?.charging_state),
+    rangeKm: milesToKm(charge?.battery_range ?? charge?.est_battery_range ?? charge?.ideal_battery_range),
+    chargeLimit: percent(charge?.charge_limit_soc),
+    minutesToFull: minutes,
+    chargerKw: kw != null && kw >= 0 && kw <= 500 ? Math.round(kw) : null,
+    insideC: tempC(row.climate_state?.inside_temp),
+    outsideC: tempC(row.climate_state?.outside_temp),
+    climateOn: flag(row.climate_state?.is_climate_on),
+    locked: flag(row.vehicle_state?.locked),
+    odometerKm: milesToKm(row.vehicle_state?.odometer),
+    sentry: flag(row.vehicle_state?.sentry_mode),
+    gear: gearLabel(drive?.shift_state),
     lat: inRange ? lat : null,
     lng: inRange ? lng : null,
-    heading,
+    heading: inRange ? heading : null,
+    speedKmh: mph != null && mph >= 0 && mph <= 250 ? Math.round(mph * 1.609344) : null,
   };
 }
 
