@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { formatChargeMinutes, type TeslaVehicle } from "@/lib/teslaFleet";
+import { formatChargeMinutes, percentUntilLimit, type TeslaVehicle } from "@/lib/teslaFleet";
 import { publishWumpPin } from "@/lib/wumpOpen";
 
 type Payload = { connected?: boolean; location?: boolean; vehicles?: TeslaVehicle[]; error?: string; code?: string };
@@ -28,18 +28,48 @@ function Tile({ label, value }: { label: string; value: string }) {
   );
 }
 
+function km(value: number | null) {
+  return value == null ? null : `${value.toLocaleString("en-US")} km`;
+}
+
+function showSpeedCard(car: TeslaVehicle) {
+  return car.state === "online" && (car.speedKmh != null || (car.powerKw != null && car.powerKw !== 0) || car.performance != null);
+}
+
 function tilesFor(car: TeslaVehicle) {
   const temp = (value: number | null) => (value == null ? "—" : `${value}°`);
   const tiles: { label: string; value: string }[] = [];
-  if (car.rangeKm != null) tiles.push({ label: "Range", value: `${car.rangeKm.toLocaleString("en-US")} km` });
-  if (car.speedKmh != null && car.speedKmh > 0) tiles.push({ label: "Speed", value: `${car.speedKmh} km/h` });
+  const rated = km(car.rangeKm);
+  if (rated) tiles.push({ label: "Rated range", value: rated });
+  if (car.estimatedKm != null && Math.abs(car.estimatedKm - (car.rangeKm ?? -1)) >= 2) {
+    const estimated = km(car.estimatedKm);
+    if (estimated) tiles.push({ label: "Estimated", value: estimated });
+  }
+  if (car.idealKm != null && Math.abs(car.idealKm - (car.rangeKm ?? -1)) >= 2 && Math.abs(car.idealKm - (car.estimatedKm ?? -1)) >= 2) {
+    const ideal = km(car.idealKm);
+    if (ideal) tiles.push({ label: "Ideal", value: ideal });
+  }
+  if ((car.energyAddedKwh != null && car.energyAddedKwh > 0) || (car.addedKm != null && car.addedKm > 0)) {
+    const bits = [
+      car.energyAddedKwh != null && car.energyAddedKwh > 0 ? `${car.energyAddedKwh} kWh` : null,
+      car.addedKm != null && car.addedKm > 0 ? km(car.addedKm) : null,
+    ].filter(Boolean);
+    tiles.push({ label: "Added", value: bits.join(" · ") });
+  }
+  if (car.chargeRateKmh != null && car.chargeRateKmh > 0) tiles.push({ label: "Adding", value: `${car.chargeRateKmh} km/h` });
+  if (car.batteryHeater) tiles.push({ label: "Battery heater", value: "On" });
+  if (car.chargerVolts != null && car.chargerVolts > 0 && car.chargerAmps != null && car.chargerAmps > 0) {
+    tiles.push({ label: "Supply", value: `${car.chargerVolts} V · ${car.chargerAmps} A` });
+  }
+  if (!showSpeedCard(car) && car.performance) {
+    tiles.push({ label: car.performance === "Acceleration Boost" ? "Speed boost" : "Performance", value: car.performance === "Acceleration Boost" ? "On" : car.performance });
+  }
   if (car.insideC != null) tiles.push({ label: "Inside", value: temp(car.insideC) });
   if (car.outsideC != null) tiles.push({ label: "Outside", value: temp(car.outsideC) });
   if (car.climateOn != null) tiles.push({ label: "Climate", value: car.climateOn ? "On" : "Off" });
   if (car.locked != null) tiles.push({ label: "Doors", value: car.locked ? "Locked" : "Unlocked" });
-  if (car.chargeLimit != null) tiles.push({ label: "Charge limit", value: `${car.chargeLimit}%` });
   if (car.chargerKw != null && car.chargerKw > 0) tiles.push({ label: "Charger", value: `${car.chargerKw} kW` });
-  if (car.odometerKm != null) tiles.push({ label: "Odometer", value: `${car.odometerKm.toLocaleString("en-US")} km` });
+  if (car.odometerKm != null) tiles.push({ label: "Odometer", value: km(car.odometerKm) || "" });
   if (car.sentry != null) tiles.push({ label: "Sentry", value: car.sentry ? "On" : "Off" });
   return tiles;
 }
@@ -110,9 +140,13 @@ export default function TeslaDash() {
       else setBanner("Couldn't connect Tesla.");
     }
     void load();
-    const timer = setInterval(() => void load(), 60_000);
-    return () => clearInterval(timer);
   }, [load]);
+
+  const refreshing = vehicles.some((car) => car.state === "online");
+  useEffect(() => {
+    const timer = setInterval(() => void load(), refreshing ? 15_000 : 60_000);
+    return () => clearInterval(timer);
+  }, [load, refreshing]);
 
   async function connect() {
     setBusy(true);
@@ -145,6 +179,8 @@ export default function TeslaDash() {
   const car = vehicles.find((item) => item.id === selected) || vehicles[0] || null;
   const tiles = car ? tilesFor(car) : [];
   const battery = car?.battery;
+  const untilLimit = car ? percentUntilLimit(car.battery, car.chargeLimit) : null;
+  const speedCard = car ? showSpeedCard(car) : false;
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[1600px] flex-col gap-4 p-4 text-white md:p-6">
@@ -195,7 +231,7 @@ export default function TeslaDash() {
           ) : null}
 
           {car ? (
-            <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(280px,420px)_1fr]">
+            <div className={`grid items-stretch gap-4 ${speedCard ? "xl:grid-cols-[minmax(240px,340px)_minmax(220px,300px)_1fr]" : "lg:grid-cols-[minmax(280px,420px)_1fr]"}`}>
               <section className="flex flex-col justify-between rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
                 <div>
                   <div className="text-xl font-bold text-white/70">{car.name}</div>
@@ -205,13 +241,20 @@ export default function TeslaDash() {
                         {battery}
                         <span className="text-4xl">%</span>
                       </div>
-                      <div className="mt-5 h-4 overflow-hidden rounded-full bg-white/10">
-                        <div
-                          className="h-full rounded-full"
-                          style={{ width: `${battery}%`, background: battery < 20 ? "#f0b232" : "#3ddc84" }}
-                        />
+                      <div className="relative mt-5 h-4">
+                        <div className="h-4 overflow-hidden rounded-full bg-white/10">
+                          <div
+                            className="h-full rounded-full"
+                            style={{ width: `${battery}%`, background: battery < 20 ? "#f0b232" : "#3ddc84" }}
+                          />
+                        </div>
+                        {car.chargeLimit != null ? <div className="absolute -top-1 h-6 w-1 rounded-full bg-white" style={{ left: `calc(${car.chargeLimit}% - 2px)` }} /> : null}
                       </div>
-                      <div className="mt-4 text-2xl font-semibold">{statusLine(car)}</div>
+                      <div className="mt-3 space-y-1 text-lg text-white/75">
+                        {car.usableBattery != null && car.usableBattery !== battery ? <div>Usable {car.usableBattery}%</div> : null}
+                        {untilLimit != null && car.chargeLimit != null ? <div>{untilLimit}% until the {car.chargeLimit}% limit</div> : null}
+                      </div>
+                      <div className="mt-4 text-xl font-semibold leading-snug">{statusLine(car)}</div>
                     </>
                   ) : (
                     <>
@@ -236,6 +279,23 @@ export default function TeslaDash() {
                   <button type="button" onClick={() => void load()} className="min-h-14 rounded-full bg-white/10 px-6 text-lg font-bold">Refresh</button>
                 </div>
               </section>
+              {speedCard && car ? (
+                <section className="rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
+                  <div className="text-xl font-bold text-white/70">Speed</div>
+                  <div className="mt-3 text-7xl font-black leading-none tabular-nums">
+                    {car.speedKmh != null ? car.speedKmh : "—"}
+                  </div>
+                  <div className="mt-2 text-2xl font-semibold text-white/70">{car.speedKmh != null ? "km/h" : "Speed needs location"}</div>
+                  {car.powerKw != null && car.powerKw !== 0 ? (
+                    <div className={`mt-4 text-2xl font-black ${car.powerKw < 0 ? "text-[#3ddc84]" : "text-white"}`}>
+                      {car.powerKw < 0 ? `Regen ${Math.abs(car.powerKw)} kW` : `Power ${car.powerKw} kW`}
+                    </div>
+                  ) : null}
+                  {car.performance ? (
+                    <div className="mt-4 text-2xl font-black">{car.performance === "Acceleration Boost" ? "Speed boost on" : car.performance}</div>
+                  ) : null}
+                </section>
+              ) : null}
               <section className="grid content-start grid-cols-2 gap-3 xl:grid-cols-3">
                 {tiles.length === 0 ? (
                   <p className="col-span-full text-lg text-white/70">Live range and climate appear when the car is online.</p>

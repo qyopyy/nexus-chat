@@ -8,6 +8,8 @@ import {
   parseTokenSet,
   parseVehicleData,
   parseVehicleList,
+  percentUntilLimit,
+  performanceLabel,
   publicKeyPem,
   regionFromAccessToken,
   regionFromAuthCode,
@@ -53,8 +55,10 @@ test("token set and vehicle payloads", () => {
       { id: 5, display_name: "", state: "online" },
     ],
   });
-  assert.deepEqual(list[0], { id: "99", name: "Martin", state: "asleep" });
+  assert.deepEqual(list[0], { id: "99", name: "Martin", state: "asleep", performance: null });
   assert.equal(list[1]?.name, "Tesla");
+  const boosted = parseVehicleList({ response: [{ id_s: "7", display_name: "Long Range", state: "online", option_codes: "MDL3,FM3U" }] });
+  assert.equal(boosted[0]?.performance, "Acceleration Boost");
   const awake = parseVehicleData({
     response: {
       charge_state: {
@@ -64,10 +68,21 @@ test("token set and vehicle payloads", () => {
         charge_limit_soc: 80,
         time_to_full_charge: 0.5,
         charger_power: 11.2,
+        usable_battery_level: 70.4,
+        est_battery_range: 180,
+        ideal_battery_range: 210,
+        charge_energy_added: 4.24,
+        charge_miles_added_rated: 12,
+        charge_rate: 20,
+        battery_heater_on: true,
+        charger_voltage: 230.2,
+        charger_actual_current: 16,
       },
       climate_state: { inside_temp: 21.24, outside_temp: -3, is_climate_on: true },
       vehicle_state: { locked: true, odometer: 10000, sentry_mode: false },
-      drive_state: { latitude: 47.5, longitude: 19.04, heading: 90, speed: 10, shift_state: "D" },
+      vehicle_config: { has_ludicrous_mode: false, performance_package: "Base" },
+      drive_state: { latitude: 47.5, longitude: 19.04, heading: 90, speed: 10, shift_state: "D", power: 42 },
+      option_codes: "FM3U",
     },
   }, true);
   assert.equal(awake.battery, 72);
@@ -84,6 +99,18 @@ test("token set and vehicle payloads", () => {
   assert.equal(awake.sentry, false);
   assert.equal(awake.gear, "Driving");
   assert.equal(awake.speedKmh, 16);
+  assert.equal(awake.powerKw, 42);
+  assert.equal(awake.usableBattery, 70);
+  assert.equal(percentUntilLimit(awake.battery, awake.chargeLimit), 8);
+  assert.equal(awake.estimatedKm, 290);
+  assert.equal(awake.idealKm, 338);
+  assert.equal(awake.energyAddedKwh, 4.2);
+  assert.equal(awake.addedKm, 19);
+  assert.equal(awake.chargeRateKmh, 32);
+  assert.equal(awake.batteryHeater, true);
+  assert.equal(awake.chargerVolts, 230);
+  assert.equal(awake.chargerAmps, 16);
+  assert.equal(awake.performance, "Acceleration Boost");
   assert.equal(awake.lat, 47.5);
   const hidden = parseVehicleData({
     response: {
@@ -95,6 +122,9 @@ test("token set and vehicle payloads", () => {
   assert.equal(hidden.lng, null);
   assert.equal(hidden.speedKmh, null);
   assert.equal(hidden.gear, "Parked");
+  assert.equal(parseVehicleData({ response: { drive_state: { power: -18 }, vehicle_config: { has_ludicrous_mode: true } } }, false).powerKw, -18);
+  assert.equal(parseVehicleData({ response: { vehicle_config: { has_ludicrous_mode: true } } }, true).performance, "Ludicrous");
+  assert.equal(performanceLabel({ performancePackage: "Plaid" }), "Plaid");
   const fromLocation = parseVehicleData({
     response: { location_data: { latitude: 47.1, longitude: 19.1, heading: 12 } },
   }, true);
@@ -108,7 +138,7 @@ test("token set and vehicle payloads", () => {
   assert.equal(formatChargeMinutes(0), null);
   assert.equal(teslaReturnPath("/tesla"), "/tesla");
   assert.equal(teslaReturnPath("https://evil.example"), "/");
-  assert.match(vehicleDataPath("car/1"), /vehicle_data\?endpoints=/);
+  assert.match(vehicleDataPath("car/1"), /vehicle_config/);
   assert.match(vehicleDataPath("car/1"), /car%2F1/);
 });
 
