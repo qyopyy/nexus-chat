@@ -1,0 +1,60 @@
+# Tesla Fleet API
+
+Connect a Tesla account from Settings → Connections. Nexus then shows each car's name, battery, and charging state. If the owner allowed location, the car is a marker on the Wump map, including in the car layout. A sleeping car is left asleep.
+
+The client id and client secret stay on the server. They are not `NEXT_PUBLIC_` variables and they are not in git.
+
+## What to enter on developer.tesla.com
+
+Open the application and use the authorization-code grant (the option that includes user login, not machine-to-machine only).
+
+| Field | Value |
+|---|---|
+| Allowed origin | `https://nexusproject.cc` |
+| Allowed redirect URI | `https://nexusproject.cc/api/tesla/callback` |
+| Allowed return URL | optional, `https://nexusproject.cc/` |
+
+Scopes the login requests: `openid`, `offline_access`, `vehicle_device_data`, `vehicle_location`. Enable those on the application if the console has a scope list.
+
+For local sign-in, also add origin `http://localhost:3000` and redirect URI `http://localhost:3000/api/tesla/callback`. Tesla allows `http://` only for localhost.
+
+## Keys Martin generates
+
+On a machine you control, not in the repo:
+
+```bash
+openssl ecparam -name prime256v1 -genkey -noout -out tesla-private.pem
+openssl ec -in tesla-private.pem -pubout -out tesla-public.pem
+```
+
+Add these Vercel environment variables with empty files never committed:
+
+| Name | Where | Notes |
+|---|---|---|
+| `TESLA_CLIENT_ID` | already set: production, preview, development | Server only. |
+| `TESLA_CLIENT_SECRET` | already set: production and preview, sensitive | Server only. Add it to development too if you sign in locally. |
+| `TESLA_PUBLIC_KEY` | production, preview, development | Contents of `tesla-public.pem`. A single line may use `\n` for line breaks. |
+| `TESLA_PRIVATE_KEY` | production and preview, sensitive | Contents of `tesla-private.pem`. Nexus does not read this to list cars. Keep it for command signing later. Never put it in `TESLA_PUBLIC_KEY`. |
+| `TESLA_REDIRECT_URI` | optional | Defaults to `{this site}/api/tesla/callback`. Set it only if the callback host is not the host the browser is on. |
+
+`TESLA_CLIENT_SECRET` is not available to local development until you add it there. The live site already has it.
+
+After `TESLA_PUBLIC_KEY` is deployed, this URL must return the public PEM:
+
+`https://nexusproject.cc/.well-known/appspecific/com.tesla.3p.public-key.pem`
+
+## Register the partner account
+
+Tesla requires this once per region before vehicle calls work. From a shell that has the client id and secret (for example after `vercel env pull`), without putting the secret in the command line history if you can avoid it:
+
+```bash
+node scripts/tesla-partner.mts
+```
+
+That registers `nexusproject.cc` on the Europe and North America fleet hosts. The script prints status codes only.
+
+Apply the Supabase migration `supabase/migrations/20261217120000_tesla_accounts.sql` before anyone connects. It stores access and refresh tokens per user. Row level security lets only that user read or change their row.
+
+## What the owner sees
+
+Settings → Connections → Connect Tesla. After Tesla sends them back, the car list appears. Disconnect removes the stored tokens. Refresh tokens are renewed on the server and are single-use. If Tesla revokes access, Nexus asks them to connect again.

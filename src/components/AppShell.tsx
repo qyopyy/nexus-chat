@@ -224,7 +224,15 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
     const bump = q.get("bump");
     const yt = q.get("yt");
     const watchLiveId = q.get("watchLive");
-    if (watchLiveId) {
+    const tesla = q.get("tesla");
+    if (tesla) {
+      window.history.replaceState(null, "", "/");
+      const reason = q.get("reason");
+      const message = reason === "config" ? "Tesla isn't configured on this server." : reason === "denied" ? "Tesla connection was cancelled." : reason === "revoked" ? "Tesla access expired. Connect again." : "Couldn't connect Tesla.";
+      if (tesla === "connected") toast("Tesla connected", "success");
+      else toast(message, "error");
+      openModal("settings", "connections");
+    } else if (watchLiveId) {
       window.history.replaceState(null, "", "/");
       useApp.setState({ hub: "live", mobileTab: "videos" });
       void import("@/lib/live").then(({ watchLive }) => watchLive(watchLiveId).catch(() => toast("Couldn't open that live stream", "error")));

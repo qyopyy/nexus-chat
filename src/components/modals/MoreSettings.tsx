@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import type { UserStatus } from "@/lib/types";
 import { H, Label, Select, Slider, Toggle } from "./settingsUi";
 import { CarModeSetting } from "@/components/car/CarChrome";
+import TeslaConnect from "@/components/tesla/TeslaConnect";
 import EncryptionSection from "./EncryptionSection";
 import { claimUsername, loadAliases, makePrimary, releaseUsername, useAliases } from "@/lib/usernames";
 import { NexusCredit, copyNexusAppLink } from "@/components/ui/NexusCredit";
@@ -129,6 +130,7 @@ export function ConnectionsSection() {
           Admin note: while the Spotify app is in Development Mode, Spotify only lets accounts listed under User Management in the Spotify developer dashboard sign in. Request extended access there to open it to everyone.
         </p>
       )}
+      <TeslaConnect />
       <MoreConnections />
     </>
   );
