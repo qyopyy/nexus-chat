@@ -390,7 +390,7 @@ export default function BumpHub({
       () => {
         if (live || focusFriend) void refresh();
       },
-      focusFriend ? 3_000 : 6_000,
+      focusFriend || live ? 3_000 : 6_000,
     );
     return () => clearInterval(t);
   }, [refresh, live, focusFriend]);
@@ -973,6 +973,8 @@ export default function BumpHub({
               onQuickChat={(id, text) => void bumpSendMessage(id, text)}
               onFocusChange={setFocusFriend}
               onUpgradePlus={() => setTab("plus")}
+              onEditProfile={() => setTab("profile")}
+              onQuit={() => void supabase.auth.signOut()}
               onNudge={(id, kind) => sendNudge(id, kind, false)}
               nudgeBurst={nudgeBurst}
               openPin={mapPin}

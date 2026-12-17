@@ -9,6 +9,7 @@ import {
   Crosshair,
   Gamepad2,
   Layers,
+  LogOut,
   Lock,
   Wifi,
   LocateFixed,
@@ -116,6 +117,8 @@ export default function WumpMap({
   onQuickChat,
   onFocusChange,
   onUpgradePlus,
+  onEditProfile,
+  onQuit,
   onNudge,
   nudgeBurst,
   openPin,
@@ -158,6 +161,8 @@ export default function WumpMap({
   /** "Live with" a friend started / stopped — lets the hub poll faster */
   onFocusChange?: (id: string | null) => void;
   onUpgradePlus?: () => void;
+  onEditProfile?: () => void;
+  onQuit?: () => void;
   onNudge?: (id: string, kind: WumpNudgeKind) => void;
   /** Latest incoming nudge, shown as a floating emoji. */
   nudgeBurst?: { id: number; emoji: string } | null;
@@ -1000,7 +1005,6 @@ export default function WumpMap({
   const liveFriends = visibleNearby.filter((n) => pinIsLive(n)).length;
   const shownPlace = shortPlace(myPlaceName || resolvedMine, 48);
   const batteryLabel = knownBatteryPct(myBattery);
-  const showExplored = exploreAll > 0 || (explorePercent || 0) > 0;
   const hangout = hangoutGroup(
     live && myLat != null && myLng != null ? { lat: myLat, lng: myLng } : null,
     visibleNearby.map((n) => ({
@@ -1013,6 +1017,7 @@ export default function WumpMap({
   const hangoutText = hangoutTitle(hangout);
   const profileHref = myUsername ? wumpProfileUrl(myUsername) : null;
   const pct = Math.max(0, Math.min(100, explorePercent || 0));
+  const showExplored = pct >= 1;
   const measureMeters = measurePts.slice(1).reduce((sum, p, i) => {
     const a = measurePts[i];
     const r = Math.PI / 180;
@@ -1033,7 +1038,7 @@ export default function WumpMap({
     <div className={cn("relative w-full overflow-hidden bg-slate-200 shadow-2xl ring-1 ring-black/10", car || edge ? "absolute inset-0 h-full w-full rounded-none shadow-none ring-0" : "mx-auto aspect-[9/14] max-w-md rounded-[2rem]", edge && "wump-edge")}>
       <div ref={wrapRef} className="z-0 h-full w-full bg-[#e2e8f0] [&_.leaflet-control-attribution]:text-[9px]" style={{ height: "100%", width: "100%" }} />
       {fogOn && <FogScratch mapRef={mapRef} ready={ready} points={live && myLat != null && myLng != null ? [[myLat, myLng] as [number, number], ...trailPts.current] : []} />}
-      {look.tintMap && theme.tint && <div className="pointer-events-none absolute inset-0 z-[1]" style={{ background: theme.tint, mixBlendMode: "multiply" }} />}
+      {!edge && look.tintMap && theme.tint && <div className="pointer-events-none absolute inset-0 z-[1]" style={{ background: theme.tint, mixBlendMode: "multiply" }} />}
 
       {err && (
         <div className="absolute inset-0 z-20 grid place-items-center bg-slate-200/95 p-6 text-center text-sm font-semibold text-slate-700 backdrop-blur">
@@ -1050,15 +1055,9 @@ export default function WumpMap({
           <span className="text-[10px] font-black tracking-[0.18em] text-[#7af6ff]">WUMP</span>
           {walker && <span className="text-[10px] font-bold text-[#ffe56a]">{rankForXp(walker.xp).name}</span>}
           <span className={cn("size-2 shrink-0 rounded-full", live ? "animate-pulse bg-[#00e5ff] shadow-[0_0_8px_#00e5ff]" : "bg-white/30")} />
-          <span className="truncate text-[11px] font-semibold text-white/90">
-            {live ? `${liveFriends} live · ${visibleNearby.length} nearby` : `${viewsToday} on map`}
+          <span className="truncate text-[11px] font-semibold text-white">
+            {live ? `${liveFriends} live` : `${viewsToday} on map`}
           </span>
-          {shownPlace && (
-            <>
-              <span className="h-3 w-px shrink-0 bg-white/20" />
-              <span className="hidden max-w-[7rem] truncate text-[11px] font-semibold text-white/60 min-[380px]:inline">{shownPlace}</span>
-            </>
-          )}
           {batteryLabel != null && (
             <>
               <span className="h-3 w-px shrink-0 bg-white/20" />
@@ -1075,6 +1074,7 @@ export default function WumpMap({
             </>
           )}
         </div>
+        {shownPlace && <div className="wump-loc max-w-full truncate text-[13px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">{shownPlace}</div>}
         {hangoutText && (
           <button
             type="button"
@@ -1185,6 +1185,16 @@ export default function WumpMap({
             title="Save this place"
           >
             <BookmarkPlus className="size-4" />
+          </button>
+        )}
+        {onEditProfile && (
+          <button type="button" onClick={onEditProfile} className="wump-glass grid h-10 min-w-10 place-items-center rounded-full px-2 text-[10px] font-bold text-white" aria-label="Edit profile">
+            Edit
+          </button>
+        )}
+        {onQuit && (
+          <button type="button" onClick={onQuit} className="grid h-10 min-w-10 place-items-center rounded-full bg-[#ff2bd6] px-2 text-[10px] font-bold text-white" aria-label="Quit">
+            <LogOut className="size-4" />
           </button>
         )}
       </div>
@@ -1648,6 +1658,14 @@ export default function WumpMap({
             {MOJI_HAIRS.map((hair) => (
               <button key={hair} type="button" className="size-7 rounded-full ring-2 ring-white/30" style={{ background: hair }} onClick={() => { const next = { ...myMoji, hair }; setMyMoji(next); saveMyMoji(next); }} />
             ))}
+          </div>
+          <div className="mb-2 flex gap-2">
+            {onEditProfile && (
+              <button type="button" onClick={onEditProfile} className="rounded-full bg-white px-3 py-1 text-[11px] font-bold text-[#120818]">Edit profile</button>
+            )}
+            {onQuit && (
+              <button type="button" onClick={onQuit} className="rounded-full bg-[#ff2bd6] px-3 py-1 text-[11px] font-bold text-white">Quit</button>
+            )}
           </div>
           <div className="flex gap-2">
             {(["smile", "cool", "wink"] as const).map((mood) => (

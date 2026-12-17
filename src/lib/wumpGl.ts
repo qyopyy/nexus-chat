@@ -489,10 +489,10 @@ export async function newWumpGlMap(
     attributionControl: { compact: true },
     cooperativeGestures,
     dragRotate: true,
-    pitchWithRotate: false,
+    pitchWithRotate: true,
     touchZoomRotate: true,
-    touchPitch: false,
-    maxPitch: 0,
+    touchPitch: true,
+    maxPitch: 60,
     fadeDuration: 0,
     refreshExpiredTiles: false,
   });
