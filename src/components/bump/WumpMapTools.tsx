@@ -511,7 +511,7 @@ export default function WumpMapTools({
 
       {/* selected place / route card */}
       {sel && (
-        <div className="absolute inset-x-3 bottom-[7.75rem] z-30 overflow-hidden rounded-2xl bg-white/97 shadow-2xl ring-1 ring-black/8 backdrop-blur-md">
+        <div className="wump-bottom-card absolute inset-x-3 bottom-[7.75rem] z-30 overflow-hidden rounded-2xl bg-white/97 shadow-2xl ring-1 ring-black/8 backdrop-blur-md">
           <div className="flex items-start gap-3 p-3.5">
             <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-sky-50 text-lg">📍</div>
             <div className="min-w-0 flex-1">

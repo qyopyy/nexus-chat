@@ -624,6 +624,12 @@ export async function newWumpGlMap(
     },
     getBearing: () => mlMap.getBearing(),
     resetNorth: () => mlMap.easeTo({ bearing: 0, pitch: 0, duration: 280 }),
+    setPitch: (pitch: number) => mlMap.easeTo({ pitch: Math.max(0, Math.min(60, pitch)), duration: 450 }),
+    getPitch: () => {
+      const pitched = mlMap as MlMap & { getPitch?: () => number };
+      return pitched.getPitch?.() ?? 0;
+    },
+    project: (c: [number, number]) => mlMap.project([c[1], c[0]]),
   };
 
   regs.set(api, reg);

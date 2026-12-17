@@ -1,4 +1,4 @@
-// Shell 1.5.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
+// Shell 1.5.0 — full-screen map. Unsigned IPA identity stays on this bundle id so the apps install side by side.
 // Tesla sign-in hosts match TESLA_IPA_HOSTS in src/lib/wumpTesla.ts.
 import type { CapacitorConfig } from "@capacitor/cli";
 
