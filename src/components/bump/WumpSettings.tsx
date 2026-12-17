@@ -19,6 +19,7 @@ import { WUMP } from "@/lib/wumpBrand";
 import { WumpProfilePrivacy } from "./WumpProfileBits";
 import WumpLookPanel from "./WumpLookPanel";
 import WumpQuietHours from "./WumpQuietHours";
+import WumpAlertToggles from "./WumpAlertToggles";
 import { cn } from "@/lib/utils";
 import { privacyEventName, privacyFromRow } from "@/lib/hundred";
 import LanguagePicker from "@/components/LanguagePicker";
@@ -105,6 +106,7 @@ export default function WumpSettings({ userId }: { userId: string }) {
         </Field>
 
         <WumpQuietHours />
+        <WumpAlertToggles />
 
         <Toggle
           label="Record my trail"
