@@ -132,6 +132,11 @@ function boundsOf(pts: [number, number][]): [[number, number], [number, number]]
 
 function paddingOf(o?: Record<string, unknown>) {
   const raw = o?.padding;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const box = raw as Record<string, unknown>;
+    const n = (key: string) => (typeof box[key] === "number" && Number.isFinite(box[key] as number) ? (box[key] as number) : 48);
+    return { top: n("top"), bottom: n("bottom"), left: n("left"), right: n("right") };
+  }
   const pair = Array.isArray(raw) ? raw.map(Number) : [Number(raw) || 40, Number(raw) || 40];
   const y = Number.isFinite(pair[0]) ? pair[0] : 40;
   const x = Number.isFinite(pair[1]) ? pair[1] : y;

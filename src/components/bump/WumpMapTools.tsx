@@ -18,6 +18,7 @@ import { arrivalCharge, arrivalMessage, chargerRadiusMeters } from "@/lib/wumpTe
 import { bumpSearchPeople, bumpSearchSongs, bumpSetSong, type BumpPerson, type BumpSong } from "@/lib/bump";
 import Avatar from "@/components/ui/Avatar";
 import { WumpTrackPlayer } from "./WumpProfileBits";
+import { OFF_ROUTE_M, buildPath, pointAt, project, remaining, stepStarts, upcoming, type Path } from "@/lib/navCore";
 
 type Scope = "places" | "people" | "songs";
 const SCOPES: { id: Scope; label: string }[] = [
@@ -26,7 +27,7 @@ const SCOPES: { id: Scope; label: string }[] = [
   { id: "songs", label: "Songs" },
 ];
 
-type Removable = { remove: () => void };
+type Removable = { remove: () => void; setLatLngs?: (c: [number, number][]) => void };
 export type MapPlace = { id: string; name: string; address: string | null; kind: string | null; lat: number; lng: number; open?: string | null; website?: string | null };
 type Mode = WumpRoute["mode"];
 
@@ -87,6 +88,7 @@ export default function WumpMapTools({
   const [route, setRoute] = useState<WumpRoute | null>(null);
   const [routeBusy, setRouteBusy] = useState(false);
   const [steps, setSteps] = useState(false);
+  const [guide, setGuide] = useState<{ text: string; distance: number; remainM: number; remainS: number; index: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [stops, setStops] = useState<MapPlace[]>([]);
@@ -103,6 +105,11 @@ export default function WumpMapTools({
   const poiMarkers = useRef<Removable[]>([]);
   const selMarker = useRef<Removable | null>(null);
   const routeLine = useRef<Removable[]>([]);
+  const stepMarks = useRef<Removable[]>([]);
+  const pathRef = useRef<Path | null>(null);
+  const hintRef = useRef(0);
+  const navDrag = useRef(false);
+  const rerouteAt = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const center = (): [number, number] | null => {
@@ -165,9 +172,44 @@ export default function WumpMapTools({
   const clearRoute = () => {
     routeLine.current.forEach((l) => l.remove());
     routeLine.current = [];
+    stepMarks.current.forEach((m) => m.remove());
+    stepMarks.current = [];
+    pathRef.current = null;
+    hintRef.current = 0;
+    setGuide(null);
     setRoute(null);
     setSteps(false);
+    window.dispatchEvent(new CustomEvent("wump-route-camera", { detail: { follow: true } }));
   };
+
+  function paintRoute(coords: [number, number][], m: Mode, stepsList: WumpRoute["steps"]) {
+    const L = LRef.current;
+    const map = mapRef.current;
+    routeLine.current.forEach((l) => l.remove());
+    stepMarks.current.forEach((mark) => mark.remove());
+    routeLine.current = [];
+    stepMarks.current = [];
+    if (!L || !map || coords.length < 2) return;
+    const color = m === "drive" ? "#00e5ff" : m === "bike" ? "#ffe56a" : "#ff2bd6";
+    routeLine.current = [
+      L.polyline(coords, { color: "#ffffff", weight: 14, opacity: 0.95, lineCap: "round" }).addTo(map),
+      L.polyline(coords, { color, weight: 7, opacity: 1, lineCap: "round" }).addTo(map),
+    ];
+    const path = buildPath(coords);
+    pathRef.current = path;
+    const starts = stepStarts(stepsList, path.total);
+    stepMarks.current = stepsList.slice(0, 24).map((step, i) => {
+      const at = typeof step.lat === "number" && typeof step.lng === "number" ? ([step.lat, step.lng] as [number, number]) : pointAt(path, starts[i] ?? 0).point;
+      return L.marker(at, {
+        icon: L.divIcon({
+          className: "",
+          iconSize: [22, 22],
+          iconAnchor: [11, 11],
+          html: `<div style="width:22px;height:22px;border-radius:999px;background:#07060f;color:#fff;border:2px solid ${color};font:800 11px system-ui;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.45)">${i + 1}</div>`,
+        }),
+      }).addTo(map);
+    });
+  }
   const clearPois = () => {
     poiMarkers.current.forEach((m) => m.remove());
     poiMarkers.current = [];
@@ -258,16 +300,20 @@ export default function WumpMapTools({
     try {
       const via = stops.map((s) => [s.lat, s.lng] as [number, number]);
       const r = await getRoute(from, [sel.lat, sel.lng], m, via);
-      const L = LRef.current;
       const map = mapRef.current;
-      routeLine.current.forEach((l) => l.remove());
-      if (L && map) {
-        routeLine.current = [
-          L.polyline(r.coords, { color: "#0f172a", weight: 9, opacity: 0.25, lineCap: "round" }).addTo(map),
-          L.polyline(r.coords, { color: m === "drive" ? "#2563eb" : m === "bike" ? "#16a34a" : "#0ea5e9", weight: 5.5, opacity: 0.95, lineCap: "round", dashArray: m === "walk" ? "1 9" : undefined }).addTo(map),
-        ];
-        map.fitBounds(r.coords, { padding: [60, 60], maxZoom: 17 });
+      hintRef.current = 0;
+      navDrag.current = false;
+      rerouteAt.current = Date.now();
+      paintRoute(r.coords, m, r.steps);
+      const path = pathRef.current;
+      if (path) {
+        const starts = stepStarts(r.steps, path.total);
+        const next = upcoming(r.steps, starts, 0, path.total);
+        const left = remaining(r.distance, r.duration, 0);
+        setGuide({ text: next.text, distance: next.distance, remainM: left.meters, remainS: left.seconds, index: next.index });
       }
+      if (map) map.fitBounds(r.coords, { padding: { top: 88, bottom: 300, left: 36, right: 56 }, maxZoom: 16 });
+      window.dispatchEvent(new CustomEvent("wump-route-camera", { detail: { follow: false } }));
       setRoute(r);
     } catch (e) {
       setErr((e as Error).message);
@@ -276,7 +322,45 @@ export default function WumpMapTools({
   };
 
   useEffect(() => {
+    const path = pathRef.current;
+    if (!route || !me || !path) return;
+    const here = project(path, me, hintRef.current);
+    hintRef.current = here.seg;
+    const rest: [number, number][] = [here.point, ...path.pts.slice(here.seg + 1)];
+    if (rest.length >= 2) routeLine.current[1]?.setLatLngs?.(rest);
+    const starts = stepStarts(route.steps, path.total);
+    const next = upcoming(route.steps, starts, here.dist, path.total);
+    const left = remaining(route.distance, route.duration, here.dist);
+    setGuide({ text: next.text, distance: next.distance, remainM: left.meters, remainS: left.seconds, index: next.index });
+    const map = mapRef.current;
+    if (here.dist > 40) {
+      if (map && !navDrag.current) {
+        const zoom = map.getZoom?.() ?? 15;
+        map.setView(me, zoom < 15 ? 16 : zoom);
+      }
+    }
+    const limit = OFF_ROUTE_M[route.mode];
+    if (here.dist > 30 && here.off > limit && Date.now() - rerouteAt.current > 12_000) {
+      rerouteAt.current = Date.now();
+      void directions(route.mode, me);
+    }
+    // directions is stable enough for an off-route retry; me is the movement trigger
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me, route]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const mark = () => {
+      navDrag.current = true;
+    };
+    map.on("dragstart", mark);
+    return () => map.off?.("dragstart", mark);
+  }, [ready, route]);
+
+  useEffect(() => {
     const onRecenter = () => {
+      navDrag.current = false;
       if (route) void directions(mode, me ?? center());
     };
     window.addEventListener("wump-recenter", onRecenter);
@@ -290,6 +374,7 @@ export default function WumpMapTools({
       poiMarkers.current.forEach((m) => m.remove());
       selMarker.current?.remove();
       routeLine.current.forEach((l) => l.remove());
+      stepMarks.current.forEach((m) => m.remove());
     },
     [],
   );
@@ -535,23 +620,44 @@ export default function WumpMapTools({
           </div>
 
           {route && (
-            <div className="border-t border-slate-100 px-3.5 py-2.5">
+            <div className="border-t border-white/10 px-3.5 py-2.5">
+              {guide && (
+                <div className="mb-2 rounded-xl bg-[#00e5ff] px-3 py-2 text-[#041018]">
+                  <div className="text-[11px] font-bold uppercase tracking-wide">Next · {fmtDistance(guide.distance)}</div>
+                  <div className="text-sm font-black leading-snug">{guide.text}</div>
+                  <div className="text-[11px] font-semibold">{fmtDistance(guide.remainM)} left · {fmtDuration(guide.remainS)}</div>
+                </div>
+              )}
               <div className="flex items-baseline gap-2">
-                <span className="text-lg font-black text-slate-900">{fmtDuration(route.duration)}</span>
-                <span className="text-xs font-semibold text-slate-500">{fmtDistance(route.distance)}</span>
-                {route.provider && <span className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">{route.provider}</span>}
-                <button onClick={() => setSteps((s) => !s)} className="ml-auto flex items-center gap-0.5 text-[11px] font-bold text-sky-600">
+                <span className="text-lg font-black text-white">{fmtDuration(guide?.remainS ?? route.duration)}</span>
+                <span className="text-xs font-semibold text-white/70">{fmtDistance(guide?.remainM ?? route.distance)}</span>
+                {route.provider && <span className="text-[10px] font-bold tracking-wide text-white/45 uppercase">{route.provider}</span>}
+                <button onClick={() => setSteps((s) => !s)} className="ml-auto flex items-center gap-0.5 text-[11px] font-bold text-[#7af6ff]">
                   Steps <ChevronDown className={cn("size-3.5 transition", steps && "rotate-180")} />
                 </button>
               </div>
-              {fromCar && tesla ? <p className={cn("mt-1 font-bold text-slate-800", car ? "text-base" : "text-xs")}>{arrivalMessage(arrivalCharge(tesla.rangeKm, tesla.battery, route.distance))}</p> : null}
+              {fromCar && tesla ? <p className={cn("mt-1 font-bold text-white/80", car ? "text-base" : "text-xs")}>{arrivalMessage(arrivalCharge(tesla.rangeKm, tesla.battery, route.distance))}</p> : null}
+              {!steps && (
+                <ol className="mt-2 space-y-1 text-[12px] text-white/85">
+                  {route.steps.slice(guide?.index ?? 0, (guide?.index ?? 0) + 3).map((s, i) => {
+                    const n = (guide?.index ?? 0) + i;
+                    return (
+                      <li key={n} className={cn("flex gap-2", i === 0 && "font-bold text-[#7af6ff]")}>
+                        <span className="w-4 shrink-0 text-right text-white/45">{n + 1}</span>
+                        <span className="flex-1">{s.text}</span>
+                        {s.distance > 0 && <span className="shrink-0 text-white/45">{fmtDistance(s.distance)}</span>}
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
               {steps && (
-                <ol className="mt-2 max-h-36 space-y-1 overflow-y-auto text-[12px] text-slate-600">
+                <ol className="mt-2 max-h-36 space-y-1 overflow-y-auto text-[12px] text-white/85">
                   {route.steps.map((s, i) => (
-                    <li key={i} className="flex gap-2">
-                      <span className="w-4 shrink-0 text-right text-slate-400">{i + 1}</span>
+                    <li key={i} className={cn("flex gap-2", guide?.index === i && "text-[#7af6ff]")}>
+                      <span className="w-4 shrink-0 text-right text-white/45">{i + 1}</span>
                       <span className="flex-1">{s.text}</span>
-                      {s.distance > 0 && <span className="shrink-0 text-slate-400">{fmtDistance(s.distance)}</span>}
+                      {s.distance > 0 && <span className="shrink-0 text-white/45">{fmtDistance(s.distance)}</span>}
                     </li>
                   ))}
                 </ol>

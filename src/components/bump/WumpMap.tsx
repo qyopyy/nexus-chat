@@ -988,6 +988,17 @@ export default function WumpMap({
     map.flyTo([c.lat, c.lng], z, { duration: 0.2 });
   };
 
+  useEffect(() => {
+    const onCam = (e: Event) => {
+      const next = (e as CustomEvent<{ follow?: boolean }>).detail?.follow;
+      if (typeof next !== "boolean") return;
+      followRef.current = next;
+      setFollow(next);
+    };
+    window.addEventListener("wump-route-camera", onCam);
+    return () => window.removeEventListener("wump-route-camera", onCam);
+  }, []);
+
   const cycleStyle = () => setStyleMenu((o) => !o);
 
   const saveHere = async () => {
