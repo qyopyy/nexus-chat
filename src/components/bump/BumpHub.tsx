@@ -59,7 +59,9 @@ import {
 } from "@/lib/bump";
 import { startBumpBackground, stopBumpBackground, updateBumpBackgroundOptions, WUMP_REFRESH_MS } from "@/lib/bumpBackground";
 import { appleMapsLink } from "@/lib/appleMaps";
-import { formatMeters } from "@/lib/location";
+import { formatMeters, geolocationSupport } from "@/lib/location";
+import { CAR_LOCATION_EVENT, carLocationNotice } from "@/lib/carMode";
+import { useCarMode } from "@/lib/useCarMode";
 import { fmtClock } from "@/lib/prefs";
 import { haptic } from "@/lib/haptics";
 import { isBumpApp, isNativeApp } from "@/lib/useMobile";
@@ -202,9 +204,23 @@ export default function BumpHub({
   const bumpOnly = standalone || isBumpApp();
   const quiet = useQuietHoursActive();
   const myUsername = me ? profiles[me]?.username || null : null;
+  const car = useCarMode();
+  const [locHint, setLocHint] = useState<string | null>(null);
   const musicPlaying = useBumpMusic((s) => s.playing);
   const musicCurrentId = useBumpMusic((s) => s.currentId);
   const musicTracks = useBumpMusic((s) => s.tracks);
+
+  useEffect(() => {
+    if (!car) {
+      setLocHint(null);
+      return;
+    }
+    const support = geolocationSupport();
+    if (support !== "ok") setLocHint(carLocationNotice(support));
+    const onNote = (ev: Event) => setLocHint((ev as CustomEvent<string>).detail || carLocationNotice("unavailable"));
+    window.addEventListener(CAR_LOCATION_EVENT, onNote);
+    return () => window.removeEventListener(CAR_LOCATION_EVENT, onNote);
+  }, [car]);
 
   useEffect(() => {
     if (!me) return;
@@ -842,9 +858,10 @@ export default function BumpHub({
         </header>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+      <div className={cn("min-h-0 flex-1", car && tab === "nearby" ? "relative overflow-hidden p-0" : "overflow-y-auto overscroll-contain p-4")}>
         {tab === "nearby" && (
-          <div className="mx-auto max-w-xl space-y-4">
+          <div className={cn(car ? "absolute inset-0" : "mx-auto max-w-xl space-y-4")}>
+            <div className={cn(car && "absolute inset-0")}>
             <WumpMap
               me={me}
               myLat={myLat}
@@ -885,11 +902,15 @@ export default function BumpHub({
               onNudge={(id, kind) => sendNudge(id, kind, false)}
               nudgeBurst={nudgeBurst}
               openPin={mapPin}
+              locationNote={car ? locHint : null}
               onPlaces={() => {
                 setPlacesPanel((v) => !v);
                 if (!live && !quietHoursActive()) void goLive();
               }}
             />
+            </div>
+            {!car && (
+            <>
             <WumpExplorePanel
               stats={explore}
               username={myUsername}
@@ -1243,6 +1264,8 @@ export default function BumpHub({
                 </button>
               </div>
             </section>
+            </>
+            )}
           </div>
         )}
 

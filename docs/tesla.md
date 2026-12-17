@@ -1,0 +1,27 @@
+# Nexus in a Tesla
+
+Tesla cars have no third-party app store. Nexus runs in the built-in browser, which is Chromium and identifies itself with `Tesla` or `QtCarBrowser` in the user agent. Model 3 and Model Y screens are about 1920×1200. Model S and Model X are about 2200×1300. The browser is touch-only: there is no hover and no keyboard shortcuts.
+
+## Open it
+
+1. In the car browser, go to `https://nexusproject.cc/car` and bookmark that page.
+2. Car layout turns on by itself when the user agent looks like a Tesla. The `/car` bookmark and `?car=1` force it on, including on a computer. `?car=0` forces the normal layout.
+3. Settings → Accessibility → Car layout is Auto, On, or Off. Off ignores the car browser until you choose Auto again. The `/car` bookmark still opens the car layout.
+
+Chat uses a landscape split: the conversation list stays beside the thread, with larger type, higher contrast, and touch targets about 56px. Wump gives the map the rest of the screen, with large zoom and recenter buttons. One-finger pan and pinch work in car layout.
+
+## Full screen
+
+The Tesla browser does not install a normal PWA or honor the usual Fullscreen API. A redirect through YouTube is allow-listed for theater mode:
+
+`https://www.youtube.com/redirect?q=https%3A%2F%2Fnexusproject.cc%2Fcar`
+
+In the car, the passenger notice includes a Full screen button that opens that redirect. YouTube may ask you to continue before the page returns in theater mode. Use that only while parked.
+
+## Location
+
+Geolocation is requested only when someone taps Go Live or Try again, not when the map opens. If the car browser has no location API, blocks permission, or cannot get a fix, the map stays usable: pan, zoom, and open saved places. The pin is simply absent.
+
+## Safety
+
+Car layout shows a short notice: chat is for passengers, or while parked. It does not add a control that has to be typed while driving.

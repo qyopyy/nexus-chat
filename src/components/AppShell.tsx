@@ -28,7 +28,7 @@ import EffectsLayer from "./effects/EffectsLayer";
 import ButtonFxBoot from "./ButtonFxBoot";
 import WelcomeSplash from "./WelcomeSplash";
 import ErrorBoundary from "./ErrorBoundary";
-import { useIsMobile } from "@/lib/useMobile";
+import { useCarMode, useCompactNav } from "@/lib/useCarMode";
 import { useHandsetReporter } from "@/lib/handset";
 import PhoneCommandHost from "@/components/phone/PhoneCommandHost";
 import { startSpotifySync } from "@/lib/spotifyUser";
@@ -74,7 +74,8 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
   const mobileSidebar = useApp((s) => s.mobileSidebar);
   const bootstrapped = useApp((s) => s.bootstrapped);
   const me = useApp((s) => s.profiles[userId]);
-  const mobile = useIsMobile();
+  const car = useCarMode();
+  const mobile = useCompactNav();
   const hub = useApp((s) => s.hub);
   const spaceKey = useApp((s) => s.spaces.map((x) => x.id).join(","));
 
@@ -340,7 +341,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
       {/* rail + sidebar */}
       <div className={cn("h-full shrink-0 md:flex", mobileSidebar ? "flex w-full md:w-auto" : "hidden")}>
         <ServerRail />
-        <aside className="flex h-full w-full flex-col bg-side md:w-[320px]">
+        <aside className={cn("h-full w-full flex-col bg-side md:w-[320px]", car && hub === "bump" ? "hidden" : "flex")}>
           <div className="min-h-0 flex-1">
             {spaceId ? (
               <ErrorBoundary label="Server" onReset={() => useApp.setState({ spaceId: null, conversationId: null })}>

@@ -19,7 +19,7 @@ import { snoozeConversation } from "@/lib/chatReminders";
 import { cn } from "@/lib/utils";
 import Avatar, { statusLabel } from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
-import { useIsMobile } from "@/lib/useMobile";
+import { useCompactNav } from "@/lib/useCarMode";
 import { fitCount } from "@/lib/uiFit";
 import BotsPanel from "./BotsPanel";
 import ChatSearch from "./ChatSearch";
@@ -40,7 +40,7 @@ export default function ChatHeader({
   stageExpanded: boolean;
   onToggleStage: () => void;
 }) {
-  const mobile = useIsMobile();
+  const mobile = useCompactNav();
   const [rooms, setRooms] = useState(false);
   const [bots, setBots] = useState(false);
   const [search, setSearch] = useState(false);

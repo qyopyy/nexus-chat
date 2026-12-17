@@ -13,6 +13,7 @@ import { roleRank } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import type { UserStatus } from "@/lib/types";
 import { H, Label, Select, Slider, Toggle } from "./settingsUi";
+import { CarModeSetting } from "@/components/car/CarChrome";
 import EncryptionSection from "./EncryptionSection";
 import { claimUsername, loadAliases, makePrimary, releaseUsername, useAliases } from "@/lib/usernames";
 import { NexusCredit, copyNexusAppLink } from "@/components/ui/NexusCredit";
@@ -388,6 +389,7 @@ export function AccessibilitySection() {
   return (
     <>
       <H>Accessibility</H>
+      <CarModeSetting />
       <Label>Motion</Label>
       <Toggle label="Reduce motion" hint="Turns off animations, transitions and moving effects across the app." checked={p.reduceMotion} onChange={(v) => setPref("reduceMotion", v)} />
       <Toggle label="Haptic feedback" hint="Little vibrations when you tap, send and react (phones)." checked={p.haptics} onChange={(v) => setPref("haptics", v)} />
