@@ -22,7 +22,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { readBatteryPct, type BumpNearby } from "@/lib/bump";
+import { watchBattery, type BumpNearby } from "@/lib/bump";
 import {
   wumpAvatarIcon,
   wumpPlaceIcon,
@@ -55,6 +55,7 @@ import { freshPin, motionClass, prefersReducedMotion, shortPlace, trailEventName
 import { distanceLabel, hangoutGroup, hangoutTitle, knownBatteryPct, metersBetween, type WumpShareMode } from "@/lib/wumpEdge";
 import { loadMyMoji, mojiFromId, mojiSvg, saveMyMoji, MOJI_HAIRS, MOJI_SKINS, type WumpMoji } from "@/lib/wumpMoji";
 import WumpArcade from "./WumpArcade";
+import WumpAlertToggles from "./WumpAlertToggles";
 import { toast, useApp } from "@/store/app";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
@@ -304,20 +305,7 @@ export default function WumpMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusRequest]);
 
-  useEffect(() => {
-    let stop = false;
-    const read = () => {
-      void readBatteryPct().then((n) => {
-        if (!stop) setMyBattery(knownBatteryPct(n));
-      });
-    };
-    read();
-    const t = setInterval(read, 60_000);
-    return () => {
-      stop = true;
-      clearInterval(t);
-    };
-  }, []);
+  useEffect(() => watchBattery((n) => setMyBattery(knownBatteryPct(n))), []);
 
   // Wump Plus cosmetics (emoji pins, colors) for everyone on the map
   const nearbyKey = nearby.map((n) => n.user_id).sort().join(",");
@@ -1342,6 +1330,12 @@ export default function WumpMap({
               </button>
             ))}
           </div>
+          <div className="mt-3">
+            <WumpAlertToggles compact />
+          </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-white/55">
+            Battery {batteryLabel != null ? `is ${batteryLabel}% and keeps counting while the Wump app is open with the screen locked.` : "shows when the phone reports it. The Wump app keeps counting while the screen is locked and the app is still running."}
+          </p>
           <p className="mt-2 text-[11px] leading-relaxed text-white/60">
             {shareMode === "ghost"
               ? "Ghost hides your pin. Friends still show on your map when the privacy update is on; until then, sharing stops."
