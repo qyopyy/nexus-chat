@@ -168,6 +168,10 @@ export type LMap = {
   getCenter?: () => { lat: number; lng: number };
   getBearing?: () => number;
   resetNorth?: () => void;
+  /** MapLibre tilt. Absent on engines that cannot pitch. */
+  setPitch?: (pitch: number) => void;
+  getPitch?: () => number;
+  project?: (c: [number, number]) => { x: number; y: number };
 };
 export type LTileLayer = { addTo: (m: LMap) => LTileLayer; remove?: () => void };
 export type LCircle = {
@@ -348,6 +352,8 @@ export const wumpAvatarIcon = (
     focus?: boolean;
     /** my location marker style */
     arrow?: "classic" | "arrow" | "beam" | "orb" | "ghost" | "comet";
+    /** Short chips: battery, speed, Home, music. One row, not a second name pill. */
+    badges?: string[];
   },
 ) => {
   if (opts.me && opts.arrow && opts.arrow !== "classic" && opts.arrow !== "ghost") return wumpArrowIcon(L, opts.arrow, opts.color || "#0ea5e9", opts.heading ?? null, !!opts.plus, opts.emoji ?? null);
@@ -364,9 +370,13 @@ export const wumpAvatarIcon = (
     : "";
   const opacity = opts.stale ? 0.45 : opts.arrow === "ghost" ? 0.5 : 1;
   const place = opts.place ? escHtml(opts.place.slice(0, opts.large ? 36 : 28)) : "";
-  const user = opts.username ? escHtml(`@${opts.username.slice(0, opts.large ? 22 : 18)}`) : "";
-  const meta = opts.label ? escHtml(opts.label) : "";
-  const lines = [user, place, meta].filter(Boolean);
+  const user = !opts.me && opts.username ? escHtml(`@${opts.username.slice(0, opts.large ? 22 : 18)}`) : "";
+  const meta = !opts.me && opts.label ? escHtml(opts.label) : "";
+  const lines = opts.me ? [place || "You"] : [user, place, meta].filter(Boolean).slice(0, 2);
+  const badges = (opts.badges || []).map((b) => escHtml(b)).filter(Boolean).slice(0, 3);
+  const badgeRow = badges.length
+    ? `<span style="position:absolute;left:50%;top:-2px;transform:translateX(-50%);white-space:nowrap;background:rgba(6,10,16,.92);color:#fff;font:800 9px system-ui;padding:1px 5px;border-radius:999px;border:1px solid rgba(255,255,255,.4)">${badges.join(" · ")}</span>`
+    : "";
   const labelPx = opts.large ? 16 : 9;
   const labelWidth = opts.large ? 220 : 148;
   const sub =
@@ -389,6 +399,7 @@ export const wumpAvatarIcon = (
         ${glyph}
       </div>
       ${pulse}
+      ${badgeRow}
       ${opts.plus ? `<span style="position:absolute;right:-3px;top:2px;width:16px;height:16px;border-radius:999px;background:#facc15;color:#000;font:900 10px system-ui;display:grid;place-items:center;border:2px solid #fff">✦</span>` : ""}
       ${sub}
     </div>

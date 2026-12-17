@@ -34,6 +34,8 @@ export default function WumpFriendsPanel({
   onSharePin,
   onFindOnMap,
   onRefresh,
+  hiddenIds = [],
+  onToggleHide,
 }: {
   friendIds: string[];
   nearbyById: Map<string, BumpNearby>;
@@ -43,6 +45,8 @@ export default function WumpFriendsPanel({
   onSharePin: (id: string) => void;
   onFindOnMap?: (id: string) => void;
   onRefresh?: () => void;
+  hiddenIds?: string[];
+  onToggleHide?: (id: string, hide: boolean) => void;
 }) {
   const me = useApp((s) => s.userId);
   const friendships = useApp((s) => s.friendships);
@@ -295,6 +299,11 @@ export default function WumpFriendsPanel({
                         <IconBtn label="Chat" accent onClick={() => onMessage(id)}>
                           <MessageCircle className="size-4" />
                         </IconBtn>
+                        {onToggleHide && (
+                          <IconBtn label={hiddenIds.includes(id) ? "Show on map" : "Ghost"} onClick={() => onToggleHide(id, !hiddenIds.includes(id))}>
+                            <span className="text-[10px] font-black">{hiddenIds.includes(id) ? "On" : "👻"}</span>
+                          </IconBtn>
+                        )}
                       </div>
                     </div>
                   </li>

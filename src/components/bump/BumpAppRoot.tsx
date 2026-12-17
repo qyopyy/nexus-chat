@@ -3,8 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
-  ExternalLink,
-  LogOut,
   MapPinned,
   MessageCircle,
   Music2,
@@ -21,9 +19,7 @@ import { useApp } from "@/store/app";
 import { loadProfiles, refreshFriends } from "@/lib/data";
 import { refreshBadges } from "@/lib/admin";
 import { useRealtime } from "@/lib/realtime";
-import { useBumpMusic } from "@/lib/bumpMusic";
 import { bumpInbox } from "@/lib/bump";
-import { WUMP, WUMP_GRADIENT, WUMP_TAGLINE } from "@/lib/wumpBrand";
 import AuthScreen, { ResetPasswordScreen } from "@/components/AuthScreen";
 import SetupScreen from "@/components/SetupScreen";
 import BumpHub from "@/components/bump/BumpHub";
@@ -44,7 +40,6 @@ export default function BumpAppRoot() {
   const bootstrapped = useApp((s) => s.bootstrapped);
   const friendships = useApp((s) => s.friendships);
   const userId = session?.user?.id ?? null;
-  const playing = useBumpMusic((s) => s.playing);
 
   const pendingFriends = useMemo(
     () => friendships.filter((f) => f.status === "pending" && f.addressee_id === userId).length,
@@ -116,8 +111,8 @@ export default function BumpAppRoot() {
   if (!isConfigured) return <SetupScreen />;
   if (session === undefined) {
     return (
-      <div className="grid h-full place-items-center bg-[#0a0610]">
-        <div className="size-10 animate-spin rounded-full border-4 border-[#ff4d6d] border-t-transparent" />
+      <div className="wump-vice fixed inset-0 grid place-items-center">
+        <div className="size-10 animate-spin rounded-full border-4 border-[#00e5ff] border-t-transparent" />
       </div>
     );
   }
@@ -126,8 +121,8 @@ export default function BumpAppRoot() {
   if (needsMfa) return <AuthScreen initialMode="mfa" />;
   if (!bootstrapped) {
     return (
-      <div className="grid h-full place-items-center bg-[#0a0610]">
-        <div className="size-10 animate-spin rounded-full border-4 border-[#ff4d6d] border-t-transparent" />
+      <div className="wump-vice fixed inset-0 grid place-items-center">
+        <div className="size-10 animate-spin rounded-full border-4 border-[#00e5ff] border-t-transparent" />
       </div>
     );
   }
@@ -143,66 +138,11 @@ export default function BumpAppRoot() {
   ];
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#0a0610] text-txt">
-      <header className="relative shrink-0 overflow-hidden border-b border-white/10 pt-safe-3">
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background: `${WUMP_GRADIENT}, linear-gradient(180deg,#1a0a14 0%,#0a0610 100%)`,
-            backgroundBlendMode: "soft-light, normal",
-            opacity: 0.95,
-          }}
-        />
-        <div className="relative flex items-center gap-3 px-4 pb-3 pt-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/wump-icon.png"
-            alt=""
-            className="size-11 rounded-2xl object-cover shadow-lg shadow-fuchsia-900/40 ring-1 ring-white/15"
-            width={44}
-            height={44}
-          />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-extrabold tracking-tight text-white">{WUMP}</h1>
-              {playing && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-pink-500/25 px-2 py-0.5 text-[10px] font-bold text-pink-200">
-                  <span className="size-1.5 animate-pulse rounded-full bg-pink-300" /> Listening
-                </span>
-              )}
-            </div>
-            <p className="truncate text-[12px] text-white/55">{WUMP_TAGLINE} · same Nexus account</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setNav("friends")}
-            className="relative hidden items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15 sm:inline-flex"
-          >
-            <UserRound className="size-3.5" /> Friends
-            {pendingFriends > 0 && (
-              <span className="absolute -top-1 -right-1 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
-                {pendingFriends}
-              </span>
-            )}
-          </button>
-          <a
-            href="https://nexusproject.cc"
-            className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
-          >
-            Nexus <ExternalLink className="size-3" />
-          </a>
-          <button
-            type="button"
-            aria-label="Sign out"
-            onClick={() => void supabase.auth.signOut()}
-            className="grid size-9 place-items-center rounded-full bg-white/10 text-white hover:bg-white/15"
-          >
-            <LogOut className="size-4" />
-          </button>
-        </div>
-      </header>
-
-      <div className="min-h-0 flex-1 overflow-hidden">
+    <div
+      className="wump-vice fixed inset-0 overflow-hidden text-txt"
+      style={{ ["--wump-dock" as string]: "calc(3.65rem + env(safe-area-inset-bottom, 0px))" }}
+    >
+      <div className="absolute inset-0 min-h-0">
         <BumpHub
           standalone
           hideChromeTabs
@@ -224,9 +164,13 @@ export default function BumpAppRoot() {
         />
       </div>
 
-      <BumpMiniPlayer onOpen={() => setNav("music")} />
+      <div className="pointer-events-none absolute inset-x-0 z-40" style={{ bottom: "var(--wump-dock)" }}>
+        <div className="pointer-events-auto">
+          <BumpMiniPlayer onOpen={() => setNav("music")} />
+        </div>
+      </div>
 
-      <nav className="shrink-0 border-t border-white/10 bg-[#071a10]/95 pb-safe backdrop-blur-xl">
+      <nav className="wump-dock absolute inset-x-0 bottom-0 z-40 pb-safe backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {items.map((it) => {
             const active = nav === it.id;
@@ -238,19 +182,19 @@ export default function BumpAppRoot() {
                 onClick={() => setNav(it.id)}
                 className={cn(
                   "relative flex min-h-12 min-w-[3.35rem] flex-1 flex-col items-center justify-center gap-0.5 px-1 pt-1.5 pb-1 transition",
-                  active ? "text-[#86efac]" : "text-white/45",
+                  active ? "text-[#7af6ff]" : "text-white/45",
                 )}
               >
                 <span className="relative">
                   {it.icon}
                   {badge > 0 && (
-                    <span className="absolute -top-1.5 -right-2 grid min-w-[1rem] place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-bold leading-none text-white">
+                    <span className="absolute -top-1.5 -right-2 grid min-w-[1rem] place-items-center rounded-full bg-[#ff2bd6] px-1 text-[9px] font-bold leading-none text-white">
                       {badge > 99 ? "99+" : badge}
                     </span>
                   )}
                 </span>
                 <span className="text-[10px] font-semibold tracking-wide">{it.label}</span>
-                {active && <span className="absolute inset-x-5 bottom-0 h-0.5 rounded-full bg-[#86efac]" />}
+                {active && <span className="absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-[#ff2bd6] shadow-[0_0_10px_#ff2bd6]" />}
               </button>
             );
           })}
