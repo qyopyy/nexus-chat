@@ -57,6 +57,7 @@ import { distanceLabel, hangoutGroup, hangoutTitle, knownBatteryPct, metersBetwe
 import { loadMyMoji, mojiFromId, mojiSvg, saveMyMoji, MOJI_HAIRS, MOJI_SKINS, type WumpMoji } from "@/lib/wumpMoji";
 import { WALKER_OUTFITS, buyOutfit, loadWalker, nextRank, noteWalk, rankForXp, saveWalker, type WalkerState } from "@/lib/wumpWalker";
 import WumpArcade from "./WumpArcade";
+import WumpCarDesk from "./WumpCarDesk";
 import WumpAlertToggles from "./WumpAlertToggles";
 import { toast, useApp } from "@/store/app";
 import { cn } from "@/lib/utils";
@@ -273,6 +274,7 @@ export default function WumpMap({
   const [tilt, setTilt] = useState(false);
   const [burst, setBurst] = useState<{ id: number; emoji: string } | null>(null);
   const [arcade, setArcade] = useState(false);
+  const [carDesk, setCarDesk] = useState(false);
   const [mojiOpen, setMojiOpen] = useState(false);
   const [myMoji, setMyMoji] = useState<WumpMoji | null>(null);
   const [walker, setWalker] = useState<WalkerState | null>(null);
@@ -1146,6 +1148,15 @@ export default function WumpMap({
         </button>
         <button
           type="button"
+          onClick={() => setCarDesk(true)}
+          className="wump-glass grid size-10 place-items-center rounded-full text-[#7af6ff]"
+          aria-label="Car, Bluetooth, and AirPods"
+          title="Car and audio"
+        >
+          <Car className="size-4" />
+        </button>
+        <button
+          type="button"
           onClick={() => window.dispatchEvent(new Event("wump-show-wifi"))}
           className="wump-glass grid size-10 place-items-center rounded-full text-[#7af6ff]"
           aria-label="Free Wi-Fi nearby"
@@ -1630,6 +1641,19 @@ export default function WumpMap({
       </div>}
 
       {arcade && <WumpArcade onClose={() => setArcade(false)} />}
+      {carDesk && (
+        <WumpCarDesk
+          onClose={() => setCarDesk(false)}
+          onShow={(lat, lng) => {
+            setCarDesk(false);
+            followRef.current = false;
+            setFollow(false);
+            const map = mapRef.current;
+            if (map?.flyTo) map.flyTo([lat, lng], 16, { duration: 0.6 });
+            else map?.setView([lat, lng], 16);
+          }}
+        />
+      )}
       {mojiOpen && myMoji && (
         <div className="wump-glass absolute inset-x-3 z-40 rounded-3xl p-4 text-white" style={{ bottom: "calc(var(--wump-dock, 0px) + 0.75rem)" }}>
           <div className="mb-2 flex items-center">
