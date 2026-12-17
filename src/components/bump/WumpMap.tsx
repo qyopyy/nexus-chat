@@ -37,6 +37,7 @@ import { effectiveLook, useWumpLook, wumpTheme } from "@/lib/wumpLook";
 import { formatMeters } from "@/lib/location";
 import { CAR_MODE_EVENT } from "@/lib/carMode";
 import { useCarMode } from "@/lib/useCarMode";
+import { useTeslaMapPins } from "@/components/tesla/TeslaMapPins";
 import { wumpGeocode, wumpPlaceShort } from "@/lib/wumpGeocode";
 import type { WumpSavedPlace } from "@/lib/wumpPlaces";
 import { wumpProfileUrl } from "@/lib/wumpPlaces";
@@ -162,6 +163,7 @@ export default function WumpMap({
   const followRef = useRef(true);
   const userPannedRef = useRef(false);
   const [ready, setReady] = useState(false);
+  useTeslaMapPins(mapRef, LRef, ready, car);
   const [mapEpoch, setMapEpoch] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [follow, setFollow] = useState(true);

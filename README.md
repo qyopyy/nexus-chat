@@ -66,7 +66,7 @@ The main application runs with Next.js. Open `http://localhost:3000`; the pre-sa
 
 ### Tesla browser
 
-Bookmark `/car` in the car browser. The landscape layout also turns on when the user agent contains `Tesla` or `QtCarBrowser`, and on a computer with `?car=1`. See [Nexus in a Tesla](docs/tesla.md).
+Bookmark `/car` in the car browser. The landscape layout also turns on when the user agent contains `Tesla` or `QtCarBrowser`, and on a computer with `?car=1`. See [Nexus in a Tesla](docs/tesla.md). Connecting a Tesla account (battery, charging, and the car on the Wump map) is separate: [Tesla Fleet API](docs/tesla-fleet.md).
 
 For a production build, run `npm run build`, then `npm start`. Validate changes with `npm run typecheck` and `npm test`.
 
