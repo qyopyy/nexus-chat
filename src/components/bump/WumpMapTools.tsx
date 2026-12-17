@@ -14,6 +14,7 @@ import { wumpCreateMeetup, wumpRsvp } from "@/lib/wumpTogether";
 import { useApp, toast } from "@/store/app";
 import { cn } from "@/lib/utils";
 import { useCarMode } from "@/lib/useCarMode";
+import { arrivalCharge, arrivalMessage, chargerRadiusMeters } from "@/lib/wumpTesla";
 import { bumpSearchPeople, bumpSearchSongs, bumpSetSong, type BumpPerson, type BumpSong } from "@/lib/bump";
 import Avatar from "@/components/ui/Avatar";
 import { WumpTrackPlayer } from "./WumpProfileBits";
@@ -43,6 +44,7 @@ export default function WumpMapTools({
   LRef,
   ready,
   me,
+  tesla = null,
   tap,
   onClearTap,
   onSavePlace,
@@ -54,6 +56,8 @@ export default function WumpMapTools({
   LRef: React.RefObject<LeafletNS | null>;
   ready: boolean;
   me: [number, number] | null;
+  /** Linked car, when it has a location. Drive routes can start here. */
+  tesla?: { name: string; lat: number; lng: number; rangeKm: number | null; battery: number | null } | null;
   tap: { lat: number; lng: number; name: string; locality: string | null } | null;
   onClearTap: () => void;
   onSavePlace?: (place: { name: string; lat: number; lng: number; locality?: string | null; source: "map" | "live" | "tap" }) => void | Promise<void>;
@@ -79,6 +83,7 @@ export default function WumpMapTools({
   const [catBusy, setCatBusy] = useState(false);
   const [sel, setSel] = useState<MapPlace | null>(null);
   const [mode, setMode] = useState<Mode>("walk");
+  const [fromCar, setFromCar] = useState(false);
   const [route, setRoute] = useState<WumpRoute | null>(null);
   const [routeBusy, setRouteBusy] = useState(false);
   const [steps, setSteps] = useState(false);
@@ -206,14 +211,16 @@ export default function WumpMapTools({
       clearPois();
       return;
     }
-    const at = center();
+    const fromTesla = (c === "charging" || c === "fuel") && tesla != null;
+    const at = fromTesla ? ([tesla.lat, tesla.lng] as [number, number]) : center();
     if (!at) return;
+    const radius = fromTesla ? chargerRadiusMeters(tesla.rangeKm) : undefined;
     setCat(c);
     setCatBusy(true);
     setErr(null);
     clearPois();
     try {
-      const list = await nearbyPlaces(at, c);
+      const list = await nearbyPlaces(at, c, radius);
       const L = LRef.current;
       const map = mapRef.current;
       setPois(list);
@@ -226,17 +233,18 @@ export default function WumpMapTools({
         });
         if (list.length) map.fitBounds([at, ...list.map((p) => [p.lat, p.lng] as [number, number])], { padding: [40, 40], maxZoom: 16 });
       }
-      if (!list.length) setErr("Nothing like that within 1.2 km");
+      if (!list.length) setErr(radius ? `Nothing like that within ${(radius / 1000).toFixed(1)} km of the car` : "Nothing like that within 1.2 km");
     } catch (e) {
       setErr((e as Error).message);
     }
     setCatBusy(false);
   };
 
-  const directions = async (m: Mode = mode, origin = me ?? center()) => {
+  const carOrigin = (): [number, number] | null => (fromCar && tesla ? [tesla.lat, tesla.lng] : null);
+  const directions = async (m: Mode = mode, origin = carOrigin() ?? me ?? center()) => {
     if (!sel) return;
     const from = origin;
-    if (!from) return setErr("Turn on Live (or allow location) for directions");
+    if (!from) return setErr(tesla ? "Choose From car, or turn on Live for directions" : "Turn on Live (or allow location) for directions");
     setMode(m);
     setRouteBusy(true);
     setErr(null);
@@ -526,6 +534,7 @@ export default function WumpMapTools({
                   Steps <ChevronDown className={cn("size-3.5 transition", steps && "rotate-180")} />
                 </button>
               </div>
+              {fromCar && tesla ? <p className={cn("mt-1 font-bold text-slate-800", car ? "text-base" : "text-xs")}>{arrivalMessage(arrivalCharge(tesla.rangeKm, tesla.battery, route.distance))}</p> : null}
               {steps && (
                 <ol className="mt-2 max-h-36 space-y-1 overflow-y-auto text-[12px] text-slate-600">
                   {route.steps.map((s, i) => (
@@ -554,6 +563,21 @@ export default function WumpMapTools({
                 </button>
               ))}
             </div>
+            {tesla ? (
+              <button
+                type="button"
+                aria-pressed={fromCar}
+                onClick={() => {
+                  const next = !fromCar;
+                  setFromCar(next);
+                  if (next) void directions("drive", [tesla.lat, tesla.lng]);
+                  else void directions(mode, me ?? center());
+                }}
+                className={cn("rounded-xl px-3 font-bold", car ? "min-h-12 text-base" : "h-8 text-[11px]", fromCar ? "bg-[#e11d2e] text-white" : "bg-slate-100 text-slate-700")}
+              >
+                From car
+              </button>
+            ) : null}
             <button disabled={routeBusy} onClick={() => void directions()} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800 disabled:opacity-60">
               {routeBusy ? <Loader2 className="size-3.5 animate-spin" /> : <Navigation className="size-3.5" />} {route ? "Update" : "Directions"}
             </button>
