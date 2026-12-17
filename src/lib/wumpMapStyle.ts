@@ -77,9 +77,9 @@ export function resolveWumpStyles(keys: WumpStyleKeys = {}): Record<WumpMapStyle
   return {
     streets: `${OPENFREE}/liberty`,
     dark: `${OPENFREE}/dark`,
-    satellite: raster("Satellite", [{ id: "satellite", tiles: [ESRI], attribution: "© Esri, Maxar, Earthstar Geographics", maxzoom: 18 }]),
+    satellite: raster("Satellite", [{ id: "satellite", tiles: [ESRI], attribution: "© Esri, Maxar, Earthstar Geographics", maxzoom: 19 }]),
     hybrid: raster("Hybrid", [
-      { id: "satellite", tiles: [ESRI], attribution: "© Esri, Maxar, Earthstar Geographics", maxzoom: 18 },
+      { id: "satellite", tiles: [ESRI], attribution: "© Esri, Maxar, Earthstar Geographics", maxzoom: 19 },
       { id: "labels", tiles: [ESRI_LABELS], attribution: "© Esri", maxzoom: 19 },
     ]),
     outdoors: raster("Outdoors", [{ id: "topo", tiles: [TOPO], attribution: "© OpenStreetMap © OpenTopoMap (CC-BY-SA)", maxzoom: 17 }]),

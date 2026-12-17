@@ -970,6 +970,7 @@ export default function BumpHub({
               onGoLive={() => void goLive()}
               onSavePlace={(p) => handleSavePlace(p)}
               onMessagePerson={(id) => openMessages(id)}
+              onQuickChat={(id, text) => void bumpSendMessage(id, text)}
               onFocusChange={setFocusFriend}
               onUpgradePlus={() => setTab("plus")}
               onNudge={(id, kind) => sendNudge(id, kind, false)}

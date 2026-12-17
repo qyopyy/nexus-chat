@@ -802,6 +802,9 @@ html.streamer .sensitive:hover { filter: none; }
 .wump-edge .wump-search { top: calc(env(safe-area-inset-top, 0px) + 3.35rem) !important; right: 4.25rem !important; }
 .wump-edge .wump-side { top: calc(env(safe-area-inset-top, 0px) + 0.5rem) !important; }
 .wump-edge .wump-float { bottom: calc(var(--wump-dock, 0px) + 0.85rem) !important; }
+.wump-edge .wump-float.wump-slot-2 { bottom: calc(var(--wump-dock, 0px) + 4.35rem) !important; }
+.wump-edge .wump-float.wump-slot-3 { bottom: calc(var(--wump-dock, 0px) + 7.85rem) !important; }
+.wump-edge .wump-float.wump-slot-4 { bottom: calc(var(--wump-dock, 0px) + 11.35rem) !important; }
 .wump-edge .wump-bottom-card { bottom: calc(var(--wump-dock, 0px) + 0.85rem) !important; }
 
 /* Night city chrome: deep black, Vice cyan, and a thin magenta edge. The map stays readable. */

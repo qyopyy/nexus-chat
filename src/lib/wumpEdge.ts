@@ -59,6 +59,16 @@ export function hangoutTitle(people: { name: string }[]) {
   return people.length === 1 ? `${who} is nearby` : `Hanging out · ${who}`;
 }
 
+/** Metres and kilometres together, so a nearby friend is never only one unit. */
+export function distanceLabel(meters: number | null | undefined) {
+  if (meters == null || !Number.isFinite(meters) || meters < 0) return null;
+  const m = Math.max(0, Math.round(meters));
+  const km = m / 1000;
+  const kmText = km < 10 ? km.toFixed(2) : km.toFixed(1);
+  const grouped = String(m).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${grouped} m · ${kmText} km`;
+}
+
 /** Rough walk time from a straight-line distance. Real directions replace this when the route API answers. */
 export function walkMinutes(meters: number | null | undefined) {
   if (meters == null || !Number.isFinite(meters) || meters < 0) return null;

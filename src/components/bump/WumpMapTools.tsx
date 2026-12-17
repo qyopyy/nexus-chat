@@ -239,6 +239,13 @@ export default function WumpMapTools({
     }
     setCatBusy(false);
   };
+  const showCatRef = useRef(showCat);
+  showCatRef.current = showCat;
+  useEffect(() => {
+    const onWifi = () => void showCatRef.current("wifi");
+    window.addEventListener("wump-show-wifi", onWifi);
+    return () => window.removeEventListener("wump-show-wifi", onWifi);
+  }, []);
 
   const carOrigin = (): [number, number] | null => (fromCar && tesla ? [tesla.lat, tesla.lng] : null);
   const directions = async (m: Mode = mode, origin = carOrigin() ?? me ?? center()) => {

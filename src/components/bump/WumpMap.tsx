@@ -3,10 +3,14 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   BookmarkPlus,
+  Car,
   Compass,
+  Crown,
   Crosshair,
+  Gamepad2,
   Layers,
   Lock,
+  Wifi,
   LocateFixed,
   Minus,
   Pause,
@@ -48,7 +52,9 @@ import { wumpFriendTrail, wumpListMeetups, wumpMyTrail, wumpRoleEmoji, wumpRsvp,
 import { addCheckin, myCheckins, type CheckIn } from "@/lib/wumpLive";
 import { getRoute } from "@/lib/wumpMapApi";
 import { freshPin, motionClass, prefersReducedMotion, shortPlace, trailEventName } from "@/lib/hundred";
-import { hangoutGroup, hangoutTitle, knownBatteryPct, metersBetween, selfPinCaption, type WumpShareMode } from "@/lib/wumpEdge";
+import { distanceLabel, hangoutGroup, hangoutTitle, knownBatteryPct, metersBetween, type WumpShareMode } from "@/lib/wumpEdge";
+import { loadMyMoji, mojiFromId, mojiSvg, saveMyMoji, MOJI_HAIRS, MOJI_SKINS, type WumpMoji } from "@/lib/wumpMoji";
+import WumpArcade from "./WumpArcade";
 import { toast, useApp } from "@/store/app";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
@@ -105,6 +111,7 @@ export default function WumpMap({
   onGoLive,
   onSavePlace,
   onMessagePerson,
+  onQuickChat,
   onFocusChange,
   onUpgradePlus,
   onNudge,
@@ -145,6 +152,7 @@ export default function WumpMap({
   onGoLive?: () => void;
   onSavePlace?: (place: { name: string; lat: number; lng: number; locality?: string | null; source: "map" | "live" | "tap" }) => void | Promise<void>;
   onMessagePerson?: (id: string) => void;
+  onQuickChat?: (id: string, text: string) => void;
   /** "Live with" a friend started / stopped — lets the hub poll faster */
   onFocusChange?: (id: string | null) => void;
   onUpgradePlus?: () => void;
@@ -257,6 +265,12 @@ export default function WumpMap({
   const [fogOn, setFogOn] = useState(false);
   const [tilt, setTilt] = useState(false);
   const [burst, setBurst] = useState<{ id: number; emoji: string } | null>(null);
+  const [arcade, setArcade] = useState(false);
+  const [mojiOpen, setMojiOpen] = useState(false);
+  const [myMoji, setMyMoji] = useState<WumpMoji | null>(null);
+  useEffect(() => {
+    if (me) setMyMoji(loadMyMoji(me));
+  }, [me]);
   const PLUS_STYLES: WumpMapStyle[] = ["satellite", "hybrid", "outdoors"];
   const visibleNearby = nearby.filter((n) => !hiddenFriends.includes(n.user_id));
 
@@ -552,6 +566,7 @@ export default function WumpMap({
         arrow?: "classic" | "arrow" | "beam" | "orb" | "ghost" | "comet";
         large?: boolean;
         badges?: string[];
+        face?: string | null;
       },
     ) => {
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
@@ -616,26 +631,44 @@ export default function WumpMap({
         username: null,
         heading: myHeading ?? null,
         large: car,
+        face: plus?.pin_emoji ? null : mojiSvg(myMoji || mojiFromId(me)),
         badges: [
           mineBattery != null ? `${mineBattery}%` : "",
           shareMode === "ghost" ? "Ghost" : shareMode === "frozen" ? "Frozen" : shareMode === "blurred" ? "Blurred" : "",
         ].filter(Boolean),
       });
 
-      // Accuracy circle
-      const r = Math.max(12, Math.min(myAccuracy ?? 40, 180));
-      if (accuracyRef.current) {
+      // Precision circle: exact stays tight, blurred is the 1 km city grid, ghost draws none.
+      const r =
+        shareMode === "ghost"
+          ? 0
+          : shareMode === "blurred"
+            ? 1000
+            : shareMode === "precise"
+              ? Math.max(8, Math.min(myAccuracy ?? 20, 35))
+              : Math.max(12, Math.min(myAccuracy ?? 40, 180));
+      const circleMode = shareMode;
+      if (accuracyRef.current && (accuracyRef.current as { mode?: string }).mode !== circleMode) {
+        accuracyRef.current.remove();
+        accuracyRef.current = null;
+      }
+      if (r <= 0) {
+        accuracyRef.current?.remove();
+        accuracyRef.current = null;
+      } else if (accuracyRef.current) {
         accuracyRef.current.setLatLng([myLat, myLng]);
         accuracyRef.current.setRadius(r);
       } else if (L.circle) {
+        const color = shareMode === "blurred" ? "#ff2bd6" : "#00e5ff";
         accuracyRef.current = L.circle([myLat, myLng], {
           radius: r,
-          color: "#38bdf8",
+          color,
           weight: 1,
-          fillColor: "#38bdf8",
-          fillOpacity: 0.12,
+          fillColor: color,
+          fillOpacity: shareMode === "blurred" ? 0.08 : 0.14,
           interactive: false,
         }).addTo(map);
+        (accuracyRef.current as { mode?: string }).mode = circleMode;
       }
 
       // Breadcrumb trail (last ~40 samples)
@@ -692,7 +725,8 @@ export default function WumpMap({
         plus: !!ps,
         focus: n.user_id === withId,
         initial: name.slice(0, 1),
-        label: ageTxt ? `${dist} · ${ageTxt}` : dist,
+        label: distanceLabel(n.meters) || (ageTxt ? `${dist} · ${ageTxt}` : dist),
+        face: ps?.pin_emoji ? null : mojiSvg(mojiFromId(n.user_id)),
         place: role ? null : place,
         username,
         heading: n.heading ?? null,
@@ -804,6 +838,7 @@ export default function WumpMap({
     layers.saved,
     car,
     myBattery,
+    myMoji,
     shareMode,
     hiddenFriends,
   ]);
@@ -1067,15 +1102,26 @@ export default function WumpMap({
             </span>
           </button>
         )}
+        {visibleNearby.length > 0 && (
+          <div className="wump-glass flex max-w-full items-center gap-2 rounded-2xl px-2.5 py-1.5 text-[11px] font-semibold">
+            <Car className="size-3.5 shrink-0 text-[#7af6ff]" />
+            <span className="min-w-0 flex-1 truncate">
+              {teslaOnMap ? teslaOnMap.name : "Nearby"}
+              {" · "}
+              {visibleNearby.filter((n) => n.activity === "drive").length
+                ? `${visibleNearby.filter((n) => n.activity === "drive").length} driving`
+                : `${visibleNearby.length} friends`}
+              {visibleNearby[0] ? ` · ${distanceLabel(visibleNearby[0].meters)}` : ""}
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="wump-side absolute top-3 right-3 z-10 flex flex-col items-center gap-2">
         {me && (
           <button
             type="button"
-            onClick={() => {
-              if (myUsername && onOpenProfilePage) onOpenProfilePage(myUsername);
-            }}
+            onClick={() => setMojiOpen(true)}
             className="group relative"
             aria-label={myUsername ? `Open @${myUsername}` : "Profile"}
             title={myUsername ? `@${myUsername}` : "Profile"}
@@ -1091,21 +1137,21 @@ export default function WumpMap({
         )}
         <button
           type="button"
-          onClick={() => (onFriends || onSearch)()}
-          className="wump-glass grid size-10 place-items-center rounded-full text-white backdrop-blur transition hover:bg-white/10"
-          aria-label="Friends"
-          title="Friends"
-        >
-          <UserPlus className="size-4" />
-        </button>
-        <button
-          type="button"
           onClick={onScratch}
           className="grid size-10 place-items-center rounded-full bg-[#ff2bd6] text-white shadow-[0_8px_20px_rgba(255,43,214,0.4)] transition hover:bg-[#ff57e0]"
           aria-label="Chat"
           title="Chat"
         >
           <MessageCircle className="size-4" />
+        </button>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new Event("wump-show-wifi"))}
+          className="wump-glass grid size-10 place-items-center rounded-full text-[#7af6ff]"
+          aria-label="Free Wi-Fi nearby"
+          title="Free Wi-Fi"
+        >
+          <Wifi className="size-4" />
         </button>
         <button
           type="button"
@@ -1143,7 +1189,7 @@ export default function WumpMap({
         )}
       </div>
 
-      {teslaOnMap ? (
+      {teslaOnMap && visibleNearby.length > 0 ? (
         <div className={car ? "absolute top-20 left-4 z-20" : "absolute top-16 left-3 z-20"}>
           <WumpTeslaCard
             car={teslaOnMap}
@@ -1261,6 +1307,7 @@ export default function WumpMap({
           ghosted={hiddenFriends.includes(withId)}
           onToggleGhost={onToggleFriendHide ? () => onToggleFriendHide(withId, !hiddenFriends.includes(withId)) : undefined}
           docked={edge}
+          onQuickChat={onQuickChat}
         />
       )}
 
@@ -1410,12 +1457,32 @@ export default function WumpMap({
           </button>
         </div>
       )}
+      <button
+        type="button"
+        onClick={() => setArcade(true)}
+        className="wump-glass wump-float wump-slot-3 absolute left-4 z-10 grid size-11 place-items-center rounded-full text-[#ffe56a]"
+        aria-label="Arcade"
+        title="Arcade"
+      >
+        <Gamepad2 className="size-4" />
+      </button>
+      {onUpgradePlus && (
+        <button
+          type="button"
+          onClick={onUpgradePlus}
+          className="wump-glass wump-float wump-slot-4 absolute left-4 z-10 grid size-11 place-items-center rounded-full text-[#ff7ae0]"
+          aria-label="Premium"
+          title="Wump Plus"
+        >
+          <Crown className="size-4" />
+        </button>
+      )}
       {onShareMode && (
         <button
           type="button"
           onClick={() => setPrivacyOpen((v) => !v)}
           className={cn(
-            "wump-float absolute left-4 z-10 grid place-items-center rounded-full bg-white/90 text-slate-800 shadow-lg ring-1 ring-black/5",
+            "wump-glass wump-float wump-slot-2 absolute left-4 z-10 grid place-items-center rounded-full text-white",
             car ? "bottom-44 size-16" : edge ? "size-11" : "bottom-44 size-11",
             shareMode === "ghost" && "bg-slate-900 text-white",
           )}
@@ -1546,6 +1613,31 @@ export default function WumpMap({
         </button>
       </div>}
 
+      {arcade && <WumpArcade onClose={() => setArcade(false)} />}
+      {mojiOpen && myMoji && (
+        <div className="wump-glass absolute inset-x-3 z-40 rounded-3xl p-4 text-white" style={{ bottom: "calc(var(--wump-dock, 0px) + 0.75rem)" }}>
+          <div className="mb-2 flex items-center">
+            <div className="flex-1 text-sm font-bold">Your cartoon</div>
+            <button type="button" className="text-xs font-bold text-white/60" onClick={() => setMojiOpen(false)}>Done</button>
+          </div>
+          <div className="mb-3 h-16 w-16" dangerouslySetInnerHTML={{ __html: mojiSvg(myMoji) }} />
+          <div className="mb-2 flex gap-2">
+            {MOJI_SKINS.map((skin) => (
+              <button key={skin} type="button" className="size-7 rounded-full ring-2 ring-white/30" style={{ background: skin }} onClick={() => { const next = { ...myMoji, skin }; setMyMoji(next); saveMyMoji(next); }} />
+            ))}
+          </div>
+          <div className="mb-2 flex gap-2">
+            {MOJI_HAIRS.map((hair) => (
+              <button key={hair} type="button" className="size-7 rounded-full ring-2 ring-white/30" style={{ background: hair }} onClick={() => { const next = { ...myMoji, hair }; setMyMoji(next); saveMyMoji(next); }} />
+            ))}
+          </div>
+          <div className="flex gap-2">
+            {(["smile", "cool", "wink"] as const).map((mood) => (
+              <button key={mood} type="button" className="rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold" onClick={() => { const next = { ...myMoji, mood }; setMyMoji(next); saveMyMoji(next); }}>{mood}</button>
+            ))}
+          </div>
+        </div>
+      )}
       {profileHref && (
         <a href={profileHref} className="sr-only">
           Profile @{myUsername}
