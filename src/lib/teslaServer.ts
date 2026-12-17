@@ -16,13 +16,15 @@ import {
   type TeslaRegion,
   type TeslaTokenSet,
   type TeslaVehicle,
+  blankTelemetry,
   parseVehicleData,
   parseVehicleList,
+  vehicleDataPath,
 } from "./teslaFleet";
 
 export const TESLA_COOKIE = "nx_tesla_oauth";
 
-type Pending = { state: string; jwt: string; exp: number };
+type Pending = { state: string; jwt: string; exp: number; next?: string };
 
 export function teslaCookieOptions(maxAge: number) {
   return {
@@ -234,6 +236,17 @@ async function fleetGet(account: AccountRow, path: string) {
   return JSON.parse(text) as unknown;
 }
 
+async function readVehicleData(account: AccountRow, id: string) {
+  try {
+    return await fleetGet(account, vehicleDataPath(id));
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    const code = (error as { code?: string }).code;
+    if (code === "asleep" || status === 408 || status !== 400) throw error;
+    return fleetGet(account, `/api/1/vehicles/${encodeURIComponent(id)}/vehicle_data`);
+  }
+}
+
 export async function listTeslaVehicles(jwt: string): Promise<{ connected: boolean; region: TeslaRegion | null; location: boolean; vehicles: TeslaVehicle[] }> {
   if (!teslaConfigured()) {
     const error = new Error("Tesla isn't configured on this server.") as Error & { code: string; status: number };
@@ -254,20 +267,20 @@ export async function listTeslaVehicles(jwt: string): Promise<{ connected: boole
   const vehicles: TeslaVehicle[] = [];
   for (const car of listed) {
     if (car.state !== "online") {
-      vehicles.push({ ...car, battery: null, charging: null, lat: null, lng: null, heading: null });
+      vehicles.push({ ...car, ...blankTelemetry() });
       continue;
     }
     try {
-      const data = await fleetGet(account, `/api/1/vehicles/${encodeURIComponent(car.id)}/vehicle_data`);
+      const data = await readVehicleData(account, car.id);
       vehicles.push({ ...car, ...parseVehicleData(data, shareLocation) });
     } catch (error) {
       const code = (error as { code?: string; status?: number }).code;
       const status = (error as { status?: number }).status;
       if (code === "asleep" || status === 408) {
-        vehicles.push({ ...car, state: "asleep", battery: null, charging: null, lat: null, lng: null, heading: null });
+        vehicles.push({ ...car, state: "asleep", ...blankTelemetry() });
         continue;
       }
-      vehicles.push({ ...car, battery: null, charging: null, lat: null, lng: null, heading: null });
+      vehicles.push({ ...car, ...blankTelemetry() });
     }
   }
   return { connected: true, region: account.region, location: shareLocation, vehicles };

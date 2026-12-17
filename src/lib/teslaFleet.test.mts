@@ -4,6 +4,7 @@ import {
   explainTesla,
   fallbackRegions,
   fleetBase,
+  formatChargeMinutes,
   parseTokenSet,
   parseVehicleData,
   parseVehicleList,
@@ -11,6 +12,8 @@ import {
   regionFromAccessToken,
   regionFromAuthCode,
   scopeAllowsLocation,
+  teslaReturnPath,
+  vehicleDataPath,
 } from "./teslaFleet.ts";
 
 test("authorization code prefix picks the fleet region", () => {
@@ -54,16 +57,59 @@ test("token set and vehicle payloads", () => {
   assert.equal(list[1]?.name, "Tesla");
   const awake = parseVehicleData({
     response: {
-      charge_state: { battery_level: 72.2, charging_state: "Charging" },
-      drive_state: { latitude: 47.5, longitude: 19.04, heading: 90 },
+      charge_state: {
+        battery_level: 72.2,
+        charging_state: "Charging",
+        battery_range: 200,
+        charge_limit_soc: 80,
+        time_to_full_charge: 0.5,
+        charger_power: 11.2,
+      },
+      climate_state: { inside_temp: 21.24, outside_temp: -3, is_climate_on: true },
+      vehicle_state: { locked: true, odometer: 10000, sentry_mode: false },
+      drive_state: { latitude: 47.5, longitude: 19.04, heading: 90, speed: 10, shift_state: "D" },
     },
   }, true);
   assert.equal(awake.battery, 72);
   assert.equal(awake.charging, "Charging");
+  assert.equal(awake.rangeKm, 322);
+  assert.equal(awake.chargeLimit, 80);
+  assert.equal(awake.minutesToFull, 30);
+  assert.equal(awake.chargerKw, 11);
+  assert.equal(awake.insideC, 21.2);
+  assert.equal(awake.outsideC, -3);
+  assert.equal(awake.climateOn, true);
+  assert.equal(awake.locked, true);
+  assert.equal(awake.odometerKm, 16093);
+  assert.equal(awake.sentry, false);
+  assert.equal(awake.gear, "Driving");
+  assert.equal(awake.speedKmh, 16);
   assert.equal(awake.lat, 47.5);
-  const hidden = parseVehicleData({ response: { drive_state: { latitude: 1, longitude: 2 } } }, false);
+  const hidden = parseVehicleData({
+    response: {
+      drive_state: { latitude: 1, longitude: 2, speed: 30, shift_state: "P" },
+      location_data: { latitude: 3, longitude: 4 },
+    },
+  }, false);
   assert.equal(hidden.lat, null);
   assert.equal(hidden.lng, null);
+  assert.equal(hidden.speedKmh, null);
+  assert.equal(hidden.gear, "Parked");
+  const fromLocation = parseVehicleData({
+    response: { location_data: { latitude: 47.1, longitude: 19.1, heading: 12 } },
+  }, true);
+  assert.equal(fromLocation.lat, 47.1);
+  assert.equal(fromLocation.heading, 12);
+  const origin = parseVehicleData({ response: { drive_state: { latitude: 0, longitude: 0 } } }, true);
+  assert.equal(origin.lat, null);
+  assert.equal(formatChargeMinutes(30), "30 min");
+  assert.equal(formatChargeMinutes(90), "1 h 30 min");
+  assert.equal(formatChargeMinutes(120), "2 h");
+  assert.equal(formatChargeMinutes(0), null);
+  assert.equal(teslaReturnPath("/tesla"), "/tesla");
+  assert.equal(teslaReturnPath("https://evil.example"), "/");
+  assert.match(vehicleDataPath("car/1"), /vehicle_data\?endpoints=/);
+  assert.match(vehicleDataPath("car/1"), /car%2F1/);
 });
 
 test("tesla errors stay free of the raw body", () => {

@@ -1,0 +1,261 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { formatChargeMinutes, type TeslaVehicle } from "@/lib/teslaFleet";
+import { publishWumpPin } from "@/lib/wumpOpen";
+
+type Payload = { connected?: boolean; location?: boolean; vehicles?: TeslaVehicle[]; error?: string; code?: string };
+
+async function sessionJwt() {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token || "";
+}
+
+function statusLine(car: TeslaVehicle) {
+  if (car.state === "asleep") return "Asleep";
+  if (car.state === "offline") return "Offline";
+  const bits = [car.gear, car.charging, formatChargeMinutes(car.minutesToFull)].filter(Boolean);
+  return bits.join(" · ") || "Online";
+}
+
+function Tile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex min-h-32 flex-col justify-center rounded-3xl bg-white/5 px-5 py-4 ring-1 ring-white/10">
+      <div className="text-sm font-semibold uppercase tracking-wide text-white/55">{label}</div>
+      <div className="mt-1 text-3xl font-black leading-tight tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+function tilesFor(car: TeslaVehicle) {
+  const temp = (value: number | null) => (value == null ? "—" : `${value}°`);
+  const tiles: { label: string; value: string }[] = [];
+  if (car.rangeKm != null) tiles.push({ label: "Range", value: `${car.rangeKm.toLocaleString("en-US")} km` });
+  if (car.speedKmh != null && car.speedKmh > 0) tiles.push({ label: "Speed", value: `${car.speedKmh} km/h` });
+  if (car.insideC != null) tiles.push({ label: "Inside", value: temp(car.insideC) });
+  if (car.outsideC != null) tiles.push({ label: "Outside", value: temp(car.outsideC) });
+  if (car.climateOn != null) tiles.push({ label: "Climate", value: car.climateOn ? "On" : "Off" });
+  if (car.locked != null) tiles.push({ label: "Doors", value: car.locked ? "Locked" : "Unlocked" });
+  if (car.chargeLimit != null) tiles.push({ label: "Charge limit", value: `${car.chargeLimit}%` });
+  if (car.chargerKw != null && car.chargerKw > 0) tiles.push({ label: "Charger", value: `${car.chargerKw} kW` });
+  if (car.odometerKm != null) tiles.push({ label: "Odometer", value: `${car.odometerKm.toLocaleString("en-US")} km` });
+  if (car.sentry != null) tiles.push({ label: "Sentry", value: car.sentry ? "On" : "Off" });
+  return tiles;
+}
+
+export default function TeslaDash() {
+  const [ready, setReady] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [location, setLocation] = useState(true);
+  const [vehicles, setVehicles] = useState<TeslaVehicle[]>([]);
+  const [selected, setSelected] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [banner, setBanner] = useState("");
+  const [note, setNote] = useState("");
+  const [updated, setUpdated] = useState<Date | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const jwt = await sessionJwt();
+      if (!jwt) {
+        setSignedIn(false);
+        setConnected(false);
+        setVehicles([]);
+        return;
+      }
+      setSignedIn(true);
+      const res = await fetch("/api/tesla/vehicles", { headers: { Authorization: `Bearer ${jwt}` }, cache: "no-store" });
+      const body = (await res.json()) as Payload;
+      if (res.status === 503 || body.code === "config") {
+        setNote("Tesla isn't configured on this server yet.");
+        setConnected(false);
+        setVehicles([]);
+        return;
+      }
+      if (res.status === 401 && body.code === "revoked") {
+        setNote(body.error || "Tesla access expired. Connect again.");
+        setConnected(false);
+        setVehicles([]);
+        return;
+      }
+      if (!res.ok) {
+        setNote(body.error || "Couldn't load your cars.");
+        return;
+      }
+      setNote("");
+      setConnected(!!body.connected);
+      setLocation(body.location !== false);
+      setVehicles(body.vehicles || []);
+      setUpdated(new Date());
+      setSelected((current) => current || body.vehicles?.[0]?.id || "");
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "Couldn't load your cars.");
+    } finally {
+      setReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const flag = q.get("tesla");
+    if (flag) {
+      const reason = q.get("reason");
+      window.history.replaceState(null, "", "/tesla");
+      if (flag === "connected") setBanner("Tesla connected.");
+      else if (reason === "denied") setBanner("Tesla connection was cancelled.");
+      else if (reason === "config") setBanner("Tesla isn't configured on this server.");
+      else if (reason === "revoked") setBanner("Tesla access expired. Connect again.");
+      else setBanner("Couldn't connect Tesla.");
+    }
+    void load();
+    const timer = setInterval(() => void load(), 60_000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  async function connect() {
+    setBusy(true);
+    setBanner("");
+    try {
+      const jwt = await sessionJwt();
+      if (!jwt) {
+        setSignedIn(false);
+        setBusy(false);
+        return;
+      }
+      const res = await fetch("/api/tesla/connect", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ next: "/tesla" }),
+      });
+      const body = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok || !body.url) {
+        setBanner(body.error || "Couldn't open Tesla.");
+        setBusy(false);
+        return;
+      }
+      window.location.href = body.url;
+    } catch (error) {
+      setBanner(error instanceof Error ? error.message : "Couldn't open Tesla.");
+      setBusy(false);
+    }
+  }
+
+  const car = vehicles.find((item) => item.id === selected) || vehicles[0] || null;
+  const tiles = car ? tilesFor(car) : [];
+  const battery = car?.battery;
+
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-[1600px] flex-col gap-4 p-4 text-white md:p-6">
+      <header className="flex items-center gap-3">
+        <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[#e11d2e] text-2xl font-black">T</div>
+        <div className="min-w-0 flex-1">
+          <div className="text-2xl font-black tracking-tight">Tesla</div>
+          <div className="truncate text-base text-white/70">
+            {updated ? `Updated ${updated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Battery, climate, and range"}
+          </div>
+        </div>
+        <a href="/" className="grid min-h-14 place-items-center rounded-full bg-white/10 px-5 text-lg font-bold">Chat</a>
+      </header>
+
+      {banner ? <p className="rounded-2xl bg-white/10 px-4 py-3 text-lg">{banner}</p> : null}
+
+      {!ready ? (
+        <div className="h-64 animate-pulse rounded-3xl bg-white/5" />
+      ) : !signedIn ? (
+        <section className="flex flex-1 flex-col items-start justify-center gap-4 rounded-3xl bg-white/5 p-8 ring-1 ring-white/10">
+          <h1 className="text-4xl font-black">Sign in to see your car</h1>
+          <p className="max-w-xl text-xl text-white/70">This screen reads the Tesla account linked to your Nexus login. It does not send commands.</p>
+          <a href="/login" className="grid min-h-14 place-items-center rounded-full bg-white px-8 text-lg font-bold text-black">Sign in</a>
+        </section>
+      ) : !connected ? (
+        <section className="flex flex-1 flex-col items-start justify-center gap-4 rounded-3xl bg-white/5 p-8 ring-1 ring-white/10">
+          <h1 className="text-4xl font-black">Connect Tesla</h1>
+          <p className="max-w-xl text-xl text-white/70">Nexus asks to read vehicle data and location. A sleeping car is left asleep.</p>
+          <button type="button" disabled={busy} onClick={() => void connect()} className="min-h-14 rounded-full bg-white px-8 text-lg font-bold text-black disabled:opacity-60">
+            {busy ? "Opening Tesla…" : "Connect Tesla"}
+          </button>
+        </section>
+      ) : (
+        <>
+          {vehicles.length > 1 ? (
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {vehicles.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSelected(item.id)}
+                  className={`min-h-14 shrink-0 rounded-full px-5 text-lg font-bold ${item.id === car?.id ? "bg-white text-black" : "bg-white/10"}`}
+                >
+                  {item.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {car ? (
+            <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(280px,420px)_1fr]">
+              <section className="flex flex-col justify-between rounded-3xl bg-white/5 p-6 ring-1 ring-white/10">
+                <div>
+                  <div className="text-xl font-bold text-white/70">{car.name}</div>
+                  {battery != null ? (
+                    <>
+                      <div className="mt-3 text-8xl font-black leading-none tabular-nums">
+                        {battery}
+                        <span className="text-4xl">%</span>
+                      </div>
+                      <div className="mt-5 h-4 overflow-hidden rounded-full bg-white/10">
+                        <div
+                          className="h-full rounded-full"
+                          style={{ width: `${battery}%`, background: battery < 20 ? "#f0b232" : "#3ddc84" }}
+                        />
+                      </div>
+                      <div className="mt-4 text-2xl font-semibold">{statusLine(car)}</div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="mt-3 text-6xl font-black">{car.state === "asleep" ? "Asleep" : car.state === "offline" ? "Offline" : "Online"}</div>
+                      <p className="mt-3 text-lg text-white/70">{car.state === "asleep" ? "Left asleep so the battery stays put." : "No live readings yet."}</p>
+                    </>
+                  )}
+                </div>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  {car.lat != null && car.lng != null ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        publishWumpPin({ lat: car.lat as number, lng: car.lng as number, name: car.name });
+                        window.location.assign("/?bump=1");
+                      }}
+                      className="min-h-14 rounded-full bg-white px-6 text-lg font-bold text-black"
+                    >
+                      Show on map
+                    </button>
+                  ) : null}
+                  <button type="button" onClick={() => void load()} className="min-h-14 rounded-full bg-white/10 px-6 text-lg font-bold">Refresh</button>
+                </div>
+              </section>
+              <section className="grid content-start grid-cols-2 gap-3 xl:grid-cols-3">
+                {tiles.length === 0 ? (
+                  <p className="col-span-full text-lg text-white/70">Live range and climate appear when the car is online.</p>
+                ) : tiles.map((tile) => <Tile key={tile.label} label={tile.label} value={tile.value} />)}
+              </section>
+            </div>
+          ) : (
+            <p className="text-xl text-white/70">No cars on this Tesla account.</p>
+          )}
+
+          {!location ? (
+            <button type="button" disabled={busy} onClick={() => void connect()} className="min-h-14 rounded-full bg-white/10 px-6 text-lg font-semibold">
+              Location wasn't granted. Connect again to show the car on the map.
+            </button>
+          ) : null}
+        </>
+      )}
+
+      {note ? <p className="text-lg text-white/70">{note}</p> : null}
+      <p className="text-base text-white/50">For passengers, or while parked. Nexus reads the car. It does not lock it, start the climate, or drive it.</p>
+    </div>
+  );
+}

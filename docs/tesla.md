@@ -24,6 +24,10 @@ In the car, the passenger notice includes a Full screen button that opens that r
 
 Geolocation is requested only when someone taps Go Live or Try again, not when the map opens. If the car browser has no location API, has already blocked permission, or cannot get a fix, a banner says so and the map stays usable: pan, zoom, and open saved places. The pin is simply absent. The passenger notice sits above the app instead of covering the header.
 
+## Your Tesla
+
+`/tesla` shows battery, range, temperature, climate, and lock state for a linked account. It is a reading screen: no commands, and no field that has to be typed. Settings → Connections → Open car screen goes there. See [Tesla Fleet API](tesla-fleet.md) for the one-time developer setup.
+
 ## Safety
 
 Car layout shows a short notice: chat is for passengers, or while parked. It does not add a control that has to be typed while driving.

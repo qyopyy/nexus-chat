@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authorizeUrl } from "@/lib/teslaFleet";
+import { authorizeUrl, teslaReturnPath } from "@/lib/teslaFleet";
 import { TESLA_COOKIE, bearerJwt, newOauthState, sealPending, teslaConfigured, teslaCookieOptions, teslaRedirectUri, teslaUserId } from "@/lib/teslaServer";
 
 export const runtime = "nodejs";
@@ -13,7 +13,14 @@ export async function POST(req: Request) {
   const state = newOauthState();
   const origin = new URL(req.url).origin;
   const url = authorizeUrl(teslaRedirectUri(origin), state);
+  let next = "/";
+  try {
+    const body = (await req.json()) as { next?: unknown };
+    next = teslaReturnPath(body?.next);
+  } catch {
+    next = "/";
+  }
   const res = NextResponse.json({ url });
-  res.cookies.set(TESLA_COOKIE, sealPending({ state, jwt, exp: Date.now() + 10 * 60 * 1000 }), teslaCookieOptions(600));
+  res.cookies.set(TESLA_COOKIE, sealPending({ state, jwt, exp: Date.now() + 10 * 60 * 1000, next }), teslaCookieOptions(600));
   return res;
 }

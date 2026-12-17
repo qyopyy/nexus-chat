@@ -58,3 +58,5 @@ Apply the Supabase migration `supabase/migrations/20261217120000_tesla_accounts.
 ## What the owner sees
 
 Settings → Connections → Connect Tesla. After Tesla sends them back, the car list appears. Disconnect removes the stored tokens. Refresh tokens are renewed on the server and are single-use. If Tesla revokes access, Nexus asks them to connect again.
+
+`/tesla` is a large car-screen view of the same data: battery, estimated range, cabin and outside temperature, climate, lock state, charge limit, and odometer. Open it from the Connections card, or bookmark `https://nexusproject.cc/tesla` in the car browser. Show on map opens Wump on that car when location was granted. If it was not, Connect again asks Tesla for the missing location scope. A sleeping car is still left asleep. Nexus does not send vehicle commands.

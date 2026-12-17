@@ -15,13 +15,18 @@ async function authHeader() {
 function line(car: TeslaVehicle) {
   if (car.state === "asleep") return "Asleep";
   if (car.state === "offline") return "Offline";
-  const bits = [car.battery != null ? `${car.battery}%` : null, car.charging].filter(Boolean);
+  const bits = [
+    car.battery != null ? `${car.battery}%` : null,
+    car.rangeKm != null ? `${car.rangeKm.toLocaleString("en-US")} km` : null,
+    car.charging,
+  ].filter(Boolean);
   return bits.join(" · ") || "Online";
 }
 
 export default function TeslaConnect() {
   const [ready, setReady] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [location, setLocation] = useState(true);
   const [vehicles, setVehicles] = useState<TeslaVehicle[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -30,7 +35,7 @@ export default function TeslaConnect() {
     try {
       const headers = await authHeader();
       const res = await fetch("/api/tesla/vehicles", { headers, cache: "no-store" });
-      const body = (await res.json()) as { connected?: boolean; vehicles?: TeslaVehicle[]; error?: string; code?: string };
+      const body = (await res.json()) as { connected?: boolean; location?: boolean; vehicles?: TeslaVehicle[]; error?: string; code?: string };
       if (res.status === 503 || body.code === "config") {
         setNote("Tesla isn't configured on this server yet.");
         setConnected(false);
@@ -49,6 +54,7 @@ export default function TeslaConnect() {
       }
       setNote("");
       setConnected(!!body.connected);
+      setLocation(body.location !== false);
       setVehicles(body.vehicles || []);
     } catch (error) {
       setNote(error instanceof Error ? error.message : "Couldn't load your cars.");
@@ -127,9 +133,15 @@ export default function TeslaConnect() {
               ))}
             </ul>
             <div className="flex flex-wrap gap-2">
+              <a href="/tesla" className="grid min-h-14 place-items-center rounded-full bg-white px-5 font-bold text-black">Open car screen</a>
               <button type="button" onClick={() => void load()} className="min-h-14 rounded-full bg-hover px-5 font-semibold">Refresh</button>
               <button type="button" disabled={busy} onClick={() => void disconnect()} className="min-h-14 rounded-full px-5 font-semibold text-dnd">Disconnect</button>
             </div>
+            {!location ? (
+              <button type="button" disabled={busy} onClick={() => void connect()} className="min-h-14 w-full rounded-full bg-hover px-5 font-semibold">
+                Location wasn't granted. Connect again for the map.
+              </button>
+            ) : null}
           </>
         )}
         {note ? <p className="text-sm text-sub">{note}</p> : null}
