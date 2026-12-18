@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Clock, Grid3x3, Map as MapIcon, Phone, PhoneIncoming, PhoneOutgoing, Search, Users, Video, X } from "lucide-react";
 import { useApp } from "@/store/app";
 import { useCall } from "@/lib/call";
+import { CALL_LINK_LABEL, getCallLink } from "@/lib/callLink";
 import { friendIds } from "@/lib/data";
 import { callUser, clearRecents, findPeople, loadRecents, logRecent, type Person, type Recent } from "@/lib/callApp";
 import { usePstn } from "@/lib/pstn";
@@ -34,6 +35,9 @@ export default function CallShell() {
   const [recents, setRecents] = useState<Recent[]>([]);
   const status = useCall((s) => s.status);
   const convId = useCall((s) => s.conversationId);
+  const participants = useCall((s) => s.participants);
+  const callPingMs = useCall((s) => s.callPingMs);
+  const phase = getCallLink();
   const incoming = useCall((s) => s.incoming);
   const minimized = useApp((s) => s.callMinimized);
   const pstnPhase = usePstn((s) => s.phase);
@@ -83,7 +87,7 @@ export default function CallShell() {
 
       {inCall && minimized && (
         <button type="button" onClick={() => useApp.setState({ callMinimized: false })} className="fixed inset-x-3 z-[55] rounded-full bg-emerald-500 px-4 py-2.5 text-center text-sm font-bold text-black shadow-lg" style={{ top: "calc(env(safe-area-inset-top) + 8px)" }}>
-          Call in progress · tap to return
+          {phase ? CALL_LINK_LABEL[phase] : "Call"} · {callPingMs != null ? `${callPingMs} ms` : "tap to return"}
         </button>
       )}
       {inCall && !minimized && (

@@ -21,7 +21,9 @@ import { decideCallAccess, missingDatabaseFunction, type RpcBool } from "./callA
 import { toast } from "@/store/app";
 import { loadJSON, saveJSON } from "./utils";
 import { allowBurst } from "./callFlood";
-import { playCallConnectedChime, sfx, startRing, stopRing } from "./sounds";
+import { announceCallLink } from "./callVoice";
+import { readCallLink } from "./callLink";
+import { sfx, startRing, stopRing } from "./sounds";
 import { builtinMeta, isSoundUrl, renderBuiltin, type Sound } from "./soundboard";
 import { isMobileDevice, startAvatar, type AvatarEngine, type VAvatar } from "./vavatar";
 import {
@@ -112,7 +114,7 @@ export type WatchState = {
 };
 
 type CallState = {
-  status: "idle" | "connecting" | "connected";
+  status: "idle" | "connecting" | "connected" | "disconnecting";
   conversationId: string | null;
   startedAt: number | null;
   error: string | null;
@@ -250,8 +252,6 @@ type Peer = {
   stuckSince: number;
   /** last ICE restart attempt (performance.now) */
   lastIceRestart: number;
-  /** the connect chime already played for this link */
-  connectChime: boolean;
 };
 
 type Envelope = { from: string; session?: string; toSession?: string | null };
@@ -844,7 +844,6 @@ function ensurePeer(id: string, session?: string | null): Peer | null {
     session: session ?? null,
     stuckSince: performance.now(),
     lastIceRestart: 0,
-    connectChime: false,
   };
   peers.set(id, p);
 
@@ -911,10 +910,6 @@ function ensurePeer(id: string, session?: string | null): Peer | null {
       p.stuckSince = 0;
       pc.getSenders().forEach((sn) => sn.track?.kind === "audio" && void tuneAudioSender(sn));
       tunePeerVideo(p);
-      if (!p.connectChime) {
-        p.connectChime = true;
-        playConnectChime();
-      }
     }
   };
   // video encodings only exist after (re)negotiation — set HD bitrates every time it settles
@@ -924,16 +919,6 @@ function ensurePeer(id: string, session?: string | null): Peer | null {
 
   applyPeerVolume(id);
   return p;
-}
-
-let lastConnectChime = 0;
-/** Both sides play this locally when the voice link comes up, so neither depends on the other's microphone. */
-function playConnectChime() {
-  const now = Date.now();
-  if (now - lastConnectChime < 700) return;
-  lastConnectChime = now;
-  const a = ctx ?? ensureAudio();
-  playCallConnectedChime(a);
 }
 
 /** Force a new local offer — recovers when the first offer was broadcast before the peer subscribed. */
@@ -1681,6 +1666,7 @@ export async function leaveCall() {
   armedMic = null;
   if (cam) void cam.then((stream) => stream.getTracks().forEach((t) => t.stop())).catch(() => {});
   if (!conversationId) return;
+  set({ status: "disconnecting" });
   if (get().recording) stopCallRecording(false);
   send("bye", {});
   leaveTimers.forEach((t) => clearTimeout(t));
@@ -2442,4 +2428,18 @@ export async function clearVoiceModel() {
 
 export function currentVoiceFxLabel() {
   return voiceFxLabel(get().settings.voiceFx || "off", get().voiceModel);
+}
+
+let voicedPhase: string | null = null;
+if (typeof window !== "undefined") {
+  useCall.subscribe((state) => {
+    const next = readCallLink({
+      status: state.status,
+      participants: state.participants,
+      callPingMs: state.callPingMs,
+    });
+    if (next === voicedPhase) return;
+    voicedPhase = next;
+    announceCallLink(next);
+  });
 }
