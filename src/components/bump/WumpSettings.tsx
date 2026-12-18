@@ -19,6 +19,7 @@ import { WUMP } from "@/lib/wumpBrand";
 import { WumpProfilePrivacy } from "./WumpProfileBits";
 import WumpLookPanel from "./WumpLookPanel";
 import { loadWumpUnits, saveWumpUnits, type WumpUnits } from "@/lib/wumpUnits";
+import { WUMP_STYLE_LABEL, type WumpMapStyle } from "@/lib/geo";
 import { loadFriendHides, loadShareMode, saveShareMode, setFriendHide, setWumpGhost } from "@/lib/wumpShareMode";
 import type { WumpShareMode } from "@/lib/wumpEdge";
 import WumpQuietHours from "./WumpQuietHours";
@@ -172,6 +173,8 @@ export default function WumpSettings({ userId }: { userId: string }) {
       <WumpGhostBlock />
       <WumpHiddenFriends />
 
+      <WumpMapStyleBlock />
+
       <WumpUnitsBlock />
 
       <WumpLookPanel />
@@ -257,6 +260,42 @@ function WumpGhostBlock() {
           window.dispatchEvent(new CustomEvent("wump-share-mode", { detail: next }));
         }}
       />
+    </section>
+  );
+}
+
+function WumpMapStyleBlock() {
+  const [style, setStyle] = useState<WumpMapStyle>("streets");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("wump-map-style") as WumpMapStyle | null;
+      if (saved === "streets" || saved === "dark") setStyle(saved);
+    } catch {
+      /* private mode */
+    }
+  }, []);
+  return (
+    <section className="rounded-2xl bg-side p-4 ring-1 ring-white/5">
+      <Field label="Map style">
+        <Seg
+          value={style}
+          onChange={(value) => {
+            const next: WumpMapStyle = value === "dark" ? "dark" : "streets";
+            setStyle(next);
+            try {
+              localStorage.setItem("wump-map-style", next);
+            } catch {
+              /* private mode */
+            }
+            window.dispatchEvent(new CustomEvent("wump-map-style", { detail: next }));
+          }}
+          options={[
+            { id: "streets", label: WUMP_STYLE_LABEL.streets },
+            { id: "dark", label: WUMP_STYLE_LABEL.dark },
+          ]}
+        />
+        <p className="mt-1.5 text-[11px] text-sub">Streets or dark tiles. Satellite stays on the map for Wump Plus.</p>
+      </Field>
     </section>
   );
 }

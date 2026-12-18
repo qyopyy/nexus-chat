@@ -227,6 +227,14 @@ export default function WumpMap({
   const [mapEpoch, setMapEpoch] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [follow, setFollow] = useState(true);
+  useEffect(() => {
+    const onStyle = (ev: Event) => {
+      const next = (ev as CustomEvent).detail as WumpMapStyle;
+      if (next && next in WUMP_STYLE_LABEL) setMapStyle(next);
+    };
+    window.addEventListener("wump-map-style", onStyle);
+    return () => window.removeEventListener("wump-map-style", onStyle);
+  }, []);
   const [mapStyle, setMapStyle] = useState<WumpMapStyle>(() => {
     try {
       const v = localStorage.getItem("wump-map-style") as WumpMapStyle | null;
