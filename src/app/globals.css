@@ -197,6 +197,14 @@ html.chat-compact .msg-bubble {
   padding-bottom: 0.2rem;
 }
 
+html[data-chat-text="small"] .msg-text {
+  font-size: 13px;
+}
+html[data-chat-text="large"] .msg-text {
+  font-size: 18px;
+  line-height: 1.45;
+}
+
 .speaking-ring { box-shadow: 0 0 0 2px #23a55a, 0 0 0 4px rgb(35 165 90 / .25); }
 
 input[type="range"].vol {

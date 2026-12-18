@@ -36,6 +36,8 @@ export type Prefs = {
   enterToSend: boolean;
   /** tighter gaps between chat messages */
   chatDensity: "cozy" | "compact";
+  /** chat message text size */
+  chatTextSize: "small" | "default" | "large";
   clock: "auto" | "12" | "24";
   /** include seconds on message and list times */
   showSeconds: boolean;
@@ -106,6 +108,7 @@ export const PREF_DEFAULTS: Prefs = {
   autoReconnect: true,
   enterToSend: true,
   chatDensity: "cozy",
+  chatTextSize: "default",
   clock: "auto",
   showSeconds: false,
   dateFormat: "auto",
@@ -178,6 +181,7 @@ function apply(p: Prefs) {
   h.classList.toggle("desat", p.saturation < 100);
   h.classList.toggle("streamer", p.streamerMode);
   h.classList.toggle("chat-compact", p.chatDensity === "compact");
+  h.dataset.chatText = p.chatTextSize === "default" ? "" : p.chatTextSize;
 }
 if (typeof window !== "undefined") {
   apply(usePrefs.getState());
