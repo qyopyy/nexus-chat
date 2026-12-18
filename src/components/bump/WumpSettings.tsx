@@ -18,6 +18,7 @@ import type { BumpVisible } from "@/lib/bump";
 import { WUMP } from "@/lib/wumpBrand";
 import { WumpProfilePrivacy } from "./WumpProfileBits";
 import WumpLookPanel from "./WumpLookPanel";
+import { loadWumpUnits, saveWumpUnits, type WumpUnits } from "@/lib/wumpUnits";
 import WumpQuietHours from "./WumpQuietHours";
 import WumpAlertToggles from "./WumpAlertToggles";
 import { cn } from "@/lib/utils";
@@ -166,6 +167,8 @@ export default function WumpSettings({ userId }: { userId: string }) {
 
       <WumpNotifyCard />
 
+      <WumpUnitsBlock />
+
       <WumpLookPanel />
 
       <WumpProfilePrivacy userId={userId} />
@@ -185,6 +188,28 @@ export default function WumpSettings({ userId }: { userId: string }) {
         </ul>
       </section>
     </div>
+  );
+}
+
+function WumpUnitsBlock() {
+  const [units, setUnits] = useState<WumpUnits>("metric");
+  useEffect(() => {
+    setUnits(loadWumpUnits());
+  }, []);
+  return (
+    <section className="rounded-2xl bg-side p-4 ring-1 ring-white/5">
+      <Field label="Distance units">
+        <Seg
+          value={units}
+          onChange={(value) => setUnits(saveWumpUnits(value === "imperial" ? "imperial" : "metric"))}
+          options={[
+            { id: "metric", label: "Kilometres" },
+            { id: "imperial", label: "Miles" },
+          ]}
+        />
+        <p className="mt-1.5 text-[11px] text-sub">Nearby pins and Live distance use this on this device.</p>
+      </Field>
+    </section>
   );
 }
 

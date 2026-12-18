@@ -15,7 +15,7 @@ import {
 import { useApp } from "@/store/app";
 import { respondFriendRequest, sendFriendRequest } from "@/lib/data";
 import { formatMeters } from "@/lib/location";
-import { distanceLabel } from "@/lib/wumpEdge";
+import { wumpDistanceLabel } from "@/lib/wumpUnits";
 import type { BumpNearby } from "@/lib/bump";
 import { WUMP } from "@/lib/wumpBrand";
 import { wumpPresenceBits } from "@/lib/wumpTogether";
@@ -272,7 +272,7 @@ export default function WumpFriendsPanel({
                             </span>
                             {n && (
                               <span className="rounded-full bg-emerald-500/20 px-1.5 text-[10px] font-bold text-emerald-300">
-                                {distanceLabel(n.meters) || formatMeters(n.meters)}
+                                {wumpDistanceLabel(n.meters) || formatMeters(n.meters)}
                               </span>
                             )}
                           </div>

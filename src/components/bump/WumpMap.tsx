@@ -53,7 +53,8 @@ import { wumpFriendTrail, wumpListMeetups, wumpMyTrail, wumpRoleEmoji, wumpRsvp,
 import { addCheckin, myCheckins, type CheckIn } from "@/lib/wumpLive";
 import { getRoute } from "@/lib/wumpMapApi";
 import { freshPin, motionClass, prefersReducedMotion, shortPlace, trailEventName } from "@/lib/hundred";
-import { distanceLabel, hangoutGroup, hangoutTitle, knownBatteryPct, metersBetween, type WumpShareMode } from "@/lib/wumpEdge";
+import { hangoutGroup, hangoutTitle, knownBatteryPct, metersBetween, type WumpShareMode } from "@/lib/wumpEdge";
+import { wumpDistanceLabel } from "@/lib/wumpUnits";
 import { loadMyMoji, mojiFromId, mojiSvg, saveMyMoji, MOJI_HAIRS, MOJI_SKINS, type WumpMoji } from "@/lib/wumpMoji";
 import { WALKER_OUTFITS, buyOutfit, loadWalker, nextRank, noteWalk, rankForXp, saveWalker, type WalkerState } from "@/lib/wumpWalker";
 import WumpArcade from "./WumpArcade";
@@ -731,7 +732,7 @@ export default function WumpMap({
         plus: !!ps,
         focus: n.user_id === withId,
         initial: name.slice(0, 1),
-        label: distanceLabel(n.meters) || (ageTxt ? `${dist} · ${ageTxt}` : dist),
+        label: wumpDistanceLabel(n.meters) || (ageTxt ? `${dist} · ${ageTxt}` : dist),
         face: ps?.pin_emoji ? null : mojiSvg(mojiFromId(n.user_id)),
         place: role ? null : place,
         username,
@@ -1124,7 +1125,7 @@ export default function WumpMap({
               {visibleNearby.filter((n) => n.activity === "drive").length
                 ? `${visibleNearby.filter((n) => n.activity === "drive").length} driving`
                 : `${visibleNearby.length} friends`}
-              {visibleNearby[0] ? ` · ${distanceLabel(visibleNearby[0].meters)}` : ""}
+              {visibleNearby[0] ? ` · ${wumpDistanceLabel(visibleNearby[0].meters)}` : ""}
             </span>
           </div>
         )}
