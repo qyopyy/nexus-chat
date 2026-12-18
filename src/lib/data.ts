@@ -178,7 +178,7 @@ export function friendIds(): string[] {
 export async function refreshChatList() {
   const { data, error } = await supabase.rpc("get_conversation_list");
   if (error) return;
-  const list = (data ?? []) as ChatListItem[];
+  const list = await (await import("./e2ee")).decryptChatPreviews((data ?? []) as ChatListItem[]);
   set((s) => {
     const convKinds = { ...s.convKinds };
     for (const c of list) convKinds[c.id] = c.kind;

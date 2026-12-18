@@ -22,6 +22,7 @@ export function previewLine(m: {
     if (kind !== "File") return kind;
   }
   const text = m.content?.trim();
+  if (text?.startsWith("nx1:")) return "Encrypted message";
   if (text) {
     const card = text.includes("[wump-card:") || text.includes("[bump-pin:");
     if (card) {

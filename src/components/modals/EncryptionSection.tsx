@@ -94,7 +94,7 @@ export default function EncryptionSection() {
       {!st.published && (
         <>
           <Label>Choose an encryption passphrase</Label>
-          <p className="mb-2 text-xs text-sub">Needed to read your history on a new phone or browser. We can&apos;t recover it — if you lose it, old encrypted messages are gone.</p>
+          <p className="mb-2 text-xs text-sub">Needed to read your history on a new phone or browser. New keys are stretched harder (1,000,000 passes). We can&apos;t recover it — if you lose it, old encrypted messages are gone.</p>
           <input type="password" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="At least 10 characters" className={field} />
           <input type="password" autoComplete="new-password" value={pass2} onChange={(e) => setPass2(e.target.value)} placeholder="Repeat passphrase" className={`${field} mt-2`} />
           {problem && <p className="mt-1 text-xs text-red-400">{problem}</p>}
