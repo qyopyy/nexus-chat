@@ -37,6 +37,8 @@ export type Prefs = {
   /** tighter gaps between chat messages */
   chatDensity: "cozy" | "compact";
   clock: "auto" | "12" | "24";
+  /** include seconds on message and list times */
+  showSeconds: boolean;
   dateFormat: "auto" | "dmy" | "mdy" | "ymd";
   jumboEmoji: boolean;
   spoilersAutoReveal: boolean;
@@ -105,6 +107,7 @@ export const PREF_DEFAULTS: Prefs = {
   enterToSend: true,
   chatDensity: "cozy",
   clock: "auto",
+  showSeconds: false,
   dateFormat: "auto",
   jumboEmoji: true,
   spoilersAutoReveal: false,
@@ -184,7 +187,12 @@ if (typeof window !== "undefined") {
 /** time like 14:05 / 2:05 PM per the user's clock setting */
 export function fmtClock(d: Date) {
   const c = prefs().clock;
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", ...(c === "auto" ? {} : { hour12: c === "12" }) });
+  return d.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(prefs().showSeconds ? { second: "2-digit" as const } : {}),
+    ...(c === "auto" ? {} : { hour12: c === "12" }),
+  });
 }
 export function fmtDateShort(d: Date) {
   const f = prefs().dateFormat;
