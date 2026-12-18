@@ -19,6 +19,8 @@ import { WUMP } from "@/lib/wumpBrand";
 import { WumpProfilePrivacy } from "./WumpProfileBits";
 import WumpLookPanel from "./WumpLookPanel";
 import { loadWumpUnits, saveWumpUnits, type WumpUnits } from "@/lib/wumpUnits";
+import { loadShareMode, saveShareMode, setWumpGhost } from "@/lib/wumpShareMode";
+import type { WumpShareMode } from "@/lib/wumpEdge";
 import WumpQuietHours from "./WumpQuietHours";
 import WumpAlertToggles from "./WumpAlertToggles";
 import { cn } from "@/lib/utils";
@@ -167,6 +169,8 @@ export default function WumpSettings({ userId }: { userId: string }) {
 
       <WumpNotifyCard />
 
+      <WumpGhostBlock />
+
       <WumpUnitsBlock />
 
       <WumpLookPanel />
@@ -188,6 +192,30 @@ export default function WumpSettings({ userId }: { userId: string }) {
         </ul>
       </section>
     </div>
+  );
+}
+
+function WumpGhostBlock() {
+  const [mode, setMode] = useState<WumpShareMode>("precise");
+  useEffect(() => {
+    setMode(loadShareMode());
+  }, []);
+  const ghost = mode === "ghost";
+  return (
+    <section className="rounded-2xl bg-side p-4 ring-1 ring-white/5">
+      <Toggle
+        label="Ghost mode"
+        hint="Hide your Live pin from everyone. You can still see the map. Turning this off goes back to a precise pin."
+        checked={ghost}
+        onChange={(on) => {
+          const next: WumpShareMode = on ? "ghost" : "precise";
+          setMode(next);
+          saveShareMode(next);
+          void setWumpGhost(on);
+          window.dispatchEvent(new CustomEvent("wump-share-mode", { detail: next }));
+        }}
+      />
+    </section>
   );
 }
 

@@ -188,6 +188,14 @@ export default function BumpHub({
   const [threadUser, setThreadUser] = useState<string | null>(null);
   const [liveLabel, setLiveLabel] = useState("");
   const [shareMode, setShareMode] = useState<WumpShareMode>(() => loadShareMode());
+  useEffect(() => {
+    const onMode = (ev: Event) => {
+      const next = (ev as CustomEvent).detail;
+      if (next === "precise" || next === "blurred" || next === "frozen" || next === "ghost") setShareMode(next);
+    };
+    window.addEventListener("wump-share-mode", onMode);
+    return () => window.removeEventListener("wump-share-mode", onMode);
+  }, []);
   const [ghostReady, setGhostReady] = useState<"unknown" | "server" | "local">("unknown");
   const [hiddenFriends, setHiddenFriends] = useState<string[]>([]);
   const [toolsSheet, setToolsSheet] = useState(false);

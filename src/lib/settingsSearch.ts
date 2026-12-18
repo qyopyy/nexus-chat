@@ -10,7 +10,7 @@ export const SETTINGS_INDEX: SettingsHit[] = [
   { section: "account", title: "My Account", keywords: ["profile", "avatar", "username", "banner", "bio"] },
   { section: "connections", title: "Connections", keywords: ["spotify", "tesla", "linked"] },
   { section: "privacy", title: "Privacy & Safety", keywords: ["dm", "friends", "online", "receipts", "block"] },
-  { section: "privacy", title: "Wump location", keywords: ["wump", "live", "location", "precision", "nearby"] },
+  { section: "privacy", title: "Wump location", keywords: ["wump", "live", "location", "precision", "nearby", "ghost"] },
   { section: "network", title: "Network & Ad blocking", keywords: ["dns", "ads", "network"] },
   { section: "language", title: "Language", keywords: ["english", "hungarian", "translate"] },
   { section: "appearance", title: "Appearance & fonts", keywords: ["theme", "font", "wallpaper", "accent"] },
