@@ -210,6 +210,39 @@ export async function setSiteNotice(body: string, active: boolean) {
   return true;
 }
 
+const DEFAULT_SHIELD =
+  "Nexus is in protection mode. Heavy traffic is paused so the site can stay up. Try again shortly.";
+
+export async function fetchShield(): Promise<SiteNotice | null> {
+  const { data, error } = await supabase.from("site_notices").select("*").eq("id", "shield").maybeSingle();
+  if (error) return null;
+  return (data as SiteNotice) ?? null;
+}
+
+/** Admin shield. Members are paused and /api returns 503 until this is turned off. */
+export async function setShield(active: boolean) {
+  if (!can.maintenance()) {
+    toast("Only admins can toggle protection mode", "error");
+    return false;
+  }
+  const uid = useApp.getState().userId;
+  const row = {
+    id: "shield",
+    body: DEFAULT_SHIELD,
+    active,
+    author_id: uid,
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await supabase.from("site_notices").upsert(row);
+  if (error) {
+    toast(errorText(error), "error");
+    return false;
+  }
+  toast(active ? "Protection mode on" : "Protection mode off", "success");
+  window.dispatchEvent(new Event("nexus:shield"));
+  return true;
+}
+
 const DEFAULT_MAINT =
   "We'll be back soon — Nexus is updating.\nHang tight while we ship improvements.";
 

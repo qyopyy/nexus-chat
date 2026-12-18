@@ -11,6 +11,7 @@ import { toast } from "@/store/app";
 import { ClaimsTab, VaultTab } from "@/components/admin/AdminExtras";
 import GiftLinksPanel from "@/components/admin/GiftLinksPanel";
 import DevelopmentModePanel from "@/components/admin/DevelopmentModePanel";
+import ShieldPanel from "@/components/admin/ShieldPanel";
 import DeveloperAppsPanel from "@/components/admin/DeveloperAppsPanel";
 import { ModerationControls } from "@/components/admin/ModTools";
 import RiderDesk from "@/components/admin/RiderDesk";
@@ -120,7 +121,12 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
       {tab === "servers" && rank >= 3 && <ServerVerifyTab />}
       {tab === "site" && rank >= 3 && <SiteSettingsTab />}
       {tab === "gifts" && rank >= 2 && <GiftLinksPanel />}
-      {tab === "dev" && rank >= 3 && <DevelopmentModePanel variant="admin" />}
+      {tab === "dev" && rank >= 3 && (
+        <div className="space-y-6">
+          <ShieldPanel />
+          <DevelopmentModePanel variant="admin" />
+        </div>
+      )}
       {tab === "developers" && rank >= 3 && <DeveloperAppsPanel />}
       {tab === "badges" && rank >= 3 && <BadgesTab />}
       {tab === "claims" && rank >= 3 && <ClaimsTab />}

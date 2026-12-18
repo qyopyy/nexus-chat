@@ -12,6 +12,29 @@ const SITE_HOST = (() => {
 })();
 const cache = new Map<string, { value: string | null; at: number }>();
 const TTL = 60_000;
+let shieldCache = { at: 0, on: false };
+
+/** Admins can pause /api while the traffic shield is on. Fail open if the check itself cannot run. */
+async function shieldOn(): Promise<boolean> {
+  const now = Date.now();
+  if (now - shieldCache.at < 15_000) return shieldCache.on;
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!base || !anon) return false;
+  try {
+    const r = await fetch(`${base.replace(/\/$/, "")}/rest/v1/rpc/shield_active`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: anon, Authorization: `Bearer ${anon}` },
+      body: "{}",
+      cache: "no-store",
+    });
+    const on = r.ok && (await r.json()) === true;
+    shieldCache = { at: now, on };
+    return on;
+  } catch {
+    return shieldCache.on;
+  }
+}
 
 /** Ask the database which row a custom host belongs to (one RPC per kind, cached for a minute). */
 async function lookup(kind: "profile" | "presave", host: string): Promise<string | null> {
@@ -44,6 +67,15 @@ const BROWSER_APP_UA = /NexusBrowser/;
 const BROWSER_APP_ALLOWED = /^\/(browser\/app|privacy|terms|contact)(\/|$)/;
 
 export async function proxy(req: NextRequest) {
+  if (req.nextUrl.pathname.startsWith("/api/")) {
+    if (await shieldOn()) {
+      return NextResponse.json(
+        { error: "shield", message: "Nexus is in protection mode. Try again shortly." },
+        { status: 503, headers: { "Retry-After": "60", "Cache-Control": "no-store" } },
+      );
+    }
+    return NextResponse.next();
+  }
   if (BROWSER_APP_UA.test(req.headers.get("user-agent") ?? "") && !BROWSER_APP_ALLOWED.test(req.nextUrl.pathname)) {
     const url = req.nextUrl.clone();
     url.pathname = "/browser/app";
@@ -78,6 +110,6 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // pages only — skip Next internals, API routes and files with an extension (images, icons, …)
-  matcher: ["/((?!_next/|api/|.*\\.[A-Za-z0-9]+$).*)"],
+  // pages and /api — skip Next internals and files with an extension (images, icons, …)
+  matcher: ["/((?!_next/|.*\\.[A-Za-z0-9]+$).*)"],
 };
