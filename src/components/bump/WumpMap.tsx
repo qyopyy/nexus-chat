@@ -290,6 +290,12 @@ export default function WumpMap({
   useEffect(() => {
     if (me) setMyMoji(loadMyMoji(me));
     setWalker(loadWalker());
+    const reload = () => {
+      if (me) setMyMoji(loadMyMoji(me));
+      setWalker(loadWalker());
+    };
+    window.addEventListener("wump-moji", reload);
+    return () => window.removeEventListener("wump-moji", reload);
   }, [me]);
   useEffect(() => {
     if (!live || myLat == null || myLng == null) return;
