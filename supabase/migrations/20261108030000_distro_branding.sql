@@ -33,6 +33,7 @@ create table if not exists public.dist_brands (
 alter table public.dist_brands enable row level security;
 revoke all on public.dist_brands from anon, authenticated;
 grant select on public.dist_brands to anon, authenticated;
+drop policy if exists "brands readable" on public.dist_brands;
 create policy "brands readable" on public.dist_brands for select to anon, authenticated using (true);
 
 create table if not exists public.dist_brand_global (
@@ -47,6 +48,7 @@ create table if not exists public.dist_brand_global (
 alter table public.dist_brand_global enable row level security;
 revoke all on public.dist_brand_global from anon, authenticated;
 grant select on public.dist_brand_global to anon, authenticated;
+drop policy if exists "global brand readable" on public.dist_brand_global;
 create policy "global brand readable" on public.dist_brand_global for select to anon, authenticated using (true);
 insert into public.dist_brand_global (id) values (1) on conflict do nothing;
 

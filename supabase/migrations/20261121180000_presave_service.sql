@@ -35,7 +35,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
   );
 $$;
 
-create table public.presave_campaigns (
+create table if not exists public.presave_campaigns (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
   slug text not null unique check (char_length(slug) between 3 and 64 and slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'
@@ -58,15 +58,16 @@ create table public.presave_campaigns (
   check (spotify_uri is null or release_at is not null),
   check (release_at is null or isfinite(release_at))
 );
-create index presave_campaign_owner_created on public.presave_campaigns(owner_id, created_at desc, id);
+create index if not exists presave_campaign_owner_created on public.presave_campaigns(owner_id, created_at desc, id);
 alter table public.presave_campaigns enable row level security;
 revoke all on public.presave_campaigns from anon, authenticated;
 grant select, insert, update, delete on public.presave_campaigns to authenticated;
 grant all on public.presave_campaigns to service_role;
+drop policy if exists "campaign owners only" on public.presave_campaigns;
 create policy "campaign owners only" on public.presave_campaigns for all to authenticated
   using (public.presave_owner(owner_id)) with check (public.presave_owner(owner_id));
 
-create table public.presave_metrics (
+create table if not exists public.presave_metrics (
   campaign_id uuid primary key references public.presave_campaigns(id) on delete cascade,
   views bigint not null default 0 check (views >= 0),
   clicks bigint not null default 0 check (clicks >= 0)
@@ -75,7 +76,7 @@ alter table public.presave_metrics enable row level security;
 revoke all on public.presave_metrics from public, anon, authenticated;
 grant all on public.presave_metrics to service_role;
 
-create table public.presave_authorizations (
+create table if not exists public.presave_authorizations (
   id uuid primary key default gen_random_uuid(),
   campaign_id uuid not null references public.presave_campaigns(id) on delete cascade,
   spotify_user_hash text not null check (spotify_user_hash ~ '^[a-f0-9]{64}$'),
@@ -95,13 +96,13 @@ create table public.presave_authorizations (
   unique (campaign_id, spotify_user_hash),
   check (status not in ('pending','processing') or refresh_token_ciphertext is not null)
 );
-create index presave_due on public.presave_authorizations(status, next_attempt_at, scheduled_for);
-create index presave_authorization_campaign on public.presave_authorizations(campaign_id, status);
+create index if not exists presave_due on public.presave_authorizations(status, next_attempt_at, scheduled_for);
+create index if not exists presave_authorization_campaign on public.presave_authorizations(campaign_id, status);
 alter table public.presave_authorizations enable row level security;
 revoke all on public.presave_authorizations from public, anon, authenticated;
 grant all on public.presave_authorizations to service_role;
 
-create table public.presave_oauth_states (
+create table if not exists public.presave_oauth_states (
   ticket_hash text primary key check (ticket_hash ~ '^[a-f0-9]{64}$'),
   state_hash text unique check (state_hash ~ '^[a-f0-9]{64}$'),
   browser_hash text check (browser_hash ~ '^[a-f0-9]{64}$'),
@@ -112,12 +113,12 @@ create table public.presave_oauth_states (
   return_url text not null check (public.presave_valid_https(return_url)),
   expires_at timestamptz not null default (now() + interval '15 minutes')
 );
-create index presave_oauth_expiry on public.presave_oauth_states(expires_at);
+create index if not exists presave_oauth_expiry on public.presave_oauth_states(expires_at);
 alter table public.presave_oauth_states enable row level security;
 revoke all on public.presave_oauth_states from public, anon, authenticated;
 grant all on public.presave_oauth_states to service_role;
 
-create table public.presave_rate_buckets (
+create table if not exists public.presave_rate_buckets (
   key text not null check (char_length(key) <= 100),
   bucket timestamptz not null,
   hits integer not null default 1,
@@ -144,6 +145,7 @@ begin
   return new;
 end;
 $$;
+drop trigger if exists presave_update on public.presave_campaigns;
 create trigger presave_update before update on public.presave_campaigns for each row execute function public.presave_before_update();
 
 create or replace function public.presave_public(p_slug text)
@@ -266,13 +268,17 @@ grant execute on function public.presave_list(uuid,int,int,text,text), public.pr
 insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
   values ('presave-artwork','presave-artwork',true,5242880,array['image/jpeg','image/png','image/webp'])
   on conflict (id) do update set public=true,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
+drop policy if exists "presave artwork insert" on storage.objects;
 create policy "presave artwork insert" on storage.objects for insert to authenticated
   with check (bucket_id='presave-artwork' and split_part(name,'/',1)=auth.uid()::text and public.presave_owner(auth.uid()));
+drop policy if exists "presave artwork update" on storage.objects;
 create policy "presave artwork update" on storage.objects for update to authenticated
   using (bucket_id='presave-artwork' and split_part(name,'/',1)=auth.uid()::text and public.presave_owner(auth.uid()))
   with check (bucket_id='presave-artwork' and split_part(name,'/',1)=auth.uid()::text and public.presave_owner(auth.uid()));
+drop policy if exists "presave artwork delete" on storage.objects;
 create policy "presave artwork delete" on storage.objects for delete to authenticated
   using (bucket_id='presave-artwork' and split_part(name,'/',1)=auth.uid()::text and public.presave_owner(auth.uid()));
+drop policy if exists "presave artwork owner list" on storage.objects;
 create policy "presave artwork owner list" on storage.objects for select to authenticated
   using (bucket_id='presave-artwork' and split_part(name,'/',1)=auth.uid()::text and public.presave_owner(auth.uid()));
 

@@ -20,23 +20,9 @@ create policy rider_profiles_select_own
 revoke all on public.rider_profiles from public, anon;
 grant select on public.rider_profiles to authenticated;
 
-create or replace function public.rider_me()
-returns table (pass boolean, verified boolean)
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  if auth.uid() is null then
-    return query select false, false;
-    return;
-  end if;
-  return query
-    select coalesce(r.pass, false), coalesce(r.verified, false)
-    from (select auth.uid() as id) me
-    left join public.rider_profiles r on r.user_id = me.id;
-end;
-$$;
+-- Skipped: production rider_me already returns the arcade grant columns. Replacing it with the older two-column result is rejected by Postgres.
+select 1;
+
 
 create or replace function public.rider_mark_pass()
 returns void

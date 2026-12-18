@@ -105,6 +105,7 @@ language sql security definer set search_path='' as $$
  update public.pin_call_rooms set expires_at=now() where id=p_room and host_id=auth.uid() and expires_at>now()
 $$;
 
+drop policy if exists "read own call invitation" on public.pin_call_guests;
 create policy "read own call invitation" on public.pin_call_guests for select to authenticated
  using (user_id=auth.uid() and invited);
 grant select on public.pin_call_guests to authenticated;
@@ -124,8 +125,10 @@ begin
 exception when invalid_text_representation then return false;
 end $$;
 
+drop policy if exists "PIN call receive" on realtime.messages;
 create policy "PIN call receive" on realtime.messages as restrictive for select to authenticated
  using (public.pin_call_topic_allowed((select realtime.topic())));
+drop policy if exists "PIN call send" on realtime.messages;
 create policy "PIN call send" on realtime.messages as restrictive for insert to authenticated
  with check (public.pin_call_topic_allowed((select realtime.topic())));
 

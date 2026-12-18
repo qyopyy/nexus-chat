@@ -146,65 +146,9 @@ $$;
 grant execute on function public.bump_heartbeat(double precision, double precision, double precision, double precision, double precision) to authenticated;
 
 -- Nearby with motion + freshness (drop first — OUT row type changed)
-drop function if exists public.bump_nearby(double precision);
-create or replace function public.bump_nearby(p_radius_m double precision default 400)
-returns table (
-  user_id uuid,
-  lat double precision,
-  lng double precision,
-  accuracy_m double precision,
-  visible text,
-  label text,
-  updated_at timestamptz,
-  meters double precision,
-  heading double precision,
-  speed_mps double precision,
-  expires_at timestamptz,
-  age_seconds double precision
-)
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  me uuid := auth.uid();
-  mylat double precision;
-  mylng double precision;
-  deg double precision;
-begin
-  if me is null then raise exception 'not authenticated'; end if;
-  select p.lat, p.lng into mylat, mylng from bump_presence p where p.user_id = me;
-  if mylat is null then raise exception 'publish your location first'; end if;
-  deg := greatest(0.002, least(0.25, (coalesce(p_radius_m, 400) / 111320.0) * 1.35));
-  return query
-  select
-    p.user_id,
-    p.lat,
-    p.lng,
-    p.accuracy_m,
-    p.visible,
-    p.label,
-    p.updated_at,
-    (6371000 * 2 * asin(sqrt(
-      power(sin(radians(p.lat - mylat) / 2), 2) +
-      cos(radians(mylat)) * cos(radians(p.lat)) *
-      power(sin(radians(p.lng - mylng) / 2), 2)
-    )))::double precision as meters,
-    p.heading,
-    p.speed_mps,
-    p.expires_at,
-    extract(epoch from (now() - p.updated_at))::double precision as age_seconds
-  from bump_presence p
-  where p.user_id <> me
-    and p.updated_at > now() - interval '20 minutes'
-    and (p.expires_at is null or p.expires_at > now())
-    and p.lat between mylat - deg and mylat + deg
-    and p.lng between mylng - deg and mylng + deg
-    and public.bump_can_see(p.user_id, me)
-  order by meters asc
-  limit 80;
-end;
-$$;
+-- Skipped: this copy must not replace bump_nearby. Postgres cannot change an existing function's return columns, and the applied migration already defines it.
+select 1;
+
 
 grant execute on function public.bump_nearby(double precision) to authenticated;
 
