@@ -2,6 +2,7 @@
 # Unsigned iOS 12.0 arm64 IPA (iPhone 5s). No Capacitor — Capacitor 7/8 requires iOS 14+.
 set -euo pipefail
 
+ROOT="$(pwd)"
 PROJECT_DIR="${1:?project dir}"
 SCHEME="${2:?scheme}"
 ICON="${3:?icon png}"
@@ -9,10 +10,34 @@ BUNDLE_ID="${4:?bundle id}"
 DISPLAY_NAME="${5:?display name}"
 IPA_NAME="${6:?ipa filename}"
 
+# Paths are relative to the repo root. The script then builds inside the Xcode project,
+# so resolve them before changing directory. Otherwise the icon test fails immediately
+# and the workflow exits 1 with no log.
+case "$PROJECT_DIR" in /*) ;; *) PROJECT_DIR="$ROOT/$PROJECT_DIR" ;; esac
+case "$ICON" in /*) ;; *) ICON="$ROOT/$ICON" ;; esac
+if [[ ! -d "$PROJECT_DIR" ]]; then
+  echo "Project directory not found: $PROJECT_DIR" >&2
+  exit 1
+fi
+if [[ ! -f "$ICON" ]]; then
+  echo "App icon not found: $ICON" >&2
+  exit 1
+fi
+
 cd "$PROJECT_DIR"
-ICONSET="$(find . -path '*/AppIcon.appiconset' -type d | head -1)"
-test -n "$ICONSET"
-test -f "$ICON"
+# BSD find (macOS runners) has no -quit. Read one match without pipefail + head,
+# which can turn a successful find into exit 141.
+ICONSET=""
+while IFS= read -r dir; do
+  ICONSET="$dir"
+  break
+done < <(find . -path '*/AppIcon.appiconset' -type d)
+if [[ -z "$ICONSET" ]]; then
+  echo "AppIcon.appiconset not found under $PROJECT_DIR" >&2
+  exit 1
+fi
+echo "Building $SCHEME from $PROJECT_DIR"
+echo "Icon: $ICON"
 sips -z 120 120 "$ICON" --out "$ICONSET/Icon-120.png" >/dev/null
 sips -z 180 180 "$ICON" --out "$ICONSET/Icon-180.png" >/dev/null
 sips -z 1024 1024 "$ICON" --out "$ICONSET/Icon-1024.png" >/dev/null
@@ -72,6 +97,6 @@ fi
 rm -rf Payload
 mkdir Payload
 cp -R "$APP" Payload/
-zip -qry "../../${IPA_NAME}" Payload
-ls -lh "../../${IPA_NAME}"
+zip -qry "$ROOT/${IPA_NAME}" Payload
+ls -lh "$ROOT/${IPA_NAME}"
 echo "Built ${IPA_NAME} bundle ${BUNDLE_ID} MinimumOSVersion 12.0 arm64"
