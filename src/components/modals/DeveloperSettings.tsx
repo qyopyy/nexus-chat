@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { applyDeveloper, myDeveloperStatus, type DeveloperStatus } from "@/lib/developer";
+import { listCommunityBots, rotateCommunityBotToken, type CommunityBot } from "@/lib/bots";
 import { setPref, usePrefs } from "@/lib/prefs";
 import { roleRank } from "@/lib/theme";
 import { useApp, toast } from "@/store/app";
@@ -19,6 +20,8 @@ export default function DeveloperSettings() {
   const [status, setStatus] = useState<DeveloperStatus | null>(staff ? "accepted" : null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [bots, setBots] = useState<CommunityBot[]>([]);
+  const [rotating, setRotating] = useState<string | null>(null);
 
   useEffect(() => {
     if (staff) {
@@ -27,6 +30,10 @@ export default function DeveloperSettings() {
     }
     void myDeveloperStatus().then(setStatus);
   }, [staff]);
+
+  useEffect(() => {
+    if (status === "accepted" && devMode) void listCommunityBots(true).then(setBots);
+  }, [status, devMode]);
 
   const unlocked = status === "accepted";
 
@@ -90,7 +97,27 @@ export default function DeveloperSettings() {
               Copy account id
             </button>
           </div>
-          <p>Create a bot from the Bots button in a server or a chat. Each accepted developer can have up to 10 bots, with slash-command replies, a public page, and an invite link.</p>
+          <p>Create a bot from the Bots button in a server or a chat. Each accepted developer can have up to 10 bots. Rotate a token if the old webhook link leaked. The old token stops working immediately.</p>
+          {bots.length > 0 && (
+            <ul className="space-y-2">
+              {bots.map((b) => (
+                <li key={b.id} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate font-semibold">{b.name}</span>
+                  <button
+                    type="button"
+                    disabled={rotating === b.id}
+                    className="rounded-full bg-hover px-3 py-1 text-xs font-semibold disabled:opacity-50"
+                    onClick={() => {
+                      setRotating(b.id);
+                      void rotateCommunityBotToken(b.id).finally(() => setRotating(null));
+                    }}
+                  >
+                    Rotate token
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {inCall && (
             <p>
               This call: {ping != null ? `${ping} ms` : "ping not ready"}

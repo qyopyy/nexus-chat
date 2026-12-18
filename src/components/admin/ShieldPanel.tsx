@@ -3,12 +3,21 @@
 import { useEffect, useState } from "react";
 import { Shield } from "lucide-react";
 import { can, fetchShield, setShield, type SiteNotice } from "@/lib/privileges";
+import { shieldIsOn } from "@/lib/trafficShield";
 import { Toggle } from "@/components/modals/settingsUi";
 import { cn } from "@/lib/utils";
+
+const HOURS = [
+  { id: 1 as const, label: "1 hour" },
+  { id: 6 as const, label: "6 hours" },
+  { id: 24 as const, label: "24 hours" },
+  { id: 0 as const, label: "Until I turn it off" },
+];
 
 /** Admin switch for the temporary traffic shield. */
 export default function ShieldPanel({ variant = "admin" }: { variant?: "admin" | "staff" }) {
   const [shield, setState] = useState<SiteNotice | null>(null);
+  const [hours, setHours] = useState<(typeof HOURS)[number]["id"]>(1);
   const [busy, setBusy] = useState(false);
   const staffish = variant === "staff";
 
@@ -21,13 +30,14 @@ export default function ShieldPanel({ variant = "admin" }: { variant?: "admin" |
 
   if (!can.maintenance()) return <p className="text-sm text-sub">Only admins can turn on protection mode.</p>;
 
-  const on = !!shield?.active;
+  const on = shieldIsOn(!!shield?.active, shield?.expires_at);
+  const until = shield?.expires_at ? new Date(shield.expires_at).toLocaleString() : null;
 
   async function toggle(next: boolean) {
     if (busy) return;
     setBusy(true);
-    const ok = await setShield(next);
-    if (ok) setState((n) => (n ? { ...n, active: next } : { id: "shield", body: "", active: next, author_id: null, updated_at: new Date().toISOString() }));
+    const ok = await setShield(next, hours);
+    if (ok) await fetchShield().then(setState);
     setBusy(false);
   }
 
@@ -38,9 +48,16 @@ export default function ShieldPanel({ variant = "admin" }: { variant?: "admin" |
         Anti-flood / low usage shield
       </div>
       <p className={cn("text-sm", staffish ? "text-white/60" : "text-sub")}>
-        Turn this on when the domain is being flooded. Members are paused, their calls and chat stop, and /api answers 503 until you turn it off. You can still use Nexus and disable it here. Vercel already filters network floods before they reach the app. This switch is the extra shield for the site itself.
+        Turn this on when the domain is being flooded. Members are paused, public profile and bot pages stop, and /api answers 503. A timer turns the shield off by itself. You can still use Nexus and stop it early. Each change is written to the admin audit log.
       </p>
-      <Toggle label={on ? "Protection mode is ON" : "Protection mode is OFF"} hint={on ? "Members see the shield. API traffic is refused." : "Off during normal traffic."} checked={on} onChange={(v) => void toggle(v)} />
+      <Toggle label={on ? "Protection mode is ON" : "Protection mode is OFF"} hint={on ? (until ? `Lifts ${until}.` : "Stays on until you turn it off.") : "Off during normal traffic."} checked={on} onChange={(v) => void toggle(v)} />
+      <div className="flex flex-wrap gap-2">
+        {HOURS.map((h) => (
+          <button key={h.id} type="button" disabled={on} className={cn("rounded-full px-3 py-1.5 text-xs font-bold", hours === h.id ? "bg-sky-500 text-black" : "bg-hover")} onClick={() => setHours(h.id)}>
+            {h.label}
+          </button>
+        ))}
+      </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={busy || on} className="rounded-full bg-sky-500 px-4 py-2 text-sm font-bold text-black disabled:opacity-40" onClick={() => void toggle(true)}>
           Enable shield

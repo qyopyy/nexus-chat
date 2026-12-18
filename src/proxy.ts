@@ -13,6 +13,23 @@ const SITE_HOST = (() => {
 const cache = new Map<string, { value: string | null; at: number }>();
 const TTL = 60_000;
 let shieldCache = { at: 0, on: false };
+const apiHits = new Map<string, { n: number; t: number }>();
+
+function clientIp(req: NextRequest) {
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || req.headers.get("x-real-ip") || "unknown";
+}
+
+/** Always-on burst cap so one address cannot hammer /api between shield checks. */
+function apiTooFast(ip: string) {
+  const now = Date.now();
+  let row = apiHits.get(ip);
+  if (!row || now - row.t > 10_000) row = { n: 0, t: now };
+  row.n += 1;
+  apiHits.set(ip, row);
+  if (apiHits.size > 4000) apiHits.clear();
+  return row.n > 80;
+}
 
 /** Admins can pause /api while the traffic shield is on. Fail open if the check itself cannot run. */
 async function shieldOn(): Promise<boolean> {
@@ -67,15 +84,25 @@ const BROWSER_APP_UA = /NexusBrowser/;
 const BROWSER_APP_ALLOWED = /^\/(browser\/app|privacy|terms|contact)(\/|$)/;
 
 export async function proxy(req: NextRequest) {
-  if (req.nextUrl.pathname.startsWith("/api/")) {
-    if (await shieldOn()) {
-      return NextResponse.json(
-        { error: "shield", message: "Nexus is in protection mode. Try again shortly." },
-        { status: 503, headers: { "Retry-After": "60", "Cache-Control": "no-store" } },
-      );
-    }
-    return NextResponse.next();
+  const path = req.nextUrl.pathname;
+  if (path.startsWith("/api/") && apiTooFast(clientIp(req))) {
+    return NextResponse.json(
+      { error: "rate_limited", message: "Too many requests. Try again shortly." },
+      { status: 429, headers: { "Retry-After": "10", "Cache-Control": "no-store" } },
+    );
   }
+  const shielded = path.startsWith("/api/") || /^\/(bio|b|p|u)(\/|$)/.test(path);
+  if (shielded && (await shieldOn())) {
+    const headers = { "Retry-After": "60", "Cache-Control": "no-store" };
+    if (path.startsWith("/api/")) {
+      return NextResponse.json({ error: "shield", message: "Nexus is in protection mode. Try again shortly." }, { status: 503, headers });
+    }
+    return new NextResponse("Nexus is in protection mode. Try again shortly.", {
+      status: 503,
+      headers: { ...headers, "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+  if (path.startsWith("/api/")) return NextResponse.next();
   if (BROWSER_APP_UA.test(req.headers.get("user-agent") ?? "") && !BROWSER_APP_ALLOWED.test(req.nextUrl.pathname)) {
     const url = req.nextUrl.clone();
     url.pathname = "/browser/app";
