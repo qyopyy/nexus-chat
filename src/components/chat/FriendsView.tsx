@@ -5,7 +5,7 @@ import { ActivityText } from "@/components/profile/NowPlaying";
 import { useMemo, useState } from "react";
 import { Check, MessageCircle, Phone, UserMinus, UserPlus, Users, X } from "lucide-react";
 import { useApp } from "@/store/app";
-import { startCall } from "@/lib/call";
+import { prepareCallCapture, releaseCallCapture, startCall } from "@/lib/call";
 import { openDM, removeFriend, respondFriendRequest, sendFriendRequest } from "@/lib/data";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
@@ -41,8 +41,12 @@ export default function FriendsView() {
   const activeNow = friends.filter((id) => presence[id]?.voice);
 
   async function callFriend(id: string) {
+    prepareCallCapture(false);
     const { data, error } = await supabase.rpc("get_or_create_dm", { p_user: id });
-    if (error || !data) return;
+    if (error || !data) {
+      await releaseCallCapture();
+      return;
+    }
     await openDM(id);
     void startCall(data as string);
   }
