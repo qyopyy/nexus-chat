@@ -33,6 +33,12 @@ export function wumpDistanceLabel(meters: number | null | undefined) {
   return formatWumpDistance(meters, loadWumpUnits());
 }
 
+export function formatWumpSpeed(mps: number | null | undefined, units: WumpUnits = loadWumpUnits()) {
+  if (mps == null || !Number.isFinite(mps) || mps < 0.6) return null;
+  if (units === "imperial") return `${Math.round(mps * 2.23694)} mph`;
+  return `${Math.round(mps * 3.6)} km/h`;
+}
+
 export function formatWumpDistance(meters: number, units: WumpUnits = "metric") {
   const m = Math.max(0, Math.round(meters));
   if (units === "imperial") {

@@ -6,10 +6,10 @@ import type { BumpNearby } from "@/lib/bump";
 import type { LMap, LeafletNS } from "@/lib/geo";
 import { externalMapsUrl, fmtDistance, fmtDuration, getRoute } from "@/lib/wumpMapApi";
 import { knownBatteryPct, walkMinutes } from "@/lib/wumpEdge";
-import { wumpDistanceLabel } from "@/lib/wumpUnits";
+import { formatWumpSpeed, wumpDistanceLabel } from "@/lib/wumpUnits";
 import { useApp } from "@/store/app";
 import { wumpPresenceBits, type WumpNudgeKind } from "@/lib/wumpTogether";
-import { batteryLow, compassFromHeading, freshPin, shortPlace, speedKmh } from "@/lib/hundred";
+import { batteryLow, compassFromHeading, freshPin, shortPlace } from "@/lib/hundred";
 import WumpNudgeBar from "./WumpNudgeBar";
 import Avatar from "@/components/ui/Avatar";
 import { cn } from "@/lib/utils";
@@ -69,6 +69,12 @@ export default function WumpLiveWith({
 }) {
   const p = useApp((s) => s.profiles[friendId]);
   const [now, setNow] = useState(() => Date.now());
+  const [, setUnitsTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setUnitsTick((n) => n + 1);
+    window.addEventListener("wump-units", bump);
+    return () => window.removeEventListener("wump-units", bump);
+  }, []);
   const [eta, setEta] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const line = useRef<Removable[]>([]);
@@ -145,7 +151,7 @@ export default function WumpLiveWith({
   const age = friend ? Math.max(0, (now - new Date(friend.updated_at).getTime()) / 1000) : null;
   const liveNow = freshPin(age);
   const dist = friend ? (me ? metersBetween(me, [friend.lat, friend.lng]) : friend.meters) : null;
-  const kmh = speedKmh(friend?.speed_mps);
+  const speed = formatWumpSpeed(friend?.speed_mps);
   const dir = compassFromHeading(friend?.heading);
   const place = shortPlace(friend?.place_name || friend?.place_locality);
   const battery = knownBatteryPct(friend?.battery_pct);
@@ -216,7 +222,7 @@ export default function WumpLiveWith({
           </div>
           <div className="bg-white px-2 py-2">
             <div className="flex items-center justify-center gap-1 text-sm font-black text-slate-900">
-              <Gauge className="size-3.5 text-slate-400" /> {kmh != null ? `${kmh} km/h` : "Still"}
+              <Gauge className="size-3.5 text-slate-400" /> {speed ?? "Still"}
             </div>
             <div className="text-[10px] font-semibold text-slate-400">speed</div>
           </div>

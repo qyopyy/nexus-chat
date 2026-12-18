@@ -54,7 +54,7 @@ import { addCheckin, myCheckins, type CheckIn } from "@/lib/wumpLive";
 import { getRoute } from "@/lib/wumpMapApi";
 import { freshPin, motionClass, prefersReducedMotion, shortPlace, trailEventName } from "@/lib/hundred";
 import { hangoutGroup, hangoutTitle, knownBatteryPct, metersBetween, type WumpShareMode } from "@/lib/wumpEdge";
-import { wumpDistanceLabel } from "@/lib/wumpUnits";
+import { formatWumpSpeed, wumpDistanceLabel } from "@/lib/wumpUnits";
 import { loadMyMoji, mojiFromId, mojiSvg, saveMyMoji, MOJI_HAIRS, MOJI_SKINS, type WumpMoji } from "@/lib/wumpMoji";
 import { WALKER_OUTFITS, buyOutfit, loadWalker, nextRank, noteWalk, rankForXp, saveWalker, type WalkerState } from "@/lib/wumpWalker";
 import WumpArcade from "./WumpArcade";
@@ -197,6 +197,12 @@ export default function WumpMap({
   const followRef = useRef(true);
   const userPannedRef = useRef(false);
   const [ready, setReady] = useState(false);
+  const [, setUnitsTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setUnitsTick((n) => n + 1);
+    window.addEventListener("wump-units", bump);
+    return () => window.removeEventListener("wump-units", bump);
+  }, []);
   const teslaCars = useTeslaVehicles(ready);
   const [teslaChoice, setTeslaChoice] = useState<{ type: TeslaModelId | "all"; id: string }>({ type: "all", id: "" });
   useEffect(() => {
@@ -730,12 +736,12 @@ export default function WumpMap({
       const ps = plusStyles[n.user_id];
       const np = p?.now_playing;
       const music = !!np?.title && !!np.at && Date.now() - Date.parse(np.at) < 10 * 60_000;
-      const kmh = n.speed_mps != null && n.speed_mps > 0.8 ? Math.round(n.speed_mps * 3.6) : null;
+      const speed = n.speed_mps != null && n.speed_mps > 0.8 ? formatWumpSpeed(n.speed_mps) : null;
       const role = wumpRoleEmoji(n.place_status);
       const bat = knownBatteryPct(n.battery_pct);
       const badges = [
         role === "🏠" ? "Home" : role === "🎓" ? "School" : role === "💼" ? "Work" : "",
-        kmh ? `${kmh} km/h` : n.activity === "still" && age != null && age >= 90 ? `${Math.max(1, Math.round(age / 60))}m` : "",
+        speed ?? (n.activity === "still" && age != null && age >= 90 ? `${Math.max(1, Math.round(age / 60))}m` : ""),
         bat != null ? `${bat}%` : "",
         (n.accuracy_m ?? 0) >= 400 ? "Blurred" : "",
         music ? "♪" : "",
