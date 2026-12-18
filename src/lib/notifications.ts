@@ -92,7 +92,7 @@ export async function refreshNotificationInbox() {
     useNotificationInbox.setState({ loaded: true });
     return;
   }
-  const items = data as InboxItem[];
+  const items = await (await import("./e2ee")).decryptInboxBodies(data as InboxItem[]);
   const actors = [...new Set(items.map((i) => i.actor_id).filter(Boolean))] as string[];
   if (actors.length) void loadProfiles(actors);
   const localUnread = useNotificationInbox.getState().localItems.filter((i) => !i.read_at).length;

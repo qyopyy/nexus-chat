@@ -4,7 +4,8 @@
  * Opt-in end-to-end encrypted DMs.
  *
  *  - Every user has an ECDH P-256 key pair. The public key is published; the private key never leaves the device
- *    unwrapped. A passphrase-wrapped copy (PBKDF2-SHA256 600k → AES-256-GCM) is stored so a new device can unlock it.
+ *    unwrapped. A passphrase-wrapped copy (PBKDF2-SHA256 1,000,000 → AES-256-GCM) is stored so a new device can unlock it.
+ *    Older backups keep the iteration count they were saved with and still unlock.
  *  - Per conversation: ECDH(my private, peer public) → HKDF-SHA256 (info = conversation id) → AES-256-GCM.
  *  - Wire format: "nx1:" + base64url(iv(12) ‖ ciphertext), AAD = "<conversation>|<author>".
  *  - First-seen key pinning: if a friend's key changes after you have talked, sending/reading stops until you accept it.
@@ -18,9 +19,15 @@ import type { Message } from "./types";
 import { cleanAutoLock, lockoutLeft, parseBlob, shouldAutoLock, shouldWipe, unwrapWithPin, validPin, wrapWithPin } from "./e2eePin";
 
 export const E2EE_PREFIX = "nx1:";
+export const ENCRYPTED_PLACEHOLDER = "🔒 Encrypted message";
 export const isEncryptedText = (s: string | null | undefined) => !!s && s.startsWith(E2EE_PREFIX);
+/** Never show ciphertext in a list, inbox, or search hit. */
+export function sealedLabel(text: string | null | undefined): string | null {
+  if (text == null) return text ?? null;
+  return isEncryptedText(text) ? ENCRYPTED_PLACEHOLDER : text;
+}
 
-const ITER = 600_000;
+const ITER = 1_000_000;
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const bs = (u: Uint8Array) => u as unknown as BufferSource;
@@ -373,6 +380,50 @@ export async function decryptMessage<T extends Pick<Message, "content" | "conver
 }
 export const decryptMessages = <T extends Pick<Message, "content" | "conversation_id" | "author_id"> & { e2ee?: "ok" | "locked" }>(ms: T[]) =>
   ms.some((m) => isEncryptedText(m.content)) ? Promise.all(ms.map(decryptMessage)) : Promise.resolve(ms);
+
+type PreviewRow = { id: string; kind?: string; last_message: string | null };
+/** Replace "Encrypted message" list rows with the text this device can read. The server copy stays ciphertext. */
+export async function decryptChatPreviews<T extends PreviewRow>(rows: T[]): Promise<T[]> {
+  if (!(await e2eeUnlocked())) return rows;
+  const ids = rows.filter((r) => r.kind === "dm" && r.last_message === ENCRYPTED_PLACEHOLDER).map((r) => r.id);
+  if (!ids.length) return rows;
+  const { data } = await supabase
+    .from("messages")
+    .select("id,content,conversation_id,author_id,attachment_name,attachment_type,deleted_at,hidden,spoiler,created_at")
+    .in("conversation_id", ids)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(Math.min(ids.length * 4, 400));
+  const latest = new Map<string, Message>();
+  for (const row of (data ?? []) as Message[]) {
+    if (!latest.has(row.conversation_id)) latest.set(row.conversation_id, row);
+  }
+  const { previewLine } = await import("./hundred");
+  const text = new Map<string, string>();
+  await Promise.all(
+    [...latest].map(async ([conv, message]) => {
+      text.set(conv, previewLine(await decryptMessage(message)));
+    }),
+  );
+  return rows.map((row) => (text.has(row.id) ? { ...row, last_message: text.get(row.id)! } : row));
+}
+
+type InboxBody = { message_id: string | null; body: string };
+/** Decode inbox rows that the server stored as a locked label. Plaintext is not written back. */
+export async function decryptInboxBodies<T extends InboxBody>(items: T[]): Promise<T[]> {
+  if (!(await e2eeUnlocked())) return items;
+  const ids = items.filter((i) => i.message_id && i.body === ENCRYPTED_PLACEHOLDER).map((i) => i.message_id!);
+  if (!ids.length) return items;
+  const { data } = await supabase.from("messages").select("id,content,conversation_id,author_id").in("id", ids);
+  const byId = new Map<string, string>();
+  await Promise.all(
+    ((data ?? []) as Pick<Message, "id" | "content" | "conversation_id" | "author_id">[]).map(async (row) => {
+      const decoded = await decryptMessage(row);
+      byId.set(row.id, sealedLabel(decoded.content) ?? ENCRYPTED_PLACEHOLDER);
+    }),
+  );
+  return items.map((item) => (item.message_id && byId.has(item.message_id) ? { ...item, body: byId.get(item.message_id)! } : item));
+}
 
 /**
  * Decide how an outgoing DM text leaves this device.

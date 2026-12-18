@@ -46,8 +46,16 @@ export async function listSavedMessages(limit = 50) {
     throw error;
   }
   const rows = (data ?? []) as SavedRow[];
-  await loadProfiles(rows.map((r) => r.author_id));
-  return rows;
+  const { decryptMessage, isEncryptedText } = await import("./e2ee");
+  const decoded = await Promise.all(
+    rows.map(async (row) => {
+      if (!isEncryptedText(row.content)) return row;
+      const message = await decryptMessage({ content: row.content, conversation_id: row.conversation_id, author_id: row.author_id });
+      return { ...row, content: message.content };
+    }),
+  );
+  await loadProfiles(decoded.map((r) => r.author_id));
+  return decoded;
 }
 
 export async function pinMessage(messageId: string) {
@@ -76,6 +84,18 @@ type PinListRow = {
   deleted_at: string | null;
 };
 
+async function decodePinRows(rows: PinRow[]): Promise<PinRow[]> {
+  const { decryptMessage, isEncryptedText } = await import("./e2ee");
+  return Promise.all(
+    rows.map(async (row) => {
+      const message = Array.isArray(row.messages) ? row.messages[0] : row.messages;
+      if (!message || !isEncryptedText(message.content)) return row;
+      const decoded = await decryptMessage(message);
+      return { ...row, messages: decoded };
+    }),
+  );
+}
+
 function pinsFromList(rows: PinListRow[], conversationId: string): PinRow[] {
   return rows.map((row) => ({
     conversation_id: conversationId,
@@ -98,7 +118,7 @@ function pinsFromList(rows: PinListRow[], conversationId: string): PinRow[] {
 export async function listPins(conversationId: string) {
   const listed = await supabase.rpc("list_pinned_messages", { p_conv: conversationId });
   if (!listed.error) {
-    const rows = pinsFromList((listed.data ?? []) as PinListRow[], conversationId);
+    const rows = await decodePinRows(pinsFromList((listed.data ?? []) as PinListRow[], conversationId));
     await loadProfiles(rows.flatMap((r) => {
       const m = Array.isArray(r.messages) ? r.messages[0] : r.messages;
       return m?.author_id ? [m.author_id] : [];
@@ -129,20 +149,44 @@ export async function listPins(conversationId: string) {
     pinned_at: row.pinned_at as string,
     messages: byId.get(row.message_id as string) ?? null,
   })) as PinRow[];
-  await loadProfiles(rows.flatMap((r) => {
+  const decodedRows = await decodePinRows(rows);
+  await loadProfiles(decodedRows.flatMap((r) => {
     const m = Array.isArray(r.messages) ? r.messages[0] : r.messages;
     return m?.author_id ? [m.author_id] : [];
   }));
-  return rows;
+  return decodedRows;
 }
 
 export async function searchMessages(conversationId: string, q: string) {
+  const needle = q.trim().toLowerCase();
+  if (needle.length < 2) return [] as Message[];
   const { data, error } = await supabase.rpc("search_messages", { p_conv: conversationId, p_q: q, p_limit: 40 });
   if (error) {
     toast(errorText(error), "error");
     return [] as Message[];
   }
-  const msgs = (data ?? []) as Message[];
+  const { decryptMessages, isEncryptedText } = await import("./e2ee");
+  const server = await decryptMessages((data ?? []) as Message[]);
+  const recent = await supabase
+    .from("messages")
+    .select("id,content,author_id,conversation_id,created_at,attachment_name,attachment_type,deleted_at")
+    .eq("conversation_id", conversationId)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  const local = await decryptMessages((recent.data ?? []) as Message[]);
+  const hit = (m: Message) => {
+    const text = m.content ?? "";
+    return !isEncryptedText(text) && text.toLowerCase().includes(needle);
+  };
+  const seen = new Set<string>();
+  const msgs: Message[] = [];
+  for (const message of [...local.filter(hit), ...server.filter(hit)]) {
+    if (seen.has(message.id)) continue;
+    seen.add(message.id);
+    msgs.push(message);
+    if (msgs.length >= 40) break;
+  }
   await loadProfiles(msgs.map((m) => m.author_id));
   return msgs;
 }
