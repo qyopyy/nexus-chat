@@ -312,7 +312,7 @@ export default function BotsPanel({
 
       {tab === "create" && (
         <div className="max-h-[55dvh] space-y-3 overflow-y-auto">
-          <p className="text-xs text-sub">Anyone can create a bot. Add slash replies with {"{user}"}, {"{args}"}, {"{bot}"} placeholders. Invite it to a server so those commands work in channels.</p>
+          <p className="text-xs text-sub">Accepted developers can create up to 10 bots, like a Discord bot with slash replies. Apply in Settings → Advanced if an admin has not accepted you yet. Placeholders: {"{user}"}, {"{args}"}, {"{bot}"}. Invite the bot to a server so the commands work in channels.</p>
           <label className="block text-xs font-bold text-sub uppercase">
             Name
             <input value={cName} onChange={(e) => setCName(e.target.value)} maxLength={64} className="mt-1 w-full rounded-lg border border-line bg-transparent px-3 py-2 text-sm font-normal normal-case text-txt outline-none focus:border-accent" placeholder="My Helper" />
