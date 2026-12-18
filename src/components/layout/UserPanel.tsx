@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Crown, Headphones, HeadphoneOff, Link2, LogOut, Mic, MicOff, MonitorOff, MonitorUp, PhoneOff, Settings, Signal, UserPen, Video, VideoOff, Volume2, VolumeX } from "lucide-react";
 import { useApp, openModal, conversationTitle, findChannel } from "@/store/app";
 import { useCall, canScreenShare, leaveCall, toggleDeafen, toggleMute, toggleScreen, toggleVideo } from "@/lib/call";
+import { CALL_LINK_LABEL, getCallLink } from "@/lib/callLink";
 import { openConversation } from "@/lib/data";
 import { can, openStaffDesk } from "@/lib/privileges";
 import { supabase } from "@/lib/supabase";
@@ -32,6 +33,8 @@ function VoicePanel() {
   const video = useCall((s) => !!s.localCam);
   const screen = useCall((s) => !!s.localScreen);
   const connections = useCall((s) => s.participants);
+  const callPingMs = useCall((s) => s.callPingMs);
+  const phase = getCallLink();
   const title = useApp((s) => conversationTitle(s, convId));
   const channel = useApp((s) => findChannel(s, convId));
   const spaceName = useApp((s) => (channel?.space_id ? s.spaces.find((x) => x.id === channel.space_id)?.name : null));
@@ -40,16 +43,16 @@ function VoicePanel() {
 
   if (status === "idle" || !convId) return null;
 
-  const failing = Object.values(connections).some((p) => p.connection === "failed" || p.connection === "disconnected");
-  const label = status === "connecting" ? "Connecting…" : failing ? "Reconnecting…" : "Voice Connected";
-  const color = status === "connecting" || failing ? "text-idle" : "text-ok";
+  const label = phase ? CALL_LINK_LABEL[phase] : "Voice";
+  const color = phase === "connected" ? "text-ok" : phase === "disconnecting" || phase === "high-ping" ? "text-dnd" : "text-idle";
+  const ping = callPingMs != null ? `${callPingMs} ms` : "";
 
   return (
     <div className="border-b border-line/60 px-2 pt-2 pb-2">
       <div className="flex items-center gap-2 px-1">
         <Signal className={cn("size-4", color)} />
         <div className="min-w-0 flex-1">
-          <div className={cn("text-sm font-semibold", color)}>{label}</div>
+          <div className={cn("text-sm font-semibold", color)}>{label}{ping ? ` · ${ping}` : ""}</div>
           <button
             onClick={() => openConversation(convId, channel?.space_id ?? null)}
             className="block max-w-full truncate text-xs text-sub hover:underline"

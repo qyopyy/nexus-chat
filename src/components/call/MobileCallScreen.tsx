@@ -15,6 +15,7 @@ import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
 import VideoTile, { type Tile } from "./VideoTile";
+import CallLinkBar from "./CallLinkBar";
 
 /** Full-screen phone call UI. Swipe down / chevron minimizes to the floating call bar. */
 export default function MobileCallScreen({ conversationId }: { conversationId: string }) {
@@ -108,6 +109,7 @@ export default function MobileCallScreen({ conversationId }: { conversationId: s
         </div>
         <span className="w-10" />
       </div>
+      <CallLinkBar className="mx-3 mb-2 rounded-full" />
 
       <div className="mb-2 px-3 empty:hidden">
         <PlayBanner />
