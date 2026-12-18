@@ -69,6 +69,18 @@ export function distanceLabel(meters: number | null | undefined) {
   return `${grouped} m · ${kmText} km`;
 }
 
+/** Same label as distanceLabel, using the saved Wump unit choice. */
+export function distanceLabelForUnits(meters: number | null | undefined, units: "metric" | "imperial") {
+  if (meters == null || !Number.isFinite(meters) || meters < 0) return null;
+  if (units !== "imperial") return distanceLabel(meters);
+  const m = Math.max(0, Math.round(meters));
+  const feet = Math.round(m * 3.28084);
+  const miles = m / 1609.344;
+  const mileText = miles < 10 ? miles.toFixed(2) : miles.toFixed(1);
+  const grouped = String(feet).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${grouped} ft · ${mileText} mi`;
+}
+
 /** Rough walk time from a straight-line distance. Real directions replace this when the route API answers. */
 export function walkMinutes(meters: number | null | undefined) {
   if (meters == null || !Number.isFinite(meters) || meters < 0) return null;

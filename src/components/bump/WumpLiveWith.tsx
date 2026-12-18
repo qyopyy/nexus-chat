@@ -5,7 +5,8 @@ import { ArrowUpRight, Gauge, Ghost, MessageCircle, Navigation, User, X } from "
 import type { BumpNearby } from "@/lib/bump";
 import type { LMap, LeafletNS } from "@/lib/geo";
 import { externalMapsUrl, fmtDistance, fmtDuration, getRoute } from "@/lib/wumpMapApi";
-import { distanceLabel, knownBatteryPct, walkMinutes } from "@/lib/wumpEdge";
+import { knownBatteryPct, walkMinutes } from "@/lib/wumpEdge";
+import { wumpDistanceLabel } from "@/lib/wumpUnits";
 import { useApp } from "@/store/app";
 import { wumpPresenceBits, type WumpNudgeKind } from "@/lib/wumpTogether";
 import { batteryLow, compassFromHeading, freshPin, shortPlace, speedKmh } from "@/lib/hundred";
@@ -210,7 +211,7 @@ export default function WumpLiveWith({
       {friend && (
         <div className="grid grid-cols-3 gap-px border-t border-slate-100 bg-slate-100 text-center">
           <div className="bg-white px-2 py-2">
-            <div className="text-sm font-black text-slate-900">{dist != null ? distanceLabel(dist) : "—"}</div>
+            <div className="text-sm font-black text-slate-900">{dist != null ? wumpDistanceLabel(dist) : "—"}</div>
             <div className="text-[10px] font-semibold text-slate-400">{me ? "metres · kilometres" : "away"}</div>
           </div>
           <div className="bg-white px-2 py-2">
