@@ -52,7 +52,9 @@ revoke all on public.support_tickets from anon, authenticated;
 revoke all on public.support_messages from anon, authenticated;
 grant select on public.support_tickets to authenticated;
 grant select on public.support_messages to authenticated;
+drop policy if exists "staff read tickets" on public.support_tickets;
 create policy "staff read tickets" on public.support_tickets for select to authenticated using (public.my_rank() >= 2);
+drop policy if exists "staff read ticket messages" on public.support_messages;
 create policy "staff read ticket messages" on public.support_messages for select to authenticated using (public.my_rank() >= 2);
 
 -- anyone (signed in or not) can open a ticket — light per-email limits stop floods

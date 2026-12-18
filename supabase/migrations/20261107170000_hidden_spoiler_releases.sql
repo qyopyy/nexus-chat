@@ -20,6 +20,7 @@ create table if not exists public.app_releases (
 alter table public.app_releases enable row level security;
 revoke all on public.app_releases from anon, authenticated;
 grant select on public.app_releases to anon, authenticated;
+drop policy if exists "releases are public" on public.app_releases;
 create policy "releases are public" on public.app_releases for select to anon, authenticated using (true);
 
 create or replace function public.announce_release(p_build text, p_source text default 'client')

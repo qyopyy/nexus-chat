@@ -98,12 +98,18 @@ drop trigger if exists a0_protect_radio_track on public.radio_tracks;
 create trigger a0_protect_radio_track before update on public.radio_tracks for each row execute function public.protect_radio_track();
 
 drop policy if exists radio_jam_all on public.radio_jam;
+drop policy if exists radio_jam_read on public.radio_jam;
 create policy radio_jam_read on public.radio_jam for select to authenticated using (true);
+drop policy if exists radio_jam_write on public.radio_jam;
 create policy radio_jam_write on public.radio_jam for insert to authenticated with check (id = 'main' and (updated_by is null or updated_by = (select auth.uid())));
+drop policy if exists radio_jam_update on public.radio_jam;
 create policy radio_jam_update on public.radio_jam for update to authenticated using (id = 'main') with check (id = 'main' and (updated_by is null or updated_by = (select auth.uid())));
 drop policy if exists radio_player_all on public.radio_player;
+drop policy if exists radio_player_read on public.radio_player;
 create policy radio_player_read on public.radio_player for select to authenticated using (true);
+drop policy if exists radio_player_write on public.radio_player;
 create policy radio_player_write on public.radio_player for insert to authenticated with check (id = 'main' and updated_by = (select auth.uid()));
+drop policy if exists radio_player_update on public.radio_player;
 create policy radio_player_update on public.radio_player for update to authenticated using (id = 'main') with check (id = 'main' and updated_by = (select auth.uid()));
 
 -- 7) Presence: bump_can_see(target, viewer) answered for any viewer → anyone could probe who sees whom.

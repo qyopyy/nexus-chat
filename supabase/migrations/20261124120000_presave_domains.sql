@@ -25,6 +25,7 @@ revoke all on public.presave_domains from public, anon, authenticated;
 grant select on public.presave_domains to authenticated;
 grant all on public.presave_domains to service_role;
 -- Owners can read their own rows (token included: it is their own DNS challenge). All writes go through the Edge Function.
+drop policy if exists "domain owners read" on public.presave_domains;
 create policy "domain owners read" on public.presave_domains for select to authenticated using (public.presave_owner(owner_id));
 
 -- Used by the site's proxy and the public page: which published campaign does this domain open?

@@ -12,7 +12,9 @@ create index if not exists user_blocks_blocked_idx on public.user_blocks (blocke
 alter table public.user_blocks enable row level security;
 revoke all on public.user_blocks from anon, authenticated;
 grant select, delete on public.user_blocks to authenticated;
+drop policy if exists "own blocks read" on public.user_blocks;
 create policy "own blocks read" on public.user_blocks for select to authenticated using (blocker_id = (select auth.uid()));
+drop policy if exists "own blocks delete" on public.user_blocks;
 create policy "own blocks delete" on public.user_blocks for delete to authenticated using (blocker_id = (select auth.uid()));
 
 create or replace function public.is_blocked_between(a uuid, b uuid)
