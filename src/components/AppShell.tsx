@@ -45,6 +45,7 @@ import UpdateReadyPill from "./ui/UpdateReadyPill";
 import WhatsNew from "./ui/WhatsNew";
 import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import MaintenanceGate from "./MaintenanceGate";
+import ShieldGate from "./ShieldGate";
 import { useStudio, videosGo } from "@/store/studio";
 import { releaseByCode } from "@/lib/protect";
 import { getPost, openGram, useGram } from "@/lib/gram";
@@ -307,7 +308,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
 
   if (hub === "studio") {
     return (
-      <MaintenanceGate>
+      <ShieldGate><MaintenanceGate>
         <Studio />
         <IncomingCall />
         <InvitePopup />
@@ -320,13 +321,13 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         <EffectsLayer />
         <ButtonFxBoot />
         <WelcomeSplash name={welcomeName} />
-      </MaintenanceGate>
+      </MaintenanceGate></ShieldGate>
     );
   }
 
   if (mobile) {
     return (
-      <MaintenanceGate>
+      <ShieldGate><MaintenanceGate>
         <MobileShell />
         <IncomingCall />
         <InvitePopup />
@@ -339,12 +340,12 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         <EffectsLayer />
         <ButtonFxBoot />
         <WelcomeSplash name={welcomeName} />
-      </MaintenanceGate>
+      </MaintenanceGate></ShieldGate>
     );
   }
 
   return (
-    <MaintenanceGate>
+    <ShieldGate><MaintenanceGate>
     <div className="flex h-full w-full overflow-hidden bg-rail">
       {/* rail + sidebar */}
       <div className={cn("h-full shrink-0 md:flex", mobileSidebar ? "flex w-full md:w-auto" : "hidden")}>
@@ -427,6 +428,6 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
       <ButtonFxBoot />
       <WelcomeSplash name={welcomeName} />
     </div>
-    </MaintenanceGate>
+    </MaintenanceGate></ShieldGate>
   );
 }
