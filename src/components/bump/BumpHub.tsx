@@ -422,11 +422,16 @@ export default function BumpHub({
   useEffect(() => {
     if (!me) return;
     let cancel = false;
-    void loadFriendHides().then((ids) => {
-      if (!cancel) setHiddenFriends(ids);
-    });
+    const load = () => {
+      void loadFriendHides().then((ids) => {
+        if (!cancel) setHiddenFriends(ids);
+      });
+    };
+    load();
+    window.addEventListener("wump-friend-hide", load);
     return () => {
       cancel = true;
+      window.removeEventListener("wump-friend-hide", load);
     };
   }, [me]);
 

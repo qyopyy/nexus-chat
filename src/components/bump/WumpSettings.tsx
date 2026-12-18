@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Bell, Link2, Shield } from "lucide-react";
 import { detectPush, enablePush, usePush } from "@/lib/push";
 import { wumpBackgroundCapable } from "@/lib/bumpBackground";
-import { toast } from "@/store/app";
+import { toast, useApp } from "@/store/app";
 import {
   fetchWumpPrivacy,
   precisionLabel,
@@ -19,7 +19,7 @@ import { WUMP } from "@/lib/wumpBrand";
 import { WumpProfilePrivacy } from "./WumpProfileBits";
 import WumpLookPanel from "./WumpLookPanel";
 import { loadWumpUnits, saveWumpUnits, type WumpUnits } from "@/lib/wumpUnits";
-import { loadShareMode, saveShareMode, setWumpGhost } from "@/lib/wumpShareMode";
+import { loadFriendHides, loadShareMode, saveShareMode, setFriendHide, setWumpGhost } from "@/lib/wumpShareMode";
 import type { WumpShareMode } from "@/lib/wumpEdge";
 import WumpQuietHours from "./WumpQuietHours";
 import WumpAlertToggles from "./WumpAlertToggles";
@@ -170,6 +170,7 @@ export default function WumpSettings({ userId }: { userId: string }) {
       <WumpNotifyCard />
 
       <WumpGhostBlock />
+      <WumpHiddenFriends />
 
       <WumpUnitsBlock />
 
@@ -192,6 +193,47 @@ export default function WumpSettings({ userId }: { userId: string }) {
         </ul>
       </section>
     </div>
+  );
+}
+
+function WumpHiddenFriends() {
+  const profiles = useApp((s) => s.profiles);
+  const me = useApp((s) => s.userId);
+  const friendships = useApp((s) => s.friendships);
+  const ids = friendships
+    .filter((row) => row.status === "accepted")
+    .map((row) => (row.requester_id === me ? row.addressee_id : row.requester_id));
+  const [hidden, setHidden] = useState<string[]>([]);
+  useEffect(() => {
+    void loadFriendHides().then(setHidden);
+  }, []);
+  if (ids.length === 0) return null;
+  return (
+    <section className="rounded-2xl bg-side p-4 ring-1 ring-white/5">
+      <Field label="Hide your pin from">
+        <p className="mb-2 text-[11px] text-sub">Those friends stay on your map. They stop seeing your Live pin.</p>
+        <div className="space-y-1">
+          {ids.map((id) => {
+            const name = profiles[id]?.display_name || profiles[id]?.username || "Friend";
+            const on = hidden.includes(id);
+            return (
+              <Toggle
+                key={id}
+                label={name}
+                hint={on ? "Your pin is hidden from them." : "They can see your Live pin."}
+                checked={on}
+                onChange={(hide) => {
+                  setHidden((cur) => (hide ? [...new Set([...cur, id])] : cur.filter((item) => item !== id)));
+                  void setFriendHide(id, hide).then(() => {
+                    window.dispatchEvent(new Event("wump-friend-hide"));
+                  });
+                }}
+              />
+            );
+          })}
+        </div>
+      </Field>
+    </section>
   );
 }
 
