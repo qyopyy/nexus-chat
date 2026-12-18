@@ -370,7 +370,7 @@ function WumpUnitsBlock() {
             { id: "imperial", label: "Miles" },
           ]}
         />
-        <p className="mt-1.5 text-[11px] text-sub">Nearby pins and Live distance use this on this device.</p>
+        <p className="mt-1.5 text-[11px] text-sub">Nearby distance and Live speed use this on this device.</p>
       </Field>
     </section>
   );

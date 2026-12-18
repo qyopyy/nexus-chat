@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatWumpDistance, isWumpUnits } from "./wumpUnits.ts";
+import { formatWumpDistance, formatWumpSpeed, isWumpUnits } from "./wumpUnits.ts";
 
 test("metric distance keeps metres and kilometres", () => {
   assert.equal(formatWumpDistance(842, "metric"), "842 m · 0.84 km");
@@ -9,6 +9,12 @@ test("metric distance keeps metres and kilometres", () => {
 
 test("imperial distance uses feet and miles", () => {
   assert.equal(formatWumpDistance(1609, "imperial"), "5,279 ft · 1.00 mi");
+});
+
+test("speed follows the same unit choice", () => {
+  assert.equal(formatWumpSpeed(10, "metric"), "36 km/h");
+  assert.equal(formatWumpSpeed(10, "imperial"), "22 mph");
+  assert.equal(formatWumpSpeed(0.2, "metric"), null);
 });
 
 test("only metric and imperial are valid units", () => {
