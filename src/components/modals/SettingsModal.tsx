@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Accessibility, Bell, Camera, ChevronLeft, ChevronRight, Construction, Crown, Database, Disc3, Keyboard, Languages, Link2, MapPin, MonitorSmartphone, ShieldCheck, LogOut, Mic, Palette, Shield, Smile, Sparkles, Upload, User, Wifi, X } from "lucide-react";
+import { searchSettings } from "@/lib/settingsSearch";
 import { LIVE_STYLES, TYPING_STYLES, setChatFx, useChatFx } from "@/lib/chatFx";
 import { LiveText, TypingAnim } from "@/components/chat/TypingBubbles";
 import { useApp, closeModal, openModal, toast } from "@/store/app";
@@ -79,6 +80,45 @@ const MOBILE_GROUPS: { title: string; items: [Section, string, React.ReactNode, 
 ];
 
 /** phone settings home: every page in an iOS-style list */
+function SettingsSearch({ onPick }: { onPick: (s: Section) => void }) {
+  const t = useT();
+  const [query, setQuery] = useState("");
+  const hits = searchSettings(query);
+  return (
+    <div className="mb-3">
+      <input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={t("Search settings")}
+        aria-label={t("Search settings")}
+        className="w-full rounded-lg bg-rail px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/60"
+      />
+      {query.trim() && (
+        <div className="mt-2 overflow-hidden rounded-lg bg-side ring-1 ring-white/5">
+          {hits.length === 0 ? (
+            <p className="px-3 py-2 text-sm text-sub">{t("No settings match")}</p>
+          ) : (
+            hits.map((hit) => (
+              <button
+                key={`${hit.section}:${hit.title}`}
+                type="button"
+                onClick={() => {
+                  if (ALL.includes(hit.section as Section)) onPick(hit.section as Section);
+                  setQuery("");
+                }}
+                className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-hover"
+              >
+                <span>{t(hit.title)}</span>
+                <span className="text-xs text-sub">{t(SECTION_LABEL[hit.section as Section] ?? hit.section)}</span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; isAdmin: boolean; onPick: (s: Section) => void }) {
   const t = useT();
   const panelOn = useDistributionPanelEnabled();
@@ -94,6 +134,7 @@ function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; is
         </button>
       </div>
       <div className="mt-2 px-4">
+        <SettingsSearch onPick={onPick} />
         <div className="rounded-2xl bg-side p-3">
           <LanguagePicker />
         </div>
@@ -183,6 +224,7 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
     <div className="fixed inset-0 z-50 flex animate-fade bg-chat">
       <aside className="hidden w-[260px] shrink-0 justify-end bg-side py-14 pr-2 sm:flex">
         <div className="w-[200px] space-y-0.5 text-[15px]">
+          <SettingsSearch onPick={setSection} />
           <p className="px-2.5 pb-1 text-xs font-bold tracking-wide text-sub uppercase">{t("User Settings")}</p>
           {nav("account", t("My Account"), <User className="size-4" />)}
           {nav("connections", t("Connections"), <Link2 className="size-4" />)}
