@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Modal from "@/components/ui/Modal";
 import { supabase } from "@/lib/supabase";
-import { joinCall, unlockCallAudio } from "@/lib/call";
+import { joinCall, prepareCallCapture, releaseCallCapture, unlockCallAudio } from "@/lib/call";
 import { openConversation, refreshChatList } from "@/lib/data";
 import { useApp } from "@/store/app";
 
@@ -61,9 +61,13 @@ export default function CallRooms({ source, onClose }: { source: string | null; 
   }
   async function enter() {
     if (!room) return;
+    prepareCallCapture(false);
     unlockCallAudio();
     const {data,error} = await supabase.rpc("pin_call_join", {p_room: room.id, p_pin: pin});
-    if (error || data !== "ok") throw new Error(error?.message || data || "Room unavailable");
+    if (error || data !== "ok") {
+      await releaseCallCapture();
+      throw new Error(error?.message || data || "Room unavailable");
+    }
     await refreshChatList(); onClose(); openConversation(room.id,null); await joinCall(room.id);
   }
   return createPortal(<Modal open title="Call rooms" onClose={onClose}>

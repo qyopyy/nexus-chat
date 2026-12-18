@@ -17,6 +17,7 @@ import { NEED, gate as premiumGate, myTier } from "./premium";
 import type { RoomGame } from "@/store/games";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { decideCallAccess, missingDatabaseFunction, type RpcBool } from "./callAccess";
 import { toast } from "@/store/app";
 import { loadJSON, saveJSON } from "./utils";
 import { sfx, startRing, stopRing } from "./sounds";
@@ -423,6 +424,59 @@ function attachMicToPeers() {
 }
 
 let micRequest = 0;
+/** Mic and camera requests started in the tap, before the first await, so iOS still treats them as a gesture. */
+let armedMic: Promise<void> | null = null;
+let armedCam: Promise<MediaStream> | null = null;
+
+function armCamera() {
+  if (armedCam || typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return;
+  const s = get().settings;
+  const video = camConstraints({ facingMode: { ideal: get().facingMode } });
+  if (s.cameraDeviceId && s.cameraDeviceId !== "default") video.deviceId = { exact: s.cameraDeviceId };
+  armedCam = navigator.mediaDevices.getUserMedia({ video });
+}
+
+/** Open the mic (and camera, for a video call) before any network await. Leaves an ongoing call's mic alone. */
+export function prepareCallCapture(video = false) {
+  unlockCallAudio();
+  if (get().status !== "idle") return;
+  if (!armedMic) armedMic = buildMic();
+  if (video) armCamera();
+}
+
+function takeMic(): Promise<void> {
+  const pending = armedMic;
+  armedMic = null;
+  return pending ?? buildMic();
+}
+
+function takeCamera(): Promise<MediaStream> | null {
+  const pending = armedCam;
+  armedCam = null;
+  return pending;
+}
+
+/** Stop a capture that was armed for a call that never connected. */
+export async function releaseCallCapture() {
+  const mic = armedMic;
+  const cam = armedCam;
+  armedMic = null;
+  armedCam = null;
+  ++micRequest;
+  micSource?.disconnect();
+  micRaw?.getTracks().forEach((t) => t.stop());
+  micRaw = null;
+  micSource = null;
+  if (mic) await mic.catch(() => {});
+  if (cam) {
+    try {
+      (await cam).getTracks().forEach((t) => t.stop());
+    } catch {
+      /* permission denied, or the track was already stopped */
+    }
+  }
+}
+
 async function buildMic() {
   const request = ++micRequest;
   const a = ensureAudio();
@@ -455,7 +509,15 @@ async function buildMic() {
     };
     micSource = a.createMediaStreamSource(stream);
     await buildVoiceChain(a);
-    if (request !== micRequest) return;
+    if (request !== micRequest) {
+      stream.getTracks().forEach((t) => t.stop());
+      if (micRaw === stream) {
+        micSource?.disconnect();
+        micRaw = null;
+        micSource = null;
+      }
+      return;
+    }
     micSource.connect(voiceIn!);
     attachMicToPeers();
   } catch (e) {
@@ -1435,19 +1497,43 @@ export function stepDown() {
   broadcastState();
 }
 
+function rpcBool(result: { data: unknown; error: { code?: string; message?: string } | null }): RpcBool {
+  return { data: result.data === true ? true : result.data === false ? false : null, error: result.error };
+}
+
+async function lookupCallAccess(conversationId: string) {
+  const topic = "call:" + conversationId;
+  const pin = await supabase.rpc("pin_call_topic_allowed", { p_topic: topic });
+  const pinResult = rpcBool(pin);
+  if (!pin.error || !missingDatabaseFunction(pin.error)) return decideCallAccess(pinResult, null);
+  const membership = await supabase.rpc("can_access_topic", { p_topic: topic });
+  return decideCallAccess(pinResult, rpcBool(membership));
+}
+
 let joinRequest = 0;
 export async function joinCall(conversationId: string, opts: { video?: boolean; listenOnly?: boolean } = {}) {
   const request = ++joinRequest;
   const account = me;
-  if (!account) return false;
-  if (get().conversationId === conversationId && get().status !== "idle") return true;
-  const { data: allowed, error } = await supabase.rpc("pin_call_topic_allowed", { p_topic: "call:" + conversationId });
-  if (request !== joinRequest || me !== account) return false;
-  if (error || !allowed) {
-    toast(error ? "Couldn't check call access. Try again." : "This call is closed or requires admission through Call rooms.", "error");
+  if (!account) {
+    await releaseCallCapture();
     return false;
   }
-  if (get().status !== "idle") await leaveCall();
+  if (get().conversationId === conversationId && get().status !== "idle") return true;
+  // Switching calls tears the mic down. A fresh call can open it before the access check,
+  // while the tap is still a user gesture on iPhone.
+  const switching = get().status !== "idle";
+  if (!switching) prepareCallCapture(!!opts.video);
+  const micPromise = switching ? null : takeMic();
+  const access = await lookupCallAccess(conversationId);
+  if (request !== joinRequest || me !== account || access !== "allow") {
+    await releaseCallCapture();
+    if (micPromise) await micPromise.catch(() => {});
+    if (request === joinRequest && me === account && access !== "allow") {
+      toast(access === "retry" ? "Couldn't check call access. Try again." : "This call is closed or requires admission through Call rooms.", "error");
+    }
+    return false;
+  }
+  if (switching) await leaveCall();
   if (request !== joinRequest || me !== account) return false;
 
   stopRing();
@@ -1466,7 +1552,7 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
   });
 
   ensureAudio();
-  await Promise.all([buildMic(), loadTurn()]);
+  await Promise.all([micPromise ?? buildMic(), loadTurn()]);
   if (get().conversationId !== conversationId) return false; // left while waiting for permission
   joinBoostUntil = performance.now() + 2000;
   applyMuteState();
@@ -1563,6 +1649,10 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
 
 export async function leaveCall() {
   const { conversationId, outgoingRing } = get();
+  const cam = armedCam;
+  armedCam = null;
+  armedMic = null;
+  if (cam) void cam.then((stream) => stream.getTracks().forEach((t) => t.stop())).catch(() => {});
   if (!conversationId) return;
   if (get().recording) stopCallRecording(false);
   send("bye", {});
@@ -1640,9 +1730,9 @@ export function unlockCallAudio() {
 }
 
 /** Start a call in a DM/group and ring the other members. */
-export async function startCall(conversationId: string, opts: { video?: boolean } = {}) {
+export async function startCall(conversationId: string, opts: { video?: boolean } = {}): Promise<boolean> {
   unlockCallAudio();
-  if (!await joinCall(conversationId, opts) || !me) return;
+  if (!await joinCall(conversationId, opts) || !me) return false;
   const { error } = await supabase.from("call_events").insert({ conversation_id: conversationId, caller_id: me, kind: "ring" });
   if (!error) {
     set({ outgoingRing: conversationId });
@@ -1654,6 +1744,7 @@ export async function startCall(conversationId: string, opts: { video?: boolean 
       }
     }, 30000);
   }
+  return true;
 }
 
 export function receiveRing(conversationId: string, callerId: string) {
@@ -1801,10 +1892,16 @@ export async function toggleVideo() {
     return;
   }
   try {
-    const s = get().settings;
-    const video = camConstraints({ facingMode: { ideal: get().facingMode } });
-    if (s.cameraDeviceId && s.cameraDeviceId !== "default") video.deviceId = { exact: s.cameraDeviceId };
-    const cam = await navigator.mediaDevices.getUserMedia({ video });
+    const primed = takeCamera();
+    let cam: MediaStream;
+    if (primed) {
+      cam = await primed;
+    } else {
+      const s = get().settings;
+      const video = camConstraints({ facingMode: { ideal: get().facingMode } });
+      if (s.cameraDeviceId && s.cameraDeviceId !== "default") video.deviceId = { exact: s.cameraDeviceId };
+      cam = await navigator.mediaDevices.getUserMedia({ video });
+    }
     if (get().status === "idle") {
       stopStream(cam);
       return;
