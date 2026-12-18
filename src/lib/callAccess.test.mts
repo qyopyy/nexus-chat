@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decideCallAccess, missingDatabaseFunction, type RpcBool } from "./callAccess.ts";
+import { decideCallAccess, missingDatabaseFunction, schemaNotReady, type RpcBool } from "./callAccess.ts";
 
 const missing: RpcBool = {
   data: null,
@@ -25,6 +25,12 @@ test("an installed PIN check allows members and closes everyone else", () => {
 test("without PIN rooms, the live membership check still decides", () => {
   assert.equal(decideCallAccess(missing, member), "allow");
   assert.equal(decideCallAccess(missing, outsider), "closed");
+});
+
+test("a missing column is not shown as a database failure", () => {
+  assert.equal(schemaNotReady({ code: "42703", message: "column user_privacy.pin_calls_enabled does not exist" }), true);
+  assert.equal(schemaNotReady({ code: "PGRST204", message: "Could not find the 'pin_calls_enabled' column of 'user_privacy' in the schema cache" }), true);
+  assert.equal(schemaNotReady({ code: "PGRST301", message: "JWT expired" }), false);
 });
 
 test("a failed lookup asks the person to try again and does not open the call", () => {

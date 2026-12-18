@@ -77,25 +77,33 @@ create policy bump_presence_select on public.bump_presence
   using (public.bump_can_see(user_id, auth.uid()));
 
 drop policy if exists bump_presence_upsert on public.bump_presence;
+drop policy if exists bump_presence_insert on public.bump_presence;
 create policy bump_presence_insert on public.bump_presence
   for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists bump_presence_update on public.bump_presence;
 create policy bump_presence_update on public.bump_presence
   for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists bump_presence_delete on public.bump_presence;
 create policy bump_presence_delete on public.bump_presence
   for delete to authenticated using (user_id = auth.uid());
 
+drop policy if exists bump_family_select on public.bump_family;
 create policy bump_family_select on public.bump_family
   for select to authenticated
   using (user_id = auth.uid() or member_id = auth.uid());
+drop policy if exists bump_family_write on public.bump_family;
 create policy bump_family_write on public.bump_family
   for all to authenticated
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
+drop policy if exists bump_invites_select on public.bump_invites;
 create policy bump_invites_select on public.bump_invites
   for select to authenticated using (creator_id = auth.uid() or true);
+drop policy if exists bump_invites_insert on public.bump_invites;
 create policy bump_invites_insert on public.bump_invites
   for insert to authenticated with check (creator_id = auth.uid());
+drop policy if exists bump_invites_update on public.bump_invites;
 create policy bump_invites_update on public.bump_invites
   for update to authenticated using (creator_id = auth.uid() or true);
 

@@ -26,16 +26,24 @@ create index if not exists clip_items_expiry_idx on public.clip_items (expires_a
 alter table public.clip_keys enable row level security;
 alter table public.clip_items enable row level security;
 
+drop policy if exists clip_keys_select on public.clip_keys;
 create policy clip_keys_select on public.clip_keys for select to authenticated using (owner_id = (select auth.uid()));
+drop policy if exists clip_keys_insert on public.clip_keys;
 create policy clip_keys_insert on public.clip_keys for insert to authenticated with check (owner_id = (select auth.uid()));
+drop policy if exists clip_keys_update on public.clip_keys;
 create policy clip_keys_update on public.clip_keys for update to authenticated using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
+drop policy if exists clip_keys_delete on public.clip_keys;
 create policy clip_keys_delete on public.clip_keys for delete to authenticated using (owner_id = (select auth.uid()));
 
 -- expired rows are invisible the moment they expire, even before anything deletes them
+drop policy if exists clip_items_select on public.clip_items;
 create policy clip_items_select on public.clip_items for select to authenticated
   using (owner_id = (select auth.uid()) and (expires_at is null or expires_at > now()));
+drop policy if exists clip_items_insert on public.clip_items;
 create policy clip_items_insert on public.clip_items for insert to authenticated with check (owner_id = (select auth.uid()));
+drop policy if exists clip_items_update on public.clip_items;
 create policy clip_items_update on public.clip_items for update to authenticated using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
+drop policy if exists clip_items_delete on public.clip_items;
 create policy clip_items_delete on public.clip_items for delete to authenticated using (owner_id = (select auth.uid()));
 
 -- keep the table tidy: owner is fixed, pinned means "keep", expiry is capped, old rows make room

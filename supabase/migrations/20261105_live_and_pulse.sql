@@ -57,18 +57,30 @@ alter table public.pulse_posts enable row level security;
 alter table public.pulse_likes enable row level security;
 alter table public.pulse_follows enable row level security;
 
+drop policy if exists live_streams_read on public.live_streams;
 create policy live_streams_read on public.live_streams for select to authenticated using (true);
+drop policy if exists live_streams_insert on public.live_streams;
 create policy live_streams_insert on public.live_streams for insert to authenticated with check (host_id = auth.uid());
+drop policy if exists live_streams_update on public.live_streams;
 create policy live_streams_update on public.live_streams for update to authenticated using (host_id = auth.uid());
 
+drop policy if exists live_chat_read on public.live_chat;
 create policy live_chat_read on public.live_chat for select to authenticated using (true);
+drop policy if exists live_chat_insert on public.live_chat;
 create policy live_chat_insert on public.live_chat for insert to authenticated with check (author_id = auth.uid());
 
+drop policy if exists pulse_posts_read on public.pulse_posts;
 create policy pulse_posts_read on public.pulse_posts for select to authenticated using (true);
+drop policy if exists pulse_posts_insert on public.pulse_posts;
 create policy pulse_posts_insert on public.pulse_posts for insert to authenticated with check (author_id = auth.uid());
+drop policy if exists pulse_posts_update on public.pulse_posts;
 create policy pulse_posts_update on public.pulse_posts for update to authenticated using (true);
+drop policy if exists pulse_posts_delete on public.pulse_posts;
 create policy pulse_posts_delete on public.pulse_posts for delete to authenticated using (author_id = auth.uid());
 
+drop policy if exists pulse_likes_all on public.pulse_likes;
 create policy pulse_likes_all on public.pulse_likes for all to authenticated using (true) with check (user_id = auth.uid());
+drop policy if exists pulse_follows_read on public.pulse_follows;
 create policy pulse_follows_read on public.pulse_follows for select to authenticated using (true);
+drop policy if exists pulse_follows_write on public.pulse_follows;
 create policy pulse_follows_write on public.pulse_follows for all to authenticated using (follower_id = auth.uid()) with check (follower_id = auth.uid());

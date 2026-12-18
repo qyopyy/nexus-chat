@@ -4,6 +4,7 @@ import { ChatLockSettings } from "../ChatDeviceLock";
 
 import { useEffect, useState } from "react";
 import { useApp, toast } from "@/store/app";
+import { schemaNotReady } from "@/lib/callAccess";
 import { supabase } from "@/lib/supabase";
 import { setPref, usePrefs, PREF_DEFAULTS, fmtClock, fmtDateShort, type MessageSoundId } from "@/lib/prefs";
 import { connectSpotify, disconnectSpotify, setShare, startSpotifySync, syncNow, refreshLink, useSpotifyUser } from "@/lib/spotifyUser";
@@ -155,6 +156,10 @@ type Privacy = {
   wump_who_can_invite: "everyone" | "friends" | "nobody";
   wump_share_enabled: boolean;
 };
+const PRIVACY_BASE =
+  "dm_from,friend_requests,game_invites,show_stats,show_online,read_receipts,profile_discoverable,wump_default_visible,wump_precision,wump_allow_background,wump_allow_nearby_alerts,wump_who_can_invite,wump_share_enabled";
+const PRIVACY_PIN = "pin_calls_enabled,server_call_join";
+
 const PRIV_DEF: Privacy = {
   dm_from: "servers",
   friend_requests: "everyone",
@@ -214,25 +219,28 @@ export function PrivacySection() {
   const me = useApp((s) => s.userId);
   const myStatus = useApp((s) => s.myStatus);
   const [p, setP] = useState<Privacy | null>(null);
+  const [pinColumns, setPinColumns] = useState(false);
   const sp = useSpotifyUser();
   useEffect(() => {
     if (!me) return;
-    void supabase
-      .from("user_privacy")
-      .select(
-        "dm_from,friend_requests,pin_calls_enabled,server_call_join,game_invites,show_stats,show_online,read_receipts,profile_discoverable,wump_default_visible,wump_precision,wump_allow_background,wump_allow_nearby_alerts,wump_who_can_invite,wump_share_enabled",
-      )
-      .eq("user_id", me)
-      .maybeSingle()
-      .then(({ data }) => {
-        const raw = (data as Privacy | null) ?? null;
-        // Legacy: "everyone" used to mean friends+servers before true Everyone existed
-        const dm =
-          raw?.dm_from === "everyone" || raw?.dm_from === "servers" || raw?.dm_from === "friends" || raw?.dm_from === "nobody"
-            ? raw.dm_from
-            : PRIV_DEF.dm_from;
-        setP({ ...PRIV_DEF, ...raw, dm_from: dm });
-      });
+    void (async () => {
+      const full = await supabase.from("user_privacy").select(`${PRIVACY_BASE},${PRIVACY_PIN}`).eq("user_id", me).maybeSingle();
+      let row = (full.data as Privacy | null) ?? null;
+      let pins = !full.error;
+      if (full.error && schemaNotReady(full.error)) {
+        pins = false;
+        const base = await supabase.from("user_privacy").select(PRIVACY_BASE).eq("user_id", me).maybeSingle();
+        if (base.error) return;
+        row = (base.data as Privacy | null) ?? null;
+      } else if (full.error) return;
+      const raw = (row as Privacy | null) ?? null;
+      const dm =
+        raw?.dm_from === "everyone" || raw?.dm_from === "servers" || raw?.dm_from === "friends" || raw?.dm_from === "nobody"
+          ? raw.dm_from
+          : PRIV_DEF.dm_from;
+      setPinColumns(pins);
+      setP({ ...PRIV_DEF, ...raw, dm_from: dm });
+    })();
     startSpotifySync();
   }, [me]);
 
@@ -240,10 +248,15 @@ export function PrivacySection() {
     if (!me || !p) return;
     const next = { ...p, ...patch };
     setP(next);
-    const { error } = await supabase.from("user_privacy").upsert({ user_id: me, ...next, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    const payload: Record<string, unknown> = { user_id: me, ...next, updated_at: new Date().toISOString() };
+    if (!pinColumns) {
+      delete payload.pin_calls_enabled;
+      delete payload.server_call_join;
+    }
+    const { error } = await supabase.from("user_privacy").upsert(payload, { onConflict: "user_id" });
     if (error) {
       setP(p);
-      toast(error.message, "error");
+      toast(schemaNotReady(error) ? "That setting isn't available on this account yet." : "Couldn't save that setting. Try again.", "error");
     } else {
       try {
         const { loadWumpPrivacyLocal, saveWumpPrivacyLocal } = await import("@/lib/wumpPrivacy");
@@ -299,8 +312,14 @@ export function PrivacySection() {
             ]}
           />
           <div className="h-4" />
-          <Toggle label="PIN-protected calls" hint="Create, receive invites to, and join rooms that require a four-digit PIN." checked={p.pin_calls_enabled} onChange={(v) => void save({ pin_calls_enabled: v })} />
-          <Toggle label="Connected server calls" hint="List and join PIN calls in your servers. Turning this off also hides server calls you host from new joiners." checked={p.server_call_join} onChange={(v) => void save({ server_call_join: v })} />
+          {pinColumns ? (
+            <>
+              <Toggle label="PIN-protected calls" hint="Create, receive invites to, and join rooms that require a four-digit PIN." checked={p.pin_calls_enabled} onChange={(v) => void save({ pin_calls_enabled: v })} />
+              <Toggle label="Connected server calls" hint="List and join PIN calls in your servers. Turning this off also hides server calls you host from new joiners." checked={p.server_call_join} onChange={(v) => void save({ server_call_join: v })} />
+            </>
+          ) : (
+            <p className="mb-3 text-sm text-sub">PIN call rooms aren't available on this account yet.</p>
+          )}
           <Toggle label="Allow game invites" hint="Friends can send you a “join my game” popup." checked={p.game_invites} onChange={(v) => void save({ game_invites: v })} />
           <Toggle label="Show my profile views and likes" hint="When off, other people can still like your profile but won't see the numbers." checked={p.show_stats} onChange={(v) => void save({ show_stats: v })} />
           <Toggle label="Show when I'm online" hint="Off hides your green/idle/busy status from other people." checked={p.show_online} onChange={(v) => void save({ show_online: v })} />
