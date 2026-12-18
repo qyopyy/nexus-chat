@@ -164,7 +164,7 @@ const PRIV_DEF: Privacy = {
   dm_from: "servers",
   friend_requests: "everyone",
   pin_calls_enabled: false,
-  server_call_join: true,
+  server_call_join: false,
   game_invites: true,
   show_stats: true,
   show_online: true,
@@ -314,8 +314,10 @@ export function PrivacySection() {
           <div className="h-4" />
           {pinColumns ? (
             <>
-              <Toggle label="PIN-protected calls" hint="Create, receive invites to, and join rooms that require a four-digit PIN." checked={p.pin_calls_enabled} onChange={(v) => void save({ pin_calls_enabled: v })} />
-              <Toggle label="Connected server calls" hint="List and join PIN calls in your servers. Turning this off also hides server calls you host from new joiners." checked={p.server_call_join} onChange={(v) => void save({ server_call_join: v })} />
+              <Toggle label="PIN-protected calls" hint="Off until you turn this on. Then you can create, receive, and join call rooms that need a four-digit PIN." checked={p.pin_calls_enabled} onChange={(v) => void save({ pin_calls_enabled: v })} />
+              {p.pin_calls_enabled && (
+                <Toggle label="Connected server calls" hint="Also list and join PIN calls in your servers. Off until you turn this on." checked={p.server_call_join} onChange={(v) => void save({ server_call_join: v })} />
+              )}
             </>
           ) : (
             <p className="mb-3 text-sm text-sub">PIN call rooms aren't available on this account yet.</p>
