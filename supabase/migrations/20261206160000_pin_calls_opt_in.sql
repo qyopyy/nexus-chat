@@ -1,7 +1,8 @@
 begin;
-alter table public.user_privacy add column pin_calls_enabled boolean not null default false;
+alter table public.user_privacy add column if not exists pin_calls_enabled boolean not null default false;
+grant select, insert, update (pin_calls_enabled, server_call_join) on public.user_privacy to authenticated;
 
-create function public.pin_calls_enabled(p_user uuid) returns boolean
+create or replace function public.pin_calls_enabled(p_user uuid) returns boolean
 language sql stable security definer set search_path='' as $$
  select exists(select 1 from public.user_privacy where user_id=p_user and pin_calls_enabled)
 $$;

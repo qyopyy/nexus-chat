@@ -25,6 +25,7 @@ function roomError(error: { code?: string; message?: string } | null, fallback: 
 export default function CallRooms({ source, onClose }: { source: string | null; onClose: () => void }) {
   const user = useApp(s => s.userId);
   const [enabled, setEnabled] = useState(false);
+  const [serverCalls, setServerCalls] = useState(false);
   const [installed, setInstalled] = useState(true);
   const spaces = useApp(s => s.spaces);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -42,14 +43,16 @@ export default function CallRooms({ source, onClose }: { source: string | null; 
   const room = rooms.find(r => r.id === selected);
   const reload = useCallback(async () => {
     if (!user) return;
-    const pref = await supabase.from("user_privacy").select("pin_calls_enabled").eq("user_id",user).maybeSingle();
+    const pref = await supabase.from("user_privacy").select("pin_calls_enabled,server_call_join").eq("user_id",user).maybeSingle();
     if (pref.error) {
-      if (schemaNotReady(pref.error)) { setInstalled(false); setEnabled(false); setRooms([]); return; }
+      if (schemaNotReady(pref.error)) { setInstalled(false); setEnabled(false); setServerCalls(false); setRooms([]); return; }
       throw new Error("Couldn't load call rooms. Try again.");
     }
     setInstalled(true);
-    setEnabled(!!pref.data?.pin_calls_enabled);
-    if (!pref.data?.pin_calls_enabled) { setRooms([]); return; }
+    const pinOn = !!pref.data?.pin_calls_enabled;
+    setEnabled(pinOn);
+    setServerCalls(pinOn && !!pref.data?.server_call_join);
+    if (!pinOn) { setRooms([]); return; }
     const { data, error } = await supabase.rpc("pin_call_list");
     if (error) {
       if (schemaNotReady(error)) { setInstalled(false); setEnabled(false); setRooms([]); return; }
@@ -96,10 +99,11 @@ export default function CallRooms({ source, onClose }: { source: string | null; 
         <summary className="cursor-pointer font-semibold">Create a PIN call</summary>
         <div className="mt-2 space-y-2">
           <input className={field} aria-label="Room name" maxLength={64} placeholder="Group call name" value={name} onChange={e => setName(e.target.value)} />
-          <select className={field} aria-label="Who can join" value={server} onChange={e => setServer(e.target.value)}>
+          <select className={field} aria-label="Who can join" value={serverCalls ? server : ""} onChange={e => setServer(e.target.value)}>
             <option value="">Invited people only</option>
-            {spaces.map(s => <option key={s.id} value={s.id}>{s.name} members with the PIN</option>)}
+            {serverCalls && spaces.map(s => <option key={s.id} value={s.id}>{s.name} members with the PIN</option>)}
           </select>
+          {!serverCalls && <p className="text-xs text-sub">Server rooms stay off until you turn on Connected server calls in Settings → Privacy &amp; Safety.</p>}
           <input type="password" inputMode="numeric" autoComplete="off" maxLength={4} className={field} aria-label="Create four-digit PIN" placeholder="Choose a four-digit PIN" value={createPin} onChange={e => setCreatePin(e.target.value.replace(/\D/g,""))} />
           <p className="text-xs text-sub">Joining adds the person to a separate group chat. Entry closes after four hours.</p>
           <button type="button" className={button} disabled={busy || !validPin(createPin)} onClick={() => void run(create)}>Create room</button>
