@@ -34,6 +34,8 @@ export type Prefs = {
   autoReconnect: boolean;
   // chat
   enterToSend: boolean;
+  /** tighter gaps between chat messages */
+  chatDensity: "cozy" | "compact";
   clock: "auto" | "12" | "24";
   dateFormat: "auto" | "dmy" | "mdy" | "ymd";
   jumboEmoji: boolean;
@@ -101,6 +103,7 @@ export const PREF_DEFAULTS: Prefs = {
   captions: false,
   autoReconnect: true,
   enterToSend: true,
+  chatDensity: "cozy",
   clock: "auto",
   dateFormat: "auto",
   jumboEmoji: true,
@@ -171,6 +174,7 @@ function apply(p: Prefs) {
   h.style.setProperty("--sat", String(p.saturation / 100));
   h.classList.toggle("desat", p.saturation < 100);
   h.classList.toggle("streamer", p.streamerMode);
+  h.classList.toggle("chat-compact", p.chatDensity === "compact");
 }
 if (typeof window !== "undefined") {
   apply(usePrefs.getState());

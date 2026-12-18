@@ -511,6 +511,7 @@ export function ChatPrefsBlock() {
       <Hr />
       <Label>Messages</Label>
       <Toggle label="Enter sends the message" hint={p.enterToSend ? "Shift + Enter makes a new line." : "Enter makes a new line — press Ctrl/⌘ + Enter to send."} checked={p.enterToSend} onChange={(v) => setPref("enterToSend", v)} />
+      <Toggle label="Compact messages" hint="Less space between chat bubbles so more of the conversation fits on screen." checked={p.chatDensity === "compact"} onChange={(v) => setPref("chatDensity", v ? "compact" : "cozy")} />
       <Toggle label="Big emoji" hint="Messages with only emoji show large." checked={p.jumboEmoji} onChange={(v) => setPref("jumboEmoji", v)} />
       <Toggle label="Always reveal spoilers" hint="Text wrapped in ||double bars|| is hidden until clicked." checked={p.spoilersAutoReveal} onChange={(v) => setPref("spoilersAutoReveal", v)} />
       <Toggle label="Play message effects" checked={p.chatEffects} onChange={(v) => setPref("chatEffects", v)} />

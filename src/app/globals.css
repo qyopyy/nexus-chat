@@ -188,6 +188,15 @@ html.msg-flat .msg-bubble {
   border-radius: 0.65rem !important;
 }
 
+/* Chat & Typing → Compact messages */
+html.chat-compact .msg-gap-first {
+  margin-top: 0.2rem;
+}
+html.chat-compact .msg-bubble {
+  padding-top: 0.2rem;
+  padding-bottom: 0.2rem;
+}
+
 .speaking-ring { box-shadow: 0 0 0 2px #23a55a, 0 0 0 4px rgb(35 165 90 / .25); }
 
 input[type="range"].vol {
