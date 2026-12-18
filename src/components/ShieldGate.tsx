@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Shield } from "lucide-react";
 import { useApp } from "@/store/app";
 import { can, fetchShield, setShield, type SiteNotice } from "@/lib/privileges";
+import { shieldIsOn } from "@/lib/trafficShield";
 import { roleRank } from "@/lib/theme";
 
 /**
@@ -34,7 +35,8 @@ export default function ShieldGate({ children }: { children: React.ReactNode }) 
     };
   }, [load]);
 
-  const active = !!shield?.active;
+  const active = shieldIsOn(!!shield?.active, shield?.expires_at);
+  const until = shield?.expires_at ? new Date(shield.expires_at).toLocaleString() : null;
   if (!loaded) return <>{children}</>;
   if (!active || staff) {
     return (
@@ -71,6 +73,7 @@ export default function ShieldGate({ children }: { children: React.ReactNode }) 
         <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-white/70">
           {shield?.body?.trim() || "Heavy traffic is paused so the site can stay up. Try again shortly."}
         </p>
+        {until && <p className="mt-3 text-sm text-sky-200">Protection lifts {until}.</p>}
         <p className="mt-6 text-[11px] font-semibold tracking-[0.14em] text-white/35 uppercase">Low usage · anti-flood</p>
       </div>
     </div>

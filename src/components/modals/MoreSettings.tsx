@@ -25,6 +25,8 @@ import { MSG_LIMIT_FREE, MSG_LIMIT_PREMIUM, NEED, gate, useMyTier } from "@/lib/
 import { CAMERA_QUALITY_OPTIONS, pickCameraQuality, useCall } from "@/lib/call";
 import { BlockedPeople, DeleteAccountBlock, MoreConnections, MutedWords } from "./ExtraSettings";
 import DeveloperSettings from "./DeveloperSettings";
+import { fetchShield } from "@/lib/privileges";
+import { shieldIsOn } from "@/lib/trafficShield";
 
 const Hr = () => <div className="my-8 h-px bg-line" />;
 
@@ -741,6 +743,36 @@ export function AdvancedSection() {
       <NexusCredit className="mt-4" />
       <Hr />
       <DeveloperSettings />
+      <EveryoneStatus />
+    </>
+  );
+}
+
+/* ───────────────────────── For everyone ───────────────────────── */
+
+function EveryoneStatus() {
+  const [on, setOn] = useState(false);
+  const [until, setUntil] = useState<string | null>(null);
+  useEffect(() => {
+    void fetchShield().then((n) => {
+      setOn(shieldIsOn(!!n?.active, n?.expires_at));
+      setUntil(n?.expires_at ? new Date(n.expires_at).toLocaleString() : null);
+    });
+  }, []);
+  return (
+    <>
+      <Hr />
+      <Label>For everyone</Label>
+      <div className="rounded-xl bg-side p-3 text-sm">
+        <p className="font-semibold">{on ? "Protection mode is on" : "Nexus is open"}</p>
+        <p className="mt-1 text-sub">
+          {on
+            ? until
+              ? `Heavy pages are paused until ${until}. Chat and calls resume when the shield lifts.`
+              : "Heavy pages are paused until an admin turns protection off."
+            : "Chat, calls, and public pages are running as usual. If something feels slow, close the app and open it again."}
+        </p>
+      </div>
     </>
   );
 }
