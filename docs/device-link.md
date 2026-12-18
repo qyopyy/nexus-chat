@@ -8,7 +8,7 @@
 5. Open Phone Link to view device battery level, charging, last update, and live/offline state. Choose a low-battery threshold and opt into browser notifications. This alert is **not a background push service**.
 
 ## Setup / rollout
-- Apply `supabase/migrations/20261123143000_nexus_device_link_codes.sql` **after** the earlier Phone Link migrations.
+- Apply `supabase/migrations/20261125114727_nexus_device_link_codes.sql` **after** the earlier Phone Link migrations.
 - Deploy `supabase/functions/device-link/index.ts` with `supabase functions deploy device-link --no-verify-jwt`. Anonymous code creation and redemption require it; the Edge Function verifies the JWT **and** account MFA assurance explicitly for approvals.
 - Ensure `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` are configured. Optional `DEVICE_LINK_IP_PEPPER` should be a random secret for privacy-preserving per-IP throttling.
 - Deploy the Next.js app. Test sign-in from an incognito browser paired with an authenticated phone; check code expiry, incorrect codes, re-use, cancellation, MFA challenges, and multiple devices.

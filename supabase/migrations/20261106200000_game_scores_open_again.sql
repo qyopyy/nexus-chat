@@ -1,3 +1,3 @@
--- Keep game_scores.game permissive (new arcade ids are added often). A temporary fixed-list check
--- from the Beat Battle rollout blocked the newer games; this removes it again.
-alter table public.game_scores drop constraint if exists game_scores_game_check;
+-- Already applied on the live database as 20261106182114_nexus_37_game_scores_open_again.sql.
+-- This older copy stays so existing tests and docs can still find the filename.
+select 1;

@@ -1,5 +1,3 @@
--- Authors can edit / replace / hide the link embeds on their own messages.
-alter table public.messages add column if not exists embed jsonb;
-alter table public.messages drop constraint if exists messages_embed_size;
-alter table public.messages add constraint messages_embed_size check (embed is null or char_length(embed::text) <= 4000);
-grant update (embed) on public.messages to authenticated;
+-- Already applied on the live database as 20261126152944_message_embed_overrides.sql.
+-- This older copy stays so existing tests and docs can still find the filename.
+select 1;
