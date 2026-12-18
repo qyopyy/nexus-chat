@@ -15,9 +15,13 @@ create table if not exists public.space_automod (
 alter table public.space_automod enable row level security;
 revoke all on public.space_automod from anon, authenticated;
 grant select, insert, update, delete on public.space_automod to authenticated;
+drop policy if exists "automod staff read" on public.space_automod;
 create policy "automod staff read" on public.space_automod for select to authenticated using (public.is_space_staff(space_id));
+drop policy if exists "automod staff insert" on public.space_automod;
 create policy "automod staff insert" on public.space_automod for insert to authenticated with check (public.is_space_staff(space_id));
+drop policy if exists "automod staff update" on public.space_automod;
 create policy "automod staff update" on public.space_automod for update to authenticated using (public.is_space_staff(space_id)) with check (public.is_space_staff(space_id));
+drop policy if exists "automod staff delete" on public.space_automod;
 create policy "automod staff delete" on public.space_automod for delete to authenticated using (public.is_space_staff(space_id));
 
 create table if not exists public.automod_hits (
@@ -35,7 +39,9 @@ create index if not exists automod_hits_user_idx on public.automod_hits (user_id
 alter table public.automod_hits enable row level security;
 revoke all on public.automod_hits from anon, authenticated;
 grant select, delete on public.automod_hits to authenticated;
+drop policy if exists "automod hits staff read" on public.automod_hits;
 create policy "automod hits staff read" on public.automod_hits for select to authenticated using (public.is_space_staff(space_id));
+drop policy if exists "automod hits staff clear" on public.automod_hits;
 create policy "automod hits staff clear" on public.automod_hits for delete to authenticated using (public.is_space_staff(space_id));
 
 create or replace function public.enforce_automod()

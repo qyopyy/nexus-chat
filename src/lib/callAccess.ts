@@ -10,6 +10,14 @@ export function missingDatabaseFunction(error: { code?: string; message?: string
   return error.code === "PGRST202" || error.code === "42883" || /could not find the function|does not exist/i.test(error.message ?? "");
 }
 
+/** True when a table, column, or function from an unapplied migration is missing. */
+export function schemaNotReady(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  if (missingDatabaseFunction(error)) return true;
+  return error.code === "42703" || error.code === "42P01" || error.code === "PGRST204" || error.code === "PGRST205"
+    || /schema cache/i.test(error.message ?? "");
+}
+
 export type CallGate = "allow" | "closed" | "retry";
 
 /**

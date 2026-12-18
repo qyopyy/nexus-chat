@@ -23,14 +23,22 @@ create index if not exists pass_items_owner_idx on public.pass_items (owner_id, 
 alter table public.pass_vaults enable row level security;
 alter table public.pass_items enable row level security;
 
+drop policy if exists pass_vaults_select on public.pass_vaults;
 create policy pass_vaults_select on public.pass_vaults for select to authenticated using (owner_id = (select auth.uid()));
+drop policy if exists pass_vaults_insert on public.pass_vaults;
 create policy pass_vaults_insert on public.pass_vaults for insert to authenticated with check (owner_id = (select auth.uid()));
+drop policy if exists pass_vaults_update on public.pass_vaults;
 create policy pass_vaults_update on public.pass_vaults for update to authenticated using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
+drop policy if exists pass_vaults_delete on public.pass_vaults;
 create policy pass_vaults_delete on public.pass_vaults for delete to authenticated using (owner_id = (select auth.uid()));
 
+drop policy if exists pass_items_select on public.pass_items;
 create policy pass_items_select on public.pass_items for select to authenticated using (owner_id = (select auth.uid()));
+drop policy if exists pass_items_insert on public.pass_items;
 create policy pass_items_insert on public.pass_items for insert to authenticated with check (owner_id = (select auth.uid()));
+drop policy if exists pass_items_update on public.pass_items;
 create policy pass_items_update on public.pass_items for update to authenticated using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
+drop policy if exists pass_items_delete on public.pass_items;
 create policy pass_items_delete on public.pass_items for delete to authenticated using (owner_id = (select auth.uid()));
 
 -- bump updated_at, cap the number of items per person, and never let a row change owner

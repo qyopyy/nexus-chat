@@ -14,6 +14,7 @@ create table if not exists public.profile_domains (
 alter table public.profile_domains enable row level security;
 revoke all on public.profile_domains from anon, authenticated;
 grant select on public.profile_domains to authenticated;
+drop policy if exists "own domain read" on public.profile_domains;
 create policy "own domain read" on public.profile_domains for select to authenticated using (user_id = (select auth.uid()));
 
 -- set / change my domain (resets verification)

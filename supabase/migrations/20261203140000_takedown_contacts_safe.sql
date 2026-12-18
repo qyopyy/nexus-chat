@@ -20,9 +20,13 @@ drop policy if exists takedown_contacts_select on public.takedown_contacts;
 drop policy if exists takedown_contacts_insert on public.takedown_contacts;
 drop policy if exists takedown_contacts_update on public.takedown_contacts;
 drop policy if exists takedown_contacts_delete on public.takedown_contacts;
+drop policy if exists takedown_contacts_select on public.takedown_contacts;
 create policy takedown_contacts_select on public.takedown_contacts for select to authenticated using (owner_id = (select auth.uid()));
+drop policy if exists takedown_contacts_insert on public.takedown_contacts;
 create policy takedown_contacts_insert on public.takedown_contacts for insert to authenticated with check (owner_id = (select auth.uid()));
+drop policy if exists takedown_contacts_update on public.takedown_contacts;
 create policy takedown_contacts_update on public.takedown_contacts for update to authenticated using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
+drop policy if exists takedown_contacts_delete on public.takedown_contacts;
 create policy takedown_contacts_delete on public.takedown_contacts for delete to authenticated using (owner_id = (select auth.uid()));
 
 create or replace function public.takedown_contacts_one_default() returns trigger

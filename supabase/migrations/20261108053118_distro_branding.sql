@@ -2,17 +2,21 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('brand-assets', 'brand-assets', true, 5242880, array['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml', 'image/gif'])
 on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 do $$ begin
+drop policy if exists "brand assets public read" on storage.objects;
   create policy "brand assets public read" on storage.objects for select to anon, authenticated using (bucket_id = 'brand-assets');
 exception when duplicate_object then null; end $$;
 do $$ begin
+drop policy if exists "brand assets own upload" on storage.objects;
   create policy "brand assets own upload" on storage.objects for insert to authenticated
     with check (bucket_id = 'brand-assets' and (storage.foldername(name))[1] = (select auth.uid())::text);
 exception when duplicate_object then null; end $$;
 do $$ begin
+drop policy if exists "brand assets own update" on storage.objects;
   create policy "brand assets own update" on storage.objects for update to authenticated
     using (bucket_id = 'brand-assets' and (storage.foldername(name))[1] = (select auth.uid())::text);
 exception when duplicate_object then null; end $$;
 do $$ begin
+drop policy if exists "brand assets own delete" on storage.objects;
   create policy "brand assets own delete" on storage.objects for delete to authenticated
     using (bucket_id = 'brand-assets' and (storage.foldername(name))[1] = (select auth.uid())::text);
 exception when duplicate_object then null; end $$;
@@ -30,6 +34,7 @@ create table if not exists public.dist_brands (
 alter table public.dist_brands enable row level security;
 revoke all on public.dist_brands from anon, authenticated;
 grant select on public.dist_brands to anon, authenticated;
+drop policy if exists "brands readable" on public.dist_brands;
 create policy "brands readable" on public.dist_brands for select to anon, authenticated using (true);
 
 create table if not exists public.dist_brand_global (
@@ -44,6 +49,7 @@ create table if not exists public.dist_brand_global (
 alter table public.dist_brand_global enable row level security;
 revoke all on public.dist_brand_global from anon, authenticated;
 grant select on public.dist_brand_global to anon, authenticated;
+drop policy if exists "global brand readable" on public.dist_brand_global;
 create policy "global brand readable" on public.dist_brand_global for select to anon, authenticated using (true);
 insert into public.dist_brand_global (id) values (1) on conflict do nothing;
 

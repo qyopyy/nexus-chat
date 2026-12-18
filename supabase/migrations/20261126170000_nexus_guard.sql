@@ -27,12 +27,18 @@ create index if not exists guard_events_watch_idx on public.guard_events (watch_
 alter table public.guard_watch enable row level security;
 alter table public.guard_events enable row level security;
 
+drop policy if exists guard_watch_select on public.guard_watch;
 create policy guard_watch_select on public.guard_watch for select to authenticated using (owner_id = (select auth.uid()));
+drop policy if exists guard_watch_insert on public.guard_watch;
 create policy guard_watch_insert on public.guard_watch for insert to authenticated
   with check (owner_id = (select auth.uid()) and (select count(*) from public.guard_watch w where w.owner_id = (select auth.uid())) < 25);
+drop policy if exists guard_watch_update on public.guard_watch;
 create policy guard_watch_update on public.guard_watch for update to authenticated using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
+drop policy if exists guard_watch_delete on public.guard_watch;
 create policy guard_watch_delete on public.guard_watch for delete to authenticated using (owner_id = (select auth.uid()));
+drop policy if exists guard_events_select on public.guard_events;
 create policy guard_events_select on public.guard_events for select to authenticated using (owner_id = (select auth.uid()));
+drop policy if exists guard_events_delete on public.guard_events;
 create policy guard_events_delete on public.guard_events for delete to authenticated using (owner_id = (select auth.uid()));
 
 revoke all on public.guard_watch, public.guard_events from anon, public;

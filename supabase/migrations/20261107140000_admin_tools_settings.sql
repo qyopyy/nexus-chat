@@ -20,8 +20,11 @@ create table if not exists public.notification_prefs (
 alter table public.notification_prefs enable row level security;
 revoke all on public.notification_prefs from anon, authenticated;
 grant select, insert, update on public.notification_prefs to authenticated;
+drop policy if exists "own notif read" on public.notification_prefs;
 create policy "own notif read" on public.notification_prefs for select to authenticated using (user_id = (select auth.uid()));
+drop policy if exists "own notif insert" on public.notification_prefs;
 create policy "own notif insert" on public.notification_prefs for insert to authenticated with check (user_id = (select auth.uid()));
+drop policy if exists "own notif update" on public.notification_prefs;
 create policy "own notif update" on public.notification_prefs for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
 -- ───────────── reports ─────────────
@@ -49,6 +52,7 @@ create index if not exists reports_resolver_idx on public.reports (resolved_by);
 alter table public.reports enable row level security;
 revoke all on public.reports from anon, authenticated;
 grant select on public.reports to authenticated;
+drop policy if exists "staff or own reports" on public.reports;
 create policy "staff or own reports" on public.reports for select to authenticated
   using (reporter_id = (select auth.uid()) or public.my_rank() >= 2);
 
@@ -111,6 +115,7 @@ create index if not exists site_settings_updated_by_idx on public.site_settings 
 alter table public.site_settings enable row level security;
 revoke all on public.site_settings from anon, authenticated;
 grant select on public.site_settings to anon, authenticated;
+drop policy if exists "site settings readable" on public.site_settings;
 create policy "site settings readable" on public.site_settings for select to anon, authenticated using (true);
 
 create or replace function public.admin_update_site_settings(p_signups_open boolean, p_read_only boolean, p_new_account_minutes int, p_blocked_words text[])

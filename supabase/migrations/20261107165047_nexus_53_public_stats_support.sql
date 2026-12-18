@@ -48,7 +48,9 @@ revoke all on public.support_tickets from anon, authenticated;
 revoke all on public.support_messages from anon, authenticated;
 grant select on public.support_tickets to authenticated;
 grant select on public.support_messages to authenticated;
+drop policy if exists "staff read tickets" on public.support_tickets;
 create policy "staff read tickets" on public.support_tickets for select to authenticated using (public.my_rank() >= 2);
+drop policy if exists "staff read ticket messages" on public.support_messages;
 create policy "staff read ticket messages" on public.support_messages for select to authenticated using (public.my_rank() >= 2);
 
 create or replace function public.submit_support_ticket(p_name text, p_email text, p_category text, p_subject text, p_message text)

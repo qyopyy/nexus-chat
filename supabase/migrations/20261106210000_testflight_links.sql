@@ -13,9 +13,13 @@ alter table public.testflight_links enable row level security;
 revoke all on public.testflight_links from anon, authenticated;
 grant select on public.testflight_links to anon, authenticated;
 grant insert, update, delete on public.testflight_links to authenticated;
+drop policy if exists "testflight read" on public.testflight_links;
 create policy "testflight read" on public.testflight_links for select to anon, authenticated using (true);
+drop policy if exists "testflight admin insert" on public.testflight_links;
 create policy "testflight admin insert" on public.testflight_links for insert to authenticated with check (public.my_rank() >= 3);
+drop policy if exists "testflight admin update" on public.testflight_links;
 create policy "testflight admin update" on public.testflight_links for update to authenticated using (public.my_rank() >= 3) with check (public.my_rank() >= 3);
+drop policy if exists "testflight admin delete" on public.testflight_links;
 create policy "testflight admin delete" on public.testflight_links for delete to authenticated using (public.my_rank() >= 3);
 
 -- count taps on "Join" (public, so the /beta page can call it; only bumps a counter)

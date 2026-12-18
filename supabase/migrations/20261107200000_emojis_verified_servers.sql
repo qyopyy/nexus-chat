@@ -6,13 +6,16 @@ values ('emojis', 'emojis', true, 1073741824, array['image/png', 'image/gif', 'i
 on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
 do $$ begin
+drop policy if exists "emoji files public read" on storage.objects;
   create policy "emoji files public read" on storage.objects for select to anon, authenticated using (bucket_id = 'emojis');
 exception when duplicate_object then null; end $$;
 do $$ begin
+drop policy if exists "emoji files own upload" on storage.objects;
   create policy "emoji files own upload" on storage.objects for insert to authenticated
     with check (bucket_id = 'emojis' and (storage.foldername(name))[1] = (select auth.uid())::text);
 exception when duplicate_object then null; end $$;
 do $$ begin
+drop policy if exists "emoji files own delete" on storage.objects;
   create policy "emoji files own delete" on storage.objects for delete to authenticated
     using (bucket_id = 'emojis' and (storage.foldername(name))[1] = (select auth.uid())::text);
 exception when duplicate_object then null; end $$;
@@ -33,6 +36,7 @@ alter table public.custom_emojis enable row level security;
 revoke all on public.custom_emojis from anon, authenticated;
 grant select on public.custom_emojis to authenticated;
 -- anyone signed in can *see* any emoji so it renders wherever it's used
+drop policy if exists "emojis readable" on public.custom_emojis;
 create policy "emojis readable" on public.custom_emojis for select to authenticated using (true);
 
 create or replace function public.add_custom_emoji(p_space uuid, p_name text, p_path text, p_animated boolean default false)
@@ -110,6 +114,7 @@ create index if not exists space_verif_reviewer_fk on public.space_verification_
 alter table public.space_verification_requests enable row level security;
 revoke all on public.space_verification_requests from anon, authenticated;
 grant select on public.space_verification_requests to authenticated;
+drop policy if exists "verif read own or admin" on public.space_verification_requests;
 create policy "verif read own or admin" on public.space_verification_requests for select to authenticated
   using (requested_by = (select auth.uid()) or public.is_space_staff(space_id) or public.my_rank() >= 3);
 

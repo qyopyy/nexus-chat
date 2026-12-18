@@ -20,7 +20,9 @@ create index if not exists testflight_signups_ip_idx on public.testflight_signup
 alter table public.testflight_signups enable row level security;
 revoke all on public.testflight_signups from anon, authenticated;
 grant select, delete on public.testflight_signups to authenticated;
+drop policy if exists "testflight signups admin read" on public.testflight_signups;
 create policy "testflight signups admin read" on public.testflight_signups for select to authenticated using (public.my_rank() >= 3);
+drop policy if exists "testflight signups admin delete" on public.testflight_signups;
 create policy "testflight signups admin delete" on public.testflight_signups for delete to authenticated using (public.my_rank() >= 3);
 
 -- public counter for the /beta page ("1,234 of 10,000 spots taken")

@@ -15,7 +15,7 @@ alter table public.rider_profiles
 
 drop function if exists public.rider_me();
 
-create function public.rider_me()
+create or replace function public.rider_me()
 returns table (
   pass boolean,
   verified boolean,
