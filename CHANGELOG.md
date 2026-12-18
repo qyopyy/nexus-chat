@@ -109,7 +109,7 @@ No new environment variables. No database migration in this release.
 - Admin desk quick links for the panel, plus a Distribution panel switch (default on).
 - Shell 1.9.1 includes `@capacitor/browser` and lists `panel.nexusproject.cc` in allowNavigation.
 
-Migration (not applied): `supabase/migrations/20261113120000_distribution_panel.sql`.
+Migration: `supabase/migrations/20261125114514_distribution_panel.sql`.
 
 Optional env: `NEXT_PUBLIC_DISTRIBUTION_PANEL_URL` (defaults to `https://panel.nexusproject.cc`).
 
@@ -134,9 +134,9 @@ Optional env: `NEXT_PUBLIC_DISTRIBUTION_PANEL_URL` (defaults to `https://panel.n
 - Wump Wilds: catch original creatures on a street block and invite friends with a code.
 - Phone voice memos record as M4A when the phone supports it, instead of an empty or unplayable WebM.
 
-Migration (not applied): `supabase/migrations/20261112170000_wump_wilds.sql`.
+Migration: `supabase/migrations/20261125114504_wump_wilds.sql`.
 
-Migration (not applied to the live database): `supabase/migrations/20261112153000_chat_scratch.sql`.
+Migration: `supabase/migrations/20261125114238_chat_scratch.sql`.
 
 ## Acetate 1.2.0
 

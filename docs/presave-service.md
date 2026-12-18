@@ -245,7 +245,7 @@ Only verified or live claims serve a page. A pending claim never does, so typing
 
 ### Rollout
 
-1. Apply `supabase/migrations/20261124120000_presave_domains.sql` (after the earlier pre-save migrations).
+1. Apply `supabase/migrations/20261125114731_presave_domains.sql` (after the earlier pre-save migrations).
 2. Redeploy the Edge Function: `supabase functions deploy presave --no-verify-jwt`.
 3. Deploy the site (new `next.config.ts` rewrite, `src/proxy.ts`, and `public/presave/*`).
 4. Optionally add the Vercel secrets above.
