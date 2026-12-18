@@ -18,7 +18,9 @@ create index if not exists scheduled_messages_conv_fk_idx on public.scheduled_me
 alter table public.scheduled_messages enable row level security;
 revoke all on public.scheduled_messages from anon, authenticated;
 grant select, delete on public.scheduled_messages to authenticated;
+drop policy if exists "own scheduled read" on public.scheduled_messages;
 create policy "own scheduled read" on public.scheduled_messages for select to authenticated using (author_id = (select auth.uid()));
+drop policy if exists "own scheduled cancel" on public.scheduled_messages;
 create policy "own scheduled cancel" on public.scheduled_messages for delete to authenticated using (author_id = (select auth.uid()) and status <> 'sent');
 
 create or replace function public.schedule_message(p_conversation uuid, p_content text, p_send_at timestamptz)
@@ -88,9 +90,13 @@ create index if not exists space_onboarding_channel_fk_idx on public.space_onboa
 alter table public.space_onboarding enable row level security;
 revoke all on public.space_onboarding from anon, authenticated;
 grant select, insert, update, delete on public.space_onboarding to authenticated;
+drop policy if exists "onboarding staff read" on public.space_onboarding;
 create policy "onboarding staff read" on public.space_onboarding for select to authenticated using (public.is_space_staff(space_id));
+drop policy if exists "onboarding staff insert" on public.space_onboarding;
 create policy "onboarding staff insert" on public.space_onboarding for insert to authenticated with check (public.is_space_staff(space_id));
+drop policy if exists "onboarding staff update" on public.space_onboarding;
 create policy "onboarding staff update" on public.space_onboarding for update to authenticated using (public.is_space_staff(space_id)) with check (public.is_space_staff(space_id));
+drop policy if exists "onboarding staff delete" on public.space_onboarding;
 create policy "onboarding staff delete" on public.space_onboarding for delete to authenticated using (public.is_space_staff(space_id));
 
 create or replace function public.onboarding_on_join()

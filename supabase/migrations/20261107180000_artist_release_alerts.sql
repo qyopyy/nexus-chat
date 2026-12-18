@@ -44,6 +44,7 @@ on conflict (id) do update set function_url = excluded.function_url, anon_key = 
 
 -- members can unfollow (delete) their own rows too
 do $$ begin
+drop policy if exists "watch own delete" on public.artist_watch;
   create policy "watch own delete" on public.artist_watch for delete to authenticated using (user_id = (select auth.uid()));
 exception when duplicate_object then null;
 end $$;

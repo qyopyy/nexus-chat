@@ -17,7 +17,11 @@ create index if not exists release_watch_user_idx on public.release_watch (user_
 alter table public.release_watch enable row level security;
 revoke all on public.release_watch from anon, authenticated;
 grant select, insert, update, delete on public.release_watch to authenticated;
+drop policy if exists "own watch read" on public.release_watch;
 create policy "own watch read" on public.release_watch for select to authenticated using (user_id = (select auth.uid()));
+drop policy if exists "own watch add" on public.release_watch;
 create policy "own watch add" on public.release_watch for insert to authenticated with check (user_id = (select auth.uid()) and (select count(*) from public.release_watch w where w.user_id = (select auth.uid())) < 200);
+drop policy if exists "own watch update" on public.release_watch;
 create policy "own watch update" on public.release_watch for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+drop policy if exists "own watch delete" on public.release_watch;
 create policy "own watch delete" on public.release_watch for delete to authenticated using (user_id = (select auth.uid()));
