@@ -63,7 +63,7 @@ test('Nexus Drop permissions bind immutable transfers to real sender-owned files
       grant select,insert,update,delete on storage.objects to authenticated,service_role;
     `);
     await db.query('insert into public.profiles(id) values ($1),($2),($3)', [ALICE, BOB, CAROL]);
-    await db.exec(await readFile(new URL('../supabase/migrations/20261110230000_nexus_drop_cloud.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261110195435_nexus_drop_cloud.sql', import.meta.url), 'utf8'));
     await db.exec('grant select,insert,update,delete on public.nexus_drops to authenticated,service_role');
     for (const [path, owner, size] of [
       [`${ALICE}/mix.wav`, ALICE, 10], [`${ALICE}/expired.wav`, ALICE, 10],
@@ -79,7 +79,7 @@ test('Nexus Drop permissions bind immutable transfers to real sender-owned files
     await insertDrop(db, { path: `${CAROL}/private.wav` });
     const expired = await insertDrop(db, { path: `${ALICE}/expired.wav`, created_at: '2020-01-01T00:00:00Z', expires_at: '2020-01-02T00:00:00Z' });
     await insertDrop(db, { path: `${ALICE}/future.wav`, expires_at: '2099-01-01T00:00:00Z' });
-    const migration = await readFile(new URL('../supabase/migrations/20261123130000_nexus_drop_hardening.sql', import.meta.url), 'utf8');
+    const migration = await readFile(new URL('../supabase/migrations/20261125114654_nexus_drop_hardening.sql', import.meta.url), 'utf8');
     await db.exec(migration);
     await db.exec(migration); // Safe when a deployment retries this migration.
 
