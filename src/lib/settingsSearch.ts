@@ -15,7 +15,7 @@ export const SETTINGS_INDEX: SettingsHit[] = [
   { section: "language", title: "Language", keywords: ["english", "hungarian", "translate"] },
   { section: "appearance", title: "Appearance & fonts", keywords: ["theme", "font", "wallpaper", "accent"] },
   { section: "accessibility", title: "Accessibility", keywords: ["motion", "contrast", "captions", "haptics"] },
-  { section: "chat", title: "Chat & Typing", keywords: ["enter", "emoji", "spoiler", "clock", "sounds", "compact", "seconds"] },
+  { section: "chat", title: "Chat & Typing", keywords: ["enter", "emoji", "spoiler", "clock", "sounds", "compact", "seconds", "text size"] },
   { section: "emojis", title: "Custom emojis", keywords: ["emoji", "sticker"] },
   { section: "voice", title: "Voice & Video", keywords: ["microphone", "camera", "noise", "call"] },
   { section: "vavatar", title: "V-Avatar", keywords: ["avatar", "studio"] },

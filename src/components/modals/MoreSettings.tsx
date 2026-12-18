@@ -512,6 +512,19 @@ export function ChatPrefsBlock() {
       <Label>Messages</Label>
       <Toggle label="Enter sends the message" hint={p.enterToSend ? "Shift + Enter makes a new line." : "Enter makes a new line — press Ctrl/⌘ + Enter to send."} checked={p.enterToSend} onChange={(v) => setPref("enterToSend", v)} />
       <Toggle label="Compact messages" hint="Less space between chat bubbles so more of the conversation fits on screen." checked={p.chatDensity === "compact"} onChange={(v) => setPref("chatDensity", v ? "compact" : "cozy")} />
+      <div className="py-3">
+        <div className="mb-1 text-sm font-medium">Message text size</div>
+        <p className="mb-2 text-sm text-sub">Small, default, or large text in chat bubbles.</p>
+        <div className="flex flex-wrap gap-2">
+          {([
+            ["small", "Small"],
+            ["default", "Default"],
+            ["large", "Large"],
+          ] as const).map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setPref("chatTextSize", id)} className={cn("rounded-full px-3 py-1.5 text-xs font-bold", p.chatTextSize === id ? "bg-accent text-white" : "bg-side")}>{label}</button>
+          ))}
+        </div>
+      </div>
       <Toggle label="Big emoji" hint="Messages with only emoji show large." checked={p.jumboEmoji} onChange={(v) => setPref("jumboEmoji", v)} />
       <Toggle label="Always reveal spoilers" hint="Text wrapped in ||double bars|| is hidden until clicked." checked={p.spoilersAutoReveal} onChange={(v) => setPref("spoilersAutoReveal", v)} />
       <Toggle label="Play message effects" checked={p.chatEffects} onChange={(v) => setPref("chatEffects", v)} />
