@@ -264,16 +264,6 @@ function welcomeTone(egg = false) {
   );
 }
 
-/** Rising connect chime, same shape as the discordo welcome egg. Plays on the call output. */
-export function playCallConnectedChime(a: AudioContext) {
-  const p = prefs();
-  if (!p.uiSounds) return;
-  const vol = Math.max(0, (p.uiVolume ?? 1) * 0.2);
-  if (vol <= 0) return;
-  if (a.state === "suspended") void a.resume().catch(() => {});
-  playArpeggio(a, DISCORDO_NOTES, vol);
-}
-
 export const sfx = {
   join: () => tone([523, 784], 0.1),
   leave: () => tone([784, 523], 0.1),
