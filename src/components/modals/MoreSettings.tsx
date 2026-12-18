@@ -549,6 +549,7 @@ export function ChatPrefsBlock() {
           />
         </div>
       </div>
+      <Toggle label="Show seconds" hint="Message times include seconds, like 14:05:09." checked={p.showSeconds} onChange={(v) => setPref("showSeconds", v)} />
       <p className="mt-2 text-sm text-sub">
         Preview: {fmtClock(now)} · {fmtDateShort(now)}
       </p>
