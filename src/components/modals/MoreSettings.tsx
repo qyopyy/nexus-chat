@@ -24,6 +24,7 @@ import { MESSAGE_SOUNDS, sfx } from "@/lib/sounds";
 import { MSG_LIMIT_FREE, MSG_LIMIT_PREMIUM, NEED, gate, useMyTier } from "@/lib/premium";
 import { CAMERA_QUALITY_OPTIONS, pickCameraQuality, useCall } from "@/lib/call";
 import { BlockedPeople, DeleteAccountBlock, MoreConnections, MutedWords } from "./ExtraSettings";
+import DeveloperSettings from "./DeveloperSettings";
 
 const Hr = () => <div className="my-8 h-px bg-line" />;
 
@@ -653,7 +654,6 @@ const KEYS: [string, string][] = [
 ];
 
 export function AdvancedSection() {
-  const p = usePrefs();
   const me = useApp((s) => s.userId);
   const [busy, setBusy] = useState(false);
 
@@ -740,8 +740,7 @@ export function AdvancedSection() {
       </div>
       <NexusCredit className="mt-4" />
       <Hr />
-      <Label>Advanced</Label>
-      <Toggle label="Developer mode" hint="Adds “Copy ID” to profiles for bots, support and integrations." checked={p.devMode} onChange={(v) => setPref("devMode", v)} />
+      <DeveloperSettings />
     </>
   );
 }

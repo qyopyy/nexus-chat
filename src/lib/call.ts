@@ -20,6 +20,7 @@ import { supabase } from "./supabase";
 import { decideCallAccess, missingDatabaseFunction, type RpcBool } from "./callAccess";
 import { toast } from "@/store/app";
 import { loadJSON, saveJSON } from "./utils";
+import { allowBurst } from "./callFlood";
 import { playCallConnectedChime, sfx, startRing, stopRing } from "./sounds";
 import { builtinMeta, isSoundUrl, renderBuiltin, type Sound } from "./soundboard";
 import { isMobileDevice, startAvatar, type AvatarEngine, type VAvatar } from "./vavatar";
@@ -696,12 +697,12 @@ function tick() {
     const cs = p.pc.connectionState;
     if (cs === "new" || cs === "connecting") {
       if (!p.stuckSince) p.stuckSince = now;
-      else if (now - p.stuckSince > 14000) {
+      else if (now - p.stuckSince > 20000) {
         const session = p.session;
         removePeer(p.id, true);
         const np = ensurePeer(p.id, session);
-        void renegotiate(np);
-      } else if (now - p.stuckSince > 4500 && now - p.lastIceRestart > 4000) {
+        if (np) void renegotiate(np);
+      } else if (now - p.stuckSince > 8000 && now - p.lastIceRestart > 8000) {
         p.lastIceRestart = now;
         try {
           p.pc.restartIce();
@@ -727,8 +728,14 @@ function stopTick() {
   tickTimer = null;
 }
 
+const sendBuckets = new Map<string, { n: number; t: number }>();
+const MAX_CALL_PEERS = 8;
+
 function send(event: string, payload: Record<string, unknown>) {
   if (!channel || !me) return;
+  const ice = event === "signal" && payload.candidate != null;
+  const cap = ice ? 25 : event === "signal" ? 8 : event === "state" ? 6 : 10;
+  if (!allowBurst(sendBuckets, ice ? "ice" : event, cap, performance.now())) return;
   void channel.send({ type: "broadcast", event, payload: { ...payload, from: me, session: mySession } });
 }
 
@@ -800,8 +807,9 @@ function onRemoteTrack(p: Peer, ev: RTCTrackEvent) {
   syncPeerStreams(p);
 }
 
-function ensurePeer(id: string, session?: string | null): Peer {
+function ensurePeer(id: string, session?: string | null): Peer | null {
   const existing = peers.get(id);
+  if (!existing && peers.size >= MAX_CALL_PEERS) return null;
   if (existing) {
     if (!session || existing.session === session) return existing;
     if (existing.session === null) {
@@ -1099,12 +1107,14 @@ function isStale(msg: Envelope) {
 function onSignal(msg: SignalPayload) {
   if (!me || msg.to !== me || msg.from === me || isStale(msg)) return;
   const p = ensurePeer(msg.from, msg.session);
+  if (!p) return;
   p.queue = p.queue.then(() => handleSignal(p, msg)).catch((e) => console.warn("signal error", e));
 }
 
 function onState(msg: StatePayload) {
   if (!me || msg.from === me || isStale(msg)) return;
   const p = ensurePeer(msg.from, msg.session);
+  if (!p) return;
   p.meta = { camStreamId: msg.camStreamId, screenStreamId: msg.screenStreamId };
   updateParticipant(msg.from, { muted: msg.muted, deafened: msg.deafened, video: msg.video, screen: msg.screen, avatar: !!msg.avatar, hand: !!msg.hand });
   syncPeerStreams(p);
@@ -1583,6 +1593,7 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
       const msg = payload as Envelope;
       if (!me || msg.from === me || isStale(msg)) return;
       const p = ensurePeer(msg.from, msg.session);
+      if (!p) return;
       attachMicToPeers();
       broadcastState();
       shareWatch();
@@ -1622,6 +1633,7 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
       clearTimeout(leaveTimers.get(key));
       leaveTimers.delete(key);
       const p = ensurePeer(key, session);
+      if (!p) return;
       attachMicToPeers();
       broadcastState();
       shareWatch();
