@@ -12,8 +12,8 @@ export function previewLine(m: {
   content?: string | null;
   attachment_name?: string | null;
   attachment_type?: string | null;
-}) {
-  if (m.deleted_at) return "Message deleted";
+}, seeDeleted = true) {
+  if (m.deleted_at) return seeDeleted ? "Message deleted" : "";
   if (m.hidden) return "Hidden message";
   if (m.spoiler) return "Spoiler";
   if (m.attachment_type?.startsWith("audio") || m.attachment_name?.startsWith("voice-")) return "Voice message";
