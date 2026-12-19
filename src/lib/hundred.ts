@@ -22,6 +22,7 @@ export function previewLine(m: {
     if (kind !== "File") return kind;
   }
   const text = m.content?.trim();
+  if (text?.startsWith("nx1:")) return "Encrypted message";
   if (text) {
     const card = text.includes("[wump-card:") || text.includes("[bump-pin:");
     if (card) {
@@ -325,7 +326,8 @@ export function freshPin(ageSec: number | null | undefined) {
 }
 
 export function batteryLow(pct: number | null | undefined) {
-  return pct != null && pct <= 15;
+  const n = pct == null || !Number.isFinite(Number(pct)) ? null : Math.round(Number(pct));
+  return n != null && n > 0 && n <= 15;
 }
 
 export function speedKmh(mps: number | null | undefined) {

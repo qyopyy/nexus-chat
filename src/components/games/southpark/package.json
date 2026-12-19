@@ -1,0 +1,98 @@
+{
+  "name": "southpark-fractured-stick",
+  "version": "3.0.0",
+  "private": true,
+  "description": "South Park: The Fractured Stick, Open-World Edition 3.0. A fan RPG with a real-time 3D engine. Procedural art and audio only.",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "author": "Nexus",
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:mac": "npm run build && electron-builder --mac"
+  },
+  "build": {
+    "appId": "hu.qyopy.southpark.desktop",
+    "productName": "Fractured Stick",
+    "copyright": "Fan game. Original procedural art.",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraMetadata": {
+      "main": "electron/main.cjs"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png"
+    },
+    "portable": {
+      "artifactName": "FracturedStick.exe"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "FracturedStick-Setup.exe"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.games",
+      "icon": "icon.png",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "FracturedStick.${ext}"
+    },
+    "dmg": {
+      "artifactName": "FracturedStick.dmg"
+    }
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.0",
+    "@capacitor/core": "^8.6.0",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/ios": "^8.6.0",
+    "@supabase/supabase-js": "^2.86.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.0",
+    "@types/three": "^0.170.0",
+    "electron": "^45.2.3",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.0.0"
+  }
+}

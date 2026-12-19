@@ -41,6 +41,7 @@ import { WatchButton, WatchStage } from "./WatchTogether";
 import { PlayBanner, PlayButton } from "./PlayTogether";
 import { PeopleVolumeButton } from "./PeopleVolume";
 import AvatarButton from "@/components/vavatar/AvatarButton";
+import CallLinkBar from "./CallLinkBar";
 
 export default function CallStage({
   conversationId,
@@ -62,7 +63,7 @@ export default function CallStage({
   const layout = useCall((s) => s.layout);
   const watching = useCall((s) => !!s.watch);
   const status = useCall((s) => s.status);
-  const error = useCall((s) => s.error);
+  const error = useCall((s) => s.error || s.micError);
   const ringing = useCall((s) => s.outgoingRing === conversationId);
   const members = useApp((s) => s.convMembers[conversationId]);
   const dmPartner = useApp((s) => s.chatList.find((c) => c.id === conversationId)?.other_user_id ?? null);
@@ -124,6 +125,7 @@ export default function CallStage({
           {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
         </button>
       </div>
+      <CallLinkBar className="mx-4 mt-2 rounded-md" />
 
       <div className="px-3 pt-2 empty:hidden">
         <PlayBanner />

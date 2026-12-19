@@ -1,0 +1,146 @@
+name: Fractured Stick iOS (.ipa)
+
+# Unsigned Fractured Stick IPA (bundle hu.qyopy.southpark) for Sideloadly / AltStore.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/components/games/southpark/**"
+      - ".github/workflows/southpark-ipa.yml"
+      - ".github/scripts/fix-ios-framework-ids.sh"
+  pull_request:
+    paths:
+      - "src/components/games/southpark/**"
+      - ".github/workflows/southpark-ipa.yml"
+      - ".github/scripts/fix-ios-framework-ids.sh"
+
+permissions:
+  contents: write
+
+jobs:
+  southpark-ipa:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: src/components/games/southpark
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install and build the web game
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Read app version
+        run: echo "APP_VERSION=$(node -p \"require('./package.json').version\")" >> "$GITHUB_ENV"
+
+      - name: Create iOS project
+        run: |
+          npx cap add ios
+          npx cap sync ios
+          ls ios/App
+
+      - name: Icon and app settings
+        run: |
+          PLIST=ios/App/App/Info.plist
+          pb() { /usr/libexec/PlistBuddy -c "$1" "$PLIST" 2>/dev/null || true; }
+          pb "Set :CFBundleDisplayName Fractured Stick"
+          pb "Add :CFBundleDisplayName string Fractured Stick"
+          pb "Add :ITSAppUsesNonExemptEncryption bool false"
+          pb "Add :NSMicrophoneUsageDescription string Fractured Stick uses the microphone for voice chat in a room."
+          pb "Set :NSMicrophoneUsageDescription Fractured Stick uses the microphone for voice chat in a room."
+          pb "Add :UIStatusBarStyle string UIStatusBarStyleLightContent"
+          pb "Add :UIViewControllerBasedStatusBarAppearance bool false"
+          pb "Set :UIUserInterfaceStyle Dark"
+          pb "Add :UIUserInterfaceStyle string Dark"
+          pb "Set :CFBundleShortVersionString ${APP_VERSION}"
+          pb "Add :CFBundleShortVersionString string ${APP_VERSION}"
+          pb "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}"
+          pb "Add :CFBundleVersion string ${GITHUB_RUN_NUMBER}"
+
+          test -f resources/icon-1024.png
+          ICONSET=ios/App/App/Assets.xcassets/AppIcon.appiconset
+          mkdir -p "$ICONSET"
+          cp resources/AppIcon.Contents.json "$ICONSET/Contents.json"
+          python3 - <<'PY'
+          import json, subprocess, sys
+          from pathlib import Path
+          src = Path("resources/icon-1024.png")
+          if not src.is_file():
+              sys.exit("missing resources/icon-1024.png")
+          iconset = Path("ios/App/App/Assets.xcassets/AppIcon.appiconset")
+          for old in iconset.glob("*.png"):
+              old.unlink()
+          data = json.loads((iconset / "Contents.json").read_text())
+          for img in data["images"]:
+              w, h = img["size"].split("x")
+              scale = int(img["scale"].replace("x", ""))
+              px = int(round(float(w) * scale))
+              out = iconset / img["filename"]
+              subprocess.check_call(["sips", "-z", str(px), str(px), str(src), "--out", str(out)], stdout=subprocess.DEVNULL)
+              print(out.name, px)
+          missing = [i["filename"] for i in data["images"] if not (iconset / i["filename"]).is_file()]
+          if missing:
+              sys.exit(f"icon generation incomplete: {missing}")
+          print(f"AppIcon set ready ({len(data['images'])} sizes) from {src}")
+          PY
+
+      - name: Build (unsigned)
+        run: |
+          cd ios/App
+          # Do NOT pass PRODUCT_BUNDLE_IDENTIFIER — it stamps every framework with the
+          # same id (Sideloadly DuplicateIdentifier). Capacitor appId sets the App target.
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          set -o pipefail
+          ok=0
+          for attempt in 1 2 3; do
+            rm -rf "$PWD/build/App.xcarchive"
+            rm -rf "$HOME/Library/Caches/org.swift.swiftpm/artifacts" || true
+            if xcodebuild $TARGET -scheme App -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' \
+              -archivePath "$PWD/build/App.xcarchive" archive \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+              MARKETING_VERSION="${APP_VERSION}" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+              | tail -40; then
+              ok=1
+              break
+            fi
+            echo "xcodebuild attempt ${attempt} failed"
+            sleep $((attempt * 20))
+          done
+          test "$ok" = 1
+          test -d build/App.xcarchive/Products/Applications/App.app
+
+      - name: Package IPA
+        run: |
+          cd ios/App
+          APP=build/App.xcarchive/Products/Applications/App.app
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier hu.qyopy.southpark" "$APP/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string hu.qyopy.southpark" "$APP/Info.plist"
+          bash "$GITHUB_WORKSPACE/.github/scripts/fix-ios-framework-ids.sh" "$APP"
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry ../../FracturedStick.ipa Payload
+          ls -lh ../../FracturedStick.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FracturedStick-ipa
+          path: src/components/games/southpark/FracturedStick.ipa
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="southpark-ios-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" FracturedStick.ipa --repo "$GITHUB_REPOSITORY" \
+            --title "Fractured Stick iOS ${GITHUB_RUN_NUMBER}" \
+            --notes "Unsigned **Fractured Stick** IPA (bundle \`hu.qyopy.southpark\`), version ${APP_VERSION}.
+
+          Install with Sideloadly or AltStore using your Apple ID."

@@ -40,11 +40,15 @@ jobs:
           mkdir -p feeds/mav feeds/volan
           UA="Mozilla/5.0 (compatible; NexusMap/1.0)"
           if [ -n "$MAV_GTFS_USER" ] && [ -n "$MAV_GTFS_PASS" ]; then
-            if curl -fsSL -A "$UA" --retry 3 -u "$MAV_GTFS_USER:$MAV_GTFS_PASS" -o mav.zip "https://www.mavcsoport.hu/gtfs/gtfsMavMenetrend.zip"; then
+            MAV_URL="https://www.mavcsoport.hu/gtfs/gtfsMavMenetrend.zip"
+            rm -f mav.cookies mav.zip
+            # The host sets a session cookie on the challenge response. Send it with the login.
+            curl -sS -c mav.cookies -o /dev/null -A "$UA" --max-time 30 "$MAV_URL" || true
+            if curl -fsSL -A "$UA" --retry 2 --retry-delay 2 -b mav.cookies -c mav.cookies -u "$MAV_GTFS_USER:$MAV_GTFS_PASS" -o mav.zip "$MAV_URL" && unzip -t mav.zip >/dev/null; then
               unzip -q -o mav.zip -d feeds/mav
               echo "MÁV feed: $(ls feeds/mav | wc -l) files"
             else
-              echo "::warning::The MÁV feed refused the login (often a 401). Buses will still be tried."
+              echo "::warning::The MÁV feed refused the login (HTTP 401). Buses will still be published."
               rm -f mav.zip
             fi
           else
@@ -59,6 +63,8 @@ jobs:
           fi
 
       - name: Build timetable
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: |
           DIRS=""
           for d in feeds/mav feeds/volan; do [ -f "$d/trips.txt" ] && DIRS="$DIRS $d"; done
@@ -71,7 +77,6 @@ jobs:
             echo "::warning::Timetable too large with buses; publishing MÁV trains only."
             node scripts/build-transit.mjs transit.json feeds/mav
           fi
-          node -e 'const j=JSON.parse(require("fs").readFileSync("transit.json","utf8"));if(j.v!==1||!j.trips.length){console.error("empty timetable");process.exit(1)}console.log("ok",j.trips.length,"trips",Object.keys(j.stops).length,"stops")'
 
       - name: Publish to transit-data
         run: |

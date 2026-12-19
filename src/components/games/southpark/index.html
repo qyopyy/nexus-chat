@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1220" />
+    <title>South Park: The Fractured Stick</title>
+    <link rel="icon" href="%BASE_URL%favicon.png" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="ui">
+      <div id="fade"></div>
+      <section id="title" class="screen">
+        <p class="kicker">Open-World Edition</p>
+        <h1>The Fractured Stick</h1>
+        <p class="lede">Seven districts. Two eras. One stick.</p>
+        <div class="row">
+          <button class="btn primary" id="btn-new">New game</button>
+          <button class="btn" id="btn-online">Play online</button>
+          <button class="btn" id="btn-continue">Continue</button>
+          <button class="btn" id="btn-slots">Save slots</button>
+          <button class="btn" id="btn-settings">Settings</button>
+        </div>
+        <p class="fine">Version 3.0.0 · Fan game · Original procedural art</p>
+      </section>
+      <section id="loading" class="screen hidden">
+        <p class="kicker">Colorado</p>
+        <h2>Walking into town</h2>
+        <div class="bar"><div id="load-bar"></div></div>
+      </section>
+      <header id="hud" class="hidden">
+        <div class="hud-card">
+          <div id="hud-place"></div>
+          <div id="hud-stats"></div>
+          <div id="hud-quest"></div>
+        </div>
+        <div class="hud-card gps" id="hud-gps"></div>
+      </header>
+      <div id="touch" class="touch-only">
+        <div id="stick"><div id="knob"></div></div>
+        <div id="actions">
+          <button data-act="interact">Talk</button>
+          <button data-act="dash">Dash</button>
+          <button data-act="fart">Fart</button>
+          <button data-act="era">Era</button>
+          <button data-act="map">Map</button>
+          <button data-act="phone">Book</button>
+        </div>
+      </div>
+      <div id="toast" class="hidden"></div>
+      <div id="dialogue" class="panel hidden">
+        <h3 id="dlg-title"></h3>
+        <p id="dlg-body"></p>
+        <button class="btn primary" id="dlg-next">Continue</button>
+      </div>
+      <div id="qte" class="hidden">
+        <div class="qte-ring"><div id="qte-dot"></div></div>
+        <button id="qte-btn" class="btn primary">Now</button>
+      </div>
+      <section id="combat-hud" class="hidden"></section>
+      <section id="panel" class="panel hidden">
+        <header class="panel-head">
+          <h2 id="panel-title">Menu</h2>
+          <button class="btn ghost" id="panel-close">Close</button>
+        </header>
+        <div id="panel-body"></div>
+      </section>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

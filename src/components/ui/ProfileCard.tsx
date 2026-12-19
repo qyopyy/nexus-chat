@@ -8,7 +8,7 @@ import { openReport } from "@/lib/adminTools";
 import { openGram, publicProfileUrl } from "@/lib/gram";
 import { useApp, openModal, toast } from "@/store/app";
 import { openDM } from "@/lib/data";
-import { startCall } from "@/lib/call";
+import { prepareCallCapture, releaseCallCapture, startCall } from "@/lib/call";
 import { supabase } from "@/lib/supabase";
 import { isBanned, isMuted, myRank } from "@/lib/admin";
 import { ProfileMutuals, ReleaseCountdown } from "./ProfileMutuals";
@@ -127,12 +127,15 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
   const showStats = userId === me || !statsHidden;
 
   async function call() {
+    prepareCallCapture(false);
     const { data } = await supabase.rpc("get_or_create_dm", { p_user: userId });
     close();
-    if (data) {
-      await openDM(userId);
-      void startCall(data as string);
+    if (!data) {
+      await releaseCallCapture();
+      return;
     }
+    await openDM(userId);
+    void startCall(data as string);
   }
 
   const like = async () => {

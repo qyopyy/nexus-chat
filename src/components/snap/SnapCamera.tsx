@@ -301,7 +301,7 @@ export default function SnapCamera({
   const q = qualityByKey(qKey);
   const ratioDef = ratioByKey(ratio);
   const flags = useMemo(() => packFlags(liveMap), [liveMap]);
-  const effect = lookAllowed(effectRaw, BASE_EFFECT_KEYS, flags);
+  const effect = effectRaw.startsWith("/") ? effectRaw : lookAllowed(effectRaw, BASE_EFFECT_KEYS, flags);
   const overlay = frameAllowed(overlayRaw, flags);
   const sticker = flags.stickers || SNAP_STICKERS.includes(stickerRaw) ? stickerRaw : "";
   const capStyle = flags.captions ? capStyleRaw : "bar";
@@ -1611,7 +1611,7 @@ export default function SnapCamera({
             }}
           />
           <div className={cn("relative z-20 px-4 pb-safe-2", compact ? "pt-1.5" : "pt-3")}>
-            {panel === "presets" && <SnapCameraPresets onClose={() => setPanel(null)} />}
+            {panel === "presets" && <SnapCameraPresets onApply={command => { pick.effect(command); setPanel(null); }} onClose={() => setPanel(null)} />}
             {panel === "effects" && (
               <PanelBox title="Effects" onClose={() => setPanel(null)}>
               <div className="flex flex-wrap gap-1.5 text-[11px]">

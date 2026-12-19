@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Copy, ExternalLink, FileText, Mail, Printer, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, FileText, Loader2, Mail, Printer, Search, Trash2 } from "lucide-react";
 import { toast } from "@/store/app";
 import { listWorks, type ShieldWork } from "@/lib/shield";
 import { NEED, gate } from "@/lib/premium";
@@ -34,6 +34,8 @@ import {
   type Takedown,
 } from "@/lib/takedown";
 import { hydrateContact } from "@/lib/takedownContacts";
+import { spotifyTakedownLookup } from "@/lib/music";
+import { takedownTarget } from "@/lib/spotifyTakedownParse";
 import { REASONS as REASON_LIST, buildStatement } from "@/lib/noticeCopy";
 import NoticeStrength from "./NoticeStrength";
 import DistributorNotify from "./DistributorNotify";
@@ -77,6 +79,7 @@ export default function TakedownTool({ initial }: { initial?: Platform }) {
   const [srv, setSrv] = useState<{ configured: boolean; test: boolean; verified: string[] }>({ configured: false, test: false, verified: [] });
   const [codeFor, setCodeFor] = useState<string | null>(null);
   const [code, setCode] = useState("");
+  const [filling, setFilling] = useState(false);
 
   useEffect(() => {
     setD((x) => ({ ...x, contact: loadContact() }));
@@ -105,6 +108,29 @@ export default function TakedownTool({ initial }: { initial?: Platform }) {
     });
   const copy = (t: string, what = "Copied") => void navigator.clipboard.writeText(t).then(() => toast(what, "success"));
   const reload = () => void listTakedowns().then(setHistory);
+
+  const fillFromSpotify = async () => {
+    const line = links.split(/\n+/).map((s) => s.trim()).find(Boolean) ?? "";
+    const target = takedownTarget(line);
+    if ("error" in target) return toast(target.error, "error");
+    setFilling(true);
+    try {
+      const hit = await spotifyTakedownLookup(target);
+      setD((x) => ({
+        ...x,
+        work_title: hit.work_title || x.work_title,
+        work_artist: hit.work_artist || x.work_artist,
+        isrc: hit.isrc ?? x.isrc,
+        upc: hit.upc ?? x.upc,
+      }));
+      if (hit.infringing[0]) setLinks(hit.infringing[0]);
+      toast("Filled from Spotify", "success");
+    } catch (e) {
+      toast((e as Error).message || "Couldn't resolve that on Spotify", "error");
+    } finally {
+      setFilling(false);
+    }
+  };
 
   const record = async (status: "draft" | "sent") => {
     setBusy(true);
@@ -264,6 +290,12 @@ export default function TakedownTool({ initial }: { initial?: Platform }) {
         <Field label={`Links — one per line (${full.infringing.length}/50)`}>
           <textarea className={cn(inp, "min-h-24 font-mono text-xs")} value={links} placeholder={P.linkHint} onChange={(e) => setLinks(e.target.value)} />
         </Field>
+        {d.platform === "spotify" && (
+          <button type="button" onClick={() => void fillFromSpotify()} disabled={filling} className="inline-flex items-center gap-2 rounded-xl bg-[#1DB954] px-3 py-2 text-sm font-black text-black disabled:opacity-50">
+            {filling ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+            Fill title, artist, ISRC from the first Spotify link
+          </button>
+        )}
         <div>
           <span className="mb-1 block text-xs text-sub">Description * — what's infringing and why</span>
           <div className="mb-2 flex flex-wrap gap-1.5">

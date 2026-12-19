@@ -341,6 +341,15 @@ export function useRealtime(userId: string | null) {
         if (status === "SUBSCRIBED") void loadPendingInvites();
       });
 
+    // Separate channel: pin_call_guests is not on the live database yet, and a missing
+    // table on the main channel would stop message delivery.
+    const pinInvites = supabase
+      .channel(`pin-invites:${userId}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "pin_call_guests", filter: `user_id=eq.${userId}` }, ({ new: row }) => {
+        if (row.invited && useApp.getState().myStatus !== "dnd") toast("New group call invitation. Open Call rooms in a chat to join.");
+      })
+      .subscribe();
+
     const online = supabase.channel("online", { config: { private: true, presence: { key: userId } } });
     online
       .on("presence", { event: "sync" }, () => {
@@ -416,6 +425,7 @@ export function useRealtime(userId: string | null) {
       }
       beatPresence("offline");
       void supabase.removeChannel(db);
+      void supabase.removeChannel(pinInvites);
       void supabase.removeChannel(online);
       onlineChannel = null;
     };

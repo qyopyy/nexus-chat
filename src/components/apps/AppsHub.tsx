@@ -90,6 +90,7 @@ import BumpHub from "@/components/bump/BumpHub";
 import BrowserHub from "@/components/browser/BrowserHub";
 import LinkBioHub, { openLinkBio } from "@/components/linkbio/LinkBioHub";
 import MuseBooth from "@/components/muse/MuseBooth";
+import NexusMath from "./NexusMath";
 import NexusWeather from "@/components/weather/NexusWeather";
 import PermitPatrol from "./PermitPatrol";
 import SynthRider from "@/components/apps/SynthRider";
@@ -105,6 +106,7 @@ import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 type ToolId =
   | "snap"
   | "muse"
+  | "math"
   | "weather"
   | "map"
   | "bgo"
@@ -216,6 +218,15 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#fb7185,#7c3aed 55%,#111827)",
     emoji: "🎬",
     Icon: Film,
+  },
+  {
+    id: "math",
+    name: "Nexus Math",
+    tag: "Equations · worksheet photos",
+    desc: "Solve a math question step by step or fill the blanks on a worksheet photo.",
+    bg: "linear-gradient(135deg,#237569,#142f4a)",
+    emoji: "∑",
+    Icon: Calculator,
   },
   {
     id: "weather",
@@ -628,6 +639,7 @@ const TOOLS: {
 ];
 
 export default function AppsHub({ mobile }: { mobile?: boolean }) {
+  const account = useApp(s => s.userId);
   const appsTool = useApp((s) => s.appsTool);
   const hub = useApp((s) => s.hub);
   const panelOn = useDistributionPanelEnabled();
@@ -720,6 +732,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
       </div>
     );
   }
+  if (tool === "math") return <NexusMath key={account} onBack={backToGrid} />;
   if (tool === "weather") {
     return (
       <div className="relative h-full min-h-0 flex-1">
@@ -883,6 +896,18 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
               </div>
             </button>
           )}
+
+          <a href="/originals" className="group relative block w-full overflow-hidden rounded-3xl text-left ring-1 ring-white/15 transition hover:-translate-y-0.5" style={{ background: "linear-gradient(135deg,#1a120c 0%,#3b0764 45%,#7f1d1d 100%)" }}>
+            <div className="relative flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+              <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-white text-2xl sm:size-20">♪</span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-bold tracking-[0.14em] text-white/70 uppercase">YouTube · SoundCloud · Spotify</div>
+                <div className="mt-1 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Originals</div>
+                <p className="mt-1 max-w-xl text-sm text-white/75">Upload an audio file with a cover photo to your YouTube or SoundCloud account, or search and play with a Spotify Premium login. Metadata includes the copyright line.</p>
+              </div>
+              <span className="inline-flex shrink-0 items-center justify-center rounded-full bg-white px-5 py-2.5 text-sm font-bold text-black">Open</span>
+            </div>
+          </a>
 
           <TestFlightInvites />
 

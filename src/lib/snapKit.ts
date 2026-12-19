@@ -1,6 +1,7 @@
 // Nexus Snap · glue between the classic camera helpers (snap.ts, snapFx.ts) and the Snap Pack (snapPack.ts).
 // The classic files stay untouched; the camera and gallery import the combined lists and drawing from here.
 
+import { cameraPreset } from "./cameraPreset";
 import { BASE_EFFECT_KEYS_LIST, SNAP_EFFECTS, applyEffect, type SnapEffect } from "./snap";
 import { SNAP_OVERLAYS, SNAP_STICKERS, cleanCaption, decorate, hasDeco, overlayKey, stickerKey, type Deco } from "./snapFx";
 import {
@@ -24,11 +25,17 @@ import {
 } from "./snapPack";
 
 export const ALL_EFFECTS: SnapEffect[] = [...SNAP_EFFECTS, ...PACK_LOOKS.map((l) => ({ key: l.key, label: l.label, css: lookCss(l.p) }))];
-export const effectByKeyAll = (k: string | null | undefined) => ALL_EFFECTS.find((e) => e.key === k) ?? ALL_EFFECTS[0];
+export function effectByKeyAll(k: string | null | undefined): SnapEffect {
+  const preset = k?.startsWith("/") ? cameraPreset(k) : null;
+  if (preset) return { key: preset.command, label: preset.name, css: lookCss(preset.grade) };
+  return ALL_EFFECTS.find(e => e.key === k) ?? ALL_EFFECTS[0];
+}
 export const BASE_EFFECT_KEYS = BASE_EFFECT_KEYS_LIST;
 
 /** Pixel effect for any look (classic or Pack). */
 export function applyEffectAll(d: Uint8ClampedArray | number[], key: string): void {
+  const preset = key.startsWith("/") ? cameraPreset(key) : null;
+  if (preset) return applyLookPixels(d, preset.grade);
   const pack = lookByKey(key);
   if (pack) return applyLookPixels(d, pack.p);
   applyEffect(d, key);

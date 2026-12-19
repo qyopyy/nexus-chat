@@ -22,10 +22,13 @@ import { isVoice } from "./MessageBubble";
 import VoiceRecorder from "./VoiceRecorder";
 import { ComposerPlus } from "./Extras";
 import { DictateButton, ScheduledBar } from "./ScheduleMessage";
+import { cameraPreset } from "@/lib/cameraPreset";
+import PresetImageEdit from "../snap/PresetImageEdit";
 import AttachEditor, { shouldOpenAttachEditor } from "./AttachEditor";
 import { FORMAT_COLORS, VANISH_PICKS, wrapSelection } from "@/lib/chatFormat";
 import { charCountLabel, composerPlaceholder, editingEscape, extraFilesNote, firstDroppedFile, limitTone, overLimit, safeDraft, trimDraft } from "@/lib/hundred";
 import { QUICK_KEY, insertPhrase, loadQuickReplies, nextQuickReplies } from "@/lib/quickReplies";
+import { useCarMode } from "@/lib/useCarMode";
 import { duplicateSend, looksHeated } from "@/lib/chatStudio";
 import { chatAttachmentBlock } from "@/lib/attachmentLimit";
 import { roleRank } from "@/lib/theme";
@@ -43,6 +46,8 @@ export default function Composer({
   setFile: (f: File | null) => void;
 }) {
   const me = useApp((s) => s.userId);
+  const car = useCarMode();
+  const [carSending, setCarSending] = useState(false);
   useEffect(() => {
     startLiveConfig();
     startE2eeAutoLock();
@@ -52,6 +57,8 @@ export default function Composer({
   const replyTo = useChat((s) => s.replyTo);
   const editingId = useChat((s) => s.editingId);
   const replyAuthor = useApp((s) => (replyTo ? s.profiles[replyTo.author_id]?.display_name : undefined));
+  const [presetDraft, setPresetDraft] = useState<{ chat: string; source: File; command?: string } | null>(null);
+  const presetOpen = !!presetDraft && presetDraft.chat === conversationId && presetDraft.source === file;
   const [text, setText] = useState("");
   const [picker, setPicker] = useState(false);
   const [effects, setEffects] = useState(false);
@@ -168,8 +175,18 @@ export default function Composer({
   useEffect(() => () => setRecCtx(null), [conversationId]);
 
   function submit(withEffect: EffectKind | null = effect) {
-    if (!text.trim() && !file) return;
+    if (presetOpen || (!text.trim() && !file)) return;
     const t = text.trim();
+    if (!editingId && cameraPreset(t)) {
+      if (!file?.type.startsWith("image/")) {
+        toast("Attach a photo to run this camera command.");
+        fileInput.current?.click();
+      } else {
+        setEditOpen(false);
+        setPresetDraft({ chat: conversationId, source: file, command: t.toLowerCase() });
+      }
+      return;
+    }
     if (t.length > limit) {
       // keep the draft — nothing is cleared until it fits
       if (tier < NEED.longMessages && t.length <= MSG_LIMIT_PREMIUM) gate(NEED.longMessages, `Messages over ${MSG_LIMIT_FREE.toLocaleString()} characters`);
@@ -263,11 +280,33 @@ export default function Composer({
   return (
     <div className="composer shrink-0 bg-wall px-2 pt-1.5 pb-safe-2 sm:px-6 sm:pb-3">
       <div className="mx-auto max-w-4xl">
+        {car && !editingId && (
+          <div className="mb-2 flex gap-2 overflow-x-auto">
+            {["OK", "On my way", "Parked", "Call me"].map((phrase) => (
+              <button
+                key={phrase}
+                type="button"
+                disabled={carSending}
+                className="min-h-14 shrink-0 rounded-full bg-white/10 px-5 text-base font-bold disabled:opacity-50"
+                onClick={() => {
+                  setCarSending(true);
+                  void sendMessage(conversationId, phrase).finally(() => setCarSending(false));
+                }}
+              >
+                {phrase}
+              </button>
+            ))}
+          </div>
+        )}
         {slow > 0 && (
           <div className="mb-1 flex items-center gap-1.5 px-2 text-xs font-semibold text-sub">
             <span className="animate-pulse">🐢</span> Slow mode is on · one message every {slow >= 60 ? `${Math.round(slow / 60)} min` : `${slow}s`}
           </div>
         )}
+        {file && !editingId && presetOpen && <PresetImageEdit initial={presetDraft.command}
+          load={async () => file} action="Use in draft" onClose={() => setPresetDraft(null)} onApply={edited => {
+            skipAutoEdit.current = true; setFile(edited); if (cameraPreset(text)) setText(""); setPresetDraft(null);
+          }} />}
         <ScheduledBar conversationId={conversationId} />
         {(replyTo || file || chosen || mode) && !recording && (
           <div className="mb-1.5 flex animate-fade flex-col gap-1.5 rounded-2xl bg-side px-3 py-2">
@@ -296,6 +335,8 @@ export default function Composer({
                   <div className="truncate text-xs font-medium min-[400px]:text-sm">{file.name}</div>
                   <div className="text-[10px] text-sub min-[400px]:text-xs">{formatBytes(file.size)}</div>
                 </div>
+                {preview && !editingId && !presetOpen && <button type="button" className="shrink-0 rounded px-2 py-1 text-xs text-accent"
+                  onClick={() => setPresetDraft({ chat: conversationId, source: file })}>Camera presets</button>}
                 {shouldOpenAttachEditor(file) && (
                   <button onClick={() => setEditOpen(true)} className="grid size-8 shrink-0 place-items-center rounded-full text-accent hover:bg-white/5 min-[400px]:size-9" aria-label="Edit attachment" title="Edit">
                     <Wand2 className="size-4" />

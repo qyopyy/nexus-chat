@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, Copy, Download, MessageSquarePlus, Play, Radar, Send, Sparkles, Trash2, UserPlus } from "lucide-react";
+import { ChevronLeft, Copy, Download, MessageSquarePlus, Play, Radar, Send, Trash2, UserPlus } from "lucide-react";
 import { toast, useApp, conversationTitle } from "@/store/app";
-import { listVault, removeVault, uploadVault, vaultUrl, type VaultFile } from "@/lib/protect";
-import { SNAP_EFFECTS, SNAP_FOLDER, applyEffect, effectByKey, formatDuration, isVideoMime, snapFileName } from "@/lib/snap";
+import { listVault, removeVault, vaultUrl, type VaultFile } from "@/lib/protect";
+import { SNAP_FOLDER, formatDuration, isVideoMime } from "@/lib/snap";
 import { snapLink, sendSnapToChat } from "@/lib/snapShare";
 import { cn } from "@/lib/utils";
 import SnapShareSheet from "./SnapShareSheet";
+import DrivePhotoPresets from "../apps/DrivePhotoPresets";
 import SnapDrop from "./SnapDrop";
 import { Act, Sheet, copyText } from "./SnapUi";
 
@@ -159,8 +160,6 @@ function Viewer({
 }) {
   const video = isVid(f);
   const [url, setUrl] = useState<string | null>(null);
-  const [fx, setFx] = useState("none");
-  const [busy, setBusy] = useState(false);
   const [share, setShare] = useState(false);
   const [drop, setDrop] = useState(false);
   const [picker, setPicker] = useState(false);
@@ -201,42 +200,6 @@ function Viewer({
     return new File([blob], f.name, { type: f.mime || blob.type });
   };
 
-  /** Saves the picture with the chosen effect as a new copy (the original stays untouched). */
-  const saveCopy = async () => {
-    if (!url || fx === "none" || busy) return;
-    setBusy(true);
-    try {
-      const src = URL.createObjectURL(await (await fetch(url)).blob());
-      const img = new Image();
-      img.src = src;
-      try {
-        await img.decode();
-      } finally {
-        URL.revokeObjectURL(src);
-      }
-      const c = document.createElement("canvas");
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const ctx = c.getContext("2d");
-      if (!ctx) throw new Error("Your browser can't edit pictures.");
-      ctx.drawImage(img, 0, 0);
-      const data = ctx.getImageData(0, 0, c.width, c.height);
-      applyEffect(data.data, fx);
-      ctx.putImageData(data, 0, 0);
-      const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.94));
-      if (!blob) throw new Error("Couldn't make the copy.");
-      const file = new File([blob], snapFileName(new Date(), "environment").replace(".jpg", `-${fx}.jpg`), { type: "image/jpeg" });
-      const v = await uploadVault(file, SNAP_FOLDER, undefined, { kind: "artwork", note: `Nexus Snap · ${effectByKey(fx).label}`, original: true });
-      onSavedCopy(v);
-      toast("Saved a copy to your vault", "success");
-      setFx("none");
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Couldn't save the copy", "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="absolute inset-0 z-[60] flex flex-col bg-black">
       <header className="flex items-center gap-2 px-3 pb-2 pt-safe-3">
@@ -249,31 +212,15 @@ function Viewer({
         </div>
         <span className="size-10" />
       </header>
-      <div className="relative min-h-0 flex-1 bg-[#0a0a10]">
+      <div className="relative flex min-h-0 flex-1 flex-col bg-[#0a0a10]">
         {!url && <div className="absolute inset-0 grid place-items-center text-sm text-white/50">Loading…</div>}
         {url &&
           (video ? (
             <video src={url} controls playsInline autoPlay className="h-full w-full object-contain" />
           ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={url} alt={f.name} className="h-full w-full object-contain" style={{ filter: effectByKey(fx).css }} />
+            <DrivePhotoPresets key={f.id} file={f} src={url} onSaved={onSavedCopy} />
           ))}
       </div>
-      {!video && (
-        <div className="flex items-center gap-1.5 overflow-x-auto px-3 pt-3 text-[11px]">
-          <Sparkles className="size-4 shrink-0 text-white/50" />
-          {SNAP_EFFECTS.map((e) => (
-            <button key={e.key} type="button" onClick={() => setFx(e.key)} className={cn("shrink-0 rounded-full px-3 py-1.5 font-semibold", fx === e.key ? "bg-white text-black" : "bg-white/10 text-white/80")}>
-              {e.label}
-            </button>
-          ))}
-          {fx !== "none" && (
-            <button type="button" onClick={() => void saveCopy()} disabled={busy} className="ml-1 shrink-0 rounded-full bg-emerald-400 px-3 py-1.5 font-bold text-black disabled:opacity-50">
-              {busy ? "Saving…" : "Save copy"}
-            </button>
-          )}
-        </div>
-      )}
       <div className="grid grid-cols-4 gap-2 px-4 pb-safe-2 pt-3 sm:grid-cols-7">
         <Act icon={<UserPlus className="size-5" />} label="To a user" onClick={() => setShare(true)} />
         <Act icon={<Radar className="size-5" />} label="Nexus Drop" onClick={() => setDrop(true)} />

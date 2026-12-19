@@ -1,1 +1,1 @@
-Wump IPA shell 2026-11-06 artist-upc-live
+Wump IPA shell 1.5.0 full-screen map

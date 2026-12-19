@@ -59,7 +59,9 @@ import {
 } from "@/lib/bump";
 import { startBumpBackground, stopBumpBackground, updateBumpBackgroundOptions, WUMP_REFRESH_MS } from "@/lib/bumpBackground";
 import { appleMapsLink } from "@/lib/appleMaps";
-import { formatMeters } from "@/lib/location";
+import { formatMeters, geolocationSupport } from "@/lib/location";
+import { CAR_LOCATION_EVENT, carLocationNotice } from "@/lib/carMode";
+import { useCarMode } from "@/lib/useCarMode";
 import { fmtClock } from "@/lib/prefs";
 import { haptic } from "@/lib/haptics";
 import { isBumpApp, isNativeApp } from "@/lib/useMobile";
@@ -88,6 +90,7 @@ import { pauseBumpMusic, playBumpTrack, useBumpMusic } from "@/lib/bumpMusic";
 import { fetchWumpPrivacy, loadWumpPrivacyLocal, saveWumpPrivacy, type WumpPrivacy } from "@/lib/wumpPrivacy";
 import { heartbeatArgs, privacyEventName } from "@/lib/hundred";
 import { quietHoursActive, useQuietHoursActive } from "@/lib/wumpQuiet";
+import WumpSheet from "./WumpSheet";
 import WumpOnboarding from "./WumpOnboarding";
 import WumpTogetherPanel from "./WumpTogetherPanel";
 import WumpWilds from "./WumpWilds";
@@ -122,6 +125,16 @@ import WumpMeetCard from "./WumpMeetCard";
 import VisitsCard from "./VisitsCard";
 import WumpSavedPlacesPanel from "./WumpSavedPlacesPanel";
 import WumpFriendsPanel from "./WumpFriendsPanel";
+import { supabase } from "@/lib/supabase";
+import {
+  loadFriendHides,
+  loadShareMode,
+  republishFrozen,
+  saveShareMode,
+  setFriendHide,
+  setWumpGhost,
+  type WumpShareMode,
+} from "@/lib/wumpShareMode";
 
 type Tab = "nearby" | "friends" | "music" | "profile" | "social" | "messages" | "settings" | "groups" | "plus" | "gram";
 
@@ -174,6 +187,20 @@ export default function BumpHub({
   const [viewUser, setViewUser] = useState<string | null>(null);
   const [threadUser, setThreadUser] = useState<string | null>(null);
   const [liveLabel, setLiveLabel] = useState("");
+  const [shareMode, setShareMode] = useState<WumpShareMode>(() => loadShareMode());
+  useEffect(() => {
+    const onMode = (ev: Event) => {
+      const next = (ev as CustomEvent).detail;
+      if (next === "precise" || next === "blurred" || next === "frozen" || next === "ghost") setShareMode(next);
+    };
+    window.addEventListener("wump-share-mode", onMode);
+    return () => window.removeEventListener("wump-share-mode", onMode);
+  }, []);
+  const [ghostReady, setGhostReady] = useState<"unknown" | "server" | "local">("unknown");
+  const [hiddenFriends, setHiddenFriends] = useState<string[]>([]);
+  const [toolsSheet, setToolsSheet] = useState(false);
+  const [focusRequest, setFocusRequest] = useState<string | null>(null);
+  const frozenRef = useRef<{ lat: number; lng: number } | null>(null);
   const [bgShare, setBgShare] = useState(true);
   const [alerts, setAlerts] = useState(true);
   const [autoStopMin, setAutoStopMin] = useState(0);
@@ -201,9 +228,30 @@ export default function BumpHub({
   const bumpOnly = standalone || isBumpApp();
   const quiet = useQuietHoursActive();
   const myUsername = me ? profiles[me]?.username || null : null;
+  const car = useCarMode();
+  const edge = !!hideChromeTabs && !car;
+  const [carMore, setCarMore] = useState(false);
+  const [locHint, setLocHint] = useState<string | null>(null);
   const musicPlaying = useBumpMusic((s) => s.playing);
   const musicCurrentId = useBumpMusic((s) => s.currentId);
   const musicTracks = useBumpMusic((s) => s.tracks);
+
+  useEffect(() => {
+    if (!car) {
+      setLocHint(null);
+      return;
+    }
+    const support = geolocationSupport();
+    if (support !== "ok") setLocHint(carLocationNotice(support));
+    else if (navigator.permissions?.query) {
+      void navigator.permissions.query({ name: "geolocation" }).then((status) => {
+        if (status.state === "denied") setLocHint(carLocationNotice("denied"));
+      }).catch(() => undefined);
+    }
+    const onNote = (ev: Event) => setLocHint((ev as CustomEvent<string>).detail || carLocationNotice("unavailable"));
+    window.addEventListener(CAR_LOCATION_EVENT, onNote);
+    return () => window.removeEventListener(CAR_LOCATION_EVENT, onNote);
+  }, [car]);
 
   useEffect(() => {
     if (!me) return;
@@ -350,7 +398,7 @@ export default function BumpHub({
       () => {
         if (live || focusFriend) void refresh();
       },
-      focusFriend ? 3_000 : 6_000,
+      focusFriend || live ? 3_000 : 6_000,
     );
     return () => clearInterval(t);
   }, [refresh, live, focusFriend]);
@@ -371,11 +419,105 @@ export default function BumpHub({
     });
   }, [me, refresh]);
 
+  useEffect(() => {
+    if (!me) return;
+    let cancel = false;
+    const load = () => {
+      void loadFriendHides().then((ids) => {
+        if (!cancel) setHiddenFriends(ids);
+      });
+    };
+    load();
+    window.addEventListener("wump-friend-hide", load);
+    return () => {
+      cancel = true;
+      window.removeEventListener("wump-friend-hide", load);
+    };
+  }, [me]);
+
+  useEffect(() => {
+    if (shareMode !== "ghost") {
+      setGhostReady("unknown");
+      return;
+    }
+    let cancel = false;
+    void setWumpGhost(true).then((ok) => {
+      if (!cancel) setGhostReady(ok ? "server" : "local");
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [shareMode, me]);
+
+  useEffect(() => {
+    if (shareMode !== "frozen") {
+      frozenRef.current = null;
+      return;
+    }
+    if (frozenRef.current == null && myLat != null && myLng != null) frozenRef.current = { lat: myLat, lng: myLng };
+  }, [shareMode, myLat, myLng]);
+
+  async function applyShareMode(mode: WumpShareMode) {
+    setShareMode(mode);
+    saveShareMode(mode);
+    if (mode === "frozen" && myLat != null && myLng != null) frozenRef.current = { lat: myLat, lng: myLng };
+    if ((mode === "precise" || mode === "blurred") && me) {
+      setGhostReady("unknown");
+      void setWumpGhost(false);
+      const cur = privacyRef.current || loadWumpPrivacyLocal();
+      try {
+        const saved = await saveWumpPrivacy(me || "", { wump_precision: mode === "precise" ? "exact" : "city", wump_share_enabled: true }, cur);
+        setPrivacy(saved);
+        privacyRef.current = saved;
+      } catch {
+        /* local privacy still updates inside saveWumpPrivacy before the request */
+      }
+    }
+    if (mode === "ghost") toast("Ghost mode — hiding your pin", "info");
+    if (mode === "frozen") toast("Pin frozen at this spot", "info");
+  }
+
+  async function toggleFriendHide(id: string, hide: boolean) {
+    setHiddenFriends((cur) => (hide ? [...new Set([...cur, id])] : cur.filter((x) => x !== id)));
+    const result = await setFriendHide(id, hide);
+    toast(
+      hide
+        ? result.server
+          ? "Ghosted — they can't see your pin"
+          : "Hidden on your map. Hiding your pin from them starts after the privacy update."
+        : "Pin visible again",
+      "info",
+    );
+  }
+
   // Background watch + heartbeat while Live (works in Bump IPA / Nexus IPA)
   useEffect(() => {
+    if (shareMode === "ghost" && ghostReady === "local") {
+      void stopBumpBackground({ clearServer: true });
+      void bumpClear({ silent: true });
+      if (live) setLive(false);
+      return;
+    }
     if (!live || !me) {
       void stopBumpBackground({ clearServer: false });
       return;
+    }
+    if (shareMode === "ghost" && ghostReady === "unknown") {
+      void stopBumpBackground({ clearServer: false });
+      return;
+    }
+    if (shareMode === "frozen") {
+      void stopBumpBackground({ clearServer: false });
+      const hold = frozenRef.current;
+      if (!hold) return;
+      const tick = () => {
+        const spot = frozenRef.current;
+        if (!spot) return;
+        void republishFrozen(spot.lat, spot.lng, visible, liveLabel);
+      };
+      tick();
+      const t = setInterval(tick, WUMP_REFRESH_MS);
+      return () => clearInterval(t);
     }
     if (quietHoursActive()) return;
     if (!bgShare) {
@@ -413,7 +555,7 @@ export default function BumpHub({
     return () => {
       void stopBumpBackground({ clearServer: false });
     };
-  }, [live, me, bgShare, quiet]); // eslint-disable-line react-hooks/exhaustive-deps -- restart when Live, background share, or quiet hours change
+  }, [live, me, bgShare, quiet, shareMode, ghostReady, visible, liveLabel]); // eslint-disable-line react-hooks/exhaustive-deps -- restart when Live, privacy mode, or quiet hours change
 
   useEffect(() => {
     if (!live) return;
@@ -501,6 +643,13 @@ export default function BumpHub({
   }, [live, quiet]);
 
   async function goLive() {
+    if (shareMode === "ghost") {
+      setShareMode("precise");
+      saveShareMode("precise");
+      setGhostReady("unknown");
+      void setWumpGhost(false);
+    }
+    if (shareMode === "frozen") frozenRef.current = null;
     if (quietHoursActive()) {
       toast("Quiet hours are on. Turn them off in Settings to go Live.", "info");
       return;
@@ -631,13 +780,7 @@ export default function BumpHub({
     } catch {
       /* private mode */
     }
-    if (!me) return;
-    const current = privacy ?? (await fetchWumpPrivacy(me));
-    try {
-      setPrivacy(await saveWumpPrivacy(me, { wump_onboarded_at: new Date().toISOString() }, current));
-    } catch {
-      /* column may not be migrated yet — local flag still hides the sheet */
-    }
+    patchOnboardingPrivacy({ wump_onboarded_at: new Date().toISOString() });
   }
 
   async function saveHomeFromOnboarding() {
@@ -683,8 +826,8 @@ export default function BumpHub({
   return (
     <>
       {shareFriendOpen && (
-        <div className="fixed inset-0 z-[95] flex items-end justify-center bg-black/60 sm:items-center" onClick={() => setShareFriendOpen(false)}>
-          <div className="w-full max-w-md rounded-t-3xl bg-chat p-5 pb-safe-4 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+        <WumpSheet label="Share Wump with a friend" dismissOnBackdrop onDismiss={() => setShareFriendOpen(false)}>
+          <div className="max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl bg-chat p-5 text-txt" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center gap-2">
               <MapPin className="size-5 text-accent" />
               <span className="flex-1 text-lg font-bold">Share {WUMP} with a friend</span>
@@ -696,7 +839,7 @@ export default function BumpHub({
             {!friendIds.length ? (
               <p className="py-8 text-center text-sm text-sub">Add Nexus friends first, then share your {WUMP} pin.</p>
             ) : (
-              <ul className="max-h-[50dvh] space-y-1 overflow-y-auto">
+              <ul className="space-y-1">
                 {friendIds.map((id) => (
                   <li key={id}>
                     <button
@@ -722,7 +865,7 @@ export default function BumpHub({
               </ul>
             )}
           </div>
-        </div>
+        </WumpSheet>
       )}
 
     <div
@@ -731,63 +874,7 @@ export default function BumpHub({
       data-wump-theme={look.theme}
       style={lookVars}
     >
-      {hideChromeTabs ? (
-        <div className="flex shrink-0 flex-col gap-2 border-b border-white/5 px-3 py-2">
-          <div className="flex items-center gap-2">
-            {liveChip}
-            {flashLeft > 0 && (
-              <span className="rounded-full bg-accent/20 px-2 py-0.5 text-[10px] font-bold text-accent tabular-nums">
-                Everyone {Math.floor(flashLeft / 60)}:{String(flashLeft % 60).padStart(2, "0")}
-              </span>
-            )}
-            <span className="ml-auto text-[11px] text-sub">
-              {friendIds.length} friends · {nearby.length} nearby
-            </span>
-          </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {(
-              [
-                ["nearby", "Map", <Radio className="size-3.5" key="m" />],
-                ["friends", "Friends", <Users className="size-3.5" key="f" />],
-                ["messages", "Chat", <MessageCircle className="size-3.5" key="c" />],
-                ["groups", "Groups", <UserPlus className="size-3.5" key="g" />],
-              ] as const
-            ).map(([id, label, icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition",
-                  tab === id ? "bg-emerald-500 text-white" : "bg-white/5 text-sub hover:bg-white/10 hover:text-txt",
-                )}
-              >
-                {icon}
-                {label}
-              </button>
-            ))}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void (live ? stop() : goLive())}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition",
-                live ? "bg-white/10 text-ok" : "bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30",
-              )}
-            >
-              <Navigation className="size-3.5" />
-              {live ? "Refresh" : "Go Live"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShareFriendOpen(true)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-sub hover:bg-white/10 hover:text-txt"
-            >
-              <Share2 className="size-3.5" /> Share pin
-            </button>
-          </div>
-        </div>
-      ) : (
+      {!hideChromeTabs && (
         <header
           className={cn(
             "relative shrink-0 overflow-hidden border-b border-line",
@@ -829,27 +916,38 @@ export default function BumpHub({
             <MapPin className={cn("size-5 shrink-0", live ? "text-ok" : "text-sub")} />
           </div>
 
-          <nav className="relative flex gap-1 overflow-x-auto px-3 pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {tabs.map((t) => (
+          <nav className="relative flex gap-2 overflow-x-auto px-3 pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {(car && !carMore ? tabs.filter((t) => t.id === "nearby" || t.id === "friends" || t.id === "messages") : tabs).map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
                 className={cn(
-                  "shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition",
+                  "shrink-0 rounded-full font-semibold transition",
+                  car ? "min-h-14 px-5 text-base" : "px-3.5 py-1.5 text-xs",
                   tab === t.id ? "bg-accent text-white shadow-sm shadow-accent/25" : "bg-black/25 text-sub hover:bg-white/10 hover:text-txt",
                 )}
               >
-                {t.label}
+                {t.id === "nearby" && car ? "Map" : t.label}
               </button>
             ))}
+            {car && (
+              <button
+                type="button"
+                onClick={() => setCarMore((v) => !v)}
+                className="min-h-14 shrink-0 rounded-full bg-white/10 px-5 text-base font-semibold"
+              >
+                {carMore ? "Less" : "More"}
+              </button>
+            )}
           </nav>
         </header>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-        {tab === "nearby" && (
-          <div className="mx-auto max-w-xl space-y-4">
+      <div className={cn("min-h-0 flex-1", edge || (car && tab === "nearby") ? "relative overflow-hidden p-0" : "overflow-y-auto overscroll-contain p-4")}>
+        {(tab === "nearby" || edge) && (
+          <div className={cn(edge || car ? "absolute inset-0" : "mx-auto max-w-xl space-y-4")}>
+            <div className={cn((edge || car) && "absolute inset-0")}>
             <WumpMap
               me={me}
               myLat={myLat}
@@ -885,16 +983,40 @@ export default function BumpHub({
               onGoLive={() => void goLive()}
               onSavePlace={(p) => handleSavePlace(p)}
               onMessagePerson={(id) => openMessages(id)}
+              onQuickChat={(id, text) => void bumpSendMessage(id, text)}
               onFocusChange={setFocusFriend}
               onUpgradePlus={() => setTab("plus")}
+              onEditProfile={() => setTab("profile")}
+              onQuit={() => void supabase.auth.signOut()}
               onNudge={(id, kind) => sendNudge(id, kind, false)}
               nudgeBurst={nudgeBurst}
               openPin={mapPin}
+              locationNote={car ? locHint : null}
+              edge={edge}
+              shareMode={shareMode}
+              onShareMode={(mode) => void applyShareMode(mode)}
+              focusRequest={focusRequest}
+              hiddenFriends={hiddenFriends}
+              onToggleFriendHide={(id, hide) => void toggleFriendHide(id, hide)}
               onPlaces={() => {
+                if (edge) {
+                  setToolsSheet((v) => !v);
+                  return;
+                }
                 setPlacesPanel((v) => !v);
                 if (!live && !quietHoursActive()) void goLive();
               }}
             />
+            </div>
+            {!car && (edge ? toolsSheet : true) && (
+              <div className={cn(edge ? "wump-glass absolute inset-x-0 z-40 max-h-[72%] overflow-y-auto overscroll-contain rounded-t-3xl p-3 text-txt backdrop-blur-xl" : "space-y-4")} style={edge ? { bottom: "var(--wump-dock, 0px)" } : undefined}>
+              {edge && (
+                <div className="mb-2 flex items-center">
+                  <div className="flex-1 text-sm font-bold">Places</div>
+                  <button type="button" className="text-xs font-bold text-white/60" onClick={() => setToolsSheet(false)}>Close</button>
+                </div>
+              )}
+            <>
             <WumpExplorePanel
               stats={explore}
               username={myUsername}
@@ -1248,9 +1370,30 @@ export default function BumpHub({
                 </button>
               </div>
             </section>
+            </>
+            </div>
+            )}
           </div>
         )}
 
+        <div
+          className={cn(
+            edge && tab !== "nearby"
+              ? "wump-glass absolute inset-x-0 z-40 flex max-h-[78%] flex-col overflow-hidden rounded-t-3xl text-txt backdrop-blur-xl"
+              : "contents",
+          )}
+          style={edge && tab !== "nearby" ? { bottom: "var(--wump-dock, 0px)" } : undefined}
+        >
+        {edge && tab !== "nearby" && (
+          <div className="flex items-center gap-2 px-3 pt-3 pb-1">
+            <div className="h-1 w-10 rounded-full bg-white/30" />
+            <div className="flex-1 text-sm font-bold">
+              {tab === "friends" ? "Friends" : tab === "messages" ? "Chat" : tab === "groups" ? "Groups" : tab === "music" ? "Music" : tab === "profile" ? "Me" : tab === "settings" ? "Privacy" : tab === "plus" ? "Plus" : tab === "gram" ? "Gram" : "People"}
+            </div>
+            <button type="button" onClick={() => setTab("nearby")} className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">Close</button>
+          </div>
+        )}
+        <div className={cn(edge && tab !== "nearby" ? "min-h-0 flex-1 overflow-y-auto px-3 pb-4" : "contents")}>
         {tab === "settings" && me && <WumpSettings userId={me} />}
         {tab === "plus" && me && <WumpPlusPanel />}
 
@@ -1287,12 +1430,28 @@ export default function BumpHub({
               setShareBusy(true);
               void bumpShareLocationWithFriend(id, liveLabel.trim() || undefined).finally(() => setShareBusy(false));
             }}
-            onFindOnMap={() => setTab("nearby")}
+            onFindOnMap={(id) => {
+              setFocusRequest(id);
+              setFocusFriend(id);
+              setTab("nearby");
+            }}
             onRefresh={() => void refresh()}
+            hiddenIds={hiddenFriends}
+            onToggleHide={(id, hide) => void toggleFriendHide(id, hide)}
           />
         )}
 
-        {tab === "profile" && me && <BumpProfileEditor userId={me} />}
+        {tab === "profile" && me && (
+          <div className="space-y-3">
+            {edge && (
+              <div className="flex justify-end gap-2">
+                <a href="https://nexusproject.cc" className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold">Nexus</a>
+                <button type="button" onClick={() => void supabase.auth.signOut()} className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold">Sign out</button>
+              </div>
+            )}
+            <BumpProfileEditor userId={me} />
+          </div>
+        )}
 
         {tab === "social" && (
           <BumpSocialPane
@@ -1322,6 +1481,8 @@ export default function BumpHub({
             onWave={(id) => sendNudge(id, "wave", false)}
           />
         )}
+        </div>
+        </div>
       </div>
       {!hideChromeTabs && <BumpMiniPlayer onOpen={() => setTab("music")} />}
     </div>

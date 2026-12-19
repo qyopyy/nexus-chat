@@ -1,0 +1,1 @@
+-- applied from supabase/migrations/20261110183000_wump_together.sql (part 1: schema, helpers, triggers)

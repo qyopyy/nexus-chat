@@ -34,7 +34,13 @@ export type Prefs = {
   autoReconnect: boolean;
   // chat
   enterToSend: boolean;
+  /** tighter gaps between chat messages */
+  chatDensity: "cozy" | "compact";
+  /** chat message text size */
+  chatTextSize: "small" | "default" | "large";
   clock: "auto" | "12" | "24";
+  /** include seconds on message and list times */
+  showSeconds: boolean;
   dateFormat: "auto" | "dmy" | "mdy" | "ymd";
   jumboEmoji: boolean;
   spoilersAutoReveal: boolean;
@@ -76,6 +82,11 @@ export type Prefs = {
   messageSounds: boolean;
   /** Play a sound when you send a message */
   sendSounds: boolean;
+  /**
+   * Check audio and video attachments for copyrighted music (Shield + YouTube Content ID).
+   * Off sends screenshots, screen recordings, and other attachments without that block.
+   */
+  contentId: boolean;
   /** Incoming message sound pack */
   messageSound: MessageSoundId;
   /** Outgoing send sound pack */
@@ -96,7 +107,10 @@ export const PREF_DEFAULTS: Prefs = {
   captions: false,
   autoReconnect: true,
   enterToSend: true,
+  chatDensity: "cozy",
+  chatTextSize: "default",
   clock: "auto",
+  showSeconds: false,
   dateFormat: "auto",
   jumboEmoji: true,
   spoilersAutoReveal: false,
@@ -122,17 +136,20 @@ export const PREF_DEFAULTS: Prefs = {
   sendSounds: true,
   messageSound: "ping",
   sendSound: "pop",
+  contentId: true,
   devMode: false,
 };
 
 export const usePrefs = create<Prefs>()(
   persist(() => ({ ...PREF_DEFAULTS }), {
     name: "nexus.prefs",
-    version: 6,
+    version: 7,
     migrate: (persisted, from) => {
       const p = { ...PREF_DEFAULTS, ...((persisted as object) ?? {}) };
       // v5: welcome splash off by default (Settings → Appearance / Chat)
       if (from != null && from < 5) p.welcomeSplash = false;
+      // v7: Content ID stays on for existing devices until they turn it off
+      if (from != null && from < 7) p.contentId = true;
       return p;
     },
   }),
@@ -163,6 +180,8 @@ function apply(p: Prefs) {
   h.style.setProperty("--sat", String(p.saturation / 100));
   h.classList.toggle("desat", p.saturation < 100);
   h.classList.toggle("streamer", p.streamerMode);
+  h.classList.toggle("chat-compact", p.chatDensity === "compact");
+  h.dataset.chatText = p.chatTextSize === "default" ? "" : p.chatTextSize;
 }
 if (typeof window !== "undefined") {
   apply(usePrefs.getState());
@@ -172,7 +191,12 @@ if (typeof window !== "undefined") {
 /** time like 14:05 / 2:05 PM per the user's clock setting */
 export function fmtClock(d: Date) {
   const c = prefs().clock;
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", ...(c === "auto" ? {} : { hour12: c === "12" }) });
+  return d.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(prefs().showSeconds ? { second: "2-digit" as const } : {}),
+    ...(c === "auto" ? {} : { hour12: c === "12" }),
+  });
 }
 export function fmtDateShort(d: Date) {
   const f = prefs().dateFormat;

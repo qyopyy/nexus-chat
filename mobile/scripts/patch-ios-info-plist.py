@@ -26,6 +26,7 @@ STRING_KEYS: dict[str, str] = {
         "Nexus can refresh your Wump pin in the background while you are Live, "
         "so family can keep finding you nearby. Turn Live off anytime to stop sharing."
     ),
+    "NSFaceIDUsageDescription": "Unlock Nexus Chat with Face ID on this device.",
     "NSMicrophoneUsageDescription": "Nexus uses your microphone for voice calls.",
     "NSCameraUsageDescription": "Nexus uses your camera for video calls.",
     "NSPhotoLibraryUsageDescription": "Choose photos and videos to send in chats.",

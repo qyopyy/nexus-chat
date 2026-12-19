@@ -4,7 +4,7 @@
 --    (silently) in Flappy Race, Classic Strike and Global Strike. Widen it and add Beat Battle.
 alter table public.game_invites drop constraint if exists game_invites_game_check;
 alter table public.game_invites add constraint game_invites_game_check
-  check (game in ('streets', 'geo', 'four', 'flappy', 'classicstrike', 'globalstrike', 'beat'));
+  check (game in ('streets', 'geo', 'four', 'flappy', 'classicstrike', 'globalstrike', 'beat', 'heroes', 'riftforge', 'southpark'));
 
 -- 2) Unlisted community songs: not in the browse list, playable by anyone with the link.
 alter table public.beat_songs add column if not exists visibility text not null default 'public'

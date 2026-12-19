@@ -219,27 +219,15 @@ function clickTone() {
   o.stop(t + 0.06);
 }
 
-/** Soft Discord-like welcome / login chime (respects welcomeSplash + volume). */
-function welcomeTone(egg = false) {
-  const p = prefs();
-  if (p.welcomeSplash === false) return;
-  const vol = Math.max(0, (p.uiVolume ?? 1) * (egg ? 0.16 : 0.14));
-  if (vol <= 0) return;
-  const a = audio();
-  if (!a) return;
+const DISCORDO_NOTES = [
+  { f: 392, at: 0, d: 0.18 },
+  { f: 523.25, at: 0.12, d: 0.2 },
+  { f: 659.25, at: 0.26, d: 0.28 },
+  { f: 783.99, at: 0.42, d: 0.45 },
+];
+
+function playArpeggio(a: AudioContext, notes: { f: number; at: number; d: number }[], vol: number) {
   const t0 = a.currentTime + 0.02;
-  const notes = egg
-    ? [
-        { f: 392, at: 0, d: 0.18 },
-        { f: 523.25, at: 0.12, d: 0.2 },
-        { f: 659.25, at: 0.26, d: 0.28 },
-        { f: 783.99, at: 0.42, d: 0.45 },
-      ]
-    : [
-        { f: 523.25, at: 0, d: 0.22 },
-        { f: 659.25, at: 0.08, d: 0.28 },
-        { f: 783.99, at: 0.18, d: 0.42 },
-      ];
   for (const n of notes) {
     const o = a.createOscillator();
     const g = a.createGain();
@@ -253,6 +241,27 @@ function welcomeTone(egg = false) {
     o.start(t);
     o.stop(t + n.d + 0.05);
   }
+}
+
+/** Soft welcome / login chime (respects welcomeSplash + volume). */
+function welcomeTone(egg = false) {
+  const p = prefs();
+  if (p.welcomeSplash === false) return;
+  const vol = Math.max(0, (p.uiVolume ?? 1) * (egg ? 0.16 : 0.14));
+  if (vol <= 0) return;
+  const a = audio();
+  if (!a) return;
+  playArpeggio(
+    a,
+    egg
+      ? DISCORDO_NOTES
+      : [
+          { f: 523.25, at: 0, d: 0.22 },
+          { f: 659.25, at: 0.08, d: 0.28 },
+          { f: 783.99, at: 0.18, d: 0.42 },
+        ],
+    vol,
+  );
 }
 
 export const sfx = {

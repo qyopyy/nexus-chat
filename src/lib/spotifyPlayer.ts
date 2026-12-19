@@ -1,7 +1,7 @@
 // Nexus Map's Spotify: browse your playlists and songs, and control playback on your Spotify devices (Premium).
 // The thin network layer on top of spotifyParse.ts, using the user's Nexus-linked Spotify login.
 import { dropSpotifyToken, spotifyToken } from "./spotifyUser";
-import { classifyError, failText, parsePlaylist, parseDevice, parseState, parseTrack, parseTrackEntries, playBody, SpError, type Raw, type SpDevice, type SpPlaylist, type SpRepeat } from "./spotifyParse";
+import { classifyError, failText, parsePlaylist, parseRelease, parseDevice, parseState, parseTrack, parseTrackEntries, playBody, SpError, type Raw, type SpDevice, type SpPlaylist, type SpRelease, type SpRepeat } from "./spotifyParse";
 
 export * from "./spotifyParse";
 
@@ -81,6 +81,38 @@ export const spSeek = (ms: number) => call<null>("PUT", `/me/player/seek?positio
 export const spVolume = (pct: number) => call<null>("PUT", `/me/player/volume?volume_percent=${Math.max(0, Math.min(100, Math.round(pct)))}`);
 export const spShuffle = (on: boolean) => call<null>("PUT", `/me/player/shuffle?state=${on}`);
 export const spRepeat = (state: SpRepeat) => call<null>("PUT", `/me/player/repeat?state=${state}`);
+export async function spTrackRelease(id: string): Promise<{ track: NonNullable<ReturnType<typeof parseTrack>>; release: SpRelease } | null> {
+  const track = await call<Raw>("GET", `/tracks/${encodeURIComponent(id)}`);
+  const parsed = parseTrack(track);
+  if (!parsed) return null;
+  const albumId = typeof track?.album?.id === "string" ? track.album.id : "";
+  const album = albumId ? await call<Raw>("GET", `/albums/${encodeURIComponent(albumId)}`) : null;
+  return { track: parsed, release: parseRelease(track, album) };
+}
+
+export async function spCreatePlaylist(name: string) {
+  const title = name.trim().slice(0, 100);
+  if (!title) throw new SpError("other", 400, "Name the playlist first.");
+  const me = await spMe();
+  if (!me?.id) throw new SpError("auth", 401, failText.auth);
+  const created = await call<Raw>("POST", `/users/${encodeURIComponent(me.id)}/playlists`, { name: title, public: false, description: "Made in Nexus Listen" });
+  const playlist = parsePlaylist(created, me.id);
+  if (!playlist) throw new SpError("other", 500, "Spotify didn't return the new playlist.");
+  return playlist;
+}
+
+export async function spAddToPlaylist(id: string, uri: string) {
+  try {
+    await call<null>("POST", `/playlists/${encodeURIComponent(id)}/items`, { uris: [uri] });
+  } catch (e) {
+    if (e instanceof SpError && (e.status === 404 || e.status === 400)) {
+      await call<null>("POST", `/playlists/${encodeURIComponent(id)}/tracks`, { uris: [uri] });
+      return;
+    }
+    throw e;
+  }
+}
+
 export const spQueue = (uri: string) => call<null>("POST", `/me/player/queue?uri=${encodeURIComponent(uri)}`);
 export const spTransfer = (deviceId: string, play = true) => call<null>("PUT", "/me/player", { device_ids: [deviceId], play });
 

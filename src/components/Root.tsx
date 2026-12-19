@@ -7,6 +7,7 @@ import { startLiveUpdates } from "@/lib/liveUpdate";
 import { startCapgo } from "@/lib/capgo";
 import { mfaNeedsChallenge } from "@/lib/mfa";
 import AuthScreen, { ResetPasswordScreen, type AuthMode } from "@/components/AuthScreen";
+import ChatDeviceLock from "./ChatDeviceLock";
 import AppShell from "@/components/AppShell";
 import SetupScreen from "@/components/SetupScreen";
 import HomeLanding from "@/components/site/HomeLanding";
@@ -84,7 +85,7 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
   if (!session && !mode && showLanding()) return <><ConnectionBanner /><HomeLanding /></>;
   if (!session) return <><ConnectionBanner /><AuthScreen initialMode={mode ?? "login"} /></>;
   if (needsMfa) return <><ConnectionBanner /><AuthScreen initialMode="mfa" /></>;
-  return <><ConnectionBanner /><AppShell key={session.user.id} userId={session.user.id} initialVideo={initialVideo} initialRelease={initialRelease} initialGram={initialGram} initialGramPost={initialGramPost} initialGramContent={initialGramContent} initialUntitled={initialUntitled} /></>;
+  return <><ConnectionBanner /><ChatDeviceLock key={session.user.id} user={session.user.id}><AppShell userId={session.user.id} initialVideo={initialVideo} initialRelease={initialRelease} initialGram={initialGram} initialGramPost={initialGramPost} initialGramContent={initialGramContent} initialUntitled={initialUntitled} /></ChatDeviceLock></>;
 }
 
 function showLanding() {

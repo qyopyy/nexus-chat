@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Accessibility, Bell, Camera, ChevronLeft, ChevronRight, Construction, Crown, Database, Disc3, Keyboard, Languages, Link2, MapPin, MonitorSmartphone, ShieldCheck, LogOut, Mic, Palette, Shield, Smile, Sparkles, Upload, User, Wifi, X } from "lucide-react";
+import { searchSettings } from "@/lib/settingsSearch";
 import { LIVE_STYLES, TYPING_STYLES, setChatFx, useChatFx } from "@/lib/chatFx";
 import { LiveText, TypingAnim } from "@/components/chat/TypingBubbles";
 import { useApp, closeModal, openModal, toast } from "@/store/app";
 import { detectPush, disablePush, enablePush, usePush } from "@/lib/push";
 import { isNativeApp } from "@/lib/useMobile";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
+import { openMicrophone, micFailure } from "@/lib/microphone";
 import { CAMERA_QUALITY_OPTIONS, effectiveCameraQuality, pickCameraQuality, useCall, leaveCall, micConstraints, updateSettings, type NoiseMode, type ScreenQuality, type VoiceQuality } from "@/lib/call";
 import AvatarStudio from "@/components/vavatar/AvatarStudio";
 import DevelopmentModePanel from "@/components/admin/DevelopmentModePanel";
@@ -78,6 +80,45 @@ const MOBILE_GROUPS: { title: string; items: [Section, string, React.ReactNode, 
 ];
 
 /** phone settings home: every page in an iOS-style list */
+function SettingsSearch({ onPick }: { onPick: (s: Section) => void }) {
+  const t = useT();
+  const [query, setQuery] = useState("");
+  const hits = searchSettings(query);
+  return (
+    <div className="mb-3">
+      <input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={t("Search settings")}
+        aria-label={t("Search settings")}
+        className="w-full rounded-lg bg-rail px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/60"
+      />
+      {query.trim() && (
+        <div className="mt-2 overflow-hidden rounded-lg bg-side ring-1 ring-white/5">
+          {hits.length === 0 ? (
+            <p className="px-3 py-2 text-sm text-sub">{t("No settings match")}</p>
+          ) : (
+            hits.map((hit) => (
+              <button
+                key={`${hit.section}:${hit.title}`}
+                type="button"
+                onClick={() => {
+                  if (ALL.includes(hit.section as Section)) onPick(hit.section as Section);
+                  setQuery("");
+                }}
+                className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-hover"
+              >
+                <span>{t(hit.title)}</span>
+                <span className="text-xs text-sub">{t(SECTION_LABEL[hit.section as Section] ?? hit.section)}</span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; isAdmin: boolean; onPick: (s: Section) => void }) {
   const t = useT();
   const panelOn = useDistributionPanelEnabled();
@@ -93,6 +134,7 @@ function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; is
         </button>
       </div>
       <div className="mt-2 px-4">
+        <SettingsSearch onPick={onPick} />
         <div className="rounded-2xl bg-side p-3">
           <LanguagePicker />
         </div>
@@ -182,6 +224,7 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
     <div className="fixed inset-0 z-50 flex animate-fade bg-chat">
       <aside className="hidden w-[260px] shrink-0 justify-end bg-side py-14 pr-2 sm:flex">
         <div className="w-[200px] space-y-0.5 text-[15px]">
+          <SettingsSearch onPick={setSection} />
           <p className="px-2.5 pb-1 text-xs font-bold tracking-wide text-sub uppercase">{t("User Settings")}</p>
           {nav("account", t("My Account"), <User className="size-4" />)}
           {nav("connections", t("Connections"), <Link2 className="size-4" />)}
@@ -524,6 +567,10 @@ function VoiceSection() {
   const s = useCall((st) => st.settings);
   const clearActive = useCall((st) => st.clearActive);
   const inCall = useCall((st) => st.status !== "idle");
+  const callMicError = useCall(st => st.micError);
+  const callMic = useCall(st => st.micLabel);
+  const [testMic, setTestMic] = useState("");
+  const [testError, setTestError] = useState("");
   const callLevel = useCall((st) => st.inputLevel);
   const [devices, reloadDevices] = useDevices();
   const [testing, setTesting] = useState(false);
@@ -540,20 +587,27 @@ function VoiceSection() {
     ...list.filter((d) => d.deviceId && d.deviceId !== "default").map((d, i) => ({ value: d.deviceId, label: d.label || `${fallback} ${i + 1}` })),
   ];
 
+  const inputOptions = opts(inputs, "Microphone");
+  if (s.inputDeviceId !== "default" && !inputOptions.some(o => o.value === s.inputDeviceId)) {
+    inputOptions.push({ value: s.inputDeviceId, label: "Saved microphone (currently unlisted)" });
+  }
+  const outputSelectable = typeof AudioContext !== "undefined" && "setSinkId" in AudioContext.prototype;
+
   // mic test (outside calls)
   useEffect(() => {
     if (!testing || inCall) return;
     let stream: MediaStream | null = null;
     let ctx: AudioContext | null = null;
     let raf = 0;
+    let active = true;
+    setTestError("");
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            ...micConstraints(s),
-            deviceId: s.inputDeviceId !== "default" ? { exact: s.inputDeviceId } : undefined,
-          },
-        });
+        stream = await openMicrophone(micConstraints(s), s.inputDeviceId);
+        if (!active) { stream.getTracks().forEach(t => t.stop()); return; }
+        const track = stream.getAudioTracks()[0];
+        setTestMic(track.label || "Microphone active");
+        track.onended = () => { if (active) { setTesting(false); setTestError("Microphone disconnected. Reconnect it and test again."); } };
         reloadDevices();
         ctx = new AudioContext();
         const src = ctx.createMediaStreamSource(stream);
@@ -571,17 +625,21 @@ function VoiceSection() {
           raf = requestAnimationFrame(loop);
         };
         loop();
-      } catch {
+      } catch (e) {
+        if (!active) return;
+        setTestError(micFailure(e));
         setTesting(false);
       }
     })();
     return () => {
+      active = false;
+      setTestMic("");
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach((t) => t.stop());
       void ctx?.close();
       setTestLevel(0);
     };
-  }, [testing, inCall, s.inputDeviceId, s.inputVolume, s.noiseMode, s.echoCancellation, s.autoGainControl, reloadDevices]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [testing, inCall, s.inputDeviceId, s.inputVolume, s.stereoStudio, s.voiceQuality, s.noiseMode, s.echoCancellation, s.autoGainControl, reloadDevices]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // keybind capture
   useEffect(() => {
@@ -612,11 +670,11 @@ function VoiceSection() {
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
           <Label>Input device</Label>
-          <Select value={s.inputDeviceId} onChange={(v) => void updateSettings({ inputDeviceId: v })} options={opts(inputs, "Microphone")} />
+          <Select value={s.inputDeviceId} onChange={(v) => void updateSettings({ inputDeviceId: v })} options={inputOptions} />
         </div>
         <div>
           <Label>Output device</Label>
-          <Select value={s.outputDeviceId} onChange={(v) => void updateSettings({ outputDeviceId: v })} options={opts(outputs, "Speaker")} />
+          {outputSelectable ? <Select value={s.outputDeviceId} onChange={(v) => void updateSettings({ outputDeviceId: v })} options={opts(outputs, "Speaker")} /> : <p className="text-sm text-sub">Use your device’s audio output control to choose a speaker or headset.</p>}
         </div>
         <div>
           <Label>Input volume</Label>
@@ -630,8 +688,11 @@ function VoiceSection() {
 
       <div className="mt-6">
         <Label>Mic test</Label>
-        <p className="mb-3 text-sm text-sub">Having mic issues? Start a test and say something — the bar should light up.</p>
+        <p className="mb-3 text-sm text-sub">Connect your headset, start the mic test, then choose its microphone under Input device. Default follows the system input.</p>
+        {(inCall ? callMic : testMic) && <p role="status" className="mb-2 text-sm">Active input: {inCall ? callMic : testMic}</p>}
+        {(inCall ? callMicError : testError) && <p role="alert" className="mb-2 text-sm text-dnd">{inCall ? callMicError : testError}</p>}
         <div className="flex items-center gap-3">
+          {inCall && !callMic && <button type="button" className="rounded-md bg-accent px-3 py-2 text-sm" onClick={() => void updateSettings({ inputDeviceId: s.inputDeviceId })}>Retry microphone</button>}
           {!inCall && (
             <button onClick={() => setTesting((v) => !v)} className={cn("rounded-md px-4 py-2 text-sm font-semibold text-white", testing ? "bg-dnd" : "bg-accent hover:bg-accent-2")}>
               {testing ? t("Stop Testing") : t("Let's Check")}

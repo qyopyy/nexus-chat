@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import PresetImageEdit from "./PresetImageEdit";
+import { cameraPreset } from "@/lib/cameraPreset";
 import Modal from "@/components/ui/Modal";
 import { supabase } from "@/lib/supabase";
 import { prepareSnapMedia } from "@/lib/snapAskMedia";
@@ -32,6 +34,7 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
     try { return (sessionStorage.getItem(storage + ".draft") || "").slice(0, snapLimits.extended.question); }
     catch { return ""; }
   });
+  const preset = cameraPreset(question);
   const [file, setFile] = useState<File | null>(initial);
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
@@ -88,7 +91,7 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
 
   const choose = (next: File | null) => { setFile(next); setError(""); };
   const submit = async () => {
-    if (question.length > limits.question || task.current || Date.now() < retryUntil || (file && !selectedFrames.length) || (!question.trim() && !file)) return;
+    if (preset || question.length > limits.question || task.current || Date.now() < retryUntil || (file && !selectedFrames.length) || (!question.trim() && !file)) return;
     const controller = new AbortController();
     task.current = controller;
     setError("");
@@ -155,7 +158,10 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
         {mode === "extended" && <p className="text-xs text-sub">Ask up to 12,000 characters, include 32 recent messages, and get longer replies.</p>}
         {question.length > limits.question && <p role="alert" className="text-xs text-dnd">Shorten your draft to {limits.question.toLocaleString()} characters to send in this mode.</p>}
         <textarea ref={input} value={question} onChange={e => setQuestion(e.target.value)} disabled={!!pending} maxLength={limits.question} rows={2} placeholder="Ask a question…" aria-label="Question" className="w-full rounded-xl bg-rail p-3 text-sm" />
-        <p className="text-xs text-sub">Send shares your question and selected media with OpenAI. For video, choose which sampled frames to share. Audio is omitted.</p>
+        {preset && (file?.type.startsWith("image/") ? <PresetImageEdit key={preset.command + file.name + file.lastModified} initial={preset.command}
+          load={async () => file} action="Use edited photo" onApply={edited => { choose(edited); setQuestion(""); }} onClose={() => setQuestion("")} />
+          : <p role="status">Add a photo to run {preset.command}.</p>)}
+        {!preset && <p className="text-xs text-sub">Send shares your question and selected media with OpenAI. For video, choose which sampled frames to share. Audio is omitted.</p>}
         {file && <div className="flex items-center justify-between gap-2 text-sm"><span className="truncate">{file.name}</span><button type="button" disabled={!!pending} onClick={() => choose(null)}>Remove</button></div>}
         {file && !prepared && !mediaError && <p role="status" className="text-xs text-sub">Preparing preview…</p>}
         {file && mediaError && <p role="alert" className="text-sm text-dnd">{mediaError}</p>}
@@ -175,7 +181,7 @@ export default function SnapAsk({ initial, account, siteRole, onClose }: { initi
           </label>
           <button type="button" disabled={!!pending} onClick={() => { setTurns([]); setQuestion(""); setCopyStatus(""); choose(null); }} className="text-sm text-sub">New chat</button>
           {pending && <button type="button" onClick={() => { task.current?.abort(); task.current = null; setPending(""); }} className="ml-auto rounded-lg bg-side px-4 py-2 text-sm">Stop</button>}
-          {!pending && <button disabled={question.length > limits.question || waitSeconds > 0 || (!!file && !selectedFrames.length) || (!question.trim() && !file)} className="ml-auto rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{waitSeconds ? `Send in ${waitSeconds}s` : "Send"}</button>}
+          {!pending && !preset && <button disabled={question.length > limits.question || waitSeconds > 0 || (!!file && !selectedFrames.length) || (!question.trim() && !file)} className="ml-auto rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{waitSeconds ? `Send in ${waitSeconds}s` : "Send"}</button>}
         </div>
         {pending && <p role="status" className="text-sm text-sub">{pending}</p>}
         {error && <p role="alert" className="text-sm text-dnd">{error}</p>}

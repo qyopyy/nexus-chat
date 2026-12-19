@@ -10,14 +10,19 @@
  */
 
 import { create } from "zustand";
+import { openMicrophone, micFailure } from "./microphone";
 import { loadNetPrefs } from "./netPrefs";
 import { newRoomCode } from "./room";
 import { NEED, gate as premiumGate, myTier } from "./premium";
 import type { RoomGame } from "@/store/games";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { decideCallAccess, missingDatabaseFunction, type RpcBool } from "./callAccess";
 import { toast } from "@/store/app";
 import { loadJSON, saveJSON } from "./utils";
+import { allowBurst } from "./callFlood";
+import { announceCallLink } from "./callVoice";
+import { readCallLink } from "./callLink";
 import { sfx, startRing, stopRing } from "./sounds";
 import { builtinMeta, isSoundUrl, renderBuiltin, type Sound } from "./soundboard";
 import { isMobileDevice, startAvatar, type AvatarEngine, type VAvatar } from "./vavatar";
@@ -109,7 +114,7 @@ export type WatchState = {
 };
 
 type CallState = {
-  status: "idle" | "connecting" | "connected";
+  status: "idle" | "connecting" | "connected" | "disconnecting";
   conversationId: string | null;
   startedAt: number | null;
   error: string | null;
@@ -120,6 +125,8 @@ type CallState = {
   speaking: boolean;
   pttActive: boolean;
   inputLevel: number;
+  micLabel: string;
+  micError: string | null;
   localCam: MediaStream | null;
   localScreen: MediaStream | null;
   participants: Record<string, RemoteParticipant>;
@@ -192,6 +199,8 @@ export const useCall = create<CallState>(() => ({
   speaking: false,
   pttActive: false,
   inputLevel: 0,
+  micLabel: "",
+  micError: null,
   localCam: null,
   localScreen: null,
   participants: {},
@@ -394,19 +403,6 @@ export function micConstraints(s: VoiceSettings): MediaTrackConstraints {
   return c;
 }
 
-async function acquireMic(): Promise<MediaStream> {
-  const s = get().settings;
-  const base = micConstraints(s);
-  if (s.inputDeviceId && s.inputDeviceId !== "default") {
-    try {
-      return await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: s.inputDeviceId } } });
-    } catch {
-      /* device vanished — fall back to default */
-    }
-  }
-  return navigator.mediaDevices.getUserMedia({ audio: base });
-}
-
 /** Make sure every peer has our mic sender (needed if peers joined before mic permission, or after rebuild). */
 function attachMicToPeers() {
   const mt = micTrack();
@@ -430,9 +426,65 @@ function attachMicToPeers() {
   }
 }
 
+let micRequest = 0;
+/** Mic and camera requests started in the tap, before the first await, so iOS still treats them as a gesture. */
+let armedMic: Promise<void> | null = null;
+let armedCam: Promise<MediaStream> | null = null;
+
+function armCamera() {
+  if (armedCam || typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return;
+  const s = get().settings;
+  const video = camConstraints({ facingMode: { ideal: get().facingMode } });
+  if (s.cameraDeviceId && s.cameraDeviceId !== "default") video.deviceId = { exact: s.cameraDeviceId };
+  armedCam = navigator.mediaDevices.getUserMedia({ video });
+}
+
+/** Open the mic (and camera, for a video call) before any network await. Leaves an ongoing call's mic alone. */
+export function prepareCallCapture(video = false) {
+  unlockCallAudio();
+  if (get().status !== "idle") return;
+  if (!armedMic) armedMic = buildMic();
+  if (video) armCamera();
+}
+
+function takeMic(): Promise<void> {
+  const pending = armedMic;
+  armedMic = null;
+  return pending ?? buildMic();
+}
+
+function takeCamera(): Promise<MediaStream> | null {
+  const pending = armedCam;
+  armedCam = null;
+  return pending;
+}
+
+/** Stop a capture that was armed for a call that never connected. */
+export async function releaseCallCapture() {
+  const mic = armedMic;
+  const cam = armedCam;
+  armedMic = null;
+  armedCam = null;
+  ++micRequest;
+  micSource?.disconnect();
+  micRaw?.getTracks().forEach((t) => t.stop());
+  micRaw = null;
+  micSource = null;
+  if (mic) await mic.catch(() => {});
+  if (cam) {
+    try {
+      (await cam).getTracks().forEach((t) => t.stop());
+    } catch {
+      /* permission denied, or the track was already stopped */
+    }
+  }
+}
+
 async function buildMic() {
+  const request = ++micRequest;
   const a = ensureAudio();
   await a.resume().catch(() => {});
+  if (request !== micRequest) return;
   if (!inputGain) {
     inputGain = a.createGain();
     localAnalyser = a.createAnalyser();
@@ -446,16 +498,38 @@ async function buildMic() {
   }
   inputGain.gain.value = get().settings.inputVolume;
   try {
-    const stream = await acquireMic();
+    const settings = get().settings;
+    const stream = await openMicrophone(micConstraints(settings), settings.inputDeviceId);
+    if (request !== micRequest) { stream.getTracks().forEach(t => t.stop()); return; }
     micSource?.disconnect();
     micRaw?.getTracks().forEach((t) => t.stop());
     micRaw = stream;
+    const track = stream.getAudioTracks()[0];
+    set({ micLabel: track.label || "Microphone active", micError: null });
+    track.onended = () => {
+      if (micRaw !== stream) return;
+      set({ micLabel: "", micError: "Microphone disconnected. Reconnect it or select another input in Voice settings." });
+    };
     micSource = a.createMediaStreamSource(stream);
     await buildVoiceChain(a);
+    if (request !== micRequest) {
+      stream.getTracks().forEach((t) => t.stop());
+      if (micRaw === stream) {
+        micSource?.disconnect();
+        micRaw = null;
+        micSource = null;
+      }
+      return;
+    }
     micSource.connect(voiceIn!);
     attachMicToPeers();
-  } catch {
-    set({ error: "Microphone unavailable — you joined in listen-only mode. Check browser mic permission and try Voice settings." });
+  } catch (e) {
+    if (request !== micRequest) return;
+    micSource?.disconnect();
+    micRaw?.getTracks().forEach(t => t.stop());
+    micRaw = null;
+    micSource = null;
+    set({ micLabel: "", micError: micFailure(e) });
   }
 }
 
@@ -623,12 +697,12 @@ function tick() {
     const cs = p.pc.connectionState;
     if (cs === "new" || cs === "connecting") {
       if (!p.stuckSince) p.stuckSince = now;
-      else if (now - p.stuckSince > 14000) {
+      else if (now - p.stuckSince > 20000) {
         const session = p.session;
         removePeer(p.id, true);
         const np = ensurePeer(p.id, session);
-        void renegotiate(np);
-      } else if (now - p.stuckSince > 4500 && now - p.lastIceRestart > 4000) {
+        if (np) void renegotiate(np);
+      } else if (now - p.stuckSince > 8000 && now - p.lastIceRestart > 8000) {
         p.lastIceRestart = now;
         try {
           p.pc.restartIce();
@@ -654,8 +728,14 @@ function stopTick() {
   tickTimer = null;
 }
 
+const sendBuckets = new Map<string, { n: number; t: number }>();
+const MAX_CALL_PEERS = 8;
+
 function send(event: string, payload: Record<string, unknown>) {
   if (!channel || !me) return;
+  const ice = event === "signal" && payload.candidate != null;
+  const cap = ice ? 25 : event === "signal" ? 8 : event === "state" ? 6 : 10;
+  if (!allowBurst(sendBuckets, ice ? "ice" : event, cap, performance.now())) return;
   void channel.send({ type: "broadcast", event, payload: { ...payload, from: me, session: mySession } });
 }
 
@@ -727,8 +807,9 @@ function onRemoteTrack(p: Peer, ev: RTCTrackEvent) {
   syncPeerStreams(p);
 }
 
-function ensurePeer(id: string, session?: string | null): Peer {
+function ensurePeer(id: string, session?: string | null): Peer | null {
   const existing = peers.get(id);
+  if (!existing && peers.size >= MAX_CALL_PEERS) return null;
   if (existing) {
     if (!session || existing.session === session) return existing;
     if (existing.session === null) {
@@ -837,7 +918,6 @@ function ensurePeer(id: string, session?: string | null): Peer {
   });
 
   applyPeerVolume(id);
-  sfx.join();
   return p;
 }
 
@@ -1012,12 +1092,14 @@ function isStale(msg: Envelope) {
 function onSignal(msg: SignalPayload) {
   if (!me || msg.to !== me || msg.from === me || isStale(msg)) return;
   const p = ensurePeer(msg.from, msg.session);
+  if (!p) return;
   p.queue = p.queue.then(() => handleSignal(p, msg)).catch((e) => console.warn("signal error", e));
 }
 
 function onState(msg: StatePayload) {
   if (!me || msg.from === me || isStale(msg)) return;
   const p = ensurePeer(msg.from, msg.session);
+  if (!p) return;
   p.meta = { camStreamId: msg.camStreamId, screenStreamId: msg.screenStreamId };
   updateParticipant(msg.from, { muted: msg.muted, deafened: msg.deafened, video: msg.video, screen: msg.screen, avatar: !!msg.avatar, hand: !!msg.hand });
   syncPeerStreams(p);
@@ -1426,11 +1508,44 @@ export function stepDown() {
   broadcastState();
 }
 
+function rpcBool(result: { data: unknown; error: { code?: string; message?: string } | null }): RpcBool {
+  return { data: result.data === true ? true : result.data === false ? false : null, error: result.error };
+}
+
+async function lookupCallAccess(conversationId: string) {
+  const topic = "call:" + conversationId;
+  const pin = await supabase.rpc("pin_call_topic_allowed", { p_topic: topic });
+  const pinResult = rpcBool(pin);
+  if (!pin.error || !missingDatabaseFunction(pin.error)) return decideCallAccess(pinResult, null);
+  const membership = await supabase.rpc("can_access_topic", { p_topic: topic });
+  return decideCallAccess(pinResult, rpcBool(membership));
+}
+
+let joinRequest = 0;
 export async function joinCall(conversationId: string, opts: { video?: boolean; listenOnly?: boolean } = {}) {
-  if (!me) return;
-  const st = get();
-  if (st.conversationId === conversationId && st.status !== "idle") return;
-  if (st.status !== "idle") await leaveCall();
+  const request = ++joinRequest;
+  const account = me;
+  if (!account) {
+    await releaseCallCapture();
+    return false;
+  }
+  if (get().conversationId === conversationId && get().status !== "idle") return true;
+  // Switching calls tears the mic down. A fresh call can open it before the access check,
+  // while the tap is still a user gesture on iPhone.
+  const switching = get().status !== "idle";
+  if (!switching) prepareCallCapture(!!opts.video);
+  const micPromise = switching ? null : takeMic();
+  const access = await lookupCallAccess(conversationId);
+  if (request !== joinRequest || me !== account || access !== "allow") {
+    await releaseCallCapture();
+    if (micPromise) await micPromise.catch(() => {});
+    if (request === joinRequest && me === account && access !== "allow") {
+      toast(access === "retry" ? "Couldn't check call access. Try again." : "This call is closed or requires admission through Call rooms.", "error");
+    }
+    return false;
+  }
+  if (switching) await leaveCall();
+  if (request !== joinRequest || me !== account) return false;
 
   stopRing();
   mySession = crypto.randomUUID();
@@ -1448,8 +1563,8 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
   });
 
   ensureAudio();
-  await Promise.all([buildMic(), loadTurn()]);
-  if (get().conversationId !== conversationId) return; // left while waiting for permission
+  await Promise.all([micPromise ?? buildMic(), loadTurn()]);
+  if (get().conversationId !== conversationId) return false; // left while waiting for permission
   joinBoostUntil = performance.now() + 2000;
   applyMuteState();
   startTick();
@@ -1463,6 +1578,7 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
       const msg = payload as Envelope;
       if (!me || msg.from === me || isStale(msg)) return;
       const p = ensurePeer(msg.from, msg.session);
+      if (!p) return;
       attachMicToPeers();
       broadcastState();
       shareWatch();
@@ -1502,6 +1618,7 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
       clearTimeout(leaveTimers.get(key));
       leaveTimers.delete(key);
       const p = ensurePeer(key, session);
+      if (!p) return;
       attachMicToPeers();
       broadcastState();
       shareWatch();
@@ -1537,14 +1654,19 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
     }
   });
 
-  sfx.join();
   startQualityMonitor();
   if (opts.video) await toggleVideo();
+  return true;
 }
 
 export async function leaveCall() {
   const { conversationId, outgoingRing } = get();
+  const cam = armedCam;
+  armedCam = null;
+  armedMic = null;
+  if (cam) void cam.then((stream) => stream.getTracks().forEach((t) => t.stop())).catch(() => {});
   if (!conversationId) return;
+  set({ status: "disconnecting" });
   if (get().recording) stopCallRecording(false);
   send("bye", {});
   leaveTimers.forEach((t) => clearTimeout(t));
@@ -1558,6 +1680,8 @@ export async function leaveCall() {
     avatarEngine.stop();
     avatarEngine = null;
   }
+  ++micRequest;
+  set({ micLabel: "", micError: null });
   stopStream(get().localCam);
   stopStream(get().localScreen);
   micSource?.disconnect();
@@ -1619,10 +1743,9 @@ export function unlockCallAudio() {
 }
 
 /** Start a call in a DM/group and ring the other members. */
-export async function startCall(conversationId: string, opts: { video?: boolean } = {}) {
+export async function startCall(conversationId: string, opts: { video?: boolean } = {}): Promise<boolean> {
   unlockCallAudio();
-  await joinCall(conversationId, opts);
-  if (!me) return;
+  if (!await joinCall(conversationId, opts) || !me) return false;
   const { error } = await supabase.from("call_events").insert({ conversation_id: conversationId, caller_id: me, kind: "ring" });
   if (!error) {
     set({ outgoingRing: conversationId });
@@ -1634,6 +1757,7 @@ export async function startCall(conversationId: string, opts: { video?: boolean 
       }
     }, 30000);
   }
+  return true;
 }
 
 export function receiveRing(conversationId: string, callerId: string) {
@@ -1781,10 +1905,16 @@ export async function toggleVideo() {
     return;
   }
   try {
-    const s = get().settings;
-    const video = camConstraints({ facingMode: { ideal: get().facingMode } });
-    if (s.cameraDeviceId && s.cameraDeviceId !== "default") video.deviceId = { exact: s.cameraDeviceId };
-    const cam = await navigator.mediaDevices.getUserMedia({ video });
+    const primed = takeCamera();
+    let cam: MediaStream;
+    if (primed) {
+      cam = await primed;
+    } else {
+      const s = get().settings;
+      const video = camConstraints({ facingMode: { ideal: get().facingMode } });
+      if (s.cameraDeviceId && s.cameraDeviceId !== "default") video.deviceId = { exact: s.cameraDeviceId };
+      cam = await navigator.mediaDevices.getUserMedia({ video });
+    }
     if (get().status === "idle") {
       stopStream(cam);
       return;
@@ -1938,7 +2068,7 @@ export async function updateSettings(patch: Partial<VoiceSettings>) {
 
   const inCall = get().status !== "idle";
   const micChanged =
-    (patch.inputDeviceId !== undefined && patch.inputDeviceId !== prev.inputDeviceId) ||
+    (patch.inputDeviceId !== undefined && (patch.inputDeviceId !== prev.inputDeviceId || !micRaw?.getAudioTracks().some(t => t.readyState === "live"))) ||
     (patch.noiseSuppression !== undefined && patch.noiseSuppression !== prev.noiseSuppression) ||
     (patch.echoCancellation !== undefined && patch.echoCancellation !== prev.echoCancellation) ||
     (patch.autoGainControl !== undefined && patch.autoGainControl !== prev.autoGainControl) ||
@@ -2298,4 +2428,18 @@ export async function clearVoiceModel() {
 
 export function currentVoiceFxLabel() {
   return voiceFxLabel(get().settings.voiceFx || "off", get().voiceModel);
+}
+
+let voicedPhase: string | null = null;
+if (typeof window !== "undefined") {
+  useCall.subscribe((state) => {
+    const next = readCallLink({
+      status: state.status,
+      participants: state.participants,
+      callPingMs: state.callPingMs,
+    });
+    if (next === voicedPhase) return;
+    voicedPhase = next;
+    announceCallLink(next);
+  });
 }

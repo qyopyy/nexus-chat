@@ -6,6 +6,7 @@ import { TypingAnim } from "./TypingBubbles";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Folder, Hash, Image as ImageIcon, Mail, Maximize2, MessageSquare, MoreHorizontal, Phone, Pin, PinOff, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
+import CallRooms from "../call/CallRooms";
 import ChatScratch from "./ChatScratch";
 import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
@@ -18,7 +19,7 @@ import { snoozeConversation } from "@/lib/chatReminders";
 import { cn } from "@/lib/utils";
 import Avatar, { statusLabel } from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
-import { useIsMobile } from "@/lib/useMobile";
+import { useCompactNav } from "@/lib/useCarMode";
 import { fitCount } from "@/lib/uiFit";
 import BotsPanel from "./BotsPanel";
 import ChatSearch from "./ChatSearch";
@@ -39,7 +40,8 @@ export default function ChatHeader({
   stageExpanded: boolean;
   onToggleStage: () => void;
 }) {
-  const mobile = useIsMobile();
+  const mobile = useCompactNav();
+  const [rooms, setRooms] = useState(false);
   const [bots, setBots] = useState(false);
   const [search, setSearch] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -124,6 +126,7 @@ export default function ChatHeader({
     actions.push({ id: "voice", label: "Start voice call", Icon: Phone, run: () => void startCall(conversationId) });
     actions.push({ id: "video", label: "Start video call", Icon: Video, run: () => void startCall(conversationId, { video: true }) });
   }
+  actions.push({ id: "call-rooms", label: "Call rooms", Icon: Users, run: () => setRooms(true) });
   if (inThisCall) actions.push({ id: "stage", label: stageExpanded ? "Show chat" : "Expand call", Icon: stageExpanded ? MessageSquare : Maximize2, active: !stageExpanded, run: onToggleStage });
   if (kind !== "voice") {
     actions.push({
@@ -407,6 +410,7 @@ export default function ChatHeader({
           void saveSharedWallpaper(conversationId, f);
         }}
       />
+      {rooms && <CallRooms key={conversationId} source={conversationId} onClose={() => setRooms(false)} />}
       {bots && <BotsPanel conversationId={conversationId} spaceId={channel?.space_id} open onClose={() => setBots(false)} />}
       <ChatSearch conversationId={conversationId} open={search} onClose={() => setSearch(false)} />
       <SavedMessages open={saved} onClose={() => setSaved(false)} />

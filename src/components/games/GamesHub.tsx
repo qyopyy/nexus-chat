@@ -10,6 +10,7 @@ import LanguagePicker from "@/components/LanguagePicker";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import StreetsLauncher from "./streets/StreetsLauncher";
+import SouthParkNexus from "./southpark/SouthParkNexus";
 import { useGames } from "@/store/games";
 import { ScoreChallengeSheet } from "./ScoreChallenge";
 import Blocks from "./Blocks";
@@ -105,6 +106,7 @@ const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; 
   { id: "beat", name: "Beat Battle", tag: "Rhythm battle · your mod", desc: "Hit the arrows on the beat in a sing-off — your mod's song “Sippin” with its original chart. Downscroll, botplay, import your own Psych charts.", bg: "radial-gradient(ellipse at 80% 20%,#aa00ff,#2a0b4a 55%,#0b0618)", emoji: "🎤", C: null, isNew: true },
   { id: "heroes", name: "Cul-de-Sac Heroes", tag: "Co-op tactics · 1–4 players", desc: "Turn-based neighborhood defense — pick a kid hero, move, strike, heal and unleash ultimates against 5 waves and a Mega Mower boss. Solo squad or live co-op with friends.", bg: "linear-gradient(135deg,#7c5cff,#0d1424 60%,#ff8a3d)", emoji: "🦸", C: null, isNew: true },
   { id: "streets", name: "Neon Streets", tag: "Open-city driving", desc: "Open-world island city. Jobs, cash, cops — and play live with friends using an invite code.", bg: "linear-gradient(135deg,#ff2bd6,#2b0b5c)", emoji: "🚗", C: null },
+  { id: "southpark", name: "Fractured Stick", tag: "Open world · Nexus room", desc: "South Park fan RPG. Make your New Kid, share an invite code, send a friend request, and use the room chat and microphone.", bg: "linear-gradient(135deg,#7e22ce,#0b1220)", emoji: "👑", C: null },
   { id: "bay", name: "Sunset Bay", tag: "3D open world · 80s neon", desc: "Drive a neon coastal city in 3D — drifts, stunt jumps, hidden tapes and a ranked checkpoint rush.", bg: "linear-gradient(180deg,#2b1055,#ff4f9a 70%,#ffb347)", emoji: "🌴", C: null },
   { id: "geo", name: "GeoGuess", tag: "Real places · multiplayer", desc: "Real photos from around the world — pin where you think you are.", bg: "linear-gradient(135deg,#00c96b,#0b2a5c)", emoji: "🌍", C: null },
   { id: "flappy", name: "Flappy Happy", tag: "Arcade · room code", desc: "Tap to fly through pipes. Race friends in a room: night sky, wide gaps, float, gusts, swaying pipes, and a score to reach.", bg: "linear-gradient(135deg,#0ea5e9,#1e293b)", emoji: "🐤", C: null },
@@ -177,6 +179,7 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
   }
   if (frame) return <WebFrame game={frame} onBack={() => setFrame(null)} mobile={mobile} />;
   if (open === "streets") return <StreetsLauncher onBack={() => setOpen(null)} mobile={mobile} />;
+  if (open === "southpark") return <SouthParkNexus onBack={() => setOpen(null)} />;
   if (open === "classicstrike") return <ClassicStrikeLauncher onBack={() => setOpen(null)} mobile={mobile} edition="classic" />;
   if (open === "globalstrike") return <ClassicStrikeLauncher onBack={() => setOpen(null)} mobile={mobile} edition="global" />;
   if (open === "beat") return <BeatBattle onBack={() => setOpen(null)} mobile={mobile} />;

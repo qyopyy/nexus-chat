@@ -1,5 +1,6 @@
 "use client";
 
+import { openMicrophone, micFailure } from "@/lib/microphone";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowUp, ChevronDown, ChevronLeft, Mic, Pause, Play, RotateCcw, RotateCw, Square, Trash2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -294,9 +295,9 @@ export default function SnapVoice({ onClose, chatId }: { onClose: () => void; ch
     const fmt = pickAudioMime((m) => MediaRecorder.isTypeSupported(m));
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } } });
-    } catch {
-      toast("Allow the microphone for Nexus to record a voice message.", "error");
+      stream = await openMicrophone({ echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } });
+    } catch (e) {
+      toast(micFailure(e), "error");
       return;
     }
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;

@@ -267,8 +267,10 @@ export function useHandsetReporter(userId: string | null) {
       take(row, true);
     });
 
+    const native = !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
     const timer = window.setInterval(() => {
-      if (document.hidden) return;
+      // The installed app keeps running with the screen locked. A browser tab does not.
+      if (document.hidden && !native) return;
       // Browsers fire battery events; the native app has none, so re-read the OS value.
       if (manager) {
         if (Date.now() - lastWrite >= 20000) void push();

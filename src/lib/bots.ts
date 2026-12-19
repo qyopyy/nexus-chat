@@ -226,6 +226,16 @@ export async function updateCommunityBot(
   return normalizeBot(data as Record<string, unknown>);
 }
 
+export async function rotateCommunityBotToken(id: string) {
+  const { data, error } = await supabase.rpc("rotate_community_bot_token", { p_id: id });
+  if (error) {
+    toast(errorText(error), "error");
+    return null;
+  }
+  toast("Bot token rotated. Update anything that still uses the old one.", "success");
+  return String(data ?? "");
+}
+
 export async function deleteCommunityBot(id: string) {
   const { error } = await supabase.from("community_bots").delete().eq("id", id);
   if (error) toast(errorText(error), "error");

@@ -5,7 +5,8 @@
   "main": "js/main.js",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build:southpark": "node scripts/build-southpark.mjs",
+    "build": "node scripts/ensure-southpark.mjs && next build",
     "start": "next start",
     "dev:static": "npx live-server --port=3000",
     "start:static": "npx serve . -l 3000",

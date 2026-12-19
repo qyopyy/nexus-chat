@@ -1,0 +1,87 @@
+name: Fractured Stick desktop (.exe / .dmg)
+
+# Unsigned Windows portable EXE + NSIS, and a universal macOS DMG + zip.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/components/games/southpark/**"
+      - ".github/workflows/southpark-desktop.yml"
+  pull_request:
+    paths:
+      - "src/components/games/southpark/**"
+      - ".github/workflows/southpark-desktop.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: src/components/games/southpark
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install and build
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FracturedStick-windows
+          path: src/components/games/southpark/release/*.exe
+          if-no-files-found: error
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="southpark-win-${GITHUB_RUN_NUMBER}"
+          FILES=$(ls release/*.exe)
+          test -n "$FILES"
+          gh release create "$TAG" $FILES --repo "$GITHUB_REPOSITORY" \
+            --title "Fractured Stick Windows ${GITHUB_RUN_NUMBER}" \
+            --notes "FracturedStick.exe is the portable app. FracturedStick-Setup.exe is the NSIS installer. Unsigned."
+
+  macos:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: src/components/games/southpark
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install and build
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist:mac
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FracturedStick-macos
+          path: |
+            src/components/games/southpark/release/*.dmg
+            src/components/games/southpark/release/*.zip
+          if-no-files-found: error
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="southpark-mac-${GITHUB_RUN_NUMBER}"
+          FILES=$(ls release/*.dmg release/*.zip)
+          test -n "$FILES"
+          gh release create "$TAG" $FILES --repo "$GITHUB_REPOSITORY" \
+            --title "Fractured Stick macOS ${GITHUB_RUN_NUMBER}" \
+            --notes "Universal (arm64+x64) FracturedStick.dmg and zip. Unsigned: right-click the app and choose Open the first time."

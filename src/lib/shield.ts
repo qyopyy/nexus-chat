@@ -12,7 +12,9 @@ import { cleanCredits, type Credit } from "./shieldPro";
 import { resumableStorageUpload, xhrStorageUpload } from "./storageUpload";
 import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
-import { clipFromMedia, decodeFile, decodeLimit, fft, resample } from "./audio";
+import { clipFromFile, clipFromMedia, decodeFile, decodeLimit, fft, resample } from "./audio";
+import { contentIdEnabledFor, fileIsRasterImage, fileLooksLikeScreenCapture, wavIsNonMusical } from "./contentId";
+import { prefs } from "./prefs";
 
 export const SR = 8000;
 export { SHIELD_FILE_MAX } from "./shieldLimit";
@@ -154,13 +156,28 @@ export type ShieldHit = { work_id: string; title: string; artist: string | null;
  */
 export type ShieldContext = "chat" | "video" | "release" | "space" | "tool" | "send" | "sound" | "short";
 export async function shieldCheck(file: File | Blob, context: ShieldContext, as?: string, label?: string | null): Promise<ShieldHit | null> {
+  if (!contentIdEnabledFor(context, prefs().contentId)) return null;
   const f = file instanceof File ? file : new File([file], "audio", { type: file.type });
   if (!isMedia(f)) return null;
+  if (await fileIsRasterImage(f)) return null;
+  // Screen recordings of a desktop are mostly silence or a short system sound. Those fingerprints
+  // collide with real songs. A capture that is actually a soundtrack is still checked, and needs
+  // a stronger alignment than a normal upload before it blocks.
+  const capture = await fileLooksLikeScreenCapture(f);
+  if (capture) {
+    try {
+      const clip = await clipFromFile(f);
+      if (wavIsNonMusical(clip)) return null;
+    } catch {
+      return null;
+    }
+  }
   const [print, hash] = await Promise.all([queryPrint(f), sha256(f).catch(() => null)]);
   if (!print?.h.length && !hash) return null;
   const { data, error } = await supabase.rpc("shield_check", { p_hashes: print?.h ?? [], p_times: print?.t ?? [], p_context: context, p_as: as ?? null, p_sha256: hash, p_label: label ?? null });
   if (error) return null; // fail open on network errors — distribution is re-checked by admins
   const hit = ((data ?? []) as ShieldHit[])[0] ?? null;
+  if (hit && capture && hit.score < 90) return null;
   if (hit && context !== "tool") void noteBlock(hit.work_id, context, hit.score);
   return hit;
 }

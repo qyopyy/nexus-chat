@@ -9,6 +9,7 @@ import { effectForText, playEffect, type EffectKind } from "./effects";
 import { MSG_LIMIT_FREE, NEED, gate, msgLimit, myTier } from "./premium";
 import { chatAttachmentBlock, useResumableUpload } from "./attachmentLimit";
 import { roleRank } from "./theme";
+import { isScreenCaptureName } from "./contentId";
 import { prefs } from "./prefs";
 import type { ChatListItem, Conversation, Friendship, Message, Profile, Reaction, Space, SpaceMember } from "./types";
 
@@ -177,7 +178,7 @@ export function friendIds(): string[] {
 export async function refreshChatList() {
   const { data, error } = await supabase.rpc("get_conversation_list");
   if (error) return;
-  const list = (data ?? []) as ChatListItem[];
+  const list = await (await import("./e2ee")).decryptChatPreviews((data ?? []) as ChatListItem[]);
   set((s) => {
     const convKinds = { ...s.convKinds };
     for (const c of list) convKinds[c.id] = c.kind;
@@ -599,7 +600,10 @@ export async function sendMessage(convId: string, content: string, file?: File |
             name = name.replace(/\.[^.]+$/, "") + "." + out.ext;
           }
         }
-      } else if (/^audio\//.test(file.type) || /\.(wav|mp3|aac|m4a|ogg|opus|flac)$/i.test(file.name) || /voice|recording/i.test(file.name)) {
+      } else if (
+        !isScreenCaptureName(file.name) &&
+        (/^audio\//.test(file.type) || /\.(wav|mp3|aac|m4a|ogg|opus|flac)$/i.test(file.name) || /^voice[-_.]/i.test(file.name) || /^recording[-_.]/i.test(file.name))
+      ) {
         const { processChatAudio, isEditableAudio } = await import("./attachAudio");
         if (hd || /^voice-/i.test(file.name)) {
           // Voice messages and HD music: keep the original recording bit-for-bit (a voice message is recorded at 510 kbps)

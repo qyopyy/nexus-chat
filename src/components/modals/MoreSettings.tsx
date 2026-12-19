@@ -1,7 +1,10 @@
 "use client";
 
+import { ChatLockSettings } from "../ChatDeviceLock";
+
 import { useEffect, useState } from "react";
 import { useApp, toast } from "@/store/app";
+import { schemaNotReady } from "@/lib/callAccess";
 import { supabase } from "@/lib/supabase";
 import { setPref, usePrefs, PREF_DEFAULTS, fmtClock, fmtDateShort, type MessageSoundId } from "@/lib/prefs";
 import { connectSpotify, disconnectSpotify, setShare, startSpotifySync, syncNow, refreshLink, useSpotifyUser } from "@/lib/spotifyUser";
@@ -11,6 +14,8 @@ import { roleRank } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import type { UserStatus } from "@/lib/types";
 import { H, Label, Select, Slider, Toggle } from "./settingsUi";
+import { CarModeSetting } from "@/components/car/CarChrome";
+import TeslaConnect from "@/components/tesla/TeslaConnect";
 import EncryptionSection from "./EncryptionSection";
 import { claimUsername, loadAliases, makePrimary, releaseUsername, useAliases } from "@/lib/usernames";
 import { NexusCredit, copyNexusAppLink } from "@/components/ui/NexusCredit";
@@ -19,6 +24,9 @@ import { MESSAGE_SOUNDS, sfx } from "@/lib/sounds";
 import { MSG_LIMIT_FREE, MSG_LIMIT_PREMIUM, NEED, gate, useMyTier } from "@/lib/premium";
 import { CAMERA_QUALITY_OPTIONS, pickCameraQuality, useCall } from "@/lib/call";
 import { BlockedPeople, DeleteAccountBlock, MoreConnections, MutedWords } from "./ExtraSettings";
+import DeveloperSettings from "./DeveloperSettings";
+import { fetchShield } from "@/lib/privileges";
+import { shieldIsOn } from "@/lib/trafficShield";
 
 const Hr = () => <div className="my-8 h-px bg-line" />;
 
@@ -126,6 +134,7 @@ export function ConnectionsSection() {
           Admin note: while the Spotify app is in Development Mode, Spotify only lets accounts listed under User Management in the Spotify developer dashboard sign in. Request extended access there to open it to everyone.
         </p>
       )}
+      <TeslaConnect />
       <MoreConnections />
     </>
   );
@@ -136,6 +145,8 @@ export function ConnectionsSection() {
 type Privacy = {
   dm_from: "everyone" | "servers" | "friends" | "nobody";
   friend_requests: "everyone" | "mutuals" | "nobody";
+  pin_calls_enabled: boolean;
+  server_call_join: boolean;
   game_invites: boolean;
   show_stats: boolean;
   show_online: boolean;
@@ -148,9 +159,15 @@ type Privacy = {
   wump_who_can_invite: "everyone" | "friends" | "nobody";
   wump_share_enabled: boolean;
 };
+const PRIVACY_BASE =
+  "dm_from,friend_requests,game_invites,show_stats,show_online,read_receipts,profile_discoverable,wump_default_visible,wump_precision,wump_allow_background,wump_allow_nearby_alerts,wump_who_can_invite,wump_share_enabled";
+const PRIVACY_PIN = "pin_calls_enabled,server_call_join";
+
 const PRIV_DEF: Privacy = {
   dm_from: "servers",
   friend_requests: "everyone",
+  pin_calls_enabled: false,
+  server_call_join: false,
   game_invites: true,
   show_stats: true,
   show_online: true,
@@ -189,29 +206,44 @@ function DevicePrivacy() {
   );
 }
 
+export function ContentIdToggle() {
+  const on = usePrefs((s) => s.contentId);
+  return (
+    <Toggle
+      label="Content ID checking"
+      hint="When on, music in audio and video you send can be blocked if it matches a copyrighted recording. Screenshots and quiet screen recordings are not treated as music. Turn this off to send attachments without a Content ID check."
+      checked={on !== false}
+      onChange={(v) => setPref("contentId", v)}
+    />
+  );
+}
+
 export function PrivacySection() {
   const me = useApp((s) => s.userId);
   const myStatus = useApp((s) => s.myStatus);
   const [p, setP] = useState<Privacy | null>(null);
+  const [pinColumns, setPinColumns] = useState(false);
   const sp = useSpotifyUser();
   useEffect(() => {
     if (!me) return;
-    void supabase
-      .from("user_privacy")
-      .select(
-        "dm_from,friend_requests,game_invites,show_stats,show_online,read_receipts,profile_discoverable,wump_default_visible,wump_precision,wump_allow_background,wump_allow_nearby_alerts,wump_who_can_invite,wump_share_enabled",
-      )
-      .eq("user_id", me)
-      .maybeSingle()
-      .then(({ data }) => {
-        const raw = (data as Privacy | null) ?? null;
-        // Legacy: "everyone" used to mean friends+servers before true Everyone existed
-        const dm =
-          raw?.dm_from === "everyone" || raw?.dm_from === "servers" || raw?.dm_from === "friends" || raw?.dm_from === "nobody"
-            ? raw.dm_from
-            : PRIV_DEF.dm_from;
-        setP({ ...PRIV_DEF, ...raw, dm_from: dm });
-      });
+    void (async () => {
+      const full = await supabase.from("user_privacy").select(`${PRIVACY_BASE},${PRIVACY_PIN}`).eq("user_id", me).maybeSingle();
+      let row = (full.data as Privacy | null) ?? null;
+      let pins = !full.error;
+      if (full.error && schemaNotReady(full.error)) {
+        pins = false;
+        const base = await supabase.from("user_privacy").select(PRIVACY_BASE).eq("user_id", me).maybeSingle();
+        if (base.error) return;
+        row = (base.data as Privacy | null) ?? null;
+      } else if (full.error) return;
+      const raw = (row as Privacy | null) ?? null;
+      const dm =
+        raw?.dm_from === "everyone" || raw?.dm_from === "servers" || raw?.dm_from === "friends" || raw?.dm_from === "nobody"
+          ? raw.dm_from
+          : PRIV_DEF.dm_from;
+      setPinColumns(pins);
+      setP({ ...PRIV_DEF, ...raw, dm_from: dm });
+    })();
     startSpotifySync();
   }, [me]);
 
@@ -219,10 +251,15 @@ export function PrivacySection() {
     if (!me || !p) return;
     const next = { ...p, ...patch };
     setP(next);
-    const { error } = await supabase.from("user_privacy").upsert({ user_id: me, ...next, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+    const payload: Record<string, unknown> = { user_id: me, ...next, updated_at: new Date().toISOString() };
+    if (!pinColumns) {
+      delete payload.pin_calls_enabled;
+      delete payload.server_call_join;
+    }
+    const { error } = await supabase.from("user_privacy").upsert(payload, { onConflict: "user_id" });
     if (error) {
       setP(p);
-      toast(error.message, "error");
+      toast(schemaNotReady(error) ? "That setting isn't available on this account yet." : "Couldn't save that setting. Try again.", "error");
     } else {
       try {
         const { loadWumpPrivacyLocal, saveWumpPrivacyLocal } = await import("@/lib/wumpPrivacy");
@@ -245,7 +282,11 @@ export function PrivacySection() {
   return (
     <>
       <H>Privacy &amp; Safety</H>
+      <Label>Content ID</Label>
+      <ContentIdToggle />
+      <div className="h-6" />
       <EncryptionSection />
+      {me && <ChatLockSettings key={me} user={me} />}
       {!p ? (
         <div className="h-40 animate-pulse rounded-xl bg-side" />
       ) : (
@@ -274,6 +315,16 @@ export function PrivacySection() {
             ]}
           />
           <div className="h-4" />
+          {pinColumns ? (
+            <>
+              <Toggle label="PIN-protected calls" hint="Off until you turn this on. Then you can create, receive, and join call rooms that need a four-digit PIN." checked={p.pin_calls_enabled} onChange={(v) => void save({ pin_calls_enabled: v })} />
+              {p.pin_calls_enabled && (
+                <Toggle label="Connected server calls" hint="Also list and join PIN calls in your servers. Off until you turn this on." checked={p.server_call_join} onChange={(v) => void save({ server_call_join: v })} />
+              )}
+            </>
+          ) : (
+            <p className="mb-3 text-sm text-sub">PIN call rooms aren't available on this account yet.</p>
+          )}
           <Toggle label="Allow game invites" hint="Friends can send you a “join my game” popup." checked={p.game_invites} onChange={(v) => void save({ game_invites: v })} />
           <Toggle label="Show my profile views and likes" hint="When off, other people can still like your profile but won't see the numbers." checked={p.show_stats} onChange={(v) => void save({ show_stats: v })} />
           <Toggle label="Show when I'm online" hint="Off hides your green/idle/busy status from other people." checked={p.show_online} onChange={(v) => void save({ show_online: v })} />
@@ -364,6 +415,7 @@ export function AccessibilitySection() {
   return (
     <>
       <H>Accessibility</H>
+      <CarModeSetting />
       <Label>Motion</Label>
       <Toggle label="Reduce motion" hint="Turns off animations, transitions and moving effects across the app." checked={p.reduceMotion} onChange={(v) => setPref("reduceMotion", v)} />
       <Toggle label="Haptic feedback" hint="Little vibrations when you tap, send and react (phones)." checked={p.haptics} onChange={(v) => setPref("haptics", v)} />
@@ -454,8 +506,25 @@ export function ChatPrefsBlock() {
   return (
     <>
       <Hr />
+      <Label>Content ID</Label>
+      <ContentIdToggle />
+      <Hr />
       <Label>Messages</Label>
       <Toggle label="Enter sends the message" hint={p.enterToSend ? "Shift + Enter makes a new line." : "Enter makes a new line — press Ctrl/⌘ + Enter to send."} checked={p.enterToSend} onChange={(v) => setPref("enterToSend", v)} />
+      <Toggle label="Compact messages" hint="Less space between chat bubbles so more of the conversation fits on screen." checked={p.chatDensity === "compact"} onChange={(v) => setPref("chatDensity", v ? "compact" : "cozy")} />
+      <div className="py-3">
+        <div className="mb-1 text-sm font-medium">Message text size</div>
+        <p className="mb-2 text-sm text-sub">Small, default, or large text in chat bubbles.</p>
+        <div className="flex flex-wrap gap-2">
+          {([
+            ["small", "Small"],
+            ["default", "Default"],
+            ["large", "Large"],
+          ] as const).map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setPref("chatTextSize", id)} className={cn("rounded-full px-3 py-1.5 text-xs font-bold", p.chatTextSize === id ? "bg-accent text-white" : "bg-side")}>{label}</button>
+          ))}
+        </div>
+      </div>
       <Toggle label="Big emoji" hint="Messages with only emoji show large." checked={p.jumboEmoji} onChange={(v) => setPref("jumboEmoji", v)} />
       <Toggle label="Always reveal spoilers" hint="Text wrapped in ||double bars|| is hidden until clicked." checked={p.spoilersAutoReveal} onChange={(v) => setPref("spoilersAutoReveal", v)} />
       <Toggle label="Play message effects" checked={p.chatEffects} onChange={(v) => setPref("chatEffects", v)} />
@@ -493,6 +562,7 @@ export function ChatPrefsBlock() {
           />
         </div>
       </div>
+      <Toggle label="Show seconds" hint="Message times include seconds, like 14:05:09." checked={p.showSeconds} onChange={(v) => setPref("showSeconds", v)} />
       <p className="mt-2 text-sm text-sub">
         Preview: {fmtClock(now)} · {fmtDateShort(now)}
       </p>
@@ -601,7 +671,6 @@ const KEYS: [string, string][] = [
 ];
 
 export function AdvancedSection() {
-  const p = usePrefs();
   const me = useApp((s) => s.userId);
   const [busy, setBusy] = useState(false);
 
@@ -688,8 +757,37 @@ export function AdvancedSection() {
       </div>
       <NexusCredit className="mt-4" />
       <Hr />
-      <Label>Advanced</Label>
-      <Toggle label="Developer mode" hint="Adds “Copy ID” to profiles for bots, support and integrations." checked={p.devMode} onChange={(v) => setPref("devMode", v)} />
+      <DeveloperSettings />
+      <EveryoneStatus />
+    </>
+  );
+}
+
+/* ───────────────────────── For everyone ───────────────────────── */
+
+function EveryoneStatus() {
+  const [on, setOn] = useState(false);
+  const [until, setUntil] = useState<string | null>(null);
+  useEffect(() => {
+    void fetchShield().then((n) => {
+      setOn(shieldIsOn(!!n?.active, n?.expires_at));
+      setUntil(n?.expires_at ? new Date(n.expires_at).toLocaleString() : null);
+    });
+  }, []);
+  return (
+    <>
+      <Hr />
+      <Label>For everyone</Label>
+      <div className="rounded-xl bg-side p-3 text-sm">
+        <p className="font-semibold">{on ? "Protection mode is on" : "Nexus is open"}</p>
+        <p className="mt-1 text-sub">
+          {on
+            ? until
+              ? `Heavy pages are paused until ${until}. Chat and calls resume when the shield lifts.`
+              : "Heavy pages are paused until an admin turns protection off."
+            : "Chat, calls, and public pages are running as usual. If something feels slow, close the app and open it again."}
+        </p>
+      </div>
     </>
   );
 }

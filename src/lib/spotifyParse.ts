@@ -116,6 +116,37 @@ export const failText: Record<SpFail, string> = {
   other: "Spotify couldn't do that. Try again.",
 };
 
+export type SpRelease = { album: string; label: string; releaseDate: string; copyright: string };
+
+function copyrightRows(raw: unknown): { type: "P" | "C"; text: string }[] {
+  if (!Array.isArray(raw)) return [];
+  const rows: { type: "P" | "C"; text: string }[] = [];
+  for (const row of raw as Raw[]) {
+    const type = row?.type === "P" || row?.type === "C" ? row.type : null;
+    const text = typeof row?.text === "string" ? row.text.trim() : "";
+    if (type && text) rows.push({ type, text });
+  }
+  return rows;
+}
+
+/** Album label, date, and the ℗ / © lines Spotify returns on the album. */
+export function parseRelease(track: unknown, album?: unknown): SpRelease {
+  const t = (track ?? {}) as Raw;
+  const a = (album ?? t.album ?? {}) as Raw;
+  const mark = (kind: "P" | "C", text: string) => (text.startsWith("℗") || text.startsWith("©") ? text : `${kind === "P" ? "℗" : "©"} ${text}`);
+  const rows = copyrightRows(a.copyrights);
+  const parts = (["P", "C"] as const)
+    .map((kind) => rows.find((row) => row.type === kind))
+    .filter((row): row is { type: "P" | "C"; text: string } => !!row)
+    .map((row) => mark(row.type, row.text));
+  return {
+    album: String(a.name ?? ""),
+    label: typeof a.label === "string" ? a.label : "",
+    releaseDate: typeof a.release_date === "string" ? a.release_date : "",
+    copyright: parts.join(" · "),
+  };
+}
+
 export function fmtMs(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
