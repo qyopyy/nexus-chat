@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Headphones, Pause, Play, Plus, SkipBack, SkipForward, Trash2, Volume2 } from "lucide-react";
+import { Headphones, Pause, Play, Plus, Repeat, Shuffle, SkipBack, SkipForward, Trash2, Volume2 } from "lucide-react";
 import { useApp } from "@/store/app";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
@@ -15,6 +15,8 @@ import {
   seek,
   setListening,
   setMusicVolume,
+  setRepeat,
+  setShuffle,
   setSpaceMusicEnabled,
   togglePlay,
   uploadTrack,
@@ -34,6 +36,8 @@ export default function SpaceMusic({ spaceId }: { spaceId: string }) {
   const progress = useSpaceMusic((s) => s.progress);
   const duration = useSpaceMusic((s) => s.duration);
   const loading = useSpaceMusic((s) => s.loading);
+  const shuffle = useSpaceMusic((s) => s.shuffle);
+  const repeat = useSpaceMusic((s) => s.repeat);
   const [uploading, setUploading] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -123,6 +127,9 @@ export default function SpaceMusic({ spaceId }: { spaceId: string }) {
           )}
 
           <div className="flex items-center justify-center gap-1 px-2 pb-2">
+            <IconBtn onClick={() => setShuffle(!shuffle)} label={shuffle ? "Shuffle on" : "Shuffle off"}>
+              <Shuffle className={cn("size-4", shuffle && "text-[#1DB954]")} />
+            </IconBtn>
             <IconBtn onClick={prev} label="Previous">
               <SkipBack className="size-4" />
             </IconBtn>
@@ -136,6 +143,9 @@ export default function SpaceMusic({ spaceId }: { spaceId: string }) {
             </button>
             <IconBtn onClick={() => void next()} label="Next">
               <SkipForward className="size-4" />
+            </IconBtn>
+            <IconBtn onClick={() => setRepeat(!repeat)} label={repeat ? "Repeat on" : "Repeat off"}>
+              <Repeat className={cn("size-4", repeat && "text-[#1DB954]")} />
             </IconBtn>
           </div>
 

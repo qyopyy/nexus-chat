@@ -46,7 +46,7 @@ export function LookPanel({ spaceId, staff }: { spaceId: string; staff: boolean 
   const pick = (kind: "icon" | "banner" | "background") => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = "image/*";
+    input.accept = "image/*,.gif,.webp";
     input.onchange = () => {
       const f = input.files?.[0];
       if (f) void uploadSpaceImage(spaceId, f, kind);
@@ -90,7 +90,7 @@ export function LookPanel({ spaceId, staff }: { spaceId: string; staff: boolean 
               [
                 ["icon", "Icon", space.icon_url],
                 ["banner", "Banner", space.banner_url],
-                ["background", "Background", space.background_url],
+                ["background", "GIF / image", space.background_url],
               ] as const
             ).map(([kind, label, url]) => (
               <div key={kind} className="rounded-xl bg-side p-2">

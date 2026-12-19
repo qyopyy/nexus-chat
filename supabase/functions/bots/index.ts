@@ -24,6 +24,12 @@ const BOT = {
   utility: "00000000-0000-4000-8000-00000000b007",
   games: "00000000-0000-4000-8000-00000000b008",
   stats: "00000000-0000-4000-8000-00000000b009",
+  mod: "00000000-0000-4000-8000-00000000b010",
+  welcome: "00000000-0000-4000-8000-00000000b011",
+  level: "00000000-0000-4000-8000-00000000b012",
+  poll: "00000000-0000-4000-8000-00000000b013",
+  dj: "00000000-0000-4000-8000-00000000b014",
+  translate: "00000000-0000-4000-8000-00000000b015",
 };
 
 const TIERS = [
@@ -376,6 +382,12 @@ async function command(req: Request, b: any) {
           "🎉 Fun — /joke · /fact · /rps rock · /rate thing · /ship a, b",
           "🧠 Trivia — /trivia · /answer …",
           "🧾 Orders — /premium · /orders",
+          "🛡️ Mod — /rules · /mods · /report text",
+          "👋 Welcome — /welcome · /serverinfo",
+          "⭐ Levels — /rank · /leaderboard",
+          "📊 Poll — /poll Question | A | B",
+          "🎧 DJ — /nowplaying · /queue",
+          "🌐 Translate — /translate hu Hello",
           "Make your own bot in the Bots panel.",
         ].join("\n"),
       );
@@ -749,6 +761,119 @@ async function command(req: Request, b: any) {
     case "/orders": {
       const { data } = await admin.from("premium_orders").select("id, tier, months, amount_usd, status").eq("user_id", u.user.id).order("created_at", { ascending: false }).limit(5);
       await say(BOT.orders, conv, data?.length ? `🧾 Your orders:\n${data.map((o) => `#${o.id} · ${o.tier} · ${o.months} mo · $${o.amount_usd} · ${o.status}`).join("\n")}` : "🧾 You have no orders yet — try /premium");
+      break;
+    }
+    case "/rules":
+    case "/mods":
+    case "/report":
+    case "/welcome":
+    case "/serverinfo":
+    case "/rank":
+    case "/leaderboard":
+    case "/poll":
+    case "/nowplaying":
+    case "/queue":
+    case "/translate": {
+      const { data: channel } = await admin.from("conversations").select("space_id").eq("id", conv).maybeSingle();
+      const spaceId = channel?.space_id as string | null;
+      if (cmd.toLowerCase() === "/translate") {
+        const m = arg.match(/^([a-z]{2})\s+([\s\S]+)$/i);
+        if (!m) {
+          await say(BOT.translate, conv, "Use /translate hu Hello everyone");
+          break;
+        }
+        const q = m[2].slice(0, 400);
+        const lang = m[1].toLowerCase();
+        try {
+          const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=en|${encodeURIComponent(lang)}`);
+          const j = r.ok ? await r.json() : null;
+          const text = j?.responseData?.translatedText;
+          await say(BOT.translate, conv, text ? `🌐 ${text}` : "Translation is unavailable right now.");
+        } catch {
+          await say(BOT.translate, conv, "Translation is unavailable right now.");
+        }
+        break;
+      }
+      if (!spaceId) {
+        await say(BOT.nexus, conv, "That command works in a server channel.");
+        break;
+      }
+      if (cmd.toLowerCase() === "/rules") {
+        const { data: space } = await admin.from("spaces").select("name, rules").eq("id", spaceId).maybeSingle();
+        await say(BOT.mod, conv, space?.rules?.trim() ? `🛡️ **${space.name} rules**\n${space.rules}` : "This server has no rules posted yet.");
+        break;
+      }
+      if (cmd.toLowerCase() === "/mods") {
+        const { data: rows } = await admin.from("space_members").select("user_id, role").eq("space_id", spaceId).in("role", ["owner", "admin"]);
+        const ids = (rows ?? []).map((r) => r.user_id);
+        const { data: people } = ids.length ? await admin.from("profiles").select("id, display_name, username").in("id", ids) : { data: [] };
+        const names = (people ?? []).map((p) => p.display_name || p.username).filter(Boolean);
+        await say(BOT.mod, conv, names.length ? `🛡️ Staff: ${names.join(", ")}` : "No staff listed.");
+        break;
+      }
+      if (cmd.toLowerCase() === "/report") {
+        if (arg.length < 4) {
+          await say(BOT.mod, conv, "Use /report what happened");
+          break;
+        }
+        await say(BOT.mod, conv, `🛡️ Report from ${userName}: ${arg.slice(0, 500)}\nStaff can review this in the channel.`);
+        break;
+      }
+      if (cmd.toLowerCase() === "/welcome" || cmd.toLowerCase() === "/serverinfo") {
+        const { data: space } = await admin.from("spaces").select("name, description, welcome").eq("id", spaceId).maybeSingle();
+        const { count } = await admin.from("space_members").select("user_id", { count: "exact", head: true }).eq("space_id", spaceId);
+        if (cmd.toLowerCase() === "/welcome") {
+          await say(BOT.welcome, conv, space?.welcome?.trim() || `Welcome to ${space?.name ?? "this server"}, ${userName}.`);
+        } else {
+          await say(BOT.welcome, conv, `👋 **${space?.name ?? "Server"}**\n${space?.description || "No description yet."}\n${count ?? 0} members`);
+        }
+        break;
+      }
+      if (cmd.toLowerCase() === "/rank" || cmd.toLowerCase() === "/leaderboard") {
+        const { data: rows } = await admin.from("space_xp").select("user_id, xp, messages").eq("space_id", spaceId).order("xp", { ascending: false }).limit(10);
+        const ids = (rows ?? []).map((r) => r.user_id);
+        const { data: people } = ids.length ? await admin.from("profiles").select("id, display_name, username").in("id", ids) : { data: [] };
+        const nameOf = (id: string) => people?.find((p) => p.id === id)?.display_name || people?.find((p) => p.id === id)?.username || "Member";
+        if (cmd.toLowerCase() === "/rank") {
+          const { data: mine } = await admin.from("space_xp").select("xp").eq("space_id", spaceId).eq("user_id", u.user.id).maybeSingle();
+          if (!mine) {
+            await say(BOT.level, conv, `⭐ ${userName} has no XP on this server yet.`);
+          } else {
+            const { count } = await admin.from("space_xp").select("user_id", { count: "exact", head: true }).eq("space_id", spaceId).gt("xp", mine.xp);
+            await say(BOT.level, conv, `⭐ ${userName} is #${(count ?? 0) + 1} with ${mine.xp} XP`);
+          }
+        } else {
+          await say(BOT.level, conv, (rows ?? []).length ? `⭐ **Leaderboard**\n${(rows ?? []).map((r, i) => `${i + 1}. ${nameOf(r.user_id)} — ${r.xp} XP`).join("\n")}` : "No XP yet.");
+        }
+        break;
+      }
+      if (cmd.toLowerCase() === "/poll") {
+        const parts = arg.split("|").map((s) => s.trim()).filter(Boolean);
+        if (parts.length < 3) {
+          await say(BOT.poll, conv, "Use /poll Question | Option A | Option B");
+          break;
+        }
+        const question = parts[0].slice(0, 200);
+        const options = parts.slice(1, 7).map((o) => o.slice(0, 80));
+        const { data: poll, error } = await asUser.from("polls").insert({ conversation_id: conv, author_id: u.user.id, question, options, multi: false }).select("id").single();
+        if (error || !poll) {
+          await say(BOT.poll, conv, "Could not start that poll.");
+          break;
+        }
+        await say(BOT.poll, conv, `📊 ${question}\n[poll:${poll.id}]`);
+        break;
+      }
+      if (cmd.toLowerCase() === "/nowplaying" || cmd.toLowerCase() === "/queue") {
+        const { data: player } = await admin.from("space_player").select("track_id, is_playing").eq("space_id", spaceId).maybeSingle();
+        const { data: tracks } = await admin.from("space_tracks").select("id, title, artist").eq("space_id", spaceId).is("removed_at", null).order("created_at").limit(12);
+        const current = (tracks ?? []).find((t) => t.id === player?.track_id);
+        if (cmd.toLowerCase() === "/nowplaying") {
+          await say(BOT.dj, conv, current ? `🎧 ${player?.is_playing ? "Playing" : "Paused"}: ${current.title}${current.artist ? ` — ${current.artist}` : ""}` : "Nothing is playing in Listen together.");
+        } else {
+          await say(BOT.dj, conv, (tracks ?? []).length ? `🎧 **Queue**\n${(tracks ?? []).map((t, i) => `${i + 1}. ${t.title}${t.artist ? ` — ${t.artist}` : ""}`).join("\n")}` : "The queue is empty.");
+        }
+        break;
+      }
       break;
     }
     default: {

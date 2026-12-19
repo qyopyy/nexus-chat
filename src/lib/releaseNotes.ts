@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.19.0",
+  version: "1.20.0",
   items: [
+    {
+      title: "Server bots, music, and moving backgrounds",
+      body: "Staff can add every official bot to a server, including Mod, Welcome, Level, Poll, DJ, and Translate. Listen together has shuffle and repeat. GIF backgrounds stay animated, and Sakura, Ice, and Vinyl join the theme list.",
+    },
     {
       title: "Jump, search, and quieter background work",
       body: "Ctrl/⌘ + K jumps to a chat, channel, friend, or hub. Search messages across chats from the home list. Jumping to a saved, pinned, or searched message loads older history until that line is on screen. Hidden tabs pause version checks, radio sync, and reminder polls.",
