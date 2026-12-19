@@ -17,6 +17,7 @@ import { usePrefs } from "@/lib/prefs";
 import { loadBlocks } from "@/lib/blocks";
 import type { Message } from "@/lib/types";
 import { dmSeenTitle, groupSeenTitle, latestOwnId, prefersReducedMotion, seenCount, seenLabel, srNewMessage } from "@/lib/hundred";
+import { canSeeDeletedTombstone } from "@/lib/deletedBy";
 import EmptyState from "@/components/ui/EmptyState";
 
 const GROUP_GAP = 5 * 60 * 1000;
@@ -40,7 +41,12 @@ export default function MessageList({ conversationId, initialUnread }: { convers
     };
   }, [ttl, conversationId]);
   // disappearing messages: hide anything past the timer right away (the server deletes it within ~15 min)
-  const messages = useMemo(() => (ttl ? allMessages.filter((m) => !expired(m, ttl, now)) : allMessages), [allMessages, ttl, now]);
+  const myRole = useApp((s) => (s.userId ? s.profiles[s.userId]?.site_role : undefined));
+  const seeDeleted = canSeeDeletedTombstone(myRole);
+  const messages = useMemo(() => {
+    const live = ttl ? allMessages.filter((m) => !expired(m, ttl, now)) : allMessages;
+    return seeDeleted ? live : live.filter((m) => !m.deleted_at);
+  }, [allMessages, ttl, now, seeDeleted]);
   const loading = useChat((s) => s.loading);
   const hasMore = useChat((s) => s.hasMore);
   const jumpTo = useChat((s) => s.jumpTo);
@@ -49,7 +55,7 @@ export default function MessageList({ conversationId, initialUnread }: { convers
   const reads = useChat((s) => s.reads);
   const lastOwn = latestOwnId(messages, me);
   const lastMsg = messages[messages.length - 1];
-  const liveText = lastMsg && lastMsg.author_id !== me ? srNewMessage(profiles[lastMsg.author_id]?.display_name, lastMsg.deleted_at ? "deleted a message" : lastMsg.content || "sent a message") : "";
+  const liveText = lastMsg && lastMsg.author_id !== me ? srNewMessage(profiles[lastMsg.author_id]?.display_name, lastMsg.deleted_at && seeDeleted ? "deleted a message" : lastMsg.content || "sent a message") : "";
   const showNames = kind !== "dm";
   const previewsOn = usePrefs((s) => s.linkPreviews);
   const linkEmbeds = (kind === "dm" || kind === "group") && previewsOn;
