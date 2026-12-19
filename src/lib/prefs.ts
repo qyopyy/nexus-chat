@@ -34,7 +34,13 @@ export type Prefs = {
   autoReconnect: boolean;
   // chat
   enterToSend: boolean;
+  /** tighter gaps between chat messages */
+  chatDensity: "cozy" | "compact";
+  /** chat message text size */
+  chatTextSize: "small" | "default" | "large";
   clock: "auto" | "12" | "24";
+  /** include seconds on message and list times */
+  showSeconds: boolean;
   dateFormat: "auto" | "dmy" | "mdy" | "ymd";
   jumboEmoji: boolean;
   spoilersAutoReveal: boolean;
@@ -101,7 +107,10 @@ export const PREF_DEFAULTS: Prefs = {
   captions: false,
   autoReconnect: true,
   enterToSend: true,
+  chatDensity: "cozy",
+  chatTextSize: "default",
   clock: "auto",
+  showSeconds: false,
   dateFormat: "auto",
   jumboEmoji: true,
   spoilersAutoReveal: false,
@@ -171,6 +180,8 @@ function apply(p: Prefs) {
   h.style.setProperty("--sat", String(p.saturation / 100));
   h.classList.toggle("desat", p.saturation < 100);
   h.classList.toggle("streamer", p.streamerMode);
+  h.classList.toggle("chat-compact", p.chatDensity === "compact");
+  h.dataset.chatText = p.chatTextSize === "default" ? "" : p.chatTextSize;
 }
 if (typeof window !== "undefined") {
   apply(usePrefs.getState());
@@ -180,7 +191,12 @@ if (typeof window !== "undefined") {
 /** time like 14:05 / 2:05 PM per the user's clock setting */
 export function fmtClock(d: Date) {
   const c = prefs().clock;
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", ...(c === "auto" ? {} : { hour12: c === "12" }) });
+  return d.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(prefs().showSeconds ? { second: "2-digit" as const } : {}),
+    ...(c === "auto" ? {} : { hour12: c === "12" }),
+  });
 }
 export function fmtDateShort(d: Date) {
   const f = prefs().dateFormat;

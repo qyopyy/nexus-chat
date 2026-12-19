@@ -7,7 +7,7 @@ The pictures and the music are drawn and synthesized in code. Nothing here is ri
 ## Play
 
 ```bash
-cd games/southpark
+cd src/components/games/southpark
 npm install
 npm run dev
 ```
@@ -23,7 +23,13 @@ npm run dev
 
 ## Live updates
 
-The iPhone and Android apps open `https://nexusproject.cc/southpark/`. That page is rebuilt on every site deploy, and the phone loads it on launch, so quests, characters, and the rest of the game update without a new IPA or APK. Install the shell once. A new install is only needed when the native shell itself changes (icon, permissions, bundle id). The phone needs a connection to pick up a deploy.
+The iPhone and Android apps open `https://nexusproject.cc/southpark/`. The live site serves the committed files in `public/southpark`. GitHub Actions rebuilds that folder when `src/components/games/southpark` changes, so ordinary site deploys do not rebuild the game. After a game update lands, the phone loads the new page on launch, so quests, characters, and the rest of the game update without a new IPA or APK. Install the shell once. A new install is only needed when the native shell itself changes (icon, permissions, bundle id). The phone needs a connection to pick up a deploy.
+
+To publish a local web build into the site folder:
+
+```bash
+npm run build:southpark
+```
 
 ## Shells
 
@@ -32,4 +38,4 @@ The iPhone and Android apps open `https://nexusproject.cc/southpark/`. That page
 - macOS: unsigned universal DMG and zip.
 - Windows: portable EXE and NSIS installer.
 
-GitHub Actions builds those from `games/southpark/**`. Pull requests upload artifacts. A push to `main` also publishes `southpark-ios-N`, `southpark-android-N`, `southpark-mac-N`, and `southpark-win-N`.
+GitHub Actions builds those from `src/components/games/southpark/**`. Pull requests upload artifacts. A push to `main` also publishes `southpark-ios-N`, `southpark-android-N`, `southpark-mac-N`, and `southpark-win-N`.

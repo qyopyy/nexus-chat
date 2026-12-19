@@ -1,0 +1,62 @@
+name: Fractured Stick web bundle
+
+# Rebuild the static /southpark/ files only when the game or its publish scripts change.
+# Vercel then serves the committed bundle and skips this Vite build on ordinary site deploys.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/components/games/southpark/**"
+      - "scripts/build-southpark.mjs"
+      - "scripts/ensure-southpark.mjs"
+      - "scripts/southpark-bundle.mjs"
+      - ".github/workflows/southpark-web.yml"
+  pull_request:
+    paths:
+      - "src/components/games/southpark/**"
+      - "scripts/build-southpark.mjs"
+      - "scripts/ensure-southpark.mjs"
+      - "scripts/southpark-bundle.mjs"
+      - ".github/workflows/southpark-web.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: southpark-web-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build the web game
+        run: npm run build:southpark
+
+      - name: Commit updated bundle
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/southpark
+          if git diff --cached --quiet; then
+            echo "Fractured Stick web bundle is already current"
+            exit 0
+          fi
+          git commit -m "Update Fractured Stick web bundle"
+          git push
+
+      - name: Require a current bundle on fork pull requests
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          git add public/southpark
+          git diff --cached --exit-code -- public/southpark

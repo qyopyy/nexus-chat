@@ -6,6 +6,8 @@ import ScaleBoot from "@/components/ScaleBoot";
 import ScrollBoot from "@/components/ScrollBoot";
 import PerfBoot from "@/components/PerfBoot";
 import TvHint from "@/components/TvHint";
+import CarBoot from "@/components/car/CarBoot";
+import { CarNotice } from "@/components/car/CarChrome";
 import { Analytics } from "@vercel/analytics/next";
 import { SITE } from "@/lib/seo";
 import "./globals.css";
@@ -95,6 +97,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <FitBoot />
         <ThemeBoot />
         <LangBoot />
+        <CarBoot />
       </head>
       <body>
         {children}
@@ -103,6 +106,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <PerfBoot />
         <Analytics />
         <TvHint />
+        <CarNotice />
       </body>
     </html>
   );

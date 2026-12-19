@@ -12,7 +12,10 @@ export const NEARBY_CATS = [
   { id: "parks", label: "Parks", emoji: "🌳" },
   { id: "transit", label: "Transit", emoji: "🚉" },
   { id: "shops", label: "Shops", emoji: "🛍️" },
+  { id: "charging", label: "Charging", emoji: "⚡" },
+  { id: "fuel", label: "Fuel", emoji: "⛽" },
   { id: "music", label: "Music", emoji: "🎵" },
+  { id: "wifi", label: "Free Wi-Fi", emoji: "📶" },
 ] as const;
 export type NearbyCat = (typeof NEARBY_CATS)[number]["id"];
 
@@ -42,7 +45,10 @@ export async function routedEtaMinutes(from: [number, number], to: [number, numb
   etaCache.set(key, { at: Date.now(), min });
   return min;
 }
-export const nearbyPlaces = (at: [number, number], cat: NearbyCat) => get<{ places: WumpPoi[] }>(`/api/wump/nearby?at=${ll(at)}&cat=${cat}`).then((j) => j.places);
+export const nearbyPlaces = (at: [number, number], cat: NearbyCat, radiusMeters?: number) => {
+  const radius = radiusMeters && radiusMeters > 0 ? `&r=${Math.round(radiusMeters)}` : "";
+  return get<{ places: WumpPoi[] }>(`/api/wump/nearby?at=${ll(at)}&cat=${cat}${radius}`).then((j) => j.places);
+};
 
 export const fmtDuration = (s: number) => {
   const m = Math.round(s / 60);

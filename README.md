@@ -28,7 +28,7 @@ Create **unlimited, independent pre-save campaigns** with your existing Nexus ac
 
 In the Next.js app, open **`/presave/index.html`**. The optional legacy static server serves the same files at **`/public/presave/index.html`**. Public campaign URLs add `?slug=your-release`.
 
-**Deployment is required before publishing working links:** fresh installations apply the original pre-save service migration followed by `20261123120000_presave_design.sql`. Existing installations apply only the new design migration if the original is already recorded as applied. Then redeploy the pre-save Edge Function and publish the frontend assets, in that order. Configure the public URL; Spotify authorization additionally needs a Spotify developer application and the release worker. See [the complete pre-save setup guide](docs/presave-service.md) and [verification instructions](tests/README.md).
+**Deployment is required before publishing working links:** fresh installations apply the original pre-save service migration followed by `20261125114621_presave_design.sql`. Existing installations apply only the new design migration if the original is already recorded as applied. Then redeploy the pre-save Edge Function and publish the frontend assets, in that order. Configure the public URL; Spotify authorization additionally needs a Spotify developer application and the release worker. See [the complete pre-save setup guide](docs/presave-service.md) and [verification instructions](tests/README.md).
 
 1. **SubVito & Universal Media Hub (`js/media-hub.js`)**
    - Pre-loaded **South Park Season 29** Hungarian archive (`subvito.eu/29-evad/...`) with 1-click episode launching (`29x01`, `29x02`, `29x03`, etc.).
@@ -64,6 +64,10 @@ npm run dev
 
 The main application runs with Next.js. Open `http://localhost:3000`; the pre-save dashboard is at `http://localhost:3000/presave/index.html`.
 
-For a production build, run `npm run build`, then `npm start`. Validate changes with `npm run typecheck` and `npm test`.
+### Tesla browser
+
+Bookmark `/car` in the car browser. The landscape layout also turns on when the user agent contains `Tesla` or `QtCarBrowser`, and on a computer with `?car=1`. See [Nexus in a Tesla](docs/tesla.md). Connecting a Tesla account (battery, range, climate, and the car on the Wump map) is separate: [Tesla Fleet API](docs/tesla-fleet.md). The car screen is `/tesla`.
+
+For a production build, run `npm run build`, then `npm start`. Validate changes with `npm run typecheck` and `npm test`. The Fractured Stick web game is served from the committed `public/southpark` bundle. Rebuild it with `npm run build:southpark` after changing `src/components/games/southpark`.
 
 To run the legacy root `index.html` workspace instead, use `npm run start:static` (or `npm run dev:static` for live reload). Its pre-save entry is `http://localhost:3000/public/presave/index.html`.

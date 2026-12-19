@@ -13,6 +13,7 @@ import AuthScreen, { ResetPasswordScreen } from "@/components/AuthScreen";
 import SetupScreen from "@/components/SetupScreen";
 import Toasts from "@/components/ui/Toasts";
 import CallShell from "./CallShell";
+import ShieldGate from "@/components/ShieldGate";
 
 /** Standalone Nexus Call app (`/call/app`, the Call IPA): same Nexus account, its own phone-style screens. */
 export default function CallAppRoot() {
@@ -87,7 +88,9 @@ export default function CallAppRoot() {
 
   return (
     <>
-      <CallShell />
+      <ShieldGate>
+        <CallShell />
+      </ShieldGate>
       <Toasts />
     </>
   );

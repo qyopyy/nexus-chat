@@ -43,10 +43,13 @@ drop policy if exists bump_profiles_select on public.bump_profiles;
 create policy bump_profiles_select on public.bump_profiles
   for select to authenticated using (true);
 drop policy if exists bump_profiles_upsert on public.bump_profiles;
+drop policy if exists bump_profiles_insert on public.bump_profiles;
 create policy bump_profiles_insert on public.bump_profiles
   for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists bump_profiles_update on public.bump_profiles;
 create policy bump_profiles_update on public.bump_profiles
   for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists bump_profiles_delete on public.bump_profiles;
 create policy bump_profiles_delete on public.bump_profiles
   for delete to authenticated using (user_id = auth.uid());
 

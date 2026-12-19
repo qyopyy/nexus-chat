@@ -4,7 +4,7 @@
 
 export type PinBlob = { v: 1; salt: string; iv: string; wrapped: string; iter: number };
 
-export const PIN_ITER = 600_000;
+export const PIN_ITER = 1_000_000;
 export const MAX_FAILS = 10;
 
 export const validPin = (s: unknown): s is string => typeof s === "string" && /^\d{4,8}$/.test(s);

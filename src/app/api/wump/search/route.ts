@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { rateLimit } from "@/lib/apiGuard";
 import { cacheGet, cacheSet } from "@/lib/serverCache";
 import { coord, getJson, wumpJson, type WumpSearchResult } from "@/lib/wumpApi";
+import { categoryOf, nearbyRadius, placesNear } from "@/lib/wumpNearby";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,22 @@ export async function GET(req: NextRequest) {
   if (q.length < 2) return wumpJson({ results: [] });
   const near = coord(req.nextUrl.searchParams.get("near"));
   const lang = (req.nextUrl.searchParams.get("lang") ?? "en").replace(/[^a-z]/gi, "").slice(0, 2) || "en";
+  const cat = near ? categoryOf(q) : null;
+  if (cat && near) {
+    const poiKey = `poi|${cat}|${near.map((n) => n.toFixed(2)).join(",")}`;
+    const poiHit = cacheGet<WumpSearchResult[]>("wump-search", poiKey, 10 * 60_000);
+    if (poiHit?.length) return wumpJson({ results: poiHit });
+    try {
+      const places = await placesNear(near, cat, nearbyRadius(cat, null));
+      if (places.length) {
+        const results: WumpSearchResult[] = places.slice(0, 8).map((p) => ({ id: p.id, name: p.name, address: p.address, kind: p.kind, lat: p.lat, lng: p.lng }));
+        cacheSet("wump-search", poiKey, results);
+        return wumpJson({ results });
+      }
+    } catch {
+      /* Geocoder below still answers place names when nearby tags are down. */
+    }
+  }
   const key = `${q.toLowerCase()}|${near ? near.map((n) => n.toFixed(2)).join(",") : ""}|${lang}`;
   const hit = cacheGet<WumpSearchResult[]>("wump-search", key, 30 * 60_000);
   if (hit) return wumpJson({ results: hit });

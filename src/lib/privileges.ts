@@ -174,6 +174,7 @@ export type SiteNotice = {
   active: boolean;
   author_id: string | null;
   updated_at: string;
+  expires_at?: string | null;
 };
 
 export async function fetchSiteNotice(): Promise<SiteNotice | null> {
@@ -207,6 +208,28 @@ export async function setSiteNotice(body: string, active: boolean) {
     return false;
   }
   toast(active ? "Announcement live" : "Announcement cleared", "success");
+  return true;
+}
+
+export async function fetchShield(): Promise<SiteNotice | null> {
+  const { data, error } = await supabase.from("site_notices").select("*").eq("id", "shield").maybeSingle();
+  if (error) return null;
+  return (data as SiteNotice) ?? null;
+}
+
+/** Admin shield. Members are paused and heavy routes return 503 until this is turned off or the timer ends. */
+export async function setShield(active: boolean, hours: 0 | 1 | 6 | 24 = 1) {
+  if (!can.maintenance()) {
+    toast("Only admins can toggle protection mode", "error");
+    return false;
+  }
+  const { error } = await supabase.rpc("set_traffic_shield", { p_on: active, p_hours: active ? hours : 0 });
+  if (error) {
+    toast(errorText(error), "error");
+    return false;
+  }
+  toast(active ? (hours ? `Protection mode on for ${hours} hour${hours === 1 ? "" : "s"}` : "Protection mode on until you turn it off") : "Protection mode off", "success");
+  window.dispatchEvent(new Event("nexus:shield"));
   return true;
 }
 
