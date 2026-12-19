@@ -14,11 +14,30 @@ import { cn } from "@/lib/utils";
 
 type Tab = "youtube" | "soundcloud" | "listen";
 
+function tabFromUrl(): Tab {
+  if (typeof window === "undefined") return "youtube";
+  const q = new URLSearchParams(window.location.search);
+  const tab = q.get("tab");
+  if (tab === "listen" || tab === "soundcloud" || tab === "youtube") return tab;
+  if (q.get("spotify") === "connected" || q.get("spotify") === "denied") return "listen";
+  if (q.get("sc") || q.get("yt") === "linked") return q.get("sc") ? "soundcloud" : "youtube";
+  return "youtube";
+}
+
 export default function OriginalsStudio() {
   const [tab, setTab] = useState<Tab>("youtube");
+  useEffect(() => {
+    setTab(tabFromUrl());
+  }, []);
+  const pick = (id: Tab) => {
+    setTab(id);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", id);
+    window.history.replaceState(null, "", url.pathname + url.search);
+  };
   return (
     <div className="min-h-dvh bg-[#0c0e12] text-white">
-      <header className="border-b border-white/10 px-4 py-4 sm:px-8">
+      <header className="border-b border-white/10 px-4 py-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-8">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <div>
             <Link href="/" className="text-xs font-bold tracking-wide text-white/50 uppercase">Nexus</Link>
@@ -26,17 +45,17 @@ export default function OriginalsStudio() {
           </div>
           <p className="hidden max-w-sm text-right text-xs text-white/50 sm:block">Upload your own audio and cover to YouTube or SoundCloud, or listen with a Spotify Premium login.</p>
         </div>
-        <div className="mx-auto mt-4 flex max-w-5xl gap-2">
+        <div className="mx-auto mt-4 flex max-w-5xl gap-2 overflow-x-auto pb-1">
           {([
             ["youtube", "YouTube"],
             ["soundcloud", "SoundCloud"],
             ["listen", "Nexus Listen"],
           ] as const).map(([id, label]) => (
-            <button key={id} type="button" onClick={() => setTab(id)} className={cn("rounded-full px-4 py-1.5 text-sm font-bold", tab === id ? "bg-white text-black" : "bg-white/10 text-white/80")}>{label}</button>
+            <button key={id} type="button" onClick={() => pick(id)} className={cn("min-h-10 shrink-0 rounded-full px-4 py-1.5 text-sm font-bold transition active:scale-95", tab === id ? "bg-white text-black" : "bg-white/10 text-white/80")}>{label}</button>
           ))}
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8">
+      <main className="mx-auto max-w-5xl px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-8">
         {tab === "youtube" && <YouTubePane />}
         {tab === "soundcloud" && <SoundCloudPane />}
         {tab === "listen" && <ListenPane />}
@@ -194,10 +213,15 @@ function ListenPane() {
   const [release, setRelease] = useState<SpRelease | null>(null);
   const [playlistName, setPlaylistName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [playlistsBusy, setPlaylistsBusy] = useState(false);
   useEffect(() => startSpotifySync(), []);
   useEffect(() => {
     if (!connected) return;
-    void spPlaylists(null).then((page) => setPlaylists(page.items)).catch((error) => toast((error as Error).message, "error"));
+    setPlaylistsBusy(true);
+    void spPlaylists(null)
+      .then((page) => setPlaylists(page.items))
+      .catch((error) => toast((error as Error).message, "error"))
+      .finally(() => setPlaylistsBusy(false));
   }, [connected]);
 
   const search = async () => {
@@ -253,7 +277,7 @@ function ListenPane() {
         <div className="text-xs font-bold tracking-wide text-[#1DB954] uppercase">Nexus Listen</div>
         <p className="mt-2 text-xs text-white/55">Catalog, metadata, and copyright lines come from the Spotify API. Playback uses your Premium login.</p>
         {!connected ? (
-          <button type="button" className="mt-4 w-full rounded-full bg-[#1DB954] py-2 text-sm font-bold text-black" onClick={() => void connectSpotify("/originals").catch((error) => toast((error as Error).message, "error"))}>Sign in with Spotify</button>
+          <button type="button" className="mt-4 min-h-11 w-full rounded-full bg-[#1DB954] py-2 text-sm font-bold text-black active:scale-[.98]" onClick={() => void connectSpotify("/originals?tab=listen").catch((error) => toast((error as Error).message, "error"))}>Sign in with Spotify</button>
         ) : (
           <div className="mt-3 text-sm">
             <div className="font-semibold">{me?.name}</div>
@@ -261,13 +285,20 @@ function ListenPane() {
           </div>
         )}
         <div className="mt-4 text-xs font-bold tracking-wide text-white/40 uppercase">Playlists</div>
-        <ul className="mt-2 space-y-1">
-          {playlists.map((playlist) => (
-            <li key={playlist.id}>
-              <button type="button" className={cn("w-full truncate rounded-lg px-2 py-1 text-left text-sm", openId === playlist.id ? "bg-white/15" : "hover:bg-white/10")} onClick={() => void openPlaylist(playlist.id)}>{playlist.name}</button>
-            </li>
-          ))}
-        </ul>
+        {playlistsBusy ? (
+          <div className="mt-2 space-y-2">
+            {[0, 1, 2].map((i) => <div key={i} className="h-8 animate-pulse rounded-lg bg-white/10" />)}
+          </div>
+        ) : (
+          <ul className="mt-2 space-y-1">
+            {playlists.map((playlist) => (
+              <li key={playlist.id}>
+                <button type="button" className={cn("min-h-10 w-full truncate rounded-lg px-2 py-2 text-left text-sm", openId === playlist.id ? "bg-white/15" : "hover:bg-white/10")} onClick={() => void openPlaylist(playlist.id)}>{playlist.name}</button>
+              </li>
+            ))}
+            {connected && playlists.length === 0 && <li className="px-2 py-2 text-xs text-white/45">No playlists yet.</li>}
+          </ul>
+        )}
         {connected && (
           <form className="mt-3 grid gap-2" onSubmit={(e) => {
             e.preventDefault();
@@ -278,41 +309,56 @@ function ListenPane() {
             }).catch((error) => toast((error as Error).message, "error"));
           }}>
             <input className={input} value={playlistName} placeholder="New playlist" onChange={(e) => setPlaylistName(e.target.value)} />
-            <button className="rounded-full bg-white/10 py-1.5 text-xs font-bold" type="submit">Create private playlist</button>
+            <button className="min-h-10 rounded-full bg-white/10 py-1.5 text-xs font-bold" type="submit">Create private playlist</button>
           </form>
         )}
       </aside>
       <div className="grid gap-4">
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void search(); }}>
           <input className={input} value={query} placeholder="Search Spotify" onChange={(e) => setQuery(e.target.value)} />
-          <button className="rounded-full bg-white px-4 text-sm font-bold text-black" type="submit" disabled={busy}>Search</button>
+          <button className="min-h-11 shrink-0 rounded-full bg-white px-4 text-sm font-bold text-black disabled:opacity-50" type="submit" disabled={busy}>{busy ? "…" : "Search"}</button>
         </form>
         {picked && (
-          <article className="rounded-3xl bg-[#12151c] p-4 ring-1 ring-white/10">
-            <div className="text-lg font-bold">{picked.name}</div>
-            <div className="text-sm text-white/70">{picked.artists}{release?.album ? ` · ${release.album}` : picked.album ? ` · ${picked.album}` : ""}</div>
-            <dl className="mt-3 grid gap-1 text-sm text-white/80">
-              <div>Length {fmtMs(picked.ms)}{picked.explicit ? " · Explicit" : ""}</div>
-              {release?.label && <div>Label {release.label}</div>}
-              {release?.releaseDate && <div>Released {release.releaseDate}</div>}
-              <div className="font-semibold text-white">{release?.copyright || "Spotify didn't return a copyright line for this recording."}</div>
-            </dl>
+          <article className="flex gap-4 rounded-3xl bg-[#12151c] p-4 ring-1 ring-white/10">
+            {picked.image ? <img src={picked.image} alt="" width={88} height={88} loading="lazy" decoding="async" className="size-[88px] shrink-0 rounded-2xl object-cover" /> : null}
+            <div className="min-w-0">
+              <div className="text-lg font-bold">{picked.name}</div>
+              <div className="text-sm text-white/70">{picked.artists}{release?.album ? ` · ${release.album}` : picked.album ? ` · ${picked.album}` : ""}</div>
+              <dl className="mt-3 grid gap-1 text-sm text-white/80">
+                <div>Length {fmtMs(picked.ms)}{picked.explicit ? " · Explicit" : ""}</div>
+                {release?.label && <div>Label {release.label}</div>}
+                {release?.releaseDate && <div>Released {release.releaseDate}</div>}
+                <div className="font-semibold text-white">{release?.copyright || "Spotify didn't return a copyright line for this recording."}</div>
+              </dl>
+            </div>
           </article>
         )}
-        <ul className="divide-y divide-white/10 overflow-hidden rounded-3xl bg-white/5 ring-1 ring-white/10">
-          {rows.map((track) => (
-            <li key={track.uri} className="flex items-center gap-3 px-3 py-2">
-              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void choose(track)}>
-                <div className="truncate text-sm font-semibold">{track.name}</div>
-                <div className="truncate text-xs text-white/50">{track.artists}</div>
-              </button>
-              <button type="button" className="text-xs font-bold text-[#1DB954]" onClick={() => void play(track, openId ? `spotify:playlist:${openId}` : undefined)}>Play</button>
-              {openId == null && playlists[0] && (
-                <button type="button" className="text-xs text-white/60" onClick={() => void spAddToPlaylist(playlists[0].id, track.uri).then(() => toast("Added to playlist", "success")).catch((error) => toast((error as Error).message, "error"))}>Add</button>
-              )}
-            </li>
-          ))}
-        </ul>
+        {busy && rows.length === 0 ? (
+          <div className="space-y-2 rounded-3xl bg-white/5 p-3 ring-1 ring-white/10">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="h-12 animate-pulse rounded-xl bg-white/10" />)}
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="rounded-3xl bg-white/5 px-5 py-10 text-center ring-1 ring-white/10">
+            <div className="text-sm font-semibold">{openId ? "This playlist is empty" : "Search Spotify or open a playlist"}</div>
+            <p className="mt-1 text-xs text-white/50">Tracks, artwork, and copyright lines show up here after you pick something.</p>
+          </div>
+        ) : (
+          <ul className="divide-y divide-white/10 overflow-hidden rounded-3xl bg-white/5 ring-1 ring-white/10">
+            {rows.map((track) => (
+              <li key={track.uri} className="flex items-center gap-3 px-3 py-2.5">
+                {track.image ? <img src={track.image} alt="" width={40} height={40} loading="lazy" decoding="async" className="size-10 shrink-0 rounded-lg object-cover" /> : <div className="size-10 shrink-0 rounded-lg bg-white/10" />}
+                <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void choose(track)}>
+                  <div className="truncate text-sm font-semibold">{track.name}</div>
+                  <div className="truncate text-xs text-white/50">{track.artists}</div>
+                </button>
+                <button type="button" className="min-h-9 rounded-full px-2 text-xs font-bold text-[#1DB954]" onClick={() => void play(track, openId ? `spotify:playlist:${openId}` : undefined)}>Play</button>
+                {openId == null && playlists[0] && (
+                  <button type="button" className="min-h-9 rounded-full px-2 text-xs text-white/60" onClick={() => void spAddToPlaylist(playlists[0].id, track.uri).then(() => toast("Added to playlist", "success")).catch((error) => toast((error as Error).message, "error"))}>Add</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   );

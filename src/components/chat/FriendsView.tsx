@@ -1,9 +1,10 @@
 "use client";
 
-import CallRooms from "../call/CallRooms";
-import { ActivityText } from "@/components/profile/NowPlaying";
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { Check, MessageCircle, Phone, UserMinus, UserPlus, Users, X } from "lucide-react";
+import { ActivityText } from "@/components/profile/NowPlaying";
+import EmptyState from "@/components/ui/EmptyState";
 import { useApp } from "@/store/app";
 import { prepareCallCapture, releaseCallCapture, startCall } from "@/lib/call";
 import { openDM, removeFriend, respondFriendRequest, sendFriendRequest } from "@/lib/data";
@@ -11,6 +12,8 @@ import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import Avatar, { statusLabel } from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
+
+const CallRooms = dynamic(() => import("../call/CallRooms"), { ssr: false });
 
 type Tab = "online" | "all" | "pending" | "add";
 
@@ -108,10 +111,11 @@ export default function FriendsView() {
                 {tab === "online" ? "Online" : "All friends"} — {shown.length}
               </p>
               {shown.length === 0 && (
-                <div className="mt-16 text-center text-sub">
-                  <div className="mb-2 text-5xl">🫂</div>
-                  {friends.length === 0 ? "No friends yet. Hit “Add Friend” and send a request by username." : "Nobody here right now."}
-                </div>
+                <EmptyState
+                  icon="🫂"
+                  title={friends.length === 0 ? "No friends yet" : "Nobody here right now"}
+                  body={friends.length === 0 ? "Hit Add Friend and send a request by username." : "Friends who are online will show up here."}
+                />
               )}
               {shown.map((id) => {
                 const p = profiles[id];
@@ -185,7 +189,7 @@ function PendingList() {
   const profiles = useApp((s) => s.profiles);
   const me = useApp((s) => s.userId);
   const pending = friendships.filter((f) => f.status === "pending");
-  if (pending.length === 0) return <p className="mt-16 text-center text-sub">No pending requests. 📭</p>;
+  if (pending.length === 0) return <EmptyState icon="📭" title="No pending requests" body="Incoming and outgoing friend requests will land here." />;
   return (
     <>
       <p className="mb-2 text-xs font-bold tracking-wide text-sub uppercase">Pending — {pending.length}</p>

@@ -6,8 +6,7 @@ import { TypingAnim } from "./TypingBubbles";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Folder, Hash, Image as ImageIcon, Mail, Maximize2, MessageSquare, MoreHorizontal, Phone, Pin, PinOff, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
-import CallRooms from "../call/CallRooms";
-import ChatScratch from "./ChatScratch";
+import dynamic from "next/dynamic";
 import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
 import { useChat } from "@/store/chat";
@@ -21,11 +20,14 @@ import Avatar, { statusLabel } from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import { useCompactNav } from "@/lib/useCarMode";
 import { fitCount } from "@/lib/uiFit";
-import BotsPanel from "./BotsPanel";
-import ChatSearch from "./ChatSearch";
-import SavedMessages from "./SavedMessages";
 import E2eeBadge from "./E2eeBadge";
 import { PinnedMessagesMenu } from "./PinsBar";
+
+const CallRooms = dynamic(() => import("../call/CallRooms"), { ssr: false });
+const ChatScratch = dynamic(() => import("./ChatScratch"), { ssr: false });
+const BotsPanel = dynamic(() => import("./BotsPanel"), { ssr: false });
+const ChatSearch = dynamic(() => import("./ChatSearch"), { ssr: false });
+const SavedMessages = dynamic(() => import("./SavedMessages"), { ssr: false });
 
 const WALLPAPER_MAX_BYTES = 2 * 1024 * 1024;
 
@@ -255,14 +257,14 @@ export default function ChatHeader({
   }, [moreMenu, wallpaperMenu, folderMenu]);
 
   return (
-    <header ref={headerRef} className="chat-header relative flex h-14 shrink-0 items-center gap-3 border-b border-black/25 bg-chat/90 px-3 shadow-sm backdrop-blur-xl max-md:gap-2 max-md:border-white/[.06] max-md:pl-0.5">
+    <header ref={headerRef} className="chat-header relative flex h-14 shrink-0 items-center gap-3 border-b border-black/25 bg-chat/90 px-3 shadow-sm backdrop-blur-xl max-md:h-[3.75rem] max-md:gap-2 max-md:border-white/[.06] max-md:pl-0.5">
       <div ref={leftRef} className="flex shrink-0 items-center gap-3 max-md:gap-2">
         <button
           onClick={() => {
             haptic.light();
             useApp.setState({ mobileSidebar: true });
           }}
-          className="flex shrink-0 items-center text-accent active:opacity-50 md:hidden"
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center text-accent active:opacity-50 md:hidden"
           aria-label="Back"
         >
           <ChevronLeft className="size-8" strokeWidth={2.2} />
@@ -412,9 +414,9 @@ export default function ChatHeader({
       />
       {rooms && <CallRooms key={conversationId} source={conversationId} onClose={() => setRooms(false)} />}
       {bots && <BotsPanel conversationId={conversationId} spaceId={channel?.space_id} open onClose={() => setBots(false)} />}
-      <ChatSearch conversationId={conversationId} open={search} onClose={() => setSearch(false)} />
-      <SavedMessages open={saved} onClose={() => setSaved(false)} />
-      <ChatScratch conversationId={conversationId} open={scratch} onClose={() => setScratch(false)} />
+      {search && <ChatSearch conversationId={conversationId} open={search} onClose={() => setSearch(false)} />}
+      {saved && <SavedMessages open={saved} onClose={() => setSaved(false)} />}
+      {scratch && <ChatScratch conversationId={conversationId} open={scratch} onClose={() => setScratch(false)} />}
     </header>
   );
 }
