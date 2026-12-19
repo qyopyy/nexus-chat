@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
     return [
       { source: "/p/:slug", destination: "/presave/index.html" },
       { source: "/.well-known/appspecific/com.tesla.3p.public-key.pem", destination: "/api/tesla/public-key" },
+      // Next.js redirects /southpark/ to /southpark, which does not map to public/southpark/index.html.
+      { source: "/southpark", destination: "/southpark/index.html" },
+      { source: "/southpark/", destination: "/southpark/index.html" },
     ];
   },
   async headers() {

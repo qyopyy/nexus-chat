@@ -27,6 +27,8 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Check Fractured Stick bundle
+        run: test -f public/southpark/index.html
       - name: Save lockfile
         uses: actions/upload-artifact@v4
         with:
