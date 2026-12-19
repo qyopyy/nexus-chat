@@ -56,7 +56,7 @@ export function NexusCredit({
           href={SITE.makers.url}
           target="_blank"
           rel="noreferrer"
-          className="font-semibold text-inherit underline-offset-2 hover:underline"
+          className="inline-flex min-h-11 items-center font-semibold text-inherit underline-offset-2 hover:underline"
         >
           @{SITE.makers.handle}
         </a>
@@ -72,7 +72,7 @@ export function NexusCredit({
               // Keep a fallback copy for Revolut usernames if the deep link fails later
               if (e.metaKey || e.ctrlKey) return;
             }}
-            className="inline-flex items-center gap-1.5 font-semibold text-inherit underline-offset-2 hover:underline"
+            className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-inherit underline-offset-2 hover:underline"
           >
             <Heart className="size-3.5 shrink-0 opacity-80" aria-hidden />
             Support us · Revolut @{SITE.revolut.handle}
@@ -80,7 +80,7 @@ export function NexusCredit({
           <button
             type="button"
             onClick={() => void copyHandle("Revolut", SITE.revolut.handle)}
-            className="text-[11px] font-medium opacity-70 underline-offset-2 hover:underline"
+            className="inline-flex min-h-11 items-center text-[11px] font-medium opacity-70 underline-offset-2 hover:underline"
           >
             Copy Revolut @{SITE.revolut.handle}
           </button>
@@ -88,7 +88,7 @@ export function NexusCredit({
             href={SITE.instagram.url}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 font-semibold text-inherit underline-offset-2 hover:underline"
+            className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-inherit underline-offset-2 hover:underline"
           >
             <AtSign className="size-3.5 shrink-0 opacity-80" aria-hidden />
             Instagram @{SITE.instagram.handle}

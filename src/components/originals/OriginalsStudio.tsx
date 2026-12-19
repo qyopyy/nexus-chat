@@ -43,7 +43,7 @@ export default function OriginalsStudio() {
             <Link href="/" className="text-xs font-bold tracking-wide text-white/50 uppercase">Nexus</Link>
             <h1 className="text-2xl font-extrabold tracking-tight">Originals</h1>
           </div>
-          <p className="hidden max-w-sm text-right text-xs text-white/50 sm:block">Upload your own audio and cover to YouTube or SoundCloud, or listen with a Spotify Premium login.</p>
+          <p className="hidden max-w-sm text-right text-xs text-white/70 sm:block">Upload your own audio and cover to YouTube or SoundCloud, or listen with a Spotify Premium login.</p>
         </div>
         <div className="mx-auto mt-4 flex max-w-5xl gap-2 overflow-x-auto pb-1">
           {([
