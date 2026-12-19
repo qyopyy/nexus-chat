@@ -143,8 +143,8 @@ export function installContent(db: { heroes: Record<string, unknown>; sideQuests
 
     const zone = db.zones[startZone];
     const slot = Math.floor(i / ZONES.length);
-    const x = 160 + ((i * 137) % Math.max(400, zone.width - 320));
-    const y = 760 + (slot % 4) * 48;
+    const x = 180 + ((i * 173) % Math.max(400, zone.width - 360));
+    const y = 620 + (slot % 5) * 96;
     const pay = p.playable ? `Come back and I will join the squad.` : `Come back and the reward is yours.`;
     zone.npcs.push({
       id: `npc_extra_${p.id}`,
