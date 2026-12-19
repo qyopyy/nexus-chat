@@ -2,6 +2,7 @@
 
 import { Compass, ExternalLink } from "lucide-react";
 import { wumpExploreSummary, type WumpExploreStats } from "@/lib/wumpPlaces";
+import { accuracyLabel, fixQuality, fixQualityLabel } from "@/lib/wumpFix";
 import { cn } from "@/lib/utils";
 
 export default function WumpExplorePanel({
@@ -9,17 +10,23 @@ export default function WumpExplorePanel({
   username,
   onOpenProfile,
   className,
+  accuracyM = null,
+  live = false,
 }: {
   stats: WumpExploreStats;
   username?: string | null;
   onOpenProfile?: () => void;
   className?: string;
+  accuracyM?: number | null;
+  live?: boolean;
 }) {
   const summary = wumpExploreSummary(stats);
   const pct = Math.max(0, Math.min(100, stats.percent || 0));
+  const quality = fixQuality(accuracyM);
+  const gps = live ? [fixQualityLabel(accuracyM), accuracyLabel(accuracyM)].filter(Boolean).join(" · ") : null;
 
   return (
-    <section className={cn("overflow-hidden rounded-2xl bg-side ring-1 ring-white/5", className)}>
+    <section className={cn("overflow-visible rounded-2xl bg-side ring-1 ring-white/5", className)}>
       <div className="flex items-start gap-3 px-4 py-3.5">
         <div className="relative grid size-11 shrink-0 place-items-center">
           <svg viewBox="0 0 44 44" className="absolute inset-0 size-11 -rotate-90" aria-hidden>
@@ -45,10 +52,21 @@ export default function WumpExplorePanel({
             <span className="tabular-nums text-xs font-semibold text-emerald-300/90">{summary.percentLabel}</span>
           </div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-sub">{summary.detail}</p>
+          {gps && (
+            <p
+              className={cn(
+                "mt-1 text-[11px] font-semibold",
+                quality === "good" ? "text-sky-200" : quality === "fair" ? "text-amber-200" : quality === "weak" ? "text-rose-200" : "text-sub",
+              )}
+            >
+              {gps}
+              {quality === "weak" ? " · move outdoors or wait for a tighter fix" : ""}
+            </p>
+          )}
           <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/8">
             <div
               className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-sky-400 transition-[width] duration-500"
-              style={{ width: `${pct}%` }}
+              style={{ width: `${Math.max(pct, pct > 0 ? 2 : 0)}%` }}
             />
           </div>
         </div>
