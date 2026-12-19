@@ -1936,7 +1936,7 @@ export default function SnapCamera({
           onClose={() => setEditor(false)}
         />
       )}
-      {asking && account && <SnapAsk key={account} initial={shot && !shot.live ? shot.file : null} account={account} onClose={() => setAsking(false)} />}
+      {asking && account && <SnapAsk siteRole={myProfile?.site_role} key={account} initial={shot && !shot.live ? shot.file : null} account={account} onClose={() => setAsking(false)} />}
       {settings && <SnapSettings onClose={() => setSettings(false)} />}
       {liveOpen && <SnapLive onClose={() => setLiveOpen(false)} />}
       {petOpen && (

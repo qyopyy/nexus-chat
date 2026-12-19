@@ -111,7 +111,7 @@ export function authorizeUrl(req: Request, challenge: string, state: string) {
   return url.toString();
 }
 
-export async function userFromRequest(req: Request) {
+export async function authenticatedRequest(req: Request) {
   const header = req.headers.get("authorization") || "";
   const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -123,7 +123,11 @@ export async function userFromRequest(req: Request) {
   });
   const { data, error } = await client.auth.getUser(token);
   if (error || !data.user) return null;
-  return data.user;
+  return { user: data.user, client };
+}
+
+export async function userFromRequest(req: Request) {
+  return (await authenticatedRequest(req))?.user ?? null;
 }
 
 export async function flagEnabled(name: "soundcloud_import" | "link_import" | "format_convert") {
