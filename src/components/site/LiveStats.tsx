@@ -37,10 +37,16 @@ export default function LiveStats({ compact }: { compact?: boolean }) {
         if (alive && data) setS(data as Stats);
       });
     load();
-    const t = setInterval(load, 30_000);
+    const t = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      load();
+    }, 60_000);
+    const onVis = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       alive = false;
       clearInterval(t);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
   const items: [string, number | undefined, string][] = [

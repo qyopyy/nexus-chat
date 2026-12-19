@@ -197,8 +197,16 @@ export default function TeslaDash() {
 
   const refreshing = vehicles.some((car) => car.state === "online");
   useEffect(() => {
-    const timer = setInterval(() => void load(), refreshing ? 15_000 : 60_000);
-    return () => clearInterval(timer);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      void load();
+    }, refreshing ? 15_000 : 60_000);
+    const onVis = () => document.visibilityState === "visible" && void load();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, [load, refreshing]);
 
   async function connect() {

@@ -206,7 +206,12 @@ export async function ensureRadio() {
     });
   }
 
-  if (!tick) tick = setInterval(() => void sync(), 4000);
+  if (!tick) {
+    tick = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden" && !useRadio.getState().listening) return;
+      void sync();
+    }, 4000);
+  }
   void sync();
 }
 

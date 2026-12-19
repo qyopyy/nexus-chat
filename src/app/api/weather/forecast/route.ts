@@ -50,7 +50,13 @@ export async function GET(req: NextRequest) {
     if (!res.ok) return NextResponse.json({ error: "Weather is unavailable" }, { status: 502 });
     const parsed = parseForecast(await res.json(), { name, country, lat, lng });
     if (!parsed) return NextResponse.json({ error: "Weather is unavailable" }, { status: 502 });
-    return NextResponse.json(parsed);
+    return NextResponse.json(parsed, {
+      headers: {
+        "Cache-Control": "public, s-maxage=300, stale-while-revalidate=900",
+        "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=900",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=900",
+      },
+    });
   } catch {
     return NextResponse.json({ error: "Weather is unavailable" }, { status: 502 });
   }

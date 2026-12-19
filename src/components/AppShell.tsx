@@ -17,6 +17,7 @@ import SpaceSidebar from "./layout/SpaceSidebar";
 import UserPanel from "./layout/UserPanel";
 import MemberList from "./layout/MemberList";
 import ChatView from "./chat/ChatView";
+import QuickSwitcher from "./chat/QuickSwitcher";
 import FriendsView from "./chat/FriendsView";
 import IncomingCall from "./call/IncomingCall";
 import InvitePopup from "./games/InvitePopup";
@@ -415,6 +416,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         )}
       </main>
 
+      <QuickSwitcher />
       <IncomingCall />
         <InvitePopup />
       <ProfileCard />

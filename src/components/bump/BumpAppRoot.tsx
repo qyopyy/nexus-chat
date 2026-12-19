@@ -101,10 +101,16 @@ export default function BumpAppRoot() {
         });
     };
     tick();
-    const t = setInterval(tick, 20_000);
+    const t = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      tick();
+    }, 30_000);
+    const onVis = () => document.visibilityState === "visible" && tick();
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       cancelled = true;
       clearInterval(t);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [userId, needsMfa, bootstrapped, nav]);
 

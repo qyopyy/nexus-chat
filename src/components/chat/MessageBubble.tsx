@@ -14,6 +14,7 @@ import { useChat } from "@/store/chat";
 import { deleteMessage, editMessage, parseForwarded, toggleReaction } from "@/lib/data";
 import { pinMessage, toggleSaveMessage } from "@/lib/chatDelight";
 import { remindAboutMessage } from "@/lib/chatReminders";
+import { minutesUntilTomorrowMorning } from "@/lib/remindTomorrow";
 import { refreshPins } from "./PinsBar";
 import { EFFECTS, isEffect, playEffect } from "@/lib/effects";
 import { haptic } from "@/lib/haptics";
@@ -598,7 +599,7 @@ function MessageBubbleImpl({
             label="Remind me tomorrow"
             onClick={() => {
               setSheet(false);
-              void remindAboutMessage(m.id, m.conversation_id, 60 * 20).then(() => toast("Reminder set", "success"), (error: Error) => toast(error.message, "error"));
+              void remindAboutMessage(m.id, m.conversation_id, minutesUntilTomorrowMorning()).then(() => toast("Reminder set for tomorrow morning", "success"), (error: Error) => toast(error.message, "error"));
             }}
           />
           <SheetItem

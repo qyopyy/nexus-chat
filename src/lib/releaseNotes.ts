@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.18.0",
+  version: "1.19.0",
   items: [
+    {
+      title: "Jump, search, and quieter background work",
+      body: "Ctrl/⌘ + K jumps to a chat, channel, friend, or hub. Search messages across chats from the home list. Jumping to a saved, pinned, or searched message loads older history until that line is on screen. Hidden tabs pause version checks, radio sync, and reminder polls.",
+    },
     {
       title: "The ring plays on an open phone",
       body: "Phone Link rings above the rest of the screen, buzzes with the haptics module, and plays a tone plus a notification sound. The installed app counts as a phone even when its web view hides the word iPhone. Nexus Guide opens Music, Map, and the other hubs on the phone's tabs, and Apps → Phone check lists which modules are installed.",

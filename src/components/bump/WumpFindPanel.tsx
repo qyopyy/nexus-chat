@@ -45,8 +45,16 @@ export default function WumpFindPanel({
   useEffect(() => {
     setShare(locatorOptIn());
     void reload();
-    const t = window.setInterval(() => setNow(Date.now()), 15_000);
-    return () => window.clearInterval(t);
+    const t = window.setInterval(() => {
+      setNow(Date.now());
+      if (document.visibilityState === "visible") void reload();
+    }, 30_000);
+    const onVis = () => document.visibilityState === "visible" && void reload();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, []);
 
   const buds = items.filter((item) => isBudKind(item.kind));

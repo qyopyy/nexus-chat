@@ -25,10 +25,16 @@ export function useTeslaVehicles(enabled: boolean) {
       setVehicles(body.vehicles || []);
     };
     void paint();
-    const timer = setInterval(() => void paint(), 60_000);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      void paint();
+    }, 60_000);
+    const onVis = () => document.visibilityState === "visible" && void paint();
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       dead = true;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [enabled]);
 

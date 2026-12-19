@@ -124,7 +124,12 @@ export async function openSpaceMusic(spaceId: string) {
       useApp.setState((s) => ({ spaces: s.spaces.map((x) => (x.id === sp.id ? { ...x, music_enabled: sp.music_enabled } : x)) }));
     })
     .subscribe();
-  if (!tick) tick = setInterval(() => void sync(), 5000);
+  if (!tick) {
+    tick = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void sync();
+    }, 8000);
+  }
   void sync();
 }
 

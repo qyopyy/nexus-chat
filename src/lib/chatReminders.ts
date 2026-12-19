@@ -71,13 +71,21 @@ export function useReminderClock(userId: string | null) {
       await fireReminders();
     };
     void tick();
-    const timer = window.setInterval(() => void tick(), 30_000);
-    const onFocus = () => void tick();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      void tick();
+    }, 30_000);
+    const onFocus = () => {
+      if (document.visibilityState === "hidden") return;
+      void tick();
+    };
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
     return () => {
       live = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
     };
   }, [userId]);
 }

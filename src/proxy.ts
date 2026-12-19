@@ -138,5 +138,5 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   // pages and /api — skip Next internals and files with an extension (images, icons, …)
-  matcher: ["/((?!_next/|.*\\.[A-Za-z0-9]+$).*)"],
+  matcher: ["/((?!_next/static|_next/image|_next/webpack-hmr|favicon.ico|robots.txt|sitemap.xml|\\.well-known/|.*\\.[A-Za-z0-9]+$).*)"],
 };

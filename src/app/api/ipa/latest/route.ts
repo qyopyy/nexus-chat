@@ -5,7 +5,11 @@ import { isKind, latestBuilds } from "@/lib/ipaServer";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const CACHE = { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" };
+const CACHE = {
+  "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+  "CDN-Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+  "Vercel-CDN-Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+};
 
 /** Newest build for one app. The link in the answer is OUR download address, so the repo can stay private. */
 export async function GET(req: Request) {

@@ -8,6 +8,7 @@
 import { isBumpApp, isNativeApp } from "./useMobile";
 import { checkCapgoUpdate, notifyCapgoAppReady } from "./capgo";
 import { supabase } from "./supabase";
+import { coalesce, tabHidden } from "./visiblePoll";
 
 /** tell every open Nexus (over Supabase Realtime) that this build is live — they re-check /api/version */
 function announce(build: string) {
@@ -34,21 +35,23 @@ export function reloadToUpdate() {
 
 const KEY = "nexus.liveBuild";
 const CACHE_HOUR_KEY = "nexus.clientCacheHour";
-/** Native shells poll aggressively so Capgo + Vercel deploys hit devices fast. */
-const POLL_MS_NATIVE = 12_000;
-const POLL_MS_WEB = 30_000;
+/** Native shells still notice deploys quickly; realtime announce covers the rest. */
+const POLL_MS_NATIVE = 45_000;
+const POLL_MS_WEB = 90_000;
 const HOUR_MS = 60 * 60_000;
 
 type Version = { build: string; short?: string };
 
 async function fetchVersion(): Promise<Version | null> {
-  try {
-    const r = await fetch(`/api/version?t=${Date.now()}`, { cache: "no-store" });
-    if (!r.ok) return null;
-    return (await r.json()) as Version;
-  } catch {
-    return null;
-  }
+  return coalesce("api-version", async () => {
+    try {
+      const r = await fetch("/api/version", { cache: "no-store" });
+      if (!r.ok) return null;
+      return (await r.json()) as Version;
+    } catch {
+      return null;
+    }
+  });
 }
 
 function reloadNow() {
@@ -123,6 +126,7 @@ export function startLiveUpdates() {
 
   const check = async () => {
     if (stopped) return;
+    if (tabHidden() && !native) return;
     if (native) void checkCapgoUpdate();
     const v = await fetchVersion();
     if (!v?.build || stopped) return;
@@ -166,7 +170,10 @@ export function startLiveUpdates() {
 
   void check();
   clearClientCaches();
-  timer = setInterval(() => void check(), pollMs);
+  timer = setInterval(() => {
+    if (tabHidden()) return;
+    void check();
+  }, pollMs);
 
   // realtime: a new deploy announced by the Vercel webhook or the first client that loads it
   let debounce: ReturnType<typeof setTimeout> | null = null;

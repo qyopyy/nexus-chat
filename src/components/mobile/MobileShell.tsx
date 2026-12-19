@@ -6,6 +6,7 @@ import { useCall } from "@/lib/call";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import ChatView from "@/components/chat/ChatView";
+import QuickSwitcher from "@/components/chat/QuickSwitcher";
 import FriendsView from "@/components/chat/FriendsView";
 import TabBar from "./TabBar";
 import MobileChats from "./MobileChats";
@@ -129,6 +130,7 @@ export default function MobileShell() {
         {!inChat && <MobileCallBar className="absolute inset-x-0 bottom-0" />}
       </div>
       {!inChat && <TabBar />}
+      <QuickSwitcher />
     </div>
   );
 }

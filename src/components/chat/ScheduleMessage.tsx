@@ -90,7 +90,10 @@ export function ScheduledBar({ conversationId }: { conversationId: string }) {
     void load();
     const on = () => void load();
     window.addEventListener(EVT, on);
-    const t = setInterval(on, 60_000);
+    const t = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      on();
+    }, 60_000);
     return () => {
       window.removeEventListener(EVT, on);
       clearInterval(t);

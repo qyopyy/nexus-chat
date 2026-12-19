@@ -46,7 +46,10 @@ export default function ContentId() {
   useEffect(() => void load(), [load]);
   // Live refresh of the global YouTube CID switch (~every 8s while this page is open)
   useEffect(() => {
-    const t = setInterval(() => void checkStatus().then((s) => setYtCid(!!s.youtubeCidBlock)), 8_000);
+    const t = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      void checkStatus().then((s) => setYtCid(!!s.youtubeCidBlock));
+    }, 20_000);
     return () => clearInterval(t);
   }, []);
 

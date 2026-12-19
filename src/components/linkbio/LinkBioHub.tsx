@@ -1105,10 +1105,16 @@ function FollowerStrip({ username }: { username: string }) {
         .catch(() => undefined);
     };
     load();
-    const timer = window.setInterval(load, 45_000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      load();
+    }, 90_000);
+    const onVis = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       live = false;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [username]);
   if (!rows.length) return null;
