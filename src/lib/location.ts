@@ -9,6 +9,7 @@ export type DeviceLocation = {
   heading: number | null;
   speed: number | null;
   source: "capacitor" | "browser";
+  at?: number;
 };
 
 type CapGeo = {
@@ -89,16 +90,17 @@ function browserGeoError(err: { code?: number; message?: string }) {
   return err.message || "Location isn’t available in this browser";
 }
 
-export async function getDeviceLocation(opts?: { highAccuracy?: boolean; timeoutMs?: number }): Promise<DeviceLocation> {
+export async function getDeviceLocation(opts?: { highAccuracy?: boolean; timeoutMs?: number; maximumAge?: number }): Promise<DeviceLocation> {
   const high = opts?.highAccuracy !== false;
   const timeout = opts?.timeoutMs ?? 15_000;
+  const maximumAge = opts?.maximumAge ?? 10_000;
   const support = geolocationSupport();
   if (support === "insecure") throw new Error("Location needs a secure page (https).");
   const geo = capGeo();
   if (geo) {
     try {
       await geo.requestPermissions?.();
-      const pos = await geo.getCurrentPosition({ enableHighAccuracy: high, timeout, maximumAge: 10_000 });
+      const pos = await geo.getCurrentPosition({ enableHighAccuracy: high, timeout, maximumAge });
       return {
         lat: pos.coords.latitude,
         lng: pos.coords.longitude,
@@ -106,6 +108,7 @@ export async function getDeviceLocation(opts?: { highAccuracy?: boolean; timeout
         heading: Number.isFinite(pos.coords.heading as number) ? Number(pos.coords.heading) : null,
         speed: Number.isFinite(pos.coords.speed as number) ? Number(pos.coords.speed) : null,
         source: "capacitor",
+        at: Date.now(),
       };
     } catch (e) {
       throw new Error(e instanceof Error ? e.message : "Location unavailable — enable Location Services for Nexus");
@@ -122,9 +125,10 @@ export async function getDeviceLocation(opts?: { highAccuracy?: boolean; timeout
           heading: Number.isFinite(pos.coords.heading) ? pos.coords.heading : null,
           speed: Number.isFinite(pos.coords.speed) ? pos.coords.speed : null,
           source: "browser",
+          at: pos.timestamp || Date.now(),
         }),
       (err) => reject(new Error(browserGeoError(err))),
-      { enableHighAccuracy: high, timeout, maximumAge: 10_000 },
+      { enableHighAccuracy: high, timeout, maximumAge },
     );
   });
 }
@@ -138,14 +142,15 @@ export type LocationWatchHandle = { stop: () => void };
 export async function watchDeviceLocation(
   onLoc: (loc: DeviceLocation) => void,
   onErr?: (msg: string) => void,
-  opts?: { highAccuracy?: boolean },
+  opts?: { highAccuracy?: boolean; maximumAge?: number },
 ): Promise<LocationWatchHandle> {
   const high = opts?.highAccuracy !== false;
+  const maximumAge = opts?.maximumAge ?? 5_000;
   const geo = capGeo();
   if (geo?.watchPosition) {
     try {
       await geo.requestPermissions?.();
-      const id = await geo.watchPosition({ enableHighAccuracy: high, timeout: 30_000, maximumAge: 15_000 }, (pos, err) => {
+      const id = await geo.watchPosition({ enableHighAccuracy: high, timeout: 30_000, maximumAge }, (pos, err) => {
         if (err || !pos) {
           onErr?.(err?.message || "Location watch failed");
           return;
@@ -157,6 +162,7 @@ export async function watchDeviceLocation(
           heading: Number.isFinite(pos.coords.heading as number) ? Number(pos.coords.heading) : null,
           speed: Number.isFinite(pos.coords.speed as number) ? Number(pos.coords.speed) : null,
           source: "capacitor",
+          at: Date.now(),
         });
       });
       const watchId = String(id);
@@ -186,9 +192,10 @@ export async function watchDeviceLocation(
         heading: Number.isFinite(pos.coords.heading) ? pos.coords.heading : null,
         speed: Number.isFinite(pos.coords.speed) ? pos.coords.speed : null,
         source: "browser",
+        at: pos.timestamp || Date.now(),
       }),
     (err) => onErr?.(browserGeoError(err)),
-    { enableHighAccuracy: high, maximumAge: 5_000, timeout: 30_000 },
+    { enableHighAccuracy: high, maximumAge, timeout: 30_000 },
   );
   return {
     stop: () => {
@@ -200,4 +207,9 @@ export async function watchDeviceLocation(
 export function formatMeters(m: number) {
   if (m < 1000) return `${Math.round(m)} m`;
   return `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`;
+}
+
+/** Fresh high-accuracy sample for Wump Live. maximumAge 0 avoids a stale cached pin. */
+export function getWumpLocation() {
+  return getDeviceLocation({ highAccuracy: true, timeoutMs: 20_000, maximumAge: 0 });
 }

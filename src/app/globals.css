@@ -833,14 +833,26 @@ html.streamer .sensitive:hover { filter: none; }
 .wump-sheet::backdrop { background: rgb(0 0 0 / 55%); }
 @media (min-width: 640px) { .wump-sheet[open] { align-items: center; } }
 
+/* Map chrome: keep the right-hand tools between the search chip and the dock. */
+.wump-map-shell .wump-side {
+  top: 0.75rem;
+  bottom: 10.35rem;
+  max-height: none;
+}
+.wump-map-shell:not(.wump-edge) .wump-search-fab { bottom: 6.85rem; }
+
 /* Standalone Wump: floating chrome clears the notch and the single bottom dock. */
 .wump-edge .wump-hud { top: calc(env(safe-area-inset-top, 0px) + 0.5rem) !important; }
 .wump-edge .wump-search { top: calc(env(safe-area-inset-top, 0px) + 3.35rem) !important; right: 4.25rem !important; }
-.wump-edge .wump-side { top: calc(env(safe-area-inset-top, 0px) + 0.5rem) !important; }
+.wump-edge .wump-side {
+  top: calc(env(safe-area-inset-top, 0px) + 0.5rem) !important;
+  bottom: calc(var(--wump-dock, 0px) + 4.55rem) !important;
+}
 .wump-edge .wump-float { bottom: calc(var(--wump-dock, 0px) + 0.85rem) !important; }
 .wump-edge .wump-float.wump-slot-2 { bottom: calc(var(--wump-dock, 0px) + 4.35rem) !important; }
 .wump-edge .wump-float.wump-slot-3 { bottom: calc(var(--wump-dock, 0px) + 7.85rem) !important; }
 .wump-edge .wump-float.wump-slot-4 { bottom: calc(var(--wump-dock, 0px) + 11.35rem) !important; }
+.wump-edge .wump-float.wump-slot-5 { bottom: calc(var(--wump-dock, 0px) + 14.85rem) !important; }
 .wump-edge .wump-bottom-card { bottom: calc(var(--wump-dock, 0px) + 0.85rem) !important; }
 
 /* Night city chrome: deep black, Vice cyan, and a thin magenta edge. The map stays readable. */
@@ -997,6 +1009,10 @@ html.nx-tv :focus-visible {
  * Tesla browser. Inline theme variables lose to these !important colors.
  * Touch targets stay at least 56px in the chrome. Hover-only controls stay visible.
  */
+html.car-mode .wump-map-shell .wump-side {
+  bottom: auto;
+  max-height: none;
+}
 html.car-mode {
   --color-rail: #07080c !important;
   --color-side: #10141c !important;

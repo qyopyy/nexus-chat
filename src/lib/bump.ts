@@ -3,7 +3,8 @@
 import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { loadProfiles } from "./data";
-import { getDeviceLocation, requestLocationPermission } from "./location";
+import { getWumpLocation, requestLocationPermission } from "./location";
+import { resetWumpFix, takeWumpFix } from "./wumpFix";
 import { carLocationKindFromMessage, carLocationNotice } from "./carMode";
 import { publishCarLocation } from "./useCarMode";
 import { appleMapsLink, isAppleMapsUrl, scrapeAppleMaps, type AppleMapsPlace } from "./appleMaps";
@@ -322,7 +323,9 @@ export async function bumpPublish(visible: BumpVisible = "friends", label?: stri
       toast("Location sharing is off in Wump privacy settings", "error");
       return null;
     }
-    const loc = await getDeviceLocation({ highAccuracy: priv.wump_precision === "exact" });
+    resetWumpFix();
+    const raw = await getWumpLocation();
+    const loc = takeWumpFix(raw) ?? raw;
     const place = await import("./wumpGeocode").then((m) => m.wumpGeocode(loc.lat, loc.lng)).catch(() => null);
     const battery = await readBatteryPct();
     const { data, error } = await supabase.rpc("bump_publish", {
@@ -344,7 +347,7 @@ export async function bumpPublish(visible: BumpVisible = "friends", label?: stri
     }
     const where = place?.name || place?.city;
     toast(
-      loc.source === "capacitor"
+      raw.source === "capacitor"
         ? where
           ? `Wump live near ${where}`
           : "Wump live — finding people nearby"
@@ -623,7 +626,7 @@ export async function bumpShareLocationWithFriend(friendId: string, note?: strin
     return null;
   }
   try {
-    const loc = await getDeviceLocation({ highAccuracy: true });
+    const loc = await getWumpLocation();
     const battery = await readBatteryPct();
     // Keep them visible on Bump for friends while sharing into chat
     await supabase.rpc("bump_publish", {
@@ -667,7 +670,9 @@ export async function bumpHeartbeat(visible: BumpVisible = "friends", label?: st
     const me = useApp.getState().userId;
     const priv = me ? await refreshWumpPrivacyThrottled(me) : { wump_share_enabled: false as const };
     if (!priv.wump_share_enabled) return false;
-    const loc = await getDeviceLocation({ highAccuracy: false });
+    const raw = await getWumpLocation();
+    const loc = takeWumpFix(raw);
+    if (!loc) return false;
     const place = await import("./wumpGeocode").then((m) => m.wumpGeocode(loc.lat, loc.lng)).catch(() => null);
     const battery = await readBatteryPct();
     const placeArgs = {
@@ -708,12 +713,17 @@ export async function bumpPublishSample(
   loc: { lat: number; lng: number; accuracy: number | null; heading?: number | null; speed?: number | null },
   visible: BumpVisible,
   label?: string | null,
-  opts?: { geocode?: boolean },
+  opts?: { geocode?: boolean; filtered?: boolean },
 ) {
   const { refreshWumpPrivacyThrottled } = await import("./wumpPrivacy");
   const me = useApp.getState().userId;
   const priv = me ? await refreshWumpPrivacyThrottled(me) : { wump_share_enabled: false as const };
   if (!priv.wump_share_enabled) return false;
+  if (!opts?.filtered) {
+    const accepted = takeWumpFix(loc);
+    if (!accepted) return false;
+    loc = accepted;
+  }
   let placeArgs: { p_place_name: string | null; p_place_locality: string | null } | Record<string, never> = {};
   if (opts?.geocode !== false) {
     const place = await import("./wumpGeocode").then((m) => m.wumpGeocode(loc.lat, loc.lng)).catch(() => null);

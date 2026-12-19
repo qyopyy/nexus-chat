@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { Bluetooth, Car, Headphones, MapPin } from "lucide-react";
 import { useTeslaVehicles } from "@/components/tesla/TeslaMapPins";
-import { listItems, setAirpodsBattery, addItem, type NexusItem } from "@/lib/nexusItems";
+import { listItems, setAirpodsBattery, addItem, setItemPlace, type NexusItem } from "@/lib/nexusItems";
+import { applePlaceUrl, fixAge } from "@/lib/locateDesk";
+import { getWumpLocation } from "@/lib/location";
 import { wumpMyTrail, type WumpTrailPoint } from "@/lib/wumpTogether";
 import { knownBatteryPct } from "@/lib/wumpEdge";
 import { CAR_MODE_EVENT, CAR_STORAGE_KEY } from "@/lib/carMode";
@@ -182,7 +184,34 @@ export default function WumpCarDesk({
           <div key={item.id} className="rounded-xl bg-white/5 p-3">
             <div className="font-bold">{item.name}</div>
             <div className="mt-1 text-sm">Left {pct(item.battery_l)} · Right {pct(item.battery_r)} · Case {pct(item.battery_c)}</div>
-            <div className="text-[11px] text-white/50">{item.battery_at ? `Saved ${ago(item.battery_at)}` : "No reading yet"}{item.place ? ` · last place ${item.place}` : ""}</div>
+            <div className="text-[11px] text-white/50">{item.battery_at ? `Saved ${ago(item.battery_at)}` : "No reading yet"}{item.place ? ` · last place ${item.place}` : ""}{item.seen_at ? ` · ${fixAge(item.seen_at, Date.now())}` : ""}</div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                className="rounded-full bg-[#c084fc] px-2.5 py-1 text-[11px] font-bold text-[#1a1024]"
+                onClick={() => {
+                  void getWumpLocation()
+                    .then((loc) => setItemPlace(item.id, { lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy, seenBy: "Wump" }))
+                    .then(() => {
+                      toast("AirPods stamped with this fix", "success");
+                      return listItems().then((rows) => setBuds(rows.filter((row) => row.kind === "airpods")));
+                    })
+                    .catch(() => toast("Couldn't read this phone’s location", "error"));
+                }}
+              >
+                Stamp here
+              </button>
+              {item.lat != null && item.lng != null && (
+                <>
+                  <button type="button" className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold" onClick={() => onShow?.(item.lat as number, item.lng as number)}>
+                    Show
+                  </button>
+                  <a className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-[#7af6ff]" href={applePlaceUrl(item.lat, item.lng, item.name)} target="_blank" rel="noreferrer">
+                    Maps
+                  </a>
+                </>
+              )}
+            </div>
             <form className="mt-2 flex gap-1" onSubmit={(e) => { e.preventDefault(); void saveBuds(item.id); }}>
               <input inputMode="numeric" placeholder="L" value={levels.l} onChange={(e) => setLevels({ ...levels, l: e.target.value })} className="w-12 rounded-lg bg-black/30 px-2 py-1 text-xs" />
               <input inputMode="numeric" placeholder="R" value={levels.r} onChange={(e) => setLevels({ ...levels, r: e.target.value })} className="w-12 rounded-lg bg-black/30 px-2 py-1 text-xs" />
