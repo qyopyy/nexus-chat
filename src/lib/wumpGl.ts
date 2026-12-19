@@ -10,7 +10,8 @@
  */
 
 import type { LeafletNS, LCircle, LMap, WumpMapStyle } from "./geo";
-import { resolveWumpStyle, type WumpStyleValue } from "./wumpMapStyle";
+import { isKeyedWumpStyle, keylessWumpStyle, resolveWumpStyle, type WumpStyleValue } from "./wumpMapStyle";
+import { clusterFaces, clusterNeedsPicker, keyedBasemapFailed } from "./wumpPresence";
 
 type MlLngLat = { lat: number; lng: number };
 type MlMap = {
@@ -28,8 +29,8 @@ type MlMap = {
   fitBounds: (b: [[number, number], [number, number]], o?: Record<string, unknown>) => void;
   project: (ll: [number, number]) => { x: number; y: number };
   unproject: (pt: [number, number]) => MlLngLat;
-  on: (ev: string, fn: (e: { lngLat?: MlLngLat }) => void) => void;
-  off: (ev: string, fn: (e: { lngLat?: MlLngLat }) => void) => void;
+  on: (ev: string, fn: (e: { lngLat?: MlLngLat; error?: { message?: string } }) => void) => void;
+  off: (ev: string, fn: (e: { lngLat?: MlLngLat; error?: { message?: string } }) => void) => void;
   addSource: (id: string, spec: unknown) => void;
   addLayer: (layer: unknown) => void;
   getSource: (id: string) => { setData: (d: unknown) => void } | undefined;
@@ -55,6 +56,8 @@ type MlNs = {
 type DivIcon = { html: string; iconSize: [number, number]; iconAnchor: [number, number]; className: string };
 
 type Pin = {
+  id: string;
+  name: string;
   lat: number;
   lng: number;
   cluster: boolean;
@@ -72,6 +75,7 @@ type Reg = {
   ml: MlNs;
   pins: Pin[];
   bubbles: MlMarker[];
+  clusterKey: string;
   schedule: () => void;
 };
 
@@ -185,6 +189,8 @@ export async function loadWumpGl(): Promise<LeafletNS> {
       const offset = applyIcon(el, icon);
       const marker = new ml.Marker({ element: el, anchor: "top-left", offset, draggable: !!o?.draggable });
       const pin: Pin = {
+        id: typeof o?.wumpId === "string" ? o.wumpId : "",
+        name: typeof o?.title === "string" ? o.title : "",
         lat: c[0],
         lng: c[1],
         cluster: !!o?.cluster,
@@ -197,8 +203,40 @@ export async function loadWumpGl(): Promise<LeafletNS> {
         listeners: new Map(),
       };
       const emit = (ev: string) => pin.listeners.get(ev)?.forEach((fn) => fn());
+      let hold: number | null = null;
+      let hx = 0;
+      let hy = 0;
+      let held = false;
+      el.addEventListener("pointerdown", (e) => {
+        if (!e.isPrimary) return;
+        hx = e.clientX;
+        hy = e.clientY;
+        held = false;
+        if (hold != null) window.clearTimeout(hold);
+        hold = window.setTimeout(() => {
+          hold = null;
+          held = true;
+          emit("longpress");
+        }, 420);
+      });
+      el.addEventListener("pointermove", (e) => {
+        if (hold != null && Math.hypot(e.clientX - hx, e.clientY - hy) > 10) {
+          window.clearTimeout(hold);
+          hold = null;
+        }
+      });
+      const endHold = () => {
+        if (hold != null) window.clearTimeout(hold);
+        hold = null;
+      };
+      el.addEventListener("pointerup", endHold);
+      el.addEventListener("pointercancel", endHold);
       el.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (held) {
+          held = false;
+          return;
+        }
         emit("click");
       });
       marker.on("dragend", () => {
@@ -401,10 +439,21 @@ function makeCircle(center: [number, number], style?: Record<string, unknown>) {
   return api;
 }
 
+function spanMeters(list: Pin[]) {
+  if (list.length < 2) return 0;
+  let max = 0;
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      const dLat = (list[j].lat - list[i].lat) * 111_320;
+      const dLng = (list[j].lng - list[i].lng) * 111_320 * Math.cos((list[i].lat * Math.PI) / 180);
+      max = Math.max(max, Math.hypot(dLat, dLng));
+    }
+  }
+  return max;
+}
+
 function rebuildClusters(reg: Reg) {
   const map = reg.mlMap;
-  for (const b of reg.bubbles) b.remove();
-  reg.bubbles = [];
   const show = (pin: Pin) => {
     pin.hidden = false;
     pin.marker.setLngLat([pin.lng, pin.lat]);
@@ -426,6 +475,11 @@ function rebuildClusters(reg: Reg) {
   singles.forEach(show);
   if (!grouped.length || !map.isStyleLoaded()) {
     grouped.forEach(show);
+    if (reg.clusterKey) {
+      for (const b of reg.bubbles) b.remove();
+      reg.bubbles = [];
+      reg.clusterKey = "";
+    }
     return;
   }
   const cell = 58;
@@ -443,6 +497,13 @@ function rebuildClusters(reg: Reg) {
     list.push(pin);
     buckets.set(key, list);
   }
+  const signature = [...buckets.entries()]
+    .map(([key, list]) => `${key}:${list.map((p) => p.id || `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).sort().join(",")}`)
+    .sort()
+    .join("|");
+  for (const b of reg.bubbles) b.remove();
+  reg.bubbles = [];
+  reg.clusterKey = signature;
   for (const list of buckets.values()) {
     if (list.length < 2) {
       show(list[0]);
@@ -451,18 +512,31 @@ function rebuildClusters(reg: Reg) {
     list.forEach(hide);
     const lat = list.reduce((s, p) => s + p.lat, 0) / list.length;
     const lng = list.reduce((s, p) => s + p.lng, 0) / list.length;
+    const names = list.map((p) => p.name || p.id || "?");
+    const { faces, extra, count } = clusterFaces(names);
+    const chips = faces
+      .map(
+        (face, i) =>
+          `<span style="position:absolute;left:${8 + i * 12}px;top:8px;display:grid;place-items:center;width:22px;height:22px;border-radius:999px;background:#0f172a;color:#fff;font:800 10px system-ui;border:2px solid #fff">${face}</span>`,
+      )
+      .join("");
     const el = document.createElement("button");
     el.type = "button";
-    el.className = "wump-pin";
-    el.setAttribute("aria-label", `${list.length} people`);
-    el.innerHTML = `<span style="display:grid;place-items:center;width:42px;height:42px;border-radius:999px;background:#0284c7;color:#fff;font:800 14px system-ui;border:3px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.35)">${list.length}</span>`;
+    el.className = "wump-pin wump-cluster";
+    el.setAttribute("aria-label", `${count} people`);
+    el.innerHTML = `<span style="position:relative;display:block;width:${Math.max(46, 28 + faces.length * 12)}px;height:42px">${chips}<span style="position:absolute;right:-2px;bottom:-2px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#0284c7;color:#fff;font:800 10px system-ui;border:2px solid #fff;display:grid;place-items:center">${extra ? `${count}` : count}</span></span>`;
     const bubble = new reg.ml.Marker({ element: el, anchor: "center" }).setLngLat([lng, lat]).addTo(map);
     el.addEventListener("click", (e) => {
       e.stopPropagation();
+      const zoom = map.getZoom();
+      const ids = list.map((p) => p.id).filter(Boolean);
+      if (clusterNeedsPicker(zoom, spanMeters(list), list.length) && ids.length) {
+        window.dispatchEvent(new CustomEvent("wump-cluster-pick", { detail: { ids } }));
+        return;
+      }
       const b = boundsOf(list.map((p) => [p.lat, p.lng]));
       if (!b) return;
-      const zoom = map.getZoom();
-      map.fitBounds(b, { padding: { top: 70, bottom: 70, left: 70, right: 70 }, maxZoom: Math.min(18, zoom + 2) });
+      map.fitBounds(b, { padding: { top: 70, bottom: 70, left: 70, right: 70 }, maxZoom: Math.min(18, zoom + 2), duration: 420 });
     });
     reg.bubbles.push(bubble);
   }
@@ -484,9 +558,11 @@ export async function newWumpGlMap(
     }
   }
   let current = style;
+  let fellBack = false;
+  const styleFor = (s: WumpMapStyle) => (fellBack ? keylessWumpStyle(s) : resolveWumpStyle(s));
   const mlMap = new ml.Map({
     container: el,
-    style: resolveWumpStyle(style),
+    style: styleFor(style),
     center: [center[1], center[0]],
     zoom,
     minZoom: 2,
@@ -567,6 +643,7 @@ export async function newWumpGlMap(
     ml,
     pins: [],
     bubbles: [],
+    clusterKey: "",
     schedule: () => {
       window.clearTimeout(clusterTimer);
       clusterTimer = window.setTimeout(() => rebuildClusters(reg), 60);
@@ -576,6 +653,11 @@ export async function newWumpGlMap(
   const api: LMap = {
     setView(c, z) {
       mlMap.jumpTo({ center: [c[1], c[0]], zoom: z });
+      return api;
+    },
+    easeTo(c, z, o) {
+      const dur = typeof o?.duration === "number" ? o.duration : 0.45;
+      mlMap.easeTo({ center: [c[1], c[0]], zoom: z ?? mlMap.getZoom(), duration: dur > 20 ? dur : dur * 1000 });
       return api;
     },
     on(ev, fn) {
@@ -593,7 +675,8 @@ export async function newWumpGlMap(
     fitBounds(pts, o) {
       const b = boundsOf(pts);
       if (!b) return;
-      mlMap.fitBounds(b, { padding: paddingOf(o), maxZoom: typeof o?.maxZoom === "number" ? o.maxZoom : 17 });
+      const duration = typeof o?.duration === "number" ? (o.duration > 20 ? o.duration : o.duration * 1000) : 480;
+      mlMap.fitBounds(b, { padding: paddingOf(o), maxZoom: typeof o?.maxZoom === "number" ? o.maxZoom : 17, duration });
     },
     remove() {
       up();
@@ -649,9 +732,34 @@ export async function newWumpGlMap(
     prevRemove();
   };
 
+  const fallbackIfNeeded = (message: string) => {
+    if (fellBack || !isKeyedWumpStyle(resolveWumpStyle(current))) return;
+    if (!message) {
+      if (mlMap.isStyleLoaded()) return;
+    } else if (!keyedBasemapFailed(message)) {
+      return;
+    }
+    fellBack = true;
+    try {
+      mlMap.setStyle(keylessWumpStyle(current));
+    } catch {
+      /* map already gone */
+    }
+    window.dispatchEvent(new Event("wump-basemap-fallback"));
+  };
+  mlMap.on("error", (e) => fallbackIfNeeded(String(e.error?.message || "")));
+  const styleWatch = window.setTimeout(() => {
+    if (!mlMap.isStyleLoaded()) fallbackIfNeeded("style");
+  }, 7000);
+
   const setStyle = (s: WumpMapStyle) => {
     current = s;
-    mlMap.setStyle(resolveWumpStyle(s));
+    mlMap.setStyle(styleFor(s));
+  };
+  const removeWithWatch = api.remove.bind(api);
+  api.remove = () => {
+    window.clearTimeout(styleWatch);
+    removeWithWatch();
   };
   return { map: api, setStyle, style: () => current };
 }

@@ -35,6 +35,7 @@ import {
 } from "@/lib/geo";
 import { loadWumpGl, newWumpGlMap } from "@/lib/wumpGl";
 import { pinAgeSeconds, pinIsLive, wumpBasemapCredit } from "@/lib/wumpMapStyle";
+import { cameraMovedEnough, closestNearby, nearbyMeetLine, nearbyWalkMinutes, presenceBubble } from "@/lib/wumpPresence";
 import WumpMapTools from "./WumpMapTools";
 import WumpLiveWith from "./WumpLiveWith";
 import { useWumpPlus, wumpPlusStyles, PLUS_GOLD, type WumpPlusStyle } from "@/lib/wumpPlus";
@@ -49,7 +50,7 @@ import { pathMeters, tripFitMessage, tripFitsRange } from "@/lib/wumpTesla";
 import { wumpGeocode, wumpPlaceShort } from "@/lib/wumpGeocode";
 import type { WumpSavedPlace } from "@/lib/wumpPlaces";
 import { wumpProfileUrl } from "@/lib/wumpPlaces";
-import { wumpFriendTrail, wumpListMeetups, wumpMyTrail, wumpRoleEmoji, wumpRsvp, type WumpMeetup, type WumpNudgeKind } from "@/lib/wumpTogether";
+import { NUDGE_EMOJI, NUDGE_LABEL, wumpCreateMeetup, wumpFriendTrail, wumpListMeetups, wumpMyTrail, wumpRoleEmoji, wumpRsvp, wumpShareEta, type WumpMeetup, type WumpNudgeKind } from "@/lib/wumpTogether";
 import { addCheckin, myCheckins, type CheckIn } from "@/lib/wumpLive";
 import { getRoute } from "@/lib/wumpMapApi";
 import { freshPin, motionClass, prefersReducedMotion, shortPlace, trailEventName } from "@/lib/hundred";
@@ -167,7 +168,7 @@ export default function WumpMap({
   onQuit?: () => void;
   onNudge?: (id: string, kind: WumpNudgeKind) => void;
   /** Latest incoming nudge, shown as a floating emoji. */
-  nudgeBurst?: { id: number; emoji: string } | null;
+  nudgeBurst?: { id: number; emoji: string; fromId?: string } | null;
   /** Opened from a chat card or ?pin=lat,lng. */
   openPin?: { lat: number; lng: number; name?: string | null } | null;
   /** Shown on the map when the car browser cannot share a position. */
@@ -288,6 +289,10 @@ export default function WumpMap({
   const [fogOn, setFogOn] = useState(false);
   const [tilt, setTilt] = useState(false);
   const [burst, setBurst] = useState<{ id: number; emoji: string } | null>(null);
+  const [reactId, setReactId] = useState<string | null>(null);
+  const [clusterIds, setClusterIds] = useState<string[]>([]);
+  const [basemapFallback, setBasemapFallback] = useState(false);
+  const [meetBusy, setMeetBusy] = useState(false);
   const [arcade, setArcade] = useState(false);
   const [carDesk, setCarDesk] = useState(false);
   const [mojiOpen, setMojiOpen] = useState(false);
@@ -322,13 +327,19 @@ export default function WumpMap({
       const map = mapRef.current;
       const row = nearby.find((n) => n.user_id === id);
       if (map && row) {
-        if (map.flyTo) map.flyTo([row.lat, row.lng], Math.max(map.getZoom?.() ?? 16, 16), { duration: 0.7 });
-        else map.setView([row.lat, row.lng], 16);
+        const zoom = Math.max(map.getZoom?.() ?? 16, 16);
+        if (!prefersReducedMotion() && map.flyTo) map.flyTo([row.lat, row.lng], zoom, { duration: 0.75 });
+        else map.setView([row.lat, row.lng], zoom);
       }
     }
   };
   const focusFriendRef = useRef(focusFriend);
   focusFriendRef.current = focusFriend;
+  const reactFriendRef = useRef<(id: string) => void>(() => {});
+  reactFriendRef.current = (id: string) => {
+    setReactId(id);
+    setClusterIds([]);
+  };
   const openPersonRef = useRef(onOpenPerson);
   openPersonRef.current = onOpenPerson;
   const openProfileRef = useRef(onOpenProfilePage);
@@ -594,6 +605,8 @@ export default function WumpMap({
         large?: boolean;
         badges?: string[];
         face?: string | null;
+        bubble?: string | null;
+        title?: string;
       },
     ) => {
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
@@ -632,14 +645,18 @@ export default function WumpMap({
       }
       existing?.remove();
       iconKeys.current.set(id, key);
-      const marker = L.marker([lat, lng], { icon: wumpAvatarIcon(L, o), cluster: !opts.me }).addTo(map) as unknown as MarkerHandle;
+      const marker = L.marker([lat, lng], { icon: wumpAvatarIcon(L, o), cluster: !opts.me, wumpId: id, title: opts.title || opts.initial }).addTo(map) as unknown as MarkerHandle;
       marker.on?.("click", () => {
         if (opts.me) {
           if (opts.username) openProfileRef.current?.(opts.username);
           return;
         }
+        setReactId(null);
         focusFriendRef.current(id);
       });
+      if (!opts.me) {
+        marker.on?.("longpress", () => reactFriendRef.current(id));
+      }
       markersRef.current.set(id, marker);
     };
 
@@ -760,6 +777,8 @@ export default function WumpMap({
         stale,
         large: car,
         badges,
+        bubble: presenceBubble(n),
+        title: name,
       });
     }
 
@@ -830,7 +849,12 @@ export default function WumpMap({
 
     // Camera: follow me OR one-shot fit when first going live (not after user pans)
     if (followRef.current && live && myLat != null && myLng != null) {
-      map.setView([myLat, myLng], Math.max(map.getZoom?.() ?? 15, 15));
+      const zoom = Math.max(map.getZoom?.() ?? 15, 15);
+      const center = map.getCenter?.() ?? null;
+      if (cameraMovedEnough(center, { lat: myLat, lng: myLng }, map.getZoom?.() ?? null, zoom)) {
+        if (!prefersReducedMotion() && map.easeTo) map.easeTo([myLat, myLng], zoom, { duration: 0.45 });
+        else map.setView([myLat, myLng], zoom);
+      }
     }     else if (!withId && !userPannedRef.current && live && myLat != null && myLng != null && visibleNearby.length) {
       const pts: [number, number][] = [[myLat, myLng], ...visibleNearby.map((n) => [n.lat, n.lng] as [number, number])];
       try {
@@ -993,8 +1017,11 @@ export default function WumpMap({
     userPannedRef.current = false;
     setFollow(true);
     followRef.current = true;
-    if (myLat != null && myLng != null) mapRef.current?.setView([myLat, myLng], 16);
-    else if (!locationNote) onGoLive?.();
+    if (myLat != null && myLng != null) {
+      const map = mapRef.current;
+      if (!prefersReducedMotion() && map?.flyTo) map.flyTo([myLat, myLng], 16, { duration: 0.55 });
+      else map?.setView([myLat, myLng], 16);
+    } else if (!locationNote) onGoLive?.();
     window.dispatchEvent(new Event("wump-recenter"));
   };
 
@@ -1008,6 +1035,20 @@ export default function WumpMap({
     setFollow(false);
     map.flyTo([c.lat, c.lng], z, { duration: 0.2 });
   };
+
+  useEffect(() => {
+    const onPick = (ev: Event) => {
+      const ids = (ev as CustomEvent<{ ids?: string[] }>).detail?.ids;
+      if (Array.isArray(ids) && ids.length) setClusterIds(ids);
+    };
+    const onFallback = () => setBasemapFallback(true);
+    window.addEventListener("wump-cluster-pick", onPick);
+    window.addEventListener("wump-basemap-fallback", onFallback);
+    return () => {
+      window.removeEventListener("wump-cluster-pick", onPick);
+      window.removeEventListener("wump-basemap-fallback", onFallback);
+    };
+  }, []);
 
   useEffect(() => {
     const onCam = (e: Event) => {
@@ -1049,6 +1090,23 @@ export default function WumpMap({
     })),
   );
   const hangoutText = hangoutTitle(hangout);
+  const hangoutNearby = hangout
+    .map((person) => {
+      const row = visibleNearby.find((n) => n.user_id === person.id);
+      const meters =
+        row?.meters ??
+        (myLat != null && myLng != null ? metersBetween({ lat: myLat, lng: myLng }, person) : Number.POSITIVE_INFINITY);
+      return { id: person.id, name: person.name, meters };
+    })
+    .filter((person) => Number.isFinite(person.meters));
+  const closestHangout = closestNearby(hangoutNearby);
+  const hangoutWalk = nearbyWalkMinutes(closestHangout?.meters);
+  const hangoutMeetLine = nearbyMeetLine(closestHangout, hangoutWalk);
+  const hangoutMeetup = meetups.find((m) => hangout.some((p) => p.id === m.host_id || m.members.some((member) => member.user_id === p.id))) ?? null;
+  const reactFriend = reactId ? visibleNearby.find((n) => n.user_id === reactId) ?? nearby.find((n) => n.user_id === reactId) ?? null : null;
+  const clusterPeople = clusterIds
+    .map((id) => visibleNearby.find((n) => n.user_id === id) ?? nearby.find((n) => n.user_id === id))
+    .filter((n): n is NonNullable<typeof n> => !!n);
   const profileHref = myUsername ? wumpProfileUrl(myUsername) : null;
   const pct = Math.max(0, Math.min(100, explorePercent || 0));
   const showExplored = pct >= 1;
@@ -1109,32 +1167,74 @@ export default function WumpMap({
           )}
         </div>
         {shownPlace && <div className="wump-loc max-w-full truncate text-[13px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">{shownPlace}</div>}
-        {hangoutText && (
-          <button
-            type="button"
-            onClick={() => {
-              const first = hangout[0];
-              if (first) focusFriend(first.id);
-            }}
-            className="flex max-w-full items-center gap-2 rounded-2xl bg-[#ff2bd6] px-3 py-1.5 text-left text-[11px] font-bold text-white shadow-[0_8px_24px_rgba(255,43,214,0.35)]"
-          >
-            <span className="min-w-0 flex-1 truncate">{hangoutText}</span>
-            <span
-              className="shrink-0 rounded-full bg-black/25 px-2 py-0.5"
-              onClick={(event) => {
-                event.stopPropagation();
-                if (myLat == null || myLng == null) return;
-                const name = shownPlace || "Here";
-                void addCheckin({ name, lat: myLat, lng: myLng, note: hangoutText }).then(
-                  () => toast("Checked in", "success"),
-                  () => toast("Couldn't check in", "error"),
-                );
-                setBurst({ id: Date.now(), emoji: "📍" });
+        {hangoutText && !withId && (
+          <div className="max-w-full rounded-2xl bg-[#ff2bd6] px-3 py-2 text-left text-white shadow-[0_8px_24px_rgba(255,43,214,0.35)]">
+            <button
+              type="button"
+              onClick={() => {
+                const first = hangout[0];
+                if (first) focusFriend(first.id);
               }}
+              className="flex w-full items-center gap-2 text-left text-[11px] font-bold"
             >
-              Check in
-            </span>
-          </button>
+              <span className="min-w-0 flex-1 truncate">{hangoutMeetLine || hangoutText}</span>
+            </button>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {closestHangout && onNudge && (
+                <button
+                  type="button"
+                  className="rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-bold"
+                  onClick={() => onNudge(closestHangout.id, "wave")}
+                >
+                  Wave
+                </button>
+              )}
+              {live && myLat != null && myLng != null && hangout.length > 0 && (
+                <button
+                  type="button"
+                  disabled={meetBusy}
+                  className="rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-bold disabled:opacity-50"
+                  onClick={() => {
+                    setMeetBusy(true);
+                    void wumpCreateMeetup({
+                      title: hangout.length === 1 ? `Meet ${hangout[0].name}` : "Meet nearby",
+                      lat: myLat,
+                      lng: myLng,
+                      placeName: shownPlace,
+                      note: hangoutMeetLine,
+                      invite: hangout.map((p) => p.id),
+                    }).finally(() => setMeetBusy(false));
+                  }}
+                >
+                  Meet here
+                </button>
+              )}
+              {hangoutMeetup && (
+                <button
+                  type="button"
+                  className="rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-bold"
+                  onClick={() => void wumpShareEta(hangoutMeetup.id)}
+                >
+                  Share ETA
+                </button>
+              )}
+              <button
+                type="button"
+                className="rounded-full bg-black/25 px-2 py-0.5 text-[10px] font-bold"
+                onClick={() => {
+                  if (myLat == null || myLng == null) return;
+                  const name = shownPlace || "Here";
+                  void addCheckin({ name, lat: myLat, lng: myLng, note: hangoutText }).then(
+                    () => toast("Checked in", "success"),
+                    () => toast("Couldn't check in", "error"),
+                  );
+                  setBurst({ id: Date.now(), emoji: "📍" });
+                }}
+              >
+                Check in
+              </button>
+            </div>
+          </div>
         )}
         {visibleNearby.length > 0 && (
           <div className="wump-glass flex max-w-full items-center gap-2 rounded-2xl px-2.5 py-1.5 text-[11px] font-semibold">
@@ -1370,6 +1470,75 @@ export default function WumpMap({
         </div>
       )}
 
+      {reactFriend && onNudge && (
+        <div className="wump-glass wump-bottom-card absolute inset-x-3 z-40 rounded-3xl p-3 text-white backdrop-blur-xl" style={edge ? undefined : { bottom: "7.5rem" }}>
+          <div className="mb-2 flex items-center gap-2">
+            <div className="min-w-0 flex-1 truncate text-sm font-bold">
+              React to {reactFriend.display_name || reactFriend.username || "friend"}
+            </div>
+            <button type="button" className="text-xs font-bold text-white/60" onClick={() => setReactId(null)}>
+              Close
+            </button>
+          </div>
+          {presenceBubble(reactFriend) && <p className="mb-2 text-[11px] font-semibold text-white/70">{presenceBubble(reactFriend)}</p>}
+          <div className="flex gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {(["wave", "poke", "heart", "hurry", "coffee", "here"] as WumpNudgeKind[]).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/10 px-2.5 py-1.5 text-[11px] font-bold"
+                onClick={() => {
+                  onNudge(reactFriend.user_id, kind);
+                  setBurst({ id: Date.now(), emoji: NUDGE_EMOJI[kind] });
+                  setReactId(null);
+                }}
+              >
+                <span aria-hidden>{NUDGE_EMOJI[kind]}</span>
+                {NUDGE_LABEL[kind]}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="mt-2 w-full rounded-xl bg-white/10 py-2 text-xs font-bold"
+            onClick={() => {
+              setReactId(null);
+              focusFriend(reactFriend.user_id);
+            }}
+          >
+            Live with them
+          </button>
+        </div>
+      )}
+
+      {clusterPeople.length > 1 && (
+        <div className="wump-glass wump-bottom-card absolute inset-x-3 z-40 rounded-3xl p-3 text-white backdrop-blur-xl" style={edge ? undefined : { bottom: "7.5rem" }}>
+          <div className="mb-2 flex items-center">
+            <div className="flex-1 text-sm font-bold">{clusterPeople.length} friends here</div>
+            <button type="button" className="text-xs font-bold text-white/60" onClick={() => setClusterIds([])}>
+              Close
+            </button>
+          </div>
+          <ul className="max-h-40 space-y-1 overflow-y-auto">
+            {clusterPeople.map((person) => (
+              <li key={person.user_id}>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between rounded-xl bg-white/10 px-3 py-2 text-left text-xs font-bold"
+                  onClick={() => {
+                    setClusterIds([]);
+                    focusFriend(person.user_id);
+                  }}
+                >
+                  <span className="truncate">{person.display_name || person.username || "Friend"}</span>
+                  <span className="shrink-0 text-white/60">{presenceBubble(person) || wumpDistanceLabel(person.meters)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {privacyOpen && onShareMode && (
         <div className="wump-glass wump-bottom-card absolute inset-x-3 z-30 rounded-3xl p-3 text-white backdrop-blur-xl" style={edge ? undefined : { bottom: "7.5rem" }}>
           <div className="mb-2 flex items-center">
@@ -1434,7 +1603,7 @@ export default function WumpMap({
               {mapStyle === st ? <span>✓</span> : PLUS_STYLES.includes(st) && !plus?.active ? <Lock className="size-3 text-amber-500" /> : null}
             </button>
           ))}
-          {wumpBasemapCredit() && <div className="border-t border-slate-100 px-3 py-1.5 text-[10px] font-semibold text-slate-400">{wumpBasemapCredit()}</div>}
+          {wumpBasemapCredit(undefined, basemapFallback) && <div className="border-t border-slate-100 px-3 py-1.5 text-[10px] font-semibold text-slate-400">{wumpBasemapCredit(undefined, basemapFallback)}</div>}
           <div className="border-t border-slate-100 px-3 py-1.5 text-[10px] font-bold tracking-wide text-slate-400 uppercase">Layers</div>
           <button
             type="button"
