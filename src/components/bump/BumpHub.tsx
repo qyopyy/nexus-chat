@@ -77,9 +77,8 @@ import WumpSettings from "./WumpSettings";
 import WumpPlusPanel, { PlusBadge } from "./WumpPlusPanel";
 import WumpShareMusic, { WumpMessageBody } from "./WumpShareMusic";
 import { WumpSocialEditor, WumpSocialLinks } from "./WumpSocial";
-import NexusGram from "@/components/gram/NexusGram";
-import Create from "@/components/gram/Create";
-import { StoryTray, StoryViewer } from "@/components/gram/Stories";
+import { lazyHub } from "@/components/ui/lazyHub";
+import dynamic from "next/dynamic";
 import { gramHome } from "@/lib/gram";
 import { effectiveLook, useWumpLook, wumpTheme } from "@/lib/wumpLook";
 import { useWumpPlus } from "@/lib/wumpPlus";
@@ -135,6 +134,11 @@ import {
   setWumpGhost,
   type WumpShareMode,
 } from "@/lib/wumpShareMode";
+
+const NexusGram = lazyHub(() => import("@/components/gram/NexusGram"));
+const Create = dynamic(() => import("@/components/gram/Create"), { ssr: false });
+const StoryTray = dynamic(() => import("@/components/gram/Stories").then((m) => ({ default: m.StoryTray })), { ssr: false });
+const StoryViewer = dynamic(() => import("@/components/gram/Stories").then((m) => ({ default: m.StoryViewer })), { ssr: false });
 
 type Tab = "nearby" | "friends" | "music" | "profile" | "social" | "messages" | "settings" | "groups" | "plus" | "gram";
 

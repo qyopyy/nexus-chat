@@ -147,6 +147,25 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 *::-webkit-scrollbar { width: 8px; height: 8px; }
 *::-webkit-scrollbar-thumb { background: rgb(0 0 0 / .45); border-radius: 8px; }
 *::-webkit-scrollbar-track { background: transparent; }
+html[data-theme="light"] * { scrollbar-color: rgb(0 0 0 / .22) transparent; }
+html[data-theme="light"] *::-webkit-scrollbar-thumb { background: rgb(0 0 0 / .22); }
+
+/* skip offscreen chat rows so long DMs stay cheap to scroll */
+.msg-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
+html[data-theme="light"] .chat-wallpaper {
+  background-image:
+    radial-gradient(circle at 20% 15%, color-mix(in srgb, var(--color-accent) 10%, transparent), transparent 40%),
+    radial-gradient(circle at 85% 70%, rgb(88 101 242 / .08), transparent 45%),
+    radial-gradient(circle at 50% 110%, rgb(35 165 90 / .06), transparent 50%),
+    radial-gradient(rgb(6 6 7 / .06) 1px, transparent 1.5px);
+}
+
+.hub-enter { animation: fade 180ms ease-out; }
+html.reduce-motion .hub-enter { animation: none; }
 
 /* Telegram-style chat wallpaper */
 .chat-wallpaper {

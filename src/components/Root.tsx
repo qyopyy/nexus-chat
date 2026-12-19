@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, isConfigured } from "@/lib/supabase";
 import { startLiveUpdates } from "@/lib/liveUpdate";
@@ -8,11 +9,16 @@ import { startCapgo } from "@/lib/capgo";
 import { mfaNeedsChallenge } from "@/lib/mfa";
 import AuthScreen, { ResetPasswordScreen, type AuthMode } from "@/components/AuthScreen";
 import ChatDeviceLock from "./ChatDeviceLock";
-import AppShell from "@/components/AppShell";
 import SetupScreen from "@/components/SetupScreen";
 import HomeLanding from "@/components/site/HomeLanding";
 import ConnectionBanner from "@/components/ConnectionBanner";
+import BootScreen from "@/components/ui/BootScreen";
 import { startConnectionWatch } from "@/lib/reconnect";
+
+const AppShell = dynamic(() => import("@/components/AppShell"), {
+  ssr: false,
+  loading: () => <BootScreen label="Opening Nexus" />,
+});
 
 export default function Root({ mode, initialVideo, initialRelease, initialGram, initialGramPost, initialGramContent, initialUntitled }: { mode?: AuthMode; initialVideo?: string; initialRelease?: string; initialGram?: string; initialGramPost?: string; initialGramContent?: string; initialUntitled?: string }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -74,11 +80,7 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
 
   if (!isConfigured) return <><ConnectionBanner /><SetupScreen /></>;
   if (session === undefined) {
-    return (
-      <div className="grid h-full place-items-center bg-rail">
-        <div className="size-10 animate-spin rounded-full border-4 border-accent border-t-transparent" />
-      </div>
-    );
+    return <BootScreen label="Checking your session" />;
   }
   if (recovering && session) return <><ConnectionBanner /><ResetPasswordScreen onDone={() => setRecovering(false)} /></>;
   // logged-out visitors on "/" in a normal browser see the homepage; the iPhone/Android/desktop apps and installed PWA go straight to sign-in

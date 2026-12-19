@@ -21,16 +21,16 @@ export default class ErrorBoundary extends Component<Props, State> {
     if (!this.state.err) return this.props.children;
     return (
       <div className="grid h-full min-h-[200px] place-items-center bg-chat p-6 text-center">
-        <div className="max-w-sm">
-          <div className="text-4xl">⚠️</div>
-          <h2 className="mt-2 text-xl font-black">{this.props.label ?? "This view"} crashed</h2>
-          <p className="mt-1 text-sm text-sub">{this.state.err.message || "Something went wrong rendering this screen."}</p>
+        <div className="max-w-sm rounded-3xl bg-side/80 px-6 py-7 shadow-xl ring-1 ring-white/10">
+          <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-dnd/15 text-2xl">!</div>
+          <h2 className="mt-3 text-xl font-black tracking-tight">{this.props.label ?? "This view"} crashed</h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-sub">{this.state.err.message || "Something went wrong rendering this screen."}</p>
           <button
             onClick={() => {
               this.setState({ err: null });
               this.props.onReset?.();
             }}
-            className="mt-4 rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white"
+            className="mt-5 rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white transition hover:bg-accent-2 active:scale-95"
           >
             Try again
           </button>

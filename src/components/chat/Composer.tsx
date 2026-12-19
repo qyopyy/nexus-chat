@@ -15,7 +15,6 @@ import { startE2eeAutoLock } from "@/lib/e2ee";
 import { EFFECTS, playEffect, type EffectKind } from "@/lib/effects";
 import { haptic } from "@/lib/haptics";
 import { cn, formatBytes } from "@/lib/utils";
-import EmojiPicker from "@/components/ui/EmojiPicker";
 import { withCustomEmojis } from "@/lib/customEmoji";
 import Sheet from "@/components/ui/Sheet";
 import { isVoice } from "./MessageBubble";
@@ -23,7 +22,6 @@ import VoiceRecorder from "./VoiceRecorder";
 import { ComposerPlus } from "./Extras";
 import { DictateButton, ScheduledBar } from "./ScheduleMessage";
 import { cameraPreset } from "@/lib/cameraPreset";
-import PresetImageEdit from "../snap/PresetImageEdit";
 import AttachEditor, { shouldOpenAttachEditor } from "./AttachEditor";
 import { FORMAT_COLORS, VANISH_PICKS, wrapSelection } from "@/lib/chatFormat";
 import { charCountLabel, composerPlaceholder, editingEscape, extraFilesNote, firstDroppedFile, limitTone, overLimit, safeDraft, trimDraft } from "@/lib/hundred";
@@ -32,9 +30,11 @@ import { useCarMode } from "@/lib/useCarMode";
 import { duplicateSend, looksHeated } from "@/lib/chatStudio";
 import { chatAttachmentBlock } from "@/lib/attachmentLimit";
 import { roleRank } from "@/lib/theme";
-import ChatDesk from "./ChatDesk";
 
 const SnapCamera = dynamic(() => import("@/components/snap/SnapCamera"), { ssr: false });
+const EmojiPicker = dynamic(() => import("@/components/ui/EmojiPicker"), { ssr: false });
+const ChatDesk = dynamic(() => import("./ChatDesk"), { ssr: false });
+const PresetImageEdit = dynamic(() => import("../snap/PresetImageEdit"), { ssr: false });
 
 export default function Composer({
   conversationId,
@@ -278,7 +278,7 @@ export default function Composer({
   const chosen = EFFECTS.find((e) => e.id === effect);
 
   return (
-    <div className="composer shrink-0 bg-wall px-2 pt-1.5 pb-safe-2 sm:px-6 sm:pb-3">
+    <div className="composer shrink-0 border-t border-white/[.04] bg-wall/95 px-2 pt-1.5 pb-safe-2 backdrop-blur-md sm:px-6 sm:pb-3">
       <div className="mx-auto max-w-4xl">
         {car && !editingId && (
           <div className="mb-2 flex gap-2 overflow-x-auto">

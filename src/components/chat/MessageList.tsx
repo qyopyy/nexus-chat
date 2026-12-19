@@ -17,6 +17,7 @@ import { usePrefs } from "@/lib/prefs";
 import { loadBlocks } from "@/lib/blocks";
 import type { Message } from "@/lib/types";
 import { dmSeenTitle, groupSeenTitle, latestOwnId, prefersReducedMotion, seenCount, seenLabel, srNewMessage } from "@/lib/hundred";
+import EmptyState from "@/components/ui/EmptyState";
 
 const GROUP_GAP = 5 * 60 * 1000;
 
@@ -189,11 +190,7 @@ export default function MessageList({ conversationId, initialUnread }: { convers
           )}
           {loading && messages.length === 0 && <SkeletonRows />}
           {!loading && messages.length === 0 && (
-            <div className="mt-24 self-center rounded-2xl bg-black/30 px-6 py-5 text-center">
-              <div className="mb-1 text-4xl">👋</div>
-              <div className="font-semibold">No messages here yet</div>
-              <div className="text-sm text-sub">Send a message or drop a file to get things started.</div>
-            </div>
+            <EmptyState className="mt-16" icon="👋" title="No messages here yet" body="Send a message or drop a file to get things started." />
           )}
           {messages.map((m, i) => {
             const prev = messages[i - 1];
@@ -221,6 +218,7 @@ export default function MessageList({ conversationId, initialUnread }: { convers
                     <span className="rounded bg-dnd px-1.5 text-[10px] font-bold text-white">NEW</span>
                   </div>
                 )}
+                <div className="msg-row">
                 {isTimerNotice(m) ? (
                   <div className="my-2 flex items-center gap-1.5 self-center rounded-full bg-black/30 px-3 py-1 text-xs text-sub">
                     <Timer className="size-3.5" />
@@ -243,6 +241,7 @@ export default function MessageList({ conversationId, initialUnread }: { convers
                 />
                 </HiddenMessage>
                 )}
+                </div>
               </Fragment>
             );
           })}
