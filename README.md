@@ -68,6 +68,6 @@ The main application runs with Next.js. Open `http://localhost:3000`; the pre-sa
 
 Bookmark `/car` in the car browser. The landscape layout also turns on when the user agent contains `Tesla` or `QtCarBrowser`, and on a computer with `?car=1`. See [Nexus in a Tesla](docs/tesla.md). Connecting a Tesla account (battery, range, climate, and the car on the Wump map) is separate: [Tesla Fleet API](docs/tesla-fleet.md). The car screen is `/tesla`.
 
-For a production build, run `npm run build`, then `npm start`. Validate changes with `npm run typecheck` and `npm test`.
+For a production build, run `npm run build`, then `npm start`. Validate changes with `npm run typecheck` and `npm test`. The Fractured Stick web game is served from the committed `public/southpark` bundle. Rebuild it with `npm run build:southpark` after changing `src/components/games/southpark`.
 
 To run the legacy root `index.html` workspace instead, use `npm run start:static` (or `npm run dev:static` for live reload). Its pre-save entry is `http://localhost:3000/public/presave/index.html`.
