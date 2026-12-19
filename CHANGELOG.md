@@ -6,6 +6,7 @@
 - Impossible jumps and sudden accuracy downgrades are dropped. The live trail starts a new line instead of drawing a straight slash across the map.
 - Street names refresh on a finer grid. The accuracy ring shows the real GPS radius, with a good / fair / weak reading and speed on the map HUD.
 - Phone map tools stay inside the map: the right-hand buttons no longer clip at the top or collide with Search, and the explored card under the map stays fully visible.
+- Find on the Wump map lists your Nexus devices and AirPods. Devices that share a location get a pin, Ring, a fresh fix, and lost mode. AirPods keep the last place you stamp from this phone, using Nexus Locator and the phone’s location services.
 
 ## December 19, 2026 — Wump live map social
 

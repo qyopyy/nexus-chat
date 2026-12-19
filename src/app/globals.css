@@ -852,6 +852,7 @@ html.streamer .sensitive:hover { filter: none; }
 .wump-edge .wump-float.wump-slot-2 { bottom: calc(var(--wump-dock, 0px) + 4.35rem) !important; }
 .wump-edge .wump-float.wump-slot-3 { bottom: calc(var(--wump-dock, 0px) + 7.85rem) !important; }
 .wump-edge .wump-float.wump-slot-4 { bottom: calc(var(--wump-dock, 0px) + 11.35rem) !important; }
+.wump-edge .wump-float.wump-slot-5 { bottom: calc(var(--wump-dock, 0px) + 14.85rem) !important; }
 .wump-edge .wump-bottom-card { bottom: calc(var(--wump-dock, 0px) + 0.85rem) !important; }
 
 /* Night city chrome: deep black, Vice cyan, and a thin magenta edge. The map stays readable. */

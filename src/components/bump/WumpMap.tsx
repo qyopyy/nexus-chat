@@ -18,6 +18,7 @@ import {
   Play,
   Plus,
   MessageCircle,
+  Radio,
   Ruler,
   Search,
   UserPlus,
@@ -61,6 +62,10 @@ import { loadMyMoji, mojiFromId, mojiSvg, saveMyMoji, MOJI_HAIRS, MOJI_SKINS, ty
 import { WALKER_OUTFITS, buyOutfit, loadWalker, nextRank, noteWalk, rankForXp, saveWalker, type WalkerState } from "@/lib/wumpWalker";
 import WumpArcade from "./WumpArcade";
 import WumpCarDesk from "./WumpCarDesk";
+import WumpFindPanel from "./WumpFindPanel";
+import { myDevices } from "@/lib/locator";
+import { listItems } from "@/lib/nexusItems";
+import { collectFindPins, findPinColor, type FindPin } from "@/lib/wumpFind";
 import WumpAlertToggles from "./WumpAlertToggles";
 import { toast, useApp } from "@/store/app";
 import { cn } from "@/lib/utils";
@@ -192,6 +197,7 @@ export default function WumpMap({
   const markersRef = useRef<Map<string, MarkerHandle>>(new Map());
   const placeMarkersRef = useRef<Map<string, MarkerHandle>>(new Map());
   const savedMarkersRef = useRef<Map<string, MarkerHandle>>(new Map());
+  const findMarkersRef = useRef<Map<string, MarkerHandle>>(new Map());
   const accuracyRef = useRef<LCircle | null>(null);
   const trailRef = useRef<{ remove: () => void; setLatLngs?: (c: [number, number][]) => void } | null>(null);
   const trailPts = useRef<[number, number][]>([]);
@@ -258,10 +264,10 @@ export default function WumpMap({
   const [styleMenu, setStyleMenu] = useState(false);
   const [layers, setLayers] = useState(() => {
     try {
-      const raw = JSON.parse(localStorage.getItem("wump-map-layers") || "") as { friends?: boolean; checkins?: boolean; saved?: boolean };
-      return { friends: raw.friends !== false, checkins: raw.checkins !== false, saved: raw.saved !== false };
+      const raw = JSON.parse(localStorage.getItem("wump-map-layers") || "") as { friends?: boolean; checkins?: boolean; saved?: boolean; find?: boolean };
+      return { friends: raw.friends !== false, checkins: raw.checkins !== false, saved: raw.saved !== false, find: raw.find !== false };
     } catch {
-      return { friends: true, checkins: true, saved: true };
+      return { friends: true, checkins: true, saved: true, find: true };
     }
   });
   const [measuring, setMeasuring] = useState(false);
@@ -300,6 +306,8 @@ export default function WumpMap({
   const [meetBusy, setMeetBusy] = useState(false);
   const [arcade, setArcade] = useState(false);
   const [carDesk, setCarDesk] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findPins, setFindPins] = useState<FindPin[]>([]);
   const [mojiOpen, setMojiOpen] = useState(false);
   const [myMoji, setMyMoji] = useState<WumpMoji | null>(null);
   const [walker, setWalker] = useState<WalkerState | null>(null);
@@ -361,6 +369,25 @@ export default function WumpMap({
   }, [focusRequest]);
 
   useEffect(() => watchBattery((n) => setMyBattery(knownBatteryPct(n))), []);
+
+  useEffect(() => {
+    if (!me) {
+      setFindPins([]);
+      return;
+    }
+    let off = false;
+    const load = () => {
+      void Promise.all([myDevices().catch(() => []), listItems().catch(() => [])]).then(([devices, items]) => {
+        if (!off) setFindPins(collectFindPins(devices, items));
+      });
+    };
+    load();
+    const t = window.setInterval(load, 30_000);
+    return () => {
+      off = true;
+      window.clearInterval(t);
+    };
+  }, [me, findOpen]);
 
   // Wump Plus cosmetics (emoji pins, colors) for everyone on the map
   const nearbyKey = nearby.map((n) => n.user_id).sort().join(",");
@@ -547,6 +574,8 @@ export default function WumpMap({
       placeMarkersRef.current.clear();
       for (const m of savedMarkersRef.current.values()) m.remove();
       savedMarkersRef.current.clear();
+      for (const m of findMarkersRef.current.values()) m.remove();
+      findMarkersRef.current.clear();
       accuracyRef.current?.remove();
       accuracyRef.current = null;
       trailRef.current?.remove();
@@ -861,6 +890,36 @@ export default function WumpMap({
       }
     }
 
+    const wantFind = new Set<string>();
+    for (const pin of layers.find ? findPins : []) {
+      if (live && myLat != null && myLng != null && pin.kind === "device" && metersBetween({ lat: myLat, lng: myLng }, pin) < 35) continue;
+      wantFind.add(pin.id);
+      const existing = findMarkersRef.current.get(pin.id);
+      const icon = wumpPlaceIcon(L, { title: pin.lost ? `${pin.name} · lost` : pin.name, color: findPinColor(pin), large: car });
+      if (existing?.setLatLng) {
+        existing.setLatLng([pin.lat, pin.lng]);
+        existing.setIcon?.(icon);
+        continue;
+      }
+      existing?.remove();
+      const marker = L.marker([pin.lat, pin.lng], { icon }).addTo(map) as unknown as MarkerHandle;
+      marker.on?.("click", () => {
+        followRef.current = false;
+        setFollow(false);
+        userPannedRef.current = true;
+        setFindOpen(true);
+        if (map.flyTo) map.flyTo([pin.lat, pin.lng], 16, { duration: 0.55 });
+        else map.setView([pin.lat, pin.lng], 16);
+      });
+      findMarkersRef.current.set(pin.id, marker);
+    }
+    for (const [id, m] of [...findMarkersRef.current.entries()]) {
+      if (!wantFind.has(id)) {
+        m.remove();
+        findMarkersRef.current.delete(id);
+      }
+    }
+
     // Camera: follow me OR one-shot fit when first going live (not after user pans)
     if (followRef.current && live && myLat != null && myLng != null) {
       const zoom = Math.max(map.getZoom?.() ?? 15, 15);
@@ -902,6 +961,8 @@ export default function WumpMap({
     theme.pin,
     layers.friends,
     layers.saved,
+    layers.find,
+    findPins,
     car,
     myBattery,
     myMoji,
@@ -1698,6 +1759,7 @@ export default function WumpMap({
               ["friends", "Friends"],
               ["checkins", "Check-ins"],
               ["saved", "Saved places"],
+              ["find", "Find & AirPods"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -1764,6 +1826,20 @@ export default function WumpMap({
           <Crown className="size-4" />
         </button>
       )}
+      <button
+        type="button"
+        onClick={() => setFindOpen((v) => !v)}
+        className={cn(
+          "wump-glass wump-float wump-slot-5 absolute left-4 z-10 grid place-items-center rounded-full text-[#c084fc]",
+          car ? "bottom-64 size-16" : edge ? "size-11" : "bottom-[17.5rem] size-11",
+          findOpen && "bg-[#c084fc] text-[#1a1024]",
+        )}
+        aria-label="Find devices and AirPods"
+        title="Find"
+        aria-pressed={findOpen}
+      >
+        <Radio className={car ? "size-7" : "size-4"} />
+      </button>
       {onShareMode && (
         <button
           type="button"
@@ -1900,6 +1976,20 @@ export default function WumpMap({
         </button>
       </div>}
 
+      {findOpen && (
+        <WumpFindPanel
+          here={live && myLat != null && myLng != null ? { lat: myLat, lng: myLng, accuracy: myAccuracy ?? null } : null}
+          onClose={() => setFindOpen(false)}
+          onShow={(lat, lng) => {
+            followRef.current = false;
+            setFollow(false);
+            userPannedRef.current = true;
+            const map = mapRef.current;
+            if (map?.flyTo) map.flyTo([lat, lng], 16, { duration: 0.55 });
+            else map?.setView([lat, lng], 16);
+          }}
+        />
+      )}
       {arcade && <WumpArcade onClose={() => setArcade(false)} />}
       {carDesk && (
         <WumpCarDesk
