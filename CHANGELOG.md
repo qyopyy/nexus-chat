@@ -1,5 +1,13 @@
 # Changelog
 
+## December 19, 2026 — Wump live map social
+
+- Friend pins show a short live status bubble from the place and motion already on the pin. Hold a pin to wave, poke, or send another reaction without opening the full card.
+- When friends are nearby, the map offers a wave, a meet-here invite, a shared ETA when a meetup is already open, and the existing check-in.
+- Focusing a friend eases the camera. Follow-me ignores tiny GPS jitter. Clusters show initials, animate in, and list the people when zooming further would not separate them.
+- The live friend card and the Places sheet stay shorter on a phone, with a grab handle and larger close targets.
+- If a MapTiler or Stadia key is set but the style does not load, the map falls back to the keyless OpenFreeMap / Esri basemap. No new environment variables. No database migration.
+
 ## December 17, 2026 — Autopilot and assist
 
 - A linked Tesla shows Full Self-Driving, Enhanced Autopilot, or Autopilot, plus AI4, HW3, or an older computer, when the car reports them. Software version, an update in progress, Autopark ready, and speed limit mode show on the same reading.

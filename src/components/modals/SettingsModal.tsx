@@ -11,17 +11,14 @@ import { isNativeApp } from "@/lib/useMobile";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { openMicrophone, micFailure } from "@/lib/microphone";
 import { CAMERA_QUALITY_OPTIONS, effectiveCameraQuality, pickCameraQuality, useCall, leaveCall, micConstraints, updateSettings, type NoiseMode, type ScreenQuality, type VoiceQuality } from "@/lib/call";
-import AvatarStudio from "@/components/vavatar/AvatarStudio";
-import DevelopmentModePanel from "@/components/admin/DevelopmentModePanel";
+import { lazyHub } from "@/components/ui/lazyHub";
 import { updateMyProfile, uploadAvatar } from "@/lib/data";
 import { bannerBackground, bannerStyle, normalizeHex } from "@/lib/profileLook";
 import ColorPick from "@/components/ui/ColorPick";
 import { DECORATIONS, roleRank } from "@/lib/theme";
-import AppearanceSection from "./AppearanceSection";
 import LanguagePicker from "@/components/LanguagePicker";
 import { useT } from "@/lib/i18n/store";
 import { ArtistAlertsBlock, NotificationPrefsBlock } from "./ExtraSettings";
-import AdminPanel from "./AdminPanel";
 import ProfileExtras from "./ProfileExtras";
 import NameTag from "@/components/ui/NameTag";
 import { supabase } from "@/lib/supabase";
@@ -31,7 +28,11 @@ import { H, Label, Select, Slider, Toggle } from "./settingsUi";
 import NetworkSection from "./NetworkSection";
 import { AccessibilitySection, AdvancedSection, ChatPrefsBlock, ConnectionsSection, PrivacySection, UsernamesField } from "./MoreSettings";
 import TwoFactorSection from "./TwoFactorSection";
-import EmojiManager from "@/components/space/EmojiManager";
+const AvatarStudio = lazyHub(() => import("@/components/vavatar/AvatarStudio"));
+const DevelopmentModePanel = lazyHub(() => import("@/components/admin/DevelopmentModePanel"));
+const AppearanceSection = lazyHub(() => import("./AppearanceSection"));
+const AdminPanel = lazyHub(() => import("./AdminPanel"));
+const EmojiManager = lazyHub(() => import("@/components/space/EmojiManager"));
 
 type Section = "account" | "connections" | "emojis" | "privacy" | "network" | "language" | "appearance" | "accessibility" | "chat" | "voice" | "vavatar" | "notifications" | "advanced" | "admin" | "devmode";
 const ALL: Section[] = ["account", "connections", "emojis", "privacy", "network", "language", "appearance", "accessibility", "chat", "voice", "vavatar", "notifications", "advanced", "admin", "devmode"];
@@ -91,7 +92,7 @@ function SettingsSearch({ onPick }: { onPick: (s: Section) => void }) {
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t("Search settings")}
         aria-label={t("Search settings")}
-        className="w-full rounded-lg bg-rail px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/60"
+        className="h-11 w-full rounded-xl bg-rail px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/60"
       />
       {query.trim() && (
         <div className="mt-2 overflow-hidden rounded-lg bg-side ring-1 ring-white/5">

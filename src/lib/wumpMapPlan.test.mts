@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { formatWumpCard, parseWumpCard, wumpCardMessage, wumpCardPreview } from "./wumpCard.ts";
 import { KEYLESS_WUMP_TILES } from "./geo.ts";
-import { resolveWumpStyle, wumpBasemapCredit } from "./wumpMapStyle.ts";
+import { isKeyedWumpStyle, keylessWumpStyle, resolveWumpStyle, wumpBasemapCredit } from "./wumpMapStyle.ts";
 import { decodePolyline, handoffUrl, parseVia, pickRouteProvider, routeStops, valhallaEndpoint } from "./wumpRoutePlan.ts";
 
 test("keyless streets style is OpenFreeMap", () => {
@@ -17,6 +17,9 @@ test("MapTiler key wins over Stadia and is not echoed in the credit", () => {
   assert.match(String(style), /api\.maptiler\.com\/maps\/streets-v2-dark/);
   assert.match(String(style), /key=abc/);
   assert.equal(wumpBasemapCredit({ maptiler: "abc" }), "HD maps · MapTiler");
+  assert.equal(isKeyedWumpStyle(style), true);
+  assert.equal(wumpBasemapCredit({ maptiler: "abc" }, true), "OpenFreeMap · Esri satellite");
+  assert.match(String(keylessWumpStyle("dark")), /tiles\.openfreemap\.org\/styles\/dark/);
 });
 
 test("satellite without a key is a raster style", () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { Bookmark, Check, CheckCheck, Clock, Copy, Download, FileText, Flag, Forward, Lock, Pencil, Pin, Reply, SmilePlus, Sparkles, Trash2 } from "lucide-react";
 import { copyFailedMessage } from "@/lib/hundred";
 import { openReport } from "@/lib/adminTools";
@@ -18,29 +19,31 @@ import { EFFECTS, isEffect, playEffect } from "@/lib/effects";
 import { haptic } from "@/lib/haptics";
 import { cn, formatTime, QUICK_REACTIONS } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
-import EmojiPicker from "@/components/ui/EmojiPicker";
 import { EmojiText } from "@/components/ui/CustomEmoji";
 import Sheet, { SheetGroup, SheetItem } from "@/components/ui/Sheet";
 import VoicePlayer from "./VoicePlayer";
-import AttachViewer, { AttachDownloadButton } from "./AttachViewer";
-import VideoEmbed from "@/components/videos/VideoEmbed";
-import GameInvite from "@/components/games/GameInvite";
-import { ScoreChallengeCard } from "@/components/games/ScoreChallenge";
-import ServerInvite from "@/components/space/ServerInvite";
-import LinkEmbed from "./LinkEmbed";
-import AcetateEmbed from "@/components/acetate/AcetateEmbed";
+import { AttachDownloadButton } from "./AttachViewer";
 import MessageVeil from "./MessageVeil";
-import { PollCard } from "./Poll";
 import { POLL_RE } from "@/lib/polls";
 import { BUMP_PIN_RE, CAPSULE_RE, JAM_RE } from "@/lib/chatExtras";
 import { WUMP_CARD_RE } from "@/lib/wumpCard";
 import { BumpPinCard, CapsuleCard, JamCard } from "./Extras";
-import WumpPlaceCard from "@/components/maps/WumpPlaceCard";
 import { useSignedUrl } from "@/lib/storage";
 import { downloadAttachment } from "@/lib/downloadAttachment";
 import { FormattedText } from "@/lib/chatFormat";
-import ForwardPicker from "./ForwardPicker";
 import type { Message, Reaction } from "@/lib/types";
+
+const EmojiPicker = dynamic(() => import("@/components/ui/EmojiPicker"), { ssr: false });
+const AttachViewer = dynamic(() => import("./AttachViewer"), { ssr: false });
+const VideoEmbed = dynamic(() => import("@/components/videos/VideoEmbed"), { ssr: false });
+const GameInvite = dynamic(() => import("@/components/games/GameInvite"), { ssr: false });
+const ScoreChallengeCard = dynamic(() => import("@/components/games/ScoreChallenge").then((m) => ({ default: m.ScoreChallengeCard })), { ssr: false });
+const ServerInvite = dynamic(() => import("@/components/space/ServerInvite"), { ssr: false });
+const LinkEmbed = dynamic(() => import("./LinkEmbed"), { ssr: false });
+const AcetateEmbed = dynamic(() => import("@/components/acetate/AcetateEmbed"), { ssr: false });
+const PollCard = dynamic(() => import("./Poll").then((m) => ({ default: m.PollCard })), { ssr: false });
+const WumpPlaceCard = dynamic(() => import("@/components/maps/WumpPlaceCard"), { ssr: false });
+const ForwardPicker = dynamic(() => import("./ForwardPicker"), { ssr: false });
 const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s)+$/u;
 const EMPTY_REACTIONS: Reaction[] = [];
 const SWIPE = 64;
@@ -111,6 +114,7 @@ function Attachment({ m, mine }: { m: Message; mine: boolean }) {
               alt={name}
               className={cn("max-h-[min(52vh,280px)] w-auto max-w-full object-cover min-[400px]:max-h-[min(60vh,360px)]", sealPhotos && sealed && "scale-105 blur-xl")}
               loading="lazy"
+              decoding="async"
               draggable={false}
             />
           </button>
@@ -120,7 +124,7 @@ function Attachment({ m, mine }: { m: Message; mine: boolean }) {
             className="absolute right-1.5 bottom-1.5 grid size-8 place-items-center rounded-full bg-black/55 text-white opacity-95 shadow-sm hover:bg-black/70 min-[400px]:opacity-0 min-[400px]:group-hover:opacity-100"
           />
         </div>
-        <AttachViewer open={viewer} url={url} name={name} onClose={() => setViewer(false)} />
+        {viewer && <AttachViewer open={viewer} url={url} name={name} onClose={() => setViewer(false)} />}
       </>
     );
   }
@@ -649,7 +653,7 @@ function MessageBubbleImpl({
         )}
       </Sheet>
 
-      <ForwardPicker message={m} open={forwardOpen} onClose={() => setForwardOpen(false)} />
+      {forwardOpen && <ForwardPicker message={m} open={forwardOpen} onClose={() => setForwardOpen(false)} />}
     </div>
   );
 }

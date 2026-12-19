@@ -52,6 +52,9 @@ import { getPost, openGram, useGram } from "@/lib/gram";
 import { openUntitled } from "@/lib/untitled";
 import { loadMyEmojis } from "@/lib/customEmoji";
 import { lazyHub } from "@/components/ui/lazyHub";
+import BootScreen from "@/components/ui/BootScreen";
+import EmptyState from "@/components/ui/EmptyState";
+import { prefetchPrimaryHubs } from "@/lib/prefetchHubs";
 
 const GamesHub = lazyHub(() => import("@/components/games/GamesHub"));
 const AppsHub = lazyHub(() => import("@/components/apps/AppsHub"));
@@ -111,6 +114,11 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
 
   useRealtime(bootstrapped ? userId : null);
   useHandsetReporter(bootstrapped ? userId : null);
+  useEffect(() => {
+    if (!bootstrapped) return;
+    return prefetchPrimaryHubs();
+  }, [bootstrapped]);
+
   useEffect(() => {
     if (!bootstrapped) return;
     void import("@/lib/nexusCloud").then(({ syncCloudIfDue }) => syncCloudIfDue().catch(() => undefined));
@@ -292,14 +300,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
   }, []);
 
   if (!bootstrapped) {
-    return (
-      <div className="grid h-full place-items-center bg-rail">
-        <div className="flex flex-col items-center gap-4">
-          <div className="size-12 animate-spin rounded-full border-4 border-accent border-t-transparent" />
-          <p className="text-sm text-sub">Connecting…</p>
-        </div>
-      </div>
-    );
+    return <BootScreen label="Connecting" />;
   }
 
   if (isBanned(me)) return <BannedScreen profile={me!} />;
@@ -366,7 +367,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
 
       {/* main */}
       <main className={cn("h-full min-w-0 flex-1 md:flex", mobileSidebar ? "hidden" : "flex")}>
-        <div className="flex h-full min-w-0 flex-1 flex-col bg-chat">
+        <div className="hub-enter flex h-full min-w-0 flex-1 flex-col bg-chat">
           <SiteNoticeBanner />
           <ErrorBoundary label="Main view" onReset={() => useApp.setState({ hub: null, conversationId: null })}>
           {hub === "gram" ? (
@@ -399,7 +400,9 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
               {spaceId && <ChannelLockGate spaceId={spaceId} />}
             </div>
           ) : spaceId ? (
-            <div className="chat-wallpaper grid flex-1 place-items-center text-sub">Pick a channel to start chatting</div>
+            <div className="chat-wallpaper grid flex-1 place-items-center">
+              <EmptyState icon="💬" title="Pick a channel" body="Choose a channel on the left to start chatting." />
+            </div>
           ) : (
             <FriendsView />
           )}
