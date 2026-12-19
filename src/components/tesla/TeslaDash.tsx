@@ -284,7 +284,7 @@ export default function TeslaDash() {
         <div className="grid size-14 shrink-0 place-items-center rounded-2xl bg-[#e11d2e] text-2xl font-black">{car ? MODEL_MARK[car.model] : "T"}</div>
         <div className="min-w-0 flex-1">
           <div className="text-2xl font-black tracking-tight">Tesla</div>
-          <div className="truncate text-base text-white/70">
+          <div className="text-base leading-snug text-white/70">
             {updated ? `Updated ${updated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Battery, climate, and range"}
           </div>
         </div>
@@ -296,13 +296,13 @@ export default function TeslaDash() {
       {!ready ? (
         <div className="h-64 animate-pulse rounded-3xl bg-white/5" />
       ) : !signedIn ? (
-        <section className="flex flex-1 flex-col items-start justify-center gap-4 rounded-3xl bg-white/5 p-8 ring-1 ring-white/10">
+        <section className="mx-auto flex w-full max-w-2xl flex-col items-start gap-4 rounded-3xl bg-white/5 p-8 ring-1 ring-white/10">
           <h1 className="text-4xl font-black">Sign in to see your car</h1>
           <p className="max-w-xl text-xl text-white/70">This screen reads the Tesla account linked to your Nexus login. It does not send commands.</p>
           <a href="/login" className="grid min-h-14 place-items-center rounded-full bg-white px-8 text-lg font-bold text-black">Sign in</a>
         </section>
       ) : !connected ? (
-        <section className="flex flex-1 flex-col items-start justify-center gap-4 rounded-3xl bg-white/5 p-8 ring-1 ring-white/10">
+        <section className="mx-auto flex w-full max-w-2xl flex-col items-start gap-4 rounded-3xl bg-white/5 p-8 ring-1 ring-white/10">
           <h1 className="text-4xl font-black">Connect Tesla</h1>
           <p className="max-w-xl text-xl text-white/70">Nexus asks to read vehicle data and location. A sleeping car is left asleep.</p>
           <button type="button" disabled={busy} onClick={() => void connect()} className="min-h-14 rounded-full bg-white px-8 text-lg font-bold text-black disabled:opacity-60">

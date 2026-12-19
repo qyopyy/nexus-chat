@@ -1,15 +1,30 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Hash, MessageCircle, Search, Users } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Hash, MapPinned, MessageCircle, Music2, Search, Users } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { filterSwitchItems, type SwitchItem } from "@/lib/quickSwitch";
 import { openConversation, openDM } from "@/lib/data";
 import { useApp } from "@/store/app";
+import { cn } from "@/lib/utils";
+
+const KIND_LABEL: Record<SwitchItem["kind"], string> = {
+  chat: "Chat",
+  channel: "Channel",
+  friend: "Friend",
+  hub: "Hub",
+};
+
+function preview(text?: string) {
+  if (!text || text.startsWith("nx1:")) return undefined;
+  return text;
+}
 
 export default function QuickSwitcher() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  const [active, setActive] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
   const chatList = useApp((s) => s.chatList);
   const profiles = useApp((s) => s.profiles);
   const spaces = useApp((s) => s.spaces);
@@ -34,7 +49,10 @@ export default function QuickSwitcher() {
   }, []);
 
   useEffect(() => {
-    if (!open) setQ("");
+    if (!open) {
+      setQ("");
+      setActive(0);
+    }
   }, [open]);
 
   const items = useMemo(() => {
@@ -45,7 +63,7 @@ export default function QuickSwitcher() {
         id: `chat:${chat.id}`,
         kind: "chat",
         title,
-        subtitle: chat.last_message ?? undefined,
+        subtitle: preview(chat.last_message ?? undefined),
         conversationId: chat.id,
         spaceId: null,
       });
@@ -84,6 +102,15 @@ export default function QuickSwitcher() {
 
   const hits = filterSwitchItems(items, q, 14);
 
+  useEffect(() => {
+    setActive(0);
+  }, [q]);
+
+  useEffect(() => {
+    const node = listRef.current?.querySelector<HTMLElement>(`[data-switch="${active}"]`);
+    node?.scrollIntoView({ block: "nearest" });
+  }, [active, hits.length]);
+
   function go(item: SwitchItem) {
     setOpen(false);
     if (item.kind === "hub" && item.hub) {
@@ -97,6 +124,19 @@ export default function QuickSwitcher() {
     if (item.conversationId) openConversation(item.conversationId, item.spaceId ?? null);
   }
 
+  function onInputKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((n) => Math.min(hits.length - 1, n + 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((n) => Math.max(0, n - 1));
+    } else if (e.key === "Enter" && hits[active]) {
+      e.preventDefault();
+      go(hits[active]);
+    }
+  }
+
   return (
     <Modal open={open} onClose={() => setOpen(false)} title="Jump to" subtitle="Chats, channels, friends, and hubs" className="max-w-lg">
       <div className="relative mb-3">
@@ -105,29 +145,38 @@ export default function QuickSwitcher() {
           autoFocus
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          onKeyDown={onInputKey}
           placeholder="Search chats, people, channels…"
+          aria-autocomplete="list"
+          aria-controls="nexus-quick-switch"
           className="w-full rounded-xl border border-line bg-rail py-2.5 pr-3 pl-9 text-sm outline-none focus:border-accent"
         />
       </div>
-      <div className="max-h-[50dvh] space-y-1 overflow-y-auto">
-        {hits.length === 0 && <p className="py-6 text-center text-sm text-sub">No matches</p>}
-        {hits.map((item) => (
+      <div id="nexus-quick-switch" ref={listRef} role="listbox" className="max-h-[50dvh] min-h-40 space-y-1 overflow-y-auto">
+        {hits.length === 0 && <p className="py-10 text-center text-sm text-sub">No matches</p>}
+        {hits.map((item, i) => (
           <button
             key={item.id}
+            type="button"
+            role="option"
+            data-switch={i}
+            aria-selected={i === active}
+            onMouseEnter={() => setActive(i)}
             onClick={() => go(item)}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-hover"
+            className={cn("flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left", i === active ? "bg-hover" : "hover:bg-hover")}
           >
-            <span className="grid size-8 place-items-center rounded-lg bg-panel text-sub">
-              {item.kind === "channel" ? <Hash className="size-4" /> : item.kind === "friend" ? <Users className="size-4" /> : <MessageCircle className="size-4" />}
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-panel text-sub">
+              {item.kind === "channel" ? <Hash className="size-4" /> : item.kind === "friend" ? <Users className="size-4" /> : item.hub === "bump" ? <MapPinned className="size-4" /> : item.hub === "music" ? <Music2 className="size-4" /> : <MessageCircle className="size-4" />}
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold">{item.title}</span>
               {item.subtitle && <span className="block truncate text-xs text-sub">{item.subtitle}</span>}
             </span>
+            <span className="shrink-0 text-[10px] font-semibold tracking-wide text-faint uppercase">{KIND_LABEL[item.kind]}</span>
           </button>
         ))}
       </div>
-      <p className="mt-3 text-center text-[11px] text-sub">Ctrl/⌘ + K</p>
+      <p className="mt-3 text-center text-[11px] text-sub">↑↓ to move · Enter to open · Ctrl/⌘ + K</p>
     </Modal>
   );
 }

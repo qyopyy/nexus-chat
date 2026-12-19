@@ -70,12 +70,12 @@ export default function WumpExplorePanel({
               style={{ width: `${Math.max(pct, pct > 0 ? 2 : 0)}%` }}
             />
           </div>
-          <div className="mt-2 flex flex-wrap gap-1">
+          <div className="mt-2 flex gap-1 overflow-x-auto pb-0.5">
             {EXPLORE_MILESTONES.map((mark) => (
               <span
                 key={mark}
                 className={cn(
-                  "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                  "shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
                   pct >= mark ? "bg-emerald-400/15 text-emerald-200" : "bg-white/5 text-sub",
                 )}
               >
@@ -83,11 +83,6 @@ export default function WumpExplorePanel({
               </span>
             ))}
           </div>
-          {stats.has_location && (
-            <p className="mt-1.5 text-[11px] text-sub">
-              {stats.explored_local.toLocaleString()} nearby cells · {stats.explored_all.toLocaleString()} total
-            </p>
-          )}
         </div>
         {username && onOpenProfile && (
           <button

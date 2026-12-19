@@ -2,7 +2,7 @@
 
 import { emojiPlain } from "@/lib/customEmoji";
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, Phone, Radio, Search, ShieldCheck, SquarePen, Users } from "lucide-react";
+import { ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, MessageSquare, Phone, Radio, Search, ShieldCheck, SquarePen, Users } from "lucide-react";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { useApp, openModal } from "@/store/app";
@@ -146,9 +146,9 @@ export default function HomeSidebar() {
           onClick={() => setGlobalSearch(true)}
           title="Search messages"
           aria-label="Search messages"
-          className="grid size-9 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt"
+          className="grid size-9 shrink-0 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt"
         >
-          <Search className="size-[18px]" />
+          <MessageSquare className="size-[18px]" />
         </button>
         <NotificationBellButton className="size-9 text-sub hover:text-txt" />
         {visible.length > 1 && (

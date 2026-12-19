@@ -30,11 +30,14 @@ function CountUp({ value }: { value: number }) {
 /** live public numbers for the homepage — refreshes every 30 s */
 export default function LiveStats({ compact }: { compact?: boolean }) {
   const [s, setS] = useState<Stats | null>(null);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     let alive = true;
     const load = () =>
-      void supabase.rpc("public_stats").then(({ data }) => {
-        if (alive && data) setS(data as Stats);
+      void supabase.rpc("public_stats").then(({ data, error }) => {
+        if (!alive) return;
+        if (!error && data) setS(data as Stats);
+        setReady(true);
       });
     load();
     const t = setInterval(() => {
@@ -58,8 +61,20 @@ export default function LiveStats({ compact }: { compact?: boolean }) {
   return (
     <div className={compact ? "grid grid-cols-2 gap-2" : "grid grid-cols-2 gap-3 sm:grid-cols-4"}>
       {items.map(([label, v, g], i) => (
-        <div key={label} className="site-rise rounded-2xl bg-white/[.05] p-4 ring-1 ring-white/10 backdrop-blur sm:p-5" style={{ animationDelay: `${i * 90}ms` }}>
-          <div className={`bg-gradient-to-r ${g} bg-clip-text text-2xl font-black tabular-nums text-transparent sm:text-4xl`}>{v === undefined ? "—" : <CountUp value={v} />}</div>
+        <div key={label} className="site-rise min-h-[5.5rem] rounded-2xl bg-white/[.05] p-4 ring-1 ring-white/10 backdrop-blur sm:min-h-[6.5rem] sm:p-5" style={{ animationDelay: `${i * 90}ms` }}>
+          {v === undefined ? (
+            ready ? (
+              <div className="min-h-8 text-2xl font-black tabular-nums text-white/35 sm:min-h-10 sm:text-4xl">—</div>
+            ) : (
+              <div className="min-h-8 sm:min-h-10">
+                <span className="inline-block h-8 w-16 animate-pulse rounded-md bg-white/10 sm:h-10" />
+              </div>
+            )
+          ) : (
+            <div className={`min-h-8 bg-gradient-to-r ${g} bg-clip-text text-2xl font-black tabular-nums text-transparent sm:min-h-10 sm:text-4xl`}>
+              <CountUp value={v} />
+            </div>
+          )}
           <div className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-white/60 sm:text-sm">
             {i === 0 && <span className="size-1.5 animate-pulse rounded-full bg-[#36d39a]" />}
             {label}

@@ -1,5 +1,12 @@
 # Changelog
 
+## December 19, 2026 — Steadier chat, stats, and Tesla screens
+
+- The quick switcher moves with the arrow keys and keeps a fixed result area. Message search shows the chat name and stays open while a new query loads.
+- Home and phone chat lists use a separate message-search button, so the list search field stays clear.
+- Public stat cards keep their height while numbers load. Tesla sign-in and connect cards no longer stretch across the whole screen.
+- Explored-area milestones stay on one row.
+
 ## December 19, 2026 — Chat jump, Wump milestones, and quieter Vercel use
 
 - Ctrl/⌘ + K opens a quick switcher for chats, channels, friends, Wump, and Music. Home can search messages across chats. Jump-to-message loads older history when the target is not in the latest page.

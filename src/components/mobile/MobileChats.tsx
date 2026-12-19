@@ -2,7 +2,7 @@
 
 import { emojiPlain } from "@/lib/customEmoji";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Archive, ArchiveRestore, BellOff, Bell, CheckCheck, Mail, Mic, Phone, Pin, PinOff, Search, Settings, SquarePen, Users, X } from "lucide-react";
+import { Archive, ArchiveRestore, BellOff, Bell, CheckCheck, Mail, MessageSquare, Mic, Phone, Pin, PinOff, Search, Settings, SquarePen, Users, X } from "lucide-react";
 import { useApp, openModal } from "@/store/app";
 import { usePrefs, toggleArchive, toggleMute, togglePin } from "@/store/prefs";
 import { createNestFolder, useSpacePrefs } from "@/lib/spacePrefs";
@@ -20,6 +20,7 @@ import SwipeRow from "./SwipeRow";
 import LargeTitle from "./LargeTitle";
 import { useT } from "@/lib/i18n/store";
 import NotificationPanel, { NotificationBellButton } from "@/components/chat/NotificationPanel";
+import GlobalSearch from "@/components/chat/GlobalSearch";
 import type { ChatListItem } from "@/lib/types";
 import EmptyState from "@/components/ui/EmptyState";
 
@@ -49,6 +50,7 @@ export default function MobileChats() {
   const { pinned, muted, archived } = usePrefs();
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState(false);
   const [menu, setMenu] = useState<ChatListItem | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
@@ -140,6 +142,7 @@ export default function MobileChats() {
           <NotificationPanel mobile />
         </div>
 
+        <GlobalSearch open={globalSearch} onClose={() => setGlobalSearch(false)} />
         {/* search */}
         <div className="flex items-center gap-2 px-4 pb-3">
           <div className="relative flex-1">
@@ -157,6 +160,14 @@ export default function MobileChats() {
               </button>
             )}
           </div>
+          <button
+            type="button"
+            onClick={() => setGlobalSearch(true)}
+            className="grid size-10 shrink-0 place-items-center rounded-full text-accent active:bg-white/10"
+            aria-label="Search messages"
+          >
+            <MessageSquare className="size-[20px]" />
+          </button>
           {searching && (
             <button
               onClick={() => {
