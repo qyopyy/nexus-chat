@@ -290,7 +290,7 @@ export class UI {
       const s = loadSettings();
       const form = document.createElement('div');
       form.className = 'list';
-      form.appendChild(this.select('Graphics', ['auto', 'low', 'medium', 'high', 'ultra'], s.quality, (v) => { s.quality = v as Settings['quality']; saveSettings(s); this.onChange(); }));
+      form.appendChild(this.select('Graphics', ['auto', 'low', 'medium', 'high', 'ultra', 'cinematic'], s.quality, (v) => { s.quality = v as Settings['quality']; saveSettings(s); this.onChange(); }));
       form.appendChild(this.slider('Music', s.music, (v) => { s.music = v; saveSettings(s); this.onChange(); }));
       form.appendChild(this.slider('Effects', s.sfx, (v) => { s.sfx = v; saveSettings(s); this.onChange(); }));
       form.appendChild(this.select('Text size', ['normal', 'big', 'bigger'], s.text, (v) => { s.text = v as Settings['text']; saveSettings(s); this.applySettings(s); }));

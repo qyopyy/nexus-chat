@@ -9,10 +9,11 @@ import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js';
 import { GAME_DB } from './data/db';
 import { paperCanvas } from './paper';
+import { townLine } from './chatter';
 import type { KidLook } from './look';
 import type { Game } from './sim';
 
-export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
+export type QualityName = 'low' | 'medium' | 'high' | 'ultra' | 'cinematic';
 
 const S = 0.02;
 
@@ -24,7 +25,7 @@ export function detectQuality(): QualityName {
   const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory || 4;
   if (iphone) return 'medium';
   if (mobile) return cores >= 8 ? 'medium' : 'low';
-  if (cores >= 8 && mem >= 8) return 'ultra';
+  if (cores >= 8 && mem >= 8) return 'cinematic';
   if (cores >= 4) return 'high';
   return 'medium';
 }
@@ -37,17 +38,24 @@ const VignetteShader = {
 };
 
 const PaperShader = {
-  uniforms: { map: { value: null as THREE.Texture | null }, hurt: { value: 0 }, pixel: { value: 0 } },
+  uniforms: { map: { value: null as THREE.Texture | null }, hurt: { value: 0 }, pixel: { value: 0 }, talk: { value: 0 } },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `uniform sampler2D map; uniform float hurt; uniform float pixel; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D map; uniform float hurt; uniform float pixel; uniform float talk; varying vec2 vUv;
     void main(){
       vec2 uv = vUv;
-      if (pixel > 0.5) uv = floor(uv * 32.0) / 32.0;
+      if (pixel > 0.5) uv = floor(uv * 48.0) / 48.0;
       vec4 c = texture2D(map, uv);
-      if (c.a < 0.35) discard;
-      float bands = 5.0;
-      c.rgb = floor(c.rgb * bands + 0.15) / bands;
-      c.rgb = mix(c.rgb, vec3(1.0, 0.25, 0.2), hurt);
+      if (c.a < 0.4) discard;
+      float grain = fract(sin(dot(uv, vec2(12.9898, 78.233))) * 43758.5453);
+      c.rgb *= 0.9 + grain * 0.12;
+      float bands = 6.0;
+      c.rgb = floor(c.rgb * bands + 0.12) / bands;
+      vec2 mouth = uv - vec2(0.5, 0.62);
+      float open = smoothstep(0.05, 0.018, length(mouth * vec2(1.7, 2.8)));
+      c.rgb = mix(c.rgb, vec3(0.09, 0.05, 0.07), open * talk);
+      float edge = smoothstep(0.48, 0.18, abs(uv.x - 0.5));
+      c.rgb += vec3(0.07, 0.09, 0.14) * (1.0 - edge) * 0.45;
+      c.rgb = mix(c.rgb, vec3(1.0, 0.28, 0.22), hurt);
       gl_FragColor = c;
     }`
 };
@@ -82,7 +90,8 @@ export class View {
   private fast = 0;
   private builtZone = '';
   private epoch = -1;
-  private actorMeshes: { mesh: THREE.Mesh; key: string }[] = [];
+  private actorMeshes: { mesh: THREE.Mesh; shadow: THREE.Mesh; key: string }[] = [];
+  private clock = 0;
   private tileMeshes: THREE.Mesh[] = [];
   private look = new THREE.Vector3();
   private camPos = new THREE.Vector3(8, 9, 18);
@@ -161,16 +170,19 @@ export class View {
     const shadows = q !== 'low';
     this.renderer.shadowMap.enabled = shadows;
     this.sun.castShadow = shadows;
-    const map = q === 'ultra' ? 4096 : q === 'high' ? 2048 : 1024;
+    const map = q === 'cinematic' || q === 'ultra' ? 4096 : q === 'high' ? 2048 : 1024;
     if (shadows) this.sun.shadow.mapSize.set(map, map);
     this.bloom.enabled = q !== 'low';
-    this.bloom.strength = q === 'ultra' ? 0.32 : q === 'high' ? 0.22 : 0.12;
+    this.bloom.strength = q === 'cinematic' ? 0.4 : q === 'ultra' ? 0.32 : q === 'high' ? 0.22 : 0.12;
     if (this.ssao) this.ssao.enabled = false;
     this.fxaa.enabled = q === 'low' || q === 'medium';
-    if (this.smaa) this.smaa.enabled = q === 'high' || q === 'ultra';
-    const n = q === 'ultra' ? 900 : q === 'high' ? 520 : q === 'medium' ? 240 : 90;
+    if (this.smaa) this.smaa.enabled = q === 'high' || q === 'ultra' || q === 'cinematic';
+    const n = q === 'cinematic' || q === 'ultra' ? 900 : q === 'high' ? 520 : q === 'medium' ? 240 : 90;
     const attr = this.snow.geometry.getAttribute('position') as THREE.BufferAttribute;
     this.snow.geometry.setDrawRange(0, n);
+    const snowMat = this.snow.material as THREE.PointsMaterial;
+    snowMat.size = q === 'cinematic' ? 0.05 : 0.08;
+    snowMat.opacity = q === 'cinematic' ? 0.62 : 0.85;
     attr.needsUpdate = true;
     this.resize();
   }
@@ -181,6 +193,7 @@ export class View {
     if (this.quality === 'low') return Math.min(1, dpr) * 0.7;
     if (this.quality === 'medium') return iphone ? 1 : Math.min(1.25, dpr);
     if (this.quality === 'high') return Math.min(1.5, dpr);
+    if (this.quality === 'ultra') return Math.min(1.75, dpr);
     return Math.min(2, dpr);
   }
 
@@ -200,6 +213,33 @@ export class View {
     this.fxaa.uniforms.resolution.value.set(1 / (w * pixelRatio), 1 / (h * pixelRatio));
   }
 
+  private paperTile(color: string) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const g = canvas.getContext('2d');
+    if (!g) return this.tex(canvas);
+    g.fillStyle = color;
+    g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = 'rgba(15,23,42,0.16)';
+    g.lineWidth = 2;
+    for (let i = 0; i < 8; i++) {
+      g.beginPath();
+      g.moveTo(0, i * 16);
+      g.lineTo(128, i * 16 + 5);
+      g.stroke();
+    }
+    for (let i = 0; i < 28; i++) {
+      g.fillStyle = i % 2 ? 'rgba(255,255,255,0.4)' : 'rgba(100,116,139,0.22)';
+      g.fillRect((i * 41) % 120, (i * 17) % 120, 7, 3);
+    }
+    const t = this.tex(canvas);
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(16, 10);
+    return t;
+  }
+
   private tex(canvas: HTMLCanvasElement) {
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace;
@@ -212,7 +252,12 @@ export class View {
   private paperMaterial(id: string, era: string, color: string, pixel: boolean, look?: KidLook | null) {
     const map = this.tex(paperCanvas(id, era, color, pixel, look));
     const mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: map }, hurt: { value: 0 }, pixel: { value: pixel ? 1 : 0 } },
+      uniforms: {
+        map: { value: map },
+        hurt: { value: 0 },
+        pixel: { value: pixel ? 1 : 0 },
+        talk: { value: 0 }
+      },
       vertexShader: PaperShader.vertexShader,
       fragmentShader: PaperShader.fragmentShader,
       transparent: true,
@@ -226,7 +271,27 @@ export class View {
     const mat = this.paperMaterial(id, era, color, pixel, look);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.55), mat);
     mesh.castShadow = false;
-    return { mesh, key: '' };
+    const ink = new THREE.Mesh(
+      mesh.geometry,
+      new THREE.MeshBasicMaterial({
+        map: mat.uniforms.map.value as THREE.Texture,
+        color: '#0b1020',
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      })
+    );
+    ink.scale.set(1.07, 1.07, 1);
+    ink.position.z = -0.03;
+    ink.renderOrder = -1;
+    mesh.add(ink);
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.42, 16),
+      new THREE.MeshBasicMaterial({ color: '#0b1020', transparent: true, opacity: 0.28, depthWrite: false })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.04;
+    return { mesh, shadow, key: '' };
   }
 
   private buildArena() {
@@ -268,12 +333,19 @@ export class View {
     const snowCol = new THREE.Color(z.bgSnow || '#e8eef5');
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(z.width * S + 8, z.height * S + 8),
-      new THREE.MeshStandardMaterial({ color: snowCol, roughness: 0.92, metalness: 0.02 })
+      new THREE.MeshStandardMaterial({ color: snowCol, map: this.paperTile(z.bgSnow || '#e8eef5'), roughness: 0.96, metalness: 0 })
     );
     ground.rotation.x = -Math.PI / 2;
     ground.position.set((z.width * S) / 2, 0, (z.height * S) / 2);
     ground.receiveShadow = true;
     this.world.add(ground);
+    const curb = new THREE.Mesh(
+      new THREE.PlaneGeometry(z.width * S, 2.85),
+      new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.95, metalness: 0 })
+    );
+    curb.rotation.x = -Math.PI / 2;
+    curb.position.set((z.width * S) / 2, 0.012, (z.roadY || 690) * S);
+    this.world.add(curb);
     const road = new THREE.Mesh(
       new THREE.PlaneGeometry(z.width * S, 2.4),
       new THREE.MeshStandardMaterial({ color: z.is8Bit ? '#166534' : '#94a3b8', roughness: 0.8, metalness: 0.05 })
@@ -289,18 +361,42 @@ export class View {
     ns.rotation.x = -Math.PI / 2;
     ns.position.set((z.width * S) / 2, 0.021, (z.height * S) / 2);
     this.world.add(ns);
-    const wallMat = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0.06 });
+    const wallMat = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0, emissive: color, emissiveIntensity: 0.22 });
     const roofMat = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.08 });
     for (const b of z.buildings) {
       const w = b.w * S;
       const d = b.h * S;
       const h = 2.1 + Math.min(1.6, b.h / 180);
       const group = new THREE.Group();
+      const shell = new THREE.Mesh(new THREE.BoxGeometry(w + 0.28, h + 0.16, d + 0.28), new THREE.MeshStandardMaterial({ color: '#0b1020', roughness: 1 }));
+      shell.position.y = h / 2;
+      group.add(shell);
       const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat(b.color));
       body.position.y = h / 2;
       body.castShadow = true;
       body.receiveShadow = true;
       group.add(body);
+      const glass = new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.15, emissive: '#0284c7', emissiveIntensity: 0.35 });
+      const trim = new THREE.MeshStandardMaterial({ color: '#0b1020', roughness: 1 });
+      const doorMat = new THREE.MeshStandardMaterial({ color: '#c2410c', roughness: 0.55, emissive: '#9a3412', emissiveIntensity: 0.25 });
+      for (const face of [1, -1]) {
+        const front = face * (d / 2 + 0.24);
+        for (let wi = 0; wi < 2; wi++) {
+          const wx = -w * 0.26 + wi * w * 0.52;
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.86, 0.08), trim);
+          frame.position.set(wx, h * 0.64, front);
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.1), glass);
+          pane.position.set(wx, h * 0.64, front + face * 0.02);
+          group.add(frame, pane);
+        }
+        const door = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.05, 0.1), doorMat);
+        door.position.set(0, 0.58, front);
+        group.add(door);
+      }
+      const roofInk = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 1.48, 4), new THREE.MeshStandardMaterial({ color: '#0b1020', roughness: 1 }));
+      roofInk.position.y = h + 0.42;
+      roofInk.rotation.y = Math.PI / 4;
+      group.add(roofInk);
       const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.72, 1.35, 4), roofMat(b.roofColor || '#334155'));
       roof.position.y = h + 0.45;
       roof.rotation.y = Math.PI / 4;
@@ -372,6 +468,15 @@ export class View {
     }
   }
 
+  private npcSpot(npc: { id: string; x: number; y: number }, i: number, game: Game) {
+    const stroll = game.stroll[npc.id];
+    const lane = ((i * 5) % 3 - 1) * 64;
+    return {
+      x: npc.x + (stroll?.ox || 0) + lane,
+      y: npc.y + (stroll?.oy || 0) + ((i % 2) * 40 - 20)
+    };
+  }
+
   private faceCamera(obj: THREE.Object3D) {
     obj.quaternion.copy(this.camera.quaternion);
   }
@@ -379,14 +484,14 @@ export class View {
   private syncActors(game: Game) {
     const z = zoneOf(game.currentZoneId);
     const pixel = !!z.is8Bit;
-    const want: { id: string; x: number; y: number; era: string; hurt: number; bob: number; combat: boolean; col: number; row: number; tag?: string; look?: KidLook | null; coat?: string }[] = [];
+    const want: { id: string; x: number; y: number; era: string; hurt: number; bob: number; combat: boolean; col: number; row: number; tag?: string; look?: KidLook | null; coat?: string; face?: number; talk?: number }[] = [];
     if (game.combat.active) {
       for (const u of game.combat.units) {
         if (u.hp <= 0) continue;
         want.push({ id: u.id, x: 0, y: 0, era: u.team === 'ally' ? game.era : 'hero', hurt: u.hurtFlash > 0 ? 0.65 : 0, bob: 0, combat: true, col: u.col, row: u.row });
       }
     } else {
-      want.push({ id: 'newkid', x: game.player.x, y: game.player.y, era: game.era, hurt: 0, bob: Math.sin(game.player.walkPhase) * 0.06, combat: false, col: 0, row: 0, tag: 'me', look: game.look, coat: game.look.coat });
+      want.push({ id: 'newkid', x: game.player.x, y: game.player.y, era: game.era, hurt: 0, bob: Math.sin(game.player.walkPhase) * 0.08, combat: false, col: 0, row: 0, tag: 'me', look: game.look, coat: game.look.coat, face: game.player.facing, talk: game.player.isMoving ? 0 : (Math.sin(this.clock * 3) > 0.65 ? 1 : 0) });
       for (const r of game.remotes) {
         want.push({ id: 'newkid', x: r.x, y: r.y, era: 'fantasy', hurt: 0, bob: 0, combat: false, col: 0, row: 0, tag: r.id, look: r.look, coat: r.look?.coat || '#38bdf8' });
       }
@@ -394,7 +499,25 @@ export class View {
         const f = game.followersPos[i];
         if (f) want.push({ id, x: f.x, y: f.y, era: game.era, hurt: 0, bob: Math.sin(f.phase) * 0.05, combat: false, col: 0, row: 0 });
       });
-      for (const npc of z.npcs) want.push({ id: npc.charId, x: npc.x, y: npc.y, era: game.era, hurt: 0, bob: 0, combat: false, col: 0, row: 0 });
+      z.npcs.forEach((npc: { id: string; charId: string; x: number; y: number }, i: number) => {
+        const spot = this.npcSpot(npc, i, game);
+        const x = spot.x;
+        const y = spot.y;
+        const near = Math.hypot(x - game.player.x, y - game.player.y) < 220;
+        want.push({
+          id: npc.charId,
+          x,
+          y,
+          era: game.era,
+          hurt: 0,
+          bob: Math.sin(this.clock * 2.2 + x) * 0.04,
+          combat: false,
+          col: 0,
+          row: 0,
+          face: game.player.x >= x ? 1 : -1,
+          talk: near && Math.sin(this.clock * 5 + npc.x) > 0.2 ? 1 : 0
+        });
+      });
       for (const en of game.enemyStates) want.push({ id: en.charId, x: en.curX, y: en.curY, era: 'hero', hurt: en.stunTimer > 0 ? 0.25 : 0, bob: Math.sin(en.walkPhase) * 0.05, combat: false, col: 0, row: 0 });
       for (const prop of z.props) {
         if (game.lootedProps[prop.id]) continue;
@@ -407,20 +530,32 @@ export class View {
       const key = `${a.tag || a.id}|${a.era}|${pixel && !a.combat}|${coat}|${a.look?.hat || ''}|${a.look?.skin || ''}`;
       let slot = this.actorMeshes[i];
       if (!slot || slot.key !== key) {
-        if (slot) slot.mesh.removeFromParent();
+        if (slot) {
+          slot.mesh.removeFromParent();
+          slot.shadow.removeFromParent();
+        }
         const made = this.makeActor(a.id, a.era, coat, pixel && !a.combat, a.look);
-        slot = { mesh: made.mesh, key };
+        slot = { mesh: made.mesh, shadow: made.shadow, key };
         this.actorMeshes[i] = slot;
       }
       const px = a.combat ? (a.col - 2.5) * 1.55 : a.x * S;
       const pz = a.combat ? (a.row - 1) * 1.45 : a.y * S;
       slot.mesh.position.set(px, (a.combat ? 0.9 : 0.85) + a.bob, pz);
       slot.mesh.visible = true;
-      (slot.mesh.material as THREE.ShaderMaterial).uniforms.hurt.value = a.hurt;
+      slot.mesh.scale.x = (a.face ?? 1) < 0 ? -1 : 1;
+      slot.shadow.position.set(px, 0.04, pz + 0.15);
+      slot.shadow.visible = !a.combat;
+      const paper = slot.mesh.material as THREE.ShaderMaterial;
+      paper.uniforms.hurt.value = a.hurt;
+      paper.uniforms.talk.value = a.talk ?? 0;
       const parent = a.combat ? this.arena : this.actors;
       if (slot.mesh.parent !== parent) parent.add(slot.mesh);
+      if (slot.shadow.parent !== this.actors) this.actors.add(slot.shadow);
     });
-    for (let i = want.length; i < this.actorMeshes.length; i++) this.actorMeshes[i].mesh.visible = false;
+    for (let i = want.length; i < this.actorMeshes.length; i++) {
+      this.actorMeshes[i].mesh.visible = false;
+      this.actorMeshes[i].shadow.visible = false;
+    }
   }
 
   private paintTiles(game: Game) {
@@ -505,12 +640,13 @@ export class View {
     this.sun.intensity = 0.35 + day * 2.3;
     this.sun.position.set(Math.cos(t * Math.PI * 2) * 28, 6 + Math.max(0.4, elev) * 22, 10);
     this.sun.color.set(day > 0.45 ? '#fff4d6' : '#93c5fd');
-    this.hemi.intensity = 0.2 + day * 0.45;
+    this.hemi.intensity = 0.2 + day * 0.45 + (this.quality === 'cinematic' ? 0.14 : 0);
     this.ambient.intensity = 0.12 + (1 - day) * 0.22;
     this.renderer.toneMappingExposure = 0.9 + day * 0.25;
   }
 
   frame(game: Game, dt: number, menu: boolean) {
+    this.clock += dt;
     if (this.builtZone !== game.currentZoneId || this.epoch !== game.zoneEpoch) this.rebuildZone(game);
     this.dayNight(game);
     this.arena.visible = game.combat.active;
@@ -533,9 +669,9 @@ export class View {
       const px = game.player.x * S;
       const pz = game.player.y * S;
       const behind = game.player.facing > 0 ? -1 : 1;
-      const pos = new THREE.Vector3(px + behind * 0.4, 7.4, pz + 8.2);
+      const pos = new THREE.Vector3(px + behind * 0.15, 5.35, pz + 6.05);
       this.camPos.lerp(pos, 1 - Math.exp(-dt * 3.2));
-      this.look.lerp(new THREE.Vector3(px, 1.2, pz), 1 - Math.exp(-dt * 4));
+      this.look.lerp(new THREE.Vector3(px, 1.05, pz - 0.35), 1 - Math.exp(-dt * 4));
     }
     this.camera.position.copy(this.camPos);
     this.camera.position.x += (Math.random() - 0.5) * shake;
@@ -558,7 +694,7 @@ export class View {
     snowPos.needsUpdate = true;
     this.updateFx(game);
     const menuDof = menu || !game.playing;
-    this.bokeh.enabled = menuDof && (this.quality === 'high' || this.quality === 'ultra') && !this.reduceMotion;
+    this.bokeh.enabled = menuDof && (this.quality === 'high' || this.quality === 'ultra' || this.quality === 'cinematic') && !this.reduceMotion;
     try {
       this.composer.render();
     } catch {
@@ -601,6 +737,7 @@ export class View {
     };
     ctx.font = '700 14px sans-serif';
     ctx.textAlign = 'center';
+    if (game.playing && !game.combat.active) this.drawBubbles(ctx, game, project, w, h);
     for (const t of game.worldTexts) {
       const p = project(t.x, t.y, 2.2);
       if (p.z > 1) continue;
@@ -623,6 +760,67 @@ export class View {
     }
     ctx.globalAlpha = 1;
     this.drawMinimap(ctx, game, w, h);
+  }
+
+  private drawBubbles(
+    ctx: CanvasRenderingContext2D,
+    game: Game,
+    project: (x: number, y: number, height: number) => { x: number; y: number; z: number },
+    w: number,
+    h: number
+  ) {
+    const z = zoneOf(game.currentZoneId);
+    const npcs = z.npcs as { id: string; charId: string; x: number; y: number; name: string }[];
+    const near = npcs
+      .map((npc, i) => {
+        const spot = this.npcSpot(npc, i, game);
+        return { npc, x: spot.x, y: spot.y, d: Math.hypot(spot.x - game.player.x, spot.y - game.player.y) };
+      })
+      .filter((n) => n.d < 240)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 2);
+    ctx.save();
+    ctx.font = '700 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const n of near) {
+      const p = project(n.x, n.y, 2.7);
+      if (p.z > 1 || p.x < -20 || p.x > w + 20 || p.y < -20 || p.y > h + 20) continue;
+      let text = townLine(n.npc.charId, this.clock + n.npc.x * 0.01);
+      const label = n.npc.name.split(' (')[0];
+      while (ctx.measureText(text + '…').width > 300 && text.length > 12) text = text.slice(0, -1);
+      if (townLine(n.npc.charId, this.clock + n.npc.x * 0.01) !== text) text = text.trimEnd() + '…';
+      const tw = Math.max(ctx.measureText(text).width, ctx.measureText(label).width);
+      const bw = tw + 22;
+      const bh = 40;
+      const x = Math.max(10, Math.min(w - bw - 10, p.x - bw / 2));
+      let y = p.y - bh;
+      if (x < 560 && y < 188) y = 196;
+      y = Math.max(12, Math.min(h - bh - 120, y));
+      const cx = x + bw / 2;
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = '#fffdf6';
+      ctx.strokeStyle = '#0b1020';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(x, y, bw, bh, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 7, y + bh - 1);
+      ctx.lineTo(cx, y + bh + 9);
+      ctx.lineTo(cx + 7, y + bh - 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1d4ed8';
+      ctx.font = '700 11px sans-serif';
+      ctx.fillText(label, cx, y + 13);
+      ctx.fillStyle = '#0b1020';
+      ctx.font = '700 13px sans-serif';
+      ctx.fillText(text, cx, y + 28);
+    }
+    ctx.restore();
   }
 
   private drawMinimap(ctx: CanvasRenderingContext2D, game: Game, w: number, h: number) {

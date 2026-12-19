@@ -74,6 +74,7 @@ export class Game {
   keys: Record<string, boolean> = {};
   touch = { x: 0, y: 0 };
   enemyStates: EnemyState[] = [];
+  stroll: Record<string, { ox: number; oy: number; phase: number }> = {};
   worldTexts: WorldText[] = [];
   fx: FxEvent[] = [];
   shake = 0;
@@ -217,10 +218,10 @@ export class Game {
     this.player.vx = 0;
     this.player.vy = 0;
     this.trail = [];
-    for (let i = 0; i < 40; i++) this.trail.push({ x: spawnX - i * 1.5, y: spawnY, facing: this.player.facing });
+    for (let i = 0; i < 48; i++) this.trail.push({ x: spawnX - i * 8, y: spawnY + (i % 2) * 10, facing: this.player.facing });
     this.followersPos.forEach((f, idx) => {
-      f.x = spawnX - (idx + 1) * 42;
-      f.y = spawnY;
+      f.x = spawnX - (idx + 1) * 120;
+      f.y = spawnY + (idx + 1) * 28;
     });
     this.enemyStates = z.enemies
       .filter((e: EnemyState) => !this.defeatedEncounters[e.id])
@@ -745,7 +746,7 @@ export class Game {
       if (this.trail.length > 60) this.trail.pop();
     }
     this.followersPos.forEach((f, idx) => {
-      const node = this.trail[Math.min(this.trail.length - 1, (idx + 1) * 7)];
+      const node = this.trail[Math.min(this.trail.length - 1, (idx + 1) * 14)];
       const dx = node.x - f.x;
       const dy = node.y - f.y;
       if (Math.hypot(dx, dy) > 4) {
@@ -769,6 +770,16 @@ export class Game {
         void haptic('medium');
         return;
       }
+    }
+    for (const npc of z.npcs) {
+      let step = this.stroll[npc.id];
+      if (!step) {
+        step = { ox: 0, oy: 0, phase: (npc.x % 9) * 0.4 };
+        this.stroll[npc.id] = step;
+      }
+      step.phase += dt;
+      step.ox = Math.sin(step.phase * 0.65) * 42;
+      step.oy = Math.cos(step.phase * 0.4) * 16;
     }
   }
 
