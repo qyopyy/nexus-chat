@@ -168,6 +168,10 @@ export type LMap = {
   getCenter?: () => { lat: number; lng: number };
   getBearing?: () => number;
   resetNorth?: () => void;
+  /** MapLibre tilt. Absent on engines that cannot pitch. */
+  setPitch?: (pitch: number) => void;
+  getPitch?: () => number;
+  project?: (c: [number, number]) => { x: number; y: number };
 };
 export type LTileLayer = { addTo: (m: LMap) => LTileLayer; remove?: () => void };
 export type LCircle = {
@@ -243,6 +247,7 @@ export const WUMP_STYLE_LABEL: Record<WumpMapStyle, string> = { streets: "Street
 const MT = process.env.NEXT_PUBLIC_MAPTILER_KEY || "";
 type TileDef = { url: string; attr: string; maxZoom: number; subdomains?: string; tileSize?: number; zoomOffset?: number; overlay?: { url: string; attr: string; subdomains?: string } };
 const OSM_STREETS = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+/** Esri World Imagery. Zoom 19 is the sharpest keyless satellite these tiles publish. */
 const ESRI_SATELLITE = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 /** Place names for the satellite hybrid. CARTO's label tiles have required an API key since September 2026 and otherwise render as a watermark. */
 const ESRI_LABELS = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
@@ -251,11 +256,11 @@ const ESRI_LABELS = "https://server.arcgisonline.com/ArcGIS/rest/services/Refere
 export const KEYLESS_WUMP_TILES: Record<WumpMapStyle, TileDef> = {
   streets: { url: OSM_STREETS, attr: "© OpenStreetMap contributors", maxZoom: 19 },
   dark: { url: OSM_STREETS, attr: "© OpenStreetMap contributors", maxZoom: 19 },
-  satellite: { url: ESRI_SATELLITE, attr: "© Esri, Maxar, Earthstar Geographics", maxZoom: 18 },
+  satellite: { url: ESRI_SATELLITE, attr: "© Esri, Maxar, Earthstar Geographics", maxZoom: 19 },
   hybrid: {
     url: ESRI_SATELLITE,
     attr: "© Esri, Maxar, Earthstar Geographics",
-    maxZoom: 18,
+    maxZoom: 19,
     overlay: { url: ESRI_LABELS, attr: "© Esri" },
   },
   outdoors: { url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", attr: "© OpenStreetMap © OpenTopoMap (CC-BY-SA)", maxZoom: 17, subdomains: "abc" },
@@ -339,6 +344,8 @@ export const wumpAvatarIcon = (
     username?: string | null;
     heading?: number | null;
     stale?: boolean;
+    /** Larger pin and label for the Tesla browser. */
+    large?: boolean;
     /** Wump Plus: emoji instead of the initial + gold glow */
     emoji?: string | null;
     plus?: boolean;
@@ -346,26 +353,41 @@ export const wumpAvatarIcon = (
     focus?: boolean;
     /** my location marker style */
     arrow?: "classic" | "arrow" | "beam" | "orb" | "ghost" | "comet";
+    /** Short chips: battery, speed, Home, music. One row, not a second name pill. */
+    badges?: string[];
+    /** Cartoon face SVG. Used instead of the initial. */
+    face?: string | null;
   },
 ) => {
   if (opts.me && opts.arrow && opts.arrow !== "classic" && opts.arrow !== "ghost") return wumpArrowIcon(L, opts.arrow, opts.color || "#0ea5e9", opts.heading ?? null, !!opts.plus, opts.emoji ?? null);
   const ring = opts.me && !opts.plus ? "#38bdf8" : opts.color || "#22c55a";
-  const glyph = opts.emoji
-    ? `<span style="font-size:20px;line-height:1">${escHtml(opts.emoji.slice(0, 16))}</span>`
-    : `<span style="font:800 15px system-ui;color:#fff">${escHtml(opts.initial.slice(0, 1).toUpperCase())}</span>`;
+  const box = opts.large ? 64 : 44;
+  const glyphSize = opts.large ? 26 : 20;
+  const initialSize = opts.large ? 22 : 15;
+  const glyph = opts.face
+    ? `<span style="display:block;width:${box - 8}px;height:${box - 8}px;border-radius:999px;overflow:hidden;background:#fff">${opts.face}</span>`
+    : opts.emoji
+    ? `<span style="font-size:${glyphSize}px;line-height:1">${escHtml(opts.emoji.slice(0, 16))}</span>`
+    : `<span style="font:800 ${initialSize}px system-ui;color:#fff">${escHtml(opts.initial.slice(0, 1).toUpperCase())}</span>`;
   const glow = opts.plus ? `,0 0 0 2px #facc15,0 0 16px rgba(250,204,21,.75)` : "";
   const pulse = opts.me || opts.focus
-    ? `<span style="position:absolute;left:-4px;top:2px;width:52px;height:52px;border-radius:999px;border:2px solid ${opts.focus ? "#facc15" : "#38bdf8"};opacity:.55;animation:wump-pulse 1.6s ease-out infinite"></span>`
+    ? `<span style="position:absolute;left:${opts.large ? -6 : -4}px;top:${opts.large ? 0 : 2}px;width:${opts.large ? box + 12 : 52}px;height:${opts.large ? box + 12 : 52}px;border-radius:999px;border:${opts.large ? 3 : 2}px solid ${opts.focus ? "#facc15" : "#38bdf8"};opacity:.55;${opts.large ? "" : "animation:wump-pulse 1.6s ease-out infinite"}"></span>`
     : "";
   const opacity = opts.stale ? 0.45 : opts.arrow === "ghost" ? 0.5 : 1;
-  const place = opts.place ? escHtml(opts.place.slice(0, 28)) : "";
-  const user = opts.username ? escHtml(`@${opts.username.slice(0, 18)}`) : "";
-  const meta = opts.label ? escHtml(opts.label) : "";
-  const lines = [user, place, meta].filter(Boolean);
+  const place = opts.place ? escHtml(opts.place.slice(0, opts.large ? 36 : 28)) : "";
+  const user = !opts.me && opts.username ? escHtml(`@${opts.username.slice(0, opts.large ? 22 : 18)}`) : "";
+  const meta = !opts.me && opts.label ? escHtml(opts.label) : "";
+  const lines = opts.me ? [place || "You"] : [user, place, meta].filter(Boolean).slice(0, 2);
+  const badges = (opts.badges || []).map((b) => escHtml(b)).filter(Boolean).slice(0, 3);
+  const badgeRow = badges.length
+    ? `<span style="position:absolute;left:50%;top:-2px;transform:translateX(-50%);white-space:nowrap;background:rgba(6,10,16,.92);color:#fff;font:800 9px system-ui;padding:1px 5px;border-radius:999px;border:1px solid rgba(255,255,255,.4)">${badges.join(" · ")}</span>`
+    : "";
+  const labelPx = opts.large ? 16 : 9;
+  const labelWidth = opts.large ? 220 : 148;
   const sub =
     lines.length > 0
-      ? `<span style="position:absolute;left:50%;bottom:-${Math.max(14, lines.length * 12)}px;transform:translateX(-50%);white-space:nowrap;background:rgba(15,23,42,.9);color:#fff;font:700 9px system-ui;padding:2px 6px;border-radius:10px;text-align:center;line-height:1.25;max-width:148px;overflow:hidden;text-overflow:ellipsis">${lines
-          .map((l, i) => `<span style="display:block;${i === 0 && user ? "color:#7dd3fc" : i === 0 && place ? "" : "opacity:.9"}">${l}</span>`)
+      ? `<span style="position:absolute;left:50%;bottom:-${Math.max(opts.large ? 22 : 14, lines.length * (opts.large ? 20 : 12))}px;transform:translateX(-50%);white-space:nowrap;background:rgba(6,10,16,.94);color:#fff;font:800 ${labelPx}px system-ui;padding:${opts.large ? "5px 10px" : "2px 6px"};border-radius:12px;border:1px solid rgba(255,255,255,.45);text-align:center;line-height:1.25;max-width:${labelWidth}px;overflow:hidden;text-overflow:ellipsis">${lines
+          .map((l, i) => `<span style="display:block;${i === 0 && user ? "color:#b9ecff" : "color:#fff"}">${l}</span>`)
           .join("")}</span>`
       : "";
   const cone =
@@ -374,14 +396,15 @@ export const wumpAvatarIcon = (
       : "";
   return L.divIcon({
     className: "",
-    iconSize: [44, 56],
-    iconAnchor: [22, 28],
-    html: `<div style="position:relative;width:44px;height:56px;opacity:${opacity}">
+    iconSize: [box, box + 16],
+    iconAnchor: [box / 2, box / 2 + 6],
+    html: `<div style="position:relative;width:${box}px;height:${box + 16}px;opacity:${opacity}">
       ${cone}
-      <div style="position:absolute;left:0;top:6px;width:44px;height:44px;border-radius:999px;background:${ring};box-shadow:0 4px 14px rgba(0,0,0,.35)${glow};display:grid;place-items:center;border:3px solid #fff">
+      <div style="position:absolute;left:0;top:6px;width:${box}px;height:${box}px;border-radius:999px;background:${ring};box-shadow:0 4px 14px rgba(0,0,0,.45)${glow};display:grid;place-items:center;border:${opts.large ? 4 : 3}px solid #fff">
         ${glyph}
       </div>
       ${pulse}
+      ${badgeRow}
       ${opts.plus ? `<span style="position:absolute;right:-3px;top:2px;width:16px;height:16px;border-radius:999px;background:#facc15;color:#000;font:900 10px system-ui;display:grid;place-items:center;border:2px solid #fff">✦</span>` : ""}
       ${sub}
     </div>
@@ -421,16 +444,19 @@ function wumpArrowIcon(L: LeafletNS, kind: "arrow" | "beam" | "orb" | "comet", c
 }
 
 /** Pinned profile place marker on the Wump map */
-export const wumpPlaceIcon = (L: LeafletNS, opts: { title: string; color?: string }) => {
+export const wumpPlaceIcon = (L: LeafletNS, opts: { title: string; color?: string; large?: boolean }) => {
   const color = opts.color || "#f59e0b";
-  const title = escHtml(opts.title.slice(0, 32));
+  const title = escHtml(opts.title.slice(0, opts.large ? 40 : 32));
+  const w = opts.large ? 44 : 28;
+  const svgH = opts.large ? 52 : 36;
+  const font = opts.large ? 16 : 9;
   return L.divIcon({
     className: "",
-    iconSize: [28, 40],
-    iconAnchor: [14, 36],
-    html: `<div style="position:relative;width:28px;height:40px">
-      <svg viewBox="0 0 28 36" width="28" height="36"><path d="M14 35s12-12.6 12-21A12 12 0 0 0 2 14c0 8.4 12 21 12 21z" fill="${color}" stroke="#fff" stroke-width="2.5"/><circle cx="14" cy="13" r="4.5" fill="#fff"/></svg>
-      <span style="position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:2px;white-space:nowrap;background:rgba(15,23,42,.88);color:#fff;font:700 9px system-ui;padding:2px 6px;border-radius:999px;max-width:120px;overflow:hidden;text-overflow:ellipsis">${title}</span>
+    iconSize: [w, svgH + 8],
+    iconAnchor: [w / 2, svgH],
+    html: `<div style="position:relative;width:${w}px;height:${svgH + 8}px">
+      <svg viewBox="0 0 28 36" width="${w}" height="${svgH}"><path d="M14 35s12-12.6 12-21A12 12 0 0 0 2 14c0 8.4 12 21 12 21z" fill="${color}" stroke="#fff" stroke-width="${opts.large ? 3 : 2.5}"/><circle cx="14" cy="13" r="4.5" fill="#fff"/></svg>
+      <span style="position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:2px;white-space:nowrap;background:rgba(6,10,16,.94);color:#fff;font:800 ${font}px system-ui;padding:${opts.large ? "5px 10px" : "2px 6px"};border-radius:999px;border:1px solid rgba(255,255,255,.45);max-width:${opts.large ? 220 : 120}px;overflow:hidden;text-overflow:ellipsis">${title}</span>
     </div>`,
   });
 };

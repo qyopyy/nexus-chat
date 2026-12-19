@@ -85,9 +85,9 @@ test('pre-save migration security and scheduler behavior in real PostgreSQL', {
       grant select,insert,update,delete on storage.objects to authenticated;
     `);
     await db.query('insert into auth.users(id) values ($1),($2)', [ALICE, BOB]);
-    await db.exec(await readFile(new URL('../supabase/migrations/20261121180000_presave_service.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261125114606_presave_service.sql', import.meta.url), 'utf8'));
     const legacy = await createCampaign(db, ALICE, 'before-design-migration', { theme: 'paper', published: true });
-    await db.exec(await readFile(new URL('../supabase/migrations/20261123120000_presave_design.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261125114621_presave_design.sql', import.meta.url), 'utf8'));
 
     await t.test('appearance migration keeps existing campaigns and backfills all defaults', async () => {
       const stored = (await db.query('select * from public.presave_campaigns where id=$1', [legacy.id])).rows[0];

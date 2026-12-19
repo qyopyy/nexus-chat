@@ -28,7 +28,7 @@ import EffectsLayer from "./effects/EffectsLayer";
 import ButtonFxBoot from "./ButtonFxBoot";
 import WelcomeSplash from "./WelcomeSplash";
 import ErrorBoundary from "./ErrorBoundary";
-import { useIsMobile } from "@/lib/useMobile";
+import { useCarMode, useCompactNav } from "@/lib/useCarMode";
 import { useHandsetReporter } from "@/lib/handset";
 import PhoneCommandHost from "@/components/phone/PhoneCommandHost";
 import { startSpotifySync } from "@/lib/spotifyUser";
@@ -45,6 +45,7 @@ import UpdateReadyPill from "./ui/UpdateReadyPill";
 import WhatsNew from "./ui/WhatsNew";
 import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import MaintenanceGate from "./MaintenanceGate";
+import ShieldGate from "./ShieldGate";
 import { useStudio, videosGo } from "@/store/studio";
 import { releaseByCode } from "@/lib/protect";
 import { getPost, openGram, useGram } from "@/lib/gram";
@@ -74,7 +75,8 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
   const mobileSidebar = useApp((s) => s.mobileSidebar);
   const bootstrapped = useApp((s) => s.bootstrapped);
   const me = useApp((s) => s.profiles[userId]);
-  const mobile = useIsMobile();
+  const car = useCarMode();
+  const mobile = useCompactNav();
   const hub = useApp((s) => s.hub);
   const spaceKey = useApp((s) => s.spaces.map((x) => x.id).join(","));
 
@@ -223,7 +225,15 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
     const bump = q.get("bump");
     const yt = q.get("yt");
     const watchLiveId = q.get("watchLive");
-    if (watchLiveId) {
+    const tesla = q.get("tesla");
+    if (tesla) {
+      window.history.replaceState(null, "", "/");
+      const reason = q.get("reason");
+      const message = reason === "config" ? "Tesla isn't configured on this server." : reason === "denied" ? "Tesla connection was cancelled." : reason === "revoked" ? "Tesla access expired. Connect again." : "Couldn't connect Tesla.";
+      if (tesla === "connected") toast("Tesla connected", "success");
+      else toast(message, "error");
+      openModal("settings", "connections");
+    } else if (watchLiveId) {
       window.history.replaceState(null, "", "/");
       useApp.setState({ hub: "live", mobileTab: "videos" });
       void import("@/lib/live").then(({ watchLive }) => watchLive(watchLiveId).catch(() => toast("Couldn't open that live stream", "error")));
@@ -298,7 +308,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
 
   if (hub === "studio") {
     return (
-      <MaintenanceGate>
+      <ShieldGate><MaintenanceGate>
         <Studio />
         <IncomingCall />
         <InvitePopup />
@@ -311,13 +321,13 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         <EffectsLayer />
         <ButtonFxBoot />
         <WelcomeSplash name={welcomeName} />
-      </MaintenanceGate>
+      </MaintenanceGate></ShieldGate>
     );
   }
 
   if (mobile) {
     return (
-      <MaintenanceGate>
+      <ShieldGate><MaintenanceGate>
         <MobileShell />
         <IncomingCall />
         <InvitePopup />
@@ -330,17 +340,17 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         <EffectsLayer />
         <ButtonFxBoot />
         <WelcomeSplash name={welcomeName} />
-      </MaintenanceGate>
+      </MaintenanceGate></ShieldGate>
     );
   }
 
   return (
-    <MaintenanceGate>
+    <ShieldGate><MaintenanceGate>
     <div className="flex h-full w-full overflow-hidden bg-rail">
       {/* rail + sidebar */}
       <div className={cn("h-full shrink-0 md:flex", mobileSidebar ? "flex w-full md:w-auto" : "hidden")}>
         <ServerRail />
-        <aside className="flex h-full w-full flex-col bg-side md:w-[320px]">
+        <aside className={cn("h-full w-full flex-col bg-side md:w-[320px]", car && hub === "bump" ? "hidden" : "flex")}>
           <div className="min-h-0 flex-1">
             {spaceId ? (
               <ErrorBoundary label="Server" onReset={() => useApp.setState({ spaceId: null, conversationId: null })}>
@@ -395,7 +405,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
           )}
           </ErrorBoundary>
         </div>
-        {showMembers && conversationId && !hub && (
+        {showMembers && conversationId && !hub && !car && (
           <div className="hidden h-full w-[260px] shrink-0 border-l border-black/20 bg-side lg:block">
             <MemberList conversationId={conversationId} />
           </div>
@@ -418,6 +428,6 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
       <ButtonFxBoot />
       <WelcomeSplash name={welcomeName} />
     </div>
-    </MaintenanceGate>
+    </MaintenanceGate></ShieldGate>
   );
 }

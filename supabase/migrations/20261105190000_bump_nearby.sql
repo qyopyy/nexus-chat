@@ -77,25 +77,33 @@ create policy bump_presence_select on public.bump_presence
   using (public.bump_can_see(user_id, auth.uid()));
 
 drop policy if exists bump_presence_upsert on public.bump_presence;
+drop policy if exists bump_presence_insert on public.bump_presence;
 create policy bump_presence_insert on public.bump_presence
   for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists bump_presence_update on public.bump_presence;
 create policy bump_presence_update on public.bump_presence
   for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists bump_presence_delete on public.bump_presence;
 create policy bump_presence_delete on public.bump_presence
   for delete to authenticated using (user_id = auth.uid());
 
+drop policy if exists bump_family_select on public.bump_family;
 create policy bump_family_select on public.bump_family
   for select to authenticated
   using (user_id = auth.uid() or member_id = auth.uid());
+drop policy if exists bump_family_write on public.bump_family;
 create policy bump_family_write on public.bump_family
   for all to authenticated
   using (user_id = auth.uid())
   with check (user_id = auth.uid());
 
+drop policy if exists bump_invites_select on public.bump_invites;
 create policy bump_invites_select on public.bump_invites
   for select to authenticated using (creator_id = auth.uid() or true);
+drop policy if exists bump_invites_insert on public.bump_invites;
 create policy bump_invites_insert on public.bump_invites
   for insert to authenticated with check (creator_id = auth.uid());
+drop policy if exists bump_invites_update on public.bump_invites;
 create policy bump_invites_update on public.bump_invites
   for update to authenticated using (creator_id = auth.uid() or true);
 
@@ -149,55 +157,9 @@ begin
 end;
 $$;
 
-create or replace function public.bump_nearby(p_radius_m double precision default 400)
-returns table (
-  user_id uuid,
-  lat double precision,
-  lng double precision,
-  accuracy_m double precision,
-  visible text,
-  label text,
-  updated_at timestamptz,
-  meters double precision
-)
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  me uuid := auth.uid();
-  mylat double precision;
-  mylng double precision;
-  deg double precision;
-begin
-  if me is null then raise exception 'not authenticated'; end if;
-  select p.lat, p.lng into mylat, mylng from bump_presence p where p.user_id = me;
-  if mylat is null then raise exception 'publish your location first'; end if;
-  deg := greatest(0.002, least(0.2, (coalesce(p_radius_m, 400) / 111320.0) * 1.35));
-  return query
-  select
-    p.user_id,
-    p.lat,
-    p.lng,
-    p.accuracy_m,
-    p.visible,
-    p.label,
-    p.updated_at,
-    (6371000 * 2 * asin(sqrt(
-      power(sin(radians(p.lat - mylat) / 2), 2) +
-      cos(radians(mylat)) * cos(radians(p.lat)) *
-      power(sin(radians(p.lng - mylng) / 2), 2)
-    )))::double precision as meters
-  from bump_presence p
-  where p.user_id <> me
-    and p.updated_at > now() - interval '20 minutes'
-    and p.lat between mylat - deg and mylat + deg
-    and p.lng between mylng - deg and mylng + deg
-    and public.bump_can_see(p.user_id, me)
-  order by meters asc
-  limit 80;
-end;
-$$;
+-- Skipped: this copy must not replace bump_nearby. Postgres cannot change an existing function's return columns, and the applied migration already defines it.
+select 1;
+
 
 create or replace function public.bump_create_invite(p_kind text default 'family')
 returns text

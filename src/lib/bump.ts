@@ -4,6 +4,8 @@ import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { loadProfiles } from "./data";
 import { getDeviceLocation, requestLocationPermission } from "./location";
+import { carLocationKindFromMessage, carLocationNotice } from "./carMode";
+import { publishCarLocation } from "./useCarMode";
 import { appleMapsLink, isAppleMapsUrl, scrapeAppleMaps, type AppleMapsPlace } from "./appleMaps";
 import { spotifyEmbed } from "./links";
 
@@ -223,24 +225,93 @@ export function bumpSpotifyTrackOk(url: string) {
   return !!bumpSpotifyTrackEmbed(url);
 }
 
-/** Battery Status API when the browser exposes it (often missing on iOS). */
+function batteryFromLevel(level: number | null | undefined): number | null {
+  if (typeof level !== "number" || !Number.isFinite(level)) return null;
+  const pct = level > 1 && level <= 100 ? Math.round(level) : Math.round(level * 100);
+  // 0 and negative (Capacitor uses -1) mean the phone did not report a level.
+  if (pct <= 0 || pct > 100) return null;
+  return pct;
+}
+
+function nativeAppRunning() {
+  if (typeof window === "undefined") return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return !!cap?.isNativePlatform?.();
+}
+
+/**
+ * Live battery percent. Keeps reading while the Wump app is running with the screen locked.
+ * A browser tab is frozen by the phone once the screen is off, so the counter only continues in the installed app.
+ */
+export function watchBattery(onLevel: (pct: number | null) => void) {
+  if (typeof window === "undefined") return () => {};
+  let stop = false;
+  const read = () => {
+    void readBatteryPct().then((n) => {
+      if (!stop) onLevel(n);
+    });
+  };
+  read();
+  const timer = window.setInterval(read, nativeAppRunning() ? 5_000 : 15_000);
+  const onShow = () => read();
+  const onPushed = (ev: Event) => {
+    if (!stop) onLevel((ev as CustomEvent<number | null>).detail ?? null);
+  };
+  document.addEventListener("visibilitychange", onShow);
+  window.addEventListener("wump-battery-level", onPushed);
+  return () => {
+    stop = true;
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", onShow);
+    window.removeEventListener("wump-battery-level", onPushed);
+  };
+}
+
+/** Capacitor Device on the native shell, then the browser Battery API. Unknown stays null — never 0. */
 export async function readBatteryPct(): Promise<number | null> {
-  if (typeof navigator === "undefined") return null;
+  if (typeof window === "undefined") return null;
+  try {
+    const cap = (window as unknown as {
+      Capacitor?: {
+        isNativePlatform?: () => boolean;
+        Plugins?: { Device?: { getBatteryInfo: () => Promise<{ batteryLevel?: number }> } };
+      };
+    }).Capacitor;
+    if (cap?.isNativePlatform?.() && cap.Plugins?.Device?.getBatteryInfo) {
+      const info = await cap.Plugins.Device.getBatteryInfo();
+      return batteryFromLevel(info?.batteryLevel);
+    }
+  } catch {
+    /* web or plugin missing */
+  }
   const nav = navigator as Navigator & { getBattery?: () => Promise<{ level: number }> };
   if (typeof nav.getBattery !== "function") return null;
   try {
     const bat = await nav.getBattery();
-    if (!bat || !Number.isFinite(bat.level)) return null;
-    return Math.max(0, Math.min(100, Math.round(bat.level * 100)));
+    return batteryFromLevel(bat?.level);
   } catch {
     return null;
   }
 }
 
+function inCarLayout() {
+  return typeof document !== "undefined" && document.documentElement.classList.contains("car-mode");
+}
+
+function toastLocationFailure(message: string) {
+  if (!inCarLayout()) {
+    toast(message, "error");
+    return;
+  }
+  const note = publishCarLocation(carLocationKindFromMessage(message));
+  toast(note || carLocationNotice("unavailable"), "error");
+}
+
 export async function bumpPublish(visible: BumpVisible = "friends", label?: string) {
   const perm = await requestLocationPermission();
   if (perm === "denied") {
-    toast("Location is off — enable it in iPhone Settings → Nexus → Location", "error");
+    if (inCarLayout()) toastLocationFailure("Location permission denied");
+    else toast("Location is off — enable it in iPhone Settings → Nexus → Location", "error");
     return null;
   }
   try {
@@ -284,7 +355,7 @@ export async function bumpPublish(visible: BumpVisible = "friends", label?: stri
     );
     return data as BumpPresenceRow;
   } catch (e) {
-    toast(e instanceof Error ? e.message : "Location failed", "error");
+    toastLocationFailure(e instanceof Error ? e.message : "Location failed");
     return null;
   }
 }

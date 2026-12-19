@@ -11,6 +11,8 @@ import { toast } from "@/store/app";
 import { ClaimsTab, VaultTab } from "@/components/admin/AdminExtras";
 import GiftLinksPanel from "@/components/admin/GiftLinksPanel";
 import DevelopmentModePanel from "@/components/admin/DevelopmentModePanel";
+import ShieldPanel from "@/components/admin/ShieldPanel";
+import DeveloperAppsPanel from "@/components/admin/DeveloperAppsPanel";
 import { ModerationControls } from "@/components/admin/ModTools";
 import RiderDesk from "@/components/admin/RiderDesk";
 import AdminSafety from "@/components/admin/AdminSafety";
@@ -35,7 +37,7 @@ import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import type { AdminAction, AdminUserRow, Profile } from "@/lib/types";
 
-type Tab = "overview" | "members" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev" | "rider";
+type Tab = "overview" | "members" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev" | "developers" | "rider";
 const EMPTY: string[] = [];
 
 export default function AdminPanel({ focusUser }: { focusUser: string | null }) {
@@ -61,6 +63,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
     { id: "site", label: "Site settings", icon: <Settings2 className="size-4" />, min: 3 },
     { id: "gifts", label: "Gift links", icon: <Gift className="size-4" />, min: 2 },
     { id: "dev", label: "Dev mode", icon: <Construction className="size-4" />, min: 3 },
+    { id: "developers", label: "Developers", icon: <Users className="size-4" />, min: 3 },
     { id: "badges", label: "Badges", icon: <Award className="size-4" />, min: 3 },
     { id: "claims", label: "Artist claims", icon: <Mic className="size-4" />, min: 3 },
     { id: "vault", label: "File vault", icon: <Lock className="size-4" />, min: 3 },
@@ -118,7 +121,13 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
       {tab === "servers" && rank >= 3 && <ServerVerifyTab />}
       {tab === "site" && rank >= 3 && <SiteSettingsTab />}
       {tab === "gifts" && rank >= 2 && <GiftLinksPanel />}
-      {tab === "dev" && rank >= 3 && <DevelopmentModePanel variant="admin" />}
+      {tab === "dev" && rank >= 3 && (
+        <div className="space-y-6">
+          <ShieldPanel />
+          <DevelopmentModePanel variant="admin" />
+        </div>
+      )}
+      {tab === "developers" && rank >= 3 && <DeveloperAppsPanel />}
       {tab === "badges" && rank >= 3 && <BadgesTab />}
       {tab === "claims" && rank >= 3 && <ClaimsTab />}
       {tab === "vault" && rank >= 3 && <VaultTab />}

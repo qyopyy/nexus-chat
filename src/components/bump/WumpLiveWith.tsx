@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Gauge, MessageCircle, Navigation, User, X } from "lucide-react";
+import { ArrowUpRight, Gauge, Ghost, MessageCircle, Navigation, User, X } from "lucide-react";
 import type { BumpNearby } from "@/lib/bump";
 import type { LMap, LeafletNS } from "@/lib/geo";
-import { externalMapsUrl, fmtDistance } from "@/lib/wumpMapApi";
+import { externalMapsUrl, fmtDistance, fmtDuration, getRoute } from "@/lib/wumpMapApi";
+import { knownBatteryPct, walkMinutes } from "@/lib/wumpEdge";
+import { formatWumpSpeed, wumpDistanceLabel } from "@/lib/wumpUnits";
 import { useApp } from "@/store/app";
 import { wumpPresenceBits, type WumpNudgeKind } from "@/lib/wumpTogether";
-import { batteryLow, compassFromHeading, freshPin, shortPlace, speedKmh } from "@/lib/hundred";
+import { batteryLow, compassFromHeading, freshPin, shortPlace } from "@/lib/hundred";
 import WumpNudgeBar from "./WumpNudgeBar";
 import Avatar from "@/components/ui/Avatar";
 import { cn } from "@/lib/utils";
@@ -45,6 +47,10 @@ export default function WumpLiveWith({
   onMessage,
   onProfile,
   onNudge,
+  ghosted,
+  onToggleGhost,
+  docked,
+  onQuickChat,
 }: {
   mapRef: React.RefObject<LMap | null>;
   LRef: React.RefObject<LeafletNS | null>;
@@ -56,9 +62,21 @@ export default function WumpLiveWith({
   onMessage?: (id: string) => void;
   onProfile: (id: string) => void;
   onNudge?: (id: string, kind: WumpNudgeKind) => void;
+  ghosted?: boolean;
+  onToggleGhost?: () => void;
+  docked?: boolean;
+  onQuickChat?: (id: string, text: string) => void;
 }) {
   const p = useApp((s) => s.profiles[friendId]);
   const [now, setNow] = useState(() => Date.now());
+  const [, setUnitsTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setUnitsTick((n) => n + 1);
+    window.addEventListener("wump-units", bump);
+    return () => window.removeEventListener("wump-units", bump);
+  }, []);
+  const [eta, setEta] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
   const line = useRef<Removable[]>([]);
   const panned = useRef(false);
   const lastFit = useRef(0);
@@ -133,14 +151,41 @@ export default function WumpLiveWith({
   const age = friend ? Math.max(0, (now - new Date(friend.updated_at).getTime()) / 1000) : null;
   const liveNow = freshPin(age);
   const dist = friend ? (me ? metersBetween(me, [friend.lat, friend.lng]) : friend.meters) : null;
-  const kmh = speedKmh(friend?.speed_mps);
+  const speed = formatWumpSpeed(friend?.speed_mps);
   const dir = compassFromHeading(friend?.heading);
   const place = shortPlace(friend?.place_name || friend?.place_locality);
-  const lowBattery = batteryLow(friend?.battery_pct);
+  const battery = knownBatteryPct(friend?.battery_pct);
+  const lowBattery = batteryLow(battery);
   const bits = wumpPresenceBits(friend);
+  const walk = walkMinutes(dist);
+
+  const meLat = me?.[0];
+  const meLng = me?.[1];
+  const friendLat = friend?.lat;
+  const friendLng = friend?.lng;
+  useEffect(() => {
+    if (meLat == null || meLng == null || friendLat == null || friendLng == null) {
+      setEta(null);
+      return;
+    }
+    let cancel = false;
+    const guess = walkMinutes(metersBetween([meLat, meLng], [friendLat, friendLng]));
+    setEta(guess != null ? `~${guess} min walk` : null);
+    void getRoute([meLat, meLng], [friendLat, friendLng], "walk").then(
+      (route) => {
+        if (!cancel) setEta(`${fmtDuration(route.duration)} walk`);
+      },
+      () => {
+        /* keep the straight-line estimate */
+      },
+    );
+    return () => {
+      cancel = true;
+    };
+  }, [meLat, meLng, friendLat, friendLng]);
 
   return (
-    <div className="absolute inset-x-3 bottom-[7.75rem] z-30 overflow-hidden rounded-2xl bg-white/97 shadow-2xl ring-1 ring-amber-300/60 backdrop-blur-md">
+    <div className={cn("absolute inset-x-3 z-30 overflow-hidden rounded-2xl bg-white/97 shadow-2xl ring-1 ring-amber-300/60 backdrop-blur-md", docked ? "wump-bottom-card" : "bottom-[7.75rem]")}>
       <div className="flex items-center gap-3 p-3">
         <div className="relative">
           <Avatar userId={friendId} size={44} />
@@ -172,20 +217,20 @@ export default function WumpLiveWith({
       {friend && (
         <div className="grid grid-cols-3 gap-px border-t border-slate-100 bg-slate-100 text-center">
           <div className="bg-white px-2 py-2">
-            <div className="text-sm font-black text-slate-900">{dist != null ? fmtDistance(dist) : "—"}</div>
-            <div className="text-[10px] font-semibold text-slate-400">{me ? "from you" : "away"}</div>
+            <div className="text-sm font-black text-slate-900">{dist != null ? wumpDistanceLabel(dist) : "—"}</div>
+            <div className="text-[10px] font-semibold text-slate-400">{me ? "metres · kilometres" : "away"}</div>
           </div>
           <div className="bg-white px-2 py-2">
             <div className="flex items-center justify-center gap-1 text-sm font-black text-slate-900">
-              <Gauge className="size-3.5 text-slate-400" /> {kmh != null ? `${kmh} km/h` : "Still"}
+              <Gauge className="size-3.5 text-slate-400" /> {speed ?? "Still"}
             </div>
             <div className="text-[10px] font-semibold text-slate-400">speed</div>
           </div>
           <div className="bg-white px-2 py-2">
             <div className="flex items-center justify-center gap-1 text-sm font-black text-slate-900">
-              {friend.battery_pct != null ? (
+              {battery != null ? (
                 <>
-                  <span className="text-xs">🔋</span> <span className={lowBattery ? "text-red-600" : undefined}>{Math.round(friend.battery_pct)}%</span>
+                  <span className="text-xs">🔋</span> <span className={lowBattery ? "text-red-600" : undefined}>{battery}%</span>
                 </>
               ) : (
                 <>
@@ -193,9 +238,26 @@ export default function WumpLiveWith({
                 </>
               )}
             </div>
-            <div className="text-[10px] font-semibold text-slate-400">{friend.battery_pct != null ? "battery" : "heading"}</div>
+            <div className="text-[10px] font-semibold text-slate-400">{battery != null ? "battery" : "heading"}</div>
           </div>
         </div>
+      )}
+
+      {eta && <div className="border-t border-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-500">{eta}{walk ? ` · about ${walk} min on foot` : ""}</div>}
+      {onQuickChat && (
+        <form
+          className="flex gap-2 border-t border-slate-100 p-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const text = draft.trim();
+            if (!text) return;
+            onQuickChat(friendId, text);
+            setDraft("");
+          }}
+        >
+          <input value={draft} onChange={(e) => setDraft(e.target.value.slice(0, 280))} placeholder="Message" className="min-w-0 flex-1 rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-900 outline-none" />
+          <button type="submit" className="rounded-xl bg-[#ff2bd6] px-3 text-xs font-bold text-white">Send</button>
+        </form>
       )}
 
       <div className="flex gap-2 border-t border-slate-100 p-2.5">
@@ -211,6 +273,11 @@ export default function WumpLiveWith({
           <a href={externalMapsUrl([friend.lat, friend.lng], username ? `@${username}` : name, "walk")} target="_blank" rel="noreferrer" className="grid size-10 place-items-center rounded-xl bg-slate-900 text-white" aria-label="Directions" title="Directions">
             <ArrowUpRight className="size-4" />
           </a>
+        )}
+        {onToggleGhost && (
+          <button type="button" onClick={onToggleGhost} className={cn("grid size-10 place-items-center rounded-xl", ghosted ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700")} aria-label={ghosted ? "Show again" : "Ghost from this friend"} title={ghosted ? "Show again" : "Ghost"}>
+            <Ghost className="size-4" />
+          </button>
         )}
       </div>
     </div>

@@ -5,13 +5,16 @@ type Row = Record<string, string>;
 export type GtfsFiles = { routes: string; trips: string; stop_times: string; stops: string; calendar?: string; calendar_dates?: string; shapes?: string; agency?: string };
 export type BuildOpts = { days: number[]; modes?: Mode[]; shapeToleranceM?: number; now?: string };
 
-/** CSV with quotes, doubled quotes and a BOM. Returns rows keyed by header. */
-export function parseCsv(text: string): Row[] {
+function scanCsv(text: string, onRow: (cells: string[]) => void): void {
+  if (!text) return;
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  const rows: string[][] = [];
   let row: string[] = [];
   let cur = "";
   let q = false;
+  const push = () => {
+    if (row.length > 1 || row[0] !== "") onRow(row);
+    row = [];
+  };
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
     if (q) {
@@ -29,20 +32,44 @@ export function parseCsv(text: string): Row[] {
       if (c === "\r" && src[i + 1] === "\n") i++;
       row.push(cur);
       cur = "";
-      if (row.length > 1 || row[0] !== "") rows.push(row);
-      row = [];
+      push();
     } else cur += c;
   }
   if (cur !== "" || row.length) {
     row.push(cur);
-    if (row.length > 1 || row[0] !== "") rows.push(row);
+    push();
   }
-  if (!rows.length) return [];
-  const head = rows[0].map((h) => h.trim());
-  return rows.slice(1).map((r) => {
-    const o: Row = {};
-    head.forEach((h, i) => (o[h] = (r[i] ?? "").trim()));
-    return o;
+}
+
+function rowObject(head: string[], cells: string[]): Row {
+  const o: Row = {};
+  for (let i = 0; i < head.length; i++) o[head[i]] = (cells[i] ?? "").trim();
+  return o;
+}
+
+/** CSV with quotes, doubled quotes and a BOM. Returns rows keyed by header. */
+export function parseCsv(text: string): Row[] {
+  let head: string[] | null = null;
+  const out: Row[] = [];
+  scanCsv(text, (cells) => {
+    if (!head) {
+      head = cells.map((h) => h.trim());
+      return;
+    }
+    out.push(rowObject(head, cells));
+  });
+  return out;
+}
+
+/** Same CSV reader, without keeping every row. Used for stop_times and shapes. */
+export function forEachCsv(text: string, fn: (row: Row) => void): void {
+  let head: string[] | null = null;
+  scanCsv(text, (cells) => {
+    if (!head) {
+      head = cells.map((h) => h.trim());
+      return;
+    }
+    fn(rowObject(head, cells));
   });
 }
 
@@ -159,12 +186,12 @@ export function buildTimetable(f: GtfsFiles, o: BuildOpts): Out {
   }
   // stop times, grouped by trip in sequence order
   const byTrip = new Map<string, { seq: number; stop: string; arr: number | null; dep: number | null }[]>();
-  for (const s of parseCsv(f.stop_times)) {
-    if (!trips.has(s.trip_id)) continue;
+  forEachCsv(f.stop_times, (s) => {
+    if (!trips.has(s.trip_id)) return;
     const arr = parseTime(s.arrival_time);
     const dep = parseTime(s.departure_time);
     (byTrip.get(s.trip_id) ?? byTrip.set(s.trip_id, []).get(s.trip_id)!).push({ seq: Number(s.stop_sequence), stop: s.stop_id, arr, dep });
-  }
+  });
   const usedStops = new Set<string>();
   for (const [id, rows] of byTrip) {
     rows.sort((a, b) => a.seq - b.seq);
@@ -203,10 +230,10 @@ export function buildTimetable(f: GtfsFiles, o: BuildOpts): Out {
   const needed = new Set(kept.map((t) => t.shp).filter(Boolean) as string[]);
   const raw = new Map<string, { seq: number; p: [number, number] }[]>();
   if (needed.size && f.shapes) {
-    for (const s of parseCsv(f.shapes)) {
-      if (!needed.has(s.shape_id)) continue;
+    forEachCsv(f.shapes, (s) => {
+      if (!needed.has(s.shape_id)) return;
       (raw.get(s.shape_id) ?? raw.set(s.shape_id, []).get(s.shape_id)!).push({ seq: Number(s.shape_pt_sequence), p: [Number(s.shape_pt_lat), Number(s.shape_pt_lon)] });
-    }
+    });
   }
   const shapes: Out["shapes"] = {};
   for (const [id, pts] of raw) {

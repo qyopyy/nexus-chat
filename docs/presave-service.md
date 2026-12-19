@@ -62,8 +62,8 @@ The existing distribution-based `/l/[slug]` smart-link system is unchanged.
 | `public/presave/` | Standalone dashboard, editor, auth UI, and public pages |
 | `public/presave/config.js` | Public Supabase URL and publishable key |
 | `public/presave/vendor/` | Locally served, pinned Supabase SDK; no CDN script dependency |
-| `supabase/migrations/20261121180000_presave_service.sql` | Tables, RLS, validation, RPCs, artwork bucket, worker leases |
-| `supabase/migrations/20261123120000_presave_design.sql` | Additional themes, validated appearance fields, and updated public-page projection |
+| `supabase/migrations/20261125114606_presave_service.sql` | Tables, RLS, validation, RPCs, artwork bucket, worker leases |
+| `supabase/migrations/20261125114621_presave_design.sql` | Additional themes, validated appearance fields, and updated public-page projection |
 | `supabase/functions/presave/index.ts` | Supabase Edge entry |
 | `supabase/functions/presave/handler.mjs` | Request handling and Spotify workflow |
 | `supabase/functions/presave/core.mjs` | Validation, PKCE, encryption, retry logic |
@@ -78,8 +78,8 @@ Use the Supabase project that already owns Nexus accounts. `public/presave/confi
 
    | Installation state | Pre-save migration order |
    | --- | --- |
-   | Fresh pre-save installation | Apply `supabase/migrations/20261121180000_presave_service.sql`, then `supabase/migrations/20261123120000_presave_design.sql`. |
-   | Original pre-save service already installed | Apply only `supabase/migrations/20261123120000_presave_design.sql` if it has not yet been applied. |
+   | Fresh pre-save installation | Apply `supabase/migrations/20261125114606_presave_service.sql`, then `supabase/migrations/20261125114621_presave_design.sql`. |
+   | Original pre-save service already installed | Apply only `supabase/migrations/20261125114621_presave_design.sql` if it has not yet been applied. |
 
    Do not rerun an already applied migration. The design migration extends the allowed themes, adds appearance columns with defaults for existing campaigns, and updates the published-page projection. It preserves the existing ownership and MFA policies.
 
@@ -245,7 +245,7 @@ Only verified or live claims serve a page. A pending claim never does, so typing
 
 ### Rollout
 
-1. Apply `supabase/migrations/20261124120000_presave_domains.sql` (after the earlier pre-save migrations).
+1. Apply `supabase/migrations/20261125114731_presave_domains.sql` (after the earlier pre-save migrations).
 2. Redeploy the Edge Function: `supabase functions deploy presave --no-verify-jwt`.
 3. Deploy the site (new `next.config.ts` rewrite, `src/proxy.ts`, and `public/presave/*`).
 4. Optionally add the Vercel secrets above.

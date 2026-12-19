@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Bell, Link2, Shield } from "lucide-react";
 import { detectPush, enablePush, usePush } from "@/lib/push";
 import { wumpBackgroundCapable } from "@/lib/bumpBackground";
-import { toast } from "@/store/app";
+import { toast, useApp } from "@/store/app";
 import {
   fetchWumpPrivacy,
   precisionLabel,
@@ -18,7 +18,14 @@ import type { BumpVisible } from "@/lib/bump";
 import { WUMP } from "@/lib/wumpBrand";
 import { WumpProfilePrivacy } from "./WumpProfileBits";
 import WumpLookPanel from "./WumpLookPanel";
+import { loadWumpUnits, saveWumpUnits, type WumpUnits } from "@/lib/wumpUnits";
+import { WUMP_STYLE_LABEL, type WumpMapStyle } from "@/lib/geo";
+import { WALKER_OUTFITS, buyOutfit, loadWalker, rankForXp, saveWalker } from "@/lib/wumpWalker";
+import { loadMyMoji, saveMyMoji } from "@/lib/wumpMoji";
+import { loadFriendHides, loadShareMode, saveShareMode, setFriendHide, setWumpGhost } from "@/lib/wumpShareMode";
+import type { WumpShareMode } from "@/lib/wumpEdge";
 import WumpQuietHours from "./WumpQuietHours";
+import WumpAlertToggles from "./WumpAlertToggles";
 import { cn } from "@/lib/utils";
 import { privacyEventName, privacyFromRow } from "@/lib/hundred";
 import LanguagePicker from "@/components/LanguagePicker";
@@ -105,6 +112,7 @@ export default function WumpSettings({ userId }: { userId: string }) {
         </Field>
 
         <WumpQuietHours />
+        <WumpAlertToggles />
 
         <Toggle
           label="Record my trail"
@@ -164,6 +172,15 @@ export default function WumpSettings({ userId }: { userId: string }) {
 
       <WumpNotifyCard />
 
+      <WumpGhostBlock />
+      <WumpHiddenFriends />
+
+      <WumpWalkerOutfits userId={userId} />
+
+      <WumpMapStyleBlock />
+
+      <WumpUnitsBlock />
+
       <WumpLookPanel />
 
       <WumpProfilePrivacy userId={userId} />
@@ -183,6 +200,179 @@ export default function WumpSettings({ userId }: { userId: string }) {
         </ul>
       </section>
     </div>
+  );
+}
+
+function WumpHiddenFriends() {
+  const profiles = useApp((s) => s.profiles);
+  const me = useApp((s) => s.userId);
+  const friendships = useApp((s) => s.friendships);
+  const ids = friendships
+    .filter((row) => row.status === "accepted")
+    .map((row) => (row.requester_id === me ? row.addressee_id : row.requester_id));
+  const [hidden, setHidden] = useState<string[]>([]);
+  useEffect(() => {
+    void loadFriendHides().then(setHidden);
+  }, []);
+  if (ids.length === 0) return null;
+  return (
+    <section className="rounded-2xl bg-side p-4 ring-1 ring-white/5">
+      <Field label="Hide your pin from">
+        <p className="mb-2 text-[11px] text-sub">Those friends stay on your map. They stop seeing your Live pin.</p>
+        <div className="space-y-1">
+          {ids.map((id) => {
+            const name = profiles[id]?.display_name || profiles[id]?.username || "Friend";
+            const on = hidden.includes(id);
+            return (
+              <Toggle
+                key={id}
+                label={name}
+                hint={on ? "Your pin is hidden from them." : "They can see your Live pin."}
+                checked={on}
+                onChange={(hide) => {
+                  setHidden((cur) => (hide ? [...new Set([...cur, id])] : cur.filter((item) => item !== id)));
+                  void setFriendHide(id, hide).then(() => {
+                    window.dispatchEvent(new Event("wump-friend-hide"));
+                  });
+                }}
+              />
+            );
+          })}
+        </div>
+      </Field>
+    </section>
+  );
+}
+
+function WumpGhostBlock() {
+  const [mode, setMode] = useState<WumpShareMode>("precise");
+  useEffect(() => {
+    setMode(loadShareMode());
+  }, []);
+  const ghost = mode === "ghost";
+  return (
+    <section className="rounded-2xl bg-side p-4 ring-1 ring-white/5">
+      <Toggle
+        label="Ghost mode"
+        hint="Hide your Live pin from everyone. You can still see the map. Turning this off goes back to a precise pin."
+        checked={ghost}
+        onChange={(on) => {
+          const next: WumpShareMode = on ? "ghost" : "precise";
+          setMode(next);
+          saveShareMode(next);
+          void setWumpGhost(on);
+          window.dispatchEvent(new CustomEvent("wump-share-mode", { detail: next }));
+        }}
+      />
+    </section>
+  );
+}
+
+function WumpWalkerOutfits({ userId }: { userId: string }) {
+  const [walker, setWalker] = useState(() => loadWalker());
+  const [outfit, setOutfit] = useState("plain");
+  useEffect(() => {
+    setOutfit(loadMyMoji(userId).outfit || "plain");
+  }, [userId]);
+  const rank = rankForXp(walker.xp);
+  return (
+    <section className="rounded-2xl bg-side p-4 ring-1 ring-white/5">
+      <Field label="Walking outfit">
+        <p className="mb-2 text-[11px] text-sub">
+          {rank.name} · {walker.coins} coins. Outfits bought here show on your map pin.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {WALKER_OUTFITS.map((item) => {
+            const owned = walker.unlocked.includes(item.id);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={cn("rounded-full px-3 py-1.5 text-xs font-bold", outfit === item.id ? "ring-2 ring-white" : "")}
+                style={{ background: item.color, color: "#120818" }}
+                onClick={() => {
+                  let nextWalker = walker;
+                  if (!owned) {
+                    const bought = buyOutfit(walker, item.id);
+                    if (!bought.ok) {
+                      toast(bought.reason || "Not enough coins", "info");
+                      return;
+                    }
+                    nextWalker = saveWalker(bought.state);
+                    setWalker(nextWalker);
+                  }
+                  const next = { ...loadMyMoji(userId), outfit: item.id };
+                  saveMyMoji(next);
+                  setOutfit(item.id);
+                  window.dispatchEvent(new Event("wump-moji"));
+                }}
+              >
+                {item.name}
+                {owned ? "" : ` · ${item.cost}`}
+              </button>
+            );
+          })}
+        </div>
+      </Field>
+    </section>
+  );
+}
+
+function WumpMapStyleBlock() {
+  const [style, setStyle] = useState<WumpMapStyle>("streets");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("wump-map-style") as WumpMapStyle | null;
+      if (saved === "streets" || saved === "dark") setStyle(saved);
+    } catch {
+      /* private mode */
+    }
+  }, []);
+  return (
+    <section className="rounded-2xl bg-side p-4 ring-1 ring-white/5">
+      <Field label="Map style">
+        <Seg
+          value={style}
+          onChange={(value) => {
+            const next: WumpMapStyle = value === "dark" ? "dark" : "streets";
+            setStyle(next);
+            try {
+              localStorage.setItem("wump-map-style", next);
+            } catch {
+              /* private mode */
+            }
+            window.dispatchEvent(new CustomEvent("wump-map-style", { detail: next }));
+          }}
+          options={[
+            { id: "streets", label: WUMP_STYLE_LABEL.streets },
+            { id: "dark", label: WUMP_STYLE_LABEL.dark },
+          ]}
+        />
+        <p className="mt-1.5 text-[11px] text-sub">Streets or dark tiles. Satellite stays on the map for Wump Plus.</p>
+      </Field>
+    </section>
+  );
+}
+
+function WumpUnitsBlock() {
+  const [units, setUnits] = useState<WumpUnits>("metric");
+  useEffect(() => {
+    setUnits(loadWumpUnits());
+  }, []);
+  return (
+    <section className="rounded-2xl bg-side p-4 ring-1 ring-white/5">
+      <Field label="Distance units">
+        <Seg
+          value={units}
+          onChange={(value) => setUnits(saveWumpUnits(value === "imperial" ? "imperial" : "metric"))}
+          options={[
+            { id: "metric", label: "Kilometres" },
+            { id: "imperial", label: "Miles" },
+          ]}
+        />
+        <p className="mt-1.5 text-[11px] text-sub">Nearby distance and Live speed use this on this device.</p>
+      </Field>
+    </section>
   );
 }
 

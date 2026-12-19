@@ -16,6 +16,7 @@ export async function GET(req: NextRequest) {
   var h = location.hash.replace(/^#/, '');
   var p = new URLSearchParams(h);
   var token = p.get('access_token');
+  var state = p.get('state') || '';
   if (!token) {
     document.body.innerHTML = '<p>No token — close this window and try again.</p>';
     return;
@@ -32,6 +33,12 @@ export async function GET(req: NextRequest) {
       thumb: (it.snippet && it.snippet.thumbnails && it.snippet.thumbnails.default && it.snippet.thumbnails.default.url) || null
     };
     try { localStorage.setItem('nexus.youtube.channel', JSON.stringify(ch)); } catch (e) {}
+    if (state === 'originals') {
+      var exp = Date.now() + (Number(p.get('expires_in') || 3600) * 1000);
+      try { sessionStorage.setItem('nexus.yt.session', JSON.stringify({ token: token, exp: exp, channel: ch })); } catch (e) {}
+      location.replace(${JSON.stringify(origin)} + '/originals?yt=linked');
+      return;
+    }
     location.replace(${JSON.stringify(origin)} + '/?yt=linked');
   }).catch(function(e){
     document.body.innerHTML = '<p>Could not load your YouTube channel.</p>';

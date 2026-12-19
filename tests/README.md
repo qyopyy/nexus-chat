@@ -20,7 +20,7 @@ PRESAVE_PGLITE_MODULE=/tmp/nexus-presave-qa/node_modules/@electric-sql/pglite/di
   node --test tests/presave-database.test.mjs
 ```
 
-The database test loads the real original pre-save migration followed by the additive `20261123120000_presave_design.sql` migration. It stubs only the Supabase platform primitives: auth users, JWT identity functions, MFA factors, and storage metadata tables. It verifies actual PostgreSQL grants, row-level security, constraints, triggers, pagination, rate limits, job leases, all preset/custom themes, appearance defaults and bounds, and the published-page projection. It never connects to the configured Supabase project or modifies production data.
+The database test loads the applied pre-save migration `20261125114606_presave_service.sql` followed by the additive `20261125114621_presave_design.sql` migration. It stubs only the Supabase platform primitives: auth users, JWT identity functions, MFA factors, and storage metadata tables. It verifies actual PostgreSQL grants, row-level security, constraints, triggers, pagination, rate limits, job leases, all preset/custom themes, appearance defaults and bounds, and the published-page projection. It never connects to the configured Supabase project or modifies production data.
 
 Database tests explicitly report a skip if PGlite is unavailable. Set `PRESAVE_PGLITE_MODULE` when using an isolated dependency installation; an invalid explicit path fails rather than silently skipping.
 

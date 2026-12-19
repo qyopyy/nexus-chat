@@ -15,6 +15,7 @@ import {
 import { useApp } from "@/store/app";
 import { respondFriendRequest, sendFriendRequest } from "@/lib/data";
 import { formatMeters } from "@/lib/location";
+import { wumpDistanceLabel } from "@/lib/wumpUnits";
 import type { BumpNearby } from "@/lib/bump";
 import { WUMP } from "@/lib/wumpBrand";
 import { wumpPresenceBits } from "@/lib/wumpTogether";
@@ -34,6 +35,8 @@ export default function WumpFriendsPanel({
   onSharePin,
   onFindOnMap,
   onRefresh,
+  hiddenIds = [],
+  onToggleHide,
 }: {
   friendIds: string[];
   nearbyById: Map<string, BumpNearby>;
@@ -43,6 +46,8 @@ export default function WumpFriendsPanel({
   onSharePin: (id: string) => void;
   onFindOnMap?: (id: string) => void;
   onRefresh?: () => void;
+  hiddenIds?: string[];
+  onToggleHide?: (id: string, hide: boolean) => void;
 }) {
   const me = useApp((s) => s.userId);
   const friendships = useApp((s) => s.friendships);
@@ -267,7 +272,7 @@ export default function WumpFriendsPanel({
                             </span>
                             {n && (
                               <span className="rounded-full bg-emerald-500/20 px-1.5 text-[10px] font-bold text-emerald-300">
-                                {formatMeters(n.meters)}
+                                {wumpDistanceLabel(n.meters) || formatMeters(n.meters)}
                               </span>
                             )}
                           </div>
@@ -295,6 +300,11 @@ export default function WumpFriendsPanel({
                         <IconBtn label="Chat" accent onClick={() => onMessage(id)}>
                           <MessageCircle className="size-4" />
                         </IconBtn>
+                        {onToggleHide && (
+                          <IconBtn label={hiddenIds.includes(id) ? "Show on map" : "Ghost"} onClick={() => onToggleHide(id, !hiddenIds.includes(id))}>
+                            <span className="text-[10px] font-black">{hiddenIds.includes(id) ? "On" : "👻"}</span>
+                          </IconBtn>
+                        )}
                       </div>
                     </div>
                   </li>

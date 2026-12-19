@@ -76,9 +76,24 @@ export async function requestLocationPermission(): Promise<"granted" | "denied" 
   return "prompt";
 }
 
+export function geolocationSupport(): "ok" | "missing" | "insecure" {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return "missing";
+  if (window.isSecureContext === false) return "insecure";
+  if (!navigator.geolocation) return "missing";
+  return "ok";
+}
+
+function browserGeoError(err: { code?: number; message?: string }) {
+  if (err.code === 1) return "Location permission denied";
+  if (err.code === 3) return "Location timed out";
+  return err.message || "Location isn’t available in this browser";
+}
+
 export async function getDeviceLocation(opts?: { highAccuracy?: boolean; timeoutMs?: number }): Promise<DeviceLocation> {
   const high = opts?.highAccuracy !== false;
   const timeout = opts?.timeoutMs ?? 15_000;
+  const support = geolocationSupport();
+  if (support === "insecure") throw new Error("Location needs a secure page (https).");
   const geo = capGeo();
   if (geo) {
     try {
@@ -108,7 +123,7 @@ export async function getDeviceLocation(opts?: { highAccuracy?: boolean; timeout
           speed: Number.isFinite(pos.coords.speed) ? pos.coords.speed : null,
           source: "browser",
         }),
-      (err) => reject(new Error(err.message || "Location permission denied")),
+      (err) => reject(new Error(browserGeoError(err))),
       { enableHighAccuracy: high, timeout, maximumAge: 10_000 },
     );
   });
@@ -154,6 +169,10 @@ export async function watchDeviceLocation(
       onErr?.(e instanceof Error ? e.message : "Could not start location watch");
     }
   }
+  if (geolocationSupport() === "insecure") {
+    onErr?.("Location needs a secure page (https).");
+    return { stop: () => {} };
+  }
   if (!navigator?.geolocation) {
     onErr?.("Location isn’t available");
     return { stop: () => {} };
@@ -168,7 +187,7 @@ export async function watchDeviceLocation(
         speed: Number.isFinite(pos.coords.speed) ? pos.coords.speed : null,
         source: "browser",
       }),
-    (err) => onErr?.(err.message || "Location permission denied"),
+    (err) => onErr?.(browserGeoError(err)),
     { enableHighAccuracy: high, maximumAge: 5_000, timeout: 30_000 },
   );
   return {

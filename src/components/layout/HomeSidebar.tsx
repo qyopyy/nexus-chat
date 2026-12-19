@@ -164,8 +164,10 @@ export default function HomeSidebar() {
           <SquarePen className="size-[18px]" />
         </button>
       </div>
-      <DeviceBar />
-      <GuideLauncher />
+      <div className="car-extra">
+        <DeviceBar />
+        <GuideLauncher />
+      </div>
 
       {/* Telegram folder tabs */}
       <div className="flex gap-1 overflow-x-auto border-b border-black/20 px-2">
@@ -174,7 +176,8 @@ export default function HomeSidebar() {
             key={f.id}
             onClick={() => useApp.setState({ chatFilter: f.id, chatFolderId: null })}
             className={cn(
-              "relative flex items-center gap-1.5 px-3 py-2 text-sm font-medium whitespace-nowrap transition",
+              "relative flex shrink-0 items-center gap-1.5 px-3 py-2 text-sm font-medium whitespace-nowrap transition",
+              (f.id === "pinned" || f.id === "muted" || f.id === "archived") && "car-extra",
               filter === f.id ? "text-accent" : "text-sub hover:text-txt",
             )}
           >
@@ -229,28 +232,28 @@ export default function HomeSidebar() {
           {pending > 0 && <span className="rounded-full bg-dnd px-1.5 text-xs font-bold text-white">{pending}</span>}
         </button>
 
-        <a href="/share" className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
+        <a href="/share" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
           <Radio className="size-5 text-[#c6b8ff]" />
           <span className="flex-1 font-medium">Share &amp; Drop</span>
         </a>
-        <a href="/playgta" className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
+        <a href="/playgta" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
           <Gamepad2 className="size-5 text-[#f59e0b]" />
           <span className="flex-1 font-medium">PlayGTA</span>
         </a>
-        <a href="/guard" className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
+        <a href="/guard" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
           <ShieldCheck className="size-5 text-[#34d399]" />
           <span className="flex-1 font-medium">Nexus Guard</span>
         </a>
-        <a href="/convert" className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
+        <a href="/convert" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
           <Film className="size-5 text-[#fb7185]" />
           <span className="flex-1 font-medium">Video converter</span>
         </a>
-        <a href="/phone" className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
+        <a href="/phone" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
           <Phone className="size-5 text-[#c6b8ff]" />
           <span className="flex-1 font-medium">Phone Link</span>
         </a>
 
-        <a href="/presave/index.html" className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
+        <a href="/presave/index.html" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
           <Link2 className="size-5 text-[#c6b8ff]" />
           <span className="flex-1 font-medium">Pre-save links</span>
         </a>
@@ -259,18 +262,20 @@ export default function HomeSidebar() {
           <button
             type="button"
             onClick={() => openDistributionHub()}
-            className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt"
+            className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt"
           >
             <Disc3 className="size-5 text-[#e4a15a]" />
             <span className="flex-1 font-medium">Panel</span>
           </button>
         )}
 
-        <DraftVaultCard />
-        <CatchUpCard
-          chats={chatList.map((chat) => ({ id: chat.id, kind: chat.kind, name: chat.name, lastAt: chat.last_message_at }))}
-          unread={unread}
-        />
+        <div className="car-extra">
+          <DraftVaultCard />
+          <CatchUpCard
+            chats={chatList.map((chat) => ({ id: chat.id, kind: chat.kind, name: chat.name, lastAt: chat.last_message_at }))}
+            unread={unread}
+          />
+        </div>
 
         {visible.length === 0 && newContacts.length === 0 && (
           <p className="px-3 py-8 text-center text-sm text-sub">

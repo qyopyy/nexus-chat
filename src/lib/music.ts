@@ -3,6 +3,7 @@
 import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { loadProfiles } from "./data";
+import { explainSpotifyMessage } from "./spotifyTakedownParse";
 import type { ArtistClaim, ArtistComment, ArtistPage, ArtistPost } from "./types";
 
 // ------------------------------------------------------------------ Spotify proxy (edge function)
@@ -45,11 +46,12 @@ export async function sp<T>(action: string, args: Record<string, unknown> = {}):
     const e = new SpotifyError(errorText(error));
     try {
       const j = await (error as { context?: Response }).context?.json();
-      if (j?.error) e.message = j.error;
+      if (j?.error) e.message = explainSpotifyMessage(String(j.error));
       if (j?.not_configured) e.notConfigured = true;
     } catch {
       /* not json */
     }
+    e.message = explainSpotifyMessage(e.message);
     throw e;
   }
   return data as T;
@@ -223,12 +225,22 @@ export async function loadWatchlist(): Promise<Watch[]> {
 
 export async function setWatch(a: { id: string; name: string; image: string | null }, on: boolean) {
   const me = useApp.getState().userId!;
+  const { promosOn } = await import("./wumpAlerts");
   const { error } = await supabase
     .from("artist_watch")
-    .upsert({ user_id: me, spotify_id: a.id, name: a.name.slice(0, 120), image_url: a.image, active: on, ...(on ? { notify: true } : {}) }, { onConflict: "user_id,spotify_id" });
+    .upsert({ user_id: me, spotify_id: a.id, name: a.name.slice(0, 120), image_url: a.image, active: on, ...(on ? { notify: promosOn() } : {}) }, { onConflict: "user_id,spotify_id" });
   if (error) toast(errorText(error), "error");
-  else toast(on ? `Following ${a.name} — Nexus Bot will message you when they drop something new` : `Unfollowed ${a.name}`, "success");
+  else toast(on ? (promosOn() ? `Following ${a.name} — Nexus Bot will message you when they drop something new` : `Following ${a.name} — release alerts are off`) : `Unfollowed ${a.name}`, "success");
   return !error;
+}
+
+/** Turn release alerts on or off for every artist this account follows. */
+export async function setAllReleaseAlerts(notify: boolean) {
+  const me = useApp.getState().userId;
+  if (!me) return false;
+  const { error } = await supabase.from("artist_watch").update({ notify }).eq("user_id", me);
+  if (error) return false;
+  return true;
 }
 
 /** turn Nexus Bot release DMs on/off for one followed artist */

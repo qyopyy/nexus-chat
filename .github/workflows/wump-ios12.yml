@@ -1,0 +1,57 @@
+name: Wump iOS 12 (.ipa)
+
+# iPhone 5s (iOS 12.5.7, arm64). Separate from the Capacitor Wump IPA, which requires iOS 14+.
+# Opens https://nexusproject.cc/legacy/wump — ES5 map, not the modern /wump/app bundle.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ios12/**"
+      - ".github/workflows/wump-ios12.yml"
+      - ".github/scripts/build-ios12-ipa.sh"
+      - "public/legacy/**"
+      - "src/app/legacy/**"
+      - "src/lib/legacyPages.ts"
+  pull_request:
+    paths:
+      - "ios12/**"
+      - ".github/workflows/wump-ios12.yml"
+      - ".github/scripts/build-ios12-ipa.sh"
+      - "public/legacy/**"
+      - "src/app/legacy/**"
+      - "src/lib/legacyPages.ts"
+
+permissions:
+  contents: write
+
+jobs:
+  wump-ios12:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build unsigned iOS 12 IPA
+        run: bash .github/scripts/build-ios12-ipa.sh ios12/Wump WumpLegacy mobile-bump/resources/icon-1024.png hu.qyopy.wump.legacy Wump Wump-ios12.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wump-ios12-ipa
+          path: Wump-ios12.ipa
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="wump-ios12-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" Wump-ios12.ipa --repo "$GITHUB_REPOSITORY" \
+            --title "Wump iOS 12 build ${GITHUB_RUN_NUMBER}" \
+            --notes "Unsigned **Wump** IPA for iPhone 5s (iOS 12.5.7, arm64).
+
+          Bundle \`hu.qyopy.wump.legacy\`. MinimumOSVersion **12.0**.
+          Install with Sideloadly or AltStore. This is not the modern Capacitor Wump app.
+
+          Opens https://nexusproject.cc/legacy/wump
+          Raster map, email sign-in, Live pin, Precise / Blurred / Frozen / Ghost.
+          No 3D map, no background location, no Apple Music. Battery percentage is hidden because iOS 12 Safari does not report it."

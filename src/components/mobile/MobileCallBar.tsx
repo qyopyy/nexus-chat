@@ -8,6 +8,7 @@ import { openConversation } from "@/lib/data";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
+import { CALL_LINK_LABEL, getCallLink } from "@/lib/callLink";
 
 /** Floating "return to call" pill shown above the tab bar / chat while a call runs in the background */
 export default function MobileCallBar({ className }: { className?: string }) {
@@ -16,6 +17,8 @@ export default function MobileCallBar({ className }: { className?: string }) {
   const startedAt = useCall((s) => s.startedAt);
   const muted = useCall((s) => s.muted || s.deafened);
   const participants = useCall((s) => s.participants);
+  const callPingMs = useCall((s) => s.callPingMs);
+  const phase = getCallLink();
   const title = useApp((s) => conversationTitle(s, convId));
   const channel = useApp((s) => findChannel(s, convId));
   const [now, setNow] = useState(() => Date.now());
@@ -56,7 +59,7 @@ export default function MobileCallBar({ className }: { className?: string }) {
                 <i className="eq" />
                 <i className="eq" />
               </span>
-              {status === "connecting" ? "Connecting…" : `${time} · Tap to return`}
+              {phase ? CALL_LINK_LABEL[phase] : "Call"} · {callPingMs != null ? `${callPingMs} ms` : time}
             </span>
           </span>
         </button>

@@ -32,7 +32,7 @@ export const dynamic = "force-dynamic";
  *   otherwise the public OSRM demo / FOSSGIS foot & bike routers
  */
 
-type Step = { text: string; distance: number };
+type Step = { text: string; distance: number; lat?: number; lng?: number };
 
 function modeOf(v: string | null): RouteMode {
   return v === "bike" || v === "drive" ? v : "walk";
@@ -48,7 +48,7 @@ function envProvider(): RouteProvider {
 type Built = { distance: number; duration: number; coords: LatLng[]; steps: Step[] };
 
 async function fromOsrm(stops: LatLng[], mode: RouteMode, alternatives = false): Promise<Built & { alts?: Built[] }> {
-  type OsrmStep = { distance: number; name: string; maneuver: { type: string; modifier?: string } };
+  type OsrmStep = { distance: number; name: string; maneuver: { type: string; modifier?: string; location?: [number, number] } };
   type Osrm = { code: string; routes?: { distance: number; duration: number; geometry: { coordinates: [number, number][] }; legs: { steps: OsrmStep[] }[] }[] };
   const j = await getJson<Osrm>(osrmUrl(mode, stops, alternatives), {}, 12_000);
   const all = j.routes ?? [];
@@ -61,7 +61,14 @@ async function fromOsrm(stops: LatLng[], mode: RouteMode, alternatives = false):
       .flatMap((l) => l.steps)
       .filter((s) => s.distance > 0 || s.maneuver.type === "arrive")
       .slice(0, 60)
-      .map((s) => ({ text: maneuverText(s.maneuver.type, s.maneuver.modifier, s.name), distance: Math.round(s.distance) })),
+      .map((s) => {
+        const loc = s.maneuver.location;
+        return {
+          text: maneuverText(s.maneuver.type, s.maneuver.modifier, s.name),
+          distance: Math.round(s.distance),
+          ...(loc ? { lat: loc[1], lng: loc[0] } : {}),
+        };
+      }),
   });
   const main = build(all[0]);
   return alternatives && all.length > 1 ? { ...main, alts: all.slice(1, 4).map(build) } : main;
@@ -71,7 +78,7 @@ async function fromOrs(stops: LatLng[], mode: RouteMode): Promise<{ distance: nu
   const key = process.env.OPENROUTESERVICE_API_KEY || "";
   type Ors = {
     features?: {
-      properties?: { summary?: { distance: number; duration: number }; segments?: { steps?: { distance: number; instruction?: string; name?: string }[] }[] };
+      properties?: { summary?: { distance: number; duration: number }; segments?: { steps?: { distance: number; instruction?: string; name?: string; way_points?: [number, number] }[] }[] };
       geometry?: { coordinates: [number, number][] };
     }[];
   };
@@ -91,7 +98,14 @@ async function fromOrs(stops: LatLng[], mode: RouteMode): Promise<{ distance: nu
   const steps = (f.properties?.segments ?? [])
     .flatMap((seg) => seg.steps ?? [])
     .slice(0, 60)
-    .map((s) => ({ text: s.instruction || (s.name ? `Continue on ${s.name}` : "Continue"), distance: Math.round(s.distance) }));
+    .map((s) => {
+      const at = s.way_points ? coords[s.way_points[0]] : undefined;
+      return {
+        text: s.instruction || (s.name ? `Continue on ${s.name}` : "Continue"),
+        distance: Math.round(s.distance),
+        ...(at ? { lat: at[1], lng: at[0] } : {}),
+      };
+    });
   return {
     distance: Math.round(summary.distance),
     duration: Math.round(summary.duration),
@@ -106,7 +120,7 @@ async function fromValhalla(stops: LatLng[], mode: RouteMode): Promise<{ distanc
   type Val = {
     trip?: {
       summary?: { length: number; time: number };
-      legs?: { shape?: string; maneuvers?: { instruction?: string; length?: number }[] }[];
+      legs?: { shape?: string; maneuvers?: { instruction?: string; length?: number; lat?: number; lon?: number }[] }[];
     };
   };
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -130,7 +144,11 @@ async function fromValhalla(stops: LatLng[], mode: RouteMode): Promise<{ distanc
   const steps = trip.legs
     .flatMap((leg) => leg.maneuvers ?? [])
     .slice(0, 60)
-    .map((m) => ({ text: m.instruction || "Continue", distance: Math.round((m.length ?? 0) * 1000) }));
+    .map((m) => ({
+      text: m.instruction || "Continue",
+      distance: Math.round((m.length ?? 0) * 1000),
+      ...(typeof m.lat === "number" && typeof m.lon === "number" ? { lat: m.lat, lng: m.lon } : {}),
+    }));
   if (coords.length < 2) throw new Error("No route found between those points");
   return {
     distance: Math.round(trip.summary.length * 1000),

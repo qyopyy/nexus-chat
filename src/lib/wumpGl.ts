@@ -132,6 +132,11 @@ function boundsOf(pts: [number, number][]): [[number, number], [number, number]]
 
 function paddingOf(o?: Record<string, unknown>) {
   const raw = o?.padding;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    const box = raw as Record<string, unknown>;
+    const n = (key: string) => (typeof box[key] === "number" && Number.isFinite(box[key] as number) ? (box[key] as number) : 48);
+    return { top: n("top"), bottom: n("bottom"), left: n("left"), right: n("right") };
+  }
   const pair = Array.isArray(raw) ? raw.map(Number) : [Number(raw) || 40, Number(raw) || 40];
   const y = Number.isFinite(pair[0]) ? pair[0] : 40;
   const x = Number.isFinite(pair[1]) ? pair[1] : y;
@@ -489,10 +494,10 @@ export async function newWumpGlMap(
     attributionControl: { compact: true },
     cooperativeGestures,
     dragRotate: true,
-    pitchWithRotate: false,
+    pitchWithRotate: true,
     touchZoomRotate: true,
-    touchPitch: false,
-    maxPitch: 0,
+    touchPitch: true,
+    maxPitch: 60,
     fadeDuration: 0,
     refreshExpiredTiles: false,
   });
@@ -624,6 +629,12 @@ export async function newWumpGlMap(
     },
     getBearing: () => mlMap.getBearing(),
     resetNorth: () => mlMap.easeTo({ bearing: 0, pitch: 0, duration: 280 }),
+    setPitch: (pitch: number) => mlMap.easeTo({ pitch: Math.max(0, Math.min(60, pitch)), duration: 450 }),
+    getPitch: () => {
+      const pitched = mlMap as MlMap & { getPitch?: () => number };
+      return pitched.getPitch?.() ?? 0;
+    },
+    project: (c: [number, number]) => mlMap.project([c[1], c[0]]),
   };
 
   regs.set(api, reg);
