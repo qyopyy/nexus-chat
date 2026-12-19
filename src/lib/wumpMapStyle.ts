@@ -99,9 +99,20 @@ export function resolveWumpStyle(style: WumpMapStyle, keys?: WumpStyleKeys): Wum
 }
 
 /** Short credit for the style menu. Does not include the key. */
-export function wumpBasemapCredit(keys?: WumpStyleKeys): string {
+export function wumpBasemapCredit(keys?: WumpStyleKeys, fallback = false): string {
+  if (fallback) return "OpenFreeMap · Esri satellite";
   const k = keys ?? wumpStyleKeysFromEnv();
   if (k.maptiler?.trim()) return "HD maps · MapTiler";
   if (k.stadia?.trim()) return "HD maps · Stadia";
   return "OpenFreeMap · Esri satellite";
+}
+
+/** True when this style URL needs a public MapTiler or Stadia key. */
+export function isKeyedWumpStyle(style: WumpStyleValue): boolean {
+  return typeof style === "string" && /api\.maptiler\.com|tiles\.stadiamaps\.com/.test(style);
+}
+
+/** Keyless OpenFreeMap / Esri / OpenTopo style for the same map choice. */
+export function keylessWumpStyle(style: WumpMapStyle): WumpStyleValue {
+  return resolveWumpStyle(style, {});
 }

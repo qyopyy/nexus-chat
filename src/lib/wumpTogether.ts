@@ -4,6 +4,7 @@ import { supabase, errorText } from "./supabase";
 import { loadProfiles } from "./data";
 import { toast, useApp } from "@/store/app";
 import { knownBatteryPct } from "./wumpEdge";
+import { formatWumpSpeed } from "./wumpUnits";
 
 export type WumpActivity = "still" | "walk" | "bike" | "drive";
 export type WumpPlaceRole = "home" | "work" | "school";
@@ -113,7 +114,8 @@ export function wumpPresenceBits(n: {
   else if (moving === "Still" && !role) bits.push("Still");
   const battery = knownBatteryPct(n.battery_pct);
   if (battery != null) bits.push(`🔋 ${battery}%`);
-  if (n.speed_mps != null && n.speed_mps > 0.6) bits.push(`${Math.round(n.speed_mps * 3.6)} km/h`);
+  const speed = formatWumpSpeed(n.speed_mps);
+  if (speed) bits.push(speed);
   const where = n.label || n.place_name || n.place_locality;
   if (where && where !== role) bits.push(where);
   return bits;

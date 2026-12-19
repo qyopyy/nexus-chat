@@ -870,6 +870,15 @@ html.streamer .sensitive:hover { filter: none; }
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
   outline: 1px solid rgba(0, 229, 255, 0.28);
 }
+.wump-pin { transition: opacity 0.18s ease, filter 0.18s ease; }
+.wump-cluster { animation: wump-cluster-in 0.18s ease-out; }
+@keyframes wump-cluster-in {
+  from { transform: scale(0.86); opacity: 0.35; }
+  to { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wump-pin, .wump-cluster { transition: none; animation: none; }
+}
 
 .wump-look { position: relative; isolation: isolate; }
 .wump-look::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
