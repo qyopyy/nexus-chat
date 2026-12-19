@@ -6,7 +6,7 @@ import { useApp, toast } from "@/store/app";
 import { useStudio } from "@/store/studio";
 import { audioCtx, decodeFile } from "@/lib/audio";
 import { listWorks, vaultUrl, type ShieldWork } from "@/lib/shield";
-import { MAX_SECONDS, uploadSound } from "@/lib/soundboard";
+import { uploadSound } from "@/lib/soundboard";
 import { findHook, handoffText, peaksOf, renderClip, safeFile, wavBytes } from "@/lib/tiktokSound";
 import { cn } from "@/lib/utils";
 import { Card, H } from "./Studio";
@@ -141,7 +141,7 @@ export default function TikTokSound() {
   const addToNexus = async () => {
     const w = wavFile();
     if (!w || !src) return;
-    if (L > MAX_SECONDS + 0.4) return toast(`Nexus Sounds clips are up to ${MAX_SECONDS}s — shorten the clip`, "error");
+    if (!Number.isFinite(L) || L <= 0) return toast("That clip has no audio", "error");
     setBusy("Adding to your Nexus sounds…");
     try {
       const file = new File([w.bytes.buffer as ArrayBuffer], `${safeFile(name)}.wav`, { type: "audio/wav" });
@@ -306,7 +306,6 @@ export default function TikTokSound() {
                 <button disabled={!!busy || !name.trim()} onClick={() => void addToNexus()} className="flex w-full items-center justify-center gap-2 rounded-full bg-accent py-2.5 font-bold text-white disabled:opacity-50">
                   <Music className="size-4" /> {busy ?? "Add to my Nexus sounds"}
                 </button>
-                {L > MAX_SECONDS + 0.4 && <p className="text-xs text-dnd">Nexus sounds are up to {MAX_SECONDS}s — pick a shorter clip for this one.</p>}
                 <button disabled={!name.trim()} onClick={download} className="flex w-full items-center justify-center gap-2 rounded-full bg-hover py-2.5 font-bold disabled:opacity-50">
                   <Download className="size-4" /> Download TikTok-ready audio (WAV)
                 </button>

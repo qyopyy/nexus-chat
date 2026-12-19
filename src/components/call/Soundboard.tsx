@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Plus, Square, Upload, Volume2, X } from "lucide-react";
 import { useApp, toast } from "@/store/app";
 import { playSound, stopSounds, updateSettings, useCall } from "@/lib/call";
-import { BUILTINS, MAX_BYTES, MAX_SECONDS, decodeFile, deleteSound, loadMySounds, loadPinnedSounds, togglePinnedSound, uploadSound, useSounds, type Sound } from "@/lib/soundboard";
+import { BUILTINS, MAX_BYTES, decodeFile, deleteSound, loadMySounds, loadPinnedSounds, togglePinnedSound, uploadSound, useSounds, type Sound } from "@/lib/soundboard";
+import { TTS_PRESETS, cleanTts } from "@/lib/soundTts";
 import { cn } from "@/lib/utils";
 
 const EMOJIS = ["🔊", "😂", "🔥", "💀", "🎉", "👏", "😱", "🤣", "🥁", "📯", "🐐", "💯", "😎", "🤡", "👀", "🚨", "🎵", "💥", "🫡", "😭"];
@@ -18,6 +19,7 @@ export function SoundboardPanel({ onClose, className }: { onClose?: () => void; 
   const [edit, setEdit] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [pins, setPins] = useState<string[]>(() => loadPinnedSounds());
+  const [tts, setTts] = useState("");
   useEffect(() => void loadMySounds(), []);
 
   const fire = (s: Sound) => {
@@ -93,6 +95,33 @@ export function SoundboardPanel({ onClose, className }: { onClose?: () => void; 
         </div>
         <div className="mt-3 mb-1 text-[11px] font-bold tracking-wide text-sub uppercase">Nexus sounds</div>
         <div className="grid grid-cols-3 gap-1.5">{BUILTINS.map((s) => tile(s, false))}</div>
+        <div className="mt-3 mb-1 text-[11px] font-bold tracking-wide text-sub uppercase">Spoken lines</div>
+        <div className="grid grid-cols-3 gap-1.5">
+          {TTS_PRESETS.map((preset) =>
+            tile({ id: `tts:${preset.id}`, name: preset.name, emoji: preset.emoji, volume: 1, duration: 2, tts: preset.text }, false),
+          )}
+        </div>
+        <form
+          className="mt-2 flex gap-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const text = cleanTts(tts);
+            if (!text) return;
+            fire({ id: "tts:custom", name: text.slice(0, 32), emoji: "🗣️", volume: 1, duration: 2, tts: text });
+            setTts("");
+          }}
+        >
+          <input
+            value={tts}
+            onChange={(e) => setTts(e.target.value)}
+            maxLength={280}
+            placeholder="Speak a line"
+            className="min-w-0 flex-1 rounded-xl bg-white/[.07] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/50"
+          />
+          <button type="submit" disabled={!cleanTts(tts)} className="rounded-xl bg-accent px-3 text-xs font-bold text-white disabled:opacity-40">
+            Speak
+          </button>
+        </form>
       </div>
 
       <div className="mt-3 flex items-center gap-2 border-t border-white/10 pt-2.5">
@@ -123,7 +152,8 @@ function UploadSound({ onClose }: { onClose: () => void }) {
   const [emoji, setEmoji] = useState("🔊");
   const [volume, setVolume] = useState(1);
   const [start, setStart] = useState(0);
-  const [len, setLen] = useState(MAX_SECONDS);
+  const [len, setLen] = useState(0);
+  const [trim, setTrim] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const pick = useRef<HTMLInputElement>(null);
@@ -152,7 +182,8 @@ function UploadSound({ onClose }: { onClose: () => void }) {
       setBuf(b);
       setName(f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 32));
       setStart(0);
-      setLen(Math.min(MAX_SECONDS, b.duration));
+      setLen(b.duration);
+      setTrim(false);
     } catch (e) {
       toast((e as Error).message, "error");
     }
@@ -179,8 +210,7 @@ function UploadSound({ onClose }: { onClose: () => void }) {
     stopPreview();
     setBusy("Uploading…");
     try {
-      const long = buf.duration > MAX_SECONDS + 0.4;
-      await uploadSound(file, { name, emoji, volume }, buf, long || start > 0 || len < buf.duration - 0.05 ? [start, len] : undefined);
+      await uploadSound(file, { name, emoji, volume }, buf, trim ? [start, len] : undefined);
       toast(`“${name || "Sound"}” added to your soundboard`, "success");
       onClose();
     } catch (e) {
@@ -189,7 +219,6 @@ function UploadSound({ onClose }: { onClose: () => void }) {
     setBusy(null);
   };
 
-  const long = !!buf && buf.duration > MAX_SECONDS;
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}${s < 60 ? `.${Math.floor((s % 1) * 10)}` : ""}`;
 
   return (
@@ -211,7 +240,7 @@ function UploadSound({ onClose }: { onClose: () => void }) {
           >
             <Upload className="size-9" />
             <span className="font-semibold">{busy ?? "Choose an audio file"}</span>
-            <span className="text-xs">MP3, WAV, OGG, M4A, FLAC · up to 1 GB · max 30 seconds</span>
+            <span className="text-xs">MP3, WAV, OGG, M4A, FLAC · up to 1 GB · any length</span>
           </button>
         ) : (
           <div className="space-y-3">
@@ -230,7 +259,11 @@ function UploadSound({ onClose }: { onClose: () => void }) {
               </button>
             </div>
 
-            {long && <p className="rounded-lg bg-[#f0b232]/15 px-3 py-2 text-xs text-[#f0b232]">This file is {fmt(buf.duration)} long — pick the 30 seconds you want.</p>}
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={trim} onChange={(e) => setTrim(e.target.checked)} className="accent-accent" />
+              Trim this clip
+            </label>
+            {trim && (
             <div>
               <div className="mb-1 flex justify-between text-xs text-sub">
                 <span>Start {fmt(start)}</span>
@@ -247,7 +280,7 @@ function UploadSound({ onClose }: { onClose: () => void }) {
                 onChange={(e) => {
                   const v = Number(e.target.value);
                   setStart(v);
-                  setLen((l) => Math.min(l, MAX_SECONDS, buf.duration - v));
+                  setLen((l) => Math.min(l, buf.duration - v));
                 }}
                 className="vol w-full"
                 style={{ ["--fill" as string]: `${(start / Math.max(0.1, buf.duration)) * 100}%` }}
@@ -256,15 +289,16 @@ function UploadSound({ onClose }: { onClose: () => void }) {
               <input
                 type="range"
                 min={0.3}
-                max={Math.min(MAX_SECONDS, buf.duration - start)}
+                max={Math.max(0.3, buf.duration - start)}
                 step={0.05}
                 value={len}
                 onChange={(e) => setLen(Number(e.target.value))}
                 className="vol mt-2 w-full"
-                style={{ ["--fill" as string]: `${(len / Math.min(MAX_SECONDS, Math.max(0.3, buf.duration - start))) * 100}%` }}
+                style={{ ["--fill" as string]: `${(len / Math.max(0.3, buf.duration - start)) * 100}%` }}
                 aria-label="Clip length"
               />
             </div>
+            )}
 
             <div className="flex gap-2">
               <input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} placeholder="Sound name" className="min-w-0 flex-1 rounded-xl border border-line bg-transparent px-3 py-2 text-sm outline-none focus:border-accent" />

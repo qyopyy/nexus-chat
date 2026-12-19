@@ -1,5 +1,12 @@
 # Changelog
 
+## December 19, 2026 — Welcome, Music, sound pad, and admin desk
+
+- The public welcome page, sign-in screen, and launch welcome use a quieter layout, clearer buttons, and a plain Continue action. Music stays in the Music tab after sign-in.
+- Music keeps Listen, Radio, and Cutroom, with a simpler header and no Games card on that tab.
+- Sound pads can keep a clip of any length, up to 1 GB. Trim stays optional. Spoken lines and a custom Speak field play through the device voice, including in a call.
+- Admin gets a Desk tab with a snapshot, CSV export, sound-pad notes, and the latest audit rows. Longer sound uploads need migration `20261219143000_soundboard_unlimited_duration.sql`.
+
 ## December 19, 2026 — Wump GPS accuracy and map chrome
 
 - Your own Wump pin follows a fresh high-accuracy GPS sample. The map no longer snaps back to the privacy-rounded server pin, a stale cached coordinate, or a coarse heartbeat.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, Award, BadgeCheck, Ban, Bell, Bike, ChevronRight, Clock, Construction, Download, Eraser, Flag, Gift, LifeBuoy, Lock, MessageSquare, Mic, RotateCcw, Search, Settings2, Shield, Trash2, Users } from "lucide-react";
+import { Activity, Award, BadgeCheck, Ban, Bell, Bike, ChevronRight, Clock, Construction, Download, Eraser, Flag, Gift, LayoutDashboard, LifeBuoy, Lock, MessageSquare, Mic, RotateCcw, Search, Settings2, Shield, Trash2, Users } from "lucide-react";
 import TicketsTab from "@/components/admin/TicketsTab";
 import ServerVerifyTab from "@/components/admin/ServerVerifyTab";
 import { ActivityChart, MemberAdminExtras, MessageSearchTab, ReportsTab, SiteSettingsTab } from "@/components/admin/AdminTools";
@@ -16,6 +16,7 @@ import DeveloperAppsPanel from "@/components/admin/DeveloperAppsPanel";
 import { ModerationControls } from "@/components/admin/ModTools";
 import RiderDesk from "@/components/admin/RiderDesk";
 import AdminSafety from "@/components/admin/AdminSafety";
+import AdminDesk from "@/components/admin/AdminDesk";
 import { useApp } from "@/store/app";
 import {
   adminStats,
@@ -37,7 +38,7 @@ import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import type { AdminAction, AdminUserRow, Profile } from "@/lib/types";
 
-type Tab = "overview" | "members" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev" | "developers" | "rider";
+type Tab = "overview" | "desk" | "members" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev" | "developers" | "rider";
 const EMPTY: string[] = [];
 
 export default function AdminPanel({ focusUser }: { focusUser: string | null }) {
@@ -54,6 +55,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode; min: number }[] = [
     { id: "overview", label: "Overview", icon: <Activity className="size-4" />, min: 2 },
+    { id: "desk", label: "Desk", icon: <LayoutDashboard className="size-4" />, min: 2 },
     { id: "members", label: "Members", icon: <Users className="size-4" />, min: 2 },
     { id: "safety", label: "Safety", icon: <Ban className="size-4" />, min: 2 },
     { id: "tickets", label: "Tickets", icon: <LifeBuoy className="size-4" />, min: 2 },
@@ -106,6 +108,11 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
           ))}
       </div>
       {tab === "overview" && <Overview />}
+      {tab === "desk" && (
+        <AdminDesk
+          onOpen={(next) => setTab(next)}
+        />
+      )}
       {tab === "members" && <Members key={jump?.n ?? 0} rank={rank} focusUser={jump?.id ?? focusUser} initialQuery={jump?.q ?? ""} />}
       {tab === "safety" && <AdminSafety />}
       {tab === "reports" && (
