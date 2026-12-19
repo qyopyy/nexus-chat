@@ -7,7 +7,7 @@ import { Crown, LogOut, MessageCircle, Phone, Video } from "lucide-react";
 import { useApp, findChannel, openProfileCard } from "@/store/app";
 import NameTag, { Badges } from "@/components/ui/NameTag";
 import { startCall, useCall } from "@/lib/call";
-import { leaveGroup, loadConvMembers } from "@/lib/data";
+import { leaveGroup, loadConvMembers, openDM } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import Avatar, { statusLabel } from "@/components/ui/Avatar";
 import type { SpaceMember } from "@/lib/types";
@@ -125,7 +125,7 @@ function ProfilePanel({ userId, conversationId }: { userId: string; conversation
         <div className="mt-1">{new Date(p.created_at).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" })}</div>
       </div>
       <div className="mx-4 mt-3 grid grid-cols-3 gap-2">
-        <QuickBtn icon={<MessageCircle className="size-5" />} label="Message" onClick={() => {}} />
+        <QuickBtn icon={<MessageCircle className="size-5" />} label="Message" onClick={() => void openDM(userId)} />
         <QuickBtn icon={<Phone className="size-5" />} label="Call" disabled={inCall} onClick={() => void startCall(conversationId)} />
         <QuickBtn icon={<Video className="size-5" />} label="Video" disabled={inCall} onClick={() => void startCall(conversationId, { video: true })} />
       </div>

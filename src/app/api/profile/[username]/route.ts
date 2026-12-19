@@ -20,7 +20,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ usernam
     const domain = d.ok ? ((await d.json()) as string | null) : null;
     const { id: _id, ...pub } = row;
     void _id;
-    return NextResponse.json({ profile: { ...pub, custom_domain: domain, url: `https://nexusproject.cc/u/${row.username}` } }, { headers: { "Cache-Control": contentCacheControl } });
+    return NextResponse.json(
+      { profile: { ...pub, custom_domain: domain, url: `https://nexusproject.cc/u/${row.username}` } },
+      { headers: { "Cache-Control": contentCacheControl, "CDN-Cache-Control": contentCacheControl, "Vercel-CDN-Cache-Control": contentCacheControl } },
+    );
   } catch {
     return NextResponse.json({ profile: null, error: "Unavailable" }, { status: 503 });
   }

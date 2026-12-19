@@ -38,6 +38,8 @@ export async function GET(req: Request) {
       headers: {
         "Content-Type": type,
         "Cache-Control": "public, max-age=86400, s-maxage=604800, immutable",
+        "CDN-Cache-Control": "public, s-maxage=604800, stale-while-revalidate=86400",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=604800, stale-while-revalidate=86400",
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
       },

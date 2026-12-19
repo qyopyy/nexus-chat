@@ -472,6 +472,21 @@ export async function loadOlder() {
   await Promise.all([loadReactions(older.map((m) => m.id)), loadProfiles(older.map((m) => m.author_id))]);
 }
 
+/** Keep loading older pages until a jump target is on screen, or history runs out. */
+export async function loadUntilMessage(messageId: string, maxPages = 16) {
+  for (let i = 0; i < maxPages; i++) {
+    const st = useChat.getState();
+    if (st.messages.some((m) => m.id === messageId)) return true;
+    if (!st.hasMore || st.loading) {
+      if (st.loading) await new Promise((r) => setTimeout(r, 80));
+      else return false;
+      continue;
+    }
+    await loadOlder();
+  }
+  return useChat.getState().messages.some((m) => m.id === messageId);
+}
+
 async function loadReactions(messageIds: string[]) {
   if (!messageIds.length) return;
   const { data } = await supabase.from("message_reactions").select("*").in("message_id", messageIds);

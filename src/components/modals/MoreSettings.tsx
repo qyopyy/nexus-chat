@@ -663,6 +663,8 @@ const KEYS: [string, string][] = [
   ["Ctrl/⌘ + Enter", "Send (when Enter makes a new line)"],
   ["↑ in an empty box", "Edit your last message"],
   ["Esc", "Cancel reply / close a window"],
+  ["Ctrl/⌘ + K", "Jump to a chat, channel, or friend"],
+  ["Ctrl/⌘ + F", "Find in the open chat"],
   ["**bold** / __underline__ / ~~strike~~", "Discord-style formatting"],
   ["||spoiler||", "Spoiler (click to reveal)"],
   ["{c:blue}text{/c}", "Colored text"],

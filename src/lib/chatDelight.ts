@@ -190,3 +190,27 @@ export async function searchMessages(conversationId: string, q: string) {
   await loadProfiles(msgs.map((m) => m.author_id));
   return msgs;
 }
+
+/** Search recent messages the signed-in user can already read. Encrypted rows are decrypted, then matched. */
+export async function searchAllMessages(q: string) {
+  const needle = q.trim().toLowerCase();
+  if (needle.length < 2) return [] as Message[];
+  const { data, error } = await supabase
+    .from("messages")
+    .select("id,content,author_id,conversation_id,created_at,attachment_name,attachment_type,deleted_at")
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(400);
+  if (error) {
+    toast(errorText(error), "error");
+    return [] as Message[];
+  }
+  const { decryptMessages, isEncryptedText } = await import("./e2ee");
+  const rows = await decryptMessages((data ?? []) as Message[]);
+  const msgs = rows.filter((m) => {
+    const text = `${m.content ?? ""} ${m.attachment_name ?? ""}`.toLowerCase();
+    return !isEncryptedText(m.content ?? "") && text.includes(needle);
+  }).slice(0, 40);
+  await loadProfiles(msgs.map((m) => m.author_id));
+  return msgs;
+}

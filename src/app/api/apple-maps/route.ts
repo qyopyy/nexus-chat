@@ -27,6 +27,8 @@ function json(body: AppleMapsPlace | { error: string }, status = 200) {
     status,
     headers: {
       "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+      "CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+      "Vercel-CDN-Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
       "Access-Control-Allow-Origin": "*",
     },
   });

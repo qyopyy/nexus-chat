@@ -6,7 +6,12 @@ export const WUMP_UA = "NexusWump/1.0 (https://nexusproject.cc; wump-map@nexuspr
 export function wumpJson(body: unknown, status = 200, maxAge = 300) {
   return NextResponse.json(body, {
     status,
-    headers: { "Cache-Control": status === 200 ? `public, s-maxage=${maxAge}, stale-while-revalidate=${maxAge * 4}` : "no-store", "Access-Control-Allow-Origin": "*" },
+    headers: {
+      "Cache-Control": status === 200 ? `public, s-maxage=${maxAge}, stale-while-revalidate=${maxAge * 4}` : "no-store",
+      "CDN-Cache-Control": status === 200 ? `public, s-maxage=${maxAge}, stale-while-revalidate=${maxAge * 4}` : "no-store",
+      "Vercel-CDN-Cache-Control": status === 200 ? `public, s-maxage=${maxAge}, stale-while-revalidate=${maxAge * 4}` : "no-store",
+      "Access-Control-Allow-Origin": "*",
+    },
   });
 }
 

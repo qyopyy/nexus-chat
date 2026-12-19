@@ -382,10 +382,16 @@ export default function WumpMap({
       });
     };
     load();
-    const t = window.setInterval(load, 30_000);
+    const t = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      load();
+    }, 45_000);
+    const onVis = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       off = true;
       window.clearInterval(t);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [me, findOpen]);
 
@@ -460,7 +466,7 @@ export default function WumpMap({
               className: "",
               iconSize: [28, 28],
               iconAnchor: [14, 28],
-              html: `<div style="font-size:18px;line-height:28px;text-align:center;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))" title="${m.title.replace(/[&<>"']/g, "")}">📍</div>`,
+              html: `<div style="font-size:18px;line-height:28px;text-align:center;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))" title="${m.title.replace(/[&<>"']/g, "")}">📍${m.my_eta_min ? `<div style="margin-top:-4px;font:700 10px system-ui;color:#fff;text-shadow:0 1px 2px #000">${m.my_eta_min}m</div>` : ""}</div>`,
             }),
           }).addTo(map);
           marker.on?.("click", () => setActiveMeetup(m.id));
@@ -476,13 +482,22 @@ export default function WumpMap({
     window.addEventListener("wump-meetups", onMeet);
     window.addEventListener(trailEventName(), onTrail);
     const t = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
       void pullMine();
       void pullFriend();
       void pullMeetups();
-    }, 45_000);
+    }, 60_000);
+    const onVis = () => {
+      if (document.visibilityState !== "visible") return;
+      void pullMine();
+      void pullFriend();
+      void pullMeetups();
+    };
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       off = true;
       clearInterval(t);
+      document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("wump-meetups", onMeet);
       window.removeEventListener(trailEventName(), onTrail);
       histRef.current?.remove();
@@ -812,7 +827,11 @@ export default function WumpMap({
         plus: !!ps,
         focus: n.user_id === withId,
         initial: name.slice(0, 1),
-        label: wumpDistanceLabel(n.meters) || (ageTxt ? `${dist} · ${ageTxt}` : dist),
+        label: (() => {
+          const walk = nearbyWalkMinutes(n.meters);
+          const distLabel = wumpDistanceLabel(n.meters) || (ageTxt ? `${dist} · ${ageTxt}` : dist);
+          return walk && n.meters > 80 ? `${distLabel} · ${walk} min` : distLabel;
+        })(),
         face: ps?.pin_emoji ? null : mojiSvg(mojiFromId(n.user_id)),
         place: role ? null : place,
         username,

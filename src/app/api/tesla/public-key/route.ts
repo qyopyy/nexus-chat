@@ -13,7 +13,9 @@ export async function GET() {
   return new Response(key.pem, {
     headers: {
       "Content-Type": "application/x-pem-file",
-      "Cache-Control": "public, max-age=300",
+      "Cache-Control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
+      "CDN-Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+      "Vercel-CDN-Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
     },
   });
 }

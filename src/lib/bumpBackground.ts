@@ -16,6 +16,7 @@ import { useApp } from "@/store/app";
 import { loadWumpPrivacyLocal, refreshWumpPrivacyThrottled } from "./wumpPrivacy";
 import { allowHourlyAlert, loadAlertPrefs } from "./wumpAlerts";
 import { quietHoursActive } from "./wumpQuiet";
+import { tabHidden } from "./visiblePoll";
 
 type CapLN = {
   requestPermissions?: () => Promise<{ display?: string }>;
@@ -181,6 +182,10 @@ async function notifyNearby(rows: BumpNearby[]) {
   }
 }
 
+function onNearbyVisible() {
+  if (running && !tabHidden()) void refreshNearby();
+}
+
 async function refreshNearby() {
   try {
     const rows = await bumpNearby(opts.radiusM);
@@ -273,9 +278,15 @@ export async function startBumpBackground(input: {
 
   // Nearby poll — fast enough to feel live when friends move
   nearbyPoll = setInterval(() => {
-    if (running) void refreshNearby();
-  }, isNativeApp() ? 8_000 : 10_000);
+    if (!running) return;
+    // Web tabs in the background do not need a live nearby list. Native Live keeps a slower poll for alerts.
+    if (tabHidden() && !isNativeApp()) return;
+    void refreshNearby();
+  }, isNativeApp() ? 12_000 : 15_000);
   void refreshNearby();
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onNearbyVisible);
+  }
 
   if (input.autoStopMinutes && input.autoStopMinutes > 0) {
     autoStop = setTimeout(() => {
@@ -297,6 +308,7 @@ export async function stopBumpBackground(optsStop?: { clearServer?: boolean }) {
   heartbeat = null;
   if (nearbyPoll) clearInterval(nearbyPoll);
   nearbyPoll = null;
+  if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onNearbyVisible);
   if (autoStop) clearTimeout(autoStop);
   autoStop = null;
   resetWumpFix();

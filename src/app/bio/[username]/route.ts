@@ -51,7 +51,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ user
   return new NextResponse(renderLinkBio(data, base), {
     headers: linkSecurityHeaders({
       "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "private, max-age=10",
+      "Cache-Control": unlock ? "private, no-store" : "public, s-maxage=120, stale-while-revalidate=600",
+      "CDN-Cache-Control": unlock ? "no-store" : "public, s-maxage=120, stale-while-revalidate=600",
+      "Vercel-CDN-Cache-Control": unlock ? "no-store" : "public, s-maxage=120, stale-while-revalidate=600",
     }),
   });
 }

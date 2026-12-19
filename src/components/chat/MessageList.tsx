@@ -9,7 +9,7 @@ import { useApp } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { clearChatWallpaper, getChatWallpaper, loadSharedWallpaper, setChatWallpaper, subscribeChatWallpapers } from "@/lib/chatWallpaper";
 import { supabase } from "@/lib/supabase";
-import { TTL_OPTIONS, expired, isTimerNotice, loadOlder, purgeExpired } from "@/lib/data";
+import { TTL_OPTIONS, expired, isTimerNotice, loadOlder, loadUntilMessage, purgeExpired } from "@/lib/data";
 import { formatDay, sameDay } from "@/lib/utils";
 import MessageBubble from "./MessageBubble";
 import HiddenMessage from "./HiddenMessage";
@@ -106,14 +106,25 @@ export default function MessageList({ conversationId, initialUnread }: { convers
 
   useEffect(() => {
     if (!jumpTo) return;
-    const node = ref.current?.querySelector<HTMLElement>(`[data-mid="${jumpTo}"]`);
-    if (node) {
+    let gone = false;
+    const flash = () => {
+      const node = ref.current?.querySelector<HTMLElement>(`[data-mid="${jumpTo}"]`);
+      if (!node) return false;
       node.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
       node.classList.remove("flash");
       void node.offsetWidth;
       node.classList.add("flash");
-    }
-    useChat.setState({ jumpTo: null });
+      return true;
+    };
+    void (async () => {
+      if (!flash()) await loadUntilMessage(jumpTo);
+      if (gone) return;
+      flash();
+      useChat.setState({ jumpTo: null });
+    })();
+    return () => {
+      gone = true;
+    };
   }, [jumpTo]);
 
   function onScroll() {

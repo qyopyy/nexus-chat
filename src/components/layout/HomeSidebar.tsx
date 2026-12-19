@@ -22,6 +22,7 @@ import type { ChatListItem } from "@/lib/types";
 import { emptySearchCopy, listPreviewAuthor } from "@/lib/hundred";
 import { CatchUpCard } from "@/components/round/DeskCards";
 import DraftVaultCard from "@/components/chat/DraftVaultCard";
+import GlobalSearch from "@/components/chat/GlobalSearch";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -54,6 +55,7 @@ export default function HomeSidebar() {
   const pending = friendships.filter((f) => f.status === "pending" && f.addressee_id === me).length;
   const chatOrder = useSpacePrefs((s) => s.chatOrder);
   const [reorderChats, setReorderChats] = useState(false);
+  const [globalSearch, setGlobalSearch] = useState(false);
   const panelOn = useDistributionPanelEnabled();
 
   const titleOf = (c: ChatListItem) =>
@@ -127,6 +129,7 @@ export default function HomeSidebar() {
   return (
     <div className="relative flex h-full flex-col">
       <NotificationPanel />
+      <GlobalSearch open={globalSearch} onClose={() => setGlobalSearch(false)} />
       {/* search header */}
       <div className="flex items-center gap-2 px-3 pt-3 pb-2">
         <div className="relative flex-1">
@@ -138,6 +141,15 @@ export default function HomeSidebar() {
             className="w-full rounded-full bg-rail py-2 pr-3 pl-9 text-sm outline-none ring-accent/60 placeholder:text-sub focus:ring-2"
           />
         </div>
+        <button
+          type="button"
+          onClick={() => setGlobalSearch(true)}
+          title="Search messages"
+          aria-label="Search messages"
+          className="grid size-9 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt"
+        >
+          <Search className="size-[18px]" />
+        </button>
         <NotificationBellButton className="size-9 text-sub hover:text-txt" />
         {visible.length > 1 && (
           <button
@@ -182,7 +194,7 @@ export default function HomeSidebar() {
             )}
           >
             {f.label}
-            {f.id !== "unread" && counts[f.id] > 0 && (
+            {counts[f.id] > 0 && (
               <span className="rounded-full bg-sub/30 px-1.5 text-[11px] font-bold text-txt">{counts[f.id]}</span>
             )}
             {filter === f.id && <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t bg-accent" />}

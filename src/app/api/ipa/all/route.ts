@@ -9,5 +9,14 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const r = await latestBuilds(ALL_KINDS);
   if (!r.ok) return NextResponse.json({ error: r.error, message: ERROR_TEXT[r.error] }, { status: r.error === "rate_limited" ? 429 : 503 });
-  return NextResponse.json({ builds: r.builds, checkedAt: new Date().toISOString() }, { headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" } });
+  return NextResponse.json(
+    { builds: r.builds, checkedAt: new Date().toISOString() },
+    {
+      headers: {
+        "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        "CDN-Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        "Vercel-CDN-Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+      },
+    },
+  );
 }

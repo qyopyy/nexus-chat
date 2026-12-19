@@ -1,5 +1,12 @@
 # Changelog
 
+## December 19, 2026 — Chat jump, Wump milestones, and quieter Vercel use
+
+- Ctrl/⌘ + K opens a quick switcher for chats, channels, friends, Wump, and Music. Home can search messages across chats. Jump-to-message loads older history when the target is not in the latest page.
+- Member list Message opens a DM. Remind me tomorrow lands at 9:00 the next morning. The Unread filter shows its count.
+- Wump friend pins show a walk-minute estimate. Meetup pins show your shared ETA. Explored-area milestones mark 10/25/50/75/100%. Find refreshes devices while the panel is open.
+- Hidden tabs pause Wump nearby polls, Tesla status, homepage stats, and version checks. Public weather, geocode, search, IPA, and marketing pages can sit on the CDN. No database migration.
+
 ## December 19, 2026 — Deleted messages
 
 - A deleted chat message disappears for members and moderators. Admins, owners, and founders still see the “Message deleted” line.

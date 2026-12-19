@@ -67,6 +67,7 @@ import { haptic } from "@/lib/haptics";
 import { isBumpApp, isNativeApp } from "@/lib/useMobile";
 import { cn } from "@/lib/utils";
 import { loadProfiles, updateMyProfile, uploadAvatar } from "@/lib/data";
+import { exploreMilestoneCopy, nextExploreMilestone, readExploreMilestones, rememberExploreMilestone } from "@/lib/exploreMilestones";
 import { changeUsername } from "@/lib/gram";
 import { connectSpotify, startSpotifySync, useSpotifyUser } from "@/lib/spotifyUser";
 import { NowPlayingCard, liveNow } from "@/components/profile/NowPlaying";
@@ -338,6 +339,11 @@ export default function BumpHub({
     if (!me) return;
     const stats = await wumpExploreStats(lat ?? myLat, lng ?? myLng);
     setExplore(stats);
+    const mark = nextExploreMilestone(stats.percent, readExploreMilestones());
+    if (mark) {
+      rememberExploreMilestone(mark);
+      toast(`${mark}% explored · ${exploreMilestoneCopy(mark)}`, "success");
+    }
   }, [me, myLat, myLng]);
 
   const refreshPlaces = useCallback(async () => {
@@ -408,11 +414,18 @@ export default function BumpHub({
     void refresh();
     const t = setInterval(
       () => {
+        if (document.visibilityState === "hidden") return;
         if (live || focusFriend) void refresh();
       },
-      focusFriend || live ? 3_000 : 6_000,
+      // Live nearby already arrives from the background poll + realtime. Keep this slower.
+      focusFriend || live ? 12_000 : 20_000,
     );
-    return () => clearInterval(t);
+    const onVis = () => document.visibilityState === "visible" && void refresh();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, [refresh, live, focusFriend]);
 
   // Realtime presence / family — Cap shells pick this up over the live website
