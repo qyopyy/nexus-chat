@@ -213,6 +213,70 @@ export class View {
     this.fxaa.uniforms.resolution.value.set(1 / (w * pixelRatio), 1 / (h * pixelRatio));
   }
 
+  private addStreet(z: { width: number; height: number; roadY?: number; is8Bit?: boolean; id?: string }) {
+    const roadZ = (z.roadY || 690) * S;
+    const walkMat = new THREE.MeshStandardMaterial({ color: z.is8Bit ? '#86efac' : '#e2e8f0', roughness: 0.92 });
+    for (const side of [-1, 1]) {
+      const walk = new THREE.Mesh(new THREE.PlaneGeometry(z.width * S, 0.85), walkMat);
+      walk.rotation.x = -Math.PI / 2;
+      walk.position.set((z.width * S) / 2, 0.018, roadZ + side * 1.75);
+      walk.receiveShadow = true;
+      this.world.add(walk);
+      const bank = new THREE.Mesh(
+        new THREE.BoxGeometry(z.width * S, 0.16, 0.38),
+        new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.95 })
+      );
+      bank.position.set((z.width * S) / 2, 0.08, roadZ + side * 2.28);
+      this.world.add(bank);
+    }
+    const stripeMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.7 });
+    for (let i = -2; i <= 2; i++) {
+      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 2.1), stripeMat);
+      stripe.rotation.x = -Math.PI / 2;
+      stripe.position.set((z.width * S) / 2 + i * 0.42, 0.03, roadZ);
+      this.world.add(stripe);
+    }
+    const poleMat = new THREE.MeshStandardMaterial({ color: '#0b1020', roughness: 0.6 });
+    const glow = new THREE.MeshStandardMaterial({ color: '#fde68a', emissive: '#f59e0b', emissiveIntensity: 0.8, roughness: 0.35 });
+    const lamps = this.quality === 'low' ? 4 : 8;
+    for (let i = 0; i < lamps; i++) {
+      const x = (180 + i * ((z.width - 360) / Math.max(1, lamps - 1))) * S;
+      const lamp = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 1.7, 6), poleMat);
+      pole.position.y = 0.85;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), glow);
+      head.position.y = 1.72;
+      lamp.add(pole, head);
+      lamp.position.set(x, 0, roadZ + (i % 2 === 0 ? -2.15 : 2.15));
+      this.world.add(lamp);
+    }
+    if (z.id === 'starks_pond') {
+      const pond = new THREE.Mesh(
+        new THREE.CircleGeometry(3.4, 24),
+        new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.25, metalness: 0.15, transparent: true, opacity: 0.85 })
+      );
+      pond.rotation.x = -Math.PI / 2;
+      pond.position.set(z.width * S * 0.72, 0.03, z.height * S * 0.78);
+      this.world.add(pond);
+    }
+    if (z.id === 'mephesto_lab') {
+      const tower = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.7, 0.9, 3.4, 8),
+        new THREE.MeshStandardMaterial({ color: '#6d28d9', emissive: '#4c1d95', emissiveIntensity: 0.35, roughness: 0.45 })
+      );
+      tower.position.set(z.width * S * 0.82, 1.7, z.height * S * 0.22);
+      tower.castShadow = true;
+      this.world.add(tower);
+    }
+    if (z.id === 'school_grounds') {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 6), poleMat);
+      pole.position.set(z.width * S * 0.5, 1.2, z.height * S * 0.2);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.4), new THREE.MeshStandardMaterial({ color: '#dc2626', side: THREE.DoubleSide }));
+      flag.position.set(z.width * S * 0.5 + 0.38, 2.15, z.height * S * 0.2);
+      this.world.add(pole, flag);
+    }
+  }
+
   private paperTile(color: string) {
     const canvas = document.createElement('canvas');
     canvas.width = 128;
@@ -361,6 +425,7 @@ export class View {
     ns.rotation.x = -Math.PI / 2;
     ns.position.set((z.width * S) / 2, 0.021, (z.height * S) / 2);
     this.world.add(ns);
+    this.addStreet(z);
     const wallMat = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0, emissive: color, emissiveIntensity: 0.22 });
     const roofMat = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.08 });
     for (const b of z.buildings) {
@@ -826,33 +891,61 @@ export class View {
   private drawMinimap(ctx: CanvasRenderingContext2D, game: Game, w: number, h: number) {
     if (!game.playing || game.combat.active) return;
     const z = zoneOf(game.currentZoneId);
-    const mw = 168;
-    const mh = 96;
+    const mw = 228;
+    const mh = 132;
     const x0 = w - mw - 16;
     const y0 = h - mh - 18;
-    ctx.fillStyle = 'rgba(9,12,24,0.72)';
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 2;
+    ctx.fillStyle = 'rgba(244,239,228,0.92)';
+    ctx.strokeStyle = '#0b1020';
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(x0, y0, mw, mh, 8);
+    ctx.roundRect(x0, y0, mw, mh, 10);
     ctx.fill();
     ctx.stroke();
-    const sx = mw / z.width;
-    const sy = mh / z.height;
-    ctx.fillStyle = 'rgba(148,163,184,0.35)';
-    for (const b of z.buildings) ctx.fillRect(x0 + b.x * sx, y0 + b.y * sy, Math.max(3, b.w * sx), Math.max(3, b.h * sy));
-    ctx.fillStyle = '#f87171';
-    for (const e of game.enemyStates) ctx.fillRect(x0 + e.curX * sx - 2, y0 + e.curY * sy - 2, 4, 4);
-    ctx.fillStyle = '#38bdf8';
-    for (const n of z.npcs) ctx.fillRect(x0 + n.x * sx - 2, y0 + n.y * sy - 2, 4, 4);
-    ctx.fillStyle = '#fde047';
+    const pad = 8;
+    const top = y0 + 22;
+    const innerW = mw - pad * 2;
+    const innerH = mh - 30;
+    const sx = innerW / z.width;
+    const sy = innerH / z.height;
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(x0 + pad, top + (z.roadY || 690) * sy - 3, innerW, 6);
+    for (const b of z.buildings) {
+      ctx.fillStyle = b.color || '#64748b';
+      ctx.fillRect(x0 + pad + b.x * sx, top + b.y * sy, Math.max(4, b.w * sx), Math.max(4, b.h * sy));
+    }
+    ctx.fillStyle = '#ef4444';
+    for (const e of game.enemyStates) ctx.fillRect(x0 + pad + e.curX * sx - 2, top + e.curY * sy - 2, 4, 4);
+    ctx.fillStyle = '#0284c7';
+    z.npcs.forEach((n: { id: string; x: number; y: number }, i: number) => {
+      const spot = this.npcSpot(n, i, game);
+      ctx.fillRect(x0 + pad + spot.x * sx - 2, top + spot.y * sy - 2, 4, 4);
+    });
+    const tracked = game.getTracked();
+    if (tracked.targetZone === game.currentZoneId && tracked.targetX) {
+      ctx.fillStyle = '#ca8a04';
+      ctx.beginPath();
+      ctx.arc(x0 + pad + tracked.targetX * sx, top + (tracked.targetY || z.roadY || 690) * sy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const px = x0 + pad + game.player.x * sx;
+    const py = top + game.player.y * sy;
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#0b1020';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(x0 + game.player.x * sx, y0 + game.player.y * sy, 4, 0, Math.PI * 2);
+    ctx.moveTo(px + game.player.facing * 6, py);
+    ctx.lineTo(px - game.player.facing * 4, py - 4);
+    ctx.lineTo(px - game.player.facing * 4, py + 4);
+    ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '600 11px sans-serif';
+    ctx.stroke();
+    ctx.fillStyle = '#0b1020';
+    ctx.font = '800 11px sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('MAP', x0 + 8, y0 + 14);
+    ctx.fillText(String(z.name).split(' (')[0].slice(0, 28), x0 + 8, y0 + 15);
+    ctx.textAlign = 'right';
+    ctx.fillText('N', x0 + mw - 8, y0 + 15);
   }
 
   minimapHit(clientX: number, clientY: number) {
@@ -861,7 +954,7 @@ export class View {
     const y = clientY - rect.top;
     const w = rect.width;
     const h = rect.height;
-    return x > w - 190 && y > h - 130;
+    return x > w - 252 && y > h - 162;
   }
 }
 

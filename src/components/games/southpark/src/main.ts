@@ -53,6 +53,7 @@ window.addEventListener('keydown', (e) => {
     ui.advance();
     return;
   }
+  if (k === 'm' && ui.mode === 'map') { e.preventDefault(); ui.open('play'); return; }
   if (ui.mode !== 'play') return;
   if (k === 'm') { e.preventDefault(); ui.open('map'); }
   else if (k === 'j' || k === 'tab') { e.preventDefault(); ui.open('phone'); }

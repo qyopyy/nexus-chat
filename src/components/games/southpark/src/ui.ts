@@ -1,5 +1,6 @@
 import { GAME_DB } from './data/db';
 import { Game } from './sim';
+import { districtAt, paintTownMap } from './townmap';
 import type { QualityName } from './view';
 import { CLASSES, COATS, HATS, HAIRS, PANTS, SKINS, type KidLook } from './look';
 import { online } from './online';
@@ -211,6 +212,7 @@ export class UI {
     const show = ['pause', 'map', 'phone', 'shop', 'settings', 'slots', 'create', 'online'].includes(this.mode);
     panel.classList.toggle('hidden', !show);
     if (!show) return;
+    panel.scrollTop = 0;
     const title = document.getElementById('panel-title')!;
     const body = document.getElementById('panel-body')!;
     if (this.mode === 'pause') {
@@ -237,27 +239,49 @@ export class UI {
       body.appendChild(row);
     } else if (this.mode === 'map') {
       title.textContent = 'Town map';
-      body.innerHTML = '<div class="map-grid" id="map-grid"></div><p>Gold pins are the chapter. Discovered districts can fast travel. Click a district to set a waypoint.</p>';
-      const grid = body.querySelector('#map-grid')!;
-      const cells: (string | null)[] = [null, null, null, null, null, null, null, null, null];
-      Object.values(GAME_DB.zones).forEach((z) => { cells[z.mapRow * 3 + z.mapCol] = z.id; });
-      cells.forEach((id) => {
-        const b = document.createElement('button');
-        if (!id) { b.disabled = true; b.textContent = ''; }
-        else {
-          const z = GAME_DB.zones[id as keyof typeof GAME_DB.zones];
-          const known = !!this.game.discoveredZones[id];
-          b.textContent = known ? z.name : 'Unknown';
-          b.classList.toggle('here', id === this.game.currentZoneId);
-          b.classList.toggle('locked', !known);
-          b.onclick = () => {
-            this.game.customWaypointZone = id;
-            if (known && id !== this.game.currentZoneId) this.game.fastTravel(id);
-            this.open('play');
-          };
-        }
-        grid.appendChild(b);
+      body.innerHTML = '';
+      const canvas = document.createElement('canvas');
+      canvas.className = 'town-map';
+      canvas.width = 700;
+      canvas.height = 340;
+      let selected = this.game.currentZoneId;
+      const actions = document.createElement('div');
+      actions.className = 'row';
+      const redraw = () => {
+        paintTownMap(canvas, this.game, selected);
+        const known = !!this.game.discoveredZones[selected];
+        travel.disabled = !known || selected === this.game.currentZoneId;
+      };
+      canvas.addEventListener('click', (ev) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = (ev.clientX - rect.left) * (canvas.width / rect.width);
+        const y = (ev.clientY - rect.top) * (canvas.height / rect.height);
+        const id = districtAt(x, y);
+        if (!id) return;
+        selected = id;
+        redraw();
       });
+      const travel = document.createElement('button');
+      travel.className = 'btn primary';
+      travel.textContent = 'Fast travel';
+      travel.onclick = () => {
+        if (!this.game.discoveredZones[selected] || selected === this.game.currentZoneId) return;
+        this.game.fastTravel(selected);
+        this.open('play');
+      };
+      const mark = document.createElement('button');
+      mark.className = 'btn';
+      mark.textContent = 'Set waypoint';
+      mark.onclick = () => {
+        this.game.customWaypointZone = selected;
+        this.open('play');
+      };
+      actions.append(travel, mark);
+      const legend = document.createElement('p');
+      legend.className = 'map-legend';
+      legend.textContent = 'Yellow is where you are. Gold pin is the quest. Blue pin is your waypoint. Click a district, then travel or mark it.';
+      body.append(canvas, legend, actions);
+      redraw();
     } else if (this.mode === 'phone') {
       title.textContent = 'CoonBook';
       this.paintPhone(body);
