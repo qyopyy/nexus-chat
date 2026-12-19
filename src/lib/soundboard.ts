@@ -1,15 +1,16 @@
 "use client";
 
-// Soundboard: built-in synthesized sounds + your own uploaded clips (≤ 30 s, ≤ 1 GB) in the public "sounds" bucket.
+// Soundboard: built-in synthesized sounds + your own uploaded clips (any length, ≤ 1 GB) in the public "sounds" bucket.
 // Playback/broadcast lives in call.ts (playSound) so everybody in the call hears it.
 
 import { create } from "zustand";
 import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 
-export type Sound = { id: string; name: string; emoji: string; volume: number; duration: number; builtin?: string; url?: string; path?: string; size?: number };
+export type Sound = { id: string; name: string; emoji: string; volume: number; duration: number; builtin?: string; url?: string; path?: string; size?: number; tts?: string };
 
-export const MAX_SECONDS = 30;
+/** No clip-length cap. Trim stays optional in the upload sheet. */
+export const MAX_SECONDS = Number.POSITIVE_INFINITY;
 export const MAX_BYTES = 1024 * 1024 * 1024;
 const BASE = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/sounds/`;
 export const soundUrl = (path: string) => BASE + path.split("/").map(encodeURIComponent).join("/");
@@ -379,7 +380,7 @@ export function trimToWav(buf: AudioBuffer, start: number, len: number): Blob {
 
 const EXT: Record<string, string> = { "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav", "audio/ogg": "ogg", "audio/webm": "webm", "audio/aac": "aac", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/m4a": "m4a", "audio/flac": "flac", "audio/x-flac": "flac", "audio/opus": "opus" };
 
-/** upload a clip; `trim` = [start, length] seconds when the original is longer than 30 s */
+/** upload a clip; `trim` = [start, length] seconds when the user shortens it */
 export async function uploadSound(file: File, meta: { name: string; emoji: string; volume: number }, decoded: AudioBuffer, trim?: [number, number]) {
   const me = useApp.getState().userId;
   if (!me) throw new Error("Sign in first");
@@ -390,11 +391,11 @@ export async function uploadSound(file: File, meta: { name: string; emoji: strin
   let body: Blob = file;
   let type = file.type || "audio/mpeg";
   let duration = decoded.duration;
-  if (trim || decoded.duration > MAX_SECONDS + 0.4) {
-    const [start, len] = trim ?? [0, MAX_SECONDS];
-    body = trimToWav(decoded, start, Math.min(MAX_SECONDS, len));
+  if (trim && (trim[0] > 0.02 || trim[1] < decoded.duration - 0.05)) {
+    const [start, len] = trim;
+    body = trimToWav(decoded, start, len);
     type = "audio/wav";
-    duration = Math.min(MAX_SECONDS, len, decoded.duration - start);
+    duration = Math.min(len, decoded.duration - start);
   }
   if (!EXT[type]) type = "audio/mpeg";
   if (body.size > MAX_BYTES) throw new Error("The clip is still over 1 GB");
@@ -403,7 +404,7 @@ export async function uploadSound(file: File, meta: { name: string; emoji: strin
   if (up.error) throw new Error(errorText(up.error));
   const { data, error } = await supabase
     .from("soundboard_sounds")
-    .insert({ owner_id: me, name: meta.name.trim().slice(0, 32) || "Sound", emoji: meta.emoji || "🔊", path, duration: Math.max(0.05, Math.min(30.5, duration)), size: body.size, volume: Math.max(0.05, Math.min(1, meta.volume)) })
+    .insert({ owner_id: me, name: meta.name.trim().slice(0, 32) || "Sound", emoji: meta.emoji || "🔊", path, duration: Math.max(0.05, duration), size: body.size, volume: Math.max(0.05, Math.min(1, meta.volume)) })
     .select("id,name,emoji,path,duration,size,volume")
     .single();
   if (error) {

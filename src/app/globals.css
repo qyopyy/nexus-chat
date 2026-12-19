@@ -335,13 +335,14 @@ html.reduce-motion .rift-premium-name { animation: none; background-position: 0 
 /* ---- auth / gate pages ---- */
 .auth-bg {
   background:
-    radial-gradient(ellipse at top left, rgb(42 171 238 / .25), transparent 55%),
-    radial-gradient(ellipse at bottom right, rgb(88 101 242 / .3), transparent 55%),
-    #0b0d12;
+    linear-gradient(180deg, rgba(8, 12, 20, 0.2), rgba(8, 12, 20, 0.72)),
+    radial-gradient(ellipse at 12% 0%, rgb(56 132 196 / .22), transparent 46%),
+    radial-gradient(ellipse at 100% 100%, rgb(28 58 92 / .35), transparent 42%),
+    #07090e;
 }
-.auth-orb { position: absolute; border-radius: 9999px; filter: blur(70px); opacity: .55; pointer-events: none; }
-.auth-orb-1 { width: 380px; height: 380px; background: #2aabee; top: -120px; left: -80px; animation: orb 14s ease-in-out infinite alternate; }
-.auth-orb-2 { width: 460px; height: 460px; background: #7c3aed; bottom: -160px; right: -120px; animation: orb 18s ease-in-out infinite alternate-reverse; }
+.auth-orb { position: absolute; border-radius: 9999px; filter: blur(80px); opacity: .28; pointer-events: none; }
+.auth-orb-1 { width: 420px; height: 420px; background: #1d4f78; top: -140px; left: -90px; animation: orb 18s ease-in-out infinite alternate; }
+.auth-orb-2 { width: 380px; height: 380px; background: #243044; bottom: -150px; right: -110px; animation: orb 22s ease-in-out infinite alternate-reverse; }
 @keyframes orb { to { transform: translate(120px, 80px) scale(1.15); } }
 
 /* iOS: stop auto-zoom on input focus */
@@ -833,14 +834,26 @@ html.streamer .sensitive:hover { filter: none; }
 .wump-sheet::backdrop { background: rgb(0 0 0 / 55%); }
 @media (min-width: 640px) { .wump-sheet[open] { align-items: center; } }
 
+/* Map chrome: keep the right-hand tools between the search chip and the dock. */
+.wump-map-shell .wump-side {
+  top: 0.75rem;
+  bottom: 10.35rem;
+  max-height: none;
+}
+.wump-map-shell:not(.wump-edge) .wump-search-fab { bottom: 6.85rem; }
+
 /* Standalone Wump: floating chrome clears the notch and the single bottom dock. */
 .wump-edge .wump-hud { top: calc(env(safe-area-inset-top, 0px) + 0.5rem) !important; }
 .wump-edge .wump-search { top: calc(env(safe-area-inset-top, 0px) + 3.35rem) !important; right: 4.25rem !important; }
-.wump-edge .wump-side { top: calc(env(safe-area-inset-top, 0px) + 0.5rem) !important; }
+.wump-edge .wump-side {
+  top: calc(env(safe-area-inset-top, 0px) + 0.5rem) !important;
+  bottom: calc(var(--wump-dock, 0px) + 4.55rem) !important;
+}
 .wump-edge .wump-float { bottom: calc(var(--wump-dock, 0px) + 0.85rem) !important; }
 .wump-edge .wump-float.wump-slot-2 { bottom: calc(var(--wump-dock, 0px) + 4.35rem) !important; }
 .wump-edge .wump-float.wump-slot-3 { bottom: calc(var(--wump-dock, 0px) + 7.85rem) !important; }
 .wump-edge .wump-float.wump-slot-4 { bottom: calc(var(--wump-dock, 0px) + 11.35rem) !important; }
+.wump-edge .wump-float.wump-slot-5 { bottom: calc(var(--wump-dock, 0px) + 14.85rem) !important; }
 .wump-edge .wump-bottom-card { bottom: calc(var(--wump-dock, 0px) + 0.85rem) !important; }
 
 /* Night city chrome: deep black, Vice cyan, and a thin magenta edge. The map stays readable. */
@@ -997,6 +1010,10 @@ html.nx-tv :focus-visible {
  * Tesla browser. Inline theme variables lose to these !important colors.
  * Touch targets stay at least 56px in the chrome. Hover-only controls stay visible.
  */
+html.car-mode .wump-map-shell .wump-side {
+  bottom: auto;
+  max-height: none;
+}
 html.car-mode {
   --color-rail: #07080c !important;
   --color-side: #10141c !important;

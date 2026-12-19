@@ -6,7 +6,8 @@
  */
 
 import { supabase } from "./supabase";
-import { watchDeviceLocation, type DeviceLocation, type LocationWatchHandle } from "./location";
+import { getWumpLocation, watchDeviceLocation, type DeviceLocation, type LocationWatchHandle } from "./location";
+import { resetWumpFix, takeWumpFix } from "./wumpFix";
 import { bumpExpireStale, bumpNearby, bumpPublishSample, type BumpNearby, type BumpVisible } from "./bump";
 import { wumpExploreMark } from "./wumpPlaces";
 import { isNativeApp } from "./useMobile";
@@ -48,7 +49,8 @@ let opts: {
   onNearby?: (rows: BumpNearby[]) => void;
   onLocation?: (lat: number, lng: number, meta?: { heading: number | null; speed: number | null; accuracy: number | null }) => void;
   onExplore?: () => void;
-} = { visible: "friends", label: null, alerts: true, radiusM: 800 };
+  background: boolean;
+} = { visible: "friends", label: null, alerts: true, radiusM: 800, background: true };
 
 /** @capacitor-community/background-geolocation (Wump IPA ≥ this build): keeps GPS + JS alive when the app is closed to the background. */
 type BgGeo = {
@@ -93,10 +95,22 @@ function shouldGeocode(lat: number, lng: number, force: boolean) {
   if (Date.now() - lastGeocodeAt < 45_000) return false;
   const dLat = (lat - lastGeocodeLat) * 111_320;
   const dLng = (lng - lastGeocodeLng) * 111_320 * Math.cos((lat * Math.PI) / 180);
-  return Math.hypot(dLat, dLng) >= 80; // ~80 m before re-resolving place name
+  return Math.hypot(dLat, dLng) >= 40; // ~40 m before re-resolving a street name
 }
 
 async function publishQuiet(loc: DeviceLocation, force = false) {
+  const accepted = takeWumpFix({
+    lat: loc.lat,
+    lng: loc.lng,
+    accuracy: loc.accuracy,
+    heading: loc.heading,
+    speed: loc.speed,
+    at: loc.at ?? Date.now(),
+  });
+  if (!accepted) return;
+  loc = { ...loc, ...accepted };
+  // Keep the local pin live even when the server publish is throttled.
+  opts.onLocation?.(loc.lat, loc.lng, { heading: loc.heading, speed: loc.speed, accuracy: loc.accuracy });
   const now = Date.now();
   const moving = (loc.speed != null && loc.speed >= MOVING_SPEED_MPS) || movedEnough(loc.lat, loc.lng);
   const throttle = moving ? WATCH_THROTTLE_MOVING_MS : WATCH_THROTTLE_IDLE_MS;
@@ -113,14 +127,13 @@ async function publishQuiet(loc: DeviceLocation, force = false) {
   const userId = useApp.getState().userId;
   const priv = userId ? await refreshWumpPrivacyThrottled(userId) : loadWumpPrivacyLocal();
   if (!priv.wump_share_enabled) return;
-  const ok = await bumpPublishSample(loc, opts.visible, opts.label, { geocode });
+  const ok = await bumpPublishSample(loc, opts.visible, opts.label, { geocode, filtered: true });
   if (typeof window !== "undefined") {
     const { readBatteryPct } = await import("./bump");
     const pct = await readBatteryPct();
     window.dispatchEvent(new CustomEvent("wump-battery-level", { detail: pct }));
   }
   if (ok) {
-    opts.onLocation?.(loc.lat, loc.lng, { heading: loc.heading, speed: loc.speed, accuracy: loc.accuracy });
     void import("./wumpWalker").then((m) => m.noteWalk({ lat: loc.lat, lng: loc.lng, at: Date.now() }));
     // Fog-of-war style exploration cells (server-side, no IPA)
     void wumpExploreMark(loc.lat, loc.lng).then((r) => {
@@ -191,6 +204,8 @@ export async function startBumpBackground(input: {
   onNearby?: (rows: BumpNearby[]) => void;
   onLocation?: (lat: number, lng: number, meta?: { heading: number | null; speed: number | null; accuracy: number | null }) => void;
   onExplore?: () => void;
+  /** When false, keep a foreground GPS watch and skip the native background plugin. */
+  background?: boolean;
 }) {
   await stopBumpBackground({ clearServer: false });
   opts = {
@@ -201,15 +216,18 @@ export async function startBumpBackground(input: {
     onNearby: input.onNearby,
     onLocation: input.onLocation,
     onExplore: input.onExplore,
+    background: input.background !== false,
   };
   knownNearby = new Set();
   lastLat = null;
   lastLng = null;
+  lastPublish = 0;
+  resetWumpFix();
   running = true;
   void bumpExpireStale();
 
   // Native background GPS (survives app switch / screen lock) when the plugin is in this build
-  const bg = bgGeo();
+  const bg = opts.background ? bgGeo() : null;
   if (bg) {
     try {
       bgWatcherId = await bg.addWatcher(
@@ -236,7 +254,7 @@ export async function startBumpBackground(input: {
     () => {
       /* heartbeat / 5-min floor covers gaps */
     },
-    { highAccuracy: true },
+    { highAccuracy: true, maximumAge: 0 },
   );
 
   // Mandatory 5-minute floor + faster interim heartbeat on native
@@ -245,8 +263,7 @@ export async function startBumpBackground(input: {
     if (!running) return;
     void (async () => {
       try {
-        const { getDeviceLocation } = await import("./location");
-        const loc = await getDeviceLocation({ highAccuracy: false });
+        const loc = await getWumpLocation();
         await publishQuiet(loc, true);
       } catch {
         /* ignore */
@@ -282,6 +299,7 @@ export async function stopBumpBackground(optsStop?: { clearServer?: boolean }) {
   nearbyPoll = null;
   if (autoStop) clearTimeout(autoStop);
   autoStop = null;
+  resetWumpFix();
   if (optsStop?.clearServer !== false) {
     try {
       await supabase.rpc("bump_clear");

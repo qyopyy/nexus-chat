@@ -31,7 +31,6 @@ import {
   bumpCreateInvite,
   bumpFollowList,
   bumpGetProfile,
-  bumpHeartbeat,
   bumpInbox,
   bumpInviteLink,
   bumpIpaReleasesUrl,
@@ -59,7 +58,8 @@ import {
 } from "@/lib/bump";
 import { startBumpBackground, stopBumpBackground, updateBumpBackgroundOptions, WUMP_REFRESH_MS } from "@/lib/bumpBackground";
 import { appleMapsLink } from "@/lib/appleMaps";
-import { formatMeters, geolocationSupport } from "@/lib/location";
+import { formatMeters, geolocationSupport, getWumpLocation } from "@/lib/location";
+import { peekWumpFix, takeWumpFix } from "@/lib/wumpFix";
 import { CAR_LOCATION_EVENT, carLocationNotice } from "@/lib/carMode";
 import { useCarMode } from "@/lib/useCarMode";
 import { fmtClock } from "@/lib/prefs";
@@ -87,7 +87,7 @@ import WumpGroups from "./WumpGroups";
 import { WUMP, WUMP_TAGLINE } from "@/lib/wumpBrand";
 import { pauseBumpMusic, playBumpTrack, useBumpMusic } from "@/lib/bumpMusic";
 import { fetchWumpPrivacy, loadWumpPrivacyLocal, saveWumpPrivacy, type WumpPrivacy } from "@/lib/wumpPrivacy";
-import { heartbeatArgs, privacyEventName } from "@/lib/hundred";
+import { privacyEventName } from "@/lib/hundred";
 import { quietHoursActive, useQuietHoursActive } from "@/lib/wumpQuiet";
 import WumpSheet from "./WumpSheet";
 import WumpOnboarding from "./WumpOnboarding";
@@ -215,7 +215,9 @@ export default function BumpHub({
   const [myLat, setMyLat] = useState<number | null>(null);
   const [myLng, setMyLng] = useState<number | null>(null);
   const [myHeading, setMyHeading] = useState<number | null>(null);
+  const [mySpeed, setMySpeed] = useState<number | null>(null);
   const [myAccuracy, setMyAccuracy] = useState<number | null>(null);
+  const localFixAt = useRef(0);
   const [myPlaceName, setMyPlaceName] = useState<string | null>(null);
   const [savedPlaces, setSavedPlaces] = useState<WumpSavedPlace[]>([]);
   const [mapPin, setMapPin] = useState<WumpOpenPin | null>(null);
@@ -357,12 +359,16 @@ export default function BumpHub({
     if (mine) {
       setLive(true);
       if (mine.visible) setVisible(mine.visible);
-      setMyLat(mine.lat);
-      setMyLng(mine.lng);
-      setMyHeading(mine.heading ?? null);
-      setMyAccuracy(mine.accuracy_m ?? null);
+      // Server pins are privacy-rounded. Keep a fresh local GPS sample on your own map.
+      const localFresh = Date.now() - localFixAt.current < 15_000;
+      if (!localFresh) {
+        setMyLat(mine.lat);
+        setMyLng(mine.lng);
+        setMyHeading(mine.heading ?? null);
+        setMyAccuracy(mine.accuracy_m ?? null);
+      }
       setMyPlaceName(mine.place_name || mine.place_locality || null);
-      void refreshExplore(mine.lat, mine.lng);
+      void refreshExplore(localFresh ? peekWumpFix()?.lat ?? mine.lat : mine.lat, localFresh ? peekWumpFix()?.lng ?? mine.lng : mine.lng);
       void wumpExploreMark(mine.lat, mine.lng).then((r) => {
         if (!r) return;
         if (typeof r.percent === "number") {
@@ -385,8 +391,10 @@ export default function BumpHub({
       setMyLat(null);
       setMyLng(null);
       setMyHeading(null);
+      setMySpeed(null);
       setMyAccuracy(null);
       setMyPlaceName(null);
+      localFixAt.current = 0;
       void refreshExplore(null, null);
     }
   }, [me, radius, refreshExplore]);
@@ -524,31 +532,21 @@ export default function BumpHub({
       return () => clearInterval(t);
     }
     if (quietHoursActive()) return;
-    if (!bgShare) {
-      void stopBumpBackground({ clearServer: false });
-      // 5-minute scheduled refresh when background share is off (foreground poll still moves pins)
-      const t = setInterval(() => {
-        const share = heartbeatArgs(liveShareRef.current);
-        void bumpHeartbeat(share.visible as BumpVisible, share.label).then((ok) => {
-          if (ok) void refresh();
-        });
-      }, WUMP_REFRESH_MS);
-      const first = heartbeatArgs(liveShareRef.current);
-      void bumpHeartbeat(first.visible as BumpVisible, first.label);
-      return () => clearInterval(t);
-    }
     void startBumpBackground({
       visible,
       label: liveLabel,
       alerts,
       autoStopMinutes: autoStopMin,
       radiusM: radius,
+      background: bgShare,
       onNearby: setNearby,
       onLocation: (lat, lng, meta) => {
+        localFixAt.current = Date.now();
         setMyLat(lat);
         setMyLng(lng);
         if (meta) {
           setMyHeading(meta.heading);
+          setMySpeed(meta.speed);
           setMyAccuracy(meta.accuracy);
         }
       },
@@ -664,11 +662,33 @@ export default function BumpHub({
     setBusy(false);
     if (row) {
       setLive(true);
-      if (typeof row.lat === "number") setMyLat(row.lat);
-      if (typeof row.lng === "number") setMyLng(row.lng);
-      setMyHeading(row.heading ?? null);
-      setMyAccuracy(row.accuracy_m ?? null);
+      const local = peekWumpFix();
+      if (local) {
+        localFixAt.current = Date.now();
+        setMyLat(local.lat);
+        setMyLng(local.lng);
+        setMyHeading(local.heading);
+        setMySpeed(local.speed);
+        setMyAccuracy(local.accuracy);
+      } else {
+        if (typeof row.lat === "number") setMyLat(row.lat);
+        if (typeof row.lng === "number") setMyLng(row.lng);
+        setMyHeading(row.heading ?? null);
+        setMyAccuracy(row.accuracy_m ?? null);
+      }
       setMyPlaceName(row.place_name || row.place_locality || null);
+      void getWumpLocation()
+        .then((fix) => {
+          const next = takeWumpFix(fix) ?? peekWumpFix();
+          if (!next) return;
+          localFixAt.current = Date.now();
+          setMyLat(next.lat);
+          setMyLng(next.lng);
+          setMyHeading(next.heading);
+          setMySpeed(next.speed);
+          setMyAccuracy(next.accuracy);
+        })
+        .catch(() => {});
       await refresh();
       const priv = loadWumpPrivacyLocal();
       if (bgShare && priv.wump_allow_background) {
@@ -690,8 +710,10 @@ export default function BumpHub({
     setMyLat(null);
     setMyLng(null);
     setMyHeading(null);
+    setMySpeed(null);
     setMyAccuracy(null);
     setMyPlaceName(null);
+    localFixAt.current = 0;
     setFlashUntil(null);
   }
 
@@ -948,7 +970,7 @@ export default function BumpHub({
         </header>
       )}
 
-      <div className={cn("min-h-0 flex-1", edge || (car && tab === "nearby") ? "relative overflow-hidden p-0" : "overflow-y-auto overscroll-contain p-4")}>
+      <div className={cn("min-h-0 flex-1", edge || (car && tab === "nearby") ? "relative overflow-hidden p-0" : "overflow-y-auto overscroll-contain p-4 pb-28")}>
         {(tab === "nearby" || edge) && (
           <div className={cn(edge || car ? "absolute inset-0" : "mx-auto max-w-xl space-y-4")}>
             <div className={cn((edge || car) && "absolute inset-0")}>
@@ -957,6 +979,7 @@ export default function BumpHub({
               myLat={myLat}
               myLng={myLng}
               myHeading={myHeading}
+              mySpeed={mySpeed}
               myAccuracy={myAccuracy}
               myPlaceName={myPlaceName}
               myUsername={myUsername}
@@ -1026,6 +1049,8 @@ export default function BumpHub({
               stats={explore}
               username={myUsername}
               onOpenProfile={myUsername ? () => openProfilePage(myUsername) : undefined}
+              accuracyM={myAccuracy}
+              live={live}
             />
             {quiet && (
               <p className="rounded-2xl bg-indigo-500/15 px-3 py-2 text-xs font-semibold text-indigo-100">

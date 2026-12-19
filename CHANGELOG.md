@@ -1,5 +1,20 @@
 # Changelog
 
+## December 19, 2026 — Welcome, Music, sound pad, and admin desk
+
+- The public welcome page, sign-in screen, and launch welcome use a quieter layout, clearer buttons, and a plain Continue action. Music stays in the Music tab after sign-in.
+- Music keeps Listen, Radio, and Cutroom, with a simpler header and no Games card on that tab.
+- Sound pads can keep a clip of any length, up to 1 GB. Trim stays optional. Spoken lines and a custom Speak field play through the device voice, including in a call.
+- Admin gets a Desk tab with a snapshot, CSV export, sound-pad notes, and the latest audit rows. Longer sound uploads need migration `20261219143000_soundboard_unlimited_duration.sql`.
+
+## December 19, 2026 — Wump GPS accuracy and map chrome
+
+- Your own Wump pin follows a fresh high-accuracy GPS sample. The map no longer snaps back to the privacy-rounded server pin, a stale cached coordinate, or a coarse heartbeat.
+- Impossible jumps and sudden accuracy downgrades are dropped. The live trail starts a new line instead of drawing a straight slash across the map.
+- Street names refresh on a finer grid. The accuracy ring shows the real GPS radius, with a good / fair / weak reading and speed on the map HUD.
+- Phone map tools stay inside the map: the right-hand buttons no longer clip at the top or collide with Search, and the explored card under the map stays fully visible.
+- Find on the Wump map lists your Nexus devices and AirPods. Devices that share a location get a pin, Ring, a fresh fix, and lost mode. AirPods keep the last place you stamp from this phone, using Nexus Locator and the phone’s location services.
+
 ## December 19, 2026 — Wump live map social
 
 - Friend pins show a short live status bubble from the place and motion already on the pin. Hold a pin to wave, poke, or send another reaction without opening the full card.
