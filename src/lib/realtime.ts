@@ -32,6 +32,7 @@ import { phoneFocusActive } from "./phoneFocus";
 import { conversationSnoozed } from "./chatReminders";
 import { haptic } from "./haptics";
 import { refreshBadges } from "./admin";
+import { keepDeletedAt } from "./deletedBy";
 import { nativeLocalNotify, usePush } from "./push";
 import { syncAppBadge, totalUnread } from "./badge";
 import { useMessageBanner } from "./messageBanner";
@@ -173,7 +174,9 @@ async function applyMessageUpdate(raw: Message) {
   const m = await decryptMessage(raw);
   const openId = useChat.getState().conversationId;
   if (m.conversation_id === openId) {
-    useChat.setState((s) => ({ messages: s.messages.map((x) => (x.id === m.id ? { ...x, ...m, pending: false } : x)) }));
+    useChat.setState((s) => ({
+      messages: s.messages.map((x) => (x.id === m.id ? { ...x, ...m, deleted_at: keepDeletedAt(x.deleted_at, m.deleted_at), pending: false } : x)),
+    }));
   }
   const row = useApp.getState().chatList.find((c) => c.id === m.conversation_id);
   if (row && isLatestPreview(row.last_message_at, m.created_at)) bumpChatList(m);
