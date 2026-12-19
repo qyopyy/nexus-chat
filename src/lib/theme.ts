@@ -264,6 +264,18 @@ export const THEMES: Record<string, ThemeDef> = {
       wall: "#0a0a0a",
     },
   },
+  sakura: {
+    name: "Sakura",
+    colors: { rail: "#1a1014", side: "#24161c", chat: "#2c1b22", panel: "#20141a", hover: "#3a242c", active: "#4a2e38", input: "#342028", line: "#432832", txt: "#ffeef3", sub: "#d4a8b6", faint: "#9a7080", accent: "#ff7aa2", accent2: "#ff4d88", bubbleMe: "#6b2a42", bubble: "#342028", menu: "#120c10", wall: "#24161c" },
+  },
+  ice: {
+    name: "Ice",
+    colors: { rail: "#0b1218", side: "#101a22", chat: "#14202a", panel: "#0e171e", hover: "#1c2c38", active: "#274050", input: "#182630", line: "#243844", txt: "#eef7fb", sub: "#9bb8c6", faint: "#6a8794", accent: "#7dd3fc", accent2: "#38bdf8", bubbleMe: "#164e63", bubble: "#182630", menu: "#080e12", wall: "#101a22" },
+  },
+  vinyl: {
+    name: "Vinyl",
+    colors: { rail: "#12100c", side: "#1a1712", chat: "#221e18", panel: "#16130f", hover: "#2c271e", active: "#3a3328", input: "#28231b", line: "#3a3328", txt: "#f6efe4", sub: "#c2b49a", faint: "#8a7c66", accent: "#e8b86d", accent2: "#d4a054", bubbleMe: "#5a4324", bubble: "#28231b", menu: "#0c0a08", wall: "#1a1712" },
+  },
 };
 
 export type FontDef = { name: string; stack: string; url: string | null };
@@ -344,7 +356,7 @@ export const THEME_GROUPS: { id: string; label: string; themes: string[] }[] = [
   {
     id: "vibe",
     label: "Vibe",
-    themes: ["cyberpunk", "forest", "sunset", "ocean", "vaporwave", "ember", "juice999"],
+    themes: ["cyberpunk", "forest", "sunset", "ocean", "vaporwave", "ember", "juice999", "sakura", "ice", "vinyl"],
   },
   {
     id: "ksubi",
@@ -453,6 +465,21 @@ export const BG_ANIMS: Record<string, { name: string; css: string }> = {
       animation:ksubiPinkPulse 9s ease-in-out infinite alternate}
       @keyframes ksubiPinkPulse{from{opacity:.78;filter:saturate(1) hue-rotate(0deg)}to{opacity:1;filter:saturate(1.28) hue-rotate(-6deg)}}
       html.bg-anim-ksubiPink body::after{content:"♡";position:fixed;left:6%;bottom:10%;z-index:0;pointer-events:none;font-size:clamp(72px,16vw,160px);font-weight:700;color:rgba(255,77,166,.09);line-height:1}`,
+  },
+  rain: {
+    name: "Night rain",
+    css: `html.bg-anim-rain body::before{background:repeating-linear-gradient(180deg,transparent 0 10px,rgba(125,211,252,.08) 10px 11px),linear-gradient(#071018,#0b1a28)!important;background-size:100% 28px,100% 100%!important;animation:nexusRain 1.1s linear infinite!important;filter:brightness(var(--app-bg-dim,.75))!important}
+@keyframes nexusRain{from{background-position:0 0,0 0}to{background-position:0 28px,0 0}}`,
+  },
+  grid: {
+    name: "Neon grid",
+    css: `html.bg-anim-grid body::before{background:linear-gradient(rgba(56,189,248,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,.12) 1px,transparent 1px),#070b14!important;background-size:42px 42px!important;animation:nexusGrid 12s linear infinite!important;filter:brightness(var(--app-bg-dim,.75))!important}
+@keyframes nexusGrid{from{background-position:0 0}to{background-position:42px 42px}}`,
+  },
+  bloom: {
+    name: "Bloom",
+    css: `html.bg-anim-bloom body::before{background:radial-gradient(circle at 20% 30%,#ff7aa266,transparent 36%),radial-gradient(circle at 80% 70%,#7dd3fc55,transparent 34%),#140e14!important;background-size:140% 140%!important;animation:nexusBloom 14s ease-in-out infinite alternate!important;filter:brightness(var(--app-bg-dim,.75))!important}
+@keyframes nexusBloom{from{background-position:0% 20%}to{background-position:100% 80%}}`,
   },
 };
 

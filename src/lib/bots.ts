@@ -3,7 +3,7 @@
 import { supabase, errorText } from "./supabase";
 import { toast } from "@/store/app";
 
-export type SystemBotKey = "nexus" | "music" | "orders" | "fun" | "trivia" | "spotify" | "utility" | "games" | "stats";
+export type SystemBotKey = "nexus" | "music" | "orders" | "fun" | "trivia" | "spotify" | "utility" | "games" | "stats" | "mod" | "welcome" | "level" | "poll" | "dj" | "translate";
 
 export type BotCommandDef = { cmd: string; reply: string };
 
@@ -119,6 +119,60 @@ export const SYSTEM_BOTS: BotCard[] = [
     color: "#3BA55D",
     commands: ["/premium", "/orders"],
   },
+  {
+    kind: "system",
+    key: "mod",
+    slug: "modbot",
+    name: "Mod Bot",
+    description: "Server rules, the staff list, and a report line for members.",
+    color: "#ED4245",
+    commands: ["/rules", "/mods", "/report"],
+  },
+  {
+    kind: "system",
+    key: "welcome",
+    slug: "welcomebot",
+    name: "Welcome Bot",
+    description: "The server welcome text and a short server card.",
+    color: "#57F287",
+    commands: ["/welcome", "/serverinfo"],
+  },
+  {
+    kind: "system",
+    key: "level",
+    slug: "levelbot",
+    name: "Level Bot",
+    description: "Your XP rank and the server leaderboard.",
+    color: "#FAA61A",
+    commands: ["/rank", "/leaderboard"],
+  },
+  {
+    kind: "system",
+    key: "poll",
+    slug: "pollbot",
+    name: "Poll Bot",
+    description: "Start a poll from chat: /poll Question | A | B.",
+    color: "#5865F2",
+    commands: ["/poll"],
+  },
+  {
+    kind: "system",
+    key: "dj",
+    slug: "djbot",
+    name: "DJ Bot",
+    description: "What Listen together is playing, and the current queue.",
+    color: "#1DB954",
+    commands: ["/nowplaying", "/queue"],
+  },
+  {
+    kind: "system",
+    key: "translate",
+    slug: "translatebot",
+    name: "Translate Bot",
+    description: "Translate a line: /translate hu Hello everyone.",
+    color: "#00A8FC",
+    commands: ["/translate"],
+  },
 ];
 
 export function botPublicUrl(slug: string) {
@@ -136,8 +190,10 @@ export async function listPublicBots(): Promise<{ system: BotCard[]; community: 
   const { data, error } = await supabase.rpc("list_public_bots");
   if (error || !data) return { system: SYSTEM_BOTS, community: [] };
   const j = data as { system?: BotCard[]; community?: BotCard[] };
+  const server = Array.isArray(j.system) ? j.system : [];
+  const seen = new Set(server.map((b) => b.key).filter(Boolean));
   return {
-    system: Array.isArray(j.system) && j.system.length ? j.system : SYSTEM_BOTS,
+    system: [...server, ...SYSTEM_BOTS.filter((b) => b.key && !seen.has(b.key))],
     community: Array.isArray(j.community) ? j.community : [],
   };
 }
@@ -254,6 +310,25 @@ export async function installBotToSpace(spaceId: string, opts: { systemKey?: Sys
   }
   toast("Bot invited to the server", "success");
   return true;
+}
+
+export async function installAllSystemBots(spaceId: string) {
+  let added = 0;
+  for (const bot of SYSTEM_BOTS) {
+    if (!bot.key) continue;
+    const { error } = await supabase.rpc("install_bot_to_space", {
+      p_space: spaceId,
+      p_system_key: bot.key,
+      p_community_bot_id: null,
+    });
+    if (!error) added += 1;
+  }
+  if (!added) {
+    toast("Could not add the official bots. Staff can invite them after the bot migration is applied.", "error");
+    return 0;
+  }
+  toast(`Added ${added} official bot${added === 1 ? "" : "s"} to this server`, "success");
+  return added;
 }
 
 export async function uninstallBot(installId: string) {

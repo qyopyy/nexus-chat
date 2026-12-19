@@ -12,6 +12,7 @@ import {
   communityWebhookUrl,
   createCommunityBot,
   deleteCommunityBot,
+  installAllSystemBots,
   installBotToSpace,
   listCommunityBots,
   listPublicBots,
@@ -68,6 +69,17 @@ const COMMANDS: { bot: string; emoji: string; cmd: string; hint: string }[] = [
   { bot: "Trivia Bot", emoji: "✅", cmd: "/answer ", hint: "guess the answer" },
   { bot: "Order Bot", emoji: "💜", cmd: "/premium", hint: "plans & prices" },
   { bot: "Order Bot", emoji: "🧾", cmd: "/orders", hint: "your order status" },
+  { bot: "Mod Bot", emoji: "🛡️", cmd: "/rules", hint: "server rules" },
+  { bot: "Mod Bot", emoji: "👮", cmd: "/mods", hint: "staff list" },
+  { bot: "Mod Bot", emoji: "📣", cmd: "/report ", hint: "tell staff what happened" },
+  { bot: "Welcome Bot", emoji: "👋", cmd: "/welcome", hint: "server welcome text" },
+  { bot: "Welcome Bot", emoji: "🏷️", cmd: "/serverinfo", hint: "name, description, members" },
+  { bot: "Level Bot", emoji: "⭐", cmd: "/rank", hint: "your XP rank" },
+  { bot: "Level Bot", emoji: "🏆", cmd: "/leaderboard", hint: "top XP on this server" },
+  { bot: "Poll Bot", emoji: "📊", cmd: "/poll Question | A | B", hint: "start a poll" },
+  { bot: "DJ Bot", emoji: "🎧", cmd: "/nowplaying", hint: "Listen together now" },
+  { bot: "DJ Bot", emoji: "🎶", cmd: "/queue", hint: "server music queue" },
+  { bot: "Translate Bot", emoji: "🌐", cmd: "/translate hu Hello", hint: "translate a line" },
 ];
 
 type Tab = "directory" | "commands" | "create" | "webhooks" | "server";
@@ -420,6 +432,19 @@ export default function BotsPanel({
           )}
           <div className="space-y-1">
             <div className="text-xs font-bold text-sub uppercase">Quick add</div>
+            <button
+              type="button"
+              disabled={busy || !(inviteSpace || spaceId)}
+              onClick={() => {
+                const sid = inviteSpace || spaceId;
+                if (!sid) return;
+                setBusy(true);
+                void installAllSystemBots(sid).finally(() => setBusy(false));
+              }}
+              className="mb-2 w-full rounded-full bg-accent py-2 text-sm font-bold text-white disabled:opacity-40"
+            >
+              Add every official bot
+            </button>
             {systemBots.map((b) => (
               <button
                 key={b.key ?? b.slug}

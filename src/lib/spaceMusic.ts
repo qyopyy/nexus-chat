@@ -20,6 +20,8 @@ type State = {
   progress: number;
   duration: number;
   loading: boolean;
+  shuffle: boolean;
+  repeat: boolean;
 };
 
 export const useSpaceMusic = create<State>(() => ({
@@ -31,6 +33,8 @@ export const useSpaceMusic = create<State>(() => ({
   progress: 0,
   duration: 0,
   loading: false,
+  shuffle: false,
+  repeat: false,
 }));
 
 const MAX = 1024 * 1024 * 1024;
@@ -202,10 +206,20 @@ export async function next(auto = false) {
   if (!tracks.length) return;
   // when a track ends, only the person who last controlled the player advances it (prevents everyone racing)
   if (auto && player?.updated_by && player.updated_by !== useApp.getState().userId) return;
+  const { shuffle, repeat } = useSpaceMusic.getState();
   const i = tracks.findIndex((t) => t.id === player?.track_id);
-  const nxt = tracks[(i + 1) % tracks.length];
-  if (auto && i === tracks.length - 1) return void writePlayer({ is_playing: false, position: 0, track_id: tracks[0].id });
+  if (auto && repeat && player?.track_id) return void writePlayer({ track_id: player.track_id, position: 0, is_playing: true });
+  const nxt = shuffle ? tracks[Math.floor(Math.random() * tracks.length)] : tracks[(i + 1) % tracks.length];
+  if (auto && !shuffle && i === tracks.length - 1) return void writePlayer({ is_playing: false, position: 0, track_id: tracks[0].id });
   void writePlayer({ track_id: nxt.id, position: 0, is_playing: true });
+}
+
+export function setShuffle(on: boolean) {
+  useSpaceMusic.setState({ shuffle: on });
+}
+
+export function setRepeat(on: boolean) {
+  useSpaceMusic.setState({ repeat: on });
 }
 
 export function prev() {

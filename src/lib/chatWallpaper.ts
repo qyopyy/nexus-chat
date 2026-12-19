@@ -80,8 +80,8 @@ export async function saveSharedWallpaper(conversationId: string, file: File) {
     return false;
   }
   try {
-    const { compressImage } = await import("./compressMedia");
-    const blob = (await compressImage(file, 1600, 0.82)).blob;
+    const keepGif = file.type === "image/gif" || file.type === "image/webp";
+    const blob = keepGif ? file : (await (await import("./compressMedia")).compressImage(file, 1600, 0.82)).blob;
     const ext = blob.type === "image/png" ? "png" : blob.type === "image/webp" ? "webp" : blob.type === "image/gif" ? "gif" : "jpg";
     const path = `${uid}/chat-wall-${conversationId.slice(0, 8)}-${Date.now()}.${ext}`;
     const uploaded = await supabase.storage.from("avatars").upload(path, blob, { contentType: blob.type || "image/jpeg", upsert: false });

@@ -21,14 +21,22 @@ export async function uploadSpaceImage(spaceId: string, file: File, kind: "icon"
     return null;
   }
   try {
-    const { compressImage } = await import("./compressMedia");
-    const size = kind === "icon" ? 512 : kind === "banner" ? 1600 : 1920;
-    const { blob, w, h } = await compressImage(file, size, 0.86);
-    const { uploadable } = await import("./profileLook");
-    const ext = uploadable(blob.type);
-    if (!ext || !w || !h) throw new Error("Pick a readable JPG, PNG or WebP.");
+    const animated = file.type === "image/gif" || file.type === "image/webp";
+    let blob: Blob = file;
+    let ext = file.type === "image/gif" ? "gif" : file.type === "image/webp" ? "webp" : "";
+    if (!animated || kind === "icon") {
+      const { compressImage } = await import("./compressMedia");
+      const size = kind === "icon" ? 512 : kind === "banner" ? 1600 : 1920;
+      const packed = await compressImage(file, size, 0.86);
+      blob = packed.blob;
+      const { uploadable } = await import("./profileLook");
+      ext = uploadable(blob.type) ?? "";
+      if (!ext || !packed.w || !packed.h) throw new Error("Pick a readable JPG, PNG, WebP, or GIF.");
+    } else if (!ext) {
+      throw new Error("Pick a readable JPG, PNG, WebP, or GIF.");
+    }
     const path = `${me}/space-${spaceId}-${kind}-${crypto.randomUUID()}.${ext}`;
-    const { error } = await supabase.storage.from("avatars").upload(path, blob, { contentType: blob.type || "image/jpeg" });
+    const { error } = await supabase.storage.from("avatars").upload(path, blob, { contentType: blob.type || file.type || "image/jpeg" });
     if (error) {
       toast(errorText(error), "error");
       return null;

@@ -1,5 +1,12 @@
 # Changelog
 
+## December 19, 2026 — Server bots, music, GIF backgrounds, and themes
+
+- Servers can add Mod, Welcome, Level, Poll, DJ, and Translate bots, plus every official bot in one step. Utility, Game, and Stats bots can be invited again.
+- Listen together has shuffle and repeat. Server backgrounds and chat wallpapers keep GIF animation.
+- New Sakura, Ice, and Vinyl themes, plus Night rain, Neon grid, and Bloom animated backgrounds.
+- New bot commands need migration `20261219160000_server_bot_types.sql` and a bots function deploy.
+
 ## December 19, 2026 — Chat jump, Wump milestones, and quieter Vercel use
 
 - Ctrl/⌘ + K opens a quick switcher for chats, channels, friends, Wump, and Music. Home can search messages across chats. Jump-to-message loads older history when the target is not in the latest page.
