@@ -21,6 +21,7 @@ import LargeTitle from "./LargeTitle";
 import { useT } from "@/lib/i18n/store";
 import NotificationPanel, { NotificationBellButton } from "@/components/chat/NotificationPanel";
 import type { ChatListItem } from "@/lib/types";
+import EmptyState from "@/components/ui/EmptyState";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -225,11 +226,11 @@ export default function MobileChats() {
 
         <div className="pb-4">
           {list.length === 0 && newContacts.length === 0 && (
-            <div className="px-8 py-16 text-center">
-              <div className="mb-3 text-5xl">{query ? "🔎" : filter === "unread" ? "✨" : "💬"}</div>
-              <div className="font-semibold">{query ? "Nothing found" : filter === "unread" ? "All caught up" : filter === "archived" ? "Nothing archived" : filter === "pinned" ? "No pinned chats" : filter === "muted" ? "No muted chats" : "No chats yet"}</div>
-              <div className="mt-1 text-sm text-sub">{query ? "Try another name." : "Add a friend from the Friends tab and say hi."}</div>
-            </div>
+            <EmptyState
+              icon={query ? "🔎" : filter === "unread" ? "✨" : "💬"}
+              title={query ? "Nothing found" : filter === "unread" ? "All caught up" : filter === "archived" ? "Nothing archived" : filter === "pinned" ? "No pinned chats" : filter === "muted" ? "No muted chats" : "No chats yet"}
+              body={query ? "Try another name." : "Add a friend from the Friends tab and say hi."}
+            />
           )}
 
           {list.map((c) => {

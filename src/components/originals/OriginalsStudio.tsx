@@ -22,27 +22,33 @@ type Tab = OriginalsTab;
 
 export default function OriginalsStudio({ initialTab = "youtube" }: { initialTab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const pick = (id: Tab) => {
+    setTab(id);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", id);
+    window.history.replaceState(null, "", url.pathname + url.search);
+  };
   return (
     <div className="min-h-dvh bg-[#0c0e12] text-white">
-      <header className="border-b border-white/10 px-4 py-4 sm:px-8">
+      <header className="border-b border-white/10 px-4 py-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-8">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3">
           <div>
             <Link href="/" className="text-xs font-bold tracking-wide text-white/50 uppercase">Nexus</Link>
             <h1 className="text-2xl font-extrabold tracking-tight">Originals</h1>
           </div>
-          <p className="hidden max-w-sm text-right text-xs text-white/50 sm:block">Upload your own audio and cover to YouTube or SoundCloud, or listen with a Spotify Premium login.</p>
+          <p className="hidden max-w-sm text-right text-xs text-white/70 sm:block">Upload your own audio and cover to YouTube or SoundCloud, or listen with a Spotify Premium login.</p>
         </div>
-        <div className="mx-auto mt-4 flex max-w-5xl gap-2">
+        <div className="mx-auto mt-4 flex max-w-5xl gap-2 overflow-x-auto pb-1">
           {([
             ["youtube", "YouTube"],
             ["soundcloud", "SoundCloud"],
             ["listen", "Nexus Listen"],
           ] as const).map(([id, label]) => (
-            <button key={id} type="button" onClick={() => setTab(id)} className={cn("rounded-full px-4 py-1.5 text-sm font-bold", tab === id ? "bg-white text-black" : "bg-white/10 text-white/80")}>{label}</button>
+            <button key={id} type="button" onClick={() => pick(id)} className={cn("min-h-10 shrink-0 rounded-full px-4 py-1.5 text-sm font-bold transition active:scale-95", tab === id ? "bg-white text-black" : "bg-white/10 text-white/80")}>{label}</button>
           ))}
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-8">
+      <main className="mx-auto max-w-5xl px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-8">
         {tab === "youtube" && <YouTubePane />}
         {tab === "soundcloud" && <SoundCloudPane />}
         {tab === "listen" && <ListenPane />}

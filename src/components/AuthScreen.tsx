@@ -186,7 +186,7 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
   }
 
   const eye = (
-    <button type="button" onClick={() => setShow((v) => !v)} className="text-white/40 hover:text-white" aria-label={show ? "Hide password" : "Show password"}>
+    <button type="button" onClick={() => setShow((v) => !v)} className="grid size-11 place-items-center rounded-full text-white/40 hover:text-white" aria-label={show ? "Hide password" : "Show password"}>
       {show ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
     </button>
   );
@@ -387,7 +387,7 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
                   </div>
                 )}
                 {mode === "login" && (
-                  <button type="button" onClick={() => setMode("forgot")} className="mt-2 text-sm text-accent hover:underline">
+                  <button type="button" onClick={() => setMode("forgot")} className="mt-2 min-h-11 text-sm text-accent hover:underline">
                     Forgot your password?
                   </button>
                 )}

@@ -13,8 +13,9 @@ export function originalsTab(search: string): OriginalsTab {
   const q = new URLSearchParams(search.replace(/^\?/, ""));
   const tab = q.get("tab");
   if (tab === "youtube" || tab === "soundcloud" || tab === "listen") return tab;
-  if (q.get("spotify") === "connected") return "listen";
+  if (q.get("spotify") === "connected" || q.get("spotify") === "denied") return "listen";
   if (q.has("sc")) return "soundcloud";
+  if (q.get("yt") === "linked") return "youtube";
   return "youtube";
 }
 

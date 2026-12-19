@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Gauge, Ghost, MessageCircle, Navigation, User, X } from "lucide-react";
 import type { BumpNearby } from "@/lib/bump";
 import type { LMap, LeafletNS } from "@/lib/geo";
-import { externalMapsUrl, fmtDistance, fmtDuration, getRoute } from "@/lib/wumpMapApi";
+import { externalMapsUrl, fmtDuration, getRoute } from "@/lib/wumpMapApi";
 import { knownBatteryPct, walkMinutes } from "@/lib/wumpEdge";
 import { formatWumpSpeed, wumpDistanceLabel } from "@/lib/wumpUnits";
-import { useApp } from "@/store/app";
-import { wumpPresenceBits, type WumpNudgeKind } from "@/lib/wumpTogether";
+import { toast, useApp } from "@/store/app";
+import { wumpCreateMeetup, wumpPresenceBits, type WumpNudgeKind } from "@/lib/wumpTogether";
+import { presenceBubble } from "@/lib/wumpPresence";
+import { geographicMidpoint } from "@/lib/wumpMeet";
 import { batteryLow, compassFromHeading, freshPin, shortPlace } from "@/lib/hundred";
 import WumpNudgeBar from "./WumpNudgeBar";
 import Avatar from "@/components/ui/Avatar";
@@ -80,6 +82,8 @@ export default function WumpLiveWith({
   const line = useRef<Removable[]>([]);
   const panned = useRef(false);
   const lastFit = useRef(0);
+  const lastPair = useRef("");
+  const [meetBusy, setMeetBusy] = useState(false);
 
   // tick the "updated Xs ago" label
   useEffect(() => {
@@ -90,6 +94,7 @@ export default function WumpLiveWith({
   // new friend → camera takes over again until the user pans
   useEffect(() => {
     panned.current = false;
+    lastPair.current = "";
     const map = mapRef.current;
     if (!map) return;
     const mark = () => {
@@ -128,12 +133,17 @@ export default function WumpLiveWith({
       line.current = [];
     }
     if (!panned.current) {
-      lastFit.current = Date.now();
-      try {
-        if (me) map.fitBounds([me, f], { padding: [90, 90], maxZoom: 17 });
-        else map.setView(f, Math.max(map.getZoom?.() ?? 15, 16));
-      } catch {
-        /* map not sized yet */
+      const key = me ? `${me[0].toFixed(4)},${me[1].toFixed(4)}|${f[0].toFixed(4)},${f[1].toFixed(4)}` : `${f[0].toFixed(4)},${f[1].toFixed(4)}`;
+      if (key !== lastPair.current) {
+        lastPair.current = key;
+        lastFit.current = Date.now();
+        try {
+          if (me) map.fitBounds([me, f], { padding: [90, 90], maxZoom: 17, duration: 0.5 });
+          else if (map.flyTo) map.flyTo(f, Math.max(map.getZoom?.() ?? 15, 16), { duration: 0.55 });
+          else map.setView(f, Math.max(map.getZoom?.() ?? 15, 16));
+        } catch {
+          /* map not sized yet */
+        }
       }
     }
   }, [ready, friend, me, LRef, mapRef]);
@@ -185,7 +195,8 @@ export default function WumpLiveWith({
   }, [meLat, meLng, friendLat, friendLng]);
 
   return (
-    <div className={cn("absolute inset-x-3 z-30 overflow-hidden rounded-2xl bg-white/97 shadow-2xl ring-1 ring-amber-300/60 backdrop-blur-md", docked ? "wump-bottom-card" : "bottom-[7.75rem]")}>
+    <div className={cn("absolute inset-x-3 z-30 max-h-[min(58vh,28rem)] overflow-y-auto overscroll-contain rounded-2xl bg-white/97 shadow-2xl ring-1 ring-amber-300/60 backdrop-blur-md", docked ? "wump-bottom-card" : "bottom-[7.75rem]")}>
+      <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-200" />
       <div className="flex items-center gap-3 p-3">
         <div className="relative">
           <Avatar userId={friendId} size={44} />
@@ -207,7 +218,7 @@ export default function WumpLiveWith({
             )}
           </div>
         </div>
-        <button onClick={onClose} className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200" aria-label="Stop">
+        <button onClick={onClose} className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200" aria-label="Stop">
           <X className="size-4" />
         </button>
       </div>
@@ -244,6 +255,45 @@ export default function WumpLiveWith({
       )}
 
       {eta && <div className="border-t border-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-500">{eta}{walk ? ` · about ${walk} min on foot` : ""}</div>}
+      {friend && presenceBubble(friend) && (
+        <div className="border-t border-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-600">{presenceBubble(friend)}</div>
+      )}
+      {friend && me && dist != null && dist <= 400 && (
+        <div className="flex gap-2 border-t border-slate-100 p-2">
+          <button
+            type="button"
+            disabled={meetBusy}
+            className="flex-1 rounded-xl bg-emerald-50 py-2 text-[11px] font-bold text-emerald-800 disabled:opacity-50"
+            onClick={() => {
+              const mid = geographicMidpoint({ lat: me[0], lng: me[1] }, { lat: friend.lat, lng: friend.lng });
+              setMeetBusy(true);
+              void wumpCreateMeetup({
+                title: `Meet ${name}`,
+                lat: mid.lat,
+                lng: mid.lng,
+                placeName: "Nearby",
+                note: eta,
+                invite: [friendId],
+              }).finally(() => setMeetBusy(false));
+            }}
+          >
+            Meet nearby
+          </button>
+          <button
+            type="button"
+            className="flex-1 rounded-xl bg-slate-100 py-2 text-[11px] font-bold text-slate-700"
+            onClick={() => {
+              const text = `${name} · ${wumpDistanceLabel(dist) ?? "nearby"}${walk != null ? ` · about ${walk} min walk` : ""}`;
+              void navigator.clipboard?.writeText(text).then(
+                () => toast("ETA copied", "success"),
+                () => toast(text, "info"),
+              );
+            }}
+          >
+            Copy ETA
+          </button>
+        </div>
+      )}
       {onQuickChat && (
         <form
           className="flex gap-2 border-t border-slate-100 p-2"

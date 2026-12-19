@@ -30,12 +30,12 @@ export default function Modal({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 grid animate-fade place-items-center bg-black/70 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 grid animate-fade place-items-end bg-black/70 p-0 sm:place-items-center sm:p-4" onMouseDown={onClose}>
       <div
-        className={cn("relative w-full max-w-md animate-pop overflow-hidden rounded-xl bg-chat shadow-2xl", className)}
+        className={cn("relative max-h-[92dvh] w-full max-w-md animate-pop overflow-y-auto rounded-t-2xl bg-chat pb-safe shadow-2xl sm:rounded-xl sm:pb-0", className)}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <button onClick={onClose} className="absolute top-3 right-3 rounded p-1 text-sub hover:text-txt" aria-label="Close">
+        <button onClick={onClose} className="absolute top-3 right-3 grid size-9 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt" aria-label="Close">
           <X className="size-5" />
         </button>
         {(title || subtitle) && (

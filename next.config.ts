@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
   // which leaves the page on the loading spinner. localhost already works.
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   reactStrictMode: false, // WebRTC + realtime subscriptions don't like double-mounting in dev
+  experimental: {
+    // lucide-react is imported from hundreds of screens; tree-shake to the icons each chunk actually uses.
+    optimizePackageImports: ["lucide-react"],
+  },
   async rewrites() {
     // Clean pre-save endings: nexusproject.cc/p/your-release opens the pre-save page (index.html reads the slug from the path).
     return [

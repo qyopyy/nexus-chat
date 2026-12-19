@@ -9,6 +9,8 @@ test("originals opens the tab the user just left", () => {
   assert.equal(originalsTab("?tab=soundcloud"), "soundcloud");
   assert.equal(originalsTab("?tab=listen&spotify=connected"), "listen");
   assert.equal(originalsTab("?spotify=connected"), "listen");
+  assert.equal(originalsTab("?spotify=denied"), "listen");
+  assert.equal(originalsTab("?yt=linked"), "youtube");
   assert.equal(originalsTab("?sc=connected"), "soundcloud");
   assert.equal(originalsTab("?sc=denied"), "soundcloud");
   assert.equal(originalsTab("?tab=nope"), "youtube");
