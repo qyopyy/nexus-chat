@@ -4,6 +4,7 @@ import { primeSignedUrl, storageRef, warmSignedUrls } from "./storage";
 import { supabase, errorText } from "./supabase";
 import { previewLine, readsFromRows, reactionSame, restoreContent } from "./hundred";
 import { canSeeDeletedTombstone } from "./deletedBy";
+import { mergeProfileRow, profileNeedsReload } from "./profileMerge";
 import { findChannel, useApp, toast } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { effectForText, playEffect, type EffectKind } from "./effects";
@@ -28,17 +29,20 @@ const get = useApp.getState;
 
 export async function loadProfiles(ids: (string | null | undefined)[]) {
   const known = get().profiles;
-  const missing = [...new Set(ids.filter((x): x is string => !!x && !known[x]))];
+  const missing = [...new Set(ids.filter((x): x is string => !!x && profileNeedsReload(known[x])))];
   if (missing.length === 0) return;
   const { data } = await supabase.from("profiles").select("*").in("id", missing);
   if (data) mergeProfiles(data as Profile[]);
 }
 
-export function mergeProfiles(list: Profile[]) {
+export function mergeProfiles(list: Array<Partial<Profile> & { id?: string }>) {
   if (!list.length) return;
   set((s) => {
     const profiles = { ...s.profiles };
-    for (const p of list) profiles[p.id] = p;
+    for (const p of list) {
+      const next = mergeProfileRow(p.id ? profiles[p.id] : undefined, p);
+      if (next) profiles[next.id] = next;
+    }
     return { profiles };
   });
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## December 19, 2026 — Deleted messages for admins
+
+- Admins, owners, and founders see the “Message deleted” line again. A partial profile update no longer drops the viewer’s role, and a founder’s deletion is labelled.
+
 ## December 19, 2026 — Server bots, music, GIF backgrounds, and themes
 
 - Servers can add Mod, Welcome, Level, Poll, DJ, and Translate bots, plus every official bot in one step. Utility, Game, and Stats bots can be invited again.

@@ -9,7 +9,7 @@ import { useApp } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { clearChatWallpaper, getChatWallpaper, loadSharedWallpaper, setChatWallpaper, subscribeChatWallpapers } from "@/lib/chatWallpaper";
 import { supabase } from "@/lib/supabase";
-import { TTL_OPTIONS, expired, isTimerNotice, loadOlder, loadUntilMessage, purgeExpired } from "@/lib/data";
+import { TTL_OPTIONS, expired, isTimerNotice, loadOlder, loadProfiles, loadUntilMessage, purgeExpired } from "@/lib/data";
 import { formatDay, sameDay } from "@/lib/utils";
 import MessageBubble from "./MessageBubble";
 import HiddenMessage from "./HiddenMessage";
@@ -43,6 +43,10 @@ export default function MessageList({ conversationId, initialUnread }: { convers
   // disappearing messages: hide anything past the timer right away (the server deletes it within ~15 min)
   const myRole = useApp((s) => (s.userId ? s.profiles[s.userId]?.site_role : undefined));
   const seeDeleted = canSeeDeletedTombstone(myRole);
+  const meId = useApp((s) => s.userId);
+  useEffect(() => {
+    if (meId && !myRole) void loadProfiles([meId]);
+  }, [meId, myRole]);
   const messages = useMemo(() => {
     const live = ttl ? allMessages.filter((m) => !expired(m, ttl, now)) : allMessages;
     return seeDeleted ? live : live.filter((m) => !m.deleted_at);
@@ -243,7 +247,7 @@ export default function MessageList({ conversationId, initialUnread }: { convers
                     <span>{m.content!.slice(2).replace(/^Set/, "set").replace(/^Turned/, "turned")}</span>
                   </div>
                 ) : (
-                <HiddenMessage authorId={m.author_id} content={m.content} mine={m.author_id === me}>
+                <HiddenMessage authorId={m.author_id} content={m.content} mine={m.author_id === me} deleted={!!m.deleted_at}>
                 <MessageBubble
                   message={m}
                   mine={m.author_id === me}
