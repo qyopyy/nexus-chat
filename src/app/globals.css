@@ -335,13 +335,14 @@ html.reduce-motion .rift-premium-name { animation: none; background-position: 0 
 /* ---- auth / gate pages ---- */
 .auth-bg {
   background:
-    radial-gradient(ellipse at top left, rgb(42 171 238 / .25), transparent 55%),
-    radial-gradient(ellipse at bottom right, rgb(88 101 242 / .3), transparent 55%),
-    #0b0d12;
+    linear-gradient(180deg, rgba(8, 12, 20, 0.2), rgba(8, 12, 20, 0.72)),
+    radial-gradient(ellipse at 12% 0%, rgb(56 132 196 / .22), transparent 46%),
+    radial-gradient(ellipse at 100% 100%, rgb(28 58 92 / .35), transparent 42%),
+    #07090e;
 }
-.auth-orb { position: absolute; border-radius: 9999px; filter: blur(70px); opacity: .55; pointer-events: none; }
-.auth-orb-1 { width: 380px; height: 380px; background: #2aabee; top: -120px; left: -80px; animation: orb 14s ease-in-out infinite alternate; }
-.auth-orb-2 { width: 460px; height: 460px; background: #7c3aed; bottom: -160px; right: -120px; animation: orb 18s ease-in-out infinite alternate-reverse; }
+.auth-orb { position: absolute; border-radius: 9999px; filter: blur(80px); opacity: .28; pointer-events: none; }
+.auth-orb-1 { width: 420px; height: 420px; background: #1d4f78; top: -140px; left: -90px; animation: orb 18s ease-in-out infinite alternate; }
+.auth-orb-2 { width: 380px; height: 380px; background: #243044; bottom: -150px; right: -110px; animation: orb 22s ease-in-out infinite alternate-reverse; }
 @keyframes orb { to { transform: translate(120px, 80px) scale(1.15); } }
 
 /* iOS: stop auto-zoom on input focus */

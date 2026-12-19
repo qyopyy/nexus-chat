@@ -25,6 +25,7 @@ import { announceCallLink } from "./callVoice";
 import { readCallLink } from "./callLink";
 import { sfx, startRing, stopRing } from "./sounds";
 import { builtinMeta, isSoundUrl, renderBuiltin, type Sound } from "./soundboard";
+import { cleanTts, speakTts, stopTts } from "./soundTts";
 import { isMobileDevice, startAvatar, type AvatarEngine, type VAvatar } from "./vavatar";
 import {
   ensureVoiceFxWorklet,
@@ -1131,7 +1132,7 @@ function removePeer(id: string, silent = false, markDead = false) {
 // ------------------------------------------------------------------ soundboard
 // The clicker broadcasts which sound; every client plays it locally at full quality (like Discord),
 // routed through that person's volume slider / local mute, so it also works for listen-only members.
-type SoundMsg = Envelope & { builtin?: string; url?: string; name?: string; emoji?: string; volume?: number };
+type SoundMsg = Envelope & { builtin?: string; url?: string; name?: string; emoji?: string; volume?: number; tts?: string };
 const soundCache = new Map<string, Promise<AudioBuffer | null>>();
 const activeSounds: { src: AudioBufferSourceNode; from: string }[] = [];
 let lastSoundSent = 0;
@@ -1165,9 +1166,7 @@ function playBuffer(buf: AudioBuffer, dest: AudioNode, vol: number, from: string
   const g = a.createGain();
   g.gain.value = Math.max(0, Math.min(1, vol));
   src.connect(g).connect(dest);
-  const stopAt = a.currentTime + Math.min(buf.duration, 30.5);
   src.start();
-  src.stop(stopAt);
   const item = { src, from };
   activeSounds.push(item);
   // max 4 overlapping sounds per person
@@ -1192,6 +1191,13 @@ export async function playSound(s: Sound) {
   if (now - lastSoundSent < 450) return; // spam guard
   lastSoundSent = now;
   const inCall = get().status !== "idle" && !!channel;
+  const spoken = s.tts ? cleanTts(s.tts) : "";
+  if (spoken) {
+    if (inCall) send("sound", { tts: spoken, name: s.name.slice(0, 32), emoji: s.emoji.slice(0, 16), volume: s.volume });
+    speakTts(spoken, s.volume * get().settings.soundboardVolume);
+    if (inCall && me) set({ soundToast: { from: me, name: s.name, emoji: s.emoji, at: now } });
+    return;
+  }
   const msg = s.builtin ? { builtin: s.builtin } : s.url && isSoundUrl(s.url) ? { url: s.url } : null;
   if (!msg) return;
   if (inCall) send("sound", { ...msg, name: s.name.slice(0, 32), emoji: s.emoji.slice(0, 16), volume: s.volume });
@@ -1211,6 +1217,7 @@ export function stopSounds() {
       /* done */
     }
   });
+  stopTts();
   if (get().status !== "idle") send("soundstop", {});
 }
 
@@ -1221,10 +1228,12 @@ function onSound(msg: SoundMsg) {
   const now = Date.now();
   if (now - (lastSoundFrom.get(msg.from) ?? 0) < 350) return;
   lastSoundFrom.set(msg.from, now);
-  const valid = msg.builtin ? !!builtinMeta(msg.builtin) : isSoundUrl(msg.url);
+  const spoken = typeof msg.tts === "string" ? cleanTts(msg.tts) : "";
+  const valid = spoken ? true : msg.builtin ? !!builtinMeta(msg.builtin) : isSoundUrl(msg.url);
   if (!valid) return;
   const vol = (typeof msg.volume === "number" ? msg.volume : 1) * get().settings.soundboardVolume;
-  void soundBuffer(msg.builtin ? { builtin: msg.builtin } : { url: msg.url }).then((buf) => buf && peers.get(msg.from) === p && playBuffer(buf, p.gain, vol, msg.from));
+  if (spoken) speakTts(spoken, vol);
+  else void soundBuffer(msg.builtin ? { builtin: msg.builtin } : { url: msg.url }).then((buf) => buf && peers.get(msg.from) === p && playBuffer(buf, p.gain, vol, msg.from));
   set({ soundToast: { from: msg.from, name: String(msg.name ?? "Sound").slice(0, 32), emoji: String(msg.emoji ?? "🔊").slice(0, 16), at: now } });
 }
 
@@ -1237,6 +1246,7 @@ function onSoundStop(msg: Envelope) {
       /* done */
     }
   });
+  stopTts();
 }
 
 // ------------------------------------------------------------------ watch together

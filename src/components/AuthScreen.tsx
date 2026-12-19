@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AtSign, Eye, EyeOff, Fingerprint, Link2, Lock, Mail, MessageCircle, MonitorUp, Palette, ShieldCheck, User, Video } from "lucide-react";
+import { ArrowLeft, AtSign, Eye, EyeOff, Fingerprint, Link2, Lock, Mail, MessageCircle, MonitorUp, ShieldCheck, User, Video } from "lucide-react";
 import { supabase, errorText } from "@/lib/supabase";
 import { phoneE164 } from "@/lib/phoneE164";
 import { cn } from "@/lib/utils";
@@ -199,48 +199,44 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
       {/* hero */}
       <section className="relative hidden flex-1 flex-col justify-between p-12 lg:flex">
         <div className="flex items-center gap-3">
-          <div className="grid size-11 place-items-center rounded-2xl bg-linear-to-br from-accent to-blurple shadow-lg shadow-accent/30">
-            <MessageCircle className="size-6 text-white" />
+          <div className="grid size-11 place-items-center rounded-xl border border-white/10 bg-white/5">
+            <MessageCircle className="size-5 text-white" />
           </div>
-          <span className="text-2xl font-extrabold tracking-tight text-white">Nexus</span>
+          <span className="text-xl font-semibold tracking-tight text-white">Nexus</span>
         </div>
         <div className="max-w-lg">
-          <h1 className="text-5xl leading-tight font-extrabold text-white">
-            Your crew.
+          <p className="text-xs font-semibold tracking-[0.22em] text-white/45 uppercase">Workspace</p>
+          <h1 className="mt-3 text-5xl leading-[1.05] font-semibold tracking-tight text-white">
+            Sign in to your
             <br />
-            <span className="bg-linear-to-r from-accent via-[#b06cff] to-[#ff73fa] bg-clip-text text-transparent">One place.</span>
+            Nexus account
           </h1>
-          <p className="mt-4 text-lg text-white/60">Chat like Telegram, hang out like Discord — voice, video and screen share with your friends.</p>
+          <p className="mt-4 max-w-md text-base leading-relaxed text-white/60">Messages, calls, files, and your team tools stay in one signed-in workspace.</p>
           <div className="mt-8 grid grid-cols-2 gap-3">
             {[
-              [<Video key="v" className="size-5" />, "HD video calls"],
-              [<MonitorUp key="m" className="size-5" />, "Screen share with audio"],
-              [<Palette key="p" className="size-5" />, "Themes & custom CSS"],
-              [<ShieldCheck key="s" className="size-5" />, "Roles, badges & mods"],
+              [<Video key="v" className="size-5" />, "Video calls"],
+              [<MonitorUp key="m" className="size-5" />, "Screen share"],
+              [<Lock key="p" className="size-5" />, "Private messages"],
+              [<ShieldCheck key="s" className="size-5" />, "Roles and moderation"],
             ].map(([icon, text], i) => (
-              <div key={i} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-white/80 backdrop-blur">
-                <span className="text-accent">{icon}</span>
+              <div key={i} className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[.04] px-4 py-3 text-sm text-white/80">
+                <span className="text-white/70">{icon}</span>
                 {text}
               </div>
             ))}
           </div>
         </div>
-        <div className="relative h-28">
-          <div className="absolute left-0 animate-[orb_6s_ease-in-out_infinite_alternate] rounded-2xl rounded-bl-md bg-white/10 px-4 py-2 text-white backdrop-blur">
-            yo, you joining voice? 🎧
-          </div>
-          <div className="absolute top-12 left-40 rounded-2xl rounded-br-md bg-accent px-4 py-2 text-white shadow-lg">sharing my screen now 🔥</div>
-        </div>
+        <p className="text-sm text-white/40">Nexus Project</p>
       </section>
 
       {/* form */}
       <section className="relative flex w-full items-start justify-center overflow-y-auto p-3 sm:items-center sm:p-4 lg:w-[520px] lg:p-10">
-        <form onSubmit={submit} className="relative my-auto w-full max-w-md animate-pop rounded-3xl border border-white/10 bg-black/45 p-5 shadow-2xl backdrop-blur-2xl max-[380px]:p-4 sm:p-8">
+        <form onSubmit={submit} className="relative my-auto w-full max-w-md animate-pop rounded-2xl border border-white/10 bg-[#0c1018]/90 p-5 shadow-2xl max-[380px]:p-4 sm:p-8">
           <div className="mb-4 flex items-center gap-3 lg:hidden">
-            <div className="grid size-10 place-items-center rounded-xl bg-linear-to-br from-accent to-blurple">
+            <div className="grid size-10 place-items-center rounded-xl border border-white/10 bg-white/5">
               <MessageCircle className="size-5 text-white" />
             </div>
-            <span className="text-xl font-extrabold text-white">Nexus</span>
+            <span className="text-lg font-semibold text-white">Nexus</span>
           </div>
 
           {mode === "login" || mode === "register" ? (
@@ -272,14 +268,14 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
             </button>
           )}
 
-          <h2 className="text-xl font-bold text-white sm:text-2xl">
-            {mode === "login" ? "Welcome back!" : mode === "register" ? "Join the crew" : mode === "mfa" ? "Two-factor check" : "Reset your password"}
+          <h2 className="text-xl font-semibold text-white sm:text-2xl">
+            {mode === "login" ? "Welcome back" : mode === "register" ? "Create your account" : mode === "mfa" ? "Two-factor check" : "Reset your password"}
           </h2>
           <p className="mt-1 mb-4 text-sm text-white/55">
             {mode === "login"
-              ? "We're so excited to see you again!"
+              ? "Enter your email and password to continue."
               : mode === "register"
-                ? "It takes less than a minute."
+                ? "Use an email you can open. Setup takes about a minute."
                 : mode === "mfa"
                   ? mfaIsPasskey
                     ? activeMfa && isSecurityKeyFactor(activeMfa)

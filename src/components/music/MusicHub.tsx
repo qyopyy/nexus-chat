@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Gamepad2, ArrowLeft, Barcode, BellRing, Library as LibraryIcon, Search, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Barcode, BellRing, Headphones, Library as LibraryIcon, Radio, Scissors, Search, Sparkles, X } from "lucide-react";
 import { useApp, openModal } from "@/store/app";
 import { activePlan } from "@/lib/premium";
 import { openUntitled } from "@/lib/untitled";
@@ -27,26 +27,22 @@ export default function MusicHub({ mobile }: { mobile?: boolean }) {
   const route = stack[stack.length - 1];
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-chat">
-      <header className={cn("flex shrink-0 items-center gap-2 border-b border-black/20 px-3", mobile ? "min-h-12 pt-safe-3 pb-2" : "h-12")}>
+    <div className="flex h-full min-h-0 flex-col bg-[#0b0e14]">
+      <header className={cn("flex shrink-0 items-center gap-2 border-b border-white/10 px-3", mobile ? "min-h-12 pt-safe-3 pb-2" : "h-14")}>
         {stack.length > 1 ? (
-          <button onClick={musicBack} className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-hover active:scale-90" aria-label="Back">
+          <button onClick={musicBack} className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-white/5 active:scale-90" aria-label="Back">
             <ArrowLeft className="size-5" />
           </button>
         ) : (
-          <span className="grid size-9 shrink-0 place-items-center text-xl">🎧</span>
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/5 text-white">
+            <Headphones className="size-4" />
+          </span>
         )}
-        <button onClick={musicHome} className={cn("min-w-0 truncate font-bold", mobile ? "text-xl tracking-tight" : "text-base")}>
+        <button onClick={musicHome} className={cn("min-w-0 truncate font-semibold tracking-tight", mobile ? "text-lg" : "text-base")}>
           {t("Music")}
         </button>
         <div className="ml-auto flex min-w-0 items-center gap-1.5">
           <PremiumPill compact={mobile} />
-          <button
-            onClick={() => useApp.setState(mobile ? { mobileTab: "games" } : { hub: "games" })}
-            className="flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-r from-[#ff2bd6] to-[#7c4dff] px-2.5 py-1 text-xs font-bold whitespace-nowrap text-white active:scale-95 sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-sm"
-          >
-            <Gamepad2 className="size-3.5 sm:size-4" /> {t("Games")}
-          </button>
         </div>
       </header>
       <div key={JSON.stringify(route)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -162,56 +158,47 @@ function Home() {
 
           <a
             href="/originals?tab=listen"
-            className="flex w-full items-center gap-3 rounded-2xl p-4 text-left text-white"
-            style={{ background: "linear-gradient(135deg,#1DB954 0%,#0d3b22 55%,#0b1528 100%)" }}
+            className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[.04] p-4 text-left text-white hover:bg-white/[.07]"
           >
-            <span className="grid size-12 place-items-center rounded-xl bg-white/15 text-2xl">🎧</span>
+            <span className="grid size-11 place-items-center rounded-lg border border-white/10 bg-white/5">
+              <Headphones className="size-5" />
+            </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[10px] font-semibold tracking-[0.2em] text-white/80 uppercase">Spotify</span>
-              <span className="block text-lg font-black">Nexus Listen</span>
-              <span className="block text-sm text-white/80">{t("Search, playlists, and Premium playback")}</span>
+              <span className="block text-[10px] font-semibold tracking-[0.18em] text-white/45 uppercase">Spotify</span>
+              <span className="block text-base font-semibold">Nexus Listen</span>
+              <span className="block text-sm text-white/55">{t("Search, playlists, and Premium playback")}</span>
             </span>
           </a>
 
           <button
             onClick={() => void openRadio()}
-            className="flex w-full items-center gap-3 rounded-2xl p-4 text-left text-white"
-            style={{ background: "linear-gradient(135deg,#ff2bd6 0%,#2b0b5c 55%,#0b1528 100%)" }}
+            className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[.04] p-4 text-left text-white hover:bg-white/[.07]"
           >
-            <span className="grid size-12 place-items-center rounded-xl bg-white/15 text-2xl">📻</span>
+            <span className="grid size-11 place-items-center rounded-lg border border-white/10 bg-white/5">
+              <Radio className="size-5" />
+            </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[10px] font-semibold tracking-[0.2em] text-white/80 uppercase">Live</span>
-              <span className="block text-lg font-black">Nexus Radio</span>
-              <span className="block text-sm text-white/80">{t("Add any song — everyone listens together and can jam live")}</span>
+              <span className="block text-[10px] font-semibold tracking-[0.18em] text-white/45 uppercase">Live</span>
+              <span className="block text-base font-semibold">Nexus Radio</span>
+              <span className="block text-sm text-white/55">{t("Add any song — everyone listens together and can jam live")}</span>
             </span>
           </button>
 
           <button
             onClick={() => openUntitled()}
-            className="flex w-full items-center gap-3 rounded-2xl p-4 text-left text-[#f3efe6]"
-            style={{ background: "linear-gradient(135deg,#2a241c 0%,#1a1714 50%,#3a2f24 100%)" }}
+            className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[.04] p-4 text-left text-white hover:bg-white/[.07]"
           >
-            <span className="grid size-12 place-items-center rounded-xl bg-[#c4a574]/20 text-2xl">♩</span>
+            <span className="grid size-11 place-items-center rounded-lg border border-white/10 bg-white/5">
+              <Scissors className="size-5" />
+            </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[10px] font-semibold tracking-[0.2em] text-[#c4a574]/80 uppercase">Studio</span>
-              <span className="block text-lg font-black">Cutroom</span>
-              <span className="block text-sm text-[#cfc8ba]/80">{t("Versioned cuts, share links, profiles and follows — pin a track to Link")}</span>
+              <span className="block text-[10px] font-semibold tracking-[0.18em] text-white/45 uppercase">Studio</span>
+              <span className="block text-base font-semibold">Cutroom</span>
+              <span className="block text-sm text-white/55">{t("Versioned cuts, share links, profiles and follows — pin a track to Link")}</span>
             </span>
           </button>
 
           <PinToLinkPanel />
-
-          <button
-            onClick={() => useApp.setState(window.innerWidth < 768 ? { mobileTab: "games" } : { hub: "games" })}
-            className="flex w-full items-center gap-3 rounded-2xl bg-gradient-to-r from-[#ff2bd6] to-[#2b0b5c] p-4 text-left text-white"
-          >
-            <span className="text-4xl">🎮</span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-lg font-black">Games</span>
-              <span className="block text-sm text-white/80">{t("Neon Streets city driving, Beat Bird, Blocks and more — with leaderboards")}</span>
-            </span>
-            <Gamepad2 className="size-6" />
-          </button>
 
           <section>
             <h2 className="mb-2 text-lg font-bold">{t("Music tools")}</h2>
