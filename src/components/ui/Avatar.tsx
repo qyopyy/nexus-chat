@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useApp } from "@/store/app";
 import { profilePhotoUrl } from "@/lib/imageFit";
 import { cn, initials } from "@/lib/utils";
@@ -30,7 +30,7 @@ type Props = {
   plain?: boolean;
 };
 
-export default function Avatar({
+function Avatar({
   userId,
   name,
   color,
@@ -70,7 +70,7 @@ export default function Avatar({
         style={{ background: img && !broken ? undefined : `linear-gradient(135deg, ${bg}, ${bg}cc)`, fontSize: size * 0.38 }}
       >
         {img && !broken ? (
-          <img src={img} alt="" width={size} height={size} loading={size >= 64 ? "eager" : "lazy"} decoding="async" className="size-full object-cover" onError={() => setBroken(true)} />
+          <img src={img} alt="" width={size} height={size} loading={size >= 64 ? "eager" : "lazy"} decoding="async" fetchPriority={size >= 64 ? "high" : "low"} className="size-full object-cover" onError={() => setBroken(true)} />
         ) : (
           initials(label)
         )}
@@ -84,6 +84,8 @@ export default function Avatar({
     </div>
   );
 }
+
+export default memo(Avatar);
 
 export function StatusDot({ userId, className }: { userId: string; className?: string }) {
   const status = useApp((s) => s.presence[userId]?.status ?? "offline");

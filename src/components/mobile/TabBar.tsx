@@ -48,7 +48,7 @@ export default function TabBar() {
 
   if (playing) return null;
   return (
-    <nav className="tabbar relative z-30 shrink-0 border-t border-white/[.07] bg-side/80 pb-safe backdrop-blur-2xl">
+    <nav className="tabbar relative z-30 shrink-0 border-t border-white/[.07] bg-side/90 pb-safe shadow-[0_-8px_24px_rgb(0_0_0_/_0.18)] backdrop-blur-2xl">
       <div className="mx-auto flex max-w-lg">
         {items.map((it) => {
           const active = tab === it.id || (it.id === "music" && tab === "games") || (it.id === "me" && tab === "apps");
@@ -66,7 +66,7 @@ export default function TabBar() {
                 } else haptic.select();
                 useApp.setState({ mobileTab: it.id, mobileSidebar: true });
               }}
-              className={cn("relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 pt-1.5 pb-1 transition active:scale-90", active ? "text-accent" : "text-sub")}
+              className={cn("relative flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 pt-1.5 pb-1 transition active:scale-90", active ? "text-accent" : "text-sub")}
               aria-label={t(it.label)}
             >
               <span className="relative grid size-7 place-items-center">

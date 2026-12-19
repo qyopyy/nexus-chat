@@ -77,9 +77,8 @@ import WumpSettings from "./WumpSettings";
 import WumpPlusPanel, { PlusBadge } from "./WumpPlusPanel";
 import WumpShareMusic, { WumpMessageBody } from "./WumpShareMusic";
 import { WumpSocialEditor, WumpSocialLinks } from "./WumpSocial";
-import NexusGram from "@/components/gram/NexusGram";
-import Create from "@/components/gram/Create";
-import { StoryTray, StoryViewer } from "@/components/gram/Stories";
+import { lazyHub } from "@/components/ui/lazyHub";
+import dynamic from "next/dynamic";
 import { gramHome } from "@/lib/gram";
 import { effectiveLook, useWumpLook, wumpTheme } from "@/lib/wumpLook";
 import { useWumpPlus } from "@/lib/wumpPlus";
@@ -135,6 +134,11 @@ import {
   setWumpGhost,
   type WumpShareMode,
 } from "@/lib/wumpShareMode";
+
+const NexusGram = lazyHub(() => import("@/components/gram/NexusGram"));
+const Create = dynamic(() => import("@/components/gram/Create"), { ssr: false });
+const StoryTray = dynamic(() => import("@/components/gram/Stories").then((m) => ({ default: m.StoryTray })), { ssr: false });
+const StoryViewer = dynamic(() => import("@/components/gram/Stories").then((m) => ({ default: m.StoryViewer })), { ssr: false });
 
 type Tab = "nearby" | "friends" | "music" | "profile" | "social" | "messages" | "settings" | "groups" | "plus" | "gram";
 
@@ -224,7 +228,7 @@ export default function BumpHub({
   const liveShareRef = useRef({ visible, liveLabel });
   liveShareRef.current = { visible, liveLabel };
   const [showOnboarding, setShowOnboarding] = useState(false);
-  const [nudgeBurst, setNudgeBurst] = useState<{ id: number; emoji: string } | null>(null);
+  const [nudgeBurst, setNudgeBurst] = useState<{ id: number; emoji: string; fromId?: string } | null>(null);
   const bumpOnly = standalone || isBumpApp();
   const quiet = useQuietHoursActive();
   const myUsername = me ? profiles[me]?.username || null : null;
@@ -302,13 +306,13 @@ export default function BumpHub({
     void wumpUnseenNudges().then((rows) => {
       const latest = rows[0];
       if (!latest) return;
-      setNudgeBurst({ id: latest.id, emoji: NUDGE_EMOJI[latest.kind] ?? "👋" });
+      setNudgeBurst({ id: latest.id, emoji: NUDGE_EMOJI[latest.kind] ?? "👋", fromId: latest.from_id });
       toast(`${NUDGE_EMOJI[latest.kind] ?? "👋"} Nudge while you were away`, "info");
       void wumpNudgesSeen(rows.map((r) => r.id));
       void loadProfiles(rows.map((r) => r.from_id));
     });
     return subscribeWumpNudges((n) => {
-      setNudgeBurst({ id: n.id, emoji: NUDGE_EMOJI[n.kind] ?? "👋" });
+      setNudgeBurst({ id: n.id, emoji: NUDGE_EMOJI[n.kind] ?? "👋", fromId: n.from_id });
       toast(`${NUDGE_EMOJI[n.kind] ?? "👋"} New nudge`, "info");
       void wumpNudgesSeen([n.id]);
       void loadProfiles([n.from_id]);
@@ -1009,11 +1013,12 @@ export default function BumpHub({
             />
             </div>
             {!car && (edge ? toolsSheet : true) && (
-              <div className={cn(edge ? "wump-glass absolute inset-x-0 z-40 max-h-[72%] overflow-y-auto overscroll-contain rounded-t-3xl p-3 text-txt backdrop-blur-xl" : "space-y-4")} style={edge ? { bottom: "var(--wump-dock, 0px)" } : undefined}>
+              <div className={cn(edge ? "wump-glass absolute inset-x-0 z-40 max-h-[min(58%,28rem)] overflow-y-auto overscroll-contain rounded-t-3xl p-3 text-txt backdrop-blur-xl sm:max-h-[64%]" : "space-y-4")} style={edge ? { bottom: "var(--wump-dock, 0px)" } : undefined}>
               {edge && (
-                <div className="mb-2 flex items-center">
+                <div className="mb-2 flex items-center gap-2">
+                  <div className="h-1 w-10 rounded-full bg-white/30" />
                   <div className="flex-1 text-sm font-bold">Places</div>
-                  <button type="button" className="text-xs font-bold text-white/60" onClick={() => setToolsSheet(false)}>Close</button>
+                  <button type="button" className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white/80" onClick={() => setToolsSheet(false)}>Close</button>
                 </div>
               )}
             <>

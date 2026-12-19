@@ -165,6 +165,7 @@ export type LMap = {
   getZoom?: () => number;
   removeLayer?: (layer: unknown) => void;
   flyTo?: (c: [number, number], z?: number, o?: Record<string, unknown>) => LMap;
+  easeTo?: (c: [number, number], z?: number, o?: Record<string, unknown>) => LMap;
   getCenter?: () => { lat: number; lng: number };
   getBearing?: () => number;
   resetNorth?: () => void;
@@ -357,6 +358,8 @@ export const wumpAvatarIcon = (
     badges?: string[];
     /** Cartoon face SVG. Used instead of the initial. */
     face?: string | null;
+    /** Short live status above the pin: Walking · street, At home. */
+    bubble?: string | null;
   },
 ) => {
   if (opts.me && opts.arrow && opts.arrow !== "classic" && opts.arrow !== "ghost") return wumpArrowIcon(L, opts.arrow, opts.color || "#0ea5e9", opts.heading ?? null, !!opts.plus, opts.emoji ?? null);
@@ -379,8 +382,13 @@ export const wumpAvatarIcon = (
   const meta = !opts.me && opts.label ? escHtml(opts.label) : "";
   const lines = opts.me ? [place || "You"] : [user, place, meta].filter(Boolean).slice(0, 2);
   const badges = (opts.badges || []).map((b) => escHtml(b)).filter(Boolean).slice(0, 3);
+  const bubble = opts.bubble ? escHtml(opts.bubble.slice(0, opts.large ? 36 : 28)) : "";
+  const badgeTop = bubble ? (opts.large ? -28 : -22) : -2;
   const badgeRow = badges.length
-    ? `<span style="position:absolute;left:50%;top:-2px;transform:translateX(-50%);white-space:nowrap;background:rgba(6,10,16,.92);color:#fff;font:800 9px system-ui;padding:1px 5px;border-radius:999px;border:1px solid rgba(255,255,255,.4)">${badges.join(" · ")}</span>`
+    ? `<span style="position:absolute;left:50%;top:${badgeTop}px;transform:translateX(-50%);white-space:nowrap;background:rgba(6,10,16,.92);color:#fff;font:800 9px system-ui;padding:1px 5px;border-radius:999px;border:1px solid rgba(255,255,255,.4)">${badges.join(" · ")}</span>`
+    : "";
+  const bubbleRow = bubble
+    ? `<span style="position:absolute;left:50%;top:${opts.large ? -18 : -16}px;transform:translate(-50%,-100%);max-width:${opts.large ? 180 : 132}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#fff;color:#0f172a;font:800 ${opts.large ? 13 : 10}px system-ui;padding:${opts.large ? "5px 9px" : "3px 7px"};border-radius:12px;box-shadow:0 6px 16px rgba(0,0,0,.28)">${bubble}</span>`
     : "";
   const labelPx = opts.large ? 16 : 9;
   const labelWidth = opts.large ? 220 : 148;
@@ -404,6 +412,7 @@ export const wumpAvatarIcon = (
         ${glyph}
       </div>
       ${pulse}
+      ${bubbleRow}
       ${badgeRow}
       ${opts.plus ? `<span style="position:absolute;right:-3px;top:2px;width:16px;height:16px;border-radius:999px;background:#facc15;color:#000;font:900 10px system-ui;display:grid;place-items:center;border:2px solid #fff">✦</span>` : ""}
       ${sub}
