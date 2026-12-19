@@ -3,6 +3,7 @@
 import { primeSignedUrl, storageRef, warmSignedUrls } from "./storage";
 import { supabase, errorText } from "./supabase";
 import { previewLine, readsFromRows, reactionSame, restoreContent } from "./hundred";
+import { canSeeDeletedTombstone } from "./deletedBy";
 import { findChannel, useApp, toast } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { effectForText, playEffect, type EffectKind } from "./effects";
@@ -917,7 +918,7 @@ export function bumpChatList(m: Message) {
     if (idx === -1) return s;
     const item: ChatListItem = {
       ...s.chatList[idx],
-      last_message: previewLine(m),
+      last_message: previewLine(m, canSeeDeletedTombstone(get().userId ? get().profiles[get().userId!]?.site_role : undefined)),
       last_author_id: m.author_id,
       last_message_at: m.created_at,
     };

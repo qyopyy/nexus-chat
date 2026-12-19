@@ -8,7 +8,7 @@ import { openReport } from "@/lib/adminTools";
 import { usePrefs } from "@/lib/prefs";
 import { useApp, openProfileCard, toast } from "@/store/app";
 import { roleRank } from "@/lib/theme";
-import { removedBy } from "@/lib/deletedBy";
+import { canSeeDeletedTombstone, removedBy } from "@/lib/deletedBy";
 import NameTag from "@/components/ui/NameTag";
 import { useChat } from "@/store/chat";
 import { deleteMessage, editMessage, parseForwarded, toggleReaction } from "@/lib/data";
@@ -219,6 +219,7 @@ function MessageBubbleImpl({
   const lastTap = useRef(0);
 
   const deleted = !!m.deleted_at;
+  const seeDeleted = canSeeDeletedTombstone(myRole);
   const removed = removedBy(m);
   const interactive = !deleted && !m.pending && !editing;
   const voice = isVoice(m);
@@ -251,6 +252,8 @@ function MessageBubbleImpl({
   };
   const forwarded = !deleted ? parseForwarded(m.content) : null;
   const displayContent = forwarded ? forwarded.body : m.content;
+
+  if (deleted && !seeDeleted) return null;
 
   return (
     <div
@@ -372,7 +375,7 @@ function MessageBubbleImpl({
             >
               <div className={cn("truncate text-xs font-semibold", mine ? "text-white" : "text-accent")}>{repliedAuthor?.display_name ?? "Message"}</div>
               <div className="truncate text-xs opacity-80">
-                {replied ? (replied.deleted_at ? "Deleted message" : replied.content || (isVoice(replied) ? "🎤 Voice message" : replied.attachment_name) || "Attachment") : "Original message"}
+                {replied ? (replied.deleted_at ? (seeDeleted ? "Deleted message" : "Original message") : replied.content || (isVoice(replied) ? "🎤 Voice message" : replied.attachment_name) || "Attachment") : "Original message"}
               </div>
             </button>
           )}

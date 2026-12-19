@@ -1,5 +1,9 @@
 # Changelog
 
+## December 19, 2026 — Deleted messages
+
+- A deleted chat message disappears for members and moderators. Admins, owners, and founders still see the “Message deleted” line.
+
 ## December 19, 2026 — Welcome, Music, sound pad, and admin desk
 
 - The public welcome page, sign-in screen, and launch welcome use a quieter layout, clearer buttons, and a plain Continue action. Music stays in the Music tab after sign-in.
