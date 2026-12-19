@@ -31,8 +31,8 @@ function json(body: WumpGeocode | { error: string }, status = 200) {
 }
 
 function roundKey(lat: number, lng: number) {
-  // ~100 m grid — matches approx precision; avoids hammering geocoders
-  return `${lat.toFixed(3)},${lng.toFixed(3)}`;
+  // ~11 m grid so neighbouring streets keep their own names
+  return `${lat.toFixed(4)},${lng.toFixed(4)}`;
 }
 
 async function fromNominatim(lat: number, lng: number): Promise<WumpGeocode | null> {
