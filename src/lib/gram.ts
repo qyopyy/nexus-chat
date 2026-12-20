@@ -11,7 +11,7 @@ import { overLiveStorageCap } from "./storageLimit";
 import { genrePinLimit, isBoosted } from "./privileges";
 import {
   ago as agoCore,
-  captionHasHashtag,
+  captionHashtag,
   extractHashtags as extractHashtagsCore,
   feedRequestBefore,
   fmt as fmtCore,
@@ -20,7 +20,7 @@ import {
   mediaKind as mediaKindCore,
 } from "./gramCore";
 
-export { captionHasHashtag, coverPath, feedPageDone, feedRequestBefore, mergeUniqueById, oldestCreatedAt, shareLink } from "./gramCore";
+export { captionHashtag, coverPath, feedPageDone, feedRequestBefore, mergeUniqueById, oldestCreatedAt, shareLink } from "./gramCore";
 export const extractHashtags = extractHashtagsCore;
 export const mediaKind = mediaKindCore;
 export const fmt = fmtCore;
