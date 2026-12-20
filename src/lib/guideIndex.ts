@@ -115,6 +115,8 @@ export const GUIDE: GuideEntry[] = [
   { id: "release", title: "Release codes", area: "Account", what: "Redeem a code.", where: "/release/CODE.", keys: ["redeem", "code", "invite code"], action: R("/features", "See features") },
 
   // ── Info
+  { id: "games-new", title: "New games", area: "Chat", what: "Sudoku, Word Forge, Gem Cascade, Echo Pads, Lunar Lander, Nexus Defense and Bubble Pop in the Games tab.", where: "Games tab → Nexus games.", keys: ["sudoku", "word forge", "match 3", "gems", "echo pads", "simon", "lunar lander", "tower defense", "bubble pop", "new games"], action: H("games", "Open Games") },
+  { id: "admin-ops", title: "Admin Ops", area: "Safety", what: "Staff-only pulse, report triage, audit explorer, member risk lookup and usage watch.", where: "Admin Panel → Ops (staff only).", keys: ["admin ops", "triage", "audit explorer", "member risk", "usage watch", "growth pulse"], staff: true },
   { id: "features", title: "All features", area: "Info", what: "Everything Nexus can do.", where: "/features", keys: ["what can", "overview", "list", "everything", "capabilities"], action: R("/features", "See features") },
   { id: "about", title: "About Nexus", area: "Info", what: "Who we are.", where: "/about", keys: ["team", "who", "company", "story"], action: R("/about", "Read about") },
 
