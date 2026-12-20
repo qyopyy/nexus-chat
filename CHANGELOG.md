@@ -1,5 +1,10 @@
 # Changelog
 
+## December 21, 2026 — Protected daily stats endpoint
+
+- New `GET /api/admin/daily-stats?date=YYYY-MM-DD` for the 23:50 server report: active users (distinct message authors ∪ devices seen ∪ new signups that Europe/Budapest day), new signups, messages sent, Spotify takedown notices created/updated by status, plus total users/messages. Aggregates only — no message contents, emails or usernames.
+- Bearer-token auth: `Authorization: Bearer <NEXUS_STATS_TOKEN>`, timing-safe compare. The token is set in Vercel env (server only). Until the token is set the endpoint returns 503 — it is never public.
+
 ## December 20, 2026 — Sound FX, welcome boss voice & profile backgrounds 🔊
 
 - **Theme settings fixed**: Snow FX and Christmas lights are **enabled by default** (Light snow + garland on) and now show that correctly in Settings. Root cause: the seasonal default forced snow/lights back on at every load, so turning those two options off before picking a theme never stuck and the toggles looked broken. Explicit choices (including OFF) are now stamped and always win, in Settings, on reload, pre-paint, and across server sync (sync no longer stamps a theme choice on the receiving device). Reset all also clears snow/lights properly.

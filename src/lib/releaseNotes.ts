@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.24.0",
+  version: "1.25.0",
   items: [
+    {
+      title: "Daily server report stats",
+      body: "A protected stats endpoint now feeds the nightly server report with real numbers: active users, new signups, messages sent and Spotify takedown activity for each day. Token-only access, counts only — no message contents ever leave the server.",
+    },
     {
       title: "Downloads fixed + AI chat backgrounds 📥✨",
       body: "Saving photos and files on iPhone works now: chat attachments, music downloads, Snap photos and exports open the share sheet so you can Save Image to Photos or Save to Files. Chat backgrounds accept any photo (no more 2 MB rejection) and can be generated with AI — pick Christmas, Neon, Space and more styles or describe your own in the chat header wallpaper menu.",
