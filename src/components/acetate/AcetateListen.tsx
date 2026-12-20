@@ -283,12 +283,10 @@ export default function AcetateListen({ token }: { token: string }) {
                   type="button"
                   className="rounded-full border border-[#3c342c] px-3 py-1.5 text-sm"
                   onClick={() => {
-                    void downloadShare(clean, version.id, password).then((file) => {
-                      const a = document.createElement("a");
-                      a.href = file.url;
-                      a.download = file.name;
-                      a.click();
-                    }).catch((e: Error) => setError(e.message));
+                    void downloadShare(clean, version.id, password)
+                      .then((file) => import("@/lib/saveFile").then((m) => m.saveUrl(file.url, file.name)))
+                      .then((r) => { if (r === "ready") setError("File ready — tap Download once more to save it."); })
+                      .catch((e: Error) => setError(e.message));
                   }}
                 >
                   Download

@@ -4,7 +4,9 @@ import { useRef, useState } from "react";
 import { ImagePlus, Plus, Trash2 } from "lucide-react";
 import { useApp, toast, openModal } from "@/store/app";
 import { NEED, gate, useMyTier } from "@/lib/premium";
-import { updateMyProfile, uploadBanner } from "@/lib/data";
+import { updateMyProfile, uploadProfileBackground } from "@/lib/data";
+import ProfileBackground from "@/components/profile/ProfileBackground";
+import { PROFILE_BG_GRADIENTS } from "@/lib/soundFx";
 import { MUSIC_PLATFORMS, PLATFORMS, audienceWord, fmtCount, linkLabel, normalizeLink, parseCount, platformById, spotifyEmbed } from "@/lib/links";
 import { supportsLiveFollowers } from "@/lib/followers";
 import type { ProfileBorder, ProfileEffect, ProfileLink, ProfileTheme } from "@/lib/types";
@@ -46,14 +48,16 @@ export default function ProfileExtras() {
   return (
     <div className="space-y-6">
       <ProfileStyle />
-      {/* banner image */}
+      {/* profile background: color / gradient / GIF / MP4 (<= 15s) */}
       <div>
-        <Label>Profile background image</Label>
-        <div
-          className="relative h-28 overflow-hidden rounded-xl bg-rail bg-cover bg-center"
-          style={me.banner_url ? { backgroundImage: `url("${me.banner_url}")` } : undefined}
-        >
-          {!me.banner_url && <div className="grid size-full place-items-center text-sm text-sub">No image — your banner color is used</div>}
+        <Label>Profile background</Label>
+        <div className="relative h-28 overflow-hidden rounded-xl bg-rail">
+          <ProfileBackground url={me.banner_url} color={me.banner_color} fallback={me.avatar_color} className="absolute inset-0" />
+          {!me.banner_url && (
+            <div className="absolute inset-0 grid place-items-center text-sm text-white/85 drop-shadow">
+              Gradient / color background
+            </div>
+          )}
           <div className="absolute right-2 bottom-2 flex gap-2">
             {me.banner_url && (
               <button disabled={busy} onClick={() => void updateMyProfile({ banner_url: null })} className="rounded-md bg-black/60 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur hover:bg-black/75">
@@ -65,7 +69,7 @@ export default function ProfileExtras() {
               onClick={() => bannerInput.current?.click()}
               className="flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-accent-2 disabled:opacity-50"
             >
-              <ImagePlus className="size-3.5" /> {busy ? "Uploading…" : me.banner_url ? "Change" : "Upload"}
+              <ImagePlus className="size-3.5" /> {busy ? "Uploading…" : me.banner_url ? "Change" : "Upload GIF / MP4"}
             </button>
           </div>
         </div>
@@ -73,20 +77,41 @@ export default function ProfileExtras() {
           ref={bannerInput}
           type="file"
           hidden
-          accept="image/*"
+          accept="image/*,.gif,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
           onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
             if (!f) return;
             setBusy(true);
             try {
-              await uploadBanner(f);
+              await uploadProfileBackground(f);
             } finally {
               setBusy(false);
             }
           }}
         />
-        <p className="mt-1 text-xs text-sub">Wide images look best (e.g. 1500×500). GIFs and animated WebPs stay animated (up to 8 MB); other pictures are shrunk for you.</p>
+        <p className="mt-1 text-xs text-sub">
+          Wide media looks best (e.g. 1500×500). GIFs stay animated (up to 8 MB). MP4/WebM video backgrounds up to{" "}
+          <b className="text-txt">15 seconds</b> / 25 MB — longer videos are rejected before upload. Video plays muted on
+          loop on your profile and respects Reduce motion.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {PROFILE_BG_GRADIENTS.map((g) => (
+            <button
+              key={g.name}
+              type="button"
+              title={g.name}
+              aria-label={g.name}
+              onClick={() => void updateMyProfile({ banner_color: g.value, banner_url: null })}
+              className={
+                "h-9 w-16 rounded-lg transition hover:scale-105 " +
+                ((me.banner_color ?? "") === g.value && !me.banner_url ? "ring-2 ring-white ring-offset-2 ring-offset-side" : "")
+              }
+              style={{ background: g.value }}
+            />
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-sub">Gradient presets incl. Christmas 🎄 — picking one replaces the uploaded background.</p>
       </div>
 
       {/* social links */}

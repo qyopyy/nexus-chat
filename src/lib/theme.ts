@@ -397,8 +397,27 @@ export type Appearance = {
   snowFx: "off" | "light" | "heavy";
   /** twinkling garland lights across the top */
   christmasLights: boolean;
-  /** optional sleigh-bell / chime sound FX (off by default) */
+  /** effective sleigh-bell / chime sound FX (on by default for the season) */
   christmasSound: boolean;
+  /**
+   * Explicit Christmas-sound choice from Settings. Null = never chose,
+   * so the seasonal default (on) applies; an explicit false wins forever.
+   */
+  christmasSoundChoice: boolean | null;
+  /** "Welcome back, boss" TTS greeting on app open. Null = default on. */
+  welcomeVoice: boolean | null;
+  /** Welcome sound FX jingle on app open. Null = default on. */
+  welcomeFx: boolean | null;
+  /** Explicit Snow FX choice. Null = never chose → seasonal default (Light). */
+  snowFxChoice: "off" | "light" | "heavy" | null;
+  /** Explicit Christmas-lights choice. Null = never chose → seasonal default (on). */
+  christmasLightsChoice: boolean | null;
+  /** TTS voice type id (female default, male, deep, robot, chipmunk, narrator) */
+  voiceType: string;
+  /** greeting style id (boss, classy, hype, christmas) */
+  greetingStyle: string;
+  /** UI sound pack id; null = auto (Christmas pack on the Christmas theme) */
+  soundPack: string | null;
   /**
    * Season stamp set when the user explicitly picks a theme in Settings.
    * Until it matches the current season, the seasonal theme is the default.
@@ -424,7 +443,15 @@ export const DEFAULT_APPEARANCE: Appearance = {
   customCss: "",
   snowFx: "off",
   christmasLights: false,
-  christmasSound: false,
+  christmasSound: true,
+  christmasSoundChoice: null,
+  welcomeVoice: null,
+  welcomeFx: null,
+  snowFxChoice: null,
+  christmasLightsChoice: null,
+  voiceType: "female",
+  greetingStyle: "boss",
+  soundPack: null,
   themeChoiceSeason: null,
 };
 

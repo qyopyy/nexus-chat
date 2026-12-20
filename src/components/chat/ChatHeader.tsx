@@ -28,8 +28,9 @@ const ChatScratch = dynamic(() => import("./ChatScratch"), { ssr: false });
 const BotsPanel = dynamic(() => import("./BotsPanel"), { ssr: false });
 const ChatSearch = dynamic(() => import("./ChatSearch"), { ssr: false });
 const SavedMessages = dynamic(() => import("./SavedMessages"), { ssr: false });
+const ChatWallpaperAi = dynamic(() => import("./ChatWallpaperAi"), { ssr: false });
 
-const WALLPAPER_MAX_BYTES = 2 * 1024 * 1024;
+const WALLPAPER_MAX_BYTES = 25 * 1024 * 1024; // any photo; compressed to 1600px before upload
 
 type Action = { id: string; label: string; Icon: LucideIcon; run: () => void; active?: boolean };
 
@@ -49,6 +50,7 @@ export default function ChatHeader({
   const [saved, setSaved] = useState(false);
   const [scratch, setScratch] = useState(false);
   const [wallpaperMenu, setWallpaperMenu] = useState(false);
+  const [wallpaperAi, setWallpaperAi] = useState(false);
   const [folderMenu, setFolderMenu] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -382,7 +384,17 @@ export default function ChatHeader({
               fileRef.current?.click();
             }}
           >
-            Upload image
+            Upload any image
+          </button>
+          <button
+            type="button"
+            className="flex w-full items-center rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-hover"
+            onClick={() => {
+              setWallpaperMenu(false);
+              setWallpaperAi(true);
+            }}
+          >
+            Generate with AI ✨
           </button>
           {wallpaper && (
             <button
@@ -408,10 +420,11 @@ export default function ChatHeader({
           e.target.value = "";
           if (!f) return;
           if (!f.type.startsWith("image/")) return toast("Pick an image file", "error");
-          if (f.size > WALLPAPER_MAX_BYTES) return toast("Max 2 MB for chat wallpapers", "error");
+          if (f.size > WALLPAPER_MAX_BYTES) return toast("Max 25 MB for chat wallpapers", "error");
           void saveSharedWallpaper(conversationId, f);
         }}
       />
+      {wallpaperAi && <ChatWallpaperAi conversationId={conversationId} onClose={() => setWallpaperAi(false)} />}
       {rooms && <CallRooms key={conversationId} source={conversationId} onClose={() => setRooms(false)} />}
       {bots && <BotsPanel conversationId={conversationId} spaceId={channel?.space_id} open onClose={() => setBots(false)} />}
       {search && <ChatSearch conversationId={conversationId} open={search} onClose={() => setSearch(false)} />}

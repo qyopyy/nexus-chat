@@ -267,10 +267,7 @@ table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid
     w.document.close();
   } else {
     const blob = new Blob([html], { type: "text/html" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `split-sheet-${info.title.replace(/[^\w-]+/g, "-")}.html`;
-    a.click();
+    void import("@/lib/saveFile").then((m) => m.saveBlob(blob, `split-sheet-${info.title.replace(/[^\w-]+/g, "-")}.html`));
   }
 }
 

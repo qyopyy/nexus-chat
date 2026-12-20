@@ -212,10 +212,5 @@ export function downloadCsv(rows: Record<string, unknown>[], filename: string) {
     return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   const csv = [cols.join(","), ...rows.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n");
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  void import("./saveFile").then((m) => m.saveBlob(new Blob([csv], { type: "text/csv" }), filename));
 }

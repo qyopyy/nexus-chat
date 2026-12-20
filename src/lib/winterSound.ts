@@ -4,9 +4,10 @@ import { WIND_PARAMS, bellNotes } from "./winter";
 
 /**
  * Synthesized Christmas sound FX — sleigh bells, a soft chime arpeggio
- * and a gentle wind swell. No audio files. Only ever called from a user
- * gesture (Settings preview / enabling the toggle / countdown pill),
- * and the setting is off by default.
+ * and a gentle wind swell. No audio files. ON by default for the
+ * season (explicit Settings off wins); browsers block audio before a
+ * user gesture, so ambient playback starts on the first interaction
+ * (see SoundBoot) and previews play from their tap.
  */
 let ctx: AudioContext | null = null;
 
@@ -20,12 +21,12 @@ function audio(): AudioContext | null {
   }
 }
 
-export function playChristmasSound() {
+export function playChristmasSound(volume = 1) {
   const ac = audio();
   if (!ac) return;
   const t0 = ac.currentTime + 0.02;
   const master = ac.createGain();
-  master.gain.value = 0.9;
+  master.gain.value = 0.9 * Math.max(0, Math.min(1, volume));
   master.connect(ac.destination);
 
   for (const note of bellNotes()) {
@@ -62,4 +63,27 @@ export function playChristmasSound() {
   noise.connect(filter).connect(windGain).connect(master);
   noise.start(t0);
   noise.stop(t0 + WIND_PARAMS.dur + 0.05);
+}
+
+let ambientTimer: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * Gentle ambient Christmas bed: a soft bell/chime swell every ~28s
+ * while the Christmas theme + sound are on. Started after the first
+ * user gesture (autoplay policy), paused in hidden tabs, and stopped
+ * as soon as the theme/sound turns off. Volume follows App sounds.
+ */
+export function startChristmasAmbient(volume = 1) {
+  stopChristmasAmbient();
+  const play = () => {
+    if (document.hidden || volume <= 0) return;
+    playChristmasSound(Math.min(1, volume) * 0.55);
+  };
+  play();
+  ambientTimer = setInterval(play, 28000);
+}
+
+export function stopChristmasAmbient() {
+  if (ambientTimer) clearInterval(ambientTimer);
+  ambientTimer = null;
 }

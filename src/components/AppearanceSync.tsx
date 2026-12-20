@@ -35,7 +35,7 @@ export default function AppearanceSync() {
       return;
     }
     lastSynced.current = json; // mark before applying so we don't echo it back
-    setAppearance(next);
+    setAppearance(next, { fromSync: true });
   }, [userId, serverAppearance]);
 
   // First sync: server has nothing yet but this device made an explicit

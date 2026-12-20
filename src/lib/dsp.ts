@@ -46,13 +46,8 @@ export function encodeWav(buf: AudioBuffer, bits: 16 | 24 = 24): Blob {
 }
 
 export function download(blob: Blob, name: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  // Central saver so music exports reach Files on iPhone via the share sheet.
+  void import("./saveFile").then((m) => m.saveBlob(blob, name));
 }
 export const baseName = (f: { name: string }) => f.name.replace(/\.[^.]+$/, "");
 

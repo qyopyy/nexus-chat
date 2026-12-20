@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, X } from "lucide-react";
 import { downloadAttachment } from "@/lib/downloadAttachment";
+import { saveResultMessage } from "@/lib/saveFile";
 import { haptic } from "@/lib/haptics";
 import { toast } from "@/store/app";
 import { usePrefs } from "@/lib/prefs";
@@ -43,7 +44,7 @@ export default function AttachViewer({ open, url, name, onClose }: Props) {
     haptic.light();
     const ok = await downloadAttachment(url, filename);
     setBusy(false);
-    toast(ok ? "Saved" : "Opened download", ok ? "success" : "info");
+    toast(saveResultMessage(ok), ok === "saved" ? "success" : "info");
   }
 
   return createPortal(
@@ -125,7 +126,7 @@ export function AttachDownloadButton({
         haptic.light();
         void downloadAttachment(url, name?.trim() || "download").then((ok) => {
           setBusy(false);
-          toast(ok ? "Saved" : "Opened download", ok ? "success" : "info");
+          toast(saveResultMessage(ok), ok === "saved" ? "success" : "info");
         });
       }}
     >

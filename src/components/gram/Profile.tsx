@@ -1,10 +1,10 @@
 "use client";
 
-import { bannerBackground } from "@/lib/profileLook";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BadgeCheck, Camera, Clapperboard, Copy, Grid3x3, Heart, ImagePlus, MessageCircle, Play, UserPlus, X } from "lucide-react";
 import { useApp, toast } from "@/store/app";
-import { openDM, sendFriendRequest, updateMyProfile, uploadAvatar, uploadBanner } from "@/lib/data";
+import { openDM, sendFriendRequest, updateMyProfile, uploadAvatar, uploadProfileBackground } from "@/lib/data";
+import ProfileBackground from "@/components/profile/ProfileBackground";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/store";
 import { changeUsername, coverPath, fmt, followList, gramGo, mediaUrl, profile, publicProfileUrl, setFollow, useGram, type GramProfile } from "@/lib/gram";
@@ -38,11 +38,8 @@ export default function Profile({ username }: { username: string }) {
   return (
     <div className="pb-10">
       {/* background */}
-      <div className="relative h-44 w-full overflow-hidden sm:h-56 sm:rounded-b-3xl" style={{ background: banner ? undefined : bannerBackground(p.banner_color || p.avatar_color, "#5865f2", "#12062b") }}>
-        {banner && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={banner} alt="" className="h-full w-full object-cover" />
-        )}
+      <div className="relative h-44 w-full overflow-hidden sm:h-56 sm:rounded-b-3xl">
+        <ProfileBackground url={banner} color={p.banner_color} fallback={p.avatar_color} className="absolute inset-0" />
         <div className="absolute inset-0 bg-gradient-to-t from-chat via-transparent to-transparent" />
       </div>
 
@@ -251,12 +248,9 @@ export function EditProfile({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-[86] flex items-end justify-center bg-black/70 sm:items-center" onClick={onClose}>
       <div className="max-h-[94dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-chat sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-        <div className="relative h-36 overflow-hidden" style={{ background: me?.banner_url ? undefined : `linear-gradient(135deg, ${me?.avatar_color ?? "#5865f2"}, #12062b)` }}>
-          {me?.banner_url && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={me.banner_url} alt="" className="h-full w-full object-cover" />
-          )}
-          <input ref={bg} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setBusy("Uploading background…"); await uploadBanner(f); setBusy(null); } }} />
+        <div className="relative h-36 overflow-hidden">
+          <ProfileBackground url={me?.banner_url} color={me?.banner_color} fallback={me?.avatar_color} className="absolute inset-0" />
+          <input ref={bg} type="file" accept="image/*,.gif,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { setBusy("Uploading background…"); await uploadProfileBackground(f); setBusy(null); } }} />
           <button onClick={() => bg.current?.click()} className="absolute right-3 bottom-3 flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-sm font-semibold text-white">
             <ImagePlus className="size-4" /> Background
           </button>

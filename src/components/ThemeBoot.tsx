@@ -8,8 +8,13 @@ export default function ThemeBoot() {
     `var a=Object.assign(${JSON.stringify(DEFAULT_APPEARANCE)},s?JSON.parse(s):{});` +
     // Seasonal default (mirrors resolveAppearance): Winter Christmas until
     // the user explicitly picks a theme in Settings.
+    `if(a.snowFxChoice)a.snowFx=a.snowFxChoice;` +
+    `if(a.christmasLightsChoice!==null&&a.christmasLightsChoice!==undefined)a.christmasLights=a.christmasLightsChoice;` +
     `if(a.themeChoiceSeason!==${JSON.stringify(WINTER_SEASON)}){a.theme=${JSON.stringify(CHRISTMAS_THEME_ID)};` +
-    `if(!a.snowFx||a.snowFx==="off")a.snowFx="light";a.christmasLights=true;a.christmasSound=false;}` +
+    `if(!a.snowFxChoice&&(!a.snowFx||a.snowFx==="off"))a.snowFx="light";` +
+    `if(a.christmasLightsChoice===null||a.christmasLightsChoice===undefined)a.christmasLights=true;}` +
+    // Christmas sound on by default; explicit Settings choice wins.
+    `a.christmasSound=a.christmasSoundChoice!==false;` +
     `(${paint.toString()})(a,${JSON.stringify(THEMES)},${JSON.stringify(FONTS)},${JSON.stringify(BG_ANIMS)});}catch(e){}})();`;
   return <script dangerouslySetInnerHTML={{ __html: js }} />;
 }

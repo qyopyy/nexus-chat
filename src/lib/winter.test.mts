@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_APPEARANCE } from "./theme.ts";
 import {
   CHRISTMAS_THEME_ID,
+  DEFAULT_THEME_ID,
   NEW_GAME_SCORE_IDS,
   WINTER_SEASON,
   bellNotes,
@@ -18,7 +19,8 @@ test("christmas theme is the default for new and existing users", () => {
   assert.equal(fresh.theme, CHRISTMAS_THEME_ID);
   assert.equal(fresh.snowFx, "light");
   assert.equal(fresh.christmasLights, true);
-  assert.equal(fresh.christmasSound, false); // sound never auto-on
+  assert.equal(fresh.christmasSound, true); // sound on by default now
+  assert.equal(resolveAppearance({ christmasSoundChoice: false }).christmasSound, false); // explicit off wins
 
   // Existing user with a stored theme but no explicit choice this season:
   // Christmas shows, other settings are preserved.
@@ -83,4 +85,33 @@ test("game_scores migration covers the 9 new games and all registry ids", () => 
   for (const id of registry) assert.ok(sql.includes(`'${id}'`), `migration covers ${id}`);
   assert.match(sql, /drop constraint if exists game_scores_game_check/);
   assert.match(sql, /not valid/);
+});
+
+test("snow + lights ON by default, explicit OFF sticks (theme-settings bug)", () => {
+  const fresh = resolveAppearance(null);
+  assert.equal(fresh.theme, CHRISTMAS_THEME_ID);
+  assert.equal(fresh.snowFx, "light");
+  assert.equal(fresh.christmasLights, true);
+  // Explicit OFF before ever picking a theme must survive resolve/reload.
+  const off = resolveAppearance({ snowFx: "off", snowFxChoice: "off", christmasLights: false, christmasLightsChoice: false });
+  assert.equal(off.snowFx, "off");
+  assert.equal(off.christmasLights, false);
+  assert.equal(off.theme, CHRISTMAS_THEME_ID);
+  // Explicit heavy/on also sticks.
+  const heavy = resolveAppearance({ snowFxChoice: "heavy", christmasLightsChoice: true });
+  assert.equal(heavy.snowFx, "heavy");
+  assert.equal(heavy.christmasLights, true);
+});
+
+test("theme choice patch stamps snow/lights choices", () => {
+  const current = resolveAppearance(null);
+  const leave = themeChoicePatch(DEFAULT_THEME_ID, current);
+  assert.equal(leave.snowFxChoice, "off");
+  assert.equal(leave.christmasLightsChoice, false);
+  const back = resolveAppearance({ ...current, ...leave });
+  assert.equal(back.theme, DEFAULT_THEME_ID);
+  assert.equal(back.snowFx, "off");
+  const join = themeChoicePatch(CHRISTMAS_THEME_ID, back);
+  assert.equal(join.snowFx, "off"); // explicit off respected even re-picking Christmas
+  assert.equal(join.christmasLights, false);
 });
