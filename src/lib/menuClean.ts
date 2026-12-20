@@ -36,3 +36,12 @@ export function togglePin(pins: string[], id: string, max = 6): string[] {
   if (pins.includes(id)) return pins.filter((p) => p !== id);
   return [...pins, id].slice(-max);
 }
+
+/** Recently used tools, most recent first, de-duplicated and capped. */
+export function pushRecent(recents: string[], id: string, max = 4): string[] {
+  return [id, ...recents.filter((r) => r !== id)].slice(0, max);
+}
+export function recentItems<T extends MenuItemDef>(items: T[], recents: string[], excludeIds: string[] = []): T[] {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  return recents.map((id) => byId.get(id)).filter((i): i is T => !!i && !excludeIds.includes(i.id));
+}

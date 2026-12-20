@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, Download, Flag, Gauge, ScrollText, Search, ShieldAlert } from "lucide-react";
+import { Activity, ClipboardList, Download, Flag, Gauge, ScrollText, Search, ShieldAlert } from "lucide-react";
 import { adminStats, auditLog, listUsers } from "@/lib/admin";
 import { activity, downloadCsv, listReports, type ActivityDay, type Report } from "@/lib/adminTools";
 import { auditSummary, growthPulse, memberRisk, triageQueue, usageWatch } from "@/lib/adminOps";
+import { shiftBrief } from "@/lib/adminBrief";
 import type { AdminAction, AdminUserRow } from "@/lib/types";
 
 /**
@@ -34,6 +35,8 @@ export default function AdminOps({ rank, onOpen }: { rank: number; onOpen: (tab:
   const queue = useMemo(() => triageQueue(reports), [reports]);
   const auditView = useMemo(() => auditSummary(audit, auditQuery), [audit, auditQuery]);
   const usage = useMemo(() => usageWatch(stats), [stats]);
+  const brief = useMemo(() => shiftBrief({ stats, days, reports, audit }), [stats, days, reports, audit]);
+  const [copied, setCopied] = useState(false);
 
   if (rank < 2) return <p className="text-sub">Staff only.</p>;
 
@@ -55,9 +58,26 @@ export default function AdminOps({ rank, onOpen }: { rank: number; onOpen: (tab:
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-sub">Five read-only ops tools on live Nexus data. Fixes happen in Reports, Members and Site settings.</p>
+        <p className="text-sm text-sub">Six read-only ops tools on live Nexus data. Fixes happen in Reports, Members and Site settings.</p>
         <button type="button" onClick={() => void load()} className="shrink-0 rounded-lg bg-hover px-3 py-1.5 text-xs font-semibold">{loading ? "Loading…" : "Refresh"}</button>
       </div>
+
+      {/* 0. Shift briefing */}
+      <section className={section}>
+        {head(<ClipboardList className="size-4 text-sub" />, "Shift briefing", "One attention score, the next actions that matter, and a copy-ready handover for the next staff member.")}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {stat("Attention", `${brief.attention}/100`)}
+          {stat("Level", brief.level === "hot" ? "🔴 Hot" : brief.level === "watch" ? "🟠 Watch" : "🟢 Calm")}
+          {stat("Open reports", brief.queue.rows.length)}
+          {stat("Actions 24h", brief.auditView.last24h)}
+        </div>
+        <ul className="mt-3 space-y-1.5">
+          {brief.actions.map((a) => <li key={a} className="rounded-lg bg-rail px-3 py-2 text-sm">→ {a}</li>)}
+        </ul>
+        <button type="button" className="mt-3 rounded-lg bg-hover px-3 py-1.5 text-xs font-semibold" onClick={() => { void navigator.clipboard?.writeText(brief.text); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
+          {copied ? "Copied ✓" : "Copy handover briefing"}
+        </button>
+      </section>
 
       {/* 1. Health & growth pulse */}
       <section className={section}>

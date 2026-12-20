@@ -41,7 +41,9 @@ export type GameId =
   | "echo"
   | "lander"
   | "defense"
-  | "bubbles";
+  | "bubbles"
+  | "checkers"
+  | "circuit";
 export type Row = { user_id: string; best: number; at: string };
 
 /** Solo arcade titles that track scores via submitScore / GameScreen (not room multiplayer). */
@@ -69,6 +71,8 @@ export const SOLO_SCORE_GAMES = [
   "lander",
   "defense",
   "bubbles",
+  "checkers",
+  "circuit",
 ] as const satisfies readonly GameId[];
 
 export type SoloScoreGame = (typeof SOLO_SCORE_GAMES)[number];
@@ -101,6 +105,8 @@ export const SOLO_GAME_META: Record<SoloScoreGame, { name: string; emoji: string
   lander: { name: "Lunar Lander", emoji: "🚀", bg: "linear-gradient(135deg,#334155,#020617)" },
   defense: { name: "Nexus Defense", emoji: "🏰", bg: "linear-gradient(135deg,#14532d,#0b1220)" },
   bubbles: { name: "Bubble Pop", emoji: "🫧", bg: "linear-gradient(135deg,#0369a1,#1e1b4b)" },
+  checkers: { name: "Checkers", emoji: "🔴", bg: "linear-gradient(135deg,#881337,#1c1917)" },
+  circuit: { name: "Nexus Circuit", emoji: "⚡", bg: "linear-gradient(135deg,#b45309,#111827)" },
 };
 
 export async function submitScore(game: GameId, score: number) {

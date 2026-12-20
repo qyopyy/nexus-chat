@@ -24,7 +24,7 @@ import { CatchUpCard } from "@/components/round/DeskCards";
 import DraftVaultCard from "@/components/chat/DraftVaultCard";
 import GlobalSearch from "@/components/chat/GlobalSearch";
 import { useStored } from "@/components/apps/pro/kit";
-import { filterMenuItems, groupMenuItems, pinnedFirst, togglePin, type MenuItemDef } from "@/lib/menuClean";
+import { filterMenuItems, groupMenuItems, pinnedFirst, pushRecent, recentItems, togglePin, type MenuItemDef } from "@/lib/menuClean";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -62,6 +62,8 @@ export default function HomeSidebar() {
   const [menuQuery, setMenuQuery] = useState("");
   const [menuPins, setMenuPins] = useStored<string[]>("menu.pins", []);
   const [openGroups, setOpenGroups] = useStored<Record<string, boolean>>("menu.groups", { people: true, create: true, tools: true, play: false });
+  const [menuRecents, setMenuRecents] = useStored<string[]>("menu.recents", []);
+  const [menuDensity, setMenuDensity] = useStored<"comfortable" | "compact">("menu.density", "comfortable");
 
   const titleOf = (c: ChatListItem) =>
     c.kind === "dm" ? profiles[c.other_user_id ?? ""]?.display_name ?? "Direct message" : c.name ?? "Group";
@@ -253,6 +255,8 @@ export default function HomeSidebar() {
           const visibleItems = filterMenuItems(items, menuQuery);
           const { pinned, rest } = pinnedFirst(visibleItems, menuPins);
           const searching = menuQuery.trim().length > 0;
+          const recents = searching ? [] : recentItems(visibleItems, menuRecents, menuPins);
+          const groupedRest = rest.filter((i) => !recents.some((r) => r.id === i.id));
           const renderItem = (item: Item) => {
             const isPinned = menuPins.includes(item.id);
             const inner = (
@@ -262,10 +266,10 @@ export default function HomeSidebar() {
                 {!!item.badge && item.badge > 0 && <span className="rounded-full bg-dnd px-1.5 text-xs font-bold text-white">{item.badge}</span>}
               </>
             );
-            const cls = cn("flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-left transition", item.active ? "bg-active text-white" : "text-sub hover:bg-hover hover:text-txt");
+            const cls = cn("flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 text-left transition", menuDensity === "compact" ? "py-1.5 text-sm" : "py-2.5", item.active ? "bg-active text-white" : "text-sub hover:bg-hover hover:text-txt");
             return (
               <div key={item.id} className="group/menu mb-1 flex items-stretch">
-                {item.href ? <a href={item.href} className={cls}>{inner}</a> : <button type="button" onClick={item.onClick} className={cls}>{inner}</button>}
+                {item.href ? <a href={item.href} onClick={() => setMenuRecents(pushRecent(menuRecents, item.id))} className={cls}>{inner}</a> : <button type="button" onClick={() => { setMenuRecents(pushRecent(menuRecents, item.id)); item.onClick?.(); }} className={cls}>{inner}</button>}
                 <button
                   type="button"
                   title={isPinned ? `Unpin ${item.label}` : `Pin ${item.label} to top`}
@@ -291,13 +295,25 @@ export default function HomeSidebar() {
                   className="w-full rounded-full bg-rail py-1.5 pr-3 pl-8 text-sm outline-none ring-accent/60 placeholder:text-sub focus:ring-2"
                 />
               </div>
+              <div className="mb-1 flex items-center justify-between px-1">
+                <span className="text-[11px] font-bold tracking-wide text-sub uppercase">Menu</span>
+                <button type="button" aria-pressed={menuDensity === "compact"} title="Toggle compact menu" onClick={() => setMenuDensity(menuDensity === "compact" ? "comfortable" : "compact")} className="rounded-full bg-rail px-2.5 py-1 text-[11px] font-semibold text-sub hover:text-txt">
+                  {menuDensity === "compact" ? "Compact ✓" : "Compact"}
+                </button>
+              </div>
+              {recents.length > 0 && (
+                <div className="mb-1">
+                  <p className="px-3 pt-1 pb-0.5 text-[11px] font-bold tracking-wide text-sub uppercase">🕘 Recent</p>
+                  {recents.map(renderItem)}
+                </div>
+              )}
               {pinned.length > 0 && (
                 <div className="mb-1">
                   <p className="px-3 pt-1 pb-0.5 text-[11px] font-bold tracking-wide text-sub uppercase">📌 Pinned</p>
                   {pinned.map(renderItem)}
                 </div>
               )}
-              {groupMenuItems(rest).map((group) => {
+              {groupMenuItems(groupedRest).map((group) => {
                 const open = searching || openGroups[group.id] !== false;
                 return (
                   <div key={group.id} className="mb-1">

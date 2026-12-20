@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.21.0",
+  version: "1.22.0",
   items: [
+    {
+      title: "Checkers, Nexus Circuit, shift briefing, setlists",
+      body: "Checkers vs the bot and the five-level Nexus Circuit puzzle join the Games tab. Staff get a shift briefing in Admin Ops with an attention score and a copy-ready handover. The menu remembers your recent tools and can go compact, and Power Desk gains a gig setlist builder that watches your slot, energy arc and tempo jumps.",
+    },
     {
       title: "Seven new games, Admin Ops, cleaner menu",
       body: "Sudoku, Word Forge, Gem Cascade, Echo Pads, Lunar Lander, Nexus Defense and Bubble Pop join the Games tab. Staff get an Admin Ops tab with growth pulse, report triage, audit explorer, member risk and usage watch. The home menu is grouped, searchable and pinnable, and the new Power Desk at /power adds a kanban board, meeting agendas, event RSVP, packing lists and flashcards.",
