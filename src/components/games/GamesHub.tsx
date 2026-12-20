@@ -485,8 +485,10 @@ function GameScreen({ id, onBack, mobile }: { id: GameId; onBack: () => void; mo
   }, []);
   const onOver = useCallback(
     (s: number) => {
-      setPrevBest(localBest(id));
+      const prev = localBest(id);
+      setPrevBest(prev);
       setResult(s);
+      void import("@/lib/sounds").then(({ sfx }) => (s > 0 && s >= prev ? sfx.win() : sfx.lose())).catch(() => {});
       saveLocalBest(id, s);
       void submitScore(id, s).then(loadBoard);
       if (isSoloScoreGame(id)) resolveScoreChallenge(id, s);

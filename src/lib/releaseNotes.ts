@@ -6,7 +6,7 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.25.0",
+  version: "1.26.0",
   items: [
     {
       title: "Reversi, Word Vault, Stack Tower, Flow Connect + a bigger Power Desk",
@@ -15,6 +15,14 @@ export const NEXUS_RELEASE: ReleaseNote = {
     {
       title: "Daily server report stats",
       body: "A protected stats endpoint now feeds the nightly server report with real numbers: active users, new signups, messages sent and Spotify takedown activity for each day. Token-only access, counts only — no message contents ever leave the server.",
+    },
+    {
+      title: "Downloads fixed + AI chat backgrounds 📥✨",
+      body: "Saving photos and files on iPhone works now: chat attachments, music downloads, Snap photos and exports open the share sheet so you can Save Image to Photos or Save to Files. Chat backgrounds accept any photo (no more 2 MB rejection) and can be generated with AI — pick Christmas, Neon, Space and more styles or describe your own in the chat header wallpaper menu.",
+    },
+    {
+      title: "Welcome back, boss 🔊",
+      body: "Nexus now greets you out loud when the app opens — \"Welcome back, boss\" in a female voice by default, or switch to Male, Deep boss, Robot AI, Chipmunk or Narrator in Settings → Appearance → Sound FX & voice. Christmas sleigh-bell sound is on by default for the season, UI sound packs (Christmas / Classic / Sci-fi / Soft) cover clicks, messages, toasts and game wins, and your profile background can now be a GIF or an MP4 video up to 15 seconds, next to your colored animated username and avatar decoration in Profile style.",
     },
     {
       title: "Winter Christmas 🎄",
