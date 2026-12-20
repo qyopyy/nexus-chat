@@ -40,6 +40,7 @@ import OrbitStrike from "./OrbitStrike";
 import DriftRush from "./DriftRush";
 import ClassicStrikeLauncher from "./classicstrike/ClassicStrikeLauncher";
 import IdleGameView from "./idle/IdleGameView";
+import { EchoPadsGame, GemCascadeGame, LunarLanderGame, SudokuGame, WordForgeGame } from "./power/PowerGames";
 import { SIM_GAMES } from "./idle/registry";
 
 const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; emoji: string; C: typeof Blocks | null; isNew?: boolean }[] = [
@@ -110,6 +111,11 @@ const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; 
   { id: "bay", name: "Sunset Bay", tag: "3D open world · 80s neon", desc: "Drive a neon coastal city in 3D — drifts, stunt jumps, hidden tapes and a ranked checkpoint rush.", bg: "linear-gradient(180deg,#2b1055,#ff4f9a 70%,#ffb347)", emoji: "🌴", C: null },
   { id: "geo", name: "GeoGuess", tag: "Real places · multiplayer", desc: "Real photos from around the world — pin where you think you are.", bg: "linear-gradient(135deg,#00c96b,#0b2a5c)", emoji: "🌍", C: null },
   { id: "flappy", name: "Flappy Happy", tag: "Arcade · room code", desc: "Tap to fly through pipes. Race friends in a room: night sky, wide gaps, float, gusts, swaying pipes, and a score to reach.", bg: "linear-gradient(135deg,#0ea5e9,#1e293b)", emoji: "🐤", C: null },
+  { id: "sudoku", name: "Sudoku", tag: "Puzzle · unique solutions", desc: "Fresh generated Sudoku with a unique solution. Easy, medium and hard — three mistakes ends the run, faster solves score more.", bg: "linear-gradient(135deg,#0ea5e9,#172554)", emoji: "🧩", C: SudokuGame, isNew: true },
+  { id: "wordforge", name: "Word Forge", tag: "Word game · 90 seconds", desc: "Forge as many words as you can from a 10-letter rack. Longer words and rare letters score big.", bg: "linear-gradient(135deg,#f59e0b,#451a03)", emoji: "🔨", C: WordForgeGame, isNew: true },
+  { id: "gems", name: "Gem Cascade", tag: "Match-3 · 25 moves", desc: "Swap gems, chain cascades and smash the 2,500 target before your moves run out.", bg: "linear-gradient(135deg,#db2777,#2e1065)", emoji: "💎", C: GemCascadeGame, isNew: true },
+  { id: "echo", name: "Echo Pads", tag: "Memory · sequence", desc: "Watch the pads light up and repeat the growing sequence. One wrong pad ends the run. Sound optional.", bg: "linear-gradient(135deg,#22c55e,#111827)", emoji: "🎛️", C: EchoPadsGame, isNew: true },
+  { id: "lander", name: "Lunar Lander", tag: "Physics · land the pad", desc: "Real thrust, tilt and fuel. Touch down gently on the green pad — soft landings with fuel to spare score most.", bg: "linear-gradient(135deg,#334155,#020617)", emoji: "🚀", C: LunarLanderGame, isNew: true },
   { id: "orbit", name: "Orbit Strike", tag: "AAA arcade · space", desc: "Pilot a neon interceptor — aim with your finger, hold to unleash a particle cannon across endless waves.", bg: "linear-gradient(135deg,#0ea5e9,#312e81 55%,#020617)", emoji: "🚀", C: OrbitStrike, isNew: true },
   { id: "drift", name: "Drift Rush", tag: "AAA arcade · racing", desc: "Three-lane night freeway. Tap left/right to weave traffic, bank near-misses, chase distance records.", bg: "linear-gradient(135deg,#22c55a,#0f172a)", emoji: "🏎️", C: DriftRush, isNew: true },
   { id: "runner", name: "Neon Runner", tag: "Endless · jump", desc: "Sprint the neon strip — tap to jump the blocks before they hit you.", bg: "linear-gradient(135deg,#ff2bd6,#0b0b2a)", emoji: "🏃", C: Runner, isNew: true },
