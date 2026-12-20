@@ -166,7 +166,7 @@ function Home() {
             <span className="min-w-0 flex-1">
               <span className="block text-[10px] font-semibold tracking-[0.18em] text-white/45 uppercase">Spotify</span>
               <span className="block text-base font-semibold">Nexus Listen</span>
-              <span className="block text-sm text-white/55">{t("Search, playlists, and Premium playback")}</span>
+              <span className="block text-sm text-white/55">{t("Search, playlists, and playback on this phone or in the browser. Copyright lines included.")}</span>
             </span>
           </a>
 

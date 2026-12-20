@@ -6,6 +6,19 @@ export const ART_TRACK_MAX_SECONDS = 8 * 60;
 
 export type YtPrivacy = "private" | "unlisted" | "public";
 
+export type OriginalsTab = "youtube" | "soundcloud" | "listen";
+
+/** Which Originals tab a return URL should open. Explicit `tab` wins, then the provider that just connected. */
+export function originalsTab(search: string): OriginalsTab {
+  const q = new URLSearchParams(search.replace(/^\?/, ""));
+  const tab = q.get("tab");
+  if (tab === "youtube" || tab === "soundcloud" || tab === "listen") return tab;
+  if (q.get("spotify") === "connected" || q.get("spotify") === "denied") return "listen";
+  if (q.has("sc")) return "soundcloud";
+  if (q.get("yt") === "linked") return "youtube";
+  return "youtube";
+}
+
 /** Same-site return path only. Anything else stays on the fallback. */
 export function safeNext(path: unknown, fallback: string) {
   if (typeof path !== "string") return fallback;

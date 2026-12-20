@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, History, ListMusic, ListPlus, Loader2, MonitorSmartphone, Pause, Play, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward, X } from "lucide-react";
+import { ChevronLeft, History, Info, ListMusic, ListPlus, Loader2, MonitorSmartphone, Pause, Play, Repeat, Repeat1, Search, Shuffle, SkipBack, SkipForward, X } from "lucide-react";
 import { connectSpotify, refreshLink, useSpotifyUser } from "@/lib/spotifyUser";
 import {
-  failText, fmtMs, sdkSupported, spDevices, spLiked, spMe, spNext, spPause, spPlay, spPlaylistTracks, spPlaylists, spPrev, spQueue, spRecent, spRepeat, spSearchTracks, spSeek, spShuffle, spTop, spTransfer, spVolume, startSdk, SpError,
-  type SpDevice, type SpFail, type SpPlaylist, type SpTrack,
+  failText, fmtMs, pickPlaybackDevice, playbackBlocked, playedMs, playlistAddTarget, queueFrom, sdkSupported, shuffleUris, spAddToPlaylist, spCreatePlaylist, spDevices, spLiked, spMe, spNext, spPause, spPlay, spPlaylistTracks, spPlaylists, spPrev, spQueue, spRecent, spRepeat, spSearchTracks, spSeek, spShuffle, spTop, spTrackRelease, spTransfer, spVolume, startSdk, SpError,
+  type SpDevice, type SpFail, type SpPlaylist, type SpRelease, type SpTrack,
 } from "@/lib/spotifyPlayer";
 import { cn } from "@/lib/utils";
 import { act, useNow, useSpotifyNow } from "./spotifyNow";
@@ -18,8 +18,8 @@ function Art({ src, size = 48, round }: { src: string | null; size?: number; rou
   return src ? <img src={src} alt="" width={size} height={size} className={cn("shrink-0 object-cover", round ? "rounded-full" : "rounded-lg")} style={{ width: size, height: size }} loading="lazy" /> : <span className={cn("grid shrink-0 place-items-center bg-[var(--m-card)]", round ? "rounded-full" : "rounded-lg")} style={{ width: size, height: size }}><ListMusic className="size-5 opacity-60" /></span>;
 }
 
-/** Spotify inside Nexus Map: log in, see your playlists and liked songs, scroll the songs, play and control. */
-export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestSdk = true, embedded = false, returnTo = "/map", deviceName = "Nexus Map" }: { signedIn: boolean; onNeedSignIn: () => void; onClose: () => void; suggestSdk?: boolean; embedded?: boolean; returnTo?: string; deviceName?: string }) {
+/** Spotify inside Nexus Map, and the same player on Nexus Listen. */
+export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestSdk = true, embedded = false, closable = true, mode = "player", returnTo = "/map", deviceName = "Nexus Map" }: { signedIn: boolean; onNeedSignIn: () => void; onClose: () => void; suggestSdk?: boolean; embedded?: boolean; closable?: boolean; mode?: "player" | "listen"; returnTo?: string; deviceName?: string }) {
   const connected = useSpotifyUser((s) => s.connected);
   const loaded = useSpotifyUser((s) => s.loaded);
   const meInfo = useSpotifyUser((s) => s.me);
@@ -37,8 +37,14 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
   const [tick, setTick] = useState(0);
   const [query, setQuery] = useState("");
   const [volume, setVolume] = useState(80);
+  const [detail, setDetail] = useState<{ id: string; track: SpTrack; release: SpRelease } | null>(null);
+  const [pin, setPin] = useState<string | null>(null);
+  const [addTo, setAddTo] = useState<string | null>(null);
+  const [playlistName, setPlaylistName] = useState("");
+  const [note, setNote] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
+  const listen = mode === "listen";
 
   useEffect(() => {
     if (signedIn) void refreshLink();
@@ -77,13 +83,34 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
     };
   }, [connected, suggestSdk, deviceName]);
 
+  useEffect(() => {
+    if (!listen || !lists) return;
+    setAddTo((cur) => playlistAddTarget(lists.items, cur)?.id ?? null);
+  }, [listen, lists]);
+
+  const detailId = listen ? pin ?? state?.track?.id ?? null : null;
+  useEffect(() => {
+    if (!detailId) return;
+    let dead = false;
+    void spTrackRelease(detailId)
+      .then((row) => {
+        if (!dead && row) setDetail({ id: detailId, track: row.track, release: row.release });
+      })
+      .catch((e) => {
+        if (!dead) fail(e);
+      });
+    return () => {
+      dead = true;
+    };
+  }, [detailId]);
+
   // smooth progress bar between polls
   useEffect(() => {
     if (!state?.playing) return;
     const t = window.setInterval(() => setTick((n) => n + 1), 1000);
     return () => window.clearInterval(t);
   }, [state?.playing]);
-  const progress = state ? Math.min(state.track?.ms ?? 0, state.progressMs + (state.playing ? Date.now() - (readAt || Date.now()) : 0)) : 0;
+  const progress = state?.track ? Math.min(state.track.ms, playedMs(state.progressMs, state.playing, readAt)) : 0;
   useEffect(() => {
     if (typeof state?.device?.volume === "number") setVolume(state.device.volume);
   }, [state?.device?.volume]);
@@ -142,11 +169,44 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
     if (s && s.scrollTop + s.clientHeight > s.scrollHeight - 400) void more();
   };
 
-  const play = (o: Parameters<typeof spPlay>[0]) => act(() => spPlay({ ...o, deviceId: o?.deviceId ?? (state?.device ? undefined : webId ?? undefined) }));
+  const resolveDevice = async () => {
+    if (state?.device) return undefined;
+    let sdk = webId;
+    if (!sdk && suggestSdk && sdkSupported()) {
+      sdk = await startSdk(deviceName);
+      if (sdk) setWebId(sdk);
+    }
+    if (sdk) return sdk;
+    const list = await spDevices();
+    const found = pickPlaybackDevice(list, null);
+    if (!found) {
+      setDevices(list);
+      throw new SpError("nodevice", 404, failText.nodevice);
+    }
+    return found;
+  };
+  const play = (o: Parameters<typeof spPlay>[0] = {}) => {
+    if (!o.context && o.uris && o.uris.length === 0) return;
+    return act(async () => {
+      const deviceId = o.deviceId !== undefined ? o.deviceId : await resolveDevice();
+      await spPlay({ ...o, deviceId });
+    });
+  };
   const playTrack = (t: SpTrack) => {
     if (!t.playable) return;
+    if (listen) setPin(null);
     if (view.kind === "playlist") void play({ context: view.pl.uri, offsetUri: t.uri });
-    else void play({ uris: (tracks?.items ?? []).filter((x) => x.playable).map((x) => x.uri).slice(Math.max(0, (tracks?.items ?? []).filter((x) => x.playable).findIndex((x) => x.uri === t.uri)), undefined), offsetUri: t.uri });
+    else void play({ uris: queueFrom(tracks?.items ?? [], t.uri), offsetUri: t.uri });
+  };
+  const addTrack = (t: SpTrack) => {
+    const target = playlistAddTarget(lists?.items ?? [], addTo);
+    if (!target) {
+      setNote("Create a private playlist first.");
+      return;
+    }
+    void spAddToPlaylist(target.id, t.uri)
+      .then(() => setNote(`Added to ${target.name}`))
+      .catch(fail);
   };
 
   const showErr = failed ?? err;
@@ -170,14 +230,24 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-lg leading-tight font-bold">{view.kind === "playlist" ? view.pl.name : view.kind === "liked" ? "Liked Songs" : view.kind === "recent" ? "Recently played" : view.kind === "top" ? "Top tracks" : view.kind === "search" ? "Search" : "Spotify"}</h2>
+            <h2 className="truncate text-lg leading-tight font-bold">{view.kind === "playlist" ? view.pl.name : view.kind === "liked" ? "Liked Songs" : view.kind === "recent" ? "Recently played" : view.kind === "top" ? "Top tracks" : view.kind === "search" ? "Search" : listen ? "Nexus Listen" : "Spotify"}</h2>
             <p className="truncate text-xs text-[var(--m-faint)]">
-              {view.kind === "home" ? (connected ? `${meInfo?.name ?? "Connected"}${product ? ` · ${product === "premium" ? "Premium" : product}` : ""}` : "Music while you drive") : tracks ? `${tracks.total} songs` : ""}
+              {view.kind === "home"
+                ? connected
+                  ? `${meInfo?.name ?? "Connected"}${product ? ` · ${product === "premium" ? "Premium" : playbackBlocked(product) ? "Premium needed to play" : product}` : ""}`
+                  : listen
+                    ? "Search, playlists, and copyright lines"
+                    : "Music while you drive"
+                : tracks
+                  ? `${tracks.total} songs`
+                  : ""}
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full bg-[var(--m-card)] active:scale-95">
-            <X className="size-4" />
-          </button>
+          {closable && (
+            <button type="button" onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-full bg-[var(--m-card)] active:scale-95">
+              <X className="size-4" />
+            </button>
+          )}
         </div>
 
         {!signedIn ? (
@@ -206,6 +276,40 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
             <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4">
               {view.kind === "home" ? (
                 <>
+                  {listen && (
+                    <div className="mb-3 grid gap-2">
+                      <label className="block text-xs font-semibold text-[var(--m-faint)]">
+                        Add songs to
+                        <select value={addTo ?? ""} onChange={(e) => setAddTo(e.target.value || null)} className="mt-1 w-full rounded-xl bg-[var(--m-card)] px-3 py-2 text-sm text-[var(--m-txt)]">
+                          <option value="">A playlist you own</option>
+                          {lists?.items.filter((p) => p.mine).map((p) => (
+                            <option key={p.id} value={p.id}>{p.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <form
+                        className="flex gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const name = playlistName.trim();
+                          if (!name) return;
+                          void spCreatePlaylist(name)
+                            .then((pl) => {
+                              const owned = { ...pl, mine: true };
+                              setLists((cur) => (cur ? { items: [owned, ...cur.items.filter((item) => item.id !== owned.id)], total: cur.total + 1, more: cur.more } : { items: [owned], total: 1, more: false }));
+                              setAddTo(owned.id);
+                              setPlaylistName("");
+                              setNote(`Playlist “${pl.name}” created`);
+                            })
+                            .catch(fail);
+                        }}
+                      >
+                        <input value={playlistName} onChange={(e) => setPlaylistName(e.target.value)} placeholder="New private playlist" maxLength={100} className="min-w-0 flex-1 rounded-full bg-[var(--m-card)] px-3 py-2 text-sm outline-none" />
+                        <button type="submit" className="rounded-full px-3 text-xs font-bold text-black" style={{ background: GREEN }}>Create</button>
+                      </form>
+                      {note && <p className="text-xs text-[var(--m-faint)]">{note}</p>}
+                    </div>
+                  )}
                   <form className="mb-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); const q = query.trim(); if (q.length < 2) return; void openView({ kind: "search", q }); }}>
                     <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-[var(--m-card)] px-3">
                       <Search className="size-4 shrink-0 opacity-60" />
@@ -247,13 +351,37 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
                   <div className="mb-2 flex gap-2">
                     <button
                       type="button"
-                      onClick={() => void play(view.kind === "playlist" ? { context: view.pl.uri } : { uris: (tracks?.items ?? []).filter((t) => t.playable).map((t) => t.uri) })}
+                      onClick={() => {
+                        if (view.kind === "playlist") {
+                          void play({ context: view.pl.uri });
+                          return;
+                        }
+                        const first = (tracks?.items ?? []).find((t) => t.playable);
+                        if (!first) return;
+                        void play({ uris: queueFrom(tracks?.items ?? [], first.uri), offsetUri: first.uri });
+                      }}
                       className="flex flex-1 items-center justify-center gap-2 rounded-full py-2.5 text-sm font-bold text-black active:scale-[.98]"
                       style={{ background: GREEN }}
                     >
                       <Play className="size-4" fill="currentColor" /> Play
                     </button>
-                    <button type="button" aria-label="Shuffle" onClick={() => void act(async () => { await spShuffle(true); await spPlay(view.kind === "playlist" ? { context: view.pl.uri, deviceId: webId && !state?.device ? webId : undefined } : { uris: (tracks?.items ?? []).filter((t) => t.playable).map((t) => t.uri) }); })} className="grid size-11 place-items-center rounded-full bg-[var(--m-card)] active:scale-95">
+                    <button
+                      type="button"
+                      aria-label="Shuffle"
+                      onClick={() =>
+                        void act(async () => {
+                          const deviceId = await resolveDevice();
+                          if (view.kind === "playlist") {
+                            await spShuffle(true, deviceId);
+                            await spPlay({ context: view.pl.uri, deviceId });
+                            return;
+                          }
+                          const uris = shuffleUris((tracks?.items ?? []).filter((t) => t.playable).map((t) => t.uri));
+                          if (uris.length) await spPlay({ uris, deviceId });
+                        })
+                      }
+                      className="grid size-11 place-items-center rounded-full bg-[var(--m-card)] active:scale-95"
+                    >
                       <Shuffle className="size-4" />
                     </button>
                   </div>
@@ -276,6 +404,12 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
                             </span>
                             <span className="text-xs text-[var(--m-faint)] tabular-nums">{fmtMs(t.ms)}</span>
                           </button>
+                          {listen && (
+                            <>
+                              <button type="button" aria-label={`Copyright for ${t.name}`} onClick={() => setPin(t.id)} className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--m-card)]"><Info className="size-4" /></button>
+                              <button type="button" onClick={() => addTrack(t)} className="shrink-0 rounded-full bg-[var(--m-card)] px-2 py-1 text-[11px] font-bold">Add</button>
+                            </>
+                          )}
                           <button type="button" aria-label={`Queue ${t.name}`} onClick={() => void act(() => spQueue(t.uri))} className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--m-card)]"><ListPlus className="size-4" /></button>
                         </div>
                       );
@@ -297,6 +431,29 @@ export default function SpotifyPanel({ signedIn, onNeedSignIn, onClose, suggestS
                 {devices.filter((d) => d.id !== webId).map((d) => <DeviceRow key={d.id} d={d} onPick={(id) => void act(() => spTransfer(id)).then(() => setDevices(null))} />)}
                 {devices.length === 0 && !webId && <p className="px-2 py-2 text-xs text-[var(--m-faint)]">No devices found. Open the Spotify app, play anything for a second, then try again.</p>}
                 <a href="spotify:" className="mt-1 block rounded-xl px-2 py-2 text-center text-xs font-semibold text-[var(--m-accent)]">Open the Spotify app</a>
+              </div>
+            )}
+
+            {listen && note && view.kind !== "home" && <p className="mx-4 mb-2 text-xs text-[var(--m-faint)]">{note}</p>}
+            {listen && detail && (
+              <div className="mx-4 mb-2 rounded-2xl bg-[var(--m-card)] px-3 py-3">
+                <div className="flex items-start gap-3">
+                  <Art src={detail.track.image} size={56} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-bold">{detail.track.name}</div>
+                    <div className="truncate text-xs text-[var(--m-faint)]">{detail.track.artists}{detail.release.album ? ` · ${detail.release.album}` : ""}</div>
+                    <div className="mt-1 text-xs text-[var(--m-faint)]">
+                      {fmtMs(detail.track.ms)}
+                      {detail.track.explicit ? " · Explicit" : ""}
+                      {detail.release.label ? ` · ${detail.release.label}` : ""}
+                      {detail.release.releaseDate ? ` · ${detail.release.releaseDate}` : ""}
+                    </div>
+                    <div className="mt-1 text-sm font-semibold">{detail.release.copyright || "Spotify didn't return a copyright line for this recording."}</div>
+                  </div>
+                  {pin && (
+                    <button type="button" onClick={() => setPin(null)} className="shrink-0 text-xs font-bold text-[var(--m-accent)]">Follow playback</button>
+                  )}
+                </div>
               </div>
             )}
 

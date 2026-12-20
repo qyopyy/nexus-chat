@@ -152,6 +152,115 @@ export function fmtMs(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/** Progress between player polls. `readAt` is when `progress` was sampled. */
+export function playedMs(progress: number, playing: boolean, readAt: number, now = Date.now()): number {
+  const base = Math.max(0, Number.isFinite(progress) ? progress : 0);
+  if (!playing) return base;
+  const at = readAt > 0 ? readAt : now;
+  return base + Math.max(0, now - at);
+}
+
+/** Playable tracks from the chosen song through the next 99. Spotify accepts at most 100 uris. */
+export function queueFrom(tracks: { uri: string; playable: boolean }[], uri: string): string[] {
+  const playable = tracks.filter((t) => t.playable && !!t.uri);
+  const at = playable.findIndex((t) => t.uri === uri);
+  const from = at >= 0 ? playable.slice(at) : playable;
+  return from.slice(0, 100).map((t) => t.uri);
+}
+
+/** Shuffle a uri list in place-safe fashion. Custom uri playback ignores Spotify's shuffle flag. */
+export function shuffleUris(uris: string[], random: () => number = Math.random): string[] {
+  const next = uris.filter(Boolean).slice(0, 100);
+  for (let i = next.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    const swap = next[i];
+    next[i] = next[j];
+    next[j] = swap;
+  }
+  return next;
+}
+
+/**
+ * Where a play command should go.
+ * An active device is kept when `keepActive` is set. Otherwise the in-browser SDK wins,
+ * then the active Spotify device, then the only open device. Several idle devices need a choice.
+ */
+export function pickPlaybackDevice(
+  devices: { id: string; active?: boolean; restricted?: boolean }[],
+  sdkId: string | null,
+  keepActive = false,
+): string | null {
+  const open = devices.filter((d) => !!d.id && !d.restricted);
+  const active = open.find((d) => d.active);
+  if (keepActive && active) return active.id;
+  if (sdkId) return sdkId;
+  if (active) return active.id;
+  if (open.length === 1) return open[0].id;
+  return null;
+}
+
+/** Keep a player error on screen while nothing is playing. A live player state clears it. */
+export function keepPlayerError<T extends string | null>(prev: { err: T; errText: string | null }, state: unknown): { err: T | null; errText: string | null } {
+  if (state || !prev.err) return { err: null, errText: null };
+  return { err: prev.err, errText: prev.errText };
+}
+
+/** A known free product cannot start playback. A missing product is left for the API to decide. */
+export function playbackBlocked(product: string | null | undefined): boolean {
+  const value = product?.trim().toLowerCase();
+  return value === "free" || value === "open";
+}
+
+/** Playlist an "Add" button should write to: the chosen one when the user owns it, else the first they own. */
+export function playlistAddTarget<T extends { id: string; mine: boolean }>(playlists: T[], selectedId: string | null): T | null {
+  const owned = playlists.filter((p) => p.mine);
+  if (selectedId) {
+    const chosen = owned.find((p) => p.id === selectedId);
+    if (chosen) return chosen;
+  }
+  return owned[0] ?? null;
+}
+
+export type SpLibraryTrack = {
+  id: string;
+  name: string;
+  duration_ms: number;
+  external_urls: { spotify: string };
+  artists: { id: string; name: string }[];
+  album: { name: string; images: { url: string }[] };
+};
+
+/** Saved and recent rows. Skips removed tracks and episodes, and accepts the 2026 `item` field. */
+export function libraryTracks(page: unknown): SpLibraryTrack[] {
+  const rawItems = Array.isArray(page)
+    ? page
+    : Array.isArray((page as Raw | null)?.items)
+      ? ((page as Raw).items as unknown[])
+      : [];
+  const out: SpLibraryTrack[] = [];
+  for (const row of rawItems) {
+    const rec = row as Raw | null;
+    const raw = rec && typeof rec === "object" && ("track" in rec || "item" in rec) ? (rec.track ?? rec.item) : row;
+    const t = raw as Raw | null;
+    if (!t || typeof t !== "object" || t.type === "episode" || typeof t.id !== "string" || !t.name) continue;
+    const url = typeof t.external_urls?.spotify === "string" ? t.external_urls.spotify : `https://open.spotify.com/track/${t.id}`;
+    const images = Array.isArray(t.album?.images)
+      ? (t.album.images as Raw[]).filter((img) => typeof img?.url === "string").map((img) => ({ url: String(img.url) }))
+      : [];
+    out.push({
+      id: t.id,
+      name: String(t.name),
+      duration_ms: Number(t.duration_ms) || 0,
+      external_urls: { spotify: url },
+      artists: Array.isArray(t.artists)
+        ? (t.artists as Raw[]).filter((a) => a?.name).map((a) => ({ id: String(a.id ?? ""), name: String(a.name) }))
+        : [],
+      album: { name: String(t.album?.name ?? ""), images },
+    });
+  }
+  return out;
+}
+
 /** Body for PUT /me/player/play: a context (playlist/album) from a track, or a list of track uris. */
 export function playBody(o: { context?: string; uris?: string[]; offsetUri?: string }): Record<string, unknown> {
   if (o.context) return { context_uri: o.context, ...(o.offsetUri ? { offset: { uri: o.offsetUri } } : {}) };

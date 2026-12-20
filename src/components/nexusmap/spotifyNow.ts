@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { create } from "zustand";
-import { spState, SpError, type SpFail, type SpState } from "@/lib/spotifyPlayer";
+import { keepPlayerError, spState, SpError, type SpFail, type SpState } from "@/lib/spotifyPlayer";
 import { useSpotifyUser } from "@/lib/spotifyUser";
 
 type Store = { state: SpState | null; err: SpFail | null; errText: string | null; at: number };
@@ -15,7 +15,8 @@ export async function refreshNow() {
   busy = true;
   try {
     const s = await spState();
-    useNow.setState({ state: s, err: null, errText: null, at: Date.now() });
+    const notice = keepPlayerError(useNow.getState(), s);
+    useNow.setState({ state: s, err: notice.err, errText: notice.errText, at: Date.now() });
   } catch (e) {
     if (e instanceof SpError) useNow.setState({ err: e.kind, errText: e.message });
   } finally {
