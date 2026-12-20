@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bookmark, Clapperboard, Compass, Heart, House, Megaphone, Play, Shield, Sparkles, SquarePlus, UserRound } from "lucide-react";
+import { ArrowLeft, Bell, Bookmark, Clapperboard, Compass, Heart, House, Megaphone, Play, Shield, Sparkles, SquarePlus, UserRound } from "lucide-react";
 import { useApp } from "@/store/app";
 import { myRank } from "@/lib/admin";
 import { cn } from "@/lib/utils";
@@ -24,6 +24,7 @@ import {
   postsByTag,
   savedFeed,
   scheduleStoryRepair,
+  setFollow,
   toggleGenrePref,
   useGram,
   type GramGenre,
@@ -38,6 +39,9 @@ import Profile from "./Profile";
 import Create from "./Create";
 import GramAdmin from "./GramAdmin";
 import { StoryTray, StoryViewer } from "./Stories";
+import GramActivity from "./GramActivity";
+import GramSuggest from "./GramSuggest";
+import { searchGramPeople, type GramPerson } from "@/lib/gramSocial";
 
 export default function NexusGram({ mobile }: { mobile?: boolean }) {
   const t = useT();
@@ -105,6 +109,9 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
                 <Shield className="size-5" />
               </button>
             )}
+            <button onClick={() => gramHome({ view: "activity" })} className={cn("tap-target grid place-items-center rounded-lg", r.view === "activity" ? "bg-white/10 text-white" : "text-white/45 hover:bg-white/5 hover:text-white")} aria-label={t("Activity")} title={t("Activity")}>
+              <Bell className="size-5" />
+            </button>
             <button onClick={() => openPulse()} className="tap-target grid place-items-center rounded-lg text-white/45 hover:bg-white/5 hover:text-white" aria-label={t("Pulse feed")} title={t("Pulse")}>
               <Megaphone className="size-5" />
             </button>
@@ -147,6 +154,7 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
             {r.view === "insights" && <Insights />}
             {r.view === "memories" && <Memories />}
             {r.view === "admin" && <GramAdmin />}
+            {r.view === "activity" && <GramActivity />}
             {r.view === "profile" && <Profile key={r.username} username={r.username} />}
             {r.view === "post" && <OnePost key={r.id} id={r.id} />}
           </div>
@@ -208,6 +216,7 @@ function Home() {
   return (
     <div className="pb-10">
       <StoryTray />
+      <GramSuggest />
       <div className="mx-3 mb-3 flex rounded-xl bg-white/5 p-1 text-sm font-semibold">
         {(
           [
@@ -326,12 +335,22 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
   const [filterRows, setFilterRows] = useState<Post[] | null>(null);
   const [q, setQ] = useState(tag ?? "");
   const [prefs, setPrefs] = useState<GramGenre[]>([]);
+  const [people, setPeople] = useState<GramPerson[]>([]);
   useEffect(() => {
     setQ(tag ?? "");
   }, [tag]);
   useEffect(() => {
     setPrefs(getGenrePrefs());
   }, []);
+  useEffect(() => {
+    const needle = q.replace(/^[@#]/, "").trim();
+    if (needle.length < 2 || tag || mood || genre) {
+      setPeople([]);
+      return;
+    }
+    const t = setTimeout(() => void searchGramPeople(needle).then(setPeople), 220);
+    return () => clearTimeout(t);
+  }, [q, tag, mood, genre]);
   useEffect(() => {
     if (!tag && !mood && !genre) {
       setFilterRows(null);
@@ -350,22 +369,52 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const t = q.replace(/^#/, "").trim().toLowerCase();
-            if (t) gramHome({ view: "explore", tag: t });
-            else gramHome({ view: "explore" });
+            const raw = q.trim();
+            if (!raw) {
+              gramHome({ view: "explore" });
+              return;
+            }
+            if (!raw.startsWith("#") && people.length === 1) {
+              gramGo({ view: "profile", username: people[0].username });
+              return;
+            }
+            if (!raw.startsWith("#") && people.length > 1) return;
+            const tagName = raw.replace(/^#/, "").trim().toLowerCase();
+            if (tagName) gramHome({ view: "explore", tag: tagName });
           }}
           className="flex gap-2"
         >
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={t("Search #hashtags")}
+            placeholder={t("Search people or #hashtags")}
             className="min-h-11 min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-white/25"
           />
           <button type="submit" className="min-h-11 shrink-0 rounded-xl bg-white px-4 text-sm font-semibold text-black">
             {t("Go")}
           </button>
         </form>
+        {people.length > 0 && (
+          <div className="space-y-1">
+            {people.map((p) => (
+              <div key={p.id} className="flex items-center gap-2 rounded-xl bg-white/5 px-2 py-2">
+                <button onClick={() => gramGo({ view: "profile", username: p.username })} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                  <Avatar userId={p.id} size={36} plain />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold">{p.display_name || p.username}</span>
+                    <span className="block truncate text-xs text-white/40">@{p.username}</span>
+                  </span>
+                </button>
+                <button
+                  onClick={() => void setFollow(p.id, true).then((ok) => ok && setPeople((rows) => rows.filter((x) => x.id !== p.id)))}
+                  className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-black"
+                >
+                  {t("Follow")}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         <div>
           <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-white/40 uppercase">{t("Music genres")}</p>
           <div className="flex flex-wrap gap-1.5">

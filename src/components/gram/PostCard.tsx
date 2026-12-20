@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bookmark, ChevronLeft, ChevronRight, Download, Flag, Heart, Link2, MessageCircle, Ellipsis, Repeat2, Rocket, Send, Share2, Trash2, X } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Download, EyeOff, Flag, Heart, Link2, MessageCircle, Ellipsis, Pencil, Repeat2, Rocket, Send, Share2, Trash2, X } from "lucide-react";
 import { useApp, toast } from "@/store/app";
 import { myRank } from "@/lib/admin";
 import { boostGramPost, can, isBoosted } from "@/lib/privileges";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { addComment, ago, comments, extractHashtags, fmt, GRAM_GENRES, GRAM_MOODS, gramGo, isSaved, mediaUrl, publicContentUrl, publicProfileUrl, removeComment, removePost, reportPost, resolvePostGenre, setLike, setSave, useGram, type Comment, type Post } from "@/lib/gram";
+import { editGramCaption, hideGramPost } from "@/lib/gramSocial";
+import { threadComments } from "@/lib/gramSocialCore";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
+import GramShare from "./GramShare";
 
 export function Author({ userId, sub, size = 34 }: { userId: string; sub?: string; size?: number }) {
   const p = useApp((s) => s.profiles[userId]);
@@ -48,6 +51,10 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
   const [more, setMore] = useState(false);
   const [saved, setSaved] = useState(!!post.saved);
   const [boosted, setBoosted] = useState(false);
+  const [caption, setCaption] = useState(post.caption);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(post.caption);
+  const [share, setShare] = useState(false);
   const lastTap = useRef(0);
   const m = post.media[i];
   const mine = post.author_id === meId;
@@ -119,6 +126,38 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
               >
                 <Repeat2 className="size-4" /> Remix
               </button>
+              <button
+                onClick={() => {
+                  setMenu(false);
+                  setShare(true);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+              >
+                <Send className="size-4" /> Send to chat
+              </button>
+              {mine && (
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    setDraft(caption);
+                    setEditing(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+                >
+                  <Pencil className="size-4" /> Edit caption
+                </button>
+              )}
+              {!mine && (
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    void hideGramPost(post.id).then((ok) => ok && onRemoved?.());
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+                >
+                  <EyeOff className="size-4" /> Not interested
+                </button>
+              )}
               {mine && can.boostGram() && (
                 <button
                   onClick={() => {
@@ -291,15 +330,35 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
         </div>
         <div className="px-1 text-[11px] text-sub">{fmt(post.view_count)} views</div>
         <div className="px-1 text-sm font-semibold">{fmt(likes)} likes</div>
-        {post.caption && (
+        {editing ? (
+          <form
+            className="mt-2 space-y-2 px-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void editGramCaption(post.id, draft).then((next) => {
+                if (next == null) return;
+                setCaption(next);
+                setEditing(false);
+              });
+            }}
+          >
+            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2200} rows={3} className="w-full rounded-xl bg-black/25 px-3 py-2 text-sm outline-none" />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditing(false)} className="rounded-full px-3 py-1 text-sm text-sub">
+                Cancel
+              </button>
+              <button className="rounded-full bg-white px-3 py-1 text-sm font-semibold text-black">Save</button>
+            </div>
+          </form>
+        ) : caption ? (
           <p className={cn("px-1 text-sm whitespace-pre-wrap", !more && "line-clamp-2")} onClick={() => setMore(true)}>
             <b className="mr-1.5">{author?.username}</b>
-            <CaptionText text={post.caption} />
+            <CaptionText text={caption} />
           </p>
-        )}
-        {extractHashtags(post.caption).length > 0 && (
+        ) : null}
+        {extractHashtags(caption).length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1.5 px-1">
-            {extractHashtags(post.caption).slice(0, 6).map((t) => (
+            {extractHashtags(caption).slice(0, 6).map((t) => (
               <button key={t} onClick={() => gramGo({ view: "explore", tag: t })} className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-semibold text-[#9fb3ff] hover:bg-white/10">
                 #{t}
               </button>
@@ -313,12 +372,13 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
         )}
       </div>
       {showComments && <CommentsSheet post={post} onClose={() => setShowComments(false)} />}
+      <GramShare postId={post.id} open={share} onClose={() => setShare(false)} />
     </article>
   );
 }
 
 function CaptionText({ text }: { text: string }) {
-  const parts = text.split(/(#[\p{L}\p{N}_]+)/gu);
+  const parts = text.split(/(#[\p{L}\p{N}_]+|@[a-z0-9_.]{1,32})/giu);
   return (
     <>
       {parts.map((p, i) =>
@@ -330,6 +390,18 @@ function CaptionText({ text }: { text: string }) {
             onClick={(e) => {
               e.stopPropagation();
               gramGo({ view: "explore", tag: p.slice(1).toLowerCase() });
+            }}
+          >
+            {p}
+          </button>
+        ) : p.startsWith("@") ? (
+          <button
+            key={i}
+            type="button"
+            className="font-semibold text-[#9fb3ff]"
+            onClick={(e) => {
+              e.stopPropagation();
+              gramGo({ view: "profile", username: p.slice(1).toLowerCase() });
             }}
           >
             {p}
@@ -346,7 +418,9 @@ export function CommentsSheet({ post, onClose }: { post: Post; onClose: () => vo
   const meId = useApp((s) => s.userId);
   const [rows, setRows] = useState<Comment[] | null>(null);
   const [text, setText] = useState("");
+  const [replyTo, setReplyTo] = useState<Comment | null>(null);
   useEffect(() => void comments(post.id).then(setRows), [post.id]);
+  const threaded = threadComments(rows ?? []);
   return (
     <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/60 sm:items-center" onClick={onClose}>
       <div className="flex max-h-[80dvh] w-full max-w-lg flex-col rounded-t-3xl bg-chat sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
@@ -362,18 +436,21 @@ export function CommentsSheet({ post, onClose }: { post: Post; onClose: () => vo
           ) : rows.length === 0 ? (
             <p className="py-8 text-center text-sm text-sub">No comments yet. Start the conversation.</p>
           ) : (
-            rows.map((c) => (
-              <div key={c.id} className="group flex gap-2.5">
-                <Avatar userId={c.author_id} size={32} plain />
+            threaded.map(({ comment: c, depth }) => (
+              <div key={c.id} className={cn("group flex gap-2.5", depth === 1 && "ml-8")}>
+                <Avatar userId={c.author_id} size={depth === 1 ? 26 : 32} plain />
                 <div className="min-w-0 flex-1 text-sm">
                   <span className="mr-1.5 font-semibold">
                     <NameTag userId={c.author_id} badges={false} />
                   </span>
                   <span className="text-xs text-sub">{ago(c.created_at)}</span>
                   <p className="break-words whitespace-pre-wrap">{c.body}</p>
+                  <button onClick={() => setReplyTo(c)} className="mt-0.5 text-xs font-semibold text-sub hover:text-txt">
+                    Reply
+                  </button>
                 </div>
                 {(c.author_id === meId || post.author_id === meId) && (
-                  <button onClick={async () => (await removeComment(c.id)) && setRows((r) => (r ?? []).filter((x) => x.id !== c.id))} className="text-sub opacity-0 group-hover:opacity-100 hover:text-dnd" aria-label="Delete comment">
+                  <button onClick={async () => (await removeComment(c.id)) && setRows((r) => (r ?? []).filter((x) => x.id !== c.id && x.parent_id !== c.id))} className="text-sub opacity-0 group-hover:opacity-100 hover:text-dnd" aria-label="Delete comment">
                     <Trash2 className="size-4" />
                   </button>
                 )}
@@ -385,19 +462,30 @@ export function CommentsSheet({ post, onClose }: { post: Post; onClose: () => vo
           onSubmit={async (e) => {
             e.preventDefault();
             if (!text.trim()) return;
-            const c = await addComment(post.id, text);
+            const c = await addComment(post.id, text, replyTo ? (replyTo.parent_id ?? replyTo.id) : null);
             if (c) {
               setRows((r) => [...(r ?? []), c]);
               setText("");
+              setReplyTo(null);
             }
           }}
-          className="flex items-center gap-2 border-t border-line/60 p-3 pb-safe-3"
+          className="flex flex-col gap-2 border-t border-line/60 p-3 pb-safe-3"
         >
+          {replyTo && (
+            <div className="flex items-center justify-between px-1 text-xs text-sub">
+              <span>Replying to a comment</span>
+              <button type="button" onClick={() => setReplyTo(null)} className="font-semibold hover:text-txt">
+                Cancel
+              </button>
+            </div>
+          )}
+          <div className="flex items-center gap-2">
           {meId && <Avatar userId={meId} size={32} plain />}
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a comment…" maxLength={1000} className="min-w-0 flex-1 rounded-full bg-black/25 px-4 py-2 text-sm outline-none" />
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={replyTo ? "Write a reply…" : "Add a comment…"} maxLength={1000} className="min-w-0 flex-1 rounded-full bg-black/25 px-4 py-2 text-sm outline-none" />
           <button disabled={!text.trim()} className="grid size-9 place-items-center rounded-full bg-accent text-white disabled:opacity-40" aria-label="Post comment">
             <Send className="size-4" />
           </button>
+          </div>
         </form>
       </div>
     </div>

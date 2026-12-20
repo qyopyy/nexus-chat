@@ -185,7 +185,7 @@ export type GramProfile = {
   grid: { id: string; kind: "post" | "short"; cover: Media; count: number; like_count: number; comment_count: number; view_count: number; created_at: string }[];
   stories: { id: string; media: Media; caption: string; created_at: string; expires_at: string; like_count: number }[];
 };
-export type Comment = { id: number; post_id: string; author_id: string; body: string; created_at: string };
+export type Comment = { id: number; post_id: string; author_id: string; body: string; created_at: string; parent_id?: number | null };
 
 export type GramRoute =
   | { view: "home" }
@@ -196,7 +196,8 @@ export type GramRoute =
   | { view: "saved" }
   | { view: "insights" }
   | { view: "memories" }
-  | { view: "admin" };
+  | { view: "admin" }
+  | { view: "activity" };
 
 export function extractHashtags(text: string): string[] {
   const found = text.match(/#[\p{L}\p{N}_]+/gu) ?? [];
@@ -397,7 +398,8 @@ export async function postsByTag(tag: string, before?: string | null) {
   }
   const rows = (data ?? []) as Post[];
   void loadProfiles([...new Set(rows.map((r) => r.author_id))]);
-  return rows;
+  const { withoutHiddenPosts } = await import("./gramSocial");
+  return withoutHiddenPosts(rows);
 }
 
 export async function postsByMood(mood: GramMood, before?: string | null) {
@@ -410,7 +412,8 @@ export async function postsByMood(mood: GramMood, before?: string | null) {
   }
   const rows = (data ?? []) as Post[];
   void loadProfiles([...new Set(rows.map((r) => r.author_id))]);
-  return rows;
+  const { withoutHiddenPosts } = await import("./gramSocial");
+  return withoutHiddenPosts(rows);
 }
 
 export async function postsByGenre(genre: GramGenre, before?: string | null) {
@@ -435,7 +438,8 @@ export async function postsByGenre(genre: GramGenre, before?: string | null) {
   }
   const rows = rankPosts((data ?? []) as Post[], [genre]);
   void loadProfiles([...new Set(rows.map((r) => r.author_id))]);
-  return rows;
+  const { withoutHiddenPosts } = await import("./gramSocial");
+  return withoutHiddenPosts(rows);
 }
 
 export async function myCreatorInsights() {
@@ -492,7 +496,8 @@ export async function feed(scope: "following" | "discover", kind: "post" | "shor
   if (scope === "discover" && !before) rows = rankPosts(rows).slice(0, 18);
   else if (scope === "discover") rows = rankPosts(rows);
   void loadProfiles([...new Set(rows.map((r) => r.author_id))]);
-  return rows;
+  const { withoutHiddenPosts } = await import("./gramSocial");
+  return withoutHiddenPosts(rows);
 }
 export async function getPost(id: string) {
   const { data } = await supabase.from("gram_posts").select("*").eq("id", id).maybeSingle();
@@ -519,8 +524,10 @@ export async function comments(postId: string) {
   void loadProfiles([...new Set(rows.map((r) => r.author_id))]);
   return rows;
 }
-export async function addComment(postId: string, body: string) {
-  const { data, error } = await supabase.from("gram_comments").insert({ post_id: postId, author_id: me(), body: body.trim().slice(0, 1000) }).select().single();
+export async function addComment(postId: string, body: string, parentId?: number | null) {
+  const row: { post_id: string; author_id: string; body: string; parent_id?: number } = { post_id: postId, author_id: me(), body: body.trim().slice(0, 1000) };
+  if (parentId) row.parent_id = parentId;
+  const { data, error } = await supabase.from("gram_comments").insert(row).select().single();
   if (error) {
     toast(errorText(error), "error");
     return null;
