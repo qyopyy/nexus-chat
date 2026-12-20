@@ -1,5 +1,10 @@
 # Changelog
 
+## December 21, 2026 — Protected daily stats endpoint
+
+- New `GET /api/admin/daily-stats?date=YYYY-MM-DD` for the 23:50 server report: active users (distinct message authors ∪ devices seen ∪ new signups that Europe/Budapest day), new signups, messages sent, Spotify takedown notices created/updated by status, plus total users/messages. Aggregates only — no message contents, emails or usernames.
+- Bearer-token auth: `Authorization: Bearer <NEXUS_STATS_TOKEN>`, timing-safe compare. Martin: set `NEXUS_STATS_TOKEN` in Vercel env (server only, `SUPABASE_SERVICE_ROLE_KEY` must also be set) and share the same token with Muse via secure vault so the nightly report can call it. Until the token is set the endpoint returns 503 — it is never public.
+
 ## December 20, 2026 — Winter Christmas update 🎄
 
 - Winter Christmas is the default theme for the season — deep pine greens, cranberry red and gold — with falling snow, a twinkling garland of lights, frosted sidebars and a Christmas countdown pill (tap it for a snow burst). It shows for everyone on first load after the update, whatever theme you had stored; your stored settings are not overwritten.

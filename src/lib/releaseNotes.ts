@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.23.0",
+  version: "1.24.0",
   items: [
+    {
+      title: "Daily server report stats",
+      body: "A protected stats endpoint now feeds the nightly server report with real numbers: active users, new signups, messages sent and Spotify takedown activity for each day. Token-only access, counts only — no message contents ever leave the server.",
+    },
     {
       title: "Winter Christmas 🎄",
       body: "Nexus is dressed for Christmas: the Winter Christmas theme is on by default with falling snow, twinkling lights and a countdown to Dec 25. Switch back to Default — or any theme — in Settings → Appearance and your choice sticks, synced realtime across your devices. Plus Christmas avatar decorations, colored/font/animated usernames, and a button to use your V-Avatar as your profile picture. Admins can also permanently delete Message-deleted placeholders from chats.",
