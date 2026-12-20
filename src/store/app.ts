@@ -114,15 +114,23 @@ export function openProfileCard(userId: string, e: { clientX: number; clientY: n
 let toastSeq = 0;
 export function toast(text: string, kind: Toast["kind"] = "info") {
   const id = ++toastSeq;
+  // Sound-pack feedback for toasts (success chime / error tone / soft notify).
+  void import("@/lib/sounds").then(({ sfx }) => {
+    if (kind === "success") sfx.success();
+    else if (kind === "error") sfx.error();
+    else sfx.notify();
+  }).catch(() => {});
   useApp.setState((s) => ({ toasts: [...s.toasts, { id, text, kind }] }));
   setTimeout(() => useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 4000);
 }
 
 export function openModal(modal: ModalKind, arg: string | null = null) {
   useApp.setState({ modal, modalArg: arg });
+  void import("@/lib/sounds").then(({ sfx }) => sfx.open()).catch(() => {});
 }
 export function closeModal() {
   useApp.setState({ modal: null, modalArg: null });
+  void import("@/lib/sounds").then(({ sfx }) => sfx.close()).catch(() => {});
 }
 
 /** Display name for a conversation */

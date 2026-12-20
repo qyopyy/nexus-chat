@@ -321,10 +321,7 @@ export function canvasToBlob(canvas: HTMLCanvasElement, format: ImageFormat, qua
 }
 
 export function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+  // Central saver: iOS share sheet (Photos/Files), desktop download.
+  // (The old version revoked the blob URL immediately, so iOS saved nothing.)
+  void import("./saveFile").then((m) => m.saveBlob(blob, filename));
 }

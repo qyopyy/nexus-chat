@@ -24,7 +24,7 @@ import Avatar, { statusLabel } from "./Avatar";
 import NameTag, { VerifiedCheck } from "./NameTag";
 import Sheet from "./Sheet";
 import { useIsMobile } from "@/lib/useMobile";
-import { bannerStyle } from "@/lib/profileLook";
+import ProfileBackground from "@/components/profile/ProfileBackground";
 import { cn } from "@/lib/utils";
 import { BorderRing, EffectCanvas, themeBg } from "@/components/profile/ProfileFx";
 import { NowPlayingCard, liveNow } from "@/components/profile/NowPlaying";
@@ -154,11 +154,7 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
       <div className={cn("relative overflow-hidden rounded-2xl ring-1 ring-white/5", !theme && "bg-menu")} style={theme ? { background: theme } : undefined}>
         {(othersFx || userId === me) && <EffectCanvas effect={p.profile_effect} accent={p.avatar_color} seed={userId} />}
     <div className={cn("relative z-10", inSheet ? "" : "max-h-[min(86dvh,720px)] overflow-y-auto overscroll-contain md:max-h-[calc(100dvh-24px)]")}>
-      <div
-        className="relative h-28 bg-cover bg-center"
-        style={bannerStyle(p.banner_url, p.banner_color, p.avatar_color)}
-      >
-      </div>
+      <ProfileBackground url={p.banner_url} color={p.banner_color} fallback={p.avatar_color} className="relative h-28" />
       <div className="-mt-10 px-4">
         <Avatar userId={userId} size={80} showStatus ringClass="ring-[#12141a]" className="rounded-full ring-4 ring-[#12141a]" />
       </div>

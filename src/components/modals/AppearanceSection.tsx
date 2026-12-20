@@ -7,7 +7,7 @@ import { useAppearance, setAppearance, resetAppearance } from "@/store/appearanc
 import { setPref, usePrefs } from "@/lib/prefs";
 import { BG_ANIMS, FONT_GROUPS, FONTS, THEME_GROUPS, THEMES, parseDiscordThemeCss, type ThemeColors } from "@/lib/theme";
 import { CHRISTMAS_THEME_ID, DEFAULT_THEME_ID, christmasCountdown, type SnowFx } from "@/lib/winter";
-import { playChristmasSound } from "@/lib/winterSound";
+import SoundSettings from "./SoundSettings";
 import { supabase, errorText } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/store";
@@ -268,18 +268,7 @@ export default function AppearanceSection() {
           ))}
         </div>
         <Switch label="Christmas lights" hint="Twinkling garland across the top while the Christmas theme is on." checked={a.christmasLights} onChange={(v) => setAppearance({ christmasLights: v })} />
-        <Switch
-          label="Christmas sound FX"
-          hint="Sleigh bells, a soft chime and gentle wind. Off by default — plays on the countdown pill tap."
-          checked={a.christmasSound}
-          onChange={(v) => {
-            setAppearance({ christmasSound: v });
-            if (v) playChristmasSound();
-          }}
-        />
-        <button type="button" onClick={() => playChristmasSound()} className="mt-3 min-h-10 rounded-lg bg-hover px-3 py-2 text-sm font-semibold text-sub hover:text-txt">
-          🔔 {t("Play preview")}
-        </button>
+        <SoundSettings />
       </div>
 
       <Label hint="Seasonal, Core, Vibe, and Ksubi packs — Ksubi Pink lives in the Ksubi row.">Theme</Label>

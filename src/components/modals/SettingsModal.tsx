@@ -13,13 +13,14 @@ import { openMicrophone, micFailure } from "@/lib/microphone";
 import { CAMERA_QUALITY_OPTIONS, effectiveCameraQuality, pickCameraQuality, useCall, leaveCall, micConstraints, updateSettings, type NoiseMode, type ScreenQuality, type VoiceQuality } from "@/lib/call";
 import { lazyHub } from "@/components/ui/lazyHub";
 import { updateMyProfile, uploadAvatar } from "@/lib/data";
-import { bannerBackground, bannerStyle, normalizeHex } from "@/lib/profileLook";
+import { bannerBackground, normalizeHex } from "@/lib/profileLook";
 import ColorPick from "@/components/ui/ColorPick";
 import { DECORATIONS, roleRank } from "@/lib/theme";
 import LanguagePicker from "@/components/LanguagePicker";
 import { useT } from "@/lib/i18n/store";
 import { ArtistAlertsBlock, NotificationPrefsBlock } from "./ExtraSettings";
 import ProfileExtras from "./ProfileExtras";
+import ProfileBackground from "@/components/profile/ProfileBackground";
 import NameTag from "@/components/ui/NameTag";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
@@ -405,10 +406,7 @@ function AccountSection() {
         {t("What's new in Nexus 1.18")}
       </button>
       <div className="overflow-hidden rounded-xl bg-rail">
-        <div
-          className="h-28 bg-cover bg-center"
-          style={bannerStyle(me.banner_url, me.banner_color, me.avatar_color)}
-        />
+        <ProfileBackground url={me.banner_url} color={me.banner_color} fallback={me.avatar_color} className="h-28" />
         <div className="flex flex-wrap items-end gap-4 px-4 pb-4">
           <div className="-mt-12">
             <Avatar userId={me.id} size={96} className="rounded-full ring-[6px] ring-rail" />
@@ -485,7 +483,14 @@ function AccountSection() {
             </button>
           </div>
 
-          <ProfileExtras />
+          <div>
+            <Label>Profile style ✨</Label>
+            <p className="-mt-1 mb-3 text-xs text-sub">
+              Background (color, gradient, GIF or MP4 up to 15 seconds), avatar decoration and colored / font / animated
+              username — previewed live on your card above.
+            </p>
+            <ProfileExtras />
+          </div>
 
           <div>
             <Label>Account security</Label>

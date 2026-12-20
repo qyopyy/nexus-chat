@@ -32,7 +32,8 @@ export function bannerStyle(
   color: string | null | undefined,
   fallback?: string | null,
 ): { background?: string; backgroundImage?: string; backgroundSize?: string; backgroundPosition?: string } {
-  if (url && /^https?:\/\//i.test(url)) {
+  // Video backgrounds render via <ProfileBackground>, not CSS.
+  if (url && /^https?:\/\//i.test(url) && !/\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url)) {
     return { backgroundImage: `linear-gradient(0deg, rgba(0,0,0,0), rgba(0,0,0,0)), url("${url.replace(/["\\\n\r]/g, "")}")`, backgroundSize: "cover", backgroundPosition: "center" };
   }
   return { background: bannerBackground(color || fallback, fallback ?? "#5865f2") };

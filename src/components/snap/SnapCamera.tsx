@@ -110,18 +110,8 @@ function locate(mode: SnapPrefs["geoTag"]): Promise<{ lat: number; lng: number }
 }
 
 function downloadFile(file: File) {
-  try {
-    const u = URL.createObjectURL(file);
-    const a = document.createElement("a");
-    a.href = u;
-    a.download = file.name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(u), 4000);
-  } catch {
-    /* best effort */
-  }
+  // iOS: share sheet so the photo can go to Photos; desktop: download.
+  void import("@/lib/saveFile").then((m) => m.saveBlob(file, file.name)).catch(() => {});
 }
 
 function readDevice(): DeviceInfo {
@@ -1889,10 +1879,10 @@ export default function SnapCamera({
                   }}
                 />
               ) : (
-                <a href={shot.url} download={shot.file.name} className="grid place-items-center gap-1 rounded-2xl bg-white/10 py-2.5 text-[11px] font-semibold hover:bg-white/20">
+                <button type="button" onClick={() => downloadFile(shot.file)} className="grid place-items-center gap-1 rounded-2xl bg-white/10 py-2.5 text-[11px] font-semibold hover:bg-white/20">
                   <Download className="size-5" />
                   Download
-                </a>
+                </button>
               )}
               <Act icon={<Trash2 className="size-5" />} label={delArmed ? "Tap again" : "Delete"} onClick={() => void discard()} disabled={!saved} />
             </div>

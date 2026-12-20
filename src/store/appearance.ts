@@ -19,13 +19,24 @@ function load(): Appearance {
 
 export const useAppearance = create<Appearance>(() => load());
 
-export function setAppearance(patch: Partial<Appearance>) {
+export function setAppearance(patch: Partial<Appearance>, opts?: { fromSync?: boolean }) {
+  // Stamp explicit Snow FX / lights choices so the seasonal default
+  // never overrides them (the "toggles don't stick" bug).
+  const stamped: Partial<Appearance> = { ...patch };
+  if (!opts?.fromSync) {
+    if (patch.snowFx !== undefined && patch.snowFxChoice === undefined) stamped.snowFxChoice = patch.snowFx;
+    if (patch.christmasLights !== undefined && patch.christmasLightsChoice === undefined) {
+      stamped.christmasLightsChoice = patch.christmasLights;
+    }
+  }
   // An explicit theme pick (Settings) stamps the season so the seasonal
   // default never overrides it again, and toggles the festive FX.
+  // Server sync (fromSync) must NOT stamp: applying another device's
+  // resolved state is not this user picking a theme here.
   const full =
-    patch.theme !== undefined && patch.themeChoiceSeason === undefined
-      ? { ...themeChoicePatch(patch.theme, useAppearance.getState()), ...patch, themeChoiceSeason: WINTER_SEASON }
-      : patch;
+    !opts?.fromSync && stamped.theme !== undefined && stamped.themeChoiceSeason === undefined
+      ? { ...themeChoicePatch(stamped.theme, useAppearance.getState()), ...stamped, themeChoiceSeason: WINTER_SEASON }
+      : stamped;
   useAppearance.setState(full);
   const next = useAppearance.getState();
   try {
@@ -38,5 +49,10 @@ export function setAppearance(patch: Partial<Appearance>) {
 
 export function resetAppearance() {
   // Reset goes back to the plain default — and stays there (season stamped).
-  setAppearance({ ...DEFAULT_APPEARANCE, themeChoiceSeason: WINTER_SEASON });
+  setAppearance({
+    ...DEFAULT_APPEARANCE,
+    themeChoiceSeason: WINTER_SEASON,
+    snowFxChoice: "off",
+    christmasLightsChoice: false,
+  });
 }

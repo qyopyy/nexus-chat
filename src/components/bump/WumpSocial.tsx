@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { ExternalLink, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { useApp, toast } from "@/store/app";
-import { updateMyProfile, uploadBanner } from "@/lib/data";
+import { updateMyProfile, uploadProfileBackground } from "@/lib/data";
 import { PLATFORMS, linkLabel, normalizeLink, platformById } from "@/lib/links";
 import type { ProfileLink } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -78,7 +78,7 @@ export function WumpSocialEditor() {
           onChange={(e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
-            if (f) void uploadBanner(f);
+            if (f) void uploadProfileBackground(f);
           }}
         />
       </div>

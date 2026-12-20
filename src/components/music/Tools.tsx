@@ -632,11 +632,7 @@ export function IsrcTool() {
   const csv = () => {
     const rows = [["ISRC", "Title", "Artist", "Created"], ...history.map((r) => [r.code, r.title ?? "", r.artist ?? "", r.created_at])];
     const blob = new Blob([rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\n")], { type: "text/csv" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "audia-isrc-codes.csv";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    void import("@/lib/saveFile").then((m) => m.saveBlob(blob, "audia-isrc-codes.csv"));
   };
   const yy = String(new Date().getFullYear() % 100).padStart(2, "0");
   const prefixes = cfg?.prefixes ?? [];
