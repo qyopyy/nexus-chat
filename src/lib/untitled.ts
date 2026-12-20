@@ -354,7 +354,10 @@ async function putAudio(projectId: string, file: File, onProgress?: (p: number) 
   const uid = me();
   if (!uid) throw new Error("Sign in to upload");
 
-  const contentType = untitledContentType(file) || "application/octet-stream";
+  const { fitFileForStorage } = await import("./storageFit");
+  const fitted = await fitFileForStorage(file, { hd: true });
+  file = fitted.file;
+  const contentType = fitted.contentType || untitledContentType(file) || "application/octet-stream";
   const id = crypto.randomUUID();
   const rawExt = (file.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const ext =

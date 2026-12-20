@@ -156,6 +156,16 @@ export async function uploadVault(
     uploadName = file.name;
     uploadMime = file.type || "application/octet-stream";
   }
+  const asUpload = upload instanceof File ? upload : new File([upload], uploadName, { type: uploadMime });
+  const { needsStorageFit } = await import("./storageFitPlan");
+  if (needsStorageFit(asUpload.size)) {
+    onProgress?.(0.03);
+    const { fitFileForStorage } = await import("./storageFit");
+    const fitted = await fitFileForStorage(asUpload);
+    upload = fitted.file;
+    uploadName = fitted.name;
+    uploadMime = fitted.contentType;
+  }
   const safe = uploadName.replace(/[^\w.\- ()]+/g, "_").slice(-120) || "file";
   const path = `${me()}/${id}/${safe}`;
   let duration_ms = meta?.duration_ms ?? null;

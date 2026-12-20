@@ -653,12 +653,17 @@ export async function sendMessage(convId: string, content: string, file?: File |
     let body = upload instanceof File ? upload : new File([upload], name, { type: contentType });
     contentType = body.type || contentType;
     if (overLiveStorageCap(body.size)) {
-      const { shrinkChatAttachment } = await import("./chatUploadFit");
-      const shrunk = await shrinkChatAttachment(body, { hd, name, contentType });
-      if (shrunk) {
-        body = shrunk.file;
-        name = shrunk.name;
-        contentType = shrunk.contentType;
+      try {
+        const { shrinkChatAttachment } = await import("./chatUploadFit");
+        const shrunk = await shrinkChatAttachment(body, { hd, name, contentType });
+        if (shrunk) {
+          body = shrunk.file;
+          name = shrunk.name;
+          contentType = shrunk.contentType;
+        }
+      } catch (e) {
+        dropTemp(tempId);
+        return toast(friendlyUploadError(e, body.size), "error");
       }
     }
 

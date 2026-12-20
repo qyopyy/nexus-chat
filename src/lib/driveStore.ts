@@ -146,7 +146,7 @@ function pump() {
 }
 
 async function run(key: string) {
-  const file = files.get(key);
+  let file = files.get(key);
   const saved = readSaved()[key];
   if (!file || !saved) return patch(key, { state: "error", error: "File is no longer available" });
   const ctl = new AbortController();
@@ -155,10 +155,24 @@ async function run(key: string) {
   meters.set(key, meter);
   patch(key, { state: "uploading", error: undefined });
   try {
+    const { needsStorageFit } = await import("./storageFitPlan");
+    if (needsStorageFit(file.size)) {
+      const { fitFileForStorage } = await import("./storageFit");
+      const fitted = await fitFileForStorage(file);
+      file = fitted.file;
+      files.set(key, file);
+      saved.name = fitted.name;
+      saved.size = file.size;
+      saved.mime = fitted.contentType;
+      const all = readSaved();
+      all[key] = saved;
+      writeSaved(all);
+      patch(key, { name: fitted.name, size: file.size });
+    }
     // space check before any bytes move (the database enforces it again when the file is registered)
     const u = await vaultUsage();
     if (!vaultIsUnlimited(u.limit) && u.used + file.size > u.limit) throw new Error(`Not enough space: ${fmtBytes(file.size)} needed, ${fmtBytes(Math.max(0, u.limit - u.used))} free.`);
-    const mime = saved.mime || "application/octet-stream";
+    const mime = saved.mime || file.type || "application/octet-stream";
     await tusUpload({
       endpoint: resumableEndpoint(),
       file,

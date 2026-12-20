@@ -102,6 +102,8 @@ export type CompressVideoOpts = {
   maxFps?: number;
   /** force re-encode even for small mp4/webm (used when repairing stories) */
   force?: boolean;
+  /** Allow a lower resolution when the file must fit the live Storage object cap. */
+  fitStorage?: boolean;
   onProgress?: CompressProgress;
 };
 
@@ -110,9 +112,9 @@ export type CompressVideoOpts = {
  * .mov / QuickTime / HEVC always become MP4 at Full HD (1920) @ up to 60fps.
  */
 async function compressVideoCore(file: File | Blob, opts: CompressVideoOpts = {}): Promise<CompressedVideo> {
-  // Platform lock: never encode below Full HD 60fps policy (callers may still force re-encode).
-  const maxEdge = Math.max(opts.maxEdge ?? FULL_HD_60.maxEdge, FULL_HD_60.maxEdge);
-  const maxFps = Math.max(opts.maxFps ?? FULL_HD_60.maxFps, FULL_HD_60.maxFps);
+  // Normal uploads stay at Full HD 60fps. Storage-cap fitting may step lower so the file can be stored.
+  const maxEdge = opts.fitStorage ? (opts.maxEdge ?? FULL_HD_60.maxEdge) : Math.max(opts.maxEdge ?? FULL_HD_60.maxEdge, FULL_HD_60.maxEdge);
+  const maxFps = opts.fitStorage ? (opts.maxFps ?? FULL_HD_60.maxFps) : Math.max(opts.maxFps ?? FULL_HD_60.maxFps, FULL_HD_60.maxFps);
   const onProgress = opts.onProgress;
   const mime = pickMime();
   const name = file instanceof File ? file.name : "clip.mp4";
