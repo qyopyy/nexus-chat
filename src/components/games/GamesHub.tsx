@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ExternalLink, Gamepad2, Maximize, Minimize, Play, Swords, Trophy } from "lucide-react";
+import { ArrowLeft, ExternalLink, Gamepad2, Maximize, Minimize, Play, Search, Star, Swords, Trophy } from "lucide-react";
 import { useApp } from "@/store/app";
 import { isSoloScoreGame, leaderboard, localBest, saveLocalBest, submitScore, type GameId, type Row, type SoloScoreGame } from "@/lib/games";
 import { resolveScoreChallenge } from "@/lib/scoreChallenges";
@@ -43,6 +43,8 @@ import IdleGameView from "./idle/IdleGameView";
 import { EchoPadsGame, GemCascadeGame, LunarLanderGame, SudokuGame, WordForgeGame } from "./power/PowerGames";
 import { BubblePopGame, TowerDefenseGame } from "./power/PowerGames2";
 import { CheckersGame, CircuitGame } from "./power/PowerGames3";
+import { FlowLinkGame, HangmanGame, ReversiGame, StackerGame } from "./power/PowerGames4";
+import { filterGames, pushRecent, sortGames, toggleFavorite, type GameSortMode } from "@/lib/gamesHub";
 import { SIM_GAMES } from "./idle/registry";
 
 const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; emoji: string; C: typeof Blocks | null; isNew?: boolean }[] = [
@@ -122,6 +124,10 @@ const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; 
   { id: "bubbles", name: "Bubble Pop", tag: "Aim & pop · clusters", desc: "Aim, bounce off walls and pop clusters of 3+. Dropped floaters score double — but a new row pushes down every 6 shots.", bg: "linear-gradient(135deg,#0369a1,#1e1b4b)", emoji: "🫧", C: BubblePopGame, isNew: true },
   { id: "checkers", name: "Checkers", tag: "Board game · vs bot", desc: "Classic checkers against a 2-ply bot. Captures are forced, kings rule the board — win with pieces to spare for a bigger score.", bg: "linear-gradient(135deg,#881337,#1c1917)", emoji: "🔴", C: CheckersGame, isNew: true },
   { id: "circuit", name: "Nexus Circuit", tag: "Puzzle · 5 levels", desc: "Flip nodes and their neighbours to kill every light. Five levels from warm-up to mainframe, par scoring on every board.", bg: "linear-gradient(135deg,#b45309,#111827)", emoji: "⚡", C: CircuitGame, isNew: true },
+  { id: "reversi", name: "Reversi", tag: "Board game · vs bot", desc: "Flip the board your colour against a positional bot. Corners are king — legal moves are highlighted, passes handled for you.", bg: "linear-gradient(135deg,#166534,#052e16)", emoji: "⚫", C: ReversiGame, isNew: true },
+  { id: "hangman", name: "Word Vault", tag: "Word game · hangman", desc: "Crack the hidden word letter by letter before the vault seals. Category hints, streaks and a hint button that costs points.", bg: "linear-gradient(135deg,#7c2d12,#1c1917)", emoji: "🔤", C: HangmanGame, isNew: true },
+  { id: "stacker", name: "Stack Tower", tag: "Arcade · timing", desc: "Drop the sliding block dead-on to keep your tower wide. Overhang is trimmed, perfect drops pay bonus, speed keeps rising.", bg: "linear-gradient(135deg,#0e7490,#164e63)", emoji: "🏗️", C: StackerGame, isNew: true },
+  { id: "flowlink", name: "Flow Connect", tag: "Puzzle · connect pairs", desc: "Draw paths between matching colours and fill the whole board. Six levels from 5×5 warm-up to 7×7 brain-bender.", bg: "linear-gradient(135deg,#be185d,#312e81)", emoji: "🌈", C: FlowLinkGame, isNew: true },
   { id: "orbit", name: "Orbit Strike", tag: "AAA arcade · space", desc: "Pilot a neon interceptor — aim with your finger, hold to unleash a particle cannon across endless waves.", bg: "linear-gradient(135deg,#0ea5e9,#312e81 55%,#020617)", emoji: "🚀", C: OrbitStrike, isNew: true },
   { id: "drift", name: "Drift Rush", tag: "AAA arcade · racing", desc: "Three-lane night freeway. Tap left/right to weave traffic, bank near-misses, chase distance records.", bg: "linear-gradient(135deg,#22c55a,#0f172a)", emoji: "🏎️", C: DriftRush, isNew: true },
   { id: "runner", name: "Neon Runner", tag: "Endless · jump", desc: "Sprint the neon strip — tap to jump the blocks before they hit you.", bg: "linear-gradient(135deg,#ff2bd6,#0b0b2a)", emoji: "🏃", C: Runner, isNew: true },
@@ -162,6 +168,32 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
   const [simOpen, setSimOpen] = useState<string | null>(null);
   const [frame, setFrame] = useState<(typeof WEB_GAMES)[number] | null>(null);
   const [hubChallenge, setHubChallenge] = useState<SoloScoreGame | null>(null);
+  const [gameQuery, setGameQuery] = useState("");
+  const [gameSort, setGameSort] = useState<GameSortMode>("featured");
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [recents, setRecents] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      setFavorites(JSON.parse(localStorage.getItem("nexus:games:favorites") ?? "[]") as string[]);
+      setRecents(JSON.parse(localStorage.getItem("nexus:games:recents") ?? "[]") as string[]);
+    } catch { /* private mode */ }
+  }, []);
+  const openGame = (id: GameId) => {
+    setOpen(id);
+    setRecents((prev) => {
+      const next = pushRecent(prev, id);
+      try { localStorage.setItem("nexus:games:recents", JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const starGame = (id: GameId) => {
+    setFavorites((prev) => {
+      const next = toggleFavorite(prev, id);
+      try { localStorage.setItem("nexus:games:favorites", JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const visibleGames = sortGames(filterGames(GAMES, gameQuery), favorites, recents, gameSort);
   const joinCode = useGames((s) => s.joinCode);
   const joinFor = useGames((s) => s.joinGame);
   const soloFocus = useGames((s) => s.soloFocus);
@@ -328,10 +360,26 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
 
           <section>
             <h2 className="mb-3 text-lg font-bold">Nexus games</h2>
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <label className="flex min-w-52 flex-1 items-center gap-2 rounded-full bg-side px-3 py-2">
+                <Search className="size-4 shrink-0 text-sub" />
+                <input value={gameQuery} onChange={(e) => setGameQuery(e.target.value)} placeholder="Search games…" aria-label="Search games" className="w-full bg-transparent text-sm outline-none" />
+              </label>
+              {([["featured", "Featured"], ["favorites", "★ Favorites"], ["recent", "Recent"], ["az", "A–Z"]] as [GameSortMode, string][]).map(([mode, label]) => (
+                <button key={mode} onClick={() => setGameSort(mode)} aria-pressed={gameSort === mode} className={cn("rounded-full px-3 py-2 text-sm font-semibold", gameSort === mode ? "bg-accent text-white" : "bg-side text-sub hover:text-txt")}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {visibleGames.length === 0 && (
+              <p className="rounded-2xl bg-side px-4 py-6 text-center text-sm text-sub">
+                {gameSort === "favorites" && !gameQuery ? "No favorites yet — tap the star on any game to pin it here." : gameSort === "recent" && !gameQuery ? "Nothing played yet — your recent games will land here." : `No games match “${gameQuery}”.`}
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {GAMES.map((g) => (
-                <div key={g.id} className="group overflow-hidden rounded-2xl bg-side text-left transition hover:-translate-y-0.5">
-                  <button onClick={() => setOpen(g.id)} className="block w-full text-left">
+              {visibleGames.map((g) => (
+                <div key={g.id} className="group relative overflow-hidden rounded-2xl bg-side text-left transition hover:-translate-y-0.5">
+                  <button onClick={() => openGame(g.id)} className="block w-full text-left">
                     <div className="relative grid aspect-[4/3] place-items-center text-5xl" style={{ background: g.bg }}>
                       <span className="transition group-hover:scale-110">{g.emoji}</span>
                       {g.isNew && <span className="absolute top-2 left-2 rounded-full bg-white px-2 py-0.5 text-[10px] font-black text-black">NEW</span>}
@@ -341,6 +389,9 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
                       <div className="truncate text-xs text-sub">{g.tag}</div>
                       <Best id={g.id} />
                     </div>
+                  </button>
+                  <button onClick={() => starGame(g.id)} aria-label={favorites.includes(g.id) ? `Remove ${g.name} from favorites` : `Add ${g.name} to favorites`} aria-pressed={favorites.includes(g.id)} className="absolute top-2 right-2 grid size-8 place-items-center rounded-full bg-black/40 backdrop-blur transition hover:bg-black/60">
+                    <Star className={cn("size-4", favorites.includes(g.id) ? "fill-[#ffd400] text-[#ffd400]" : "text-white/80")} />
                   </button>
                   {isSoloScoreGame(g.id) && <HubChallengeBtn id={g.id} onChallenge={() => setHubChallenge(g.id as SoloScoreGame)} />}
                 </div>

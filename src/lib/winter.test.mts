@@ -71,8 +71,10 @@ test("bell synth recipe is ordered and quiet", () => {
   assert.ok(notes.every((n) => n.freq > 400 && n.gain <= 0.08 && n.dur > 0));
 });
 
-test("game_scores migration covers the 9 new games and all registry ids", () => {
-  const sql = readFileSync(new URL("../../supabase/migrations/20261220233000_game_scores_new_games.sql", import.meta.url), "utf8");
+test("latest game_scores migration covers the 9 winter games and all registry ids", () => {
+  // newest game_scores migration wins: it must list every registry id,
+  // including games added after the winter batch (reversi, hangman, ...)
+  const sql = readFileSync(new URL("../../supabase/migrations/20261221001000_game_scores_nightly_games.sql", import.meta.url), "utf8");
   const gamesTs = readFileSync(new URL("./games.ts", import.meta.url), "utf8");
   const registry = [...gamesTs.split("export type GameId =")[1].split(";")[0].matchAll(/"([a-z0-9]+)"/g)].map((m) => m[1]);
   assert.equal(NEW_GAME_SCORE_IDS.length, 9);

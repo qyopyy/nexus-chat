@@ -6,6 +6,7 @@ import { adminStats, auditLog, listUsers } from "@/lib/admin";
 import { activity, downloadCsv, listReports, type ActivityDay, type Report } from "@/lib/adminTools";
 import { auditSummary, growthPulse, memberRisk, triageQueue, usageWatch } from "@/lib/adminOps";
 import { shiftBrief } from "@/lib/adminBrief";
+import AdminOpsExtra from "./AdminOpsExtra";
 import type { AdminAction, AdminUserRow } from "@/lib/types";
 
 /**
@@ -58,7 +59,7 @@ export default function AdminOps({ rank, onOpen }: { rank: number; onOpen: (tab:
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-sub">Six read-only ops tools on live Nexus data. Fixes happen in Reports, Members and Site settings.</p>
+        <p className="text-sm text-sub">Ten read-only ops tools on live Nexus data. Fixes happen in Reports, Members and Site settings.</p>
         <button type="button" onClick={() => void load()} className="shrink-0 rounded-lg bg-hover px-3 py-1.5 text-xs font-semibold">{loading ? "Loading…" : "Refresh"}</button>
       </div>
 
@@ -188,6 +189,7 @@ export default function AdminOps({ rank, onOpen }: { rank: number; onOpen: (tab:
         </ul>
         {usage.missing.length > 0 && <p className="mt-2 text-xs text-sub">Stats not returned by the server: {usage.missing.join(", ")} — those tiles show “—”.</p>}
       </section>
+      <AdminOpsExtra rank={rank} stats={stats} days={days} reports={reports} audit={audit} />
     </div>
   );
 }
