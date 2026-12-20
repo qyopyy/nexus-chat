@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.22.0",
+  version: "1.23.0",
   items: [
+    {
+      title: "Winter Christmas 🎄",
+      body: "Nexus is dressed for Christmas: the Winter Christmas theme is on by default with falling snow, twinkling lights and a countdown to Dec 25. Switch back to Default — or any theme — in Settings → Appearance and your choice sticks, synced realtime across your devices. Plus Christmas avatar decorations, colored/font/animated usernames, and a button to use your V-Avatar as your profile picture. Admins can also permanently delete Message-deleted placeholders from chats.",
+    },
     {
       title: "Checkers, Nexus Circuit, shift briefing, setlists",
       body: "Checkers vs the bot and the five-level Nexus Circuit puzzle join the Games tab. Staff get a shift briefing in Admin Ops with an attention score and a copy-ready handover. The menu remembers your recent tools and can go compact, and Power Desk gains a gig setlist builder that watches your slot, energy arc and tempo jumps.",

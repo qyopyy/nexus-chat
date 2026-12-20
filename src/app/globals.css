@@ -1068,3 +1068,69 @@ html.car-mode [class*="group-hover:opacity-100"] {
 }
 html.car-mode .wump-look header p { display: none; }
 html.car-mode .wump-search .car-chip { min-height: 48px; padding-inline: 14px; font-size: 16px; }
+
+/* ── Winter Christmas ─────────────────────────────────────────────── */
+.christmas-garland { height: 14px; }
+.christmas-bulb {
+  width: 7px; height: 10px; border-radius: 50% 50% 55% 55%;
+  animation: christmasTwinkle 1.9s ease-in-out infinite alternate;
+}
+@keyframes christmasTwinkle {
+  from { opacity: .45; filter: brightness(.8); }
+  to { opacity: 1; filter: brightness(1.35); }
+}
+html.christmas-theme body {
+  background:
+    radial-gradient(ellipse 90% 55% at 50% -12%, rgba(230,57,70,.16), transparent 58%),
+    radial-gradient(circle at 8% 90%, rgba(244,197,66,.08), transparent 42%),
+    radial-gradient(circle at 94% 78%, rgba(42,157,90,.12), transparent 44%),
+    var(--color-chat);
+}
+html.christmas-theme aside, html.christmas-theme nav[aria-label="Servers"] {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -18px 28px -22px rgba(255,255,255,.35);
+}
+@media (prefers-reduced-motion: reduce) {
+  .christmas-bulb { animation: none; }
+}
+html.reduce-motion .christmas-bulb { animation: none; }
+
+/* ---- Christmas / extra avatar decorations ---- */
+.deco-wreath::before { background: conic-gradient(#14532d, #2a9d5a, #14532d, #e63946, #14532d, #2a9d5a, #14532d); animation: deco-spin 6s linear infinite; }
+.deco-wreath::after, .deco-santa::after, .deco-candy::after {
+  inset: auto; z-index: 2; line-height: 1; pointer-events: none;
+  font-size: calc(var(--deco-w, 3px) * 5);
+}
+.deco-wreath::after { content: "🎀"; top: calc(var(--deco-w, 3px) * -2.4); left: 50%; transform: translateX(-50%); }
+.deco-santa::before { background: conic-gradient(#e63946, #ffffff, #e63946, #ffffff, #e63946); animation: deco-spin 5s linear infinite; }
+.deco-santa::after { content: "🎅"; top: calc(var(--deco-w, 3px) * -3.4); right: calc(var(--deco-w, 3px) * -2.2); transform: rotate(18deg); }
+.deco-snowglobe::before { background: conic-gradient(#e0f7ff, #ffffff, #7dd3fc, #ffffff, #e0f7ff); animation: deco-pulse 2.2s ease-in-out infinite; }
+.deco-snowglobe::after { box-shadow: 0 0 16px 3px rgb(186 230 253 / .75), inset 0 0 12px rgb(255 255 255 / .55); inset: 0; }
+.deco-lights::before { background: conic-gradient(#e63946, #f4c542, #2a9d5a, #4cc9f0, #ff8fab, #e63946); animation: deco-spin 3s linear infinite, deco-pulse 1.2s ease-in-out infinite; }
+.deco-candy::before { background: repeating-conic-gradient(#e63946 0 14deg, #ffffff 14deg 28deg); animation: deco-spin 4.5s linear infinite; }
+.deco-candy::after { content: "🍬"; bottom: calc(var(--deco-w, 3px) * -2.6); right: calc(var(--deco-w, 3px) * -2.4); transform: rotate(-14deg); }
+.deco-aurora::before { background: conic-gradient(#0d9488, #7c3aed, #38bdf8, #a3e635, #0d9488); animation: deco-spin 4s linear infinite, deco-pulse 2s ease-in-out infinite; filter: blur(1px); }
+.deco-star::before { background: conic-gradient(#b8860b, #ffd700, #fff6c2, #ffd700, #b8860b); animation: deco-spin 3.5s linear infinite, deco-pulse 1.6s ease-in-out infinite; }
+
+/* ---- animated usernames ---- */
+.namefx { display: inline-block; }
+.namefx-shine {
+  background-image: linear-gradient(90deg, var(--name-color, #f4c542), #ffffff, var(--name-color, #f4c542));
+  background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: name-shine 2.2s linear infinite;
+}
+.namefx-glow { animation: nameGlow 1.8s ease-in-out infinite alternate; }
+@keyframes nameGlow {
+  from { text-shadow: 0 0 2px var(--name-color, #f4c542); }
+  to { text-shadow: 0 0 10px var(--name-color, #f4c542), 0 0 18px var(--name-color, #f4c542); }
+}
+.namefx-rainbow {
+  background-image: linear-gradient(90deg, #ff004c, #ff9900, #ffee00, #33ff00, #00ddff, #8a2be2, #ff00c8, #ff004c);
+  background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: name-shine 2.6s linear infinite;
+}
+.namefx-bounce { animation: nameBounce 1.4s ease-in-out infinite; }
+@keyframes nameBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+@media (prefers-reduced-motion: reduce) {
+  .namefx, .deco::before, .deco::after { animation: none !important; }
+}
+html.reduce-motion .namefx, html.reduce-motion .deco::before, html.reduce-motion .deco::after { animation: none !important; }

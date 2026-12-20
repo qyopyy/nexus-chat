@@ -3,6 +3,13 @@ export type Feature = { emoji: string; title: string; blurb: string; points: str
 
 export const FEATURES: Feature[] = [
   {
+    emoji: "🎄",
+    title: "Winter Christmas",
+    blurb: "Nexus dressed for the season — on by default, yours to switch off.",
+    points: ["Christmas theme with falling snow & twinkling lights", "Countdown to Dec 25 — tap for a snow burst", "Optional sleigh-bell sound FX, off by default", "Back to Default any time — synced realtime across devices", "Christmas avatar decorations & animated usernames", "Use your V-Avatar as your profile picture"],
+    color: "#e63946",
+  },
+  {
     emoji: "💬",
     title: "Chat that feels alive",
     blurb: "DMs, groups and servers with everything you'd expect — and a lot you wouldn't.",

@@ -1,3 +1,5 @@
+import type { NameStyle } from "./profileStyle";
+
 export type PremiumTier = "lighting" | "premium" | "dist" | "dist_pro" | "dist_video";
 export type ProfileEffect = "none" | "aurora" | "stars" | "hearts" | "snow" | "matrix" | "confetti" | "fire" | "bubbles" | "neon";
 export type ProfileBorder = "none" | "rainbow" | "neon" | "gold" | "fire" | "ice";
@@ -38,6 +40,10 @@ export type Profile = {
   muted_until?: string | null;
   mute_reason?: string | null;
   channel_description?: string | null;
+  /** server-synced appearance (theme + FX), applied realtime across devices */
+  appearance?: Record<string, unknown> | null;
+  /** colored / font / animated username */
+  name_style?: NameStyle | null;
 };
 
 export type ProfileLink = { type: string; url: string; label?: string; /** follower / subscriber count shown highlighted on the profile */ followers?: number | null };

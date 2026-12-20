@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Camera, CameraOff, Dices, RotateCcw, Save, Sparkles } from "lucide-react";
+import { Camera, CameraOff, Dices, ImagePlus, RotateCcw, Save, Sparkles } from "lucide-react";
 import { useApp, toast } from "@/store/app";
-import { updateMyProfile } from "@/lib/data";
+import { updateMyProfile, uploadAvatar } from "@/lib/data";
 import { setAvatarLook, useCall } from "@/lib/call";
 import { setLiveAvatarLook, useLive } from "@/lib/live";
-import { DEFAULT_AVATAR, OPTIONS, SWATCH, cleanShirtText, normalizeAvatar, randomAvatar, startAvatar, isMobileDevice, type AvatarEngine, type VAvatar } from "@/lib/vavatar";
+import { DEFAULT_AVATAR, NEUTRAL, OPTIONS, SWATCH, cleanShirtText, drawAvatar, normalizeAvatar, randomAvatar, startAvatar, isMobileDevice, type AvatarEngine, type VAvatar } from "@/lib/vavatar";
 import { cn } from "@/lib/utils";
 
 /** your saved look (or the default one) */
@@ -231,6 +231,33 @@ export default function AvatarStudio() {
     toast("V-Avatar saved — use ✨ in calls or Live", "success");
   };
 
+  // Use as profile picture: snapshot the look to a square PNG, preview, confirm.
+  const [pfpPreview, setPfpPreview] = useState<string | null>(null);
+  const [pfpBusy, setPfpBusy] = useState(false);
+  const makePfpPreview = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 720;
+    canvas.height = 720;
+    const g = canvas.getContext("2d");
+    if (!g) return;
+    drawAvatar(g, cfg, NEUTRAL, 720, 720, performance.now());
+    setPfpPreview(canvas.toDataURL("image/png"));
+  };
+  const confirmPfp = async () => {
+    if (!pfpPreview) return;
+    setPfpBusy(true);
+    try {
+      const blob = await (await fetch(pfpPreview)).blob();
+      const ok = await uploadAvatar(new File([blob], "vavatar-pfp.png", { type: "image/png" }));
+      if (ok) {
+        toast("Profile picture updated to your V-Avatar 🎉", "success");
+        setPfpPreview(null);
+      }
+    } finally {
+      setPfpBusy(false);
+    }
+  };
+
   const choice = <K extends keyof typeof OPTIONS & keyof VAvatar>(k: K, title: string) => (
     <Field title={title}>
       <div className="flex flex-wrap gap-1.5">
@@ -284,6 +311,23 @@ export default function AvatarStudio() {
           <button onClick={() => void save()} disabled={saving || !dirty} className="ml-auto flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
             <Save className="size-4" /> {saving ? "Saving…" : dirty ? "Save avatar" : "Saved"}
           </button>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button onClick={makePfpPreview} className="flex items-center gap-1.5 rounded-full bg-hover px-3.5 py-2 text-sm font-semibold hover:bg-active">
+            <ImagePlus className="size-4" /> Use as profile picture
+          </button>
+          {pfpPreview && (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={pfpPreview} alt="V-Avatar profile picture preview" className="size-14 rounded-full object-cover ring-2 ring-accent" />
+              <button onClick={() => void confirmPfp()} disabled={pfpBusy} className="rounded-full bg-ok px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+                {pfpBusy ? "Setting…" : "Set as my pfp"}
+              </button>
+              <button onClick={() => setPfpPreview(null)} className="rounded-full bg-hover px-3.5 py-2 text-sm font-semibold">
+                Cancel
+              </button>
+            </>
+          )}
         </div>
         <p className="mt-2 flex items-start gap-1.5 text-xs text-sub">
           <Sparkles className="mt-0.5 size-3.5 shrink-0" />

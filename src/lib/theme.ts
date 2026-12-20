@@ -276,6 +276,10 @@ export const THEMES: Record<string, ThemeDef> = {
     name: "Vinyl",
     colors: { rail: "#12100c", side: "#1a1712", chat: "#221e18", panel: "#16130f", hover: "#2c271e", active: "#3a3328", input: "#28231b", line: "#3a3328", txt: "#f6efe4", sub: "#c2b49a", faint: "#8a7c66", accent: "#e8b86d", accent2: "#d4a054", bubbleMe: "#5a4324", bubble: "#28231b", menu: "#0c0a08", wall: "#1a1712" },
   },
+  christmas: {
+    name: "Winter Christmas 🎄",
+    colors: { rail: "#0a1a12", side: "#10241a", chat: "#0d2018", panel: "#0c1e15", hover: "#1a3527", active: "#254a36", input: "#16301f", line: "#2a4a38", txt: "#f2f7ee", sub: "#b9cdb4", faint: "#7f9a80", accent: "#e63946", accent2: "#f4c542", bubbleMe: "#7a1f2b", bubble: "#16301f", menu: "#07130c", wall: "#0a1a12" },
+  },
 };
 
 export type FontDef = { name: string; stack: string; url: string | null };
@@ -349,6 +353,11 @@ export const FONT_GROUPS: { id: string; label: string; fonts: string[] }[] = [
 /** Groups for Appearance → Theme picker (keeps Ksubi Pink discoverable) */
 export const THEME_GROUPS: { id: string; label: string; themes: string[] }[] = [
   {
+    id: "seasonal",
+    label: "Seasonal",
+    themes: ["christmas"],
+  },
+  {
     id: "core",
     label: "Core",
     themes: ["discord", "telegram", "midnight", "nord", "dracula", "catppuccin", "rosepine", "light", "graphite"],
@@ -384,6 +393,17 @@ export type Appearance = {
   messageBubbles: boolean;
   reduceMotion: boolean;
   customCss: string;
+  /** falling-snow overlay intensity (Winter Christmas FX) */
+  snowFx: "off" | "light" | "heavy";
+  /** twinkling garland lights across the top */
+  christmasLights: boolean;
+  /** optional sleigh-bell / chime sound FX (off by default) */
+  christmasSound: boolean;
+  /**
+   * Season stamp set when the user explicitly picks a theme in Settings.
+   * Until it matches the current season, the seasonal theme is the default.
+   */
+  themeChoiceSeason: string | null;
 };
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -402,6 +422,10 @@ export const DEFAULT_APPEARANCE: Appearance = {
   messageBubbles: true,
   reduceMotion: false,
   customCss: "",
+  snowFx: "off",
+  christmasLights: false,
+  christmasSound: false,
+  themeChoiceSeason: null,
 };
 
 /** Curated animated wallpapers (CSS). Safe — no remote fetch. */
@@ -475,6 +499,15 @@ export const BG_ANIMS: Record<string, { name: string; css: string }> = {
     name: "Neon grid",
     css: `html.bg-anim-grid body::before{background:linear-gradient(rgba(56,189,248,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,.12) 1px,transparent 1px),#070b14!important;background-size:42px 42px!important;animation:nexusGrid 12s linear infinite!important;filter:brightness(var(--app-bg-dim,.75))!important}
 @keyframes nexusGrid{from{background-position:0 0}to{background-position:42px 42px}}`,
+  },
+  christmas: {
+    name: "Winter night",
+    css: `html.bg-anim-christmas body::before{background:
+      radial-gradient(ellipse 80% 50% at 50% -10%,rgba(230,57,70,.28),transparent 55%),
+      radial-gradient(circle at 12% 85%,rgba(244,197,66,.14),transparent 40%),
+      radial-gradient(circle at 88% 70%,rgba(42,157,90,.18),transparent 42%),
+      linear-gradient(#07130c,#0d2018)!important;animation:nexusWinter 12s ease-in-out infinite alternate!important;filter:brightness(var(--app-bg-dim,.75))!important}
+@keyframes nexusWinter{from{opacity:.85}to{opacity:1}}`,
   },
   bloom: {
     name: "Bloom",
@@ -571,6 +604,7 @@ export function paint(
   root.classList.toggle("reduce-motion", !!a.reduceMotion);
   root.classList.toggle("compact", !!a.compact);
   root.setAttribute("data-theme", a.theme);
+  root.classList.toggle("christmas-theme", a.theme === "christmas");
   // animated CSS wallpaper class
   var prevAnim = root.getAttribute("data-bg-anim");
   if (prevAnim) root.classList.remove("bg-anim-" + prevAnim);
@@ -648,6 +682,13 @@ export const DECORATIONS: { id: string; name: string }[] = [
   { id: "ice", name: "Frost" },
   { id: "toxic", name: "Toxic" },
   { id: "love", name: "Lovestruck" },
+  { id: "wreath", name: "🎄 Wreath" },
+  { id: "santa", name: "🎅 Santa hat" },
+  { id: "snowglobe", name: "🔮 Snow globe" },
+  { id: "lights", name: "💡 Lights" },
+  { id: "candy", name: "🍬 Candy cane" },
+  { id: "aurora", name: "🌌 Aurora" },
+  { id: "star", name: "⭐ Starlight" },
 ];
 
 // ------------------------------------------------------------------ site roles

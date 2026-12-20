@@ -8,10 +8,10 @@ import { openReport } from "@/lib/adminTools";
 import { usePrefs } from "@/lib/prefs";
 import { useApp, openProfileCard, toast } from "@/store/app";
 import { roleRank } from "@/lib/theme";
-import { canSeeDeletedTombstone, removedBy } from "@/lib/deletedBy";
+import { canPurgeDeletedMessage, canSeeDeletedTombstone, removedBy } from "@/lib/deletedBy";
 import NameTag from "@/components/ui/NameTag";
 import { useChat } from "@/store/chat";
-import { deleteMessage, editMessage, parseForwarded, toggleReaction } from "@/lib/data";
+import { deleteMessage, editMessage, parseForwarded, purgeDeletedMessage, toggleReaction } from "@/lib/data";
 import { pinMessage, toggleSaveMessage } from "@/lib/chatDelight";
 import { remindAboutMessage } from "@/lib/chatReminders";
 import { minutesUntilTomorrowMorning } from "@/lib/remindTomorrow";
@@ -221,6 +221,12 @@ function MessageBubbleImpl({
 
   const deleted = !!m.deleted_at;
   const seeDeleted = canSeeDeletedTombstone(myRole);
+  const canPurge = canPurgeDeletedMessage({ myRole, authorRole, mine, deleted });
+  const purge = () => {
+    if (confirm("Permanently delete this deleted message? The placeholder will disappear for everyone.")) {
+      void purgeDeletedMessage(m.id);
+    }
+  };
   const removed = removedBy(m);
   const interactive = !deleted && !m.pending && !editing;
   const voice = isVoice(m);
@@ -261,7 +267,7 @@ function MessageBubbleImpl({
       data-mid={m.id}
       className={cn("group relative flex items-end gap-2 rounded-lg px-1 select-none md:select-text", first ? "msg-gap-first mt-2" : "mt-0.5", mine ? "justify-end" : "justify-start")}
       onPointerDown={(e) => {
-        if (!interactive || e.pointerType === "mouse") return;
+        if ((!interactive && !canPurge) || e.pointerType === "mouse") return;
         const ctl = !!(e.target as HTMLElement).closest("button,a,audio,video,textarea,input");
         touch.current = { x: e.clientX, y: e.clientY, mode: "?", moved: false, fired: false, ctl };
         if (!ctl) press.current = setTimeout(() => {
@@ -295,11 +301,11 @@ function MessageBubbleImpl({
         touch.current = null;
         if (!t) return;
         if (t.mode === "h") {
-          if (dx <= -SWIPE) reply();
+          if (!deleted && dx <= -SWIPE) reply();
           setDx(0);
           return;
         }
-        if (!t.moved && !t.fired && !t.ctl) {
+        if (!deleted && !t.moved && !t.fired && !t.ctl) {
           const now = Date.now();
           if (now - lastTap.current < 300) {
             lastTap.current = 0;
@@ -313,7 +319,7 @@ function MessageBubbleImpl({
         setDx(0);
       }}
       onContextMenu={(e) => {
-        if (interactive && window.matchMedia("(hover: none)").matches) e.preventDefault();
+        if ((interactive || canPurge) && window.matchMedia("(hover: none)").matches) e.preventDefault();
       }}
       onDoubleClick={(e) => interactive && !(e.target as HTMLElement).closest("button,a,audio,video,textarea") && heart()}
     >
@@ -495,6 +501,15 @@ function MessageBubbleImpl({
         )}
       </div>
 
+      {/* Tombstone toolbar: admins can permanently remove the placeholder */}
+      {deleted && canPurge && (
+        <div className="hover-only absolute -top-4 right-2 z-20 hidden items-center rounded-lg border border-black/30 bg-side shadow-lg group-hover:flex">
+          <ToolBtn label="Delete deleted message" danger onClick={purge}>
+            <Trash2 className="size-[18px]" />
+          </ToolBtn>
+        </div>
+      )}
+
       {/* Discord-style hover toolbar (mouse only) */}
       {interactive && (
         <div
@@ -560,6 +575,20 @@ function MessageBubbleImpl({
 
       {/* long-press action sheet (touch) */}
       <Sheet open={sheet} onClose={() => setSheet(false)}>
+        {deleted && canPurge && (
+          <SheetGroup>
+            <SheetItem
+              icon={<Trash2 className="size-5" />}
+              label="Delete deleted message"
+              danger
+              onClick={() => {
+                setSheet(false);
+                purge();
+              }}
+            />
+          </SheetGroup>
+        )}
+        {!deleted && (<>
         <div className="mb-3 flex justify-between rounded-full bg-white/[.07] p-1.5">
           {QUICK_REACTIONS.map((e) => (
             <button
@@ -655,6 +684,7 @@ function MessageBubbleImpl({
             />
           </SheetGroup>
         )}
+        </>)}
       </Sheet>
 
       {forwardOpen && <ForwardPicker message={m} open={forwardOpen} onClose={() => setForwardOpen(false)} />}

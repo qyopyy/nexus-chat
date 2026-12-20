@@ -6,6 +6,8 @@ import { useApp, toast } from "@/store/app";
 import { useAppearance, setAppearance, resetAppearance } from "@/store/appearance";
 import { setPref, usePrefs } from "@/lib/prefs";
 import { BG_ANIMS, FONT_GROUPS, FONTS, THEME_GROUPS, THEMES, parseDiscordThemeCss, type ThemeColors } from "@/lib/theme";
+import { CHRISTMAS_THEME_ID, DEFAULT_THEME_ID, christmasCountdown, type SnowFx } from "@/lib/winter";
+import { playChristmasSound } from "@/lib/winterSound";
 import { supabase, errorText } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/store";
@@ -226,7 +228,61 @@ export default function AppearanceSection() {
         />
       </div>
 
-      <Label hint="Core, Vibe, and Ksubi packs — Ksubi Pink lives in the Ksubi row.">Theme</Label>
+      <Label hint="On by default for the season. Pick any theme below — or go back to Default — and your choice sticks.">Winter Christmas 🎄</Label>
+      <div className="mb-8 rounded-xl border border-line bg-side/60 p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="text-sm font-semibold">{christmasCountdown().label}</div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setAppearance({ theme: CHRISTMAS_THEME_ID })}
+              className={cn("min-h-10 rounded-lg px-3 py-2 text-sm font-semibold", a.theme === CHRISTMAS_THEME_ID ? "bg-accent text-white" : "bg-hover text-sub hover:text-txt")}
+            >
+              {t("Winter Christmas")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAppearance({ theme: DEFAULT_THEME_ID })}
+              className={cn("min-h-10 rounded-lg px-3 py-2 text-sm font-semibold", a.theme === DEFAULT_THEME_ID ? "bg-accent text-white" : "bg-hover text-sub hover:text-txt")}
+            >
+              {t("Back to Default")}
+            </button>
+          </div>
+        </div>
+        <div className="mb-1 text-sm font-semibold text-txt">{t("Snow FX")}</div>
+        <div className="mb-2 text-xs text-sub">{t("Falling snow over Nexus. Pauses in hidden tabs and respects Reduce motion.")}</div>
+        <div className="mb-2 flex gap-2">
+          {([
+            { id: "off", label: "Off" },
+            { id: "light", label: "Light" },
+            { id: "heavy", label: "Heavy" },
+          ] as { id: SnowFx; label: string }[]).map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              onClick={() => setAppearance({ snowFx: o.id })}
+              className={cn("min-h-10 flex-1 rounded-lg px-3 py-2 text-sm font-semibold", a.snowFx === o.id ? "bg-accent text-white" : "bg-hover text-sub hover:text-txt")}
+            >
+              {t(o.label)}
+            </button>
+          ))}
+        </div>
+        <Switch label="Christmas lights" hint="Twinkling garland across the top while the Christmas theme is on." checked={a.christmasLights} onChange={(v) => setAppearance({ christmasLights: v })} />
+        <Switch
+          label="Christmas sound FX"
+          hint="Sleigh bells, a soft chime and gentle wind. Off by default — plays on the countdown pill tap."
+          checked={a.christmasSound}
+          onChange={(v) => {
+            setAppearance({ christmasSound: v });
+            if (v) playChristmasSound();
+          }}
+        />
+        <button type="button" onClick={() => playChristmasSound()} className="mt-3 min-h-10 rounded-lg bg-hover px-3 py-2 text-sm font-semibold text-sub hover:text-txt">
+          🔔 {t("Play preview")}
+        </button>
+      </div>
+
+      <Label hint="Seasonal, Core, Vibe, and Ksubi packs — Ksubi Pink lives in the Ksubi row.">Theme</Label>
       <div className="mb-8 space-y-5">
         {THEME_GROUPS.map((group) => (
           <div key={group.id}>

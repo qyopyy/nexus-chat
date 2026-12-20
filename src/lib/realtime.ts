@@ -260,6 +260,11 @@ export function useRealtime(userId: string | null) {
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages" }, ({ new: row }) => {
         onMessageUpdate(row as Message);
       })
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "messages" }, ({ old }) => {
+        // Hard-deleted row (e.g. purged tombstone) — drop it live for everyone.
+        const id = (old as { id?: string })?.id;
+        if (id) useChat.setState((s) => ({ messages: s.messages.filter((m) => m.id !== id) }));
+      })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "message_reactions" }, ({ new: row }) => {
         const r = row as Reaction;
         if (useChat.getState().conversationId === r.conversation_id) addReactionLocal(r);

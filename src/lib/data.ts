@@ -70,6 +70,8 @@ export async function updateMyProfile(
       | "profile_border"
       | "profile_theme"
       | "vavatar"
+      | "appearance"
+      | "name_style"
     >
   >,
   quiet = false,
@@ -901,6 +903,26 @@ export async function deleteMessage(id: string) {
   if (error) {
     useChat.setState((s) => ({ messages: s.messages.map((m) => (m.id === id ? { ...m, deleted_at: prev } : m)) }));
     toast(errorText(error), "error");
+  }
+}
+
+/** Permanently remove a "Message deleted" tombstone (admin/owner/founder, server-enforced). */
+export async function purgeDeletedMessage(id: string) {
+  const prev = useChat.getState().messages;
+  const target = prev.find((m) => m.id === id);
+  if (!target?.deleted_at) return;
+  useChat.setState((s) => ({ messages: s.messages.filter((m) => m.id !== id) }));
+  const { error } = await supabase.rpc("purge_deleted_message", { p_id: id });
+  if (error) {
+    useChat.setState({ messages: prev });
+    toast(
+      /purge_deleted_message|function|schema cache/i.test(error.message)
+        ? "Removing deleted messages needs the latest database update — ask Martin to apply the migration."
+        : errorText(error),
+      "error",
+    );
+  } else {
+    toast("Deleted message removed", "success");
   }
 }
 
