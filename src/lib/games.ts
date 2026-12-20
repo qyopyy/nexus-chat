@@ -34,7 +34,14 @@ export type GameId =
   | "harbor"
   | "yard"
   | "pier"
-  | "southpark";
+  | "southpark"
+  | "sudoku"
+  | "wordforge"
+  | "gems"
+  | "echo"
+  | "lander"
+  | "defense"
+  | "bubbles";
 export type Row = { user_id: string; best: number; at: string };
 
 /** Solo arcade titles that track scores via submitScore / GameScreen (not room multiplayer). */
@@ -55,6 +62,13 @@ export const SOLO_SCORE_GAMES = [
   "beatbird",
   "snake",
   "2048",
+  "sudoku",
+  "wordforge",
+  "gems",
+  "echo",
+  "lander",
+  "defense",
+  "bubbles",
 ] as const satisfies readonly GameId[];
 
 export type SoloScoreGame = (typeof SOLO_SCORE_GAMES)[number];
@@ -80,6 +94,13 @@ export const SOLO_GAME_META: Record<SoloScoreGame, { name: string; emoji: string
   beatbird: { name: "Beat Bird", emoji: "🐦", bg: "linear-gradient(135deg,#ffd400,#5c0b3a)" },
   snake: { name: "Snake", emoji: "🐍", bg: "linear-gradient(135deg,#00ff9c,#0b3a2a)" },
   "2048": { name: "2048", emoji: "🔢", bg: "linear-gradient(135deg,#ff9f2b,#5c2b0b)" },
+  sudoku: { name: "Sudoku", emoji: "🧩", bg: "linear-gradient(135deg,#0ea5e9,#172554)" },
+  wordforge: { name: "Word Forge", emoji: "🔨", bg: "linear-gradient(135deg,#f59e0b,#451a03)" },
+  gems: { name: "Gem Cascade", emoji: "💎", bg: "linear-gradient(135deg,#db2777,#2e1065)" },
+  echo: { name: "Echo Pads", emoji: "🎛️", bg: "linear-gradient(135deg,#22c55e,#111827)" },
+  lander: { name: "Lunar Lander", emoji: "🚀", bg: "linear-gradient(135deg,#334155,#020617)" },
+  defense: { name: "Nexus Defense", emoji: "🏰", bg: "linear-gradient(135deg,#14532d,#0b1220)" },
+  bubbles: { name: "Bubble Pop", emoji: "🫧", bg: "linear-gradient(135deg,#0369a1,#1e1b4b)" },
 };
 
 export async function submitScore(game: GameId, score: number) {
