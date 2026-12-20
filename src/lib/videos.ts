@@ -422,7 +422,7 @@ export async function startVideoUpload(file: File, info: FileInfo): Promise<Vide
       running.delete(v.id);
       const msg = String(err?.message ?? err);
       const tooBig = /413|too large|exceeded the maximum allowed size|Payload too large/i.test(msg);
-      const nice = tooBig ? "File is bigger than the server's upload limit — raise it in Supabase → Storage → Settings." : msg.slice(0, 200);
+      const nice = tooBig ? `This file is ${Math.round(file.size / (1024 * 1024))} MB. Uploads can be up to 50 MB on the current storage plan.` : msg.slice(0, 200);
       await supabase.from("videos").update({ status: "failed" }).eq("id", v.id);
       useUploads.setState((st) => ({ items: { ...st.items, [v.id]: { ...st.items[v.id], status: "error", error: nice } } }));
       toast(`Upload failed: ${nice}`, "error");

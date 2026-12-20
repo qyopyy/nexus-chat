@@ -129,7 +129,7 @@ test("a forgotten upload URL starts over cleanly", async () => {
 
 test("server errors that will not fix themselves stop with a clear message", async () => {
   const s = server({ faults: (_n, r) => (r.method === "POST" ? { status: 413, header: () => null } : null) });
-  await assert.rejects(tusUpload({ ...base, file: new Blob([mk(10)]), transport: s.transport }), (e: Error) => e instanceof TusFatal && /bigger than your storage/.test(e.message));
+  await assert.rejects(tusUpload({ ...base, file: new Blob([mk(10)]), transport: s.transport }), (e: Error) => e instanceof TusFatal && /50 MB upload limit/.test(e.message));
 });
 
 test("gives up after repeated network failures instead of spinning forever", async () => {

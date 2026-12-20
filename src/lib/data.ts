@@ -10,6 +10,7 @@ import { useChat } from "@/store/chat";
 import { effectForText, playEffect, type EffectKind } from "./effects";
 import { MSG_LIMIT_FREE, NEED, gate, msgLimit, myTier } from "./premium";
 import { chatAttachmentBlock, useResumableUpload } from "./attachmentLimit";
+import { formatStorageSize, friendlyUploadError, overLiveStorageCap } from "./storageLimit";
 import { roleRank } from "./theme";
 import { isScreenCaptureName } from "./contentId";
 import { prefs } from "./prefs";
@@ -537,7 +538,7 @@ export async function sendMessage(convId: string, content: string, file?: File |
   if (file) {
     const rank = roleRank(get().profiles[me]?.site_role);
     const block = chatAttachmentBlock(file.size, rank);
-    if (block) return toast(`${block} This one is ${file.size.toLocaleString()} bytes.`, "error");
+    if (block) return toast(`${block} This one is ${formatStorageSize(file.size)}.`, "error");
   }
   const effect = chosenEffect ?? (text ? effectForText(text) : null);
   if (effect) playEffect(effect);
@@ -586,7 +587,7 @@ export async function sendMessage(convId: string, content: string, file?: File |
       const largeReadyImage = webImage && file.size > 20 * 1024 * 1024;
       const alreadySmall = webImage && file.size > 0 && file.size <= 900_000 && /jpeg|jpg|webp/i.test(`${file.type} ${file.name}`);
       if (/^image\//.test(file.type) || /\.(jpe?g|png|webp|heic|heif|avif|gif)$/i.test(file.name)) {
-        if ((hd && webImage) || largeReadyImage || alreadySmall) {
+        if (((hd && webImage) || largeReadyImage || alreadySmall) && !overLiveStorageCap(file.size)) {
           /* small or original-quality photos upload as they are — recompressing them is slower than sending */
         } else if (!/^image\/gif$/i.test(file.type) && !/\.gif$/i.test(file.name)) {
           const { compressImage } = await import("./compressMedia");
@@ -596,14 +597,14 @@ export async function sendMessage(convId: string, content: string, file?: File |
           contentType = blob.type || "image/jpeg";
           if (!/\.jpe?g$/i.test(name) && contentType.includes("jpeg")) name = name.replace(/\.[^.]+$/, "") + ".jpg";
         }
-      } else if (hd && webVideo) {
+      } else if (hd && webVideo && !overLiveStorageCap(file.size)) {
         /* original quality — already plays everywhere */
       } else if (/^video\//.test(file.type) || /\.(mp4|mov|m4v|qt|webm|mkv|hevc)$/i.test(file.name)) {
         const { compressVideo, ensureMp4, FULL_HD_60 } = await import("./compressMedia");
         const { videoNeedsMp4 } = await import("./videoKind");
         // MOV and HEVC always upload as MP4. Other videos stay compressed only when the file does not grow.
         const mustMp4 = videoNeedsMp4(file.name, file.type);
-        if (!mustMp4 && file.size > 80 * 1024 * 1024) {
+        if (!mustMp4 && file.size > 80 * 1024 * 1024 && !overLiveStorageCap(file.size)) {
           /* already a large file the browser can send; recompressing it first is slower than the upload */
         } else if (mustMp4) {
           const mp4 = await ensureMp4(file);
@@ -625,11 +626,11 @@ export async function sendMessage(convId: string, content: string, file?: File |
         (/^audio\//.test(file.type) || /\.(wav|mp3|aac|m4a|ogg|opus|flac)$/i.test(file.name) || /^voice[-_.]/i.test(file.name) || /^recording[-_.]/i.test(file.name))
       ) {
         const { processChatAudio, isEditableAudio } = await import("./attachAudio");
-        if (hd || /^voice-/i.test(file.name)) {
+        if ((hd || /^voice-/i.test(file.name)) && !overLiveStorageCap(file.size)) {
           // Voice messages and HD music: keep the original recording bit-for-bit (a voice message is recorded at 510 kbps)
           contentType = file.type || contentType;
         } else if (isEditableAudio(file) || /^audio\//.test(file.type)) {
-          const out = await processChatAudio(file, { compress: true, bitrate: 96_000 });
+          const out = await processChatAudio(file, { compress: true, bitrate: hd ? 320_000 : 96_000 });
           upload = out;
           contentType = out.type || "audio/mp4";
           name = out.name.replace(/[^\w.\-]+/g, "_");
@@ -649,8 +650,17 @@ export async function sendMessage(convId: string, content: string, file?: File |
     }
 
     // Always send a typed File so storage MIME is never empty
-    const body = upload instanceof File ? upload : new File([upload], name, { type: contentType });
+    let body = upload instanceof File ? upload : new File([upload], name, { type: contentType });
     contentType = body.type || contentType;
+    if (overLiveStorageCap(body.size)) {
+      const { shrinkChatAttachment } = await import("./chatUploadFit");
+      const shrunk = await shrinkChatAttachment(body, { hd, name, contentType });
+      if (shrunk) {
+        body = shrunk.file;
+        name = shrunk.name;
+        contentType = shrunk.contentType;
+      }
+    }
 
     if (await scan) {
       dropTemp(tempId);
@@ -684,7 +694,7 @@ export async function sendMessage(convId: string, content: string, file?: File |
       });
     } catch (e) {
       dropTemp(tempId);
-      return toast(`Upload failed: ${(e as Error).message || errorText(e)}`, "error");
+      return toast(friendlyUploadError(e, body.size), "error");
     }
     attachment.attachment_name = name;
     attachment.attachment_type = contentType;

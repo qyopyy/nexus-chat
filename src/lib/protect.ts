@@ -191,23 +191,21 @@ export async function uploadVault(
     row = again.data;
   }
   try {
-    const { data: s } = await supabase.auth.getSession();
-    await new Promise<void>((res, rej) => {
-      const x = new XMLHttpRequest();
-      x.open("POST", `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/user-vault/${path.split("/").map(encodeURIComponent).join("/")}`);
-      x.setRequestHeader("Authorization", `Bearer ${s.session?.access_token}`);
-      x.setRequestHeader("apikey", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "");
-      x.setRequestHeader("Content-Type", uploadMime);
-      x.setRequestHeader("x-upsert", "true");
-      x.upload.onprogress = (e) => e.lengthComputable && onProgress?.(0.05 + e.loaded / e.total * 0.95);
-      x.onload = () => (x.status < 300 ? res() : rej(new Error(`Upload failed (${x.status})`)));
-      x.onerror = () => rej(new Error("Network error while uploading"));
-      x.send(upload);
+    const { xhrStorageUpload, resumableStorageUpload } = await import("./storageUpload");
+    const send = upload.size >= 6 * 1024 * 1024 ? resumableStorageUpload : xhrStorageUpload;
+    await send({
+      bucket: "user-vault",
+      path,
+      blob: upload,
+      contentType: uploadMime,
+      upsert: true,
+      timeoutMs: 20 * 60 * 1000,
+      onProgress: (ratio) => onProgress?.(0.05 + ratio * 0.95),
     });
   } catch (e) {
     // a fixed-id upload keeps its row so the retry reuses it; a normal one is cleaned up
     if (!meta?.id) await supabase.from("vault_files").delete().eq("id", id);
-    throw e;
+    throw new Error((e as Error).message || "Upload failed");
   }
   return row as VaultFile;
 }
