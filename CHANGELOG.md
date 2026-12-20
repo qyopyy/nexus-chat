@@ -1,5 +1,10 @@
 # Changelog
 
+## December 20, 2026 — Upload compression for the 50 MB Storage cap
+
+- Files over the live 50 MB Storage cap are compressed in steps until they fit, then uploaded. Chat, My Vault, Drive, Videos, Cloud, Acetate, and Untitled use the same fitter.
+- Shield 360 originals stay uncompressed and are still stored as vault parts.
+
 ## December 20, 2026 — NexusGram search, activity, and replies
 
 - Explore can find people by username or display name, and Home suggests accounts to follow.

@@ -81,16 +81,19 @@ async function putFile(file: Blob, name: string, kind: CloudKind) {
   if (!cloudUnlocked()) throw new Error("Nexus Cloud is part of Premium");
   const scan = await scanUpload(file, { fileName: name, context: kind === "photo" ? "image" : kind === "voice" ? "audio" : "any" });
   if (!scan.ok) throw new Error(scan.reason);
-  const safe = name.replace(/[^\w.\- ]+/g, "_").slice(0, 140) || kind;
+  const asFile = file instanceof File ? file : new File([file], name, { type: file.type || "application/octet-stream" });
+  const { fitFileForStorage } = await import("./storageFit");
+  const fitted = await fitFileForStorage(asFile);
+  const safe = fitted.name.replace(/[^\w.\- ]+/g, "_").slice(0, 140) || kind;
   const path = `${me}/${kind}/${crypto.randomUUID()}-${safe}`;
-  await xhrStorageUpload({ bucket: "nexus-cloud", path, blob: file, contentType: file.type || "application/octet-stream" });
+  await xhrStorageUpload({ bucket: "nexus-cloud", path, blob: fitted.file, contentType: fitted.contentType });
   const { error } = await supabase.from("nexus_cloud_files").insert({
     owner_id: me,
     kind,
     name: safe,
     path,
-    mime: file.type || null,
-    bytes: file.size,
+    mime: fitted.contentType || null,
+    bytes: fitted.file.size,
   });
   if (error) {
     await supabase.storage.from("nexus-cloud").remove([path]);

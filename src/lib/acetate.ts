@@ -404,8 +404,12 @@ export async function uploadAudio(
     const existing = await supabase.from("acetate_tracks").select("library").eq("id", opts.trackId).maybeSingle();
     if (existing.data?.library === "vault") library = "vault";
   }
+  const { fitFileForStorage } = await import("./storageFit");
+  const fitted = await fitFileForStorage(file, { hd: true });
+  file = fitted.file;
+  const fittedExt = (fitted.name.split(".").pop() || ext).toLowerCase().replace(/[^a-z0-9]/g, "") || ext;
   const meta = await describeAudio(file);
-  const path = await uploadReserved(file, "audio", ext, library, opts.onProgress);
+  const path = await uploadReserved(file, "audio", fittedExt, library, opts.onProgress);
   let trackId = opts.trackId ?? null;
   let created = false;
   try {

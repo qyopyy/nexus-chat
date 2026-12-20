@@ -359,6 +359,14 @@ export async function startVideoUpload(file: File, info: FileInfo): Promise<Vide
     toast("That file is over 50 GB", "error");
     return null;
   }
+  try {
+    const { fitFileForStorage } = await import("./storageFit");
+    const fitted = await fitFileForStorage(file);
+    file = fitted.file;
+  } catch (e) {
+    toast((e as Error).message || "That video is too large to upload", "error");
+    return null;
+  }
   const title = file.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").slice(0, 100) || "Untitled";
   const { data: row, error } = await supabase
     .from("videos")
