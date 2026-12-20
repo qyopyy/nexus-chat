@@ -1,5 +1,12 @@
 # Changelog
 
+## December 20, 2026 — Batch 5: shift briefing, Checkers, Nexus Circuit, smart menu, setlists
+
+- Admin Ops gains a shift briefing (staff only): an attention score, the next actions that matter, and a copy-ready handover built from pulse, triage, audit and usage data. Still read-only, no migration.
+- Two more games: Checkers against a 2-ply bot (forced captures, kings, score for winning with pieces to spare) and Nexus Circuit, a five-level flip-the-nodes puzzle with par scoring.
+- The menu got smarter: recently used tools surface in a Recent section (no duplicates in the groups), and a Compact toggle shrinks menu rows. Pins, search and every route stay as they were.
+- Power Desk gains a Create & perform section with a gig setlist builder: slot timing with an over-slot warning, energy-arc and tempo-jump warnings, reorderable songs with BPM/key/energy, and a copy-ready setlist with clock times.
+
 ## December 20, 2026 — Admin Ops, seven new games, cleaner menu, Power Desk
 
 - Admin Panel gains an Ops tab (staff only): health & growth pulse, moderation queue triage ranked by severity and age, audit explorer with CSV export, member risk lookup, and a usage watch with red flags. Read-only — actions stay in their own tabs, and no database migration is needed.

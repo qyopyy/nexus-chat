@@ -4,9 +4,11 @@ import { useState } from "react";
 import { ArrowLeft, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EventTool, FlashcardsTool, KanbanTool, MeetingTool, PackingTool } from "./PlanTools";
+import { SetlistTool } from "./SetlistTool";
 
 export const POWER_SECTIONS = [
   { id: "plan", label: "Plan & organise", tools: ["kanban", "meeting", "event", "packing", "flashcards"] },
+  { id: "create", label: "Create & perform", tools: ["setlist"] },
 ] as const;
 
 export default function PowerDesk() {
@@ -32,6 +34,7 @@ export default function PowerDesk() {
       </header>
       <main className="mx-auto grid max-w-6xl gap-4 px-3 py-4 sm:px-5">
         {section === "plan" && (<><KanbanTool /><MeetingTool /><EventTool /><PackingTool /><FlashcardsTool /></>)}
+        {section === "create" && <SetlistTool />}
       </main>
     </div>
   );
