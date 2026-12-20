@@ -7,6 +7,7 @@ import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { loadProfiles } from "./data";
 import { compressImage, compressVideo } from "./compressMedia";
+import { overLiveStorageCap } from "./storageLimit";
 import { genrePinLimit, isBoosted } from "./privileges";
 import {
   ago as agoCore,
@@ -319,8 +320,22 @@ export async function uploadMedia(file: File, onStep?: (s: string) => void): Pro
         skipped: true,
       };
     }
+    // The live Storage object cap is 50 MB — if compression failed or was skipped
+    // and the clip is still over it, step the quality down until it fits (same fitter as chat).
+    let uploadBlob: Blob = compressed.blob;
+    let uploadExt = compressed.ext;
+    let uploadMime = compressed.mime || "video/mp4";
+    if (overLiveStorageCap(uploadBlob.size)) {
+      onStep?.("Shrinking the video to fit the upload limit…");
+      const { fitFileForStorage } = await import("./storageFit");
+      const named = new File([uploadBlob], `clip.${uploadExt}`, { type: uploadMime });
+      const fitted = await fitFileForStorage(named);
+      uploadBlob = fitted.file;
+      uploadExt = (fitted.name.split(".").pop() || uploadExt).toLowerCase();
+      uploadMime = fitted.contentType;
+    }
     onStep?.("Uploading video…");
-    const path = await put(compressed.blob, compressed.ext, compressed.mime || "video/mp4", (p) => onStep?.(`Uploading video… ${Math.round(p * 100)}%`));
+    const path = await put(uploadBlob, uploadExt, uploadMime, (p) => onStep?.(`Uploading video… ${Math.round(p * 100)}%`));
     let poster: string | null = null;
     if (compressed.poster) {
       onStep?.("Uploading cover…");
@@ -393,7 +408,7 @@ export async function postsByTag(tag: string, before?: string | null) {
     toast(errorText(error), "error");
     return [];
   }
-  const rows = ((data ?? []) as Post[]).filter((p) => captionHasHashtag(p.caption, clean));
+  const rows = ((data ?? []) as Post[]).filter((p) => captionHashtag(p.caption, clean));
   const { withoutHiddenPosts } = await import("./gramSocial");
   return withoutHiddenPosts(await hydratePosts(rows));
 }
