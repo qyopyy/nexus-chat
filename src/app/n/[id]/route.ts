@@ -1,5 +1,5 @@
 import { contentCacheControl, supabasePublic } from "@/lib/contentCache";
-import { mediaUrl } from "@/lib/gramPageMedia";
+import { coverUrl, mediaUrl } from "@/lib/gramPageMedia";
 import { absoluteUrl, esc, jsonLd, seoHead, socialPostingLd, truncate } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -81,7 +81,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   }
 
   const m = kind === "post" ? post!.media[0] : story!.media;
-  const cover = mediaUrl(m?.type === "video" ? m.poster : m?.path);
+  const cover = coverUrl(m);
   const caption = (kind === "post" ? post!.caption : story!.caption) || "";
   const badge = kind === "story" ? "Story" : post!.kind === "short" ? "Short" : "Post";
   const title = `${author.display_name} (@${author.username}) · ${badge} on NexusGram`;

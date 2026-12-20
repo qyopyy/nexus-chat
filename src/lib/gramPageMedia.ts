@@ -8,3 +8,6 @@ export const mediaUrl = (path?: string | null) =>
           .split("/")
           .map(encodeURIComponent)
           .join("/")}`;
+
+export const coverUrl = (media?: { type?: string | null; path?: string | null; poster?: string | null } | null) =>
+  mediaUrl(media?.type === "video" ? media.poster || media.path : media?.path);

@@ -77,7 +77,7 @@ export default function YouTubeShorts({ mobile }: { mobile?: boolean }) {
 
   return (
     <div className="flex h-full flex-col bg-black text-white">
-      <div className={cn("shrink-0 space-y-2 border-b border-white/10 px-3 py-2", mobile && "pt-1")}>
+      <div className={cn("shrink-0 space-y-2 border-b border-white/10 px-3 py-2 pt-12", mobile && "pt-12")}>
         <div className="flex items-center gap-2 text-xs font-semibold text-white/70">
           <PlaySquare className="size-4 text-[#ff0033]" />
           From YouTube · original embeds

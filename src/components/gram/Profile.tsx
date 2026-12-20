@@ -7,7 +7,7 @@ import { useApp, toast } from "@/store/app";
 import { openDM, sendFriendRequest, updateMyProfile, uploadAvatar, uploadBanner } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/store";
-import { changeUsername, fmt, followList, gramGo, mediaUrl, profile, publicProfileUrl, setFollow, useGram, type GramProfile } from "@/lib/gram";
+import { changeUsername, coverPath, fmt, followList, gramGo, mediaUrl, profile, publicProfileUrl, setFollow, useGram, type GramProfile } from "@/lib/gram";
 import type { ProfileLink } from "@/lib/types";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
@@ -145,7 +145,7 @@ export default function Profile({ username }: { username: string }) {
           {grid.map((g) => (
             <button key={g.id} onClick={() => gramGo(g.kind === "short" ? { view: "shorts", start: g.id } : { view: "post", id: g.id })} className={cn("group relative overflow-hidden bg-black", tab === "short" ? "aspect-[9/16]" : "aspect-square")}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={mediaUrl(g.cover.type === "video" ? g.cover.poster : g.cover.path)} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
+              <img src={mediaUrl(coverPath(g.cover))} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
               {g.kind === "short" ? (
                 <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 text-xs font-bold text-white drop-shadow">
                   <Play className="size-3.5 fill-white" /> {fmt(g.view_count)}

@@ -168,7 +168,7 @@ export function renderGramProfile(p: PublicGram, base: string) {
   const posts = p.grid.filter((g) => g.kind === "post");
   const shorts = p.grid.filter((g) => g.kind === "short");
   const tile = (g: PublicGram["grid"][number]) =>
-    `<a href="${app}" title="Open in NexusGram"><img loading="lazy" src="${esc(media(g.cover.type === "video" ? g.cover.poster : g.cover.path))}" alt="">${g.kind === "short" ? `<small>▶ ${fmt(g.view_count)}</small>` : g.count > 1 ? `<i>1/${g.count}</i>` : ""}</a>`;
+    `<a href="${app}" title="Open in NexusGram"><img loading="lazy" src="${esc(media(g.cover.type === "video" ? g.cover.poster || g.cover.path : g.cover.path))}" alt="">${g.kind === "short" ? `<small>▶ ${fmt(g.view_count)}</small>` : g.count > 1 ? `<i>1/${g.count}</i>` : ""}</a>`;
   const stories = p.stories.map((s) => ({ t: s.media.type, u: media(s.media.path), p: media(s.media.poster), c: s.caption, d: s.media.dur || 0 }));
   const links = (p.links ?? []).map((l) => ({ ...l, url: safeUrl(l.url) })).filter((l) => l.url);
   const badges = (p.badges ?? []).filter((b) => b?.key);
