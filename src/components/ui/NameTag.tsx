@@ -5,6 +5,7 @@ import { activePlan } from "@/lib/premium";
 import { useApp } from "@/store/app";
 import { ROLE_INFO, type SiteRole } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { isDefaultNameStyle, nameStyleProps, normalizeNameStyle } from "@/lib/profileStyle";
 import type { Badge } from "@/lib/types";
 
 const EMPTY: string[] = [];
@@ -95,9 +96,17 @@ export default function NameTag({
   const p = useApp((s) => s.profiles[userId]);
   const role = (p?.site_role ?? "member") as SiteRole;
   const info = ROLE_INFO[role] ?? ROLE_INFO.member;
+  // Colored / font / animated username (user's own choice beats role styling)
+  const nameStyle = normalizeNameStyle(p?.name_style);
+  const styled = !isDefaultNameStyle(nameStyle);
+  const fx = styled ? nameStyleProps(nameStyle) : null;
   return (
     <span className={cn(wrap ? "flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5" : "inline-flex min-w-0 items-center gap-1", className)}>
-      <span data-i18n-skip className={cn("min-w-0 truncate", wrap && "max-w-full", info.nameClass)} style={!info.nameClass && fallbackColor ? { color: fallbackColor } : undefined}>
+      <span
+        data-i18n-skip
+        className={cn("min-w-0 truncate", wrap && "max-w-full", styled ? fx?.className : info.nameClass)}
+        style={styled ? (fx?.style as React.CSSProperties) : !info.nameClass && fallbackColor ? { color: fallbackColor } : undefined}
+      >
         {p?.display_name ?? "…"}
       </span>
       {p?.is_bot && <span className="shrink-0 rounded bg-accent px-1 text-[9px] leading-[14px] font-black text-white">BOT</span>}

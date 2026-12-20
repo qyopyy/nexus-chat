@@ -31,6 +31,7 @@ import TwoFactorSection from "./TwoFactorSection";
 const AvatarStudio = lazyHub(() => import("@/components/vavatar/AvatarStudio"));
 const DevelopmentModePanel = lazyHub(() => import("@/components/admin/DevelopmentModePanel"));
 const AppearanceSection = lazyHub(() => import("./AppearanceSection"));
+const NameStyleSection = lazyHub(() => import("./NameStyleSection"));
 const AdminPanel = lazyHub(() => import("./AdminPanel"));
 const EmojiManager = lazyHub(() => import("@/components/space/EmojiManager"));
 
@@ -361,6 +362,7 @@ const COLORS = ["#5865F2", "#2AABEE", "#3BA55D", "#FAA61A", "#ED4245", "#EB459E"
 
 const BANNERS = [
   "",
+  "linear-gradient(135deg,#14532d,#e63946 55%,#f4c542)",
   "linear-gradient(135deg,#2aabee,#5865f2)",
   "linear-gradient(135deg,#eb459e,#ff8a5b)",
   "linear-gradient(135deg,#0f2027,#2c5364)",
@@ -508,6 +510,8 @@ function AccountSection() {
               })}
             </div>
           </div>
+
+          <NameStyleSection />
 
           <div>
             <Label>Banner color</Label>

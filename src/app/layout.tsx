@@ -6,6 +6,8 @@ import ScaleBoot from "@/components/ScaleBoot";
 import ScrollBoot from "@/components/ScrollBoot";
 import PerfBoot from "@/components/PerfBoot";
 import TvHint from "@/components/TvHint";
+import ChristmasFx from "@/components/ChristmasFx";
+import AppearanceSync from "@/components/AppearanceSync";
 import CarBoot from "@/components/car/CarBoot";
 import { CarNotice } from "@/components/car/CarChrome";
 import { Analytics } from "@vercel/analytics/next";
@@ -101,6 +103,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         {children}
+        <ChristmasFx />
+        <AppearanceSync />
         <ScaleBoot />
         <ScrollBoot />
         <PerfBoot />

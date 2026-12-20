@@ -1,5 +1,17 @@
 # Changelog
 
+## December 20, 2026 — Winter Christmas update 🎄
+
+- Winter Christmas is the default theme for the season — deep pine greens, cranberry red and gold — with falling snow, a twinkling garland of lights, frosted sidebars and a Christmas countdown pill (tap it for a snow burst). It shows for everyone on first load after the update, whatever theme you had stored; your stored settings are not overwritten.
+- Change it back any time in Settings → Appearance: "Back to Default", or pick any existing theme, and your choice sticks across reloads. The Winter Christmas section also controls Snow FX (Off / Light / Heavy), the Christmas lights, and optional Christmas sound FX — synthesized sleigh bells, a soft chime and gentle wind, off by default, with a Play preview button. Snow pauses in hidden tabs and respects Reduce motion / prefers-reduced-motion.
+- New "Winter night" animated background joins the animated wallpapers.
+- Theme is real and realtime on the server: your theme/FX choice syncs to your profile (`profiles.appearance`) and applies live on your other devices via realtime. Migration `20261220234500_profile_appearance_name_style.sql` adds `appearance` + `name_style` columns — Martin: apply it in the Supabase SQL editor; until then everything keeps working from localStorage and sync quietly no-ops.
+- Discord-style avatar decorations grow a Christmas set — Wreath, Santa hat, Snow globe, Lights, Candy cane — plus Aurora and Starlight, in Settings → Account → Avatar decoration. They show everywhere avatars render.
+- V-Avatar as profile picture: Settings → V-Avatar → "Use as profile picture" snapshots your look to a square PNG with a round preview, then sets it as your pfp through the normal avatar upload.
+- Username styling: pick a name color (palette + custom), a name font, and an animated effect (gradient shine, glow pulse, rainbow, bounce) in Settings → Account → Username style, with live preview. Shown in chat, member lists and profiles; respects Reduce motion. A Christmas banner gradient joins the banner presets too.
+- Admins can delete a deleted message: long-press (or hover) a "Message deleted" placeholder and choose "Delete deleted message" to permanently remove the tombstone for everyone, with confirmation and an audit-log entry. Admin/owner/founder only (the roles that see tombstones), only for authors ranked below you or your own, and only rows already deleted — live messages can't be purged this way. Migration `20261220235500_purge_deleted_message.sql` adds the server RPC; Martin: apply it in the Supabase SQL editor, until then the button shows a friendly error.
+- Leaderboards: migration `20261220233000_game_scores_new_games.sql` adds the 9 newest game ids (sudoku, wordforge, gems, echo, lander, defense, bubbles, checkers, circuit) to the `game_scores` check constraint so their online scores post. Martin: apply it in the Supabase SQL editor — it is idempotent and NOT VALID, so existing rows can't block it. Local bests work either way.
+
 ## December 20, 2026 — Batch 5: shift briefing, Checkers, Nexus Circuit, smart menu, setlists
 
 - Admin Ops gains a shift briefing (staff only): an attention score, the next actions that matter, and a copy-ready handover built from pulse, triage, audit and usage data. Still read-only, no migration.

@@ -27,3 +27,25 @@ export function removedBy(m: DeletedInfo): { icon: string; text: string; role: s
   const hit = LABEL[(m.deleted_by_role ?? "").trim().toLowerCase()];
   return hit ? { ...hit, role: m.deleted_by_role as string } : null;
 }
+
+/**
+ * Who may permanently purge a "Message deleted" tombstone.
+ * Mirrors existing checks exactly: only roles that can see the tombstone
+ * (admin/owner/founder, rank >= 3), and — like Delete (moderator) — only
+ * for authors ranked below you, unless it's your own message. Moderators
+ * (rank 2) don't see tombstones, so they can't purge them. Live messages
+ * can never be purged this way; the server RPC enforces the same rules.
+ */
+export function canPurgeDeletedMessage(opts: {
+  myRole: string | null | undefined;
+  authorRole: string | null | undefined;
+  mine: boolean;
+  deleted: boolean;
+}) {
+  if (!opts.deleted) return false;
+  const mine = RANK[(opts.myRole ?? "").trim().toLowerCase()] ?? 0;
+  if (mine < 3) return false;
+  if (opts.mine) return true;
+  const author = RANK[(opts.authorRole ?? "").trim().toLowerCase()] ?? 0;
+  return author < mine;
+}
