@@ -1,5 +1,12 @@
 # Changelog
 
+## December 20, 2026 — NexusGram search, activity, and replies
+
+- Explore can find people by username or display name, and Home suggests accounts to follow.
+- Activity lists likes, comments, and new followers. Comments can be replied to, captions can be edited, and a post can be sent into a chat.
+- Not interested hides a post from your feed. Mentions in captions open that profile.
+- Comment replies and hidden posts need migration `20261219170000_nexusgram_replies_hidden.sql`.
+
 ## December 20, 2026 — Chat uploads and Shield 360 size
 
 - Chat attachments over the live 50 MB Storage cap are compressed when possible. A rejected upload now says the allowed size instead of the raw tus error.
