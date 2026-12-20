@@ -135,7 +135,7 @@ export async function tusUpload(o: TusOpts): Promise<void> {
         o.onUrl?.(url);
         return;
       }
-      if (!retryable(r.status)) throw new TusFatal(r.status === 413 ? "That file is bigger than your storage allows." : `Could not start the upload (${r.status})`, r.status);
+      if (!retryable(r.status)) throw new TusFatal(r.status === 413 ? "This file is over the 50 MB upload limit on the current storage plan." : `Could not start the upload (${r.status})`, r.status);
       await sleep(Math.min(8000, 500 * 2 ** i));
     }
     throw new TusFatal("Network is down. Resume when you are back online.", 0);
@@ -173,7 +173,7 @@ export async function tusUpload(o: TusOpts): Promise<void> {
       o.onProgress?.(offset, total);
       continue;
     }
-    throw new TusFatal(r.status === 413 ? "That file is bigger than your storage allows." : `Upload failed (${r.status})`, r.status);
+        throw new TusFatal(r.status === 413 ? "This file is over the 50 MB upload limit on the current storage plan." : `Upload failed (${r.status})`, r.status);
   }
 }
 
