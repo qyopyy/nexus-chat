@@ -518,7 +518,7 @@ export async function clipFromBuffer(buf: AudioBuffer, at?: number, seconds = 12
 }
 
 /** soundtrack clip from a video too big to decode: plays the file silently into Web Audio for 12 s */
-export async function clipFromMedia(file: Blob, seconds = 12): Promise<Uint8Array> {
+export async function clipFromMedia(file: Blob, seconds = 12, at?: number): Promise<Uint8Array> {
   const ctx = audioCtx();
   await ctx.resume();
   const url = URL.createObjectURL(file);
@@ -532,7 +532,9 @@ export async function clipFromMedia(file: Blob, seconds = 12): Promise<Uint8Arra
       el.onerror = () => rej(new Error("Can't read this file's audio"));
       setTimeout(() => rej(new Error("Can't read this file's audio")), 15000);
     });
-    el.currentTime = clipStart(el.duration || 0, seconds);
+    const duration = el.duration || 0;
+    const start = at == null ? clipStart(duration, seconds) : Math.max(0, Math.min(at, Math.max(0, duration - seconds)));
+    el.currentTime = start;
     await new Promise((r) => ((el.onseeked = r), setTimeout(r, 3000)));
     const src = ctx.createMediaElementSource(el); // re-routed away from the speakers: nothing is heard
     const proc = ctx.createScriptProcessor(4096, 2, 1);

@@ -7,6 +7,11 @@
 - Not interested hides a post from your feed. Mentions in captions open that profile.
 - Comment replies and hidden posts need migration `20261219170000_nexusgram_replies_hidden.sql`.
 
+## December 20, 2026 — Chat uploads and Shield 360 size
+
+- Chat attachments over the live 50 MB Storage cap are compressed when possible. A rejected upload now says the allowed size instead of the raw tus error.
+- Shield 360 originals can be up to 50 GB. Files over the live object cap are still stored as vault parts, and large WAVs are fingerprinted in chunks. The bucket-limit migration stays unapplied until the owner approves it.
+
 ## December 19, 2026 — Deleted messages for admins
 
 - Admins, owners, and founders see the “Message deleted” line again. A partial profile update no longer drops the viewer’s role, and a founder’s deletion is labelled.

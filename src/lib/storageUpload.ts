@@ -8,6 +8,7 @@
 
 import { supabase } from "./supabase";
 import * as tus from "tus-js-client";
+import { friendlyUploadError } from "./storageLimit";
 
 export type StorageUploadOpts = {
   bucket: string;
@@ -21,6 +22,10 @@ export type StorageUploadOpts = {
   signal?: AbortSignal;
 };
 
+function abortError() {
+  return Object.assign(new Error("Cancelled"), { name: "AbortError" });
+}
+
 export async function xhrStorageUpload(opts: StorageUploadOpts): Promise<void> {
   const { data: s } = await supabase.auth.getSession();
   const token = s.session?.access_token;
@@ -33,12 +38,12 @@ export async function xhrStorageUpload(opts: StorageUploadOpts): Promise<void> {
     .join("/");
   const type = opts.contentType || opts.blob.type || "application/octet-stream";
 
-  if (opts.signal?.aborted) throw Object.assign(new Error("Cancelled"), { name: "AbortError" });
+  if (opts.signal?.aborted) throw abortError();
   await new Promise<void>((res, rej) => {
     const x = new XMLHttpRequest();
     const onAbort = () => {
       x.abort();
-      rej(Object.assign(new Error("Cancelled"), { name: "AbortError" }));
+      rej(abortError());
     };
     opts.signal?.addEventListener("abort", onAbort, { once: true });
     x.open("POST", `${base}/storage/v1/object/${encodeURIComponent(opts.bucket)}/${encoded}`);
@@ -58,9 +63,9 @@ export async function xhrStorageUpload(opts: StorageUploadOpts): Promise<void> {
         const j = JSON.parse(x.responseText) as { message?: string; error?: string };
         msg = j.message || j.error || msg;
       } catch {
-        /* */
+        if (x.responseText) msg = x.responseText;
       }
-      rej(new Error(msg));
+      rej(new Error(friendlyUploadError(new Error(msg), opts.blob.size)));
     };
     x.onerror = () => {
       opts.signal?.removeEventListener("abort", onAbort);
@@ -80,15 +85,25 @@ export async function resumableStorageUpload(opts: StorageUploadOpts): Promise<v
   const { data: s } = await supabase.auth.getSession();
   const token = s.session?.access_token;
   if (!token) throw new Error("Sign in again to upload");
+  if (opts.signal?.aborted) throw abortError();
   const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(".supabase.co", ".storage.supabase.co").replace(/\/$/, "");
   await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      opts.signal?.removeEventListener("abort", onAbort);
+      if (timer) clearTimeout(timer);
+      fn();
+    };
     const up = new tus.Upload(opts.blob, {
       endpoint: `${base}/storage/v1/upload/resumable`,
       retryDelays: [0, 2000, 5000, 10000],
       headers: {
         authorization: `Bearer ${token}`,
         apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-        "x-upsert": "false",
+        "x-upsert": opts.upsert ? "true" : "false",
       },
       uploadDataDuringCreation: true,
       removeFingerprintOnSuccess: true,
@@ -99,12 +114,23 @@ export async function resumableStorageUpload(opts: StorageUploadOpts): Promise<v
         contentType: opts.contentType || opts.blob.type || "application/octet-stream",
         cacheControl: "31536000",
       },
-      onError: (err) => reject(err instanceof Error ? err : new Error("Upload failed")),
+      onError: (err) => finish(() => reject(new Error(friendlyUploadError(err, opts.blob.size)))),
       onProgress: (sent, total) => {
         if (total > 0 && opts.onProgress) opts.onProgress(sent / total);
       },
-      onSuccess: () => resolve(),
+      onSuccess: () => finish(() => resolve()),
     });
+    const onAbort = () => {
+      void up.abort();
+      finish(() => reject(abortError()));
+    };
+    opts.signal?.addEventListener("abort", onAbort, { once: true });
+    if (opts.timeoutMs && opts.timeoutMs > 0) {
+      timer = setTimeout(() => {
+        void up.abort();
+        finish(() => reject(new Error("Upload timed out — try a smaller file")));
+      }, opts.timeoutMs);
+    }
     up.start();
   });
 }

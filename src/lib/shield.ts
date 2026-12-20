@@ -7,7 +7,8 @@
 // Matching counts hashes that line up at the same time offset, so it survives re-encoding, volume changes and cuts.
 
 import { useResumableUpload } from "./attachmentLimit";
-import { SHIELD_FILE_MAX } from "./shieldLimit";
+import { SHIELD_FILE_MAX, SHIELD_FILE_MAX_LABEL } from "./shieldLimit";
+import { friendlyUploadError } from "./storageLimit";
 import { isVaultManifestPath, parseVaultManifest, planVaultUpload, vaultManifest, vaultObjectPaths } from "./shieldVault";
 import { cleanCredits, type Credit } from "./shieldPro";
 import { resumableStorageUpload, xhrStorageUpload } from "./storageUpload";
@@ -18,7 +19,7 @@ import { contentIdEnabledFor, fileIsRasterImage, fileLooksLikeScreenCapture, wav
 import { prefs } from "./prefs";
 
 export const SR = 8000;
-export { SHIELD_FILE_MAX } from "./shieldLimit";
+export { SHIELD_FILE_MAX, SHIELD_FILE_MAX_LABEL } from "./shieldLimit";
 const N = 1024;
 const HOP = 512;
 const BANDS = [
@@ -477,7 +478,7 @@ async function putVault(path: string, file: Blob, contentType: string, onProgres
     path,
     blob: file,
     contentType: contentType || "application/octet-stream",
-    upsert: !useResumableUpload(file.size),
+    upsert: true,
     timeoutMs: 20 * 60 * 1000,
     onProgress,
   });
@@ -507,11 +508,7 @@ async function putVaultOriginal(basePath: string, file: File, onProgress?: (rati
     return plan.filePath;
   } catch (e) {
     if (uploaded.length) await supabase.storage.from("shield-vault").remove(uploaded);
-    const msg = (e as Error).message || "Upload failed";
-    if (/maximum size exceeded|payload too large|413/i.test(msg)) {
-      throw new Error("The vault rejected this file because it is over the current storage size limit");
-    }
-    throw e instanceof Error ? e : new Error(msg);
+    throw new Error(friendlyUploadError(e, file.size));
   }
 }
 
@@ -526,7 +523,7 @@ export async function uploadDoc(workId: string, file: File, kind: DocKind) {
   try {
     await putVault(path, file, file.type || "application/octet-stream");
   } catch (e) {
-    toast(`Upload failed: ${(e as Error).message}`, "error");
+    toast(friendlyUploadError(e, file.size), "error");
     return null;
   }
   const { data, error } = await supabase
@@ -553,19 +550,75 @@ export async function removeDoc(d: ShieldDoc) {
 }
 
 export type RegisterStep = { step: string; p: number };
-/** fingerprint the whole song, keep the original in the owner-only vault, lock it */
-export async function registerWork(file: File, meta: { title: string; artist?: string; isrc?: string; upc?: string; docs?: { file: File; kind: DocKind }[]; unlock_at?: string | null; allow_users?: string[]; keepFile: boolean; block_where?: string[]; credits?: Credit[] }, onStep: (s: RegisterStep) => void) {
-  if (file.size > SHIELD_FILE_MAX) throw new Error("Each song can be up to 5 GB");
-  const me = useApp.getState().userId!;
-  onStep({ step: "Reading audio…", p: 0.02 });
-  const buf = await decodeFile(file);
-  const hash = await sha256(file).catch(() => null);
-  onStep({ step: "Fingerprinting…", p: 0.1 });
-  // whole track, in 60 s chunks so the page stays responsive
+
+type WavLayout = { sampleRate: number; channels: number; bits: number; format: number; dataOffset: number; dataBytes: number };
+
+async function readWavLayout(file: Blob): Promise<WavLayout | null> {
+  const head = new DataView(await file.slice(0, Math.min(file.size, 1024 * 1024)).arrayBuffer());
+  const tag = (o: number) => String.fromCharCode(head.getUint8(o), head.getUint8(o + 1), head.getUint8(o + 2), head.getUint8(o + 3));
+  if (head.byteLength < 44 || tag(0) !== "RIFF" || tag(8) !== "WAVE") return null;
+  let offset = 12;
+  let fmt: Omit<WavLayout, "dataOffset" | "dataBytes"> | null = null;
+  while (offset + 8 <= head.byteLength) {
+    const id = tag(offset);
+    const size = head.getUint32(offset + 4, true);
+    if (id === "fmt " && offset + 24 <= head.byteLength) {
+      fmt = {
+        format: head.getUint16(offset + 8, true),
+        channels: head.getUint16(offset + 10, true),
+        sampleRate: head.getUint32(offset + 12, true),
+        bits: head.getUint16(offset + 22, true),
+      };
+    } else if (id === "data" && fmt) {
+      return { ...fmt, dataOffset: offset + 8, dataBytes: Math.min(size, Math.max(0, file.size - (offset + 8))) };
+    }
+    offset += 8 + size + (size % 2);
+  }
+  return null;
+}
+
+function wavChunkToMono(bytes: ArrayBuffer, layout: WavLayout): Float32Array {
+  const view = new DataView(bytes);
+  const width = Math.max(1, layout.bits / 8);
+  const frames = Math.floor(bytes.byteLength / (width * layout.channels));
+  const out = new Float32Array(frames);
+  for (let i = 0; i < frames; i++) {
+    let sum = 0;
+    for (let c = 0; c < layout.channels; c++) {
+      const at = (i * layout.channels + c) * width;
+      if (layout.format === 3 && layout.bits === 32) sum += view.getFloat32(at, true);
+      else if (layout.bits === 16) sum += view.getInt16(at, true) / 32768;
+      else if (layout.bits === 24) {
+        const b0 = view.getUint8(at);
+        const b1 = view.getUint8(at + 1);
+        const b2 = view.getUint8(at + 2);
+        const n = b0 | (b1 << 8) | (b2 << 16);
+        sum += (n & 0x800000 ? n | ~0xffffff : n) / 8388608;
+      } else if (layout.bits === 32) sum += view.getInt32(at, true) / 2147483648;
+      else if (layout.bits === 8) sum += (view.getUint8(at) - 128) / 128;
+    }
+    out[i] = sum / layout.channels;
+  }
+  return out;
+}
+
+async function resampleMono(pcm: Float32Array, sampleRate: number): Promise<Float32Array> {
+  const ctx = new AudioContext();
+  try {
+    const buf = ctx.createBuffer(1, Math.max(1, pcm.length), sampleRate);
+    buf.getChannelData(0).set(pcm);
+    const [x] = await resample(buf, SR, 1, 0);
+    return x;
+  } finally {
+    void ctx.close().catch(() => {});
+  }
+}
+
+async function fingerprintDecoded(buf: AudioBuffer, onStep: (s: RegisterStep) => void): Promise<Print> {
   const print: Print = { h: [], t: [] };
   const CH = 60;
   for (let s = 0; s < buf.duration; s += CH) {
-    const len = Math.min(CH + (N / SR), buf.duration - s);
+    const len = Math.min(CH + N / SR, buf.duration - s);
     const [x] = await resample(buf, SR, 1, s, len);
     const p = fingerprint(x, Math.round((s * SR) / HOP));
     print.h.push(...p.h);
@@ -573,12 +626,80 @@ export async function registerWork(file: File, meta: { title: string; artist?: s
     onStep({ step: "Fingerprinting…", p: 0.1 + 0.4 * Math.min(1, (s + CH) / buf.duration) });
     await new Promise((r) => setTimeout(r, 0));
   }
+  return print;
+}
+
+async function fingerprintLargeWav(file: File, layout: WavLayout, onStep: (s: RegisterStep) => void): Promise<{ print: Print; duration: number }> {
+  const bytesPerFrame = Math.max(1, (layout.bits / 8) * layout.channels);
+  const duration = layout.dataBytes / (bytesPerFrame * layout.sampleRate);
+  const print: Print = { h: [], t: [] };
+  const chunkFrames = Math.max(1, Math.round(layout.sampleRate * 60));
+  const totalFrames = Math.floor(layout.dataBytes / bytesPerFrame);
+  for (let frame = 0; frame < totalFrames; frame += chunkFrames) {
+    const frames = Math.min(chunkFrames, totalFrames - frame);
+    const start = layout.dataOffset + frame * bytesPerFrame;
+    const slice = await file.slice(start, start + frames * bytesPerFrame).arrayBuffer();
+    const mono = wavChunkToMono(slice, layout);
+    const x = await resampleMono(mono, layout.sampleRate);
+    const p = fingerprint(x, Math.round(((frame / layout.sampleRate) * SR) / HOP));
+    print.h.push(...p.h);
+    print.t.push(...p.t);
+    onStep({ step: "Fingerprinting…", p: 0.1 + 0.4 * Math.min(1, (frame + frames) / totalFrames) });
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  return { print, duration };
+}
+
+async function fingerprintSampled(file: File, onStep: (s: RegisterStep) => void): Promise<Print> {
+  const { probeMediaDuration } = await import("./protect");
+  const durationMs = await probeMediaDuration(file);
+  const duration = durationMs && durationMs > 0 ? durationMs / 1000 : 12;
+  const len = Math.min(12, duration);
+  const starts = duration <= 32 ? [0] : [duration * 0.2, duration * 0.5, duration * 0.75].map((s) => Math.min(s, Math.max(0, duration - len)));
+  const print: Print = { h: [], t: [] };
+  for (let i = 0; i < starts.length; i++) {
+    const x = pcmFromWav(await clipFromMedia(file, len, starts[i]));
+    const p = fingerprint(x, Math.round((starts[i] * SR) / HOP));
+    print.h.push(...p.h);
+    print.t.push(...p.t);
+    onStep({ step: "Fingerprinting…", p: 0.1 + 0.4 * ((i + 1) / starts.length) });
+  }
+  return print;
+}
+
+async function fingerprintForRegister(file: File, onStep: (s: RegisterStep) => void): Promise<{ print: Print; duration: number }> {
+  if (file.size <= decodeLimit()) {
+    try {
+      const buf = await decodeFile(file);
+      return { print: await fingerprintDecoded(buf, onStep), duration: buf.duration };
+    } catch {
+      /* fall through to a path that does not load the whole file */
+    }
+  }
+  const wav = await readWavLayout(file);
+  if (wav && (wav.format === 1 || wav.format === 3) && wav.sampleRate > 0 && wav.channels > 0) {
+    return fingerprintLargeWav(file, wav, onStep);
+  }
+  const { probeMediaDuration } = await import("./protect");
+  const durationMs = await probeMediaDuration(file);
+  return { print: await fingerprintSampled(file, onStep), duration: durationMs && durationMs > 0 ? durationMs / 1000 : 0 };
+}
+
+/** fingerprint the whole song, keep the original in the owner-only vault, lock it */
+export async function registerWork(file: File, meta: { title: string; artist?: string; isrc?: string; upc?: string; docs?: { file: File; kind: DocKind }[]; unlock_at?: string | null; allow_users?: string[]; keepFile: boolean; block_where?: string[]; credits?: Credit[] }, onStep: (s: RegisterStep) => void) {
+  if (file.size > SHIELD_FILE_MAX) throw new Error(`Each song can be up to ${SHIELD_FILE_MAX_LABEL}`);
+  const me = useApp.getState().userId!;
+  onStep({ step: "Reading audio…", p: 0.02 });
+  const hash = await sha256(file).catch(() => null);
+  onStep({ step: "Fingerprinting…", p: 0.1 });
+  const heard = await fingerprintForRegister(file, onStep);
+  const print = heard.print;
   if (distinctive(print, 30).h.length < 200) throw new Error("Couldn't hear enough music in this file to protect it");
   const fp = trim(distinctive(print, 30), 400000);
 
   const { data: w, error } = await supabase
     .from("shield_works")
-    .insert({ owner_id: me, title: meta.title.slice(0, 200), artist: meta.artist?.slice(0, 200) || null, isrc: meta.isrc || null, upc: meta.upc || null, unlock_at: meta.unlock_at || null, allow_users: meta.allow_users ?? [], ...(meta.block_where ? { block_where: meta.block_where } : {}), ...(meta.credits?.length ? { credits: cleanCredits(meta.credits) } : {}), file_name: file.name.slice(0, 300), bytes: file.size, duration: buf.duration })
+    .insert({ owner_id: me, title: meta.title.slice(0, 200), artist: meta.artist?.slice(0, 200) || null, isrc: meta.isrc || null, upc: meta.upc || null, unlock_at: meta.unlock_at || null, allow_users: meta.allow_users ?? [], ...(meta.block_where ? { block_where: meta.block_where } : {}), ...(meta.credits?.length ? { credits: cleanCredits(meta.credits) } : {}), file_name: file.name.slice(0, 300), bytes: file.size, duration: heard.duration })
     .select()
     .single();
   if (error || !w) throw new Error(errorText(error));

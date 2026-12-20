@@ -7,7 +7,9 @@ import { myRank } from "@/lib/admin";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/store";
 import {
+  coverPath,
   feed,
+  feedPageDone,
   fmt,
   getGenrePrefs,
   getPost,
@@ -18,7 +20,9 @@ import {
   gramHome,
   mediaUrl,
   memoryLane,
+  mergeUniqueById,
   myCreatorInsights,
+  oldestCreatedAt,
   postsByGenre,
   postsByMood,
   postsByTag,
@@ -170,29 +174,42 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
 function useFeed(scope: "following" | "discover", kind: "post" | "short" | null) {
   const [rows, setRows] = useState<Post[] | null>(null);
   const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
+  const cursor = useRef<string | null>(null);
+  const gen = useRef(0);
+  const limit = scope === "discover" ? 24 : 15;
   const load = useCallback(
     async (reset: boolean) => {
-      if (busy.current) return;
+      if (busy.current && !reset) return;
       busy.current = true;
-      const before = reset ? null : (rows?.[rows.length - 1]?.created_at ?? null);
-      const next = await feed(scope, kind, before);
-      setRows((r) => (reset ? next : [...(r ?? []), ...next.filter((n) => !(r ?? []).some((x) => x.id === n.id))]));
-      setDone(next.length < 15);
-      busy.current = false;
+      const my = reset ? ++gen.current : gen.current;
+      try {
+        const next = await feed(scope, kind, reset ? null : cursor.current);
+        if (my !== gen.current) return;
+        cursor.current = oldestCreatedAt(next) ?? cursor.current;
+        setRows((r) => (reset ? next : mergeUniqueById(r ?? [], next)));
+        setDone(feedPageDone(next.length, limit));
+        setError(null);
+      } catch (e) {
+        if (my !== gen.current) return;
+        setError((e as Error).message || "Couldn't load NexusGram");
+        if (reset) setRows([]);
+      } finally {
+        if (my === gen.current) busy.current = false;
+      }
     },
-    [rows, scope, kind],
+    [scope, kind, limit],
   );
   useEffect(() => {
     setRows(null);
     setDone(false);
+    setError(null);
+    cursor.current = null;
     busy.current = false;
-    void feed(scope, kind, null).then((next) => {
-      setRows(next);
-      setDone(next.length < 15);
-    });
-  }, [scope, kind]);
-  return { rows, setRows, done, more: () => void load(false) };
+    void load(true);
+  }, [load]);
+  return { rows, setRows, done, error, more: () => void load(false), reload: () => void load(true) };
 }
 
 function Sentinel({ onHit }: { onHit: () => void }) {
@@ -212,12 +229,13 @@ function Sentinel({ onHit }: { onHit: () => void }) {
 function Home() {
   const t = useT();
   const [scope, setScope] = useState<"discover" | "following">("discover");
-  const { rows, setRows, done, more } = useFeed(scope, null);
+  const { rows, setRows, done, error, more, reload } = useFeed(scope, null);
   return (
     <div className="pb-10">
       <StoryTray />
       <GramSuggest />
-      <div className="mx-3 mb-3 flex rounded-xl bg-white/5 p-1 text-sm font-semibold">
+      <div className="mx-3 mb-3 flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 rounded-xl bg-white/5 p-1 text-sm font-semibold">
         {(
           [
             ["discover", "For you"],
@@ -229,7 +247,19 @@ function Home() {
           </button>
         ))}
       </div>
-      {rows === null ? (
+        <button onClick={reload} className="min-h-11 shrink-0 rounded-xl bg-white/5 px-3 text-xs font-semibold text-white/70 hover:bg-white/10" aria-label={t("Refresh")}>
+          {t("Refresh")}
+        </button>
+      </div>
+      {error && !rows?.length ? (
+        <div className="px-6 py-16 text-center">
+          <p className="font-semibold">{t("Couldn't load the feed")}</p>
+          <p className="mt-1 text-sm text-white/45">{error}</p>
+          <button onClick={reload} className="mt-4 rounded-full bg-white px-5 py-2 font-semibold text-black">
+            {t("Try again")}
+          </button>
+        </div>
+      ) : rows === null ? (
         <div className="space-y-4 px-3">
           {[0, 1].map((k) => (
             <div key={k} className="h-[420px] animate-pulse rounded-2xl bg-white/5" />
@@ -257,10 +287,29 @@ function Home() {
 function Saved() {
   const t = useT();
   const [rows, setRows] = useState<Post[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => {
+    setError(null);
+    void savedFeed()
+      .then(setRows)
+      .catch((e) => {
+        setRows([]);
+        setError((e as Error).message || "Couldn't load saved posts");
+      });
+  };
   useEffect(() => {
-    void savedFeed().then(setRows);
+    load();
   }, []);
   if (rows === null) return <div className="grid h-48 place-items-center text-sm text-white/40">{t("Loading saved…")}</div>;
+  if (error)
+    return (
+      <div className="px-6 py-16 text-center">
+        <p className="font-semibold">{t("Couldn't load saved posts")}</p>
+        <button onClick={load} className="mt-4 rounded-full bg-white px-5 py-2 font-semibold text-black">
+          {t("Try again")}
+        </button>
+      </div>
+    );
   if (!rows.length)
     return (
       <div className="px-6 py-16 text-center">
@@ -301,10 +350,11 @@ function ShortTeaser({ p }: { p: Post }) {
   const t = useT();
   const author = useApp((s) => s.profiles[p.author_id]);
   const m = p.media[0];
+  if (!m) return null;
   return (
     <button onClick={() => gramGo({ view: "shorts", start: p.id })} className="relative mx-auto block aspect-[9/14] w-full max-w-[380px] overflow-hidden bg-black sm:rounded-2xl">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={mediaUrl(m.type === "video" ? m.poster : m.path)} alt="" loading="lazy" className="h-full w-full object-cover" />
+      <img src={mediaUrl(coverPath(m))} alt="" loading="lazy" className="h-full w-full object-cover" />
       <span className="absolute top-3 left-3 flex items-center gap-1 rounded-md bg-black/55 px-2.5 py-1 text-xs font-semibold text-white">
         <Clapperboard className="size-3.5" /> {t("Short")}
       </span>
@@ -333,15 +383,30 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
   const t = useT();
   const discover = useFeed("discover", null);
   const [filterRows, setFilterRows] = useState<Post[] | null>(null);
+  const [filterDone, setFilterDone] = useState(true);
   const [q, setQ] = useState(tag ?? "");
   const [prefs, setPrefs] = useState<GramGenre[]>([]);
   const [people, setPeople] = useState<GramPerson[]>([]);
+  const filterBusy = useRef(false);
   useEffect(() => {
     setQ(tag ?? "");
   }, [tag]);
   useEffect(() => {
     setPrefs(getGenrePrefs());
   }, []);
+  const loadFilter = useCallback(
+    async (reset: boolean) => {
+      if (!tag && !mood && !genre) return;
+      if (filterBusy.current && !reset) return;
+      filterBusy.current = true;
+      const before = reset ? null : oldestCreatedAt(filterRows ?? []);
+      const next = await (genre ? postsByGenre(genre, before) : mood ? postsByMood(mood, before) : postsByTag(tag!, before));
+      setFilterRows((r) => (reset ? next : mergeUniqueById(r ?? [], next)));
+      setFilterDone(next.length < (genre ? 40 : 30));
+      filterBusy.current = false;
+    },
+    [tag, mood, genre, filterRows],
+  );
   useEffect(() => {
     const needle = q.replace(/^[@#]/, "").trim();
     if (needle.length < 2 || tag || mood || genre) {
@@ -354,11 +419,14 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
   useEffect(() => {
     if (!tag && !mood && !genre) {
       setFilterRows(null);
+      setFilterDone(true);
       return;
     }
     setFilterRows(null);
-    void (genre ? postsByGenre(genre) : mood ? postsByMood(mood) : postsByTag(tag!)).then(setFilterRows);
-  }, [tag, mood, genre]);
+    setFilterDone(false);
+    filterBusy.current = false;
+    void loadFilter(true);
+  }, [tag, mood, genre]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = tag || mood || genre ? filterRows : discover.rows;
   const trending = ["hiphop", "trap", "phonk", "electronic", "pop", "nexus", "shorts", "music", "live"];
@@ -426,9 +494,16 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
                   e.preventDefault();
                   setPrefs(toggleGenrePref(g.id));
                 }}
+                onPointerDown={(e) => {
+                  if (e.pointerType === "mouse") return;
+                  const hold = window.setTimeout(() => setPrefs(toggleGenrePref(g.id)), 480);
+                  const clear = () => window.clearTimeout(hold);
+                  e.currentTarget.addEventListener("pointerup", clear, { once: true });
+                  e.currentTarget.addEventListener("pointerleave", clear, { once: true });
+                }}
                 className={cn("rounded-full px-3 py-1 text-xs font-semibold", genre === g.id ? "text-black" : prefs.includes(g.id) ? "ring-1 ring-white/40 bg-white/10 text-white" : "bg-white/5 text-white/60 hover:bg-white/10")}
                 style={genre === g.id ? { background: g.hue } : undefined}
-                title={`Browse ${g.label} · right-click to pin for For you`}
+                title={`Browse ${g.label} · hold or right-click to pin for For you`}
               >
                 {g.label}
               </button>
@@ -479,11 +554,12 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
           <div className="mt-3 grid grid-cols-3 gap-0.5">
             {rows.map((p, k) => {
               const m = p.media[0];
+              if (!m) return null;
               const tall = p.kind === "short" && k % 5 === 2;
               return (
-                <button key={p.id} onClick={() => gramGo(p.kind === "short" ? { view: "shorts", start: p.id } : { view: "post", id: p.id })} className={cn("group relative overflow-hidden bg-black", tall ? "row-span-2" : "aspect-square")}>
+                <button key={p.id} onClick={() => gramGo(p.kind === "short" ? { view: "shorts", start: p.id } : { view: "post", id: p.id })} className={cn("group relative overflow-hidden bg-black", tall ? "row-span-2 min-h-full" : "aspect-square")}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={mediaUrl(m.type === "video" ? m.poster : m.path)} alt={m.alt || p.caption || ""} loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
+                  <img src={mediaUrl(coverPath(m))} alt={m.alt || p.caption || ""} loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
                   {p.kind === "short" && <Clapperboard className="absolute top-1.5 right-1.5 size-4 text-white drop-shadow" />}
                   {p.kind === "post" && p.media.length > 1 && <span className="absolute top-1.5 right-1.5 rounded bg-black/50 px-1 text-[10px] font-bold text-white">{p.media.length}</span>}
                   <span className="absolute inset-0 hidden items-center justify-center gap-1 bg-black/40 text-sm font-bold text-white group-hover:flex">
@@ -494,6 +570,7 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
             })}
           </div>
           {!tag && !mood && !genre && !discover.done && <Sentinel onHit={discover.more} />}
+          {(tag || mood || genre) && !filterDone && <Sentinel onHit={() => void loadFilter(false)} />}
         </>
       )}
     </div>
@@ -541,9 +618,9 @@ function Insights() {
             {top.map((p) => {
               const m = p.media[0];
               return (
-                <button key={p.id} onClick={() => gramGo({ view: "post", id: p.id })} className="flex w-full items-center gap-3 rounded-xl bg-white/5 p-2 text-left hover:bg-white/8">
+                <button key={p.id} onClick={() => gramGo(p.kind === "short" ? { view: "shorts", start: p.id } : { view: "post", id: p.id })} className="flex w-full items-center gap-3 rounded-xl bg-white/5 p-2 text-left hover:bg-white/8">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={mediaUrl(m?.type === "video" ? m.poster : m?.path)} alt="" className="size-14 rounded-lg object-cover" />
+                  <img src={mediaUrl(coverPath(m))} alt="" className="size-14 rounded-lg object-cover" />
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-1 text-sm font-medium">{p.caption || (p.kind === "short" ? "Short" : "Post")}</span>
                     <span className="mt-0.5 block text-xs text-white/45">

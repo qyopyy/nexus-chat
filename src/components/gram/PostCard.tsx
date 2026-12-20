@@ -7,7 +7,7 @@ import { myRank } from "@/lib/admin";
 import { boostGramPost, can, isBoosted } from "@/lib/privileges";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
-import { addComment, ago, comments, extractHashtags, fmt, GRAM_GENRES, GRAM_MOODS, gramGo, isSaved, mediaUrl, publicContentUrl, publicProfileUrl, removeComment, removePost, reportPost, resolvePostGenre, setLike, setSave, useGram, type Comment, type Post } from "@/lib/gram";
+import { addComment, ago, comments, countView, coverPath, extractHashtags, fmt, GRAM_GENRES, GRAM_MOODS, gramGo, mediaUrl, publicContentUrl, publicProfileUrl, removeComment, removePost, reportPost, resolvePostGenre, setLike, setSave, shareLink, useGram, type Comment, type Post } from "@/lib/gram";
 import { editGramCaption, hideGramPost } from "@/lib/gramSocial";
 import { threadComments } from "@/lib/gramSocialCore";
 import Avatar from "@/components/ui/Avatar";
@@ -55,15 +55,43 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(post.caption);
   const [share, setShare] = useState(false);
+  const [commentCount, setCommentCount] = useState(post.comment_count);
   const lastTap = useRef(0);
+  const swipeX = useRef<number | null>(null);
+  const mediaBox = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const viewed = useRef(false);
   const m = post.media[i];
   const mine = post.author_id === meId;
 
   useEffect(() => {
-    void isSaved(post.id).then(setSaved);
-  }, [post.id]);
+    setLiked(!!post.liked);
+    setLikes(post.like_count);
+    setSaved(!!post.saved);
+    setCommentCount(post.comment_count);
+    setCaption(post.caption);
+    setI(0);
+  }, [post.id, post.liked, post.like_count, post.saved, post.comment_count, post.caption]);
   useEffect(() => {
     setBoosted(isBoosted(post.id));
+  }, [post.id]);
+  useEffect(() => {
+    const el = mediaBox.current;
+    if (!el) return;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        const v = videoRef.current;
+        if (e.isIntersecting && e.intersectionRatio > 0.45) {
+          if (!viewed.current) {
+            viewed.current = true;
+            countView(post.id);
+          }
+        } else v?.pause();
+      },
+      { threshold: [0, 0.45, 1] },
+    );
+    io.observe(el);
+    return () => io.disconnect();
   }, [post.id]);
 
   const toggle = (force?: boolean) => {
@@ -72,7 +100,11 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
     haptic.light();
     setLiked(on);
     setLikes((n) => n + (on ? 1 : -1));
-    void setLike(post.id, on);
+    void setLike(post.id, on).then((ok) => {
+      if (ok) return;
+      setLiked(!on);
+      setLikes((n) => n + (on ? -1 : 1));
+    });
   };
   const tap = () => {
     const now = Date.now();
@@ -198,11 +230,28 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
         </div>
       </header>
 
-      <div className="relative bg-black select-none" onClick={tap}>
-        {m.type === "video" ? (
+      <div
+        ref={mediaBox}
+        className="relative bg-black select-none"
+        onClick={tap}
+        onPointerDown={(e) => {
+          swipeX.current = e.clientX;
+        }}
+        onPointerUp={(e) => {
+          if (swipeX.current == null || post.media.length < 2) return;
+          const dx = e.clientX - swipeX.current;
+          swipeX.current = null;
+          if (dx < -48 && i < post.media.length - 1) setI(i + 1);
+          if (dx > 48 && i > 0) setI(i - 1);
+        }}
+      >
+        {!m ? (
+          <div className="grid h-64 place-items-center text-sm text-white/45">Media unavailable</div>
+        ) : m.type === "video" ? (
           <video
+            ref={videoRef}
             src={mediaUrl(m.path)}
-            poster={mediaUrl(m.poster)}
+            poster={mediaUrl(coverPath(m))}
             controls
             playsInline
             preload="metadata"
@@ -239,7 +288,7 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
           )}
         </div>
         <div className="absolute top-3 right-3 flex items-center gap-1.5">
-          {m.type === "video" && myRank() >= 1 && (
+          {m?.type === "video" && myRank() >= 1 && (
             <a
               href={mediaUrl(m.path)}
               download={`nexusgram-${post.id.slice(0, 8)}.mp4`}
@@ -294,8 +343,9 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
           </button>
           <button
             onClick={() => {
-              void navigator.clipboard.writeText(publicContentUrl(post.id));
-              toast("Share link copied", "success");
+              void shareLink(publicContentUrl(post.id), post.caption || "NexusGram").then((how) => {
+                if (how === "copied") toast("Share link copied", "success");
+              });
             }}
             className="tap-target grid place-items-center rounded-full active:scale-90"
             aria-label="Share"
@@ -317,10 +367,9 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
           <button
             onClick={async () => {
               const on = !saved;
-              if (await setSave(post.id, on)) {
-                setSaved(on);
-                haptic.light();
-              }
+              setSaved(on);
+              haptic.light();
+              if (!(await setSave(post.id, on))) setSaved(!on);
             }}
             className="tap-target ml-auto grid place-items-center rounded-full active:scale-90"
             aria-label={saved ? "Unsave" : "Save"}
@@ -365,13 +414,13 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
             ))}
           </div>
         )}
-        {post.comment_count > 0 && (
+        {commentCount > 0 && (
           <button onClick={() => setShowComments(true)} className="px-1 pt-1 text-sm text-sub">
-            View all {post.comment_count} comments
+            View all {commentCount} comments
           </button>
         )}
       </div>
-      {showComments && <CommentsSheet post={post} onClose={() => setShowComments(false)} />}
+      {showComments && <CommentsSheet post={post} commentCount={commentCount} onCount={setCommentCount} onClose={() => setShowComments(false)} />}
       <GramShare postId={post.id} open={share} onClose={() => setShare(false)} />
     </article>
   );
@@ -414,7 +463,7 @@ function CaptionText({ text }: { text: string }) {
   );
 }
 
-export function CommentsSheet({ post, onClose }: { post: Post; onClose: () => void }) {
+export function CommentsSheet({ post, onClose, onCount }: { post: Post; onClose: () => void; commentCount?: number; onCount?: (n: number) => void }) {
   const meId = useApp((s) => s.userId);
   const [rows, setRows] = useState<Comment[] | null>(null);
   const [text, setText] = useState("");
@@ -450,7 +499,18 @@ export function CommentsSheet({ post, onClose }: { post: Post; onClose: () => vo
                   </button>
                 </div>
                 {(c.author_id === meId || post.author_id === meId) && (
-                  <button onClick={async () => (await removeComment(c.id)) && setRows((r) => (r ?? []).filter((x) => x.id !== c.id && x.parent_id !== c.id))} className="text-sub opacity-0 group-hover:opacity-100 hover:text-dnd" aria-label="Delete comment">
+                  <button
+                    onClick={async () => {
+                      if (!(await removeComment(c.id))) return;
+                      setRows((r) => {
+                        const next = (r ?? []).filter((x) => x.id !== c.id && x.parent_id !== c.id);
+                        onCount?.(next.length);
+                        return next;
+                      });
+                    }}
+                    className="text-sub opacity-100 sm:opacity-0 sm:group-hover:opacity-100 hover:text-dnd"
+                    aria-label="Delete comment"
+                  >
                     <Trash2 className="size-4" />
                   </button>
                 )}
@@ -464,7 +524,11 @@ export function CommentsSheet({ post, onClose }: { post: Post; onClose: () => vo
             if (!text.trim()) return;
             const c = await addComment(post.id, text, replyTo ? (replyTo.parent_id ?? replyTo.id) : null);
             if (c) {
-              setRows((r) => [...(r ?? []), c]);
+              setRows((r) => {
+                const next = [...(r ?? []), c];
+                onCount?.(next.length);
+                return next;
+              });
               setText("");
               setReplyTo(null);
             }

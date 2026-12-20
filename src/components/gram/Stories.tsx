@@ -5,7 +5,7 @@ import { Eye, Heart, Link2, MessageCircle, Plus, Trash2, Volume2, VolumeX, X } f
 import { useApp, toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
-import { ago, gramGo, likeStory, mediaUrl, myStoryState, publicContentUrl, removeStory, storiesOf, storyTray, storyViewers, useGram, viewStory, type Story, type TrayItem } from "@/lib/gram";
+import { ago, gramGo, likeStory, mediaUrl, myStoryState, publicContentUrl, removeStory, shareLink, storiesOf, storyTray, storyViewers, useGram, viewStory, type Story, type TrayItem } from "@/lib/gram";
 import { openConversation, sendMessage } from "@/lib/data";
 import { supabase } from "@/lib/supabase";
 import Avatar from "@/components/ui/Avatar";
@@ -161,6 +161,13 @@ export function StoryViewer() {
       v.removeEventListener("canplay", onCanPlay);
     };
   }, [hold, viewers, muted, s?.id, s?.media.type]);
+  const go = (d: number) => {
+    if (!stories) return;
+    const n = i + d;
+    if (n < 0) prevAuthor();
+    else if (n >= stories.length) nextAuthor();
+    else setI(n);
+  };
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
@@ -169,15 +176,7 @@ export function StoryViewer() {
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  });
-
-  const go = (d: number) => {
-    if (!stories) return;
-    const n = i + d;
-    if (n < 0) prevAuthor();
-    else if (n >= stories.length) nextAuthor();
-    else setI(n);
-  };
+  }, [close, stories, i, st]);
 
   if (!st || !author) return null;
   const p = useApp.getState().profiles[author];
@@ -312,8 +311,9 @@ export function StoryViewer() {
                 </button>
                 <button
                   onClick={() => {
-                    void navigator.clipboard.writeText(publicContentUrl(s.id));
-                    toast("Story link copied (/n/…)", "success");
+                    void shareLink(publicContentUrl(s.id), "NexusGram story").then((how) => {
+                      if (how === "copied") toast("Story link copied (/n/…)", "success");
+                    });
                   }}
                   className="tap-target grid place-items-center rounded-full bg-white/15"
                   aria-label="Copy share link"
@@ -348,8 +348,9 @@ export function StoryViewer() {
                 </button>
                 <button
                   onClick={() => {
-                    void navigator.clipboard.writeText(publicContentUrl(s.id));
-                    toast("Story link copied", "success");
+                    void shareLink(publicContentUrl(s.id), "NexusGram story").then((how) => {
+                      if (how === "copied") toast("Story link copied", "success");
+                    });
                   }}
                   className="tap-target grid place-items-center rounded-full active:scale-90"
                   aria-label="Share"

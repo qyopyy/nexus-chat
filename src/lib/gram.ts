@@ -8,6 +8,22 @@ import { useApp, toast } from "@/store/app";
 import { loadProfiles } from "./data";
 import { compressImage, compressVideo } from "./compressMedia";
 import { genrePinLimit, isBoosted } from "./privileges";
+import {
+  ago as agoCore,
+  captionHasHashtag,
+  extractHashtags as extractHashtagsCore,
+  feedRequestBefore,
+  fmt as fmtCore,
+  insertGrantBlocked,
+  isMemoryOnLocalDay,
+  mediaKind as mediaKindCore,
+} from "./gramCore";
+
+export { captionHasHashtag, coverPath, feedPageDone, feedRequestBefore, mergeUniqueById, oldestCreatedAt, shareLink } from "./gramCore";
+export const extractHashtags = extractHashtagsCore;
+export const mediaKind = mediaKindCore;
+export const fmt = fmtCore;
+export const ago = agoCore;
 
 export type Media = {
   path: string;
@@ -199,10 +215,6 @@ export type GramRoute =
   | { view: "admin" }
   | { view: "activity" };
 
-export function extractHashtags(text: string): string[] {
-  const found = text.match(/#[\p{L}\p{N}_]+/gu) ?? [];
-  return [...new Set(found.map((t) => t.slice(1).toLowerCase()))].slice(0, 20);
-}
 export const useGram = create<{
   stack: GramRoute[];
   story: { authors: string[]; index: number } | null;
@@ -235,26 +247,11 @@ export const appContentUrl = (id: string) => `${typeof window !== "undefined" ? 
 /** Legacy aliases — /g and /gram/p still work */
 export const publicPostUrl = (id: string) => publicContentUrl(id);
 export const appPostUrl = (id: string) => `${typeof window !== "undefined" ? window.location.origin : "https://nexusproject.cc"}/gram/c/${id}`;
-export const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}K` : String(n));
-export const ago = (d: string) => {
-  const s = (Date.now() - new Date(d).getTime()) / 1000;
-  return s < 60 ? "now" : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : s < 604800 ? `${Math.floor(s / 86400)}d` : new Date(d).toLocaleDateString([], { month: "short", day: "numeric" });
+const me = () => {
+  const id = useApp.getState().userId;
+  if (!id) throw new Error("Sign in to use NexusGram");
+  return id;
 };
-const me = () => useApp.getState().userId!;
-
-const VIDEO_EXT = /^(mp4|m4v|mov|webm|mkv|avi|3gp|3g2)$/i;
-const IMAGE_EXT = /^(jpe?g|png|gif|webp|heic|heif|bmp|avif)$/i;
-
-/** browsers (esp. iOS) often leave File.type empty — infer from the name */
-export function mediaKind(file: File): "video" | "image" | null {
-  const t = (file.type || "").toLowerCase();
-  if (t.startsWith("video/")) return "video";
-  if (t.startsWith("image/")) return "image";
-  const ext = (file.name.split(".").pop() || "").toLowerCase();
-  if (VIDEO_EXT.test(ext)) return "video";
-  if (IMAGE_EXT.test(ext)) return "image";
-  return null;
-}
 function mimeFor(file: File, kind: "video" | "image") {
   if (file.type) return file.type;
   const ext = (file.name.split(".").pop() || "").toLowerCase();
@@ -372,7 +369,7 @@ export async function createPost(
   if (genre) row.genre = genre;
   let { data, error } = await supabase.from("gram_posts").insert(row).select().single();
   // mood/remix/genre columns may not be migrated yet — retry without them
-  if (error && (opts?.mood || opts?.remixOf || genre) && /mood|remix_of|genre|schema|column/i.test(error.message + (error as { details?: string }).details)) {
+  if (error && (opts?.mood || opts?.remixOf || genre) && insertGrantBlocked(error.message + ((error as { details?: string }).details ?? ""))) {
     delete row.mood;
     delete row.remix_of;
     delete row.genre;
@@ -396,10 +393,9 @@ export async function postsByTag(tag: string, before?: string | null) {
     toast(errorText(error), "error");
     return [];
   }
-  const rows = (data ?? []) as Post[];
-  void loadProfiles([...new Set(rows.map((r) => r.author_id))]);
+  const rows = ((data ?? []) as Post[]).filter((p) => captionHasHashtag(p.caption, clean));
   const { withoutHiddenPosts } = await import("./gramSocial");
-  return withoutHiddenPosts(rows);
+  return withoutHiddenPosts(await hydratePosts(rows));
 }
 
 export async function postsByMood(mood: GramMood, before?: string | null) {
@@ -410,10 +406,8 @@ export async function postsByMood(mood: GramMood, before?: string | null) {
     toast(errorText(error), "error");
     return [];
   }
-  const rows = (data ?? []) as Post[];
-  void loadProfiles([...new Set(rows.map((r) => r.author_id))]);
   const { withoutHiddenPosts } = await import("./gramSocial");
-  return withoutHiddenPosts(rows);
+  return withoutHiddenPosts(await hydratePosts((data ?? []) as Post[]));
 }
 
 export async function postsByGenre(genre: GramGenre, before?: string | null) {
@@ -436,10 +430,8 @@ export async function postsByGenre(genre: GramGenre, before?: string | null) {
     toast(errorText(error), "error");
     return [];
   }
-  const rows = rankPosts((data ?? []) as Post[], [genre]);
-  void loadProfiles([...new Set(rows.map((r) => r.author_id))]);
   const { withoutHiddenPosts } = await import("./gramSocial");
-  return withoutHiddenPosts(rows);
+  return withoutHiddenPosts(await hydratePosts(rankPosts((data ?? []) as Post[], [genre])));
 }
 
 export async function myCreatorInsights() {
@@ -473,38 +465,63 @@ export async function myCreatorInsights() {
 export async function memoryLane() {
   const uid = me();
   const now = new Date();
-  const mmdd = `${String(now.getUTCMonth() + 1).padStart(2, "0")}-${String(now.getUTCDate()).padStart(2, "0")}`;
   const { data, error } = await supabase.from("gram_posts").select("*").eq("author_id", uid).order("created_at", { ascending: false }).limit(250);
   if (error) {
     toast(errorText(error), "error");
     return [] as Post[];
   }
-  const year = now.getUTCFullYear();
-  return ((data ?? []) as Post[]).filter((p) => {
-    const d = new Date(p.created_at);
-    return d.getUTCFullYear() < year && p.created_at.slice(5, 10) === mmdd;
-  });
+  return hydratePosts(((data ?? []) as Post[]).filter((p) => isMemoryOnLocalDay(p.created_at, now)));
 }
+
+async function hydratePosts(rows: Post[]): Promise<Post[]> {
+  if (!rows.length) return rows;
+  const ids = rows.map((r) => r.id);
+  const uid = useApp.getState().userId;
+  const extraP = supabase.from("gram_posts").select("id, mood, genre, remix_of").in("id", ids);
+  const savesP = uid ? supabase.from("gram_saves").select("post_id").eq("user_id", uid).in("post_id", ids) : Promise.resolve({ data: [] as { post_id: string }[] });
+  const likesP = uid ? supabase.from("gram_likes").select("post_id").eq("user_id", uid).in("post_id", ids) : Promise.resolve({ data: [] as { post_id: string }[] });
+  const [extra, saves, likes] = await Promise.all([extraP, savesP, likesP]);
+  const extraMap = new Map((extra.data ?? []).map((r) => [r.id as string, r as { mood?: Post["mood"]; genre?: Post["genre"]; remix_of?: string | null }]));
+  const saved = new Set((saves.data ?? []).map((r) => r.post_id as string));
+  const liked = new Set((likes.data ?? []).map((r) => r.post_id as string));
+  const hydrated = rows.map((p) => {
+    const more = extraMap.get(p.id);
+    return {
+      ...p,
+      mood: p.mood ?? more?.mood ?? null,
+      genre: p.genre ?? more?.genre ?? null,
+      remix_of: p.remix_of ?? more?.remix_of ?? null,
+      saved: p.saved ?? saved.has(p.id),
+      liked: p.liked ?? liked.has(p.id),
+    };
+  });
+  void loadProfiles([...new Set(hydrated.map((r) => r.author_id))]);
+  return hydrated;
+}
+
 export async function feed(scope: "following" | "discover", kind: "post" | "short" | null, before?: string | null) {
-  const { data, error } = await supabase.rpc("gram_feed", { p_scope: scope, p_kind: kind, p_before: before ?? null, p_limit: scope === "discover" ? 28 : 15 });
+  const limit = scope === "discover" ? 24 : 15;
+  const { data, error } = await supabase.rpc("gram_feed", {
+    p_scope: scope,
+    p_kind: kind,
+    p_before: feedRequestBefore(scope, before),
+    p_limit: limit,
+  });
   if (error) {
     toast(errorText(error), "error");
-    return [];
+    throw new Error(errorText(error));
   }
   let rows = (data ?? []) as Post[];
-  // Discover: re-rank by music genre affinity + engagement algorithm
-  if (scope === "discover" && !before) rows = rankPosts(rows).slice(0, 18);
-  else if (scope === "discover") rows = rankPosts(rows);
-  void loadProfiles([...new Set(rows.map((r) => r.author_id))]);
+  // Discover: re-rank the newest page by music genre affinity + engagement
+  if (scope === "discover") rows = rankPosts(rows);
   const { withoutHiddenPosts } = await import("./gramSocial");
-  return withoutHiddenPosts(rows);
+  return withoutHiddenPosts(await hydratePosts(rows));
 }
 export async function getPost(id: string) {
   const { data } = await supabase.from("gram_posts").select("*").eq("id", id).maybeSingle();
   if (!data) return null;
-  const { data: l } = await supabase.from("gram_likes").select("post_id").eq("post_id", id).eq("user_id", me()).maybeSingle();
-  void loadProfiles([data.author_id as string]);
-  return { ...(data as Post), liked: !!l };
+  const [hydrated] = await hydratePosts([data as Post]);
+  return hydrated ?? null;
 }
 export async function removePost(id: string) {
   const { error } = await supabase.from("gram_posts").delete().eq("id", id);
@@ -514,7 +531,11 @@ export async function removePost(id: string) {
 export async function setLike(id: string, on: boolean) {
   const q = on ? supabase.from("gram_likes").insert({ post_id: id, user_id: me() }) : supabase.from("gram_likes").delete().eq("post_id", id).eq("user_id", me());
   const { error } = await q;
-  if (error && !/duplicate/i.test(error.message)) toast(errorText(error), "error");
+  if (error && !/duplicate/i.test(error.message)) {
+    toast(errorText(error), "error");
+    return false;
+  }
+  return true;
 }
 export const countView = (id: string) => void supabase.rpc("gram_view", { p_post: id });
 
@@ -642,11 +663,10 @@ export async function savedFeed(before?: string | null) {
     .map((r) => {
       const p = (r as { gram_posts: Post | Post[] | null }).gram_posts;
       const post = Array.isArray(p) ? p[0] : p;
-      return post ? ({ ...post, liked: false, saved: true } as Post) : null;
+      return post ? ({ ...post, saved: true } as Post) : null;
     })
     .filter(Boolean) as Post[];
-  void loadProfiles([...new Set(rows.map((r) => r.author_id))]);
-  return rows;
+  return hydratePosts(rows);
 }
 export async function reportPost(postId: string, reason: string) {
   const { error } = await supabase.from("gram_reports").insert({ post_id: postId, reporter_id: me(), reason: reason.trim().slice(0, 500) });
@@ -700,9 +720,7 @@ export async function recentGramPosts(limit = 40) {
     toast(errorText(error), "error");
     return [];
   }
-  const rows = (data ?? []) as Post[];
-  void loadProfiles([...new Set(rows.map((r) => r.author_id))]);
-  return rows;
+  return hydratePosts((data ?? []) as Post[]);
 }
 
 /** Recompress every live video story for the current user (hq / 60fps pipeline). */
@@ -771,10 +789,17 @@ export async function repairMyLiveStories(onStep?: (s: string) => void): Promise
 }
 
 const REPAIR_KEY = "nexus:gram-story-repair-v2";
-/** Run once per browser session when opening NexusGram */
+/** Run once per browser session when opening NexusGram, after the feed has painted */
 export function scheduleStoryRepair() {
   if (typeof window === "undefined") return;
   if (sessionStorage.getItem(REPAIR_KEY)) return;
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+  if (nav.connection?.saveData) return;
   sessionStorage.setItem(REPAIR_KEY, "1");
-  void repairMyLiveStories().catch(() => {});
+  const run = () => void repairMyLiveStories().catch(() => {});
+  window.setTimeout(() => {
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
+    if (idle) idle(run, { timeout: 12_000 });
+    else run();
+  }, 6000);
 }
