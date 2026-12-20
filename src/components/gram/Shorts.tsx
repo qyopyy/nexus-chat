@@ -6,7 +6,7 @@ import { useApp, toast } from "@/store/app";
 import { myRank } from "@/lib/admin";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
-import { countView, feed, fmt, getPost, gramGo, mediaUrl, publicContentUrl, setFollow, setLike, useGram, type Post } from "@/lib/gram";
+import { countView, coverPath, feed, feedPageDone, fmt, getPost, gramGo, mediaUrl, mergeUniqueById, oldestCreatedAt, publicContentUrl, setFollow, setLike, shareLink, useGram, type Post } from "@/lib/gram";
 import Avatar from "@/components/ui/Avatar";
 import { CommentsSheet } from "./PostCard";
 import YouTubeShorts from "./YouTubeShorts";
@@ -17,26 +17,40 @@ export default function Shorts({ start, mobile }: { start?: string; mobile?: boo
   const [rows, setRows] = useState<Post[] | null>(null);
   const [muted, setMuted] = useState(true);
   const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const loading = useRef(false);
+  const cursor = useRef<string | null>(null);
 
   const more = useCallback(async (reset = false) => {
-    if (loading.current) return;
+    if (loading.current && !reset) return;
     loading.current = true;
-    const before = reset ? null : rows?.[rows.length - 1]?.created_at ?? null;
-    const next = await feed("discover", "short", reset ? null : before);
-    if (reset && start) {
-      const first = await getPost(start);
-      if (first) next.unshift(first);
+    try {
+      const next = await feed("discover", "short", reset ? null : cursor.current);
+      if (reset && start) {
+        const first = await getPost(start);
+        if (first?.kind === "short") next.unshift(first);
+      }
+      cursor.current = oldestCreatedAt(next.filter((p) => p.id !== start)) ?? cursor.current;
+      setRows((r) => {
+        const all = reset ? next : mergeUniqueById(r ?? [], next);
+        const seen = new Set<string>();
+        return all.filter((p) => !seen.has(p.id) && seen.add(p.id));
+      });
+      setDone(feedPageDone(next.filter((p) => p.id !== start).length, 24));
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message || "Couldn't load Shorts");
+      if (reset) setRows([]);
+    } finally {
+      loading.current = false;
     }
-    setRows((r) => {
-      const all = reset ? next : [...(r ?? []), ...next];
-      const seen = new Set<string>();
-      return all.filter((p) => !seen.has(p.id) && seen.add(p.id));
-    });
-    if (next.length < 10) setDone(true);
-    loading.current = false;
-  }, [rows, start]);
-  useEffect(() => void more(true), []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [start]);
+  useEffect(() => {
+    cursor.current = null;
+    setRows(null);
+    setDone(false);
+    void more(true);
+  }, [more]);
 
   return (
     <div className="relative flex h-full flex-col bg-black">
@@ -60,6 +74,16 @@ export default function Shorts({ start, mobile }: { start?: string; mobile?: boo
         <YouTubeShorts mobile={mobile} />
       ) : rows === null ? (
         <div className="grid h-full place-items-center text-white/70">Loading Shorts…</div>
+      ) : error && !rows.length ? (
+        <div className="grid h-full place-items-center p-6 text-center text-white">
+          <div>
+            <p className="font-semibold">Couldn't load Shorts</p>
+            <p className="mt-1 text-sm text-white/60">{error}</p>
+            <button onClick={() => void more(true)} className="mt-3 rounded-full bg-white px-5 py-2 font-bold text-black">
+              Try again
+            </button>
+          </div>
+        </div>
       ) : !rows.length ? (
         <div className="grid h-full place-items-center p-6 text-center text-white">
           <div>
@@ -105,6 +129,7 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
   const counted = useRef(false);
   const lastTap = useRef(0);
   const m = p.media[0];
+  const [commentCount, setCommentCount] = useState(p.comment_count);
 
   useEffect(() => {
     const el = ref.current;
@@ -135,8 +160,20 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
     haptic.light();
     setLiked(on);
     setLikes((n) => n + (on ? 1 : -1));
-    void setLike(p.id, on);
+    void setLike(p.id, on).then((ok) => {
+      if (ok) return;
+      setLiked(!on);
+      setLikes((n) => n + (on ? -1 : 1));
+    });
   };
+
+  if (!m) {
+    return (
+      <div ref={ref} className="relative flex h-full w-full snap-start snap-always items-center justify-center bg-black text-white/60">
+        This Short is missing its video
+      </div>
+    );
+  }
 
   return (
     <div ref={ref} className="relative flex h-full w-full snap-start snap-always items-center justify-center overflow-hidden bg-black">
@@ -144,7 +181,7 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
         <video
           ref={vid}
           src={mediaUrl(m.path)}
-          poster={mediaUrl(m.poster)}
+          poster={mediaUrl(coverPath(m))}
           muted={muted}
           loop
           playsInline
@@ -215,15 +252,15 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
         <ActionBtn label={fmt(likes)} onClick={() => like()}>
           <Heart className={cn("size-7 drop-shadow sm:size-8", liked && "fill-[#ff3040] text-[#ff3040]")} />
         </ActionBtn>
-        <ActionBtn label={fmt(p.comment_count)} onClick={() => setComments(true)}>
+        <ActionBtn label={fmt(commentCount)} onClick={() => setComments(true)}>
           <MessageCircle className="size-7 -scale-x-100 drop-shadow sm:size-8" />
         </ActionBtn>
         <ActionBtn
           label="Share"
           onClick={() => {
-            if (!author) return;
-            void navigator.clipboard.writeText(publicContentUrl(p.id));
-            toast("Share link copied", "success");
+            void shareLink(publicContentUrl(p.id), p.caption || "NexusGram Short").then((how) => {
+              if (how === "copied") toast("Share link copied", "success");
+            });
           }}
         >
           <Share2 className="size-6 drop-shadow sm:size-7" />
@@ -248,7 +285,7 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
           <Plus className="size-6 rounded-lg bg-white/20 p-0.5 sm:size-7" />
         </ActionBtn>
       </div>
-      {comments && <CommentsSheet post={p} onClose={() => setComments(false)} />}
+      {comments && <CommentsSheet post={p} onCount={setCommentCount} onClose={() => setComments(false)} />}
     </div>
   );
 }

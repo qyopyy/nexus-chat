@@ -156,6 +156,9 @@ export default function Create() {
             placeholder={kind === "story" ? "Add text (optional)" : "Write a caption… use #tags"}
             className="mt-3 min-h-20 w-full rounded-xl border border-line bg-transparent px-3 py-2 text-sm outline-none focus:border-accent"
           />
+          <p className="mt-1 text-right text-[11px] text-sub">
+            {caption.length}/{kind === "story" ? 200 : 2200}
+          </p>
 
           {kind !== "story" && (
             <div className="mt-2 flex flex-wrap gap-1.5">

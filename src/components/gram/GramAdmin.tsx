@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import {
   adminSetUsername,
   gramAdminStats,
+  coverPath,
   gramGo,
   listOpenReports,
   mediaUrl,
@@ -98,7 +99,7 @@ function RecentPosts() {
           <div key={p.id} className="flex items-center gap-3 px-4 py-3">
             <button onClick={() => gramGo(p.kind === "short" ? { view: "shorts", start: p.id } : { view: "post", id: p.id })} className="size-14 shrink-0 overflow-hidden rounded-xl bg-black">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={mediaUrl(m?.type === "video" ? m.poster : m?.path)} alt="" className="size-full object-cover" />
+              <img src={mediaUrl(coverPath(m))} alt="" className="size-full object-cover" />
             </button>
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold">@{profiles[p.author_id]?.username ?? "…"} · {p.kind}</div>
