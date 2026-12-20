@@ -130,6 +130,34 @@ async function bucketConfig() {
   const [token, bucket] = await Promise.all([setting("acr_token"), setting("acr_bucket")]);
   return token && bucket ? { token, bucket } : null;
 }
+
+/** Single vault objects download as-is. Larger originals are stored as parts plus a `.parts.json` manifest. */
+async function downloadShieldVault(path: string): Promise<Blob | null> {
+  const pull = async (objectPath: string) => {
+    const { data, error } = await admin.storage.from("shield-vault").download(objectPath);
+    if (error || !data) return null;
+    return data;
+  };
+  if (!path.endsWith(".parts.json")) return pull(path);
+  const manifestBlob = await pull(path);
+  if (!manifestBlob) return null;
+  let parts: string[] = [];
+  try {
+    const parsed = JSON.parse(await manifestBlob.text()) as { v?: number; parts?: unknown };
+    if (parsed?.v !== 1 || !Array.isArray(parsed.parts)) return null;
+    parts = parsed.parts.filter((p): p is string => typeof p === "string" && p.length > 0);
+  } catch {
+    return null;
+  }
+  if (!parts.length) return null;
+  const blobs: Blob[] = [];
+  for (const part of parts) {
+    const blob = await pull(part);
+    if (!blob) return null;
+    blobs.push(blob);
+  }
+  return new Blob(blobs);
+}
 async function acrConsole(path: string, token: string, init: RequestInit = {}) {
   const res = await fetch(CONSOLE + path, { ...init, headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(init.headers ?? {}) } });
   const text = await res.text();
@@ -230,8 +258,8 @@ Deno.serve(async (req: Request) => {
         }
         await mark({ acr_status: "pending", acr_error: null });
         try {
-          const { data: blob, error } = await admin.storage.from("shield-vault").download(w.file_path);
-          if (error || !blob) throw new HttpError(500, "Couldn't read the vault copy");
+          const blob = await downloadShieldVault(w.file_path);
+          if (!blob) throw new HttpError(500, "Couldn't read the vault copy");
           const form = new FormData();
           form.append("file", blob, w.file_name ?? "audio");
           form.append("title", `${w.title}${w.artist ? ` — ${w.artist}` : ""}`.slice(0, 200));

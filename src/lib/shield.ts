@@ -8,6 +8,7 @@
 
 import { useResumableUpload } from "./attachmentLimit";
 import { SHIELD_FILE_MAX } from "./shieldLimit";
+import { isVaultManifestPath, parseVaultManifest, planVaultUpload, vaultManifest, vaultObjectPaths } from "./shieldVault";
 import { cleanCredits, type Credit } from "./shieldPro";
 import { resumableStorageUpload, xhrStorageUpload } from "./storageUpload";
 import { supabase, errorText } from "./supabase";
@@ -359,10 +360,43 @@ export const saveCredits = (id: string, credits: Credit[]) => {
   return updateWork(id, { credits: c, ...(artist ? { artist: artist.slice(0, 200) } : {}) });
 };
 
+async function vaultManifestFor(path: string) {
+  if (!isVaultManifestPath(path)) return null;
+  const { data, error } = await supabase.storage.from("shield-vault").download(path);
+  if (error || !data) return null;
+  try {
+    return parseVaultManifest(JSON.parse(await data.text()));
+  } catch {
+    return null;
+  }
+}
+
+async function vaultObjectPathsFor(path: string) {
+  return vaultObjectPaths(path, await vaultManifestFor(path));
+}
+
+async function downloadVaultBlob(path: string, mime?: string | null) {
+  if (!isVaultManifestPath(path)) {
+    const { data, error } = await supabase.storage.from("shield-vault").download(path);
+    if (error || !data) return null;
+    return data;
+  }
+  const manifest = await vaultManifestFor(path);
+  if (!manifest) return null;
+  const parts: Blob[] = [];
+  for (const part of manifest.parts) {
+    const { data, error } = await supabase.storage.from("shield-vault").download(part);
+    if (error || !data) return null;
+    parts.push(data);
+  }
+  return new Blob(parts, { type: mime || manifest.mime || "application/octet-stream" });
+}
+
 export async function removeWork(w: ShieldWork) {
   await supabase.functions.invoke("audiocheck", { body: { action: "shield_remove", work_id: w.id } }).catch(() => null);
   const docs = await listDocs(w.id);
-  const paths = [...(w.file_path ? [w.file_path] : []), ...docs.map((d) => d.path)];
+  const vault = w.file_path ? await vaultObjectPathsFor(w.file_path) : [];
+  const paths = [...vault, ...docs.map((d) => d.path)];
   if (paths.length) await supabase.storage.from("shield-vault").remove(paths);
   const { error } = await supabase.from("shield_works").delete().eq("id", w.id);
   if (error) toast(errorText(error), "error");
@@ -370,8 +404,12 @@ export async function removeWork(w: ShieldWork) {
 }
 export async function vaultUrl(w: ShieldWork) {
   if (!w.file_path) return null;
-  const { data } = await supabase.storage.from("shield-vault").createSignedUrl(w.file_path, 600, { download: w.file_name ?? true });
-  return data?.signedUrl ?? null;
+  if (!isVaultManifestPath(w.file_path)) {
+    const { data } = await supabase.storage.from("shield-vault").createSignedUrl(w.file_path, 600, { download: w.file_name ?? true });
+    return data?.signedUrl ?? null;
+  }
+  const blob = await downloadVaultBlob(w.file_path, null);
+  return blob ? URL.createObjectURL(blob) : null;
 }
 
 // ------------------------------------------------------------------ ACRCloud custom bucket
@@ -443,6 +481,38 @@ async function putVault(path: string, file: Blob, contentType: string, onProgres
     timeoutMs: 20 * 60 * 1000,
     onProgress,
   });
+}
+
+/** Store a Shield original. Files over the live object cap are written as parts plus a manifest. */
+async function putVaultOriginal(basePath: string, file: File, onProgress?: (ratio: number) => void) {
+  const plan = planVaultUpload(basePath, file.size);
+  const uploaded: string[] = [];
+  try {
+    let sent = 0;
+    for (const part of plan.parts) {
+      const blob = file.slice(part.start, part.end, file.type || "application/octet-stream");
+      await putVault(part.path, blob, file.type || "application/octet-stream", (ratio) => {
+        onProgress?.((sent + ratio * blob.size) / file.size);
+      });
+      uploaded.push(part.path);
+      sent += blob.size;
+      onProgress?.(sent / file.size);
+    }
+    if (plan.manifest) {
+      const body = new Blob([JSON.stringify(vaultManifest(file.size, file.type, plan.parts.map((p) => p.path)))], { type: "application/json" });
+      await putVault(plan.filePath, body, "application/json");
+      uploaded.push(plan.filePath);
+    }
+    onProgress?.(1);
+    return plan.filePath;
+  } catch (e) {
+    if (uploaded.length) await supabase.storage.from("shield-vault").remove(uploaded);
+    const msg = (e as Error).message || "Upload failed";
+    if (/maximum size exceeded|payload too large|413/i.test(msg)) {
+      throw new Error("The vault rejected this file because it is over the current storage size limit");
+    }
+    throw e instanceof Error ? e : new Error(msg);
+  }
 }
 
 export async function uploadDoc(workId: string, file: File, kind: DocKind) {
@@ -517,14 +587,15 @@ export async function registerWork(file: File, meta: { title: string; artist?: s
       onStep({ step: "Saving the original to your private vault…", p: 0.55 });
       const ext = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
       const path = `${me}/${w.id}/original.${ext}`;
+      let stored = path;
       try {
-        await putVault(path, file, file.type || "application/octet-stream", (ratio) => {
+        stored = await putVaultOriginal(path, file, (ratio) => {
           onStep({ step: `Saving the original to your private vault… ${Math.round(ratio * 100)}%`, p: 0.55 + 0.14 * Math.min(1, ratio) });
         });
       } catch (e) {
         throw new Error(`Vault upload failed: ${(e as Error).message}`);
       }
-      const saved = await supabase.from("shield_works").update({ file_path: path }).eq("id", w.id);
+      const saved = await supabase.from("shield_works").update({ file_path: stored }).eq("id", w.id);
       if (saved.error) throw new Error(errorText(saved.error));
     }
     const B = 15000;

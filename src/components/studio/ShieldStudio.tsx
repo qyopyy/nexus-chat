@@ -475,7 +475,14 @@ function WorkRow({ w, mine, blocked, onChange, onRemoved }: { w: ShieldWork; min
                 <button
                   onClick={async () => {
                     const u = await vaultUrl(w);
-                    if (u) window.open(u, "_blank");
+                    if (!u) return;
+                    if (u.startsWith("blob:")) {
+                      const a = document.createElement("a");
+                      a.href = u;
+                      a.download = w.file_name ?? "original";
+                      a.click();
+                      setTimeout(() => URL.revokeObjectURL(u), 60_000);
+                    } else window.open(u, "_blank");
                   }}
                   className="flex items-center gap-1.5 rounded-full bg-hover px-4 py-2 text-sm font-semibold hover:bg-active"
                 >
