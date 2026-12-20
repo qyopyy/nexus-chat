@@ -1,5 +1,12 @@
 # Changelog
 
+## December 20, 2026 — Admin Ops, seven new games, cleaner menu, Power Desk
+
+- Admin Panel gains an Ops tab (staff only): health & growth pulse, moderation queue triage ranked by severity and age, audit explorer with CSV export, member risk lookup, and a usage watch with red flags. Read-only — actions stay in their own tabs, and no database migration is needed.
+- Seven new games in the Games tab: Sudoku (unique-solution generator, three difficulties), Word Forge (90-second letter-rack word game), Gem Cascade (match-3 with cascades), Echo Pads (sequence memory, optional sound), Lunar Lander (thrust/tilt/fuel physics), Nexus Defense (tower defense with three tower types and scaling waves), and Bubble Pop (aim-and-pop clusters with dropping floaters). Scores, local bests and challenges work like the other solo games.
+- The home menu is cleaner: tools are grouped under People, Create & share, Tools and Play with collapsible sections that remember their state, a "Find a tool" search filters by name or keyword, and any tool can be pinned to the top. Every existing route is still there.
+- New Power Desk at /power: a kanban board with priorities and due dates, a meeting agenda builder with action items, an event planner with RSVP and capacity/budget tracking, a packing list with gig/trip templates and bag weight, and flashcards with spaced repetition. Everything is saved on the device; no database migration.
+
 ## December 20, 2026 — Upload compression for the 50 MB Storage cap
 
 - Files over the live 50 MB Storage cap are compressed in steps until they fit, then uploaded. Chat, My Vault, Drive, Videos, Cloud, Acetate, and Untitled use the same fitter.

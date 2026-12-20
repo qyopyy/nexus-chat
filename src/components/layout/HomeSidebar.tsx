@@ -2,7 +2,7 @@
 
 import { emojiPlain } from "@/lib/customEmoji";
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, Phone, Radio, Search, ShieldCheck, SquarePen, Users, Zap } from "lucide-react";
+import { ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, Phone, Pin, Radio, Search, ShieldCheck, SquarePen, Users, Zap } from "lucide-react";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { useApp, openModal } from "@/store/app";
@@ -23,6 +23,8 @@ import { emptySearchCopy, listPreviewAuthor } from "@/lib/hundred";
 import { CatchUpCard } from "@/components/round/DeskCards";
 import DraftVaultCard from "@/components/chat/DraftVaultCard";
 import GlobalSearch from "@/components/chat/GlobalSearch";
+import { useStored } from "@/components/apps/pro/kit";
+import { filterMenuItems, groupMenuItems, pinnedFirst, togglePin, type MenuItemDef } from "@/lib/menuClean";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -57,6 +59,9 @@ export default function HomeSidebar() {
   const [reorderChats, setReorderChats] = useState(false);
   const [globalSearch, setGlobalSearch] = useState(false);
   const panelOn = useDistributionPanelEnabled();
+  const [menuQuery, setMenuQuery] = useState("");
+  const [menuPins, setMenuPins] = useStored<string[]>("menu.pins", []);
+  const [openGroups, setOpenGroups] = useStored<Record<string, boolean>>("menu.groups", { people: true, create: true, tools: true, play: false });
 
   const titleOf = (c: ChatListItem) =>
     c.kind === "dm" ? profiles[c.other_user_id ?? ""]?.display_name ?? "Direct message" : c.name ?? "Group";
@@ -231,59 +236,89 @@ export default function HomeSidebar() {
       )}
       <StatusTray />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-        {/* Discord friends entry */}
-        <button
-          onClick={() => openConversation(null, null)}
-          className={cn(
-            "mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition",
-            conversationId === null ? "bg-active text-white" : "text-sub hover:bg-hover hover:text-txt",
-          )}
-        >
-          <Users className="size-5" />
-          <span className="flex-1 font-medium">Friends</span>
-          {pending > 0 && <span className="rounded-full bg-dnd px-1.5 text-xs font-bold text-white">{pending}</span>}
-        </button>
-
-        <a href="/share" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
-          <Radio className="size-5 text-[#c6b8ff]" />
-          <span className="flex-1 font-medium">Share &amp; Drop</span>
-        </a>
-        <a href="/playgta" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
-          <Gamepad2 className="size-5 text-[#f59e0b]" />
-          <span className="flex-1 font-medium">PlayGTA</span>
-        </a>
-        <a href="/guard" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
-          <ShieldCheck className="size-5 text-[#34d399]" />
-          <span className="flex-1 font-medium">Nexus Guard</span>
-        </a>
-        <a href="/convert" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
-          <Film className="size-5 text-[#fb7185]" />
-          <span className="flex-1 font-medium">Video converter</span>
-        </a>
-        <a href="/power" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
-          <Zap className="size-5 text-[#ffd400]" />
-          <span className="flex-1 font-medium">Power Desk</span>
-        </a>
-        <a href="/phone" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
-          <Phone className="size-5 text-[#c6b8ff]" />
-          <span className="flex-1 font-medium">Phone Link</span>
-        </a>
-
-        <a href="/presave/index.html" className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt">
-          <Link2 className="size-5 text-[#c6b8ff]" />
-          <span className="flex-1 font-medium">Pre-save links</span>
-        </a>
-
-        {panelOn && (
-          <button
-            type="button"
-            onClick={() => openDistributionHub()}
-            className="car-extra mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sub transition hover:bg-hover hover:text-txt"
-          >
-            <Disc3 className="size-5 text-[#e4a15a]" />
-            <span className="flex-1 font-medium">Panel</span>
-          </button>
-        )}
+        {/* Cleaner menu: grouped, searchable, pinnable — every route preserved */}
+        {(() => {
+          type Item = MenuItemDef & { icon: React.ReactNode; href?: string; onClick?: () => void; badge?: number; active?: boolean };
+          const items: Item[] = [
+            { id: "friends", label: "Friends", group: "people", keywords: "people dm requests", icon: <Users className="size-5" />, onClick: () => openConversation(null, null), badge: pending, active: conversationId === null },
+            { id: "share", label: "Share & Drop", group: "create", keywords: "file drop send share", icon: <Radio className="size-5 text-[#c6b8ff]" />, href: "/share" },
+            { id: "presave", label: "Pre-save links", group: "create", keywords: "music presave release link", icon: <Link2 className="size-5 text-[#c6b8ff]" />, href: "/presave/index.html" },
+            ...(panelOn ? [{ id: "panel", label: "Panel", group: "create" as const, keywords: "distribution music panel", icon: <Disc3 className="size-5 text-[#e4a15a]" />, onClick: () => openDistributionHub() }] : []),
+            { id: "power", label: "Power Desk", group: "tools", keywords: "kanban meeting event packing flashcards plan", icon: <Zap className="size-5 text-[#ffd400]" />, href: "/power" },
+            { id: "guard", label: "Nexus Guard", group: "tools", keywords: "safety security guard", icon: <ShieldCheck className="size-5 text-[#34d399]" />, href: "/guard" },
+            { id: "convert", label: "Video converter", group: "tools", keywords: "mov hevc mp4 video convert", icon: <Film className="size-5 text-[#fb7185]" />, href: "/convert" },
+            { id: "phone", label: "Phone Link", group: "tools", keywords: "phone ring device link", icon: <Phone className="size-5 text-[#c6b8ff]" />, href: "/phone" },
+            { id: "playgta", label: "PlayGTA", group: "play", keywords: "game city gta play", icon: <Gamepad2 className="size-5 text-[#f59e0b]" />, href: "/playgta" },
+          ];
+          const visibleItems = filterMenuItems(items, menuQuery);
+          const { pinned, rest } = pinnedFirst(visibleItems, menuPins);
+          const searching = menuQuery.trim().length > 0;
+          const renderItem = (item: Item) => {
+            const isPinned = menuPins.includes(item.id);
+            const inner = (
+              <>
+                {item.icon}
+                <span className="flex-1 truncate font-medium">{item.label}</span>
+                {!!item.badge && item.badge > 0 && <span className="rounded-full bg-dnd px-1.5 text-xs font-bold text-white">{item.badge}</span>}
+              </>
+            );
+            const cls = cn("flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-left transition", item.active ? "bg-active text-white" : "text-sub hover:bg-hover hover:text-txt");
+            return (
+              <div key={item.id} className="group/menu mb-1 flex items-stretch">
+                {item.href ? <a href={item.href} className={cls}>{inner}</a> : <button type="button" onClick={item.onClick} className={cls}>{inner}</button>}
+                <button
+                  type="button"
+                  title={isPinned ? `Unpin ${item.label}` : `Pin ${item.label} to top`}
+                  aria-label={isPinned ? `Unpin ${item.label}` : `Pin ${item.label} to top`}
+                  aria-pressed={isPinned}
+                  onClick={() => setMenuPins(togglePin(menuPins, item.id))}
+                  className={cn("grid w-8 shrink-0 place-items-center rounded-lg transition", isPinned ? "text-[#ffd400]" : "text-sub opacity-0 hover:bg-hover hover:text-txt focus:opacity-100 group-hover/menu:opacity-100")}
+                >
+                  <Pin className="size-3.5" />
+                </button>
+              </div>
+            );
+          };
+          return (
+            <div className="car-extra mb-2">
+              <div className="relative mb-1 px-1">
+                <Search className="absolute top-1/2 left-3.5 size-3.5 -translate-y-1/2 text-sub" />
+                <input
+                  value={menuQuery}
+                  onChange={(e) => setMenuQuery(e.target.value)}
+                  placeholder="Find a tool…"
+                  aria-label="Search menu tools"
+                  className="w-full rounded-full bg-rail py-1.5 pr-3 pl-8 text-sm outline-none ring-accent/60 placeholder:text-sub focus:ring-2"
+                />
+              </div>
+              {pinned.length > 0 && (
+                <div className="mb-1">
+                  <p className="px-3 pt-1 pb-0.5 text-[11px] font-bold tracking-wide text-sub uppercase">📌 Pinned</p>
+                  {pinned.map(renderItem)}
+                </div>
+              )}
+              {groupMenuItems(rest).map((group) => {
+                const open = searching || openGroups[group.id] !== false;
+                return (
+                  <div key={group.id} className="mb-1">
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      onClick={() => setOpenGroups({ ...openGroups, [group.id]: !open })}
+                      className="flex w-full items-center gap-1 px-3 pt-1.5 pb-0.5 text-left text-[11px] font-bold tracking-wide text-sub uppercase hover:text-txt"
+                    >
+                      <span className="flex-1">{group.label}</span>
+                      <span className="rounded-full bg-sub/20 px-1.5 text-[10px]">{group.items.length}</span>
+                      {open ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                    </button>
+                    {open && group.items.map(renderItem)}
+                  </div>
+                );
+              })}
+              {visibleItems.length === 0 && <p className="px-3 py-3 text-center text-sm text-sub">No tools match “{menuQuery}”.</p>}
+            </div>
+          );
+        })()}
 
         <div className="car-extra">
           <DraftVaultCard />

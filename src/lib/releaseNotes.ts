@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.20.0",
+  version: "1.21.0",
   items: [
+    {
+      title: "Seven new games, Admin Ops, cleaner menu",
+      body: "Sudoku, Word Forge, Gem Cascade, Echo Pads, Lunar Lander, Nexus Defense and Bubble Pop join the Games tab. Staff get an Admin Ops tab with growth pulse, report triage, audit explorer, member risk and usage watch. The home menu is grouped, searchable and pinnable, and the new Power Desk at /power adds a kanban board, meeting agendas, event RSVP, packing lists and flashcards.",
+    },
     {
       title: "Server bots, music, and moving backgrounds",
       body: "Staff can add every official bot to a server, including Mod, Welcome, Level, Poll, DJ, and Translate. Listen together has shuffle and repeat. GIF backgrounds stay animated, and Sakura, Ice, and Vinyl join the theme list.",

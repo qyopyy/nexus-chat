@@ -41,6 +41,7 @@ import DriftRush from "./DriftRush";
 import ClassicStrikeLauncher from "./classicstrike/ClassicStrikeLauncher";
 import IdleGameView from "./idle/IdleGameView";
 import { EchoPadsGame, GemCascadeGame, LunarLanderGame, SudokuGame, WordForgeGame } from "./power/PowerGames";
+import { BubblePopGame, TowerDefenseGame } from "./power/PowerGames2";
 import { SIM_GAMES } from "./idle/registry";
 
 const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; emoji: string; C: typeof Blocks | null; isNew?: boolean }[] = [
@@ -116,6 +117,8 @@ const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; 
   { id: "gems", name: "Gem Cascade", tag: "Match-3 · 25 moves", desc: "Swap gems, chain cascades and smash the 2,500 target before your moves run out.", bg: "linear-gradient(135deg,#db2777,#2e1065)", emoji: "💎", C: GemCascadeGame, isNew: true },
   { id: "echo", name: "Echo Pads", tag: "Memory · sequence", desc: "Watch the pads light up and repeat the growing sequence. One wrong pad ends the run. Sound optional.", bg: "linear-gradient(135deg,#22c55e,#111827)", emoji: "🎛️", C: EchoPadsGame, isNew: true },
   { id: "lander", name: "Lunar Lander", tag: "Physics · land the pad", desc: "Real thrust, tilt and fuel. Touch down gently on the green pad — soft landings with fuel to spare score most.", bg: "linear-gradient(135deg,#334155,#020617)", emoji: "🚀", C: LunarLanderGame, isNew: true },
+  { id: "defense", name: "Nexus Defense", tag: "Tower defense · waves", desc: "Build Blaster, Frost and Cannon towers beside the path and hold the base through scaling waves. Earn gold, protect 10 lives.", bg: "linear-gradient(135deg,#14532d,#0b1220)", emoji: "🏰", C: TowerDefenseGame, isNew: true },
+  { id: "bubbles", name: "Bubble Pop", tag: "Aim & pop · clusters", desc: "Aim, bounce off walls and pop clusters of 3+. Dropped floaters score double — but a new row pushes down every 6 shots.", bg: "linear-gradient(135deg,#0369a1,#1e1b4b)", emoji: "🫧", C: BubblePopGame, isNew: true },
   { id: "orbit", name: "Orbit Strike", tag: "AAA arcade · space", desc: "Pilot a neon interceptor — aim with your finger, hold to unleash a particle cannon across endless waves.", bg: "linear-gradient(135deg,#0ea5e9,#312e81 55%,#020617)", emoji: "🚀", C: OrbitStrike, isNew: true },
   { id: "drift", name: "Drift Rush", tag: "AAA arcade · racing", desc: "Three-lane night freeway. Tap left/right to weave traffic, bank near-misses, chase distance records.", bg: "linear-gradient(135deg,#22c55a,#0f172a)", emoji: "🏎️", C: DriftRush, isNew: true },
   { id: "runner", name: "Neon Runner", tag: "Endless · jump", desc: "Sprint the neon strip — tap to jump the blocks before they hit you.", bg: "linear-gradient(135deg,#ff2bd6,#0b0b2a)", emoji: "🏃", C: Runner, isNew: true },

@@ -34,7 +34,7 @@ export const FEATURES: Feature[] = [
     emoji: "🎮",
     title: "Games",
     blurb: "Jump into a match with friends — no downloads.",
-    points: ["Global Strike & Classic Strike shooters", "Neon Streets open-city driving", "GeoGuess, Flappy Race, Four in a Row", "Beat Battle rhythm game"],
+    points: ["Global Strike & Classic Strike shooters", "Neon Streets open-city driving", "Sudoku, Word Forge, Gem Cascade & Bubble Pop", "Nexus Defense tower defense and Lunar Lander"],
     color: "#00c2ff",
   },
   {
@@ -56,6 +56,13 @@ export const FEATURES: Feature[] = [
     title: "Nexus Lighting",
     blurb: "Premium plans that make everything sharper.",
     points: ["Original-quality photos & videos", "HD & Studio voice messages", "1080p60 camera, 8,000-character messages", "Animated profiles. Chat files are 1 GB for everyone"],
+    color: "#ffd400",
+  },
+  {
+    emoji: "⚡",
+    title: "Power Desk",
+    blurb: "Plan the release, the show and the week without leaving Nexus.",
+    points: ["Kanban board with priorities & due dates", "Meeting agendas and action items", "Event RSVP, capacity and budget tracking", "Packing lists and spaced-repetition flashcards"],
     color: "#ffd400",
   },
   {
