@@ -1,4 +1,5 @@
 -- Nightly Dec 21, 2026: let the 4 newest games post online leaderboard scores.
+-- Dec 22 nightly: added 'snowball' (Snowball Fight) to the same list — re-run this file to cover it.
 -- Reversi, Word Vault (hangman), Stack Tower and Flow Connect were added in
 -- the Dec 21 nightly batch; if the live game_scores check constraint predates
 -- them, their score inserts fail silently (local bests still work). This
@@ -15,5 +16,6 @@ alter table public.game_scores add constraint game_scores_game_check
     'reaction', 'whack', 'runner', 'mines', 'orbit', 'drift', 'classicstrike',
     'globalstrike', 'beat', 'heroes', 'riftforge', 'harbor', 'yard', 'pier',
     'southpark', 'sudoku', 'wordforge', 'gems', 'echo', 'lander', 'defense',
-    'bubbles', 'checkers', 'circuit', 'reversi', 'hangman', 'stacker', 'flowlink'
+    'bubbles', 'checkers', 'circuit', 'reversi', 'hangman', 'stacker', 'flowlink',
+    'snowball'
   ])) not valid;

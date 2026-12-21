@@ -44,6 +44,7 @@ import { EchoPadsGame, GemCascadeGame, LunarLanderGame, SudokuGame, WordForgeGam
 import { BubblePopGame, TowerDefenseGame } from "./power/PowerGames2";
 import { CheckersGame, CircuitGame } from "./power/PowerGames3";
 import { FlowLinkGame, HangmanGame, ReversiGame, StackerGame } from "./power/PowerGames4";
+import SnowballFight from "./SnowballFight";
 import { filterGames, pushRecent, sortGames, toggleFavorite, type GameSortMode } from "@/lib/gamesHub";
 import { SIM_GAMES } from "./idle/registry";
 
@@ -128,6 +129,7 @@ const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; 
   { id: "hangman", name: "Word Vault", tag: "Word game · hangman", desc: "Crack the hidden word letter by letter before the vault seals. Category hints, streaks and a hint button that costs points.", bg: "linear-gradient(135deg,#7c2d12,#1c1917)", emoji: "🔤", C: HangmanGame, isNew: true },
   { id: "stacker", name: "Stack Tower", tag: "Arcade · timing", desc: "Drop the sliding block dead-on to keep your tower wide. Overhang is trimmed, perfect drops pay bonus, speed keeps rising.", bg: "linear-gradient(135deg,#0e7490,#164e63)", emoji: "🏗️", C: StackerGame, isNew: true },
   { id: "flowlink", name: "Flow Connect", tag: "Puzzle · connect pairs", desc: "Draw paths between matching colours and fill the whole board. Six levels from 5×5 warm-up to 7×7 brain-bender.", bg: "linear-gradient(135deg,#be185d,#312e81)", emoji: "🌈", C: FlowLinkGame, isNew: true },
+  { id: "snowball", name: "Snowball Fight", tag: "Arcade · 45 seconds", desc: "Tap snowmen to pelt them before they melt away — chain hits for combo multipliers, but tapping empty snow breaks the streak.", bg: "linear-gradient(135deg,#38bdf8,#172554)", emoji: "⛄", C: SnowballFight, isNew: true },
   { id: "orbit", name: "Orbit Strike", tag: "AAA arcade · space", desc: "Pilot a neon interceptor — aim with your finger, hold to unleash a particle cannon across endless waves.", bg: "linear-gradient(135deg,#0ea5e9,#312e81 55%,#020617)", emoji: "🚀", C: OrbitStrike, isNew: true },
   { id: "drift", name: "Drift Rush", tag: "AAA arcade · racing", desc: "Three-lane night freeway. Tap left/right to weave traffic, bank near-misses, chase distance records.", bg: "linear-gradient(135deg,#22c55a,#0f172a)", emoji: "🏎️", C: DriftRush, isNew: true },
   { id: "runner", name: "Neon Runner", tag: "Endless · jump", desc: "Sprint the neon strip — tap to jump the blocks before they hit you.", bg: "linear-gradient(135deg,#ff2bd6,#0b0b2a)", emoji: "🏃", C: Runner, isNew: true },

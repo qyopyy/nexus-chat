@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AudioWaveform, Barcode, Calculator, Clapperboard, Copy, Download, Drum, Fingerprint, Grid3x3, Mic, MicVocal, Piano, Printer, Scissors, ShieldAlert, ShieldCheck, Signature, SlidersHorizontal, Upload, Waves } from "lucide-react";
+import { AudioWaveform, Barcode, Calculator, Clapperboard, Copy, Download, Drum, Fingerprint, Gauge, Grid3x3, ImageIcon, Mic, MicVocal, Music2, PenLine, Piano, Printer, Scissors, ShieldAlert, ShieldCheck, Signature, SlidersHorizontal, Tags, Upload, Waves } from "lucide-react";
 import { BeatTool, ConvertTool, KaraokeTool, MasterTool, ScaleTool } from "./Tools2";
 import VibeStudio from "./VibeStudio";
 import VisualizerMaker from "@/components/media/VisualizerMaker";
 import TakedownTool from "./Takedown";
 import BulkTakedown from "./BulkTakedown";
 import Mp3Downloader from "./Mp3Downloader";
+import { BeatTagTool, ChordBuilderTool, CoverArtTool, LufsTool, LyricDeskTool } from "./NightlyMusicTools";
 import TakedownShield from "./TakedownShield";
 import { supabase, errorText } from "@/lib/supabase";
 import { NEED, gate, useMyTier } from "@/lib/premium";
@@ -23,7 +24,7 @@ import { completeCode, drawUpcBars, sequentialBody, validateCode, type UpcMode }
 import { CheckView, ReportView, SplitEditor, printSplitSheet } from "./AudioBits";
 import type { Split } from "@/lib/types";
 
-export type ToolId = "isrc" | "upc" | "takedown" | "protect" | "analyzer" | "copyright" | "splits" | "tempo" | "tuner" | "royalties" | "master" | "vibe" | "visualizer" | "beats" | "convert" | "karaoke" | "scales" | "downloader";
+export type ToolId = "isrc" | "upc" | "takedown" | "protect" | "analyzer" | "copyright" | "splits" | "tempo" | "tuner" | "royalties" | "master" | "vibe" | "visualizer" | "beats" | "convert" | "karaoke" | "scales" | "downloader" | "chords" | "lyrics" | "beattag" | "lufs" | "coverart";
 
 export const TOOLS: { id: ToolId; label: string; sub: string; color: string; icon: React.ReactNode }[] = [
   { id: "isrc", label: "Audia ISRC generator", sub: "Official QT6HV codes", color: "#1DB954", icon: <Barcode className="size-5" /> },
@@ -43,6 +44,11 @@ export const TOOLS: { id: ToolId; label: string; sub: string; color: string; ico
   { id: "convert", label: "Trim & convert", sub: "Cut, fade, normalize → WAV", color: "#5865F2", icon: <Scissors className="size-5" /> },
   { id: "karaoke", label: "Vocal remover", sub: "Instrumental / a cappella", color: "#36D39A", icon: <MicVocal className="size-5" /> },
   { id: "downloader", label: "MP3 downloader", sub: "YouTube & SoundCloud → MP3", color: "#FF5500", icon: <Download className="size-5" /> },
+  { id: "chords", label: "Chord progression builder", sub: "Loops in any key → MIDI export", color: "#7C5CFF", icon: <Music2 className="size-5" /> },
+  { id: "lyrics", label: "Lyric desk", sub: "Syllables + rhyme schemes", color: "#FF6B9D", icon: <PenLine className="size-5" /> },
+  { id: "beattag", label: "Beat tag writer", sub: "Tag script + file naming", color: "#00C2A8", icon: <Tags className="size-5" /> },
+  { id: "lufs", label: "LUFS checker", sub: "Loudness vs platform targets", color: "#F59E0B", icon: <Gauge className="size-5" /> },
+  { id: "coverart", label: "Cover art checker", sub: "Distributor rules, pre-upload", color: "#38BDF8", icon: <ImageIcon className="size-5" /> },
   { id: "scales", label: "Scales & chords", sub: "Find chords in any key", color: "#C9B8FF", icon: <Piano className="size-5" /> },
 ];
 
@@ -104,6 +110,11 @@ export default function ToolView({ tool }: { tool: ToolId }) {
       {tool === "karaoke" && <KaraokeTool />}
       {tool === "scales" && <ScaleTool />}
       {tool === "downloader" && <Mp3Downloader />}
+      {tool === "chords" && <ChordBuilderTool />}
+      {tool === "lyrics" && <LyricDeskTool />}
+      {tool === "beattag" && <BeatTagTool />}
+      {tool === "lufs" && <LufsTool />}
+      {tool === "coverart" && <CoverArtTool />}
     </div>
   );
 }

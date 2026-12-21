@@ -7,6 +7,7 @@ import { activity, downloadCsv, listReports, type ActivityDay, type Report } fro
 import { auditSummary, growthPulse, memberRisk, triageQueue, usageWatch } from "@/lib/adminOps";
 import { shiftBrief } from "@/lib/adminBrief";
 import AdminOpsExtra from "./AdminOpsExtra";
+import AdminNightly from "./AdminNightly";
 import type { AdminAction, AdminUserRow } from "@/lib/types";
 
 /**
@@ -190,6 +191,7 @@ export default function AdminOps({ rank, onOpen }: { rank: number; onOpen: (tab:
         {usage.missing.length > 0 && <p className="mt-2 text-xs text-sub">Stats not returned by the server: {usage.missing.join(", ")} — those tiles show “—”.</p>}
       </section>
       <AdminOpsExtra rank={rank} stats={stats} days={days} reports={reports} audit={audit} />
+        <AdminNightly rank={rank} stats={stats} days={days} reports={reports} audit={audit} />
     </div>
   );
 }

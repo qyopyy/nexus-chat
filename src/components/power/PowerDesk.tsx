@@ -7,12 +7,14 @@ import { EventTool, FlashcardsTool, KanbanTool, MeetingTool, PackingTool } from 
 import { SetlistTool } from "./SetlistTool";
 import { BudgetTool, FocusTool, HabitsTool, InvoiceTool, KeyTool, RolloutTool, TempoTool } from "./StudioTools";
 import { ContrastTool, PasswordTool, TextTool, WorldClockTool } from "./LifeTools";
+import { BirthdaysTool, DataExportTool, GuestbookTool, MoodTool, PollTemplatesTool, ScheduledTool, StatusWidgetTool } from "./SocialTools";
 
 export const POWER_SECTIONS = [
   { id: "plan", label: "Plan & organise", tools: ["kanban", "meeting", "event", "packing", "flashcards"] },
   { id: "create", label: "Create & perform", tools: ["setlist", "tempo", "key", "rollout"] },
   { id: "money", label: "Money & focus", tools: ["budget", "habits", "focus", "invoice"] },
-  { id: "life", label: "Everyday", tools: ["password", "text", "worldclock", "contrast"] },
+  { id: "life", label: "Everyday", tools: ["password", "text", "worldclock", "contrast", "statuswidget", "dataexport"] },
+  { id: "social", label: "Chat & people", tools: ["scheduled", "guestbook", "mood", "polls", "birthdays"] },
 ] as const;
 
 export default function PowerDesk() {
@@ -40,7 +42,8 @@ export default function PowerDesk() {
         {section === "plan" && (<><KanbanTool /><MeetingTool /><EventTool /><PackingTool /><FlashcardsTool /></>)}
         {section === "create" && (<><SetlistTool /><TempoTool /><KeyTool /><RolloutTool /></>)}
         {section === "money" && (<><BudgetTool /><HabitsTool /><FocusTool /><InvoiceTool /></>)}
-        {section === "life" && (<><PasswordTool /><TextTool /><WorldClockTool /><ContrastTool /></>)}
+        {section === "life" && (<><PasswordTool /><TextTool /><WorldClockTool /><ContrastTool /><StatusWidgetTool /><DataExportTool /></>)}
+        {section === "social" && (<><ScheduledTool /><GuestbookTool /><MoodTool /><PollTemplatesTool /><BirthdaysTool /></>)}
       </main>
     </div>
   );
