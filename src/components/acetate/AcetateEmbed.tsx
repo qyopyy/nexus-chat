@@ -58,7 +58,7 @@ export default function AcetateEmbed({ text }: { text: string }) {
   const href = `/acetate/s/${token}`;
 
   return (
-    <div className="mt-2 w-full max-w-[340px] overflow-hidden rounded-xl border border-[#e4a15a]/30 bg-[#1a1612] text-[#f3eadf]" onClick={(e) => e.stopPropagation()}>
+    <div className="mt-2 w-full min-w-0 max-w-[min(340px,100%)] overflow-hidden rounded-xl border border-[#e4a15a]/30 bg-[#1a1612] text-[#f3eadf]" onClick={(e) => e.stopPropagation()}>
       <div className="flex items-center gap-2 px-3 pt-2 text-[10px] font-bold tracking-[0.18em] text-[#e4a15a] uppercase">
         <span className="size-2 rounded-full bg-[#e4a15a]" /> Acetate
       </div>

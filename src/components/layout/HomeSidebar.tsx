@@ -403,7 +403,7 @@ export default function HomeSidebar() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     {c.kind === "group" && <Users className={cn("size-3.5 shrink-0", active ? "text-white" : "text-sub")} />}
-                    <span className="truncate font-semibold">
+                    <span className="min-w-0 truncate font-semibold">
                       {c.kind === "dm" && c.other_user_id && !active ? <NameTag userId={c.other_user_id} /> : titleOf(c)}
                     </span>
                     {activeCalls.has(c.id) && <Phone className="size-3.5 shrink-0 text-ok" />}
@@ -412,7 +412,7 @@ export default function HomeSidebar() {
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className={cn("sensitive truncate text-sm", active ? "text-white/85" : "text-sub")}>
+                    <span className={cn("sensitive min-w-0 truncate text-sm", active ? "text-white/85" : "text-sub")}>
                       {c.last_message ? (
                         <>
                           {lastAuthor && <span className={active ? "text-white" : "text-txt"}>{lastAuthor}: </span>}

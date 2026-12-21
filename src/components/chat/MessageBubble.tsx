@@ -34,6 +34,7 @@ import { useSignedUrl } from "@/lib/storage";
 import { downloadAttachment } from "@/lib/downloadAttachment";
 import { saveResultMessage } from "@/lib/saveFile";
 import { FormattedText } from "@/lib/chatFormat";
+import { shortenUrlForDisplay } from "@/lib/linkDisplay";
 import type { Message, Reaction } from "@/lib/types";
 
 const EmojiPicker = dynamic(() => import("@/components/ui/EmojiPicker"), { ssr: false });
@@ -50,6 +51,12 @@ const ForwardPicker = dynamic(() => import("./ForwardPicker"), { ssr: false });
 const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s)+$/u;
 const EMPTY_REACTIONS: Reaction[] = [];
 const SWIPE = 64;
+
+/** Reply previews show a bare long URL shortened, never raw (it would push the bubble off-screen). */
+function replyPreviewText(content: string): string {
+  const t = content.trim();
+  return /^https?:\/\/\S+$/i.test(t) ? shortenUrlForDisplay(t) : content;
+}
 
 export function isVoice(m: Pick<Message, "attachment_type" | "attachment_name">) {
   return !!m.attachment_type?.startsWith("audio/") && !!m.attachment_name?.startsWith("voice-");
@@ -85,7 +92,7 @@ function Attachment({ m, mine }: { m: Message; mine: boolean }) {
   }
   if (isVoice(m)) {
     return (
-      <div className="flex min-w-0 items-center gap-1">
+      <div className="flex min-w-0 max-w-full items-center gap-1">
         <VoicePlayer url={url} mine={mine} seed={m.id} name={m.attachment_name} />
         <AttachDownloadButton
           url={url}
@@ -98,7 +105,7 @@ function Attachment({ m, mine }: { m: Message; mine: boolean }) {
   if (type.startsWith("image/")) {
     return (
       <>
-        <div className="group relative max-w-full">
+        <div className="group relative min-w-0 max-w-full">
           <button
             type="button"
             className="block max-w-full overflow-hidden rounded-xl text-left"
@@ -115,7 +122,7 @@ function Attachment({ m, mine }: { m: Message; mine: boolean }) {
             <img
               src={url}
               alt={name}
-              className={cn("max-h-[min(52vh,280px)] w-auto max-w-full object-cover min-[400px]:max-h-[min(60vh,360px)]", sealPhotos && sealed && "scale-105 blur-xl")}
+              className={cn("h-auto max-h-[min(52vh,280px)] w-auto max-w-full object-cover min-[400px]:max-h-[min(60vh,360px)]", sealPhotos && sealed && "scale-105 blur-xl")}
               loading="lazy"
               decoding="async"
               draggable={false}
@@ -133,8 +140,8 @@ function Attachment({ m, mine }: { m: Message; mine: boolean }) {
   }
   if (type.startsWith("video/")) {
     return (
-      <div className="relative max-w-full">
-        <video src={url} controls playsInline preload="metadata" className="max-h-[min(52vh,280px)] max-w-full rounded-xl min-[400px]:max-h-[min(60vh,360px)]" />
+      <div className="relative min-w-0 max-w-full">
+        <video src={url} controls playsInline preload="metadata" className="h-auto max-h-[min(52vh,280px)] w-full max-w-full rounded-xl min-[400px]:max-h-[min(60vh,360px)]" />
         <AttachDownloadButton
           url={url}
           name={name}
@@ -346,12 +353,12 @@ function MessageBubbleImpl({
       )}
 
       <div
-        className={cn("flex max-w-[min(560px,80%)] flex-col", mine ? "items-end" : "items-start")}
+        className={cn("flex min-w-0 max-w-[min(560px,80%)] flex-col", mine ? "items-end" : "items-start")}
         style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: dx ? "none" : "transform .25s cubic-bezier(.2,.9,.3,1)" }}
       >
         <div
           className={cn(
-            "msg-bubble relative text-[15px] leading-snug shadow-sm msg-text",
+            "msg-bubble relative min-w-0 max-w-full text-[15px] leading-snug shadow-sm msg-text [overflow-wrap:anywhere]",
             bigEmoji ? "bg-transparent px-1 shadow-none" : onlyMedia ? "overflow-hidden rounded-2xl p-0.5" : "px-3 py-1.5",
             !bigEmoji && (mine ? "bg-bubble-me text-white" : "bg-bubble text-txt"),
             !bigEmoji && !onlyMedia && "rounded-[20px]",
@@ -380,11 +387,11 @@ function MessageBubbleImpl({
           {m.reply_to_id && !deleted && (
             <button
               onClick={() => m.reply_to_id && useChat.setState({ jumpTo: m.reply_to_id })}
-              className={cn("mb-1 block w-full rounded-lg border-l-[3px] px-2 py-0.5 text-left text-sm", mine ? "border-white/80 bg-white/10" : "border-accent bg-accent/10", onlyMedia && "mx-1 mt-1 w-auto")}
+              className={cn("mb-1 block w-full min-w-0 max-w-full rounded-lg border-l-[3px] px-2 py-0.5 text-left text-sm", mine ? "border-white/80 bg-white/10" : "border-accent bg-accent/10", onlyMedia && "mx-1 mt-1 w-auto")}
             >
               <div className={cn("truncate text-xs font-semibold", mine ? "text-white" : "text-accent")}>{repliedAuthor?.display_name ?? "Message"}</div>
-              <div className="truncate text-xs opacity-80">
-                {replied ? (replied.deleted_at ? (seeDeleted ? "Deleted message" : "Original message") : replied.content || (isVoice(replied) ? "🎤 Voice message" : replied.attachment_name) || "Attachment") : "Original message"}
+              <div className="min-w-0 truncate text-xs opacity-80">
+                {replied ? (replied.deleted_at ? (seeDeleted ? "Deleted message" : "Original message") : (replied.content ? replyPreviewText(replied.content) : "") || (isVoice(replied) ? "🎤 Voice message" : replied.attachment_name) || "Attachment") : "Original message"}
               </div>
             </button>
           )}
@@ -426,7 +433,7 @@ function MessageBubbleImpl({
               ) : BUMP_PIN_RE.test(displayContent) ? (
                 <BumpPinCard text={displayContent} mine={mine} />
               ) : displayContent ? (
-                <span data-i18n-skip className={cn("break-words whitespace-pre-wrap", bigEmoji ? "text-5xl leading-tight" : "msg-text", m.attachment_url && "mt-1 block")}>
+                <span data-i18n-skip className={cn("wrap-anywhere whitespace-pre-wrap", bigEmoji ? "text-5xl leading-tight" : "msg-text", m.attachment_url && "mt-1 block")}>
                   <Linkified text={displayContent} createdAt={m.created_at} />
                 </span>
               ) : null}

@@ -14,7 +14,7 @@ export default function LinkEmbed({ text, mine, message }: { text: string; mine?
   const urls = extractUrls(text, 2);
   if (!urls.length || message?.embed?.off) return null;
   return (
-    <div className="mt-2 flex w-full max-w-[340px] flex-col gap-2">
+    <div className="mt-2 flex w-full min-w-0 max-w-[min(340px,100%)] flex-col gap-2">
       {urls.map((u) => (
         <EmbedCard key={u} url={u} mine={mine} message={message} />
       ))}
