@@ -44,6 +44,7 @@ import {
   PenLine,
   CalendarDays,
   Clock,
+  Gift,
   GraduationCap,
   Cloud,
   Bus,
@@ -101,6 +102,7 @@ import { openBump } from "@/lib/bump";
 import { openBrowser } from "@/lib/browser";
 import PhoneCheck from "@/components/apps/PhoneCheck";
 import LinkShortener from "./LinkShortener";
+import ChristmasGifts from "./ChristmasGifts";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 
@@ -118,6 +120,7 @@ type ToolId =
   | "browser"
   | "linkbio"
   | "shorten"
+  | "gifts"
   | "image"
   | "pdf"
   | "music"
@@ -312,6 +315,15 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#a855f7,#4c1d95 50%,#0a0214)",
     emoji: "🔗",
     Icon: Link2,
+  },
+  {
+    id: "gifts",
+    name: "Christmas Gifts",
+    tag: "Daily December gifts · Premium days · unique tokens",
+    desc: "Open one Advent door every day of December: Premium days (up to a week) and a one-of-a-kind emoji token with a rarity tier and serial ID, kept in your inventory.",
+    bg: "linear-gradient(135deg,#e63946,#7a0c18 55%,#0b2417)",
+    emoji: "🎁",
+    Icon: Gift,
   },
   {
     id: "shorten",
@@ -778,6 +790,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
     );
   }
   if (tool === "shorten") return <LinkShortener mobile={mobile} onBack={backToGrid} />;
+  if (tool === "gifts") return <ChristmasGifts mobile={mobile} onBack={backToGrid} />;
   if (tool === "image") return <ImageStudio mobile={mobile} onBack={backToGrid} />;
   if (tool === "pdf") return <PdfEditor mobile={mobile} onBack={backToGrid} />;
   if (tool === "music") return <MusicCheck mobile={mobile} onBack={backToGrid} />;

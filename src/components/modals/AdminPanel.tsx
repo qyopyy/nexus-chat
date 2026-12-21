@@ -18,6 +18,8 @@ import RiderDesk from "@/components/admin/RiderDesk";
 import AdminSafety from "@/components/admin/AdminSafety";
 import AdminDesk from "@/components/admin/AdminDesk";
 import AdminOps from "@/components/admin/AdminOps";
+import NexusHealth from "@/components/admin/NexusHealth";
+import AdminPresents from "@/components/admin/AdminPresents";
 import { useApp } from "@/store/app";
 import {
   adminStats,
@@ -39,7 +41,7 @@ import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import type { AdminAction, AdminUserRow, Profile } from "@/lib/types";
 
-type Tab = "overview" | "desk" | "ops" | "members" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev" | "developers" | "rider";
+type Tab = "overview" | "desk" | "ops" | "health" | "members" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev" | "developers" | "rider";
 const EMPTY: string[] = [];
 
 export default function AdminPanel({ focusUser }: { focusUser: string | null }) {
@@ -58,6 +60,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
     { id: "overview", label: "Overview", icon: <Activity className="size-4" />, min: 2 },
     { id: "desk", label: "Desk", icon: <LayoutDashboard className="size-4" />, min: 2 },
     { id: "ops", label: "Ops", icon: <Gauge className="size-4" />, min: 2 },
+    { id: "health", label: "Health", icon: <Activity className="size-4" />, min: 2 },
     { id: "members", label: "Members", icon: <Users className="size-4" />, min: 2 },
     { id: "safety", label: "Safety", icon: <Ban className="size-4" />, min: 2 },
     { id: "tickets", label: "Tickets", icon: <LifeBuoy className="size-4" />, min: 2 },
@@ -116,6 +119,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
         />
       )}
       {tab === "ops" && rank >= 2 && <AdminOps rank={rank} onOpen={(next) => setTab(next)} />}
+      {tab === "health" && rank >= 2 && <NexusHealth />}
       {tab === "members" && <Members key={jump?.n ?? 0} rank={rank} focusUser={jump?.id ?? focusUser} initialQuery={jump?.q ?? ""} />}
       {tab === "safety" && <AdminSafety />}
       {tab === "reports" && (
@@ -130,7 +134,12 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
       {tab === "tickets" && <TicketsTab />}
       {tab === "servers" && rank >= 3 && <ServerVerifyTab />}
       {tab === "site" && rank >= 3 && <SiteSettingsTab />}
-      {tab === "gifts" && rank >= 2 && <GiftLinksPanel />}
+      {tab === "gifts" && rank >= 2 && (
+        <div className="space-y-6">
+          <GiftLinksPanel />
+          {rank >= 3 && <AdminPresents />}
+        </div>
+      )}
       {tab === "dev" && rank >= 3 && (
         <div className="space-y-6">
           <ShieldPanel />

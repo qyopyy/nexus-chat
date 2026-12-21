@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.35.0",
+  version: "1.36.0",
   items: [
+    {
+      title: "Christmas Gifts, Nexus Health + a pro Studio 🎁",
+      body: "Apps → Christmas Gifts is a daily Advent calendar: open one door every day of December for Premium days (up to a full week on the big days) plus a one-of-a-kind emoji token with a rarity tier (Common → Mythic) and its own serial ID, all kept in your token inventory. Missed a day? Doors stay open — catch up anytime. Admins can send Christmas presents (Premium days + rarity tokens) to any user from the Admin Panel, unlimited, and every present is audit-logged. Staff also get a Nexus Health panel (Admin Panel → Health): server uptime, domain ping, database status, online users, total users and messages, auto-refreshing every 30 seconds. And the Studio got a professional dashboard: stat cards for subscribers, views, watch time, videos and live releases, a cleaner sidebar, and a mobile drawer that closes properly and never clips the page behind it.",
+    },
     {
       title: "Softer welcome + smarter mic detection 🎙️",
       body: "The “Welcome back, boss” voice and welcome jingle now play at half volume by default — tune them with the new Welcome volume slider in Settings → Sound FX & voice (50% unless you change it). Microphone detection is much better too: Settings → Voice shows your detected input and what kind it is (Bluetooth, USB, headset, built-in), Default follows your system route so AirPods and Bluetooth headsets are picked up automatically, and you get a notice when a Bluetooth mic connects or drops mid-session. The voice recorder shows which mic is live while you record. On iPhone, iOS still chooses the output route (speaker vs Bluetooth) itself — Nexus now says so instead of pretending.",
