@@ -263,9 +263,15 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy 
             <p className="hidden text-[11px] text-white/40 sm:block">Space play/pause · ← → seek 5 s · M mute · F full screen</p>
           </>
         ) : media === "image" && src && f ? (
-          <div className="flex h-[min(74dvh,800px)] min-h-0 flex-col">
-            <DrivePhotoPresets key={f.id} file={f} src={src} onSaved={onSavedCopy} />
-          </div>
+          /\.gif$/i.test(f.name) || f.mime === "image/gif" ? (
+            <div className="grid place-items-center">
+              <img src={src} alt={name} className="max-h-[74dvh] w-auto max-w-full rounded-2xl" />
+            </div>
+          ) : (
+            <div className="flex h-[min(74dvh,800px)] min-h-0 flex-col">
+              <DrivePhotoPresets key={f.id} file={f} src={src} onSaved={onSavedCopy} />
+            </div>
+          )
         ) : media === "pdf" && src ? (
           <iframe src={src} title={name} className="h-[78dvh] w-full rounded-2xl bg-white" />
         ) : (

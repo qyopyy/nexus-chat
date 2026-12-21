@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { moveToPlayNext } from "@/lib/queueOrder";
+import { EQ_PRESETS, eqPreset, migrateEq5, normalizeGains, type HeadphoneProfileId } from "@/lib/audioEq";
 
 export type AcetateQueueItem = {
   key: string;
@@ -41,6 +42,10 @@ type PlayerState = {
   sleepEnd: boolean;
   eq: number[];
   eqOn: boolean;
+  eqPreset: string;
+  spatialOn: boolean;
+  loudnessNorm: boolean;
+  headphoneProfile: HeadphoneProfileId;
   setQueue: (queue: AcetateQueueItem[], index?: number) => void;
   playAt: (index: number) => void;
   toggle: () => void;
@@ -61,6 +66,12 @@ type PlayerState = {
   setSleepEnd: (on: boolean) => void;
   setEqBand: (index: number, gain: number) => void;
   toggleEq: () => void;
+  applyEqPreset: (id: string) => void;
+  saveCustomEq: () => void;
+  loadCustomEq: () => boolean;
+  toggleSpatial: () => void;
+  toggleLoudnessNorm: () => void;
+  setHeadphoneProfile: (id: HeadphoneProfileId) => void;
   removeAt: (index: number) => void;
   moveAt: (index: number, dir: -1 | 1) => void;
   playNext: (index: number) => void;
@@ -87,7 +98,13 @@ function savePlayerPrefs(partial: Record<string, unknown>) {
 
 export const useAcetatePlayer = create<PlayerState>((set, get) => {
   const prefs = loadPlayerPrefs();
-  const eq = Array.isArray(prefs.eq) && prefs.eq.length === 5 ? (prefs.eq as number[]) : [0, 0, 0, 0, 0];
+  // EQ grew from 5 to 10 bands in 1.37.0: old saved curves are interpolated onto the new bands.
+  const eq = Array.isArray(prefs.eq) && prefs.eq.length === 10
+    ? normalizeGains(prefs.eq as number[])
+    : Array.isArray(prefs.eq) && prefs.eq.length === 5
+      ? migrateEq5(prefs.eq as number[])
+      : [...eqPreset(typeof prefs.eqPreset === "string" ? prefs.eqPreset : "flat").gains];
+  const eqPresetId = typeof prefs.eqPreset === "string" && (prefs.eqPreset === "custom" || EQ_PRESETS.some((p) => p.id === prefs.eqPreset)) ? prefs.eqPreset : "flat";
   return ({
   queue: [],
   index: 0,
@@ -107,6 +124,10 @@ export const useAcetatePlayer = create<PlayerState>((set, get) => {
   sleepEnd: false,
   eq,
   eqOn: prefs.eqOn === true,
+  eqPreset: eqPresetId,
+  spatialOn: prefs.spatialOn === true,
+  loudnessNorm: prefs.loudnessNorm === true,
+  headphoneProfile: (["auto", "airpods-pro", "bluetooth", "wired", "speaker"].includes(prefs.headphoneProfile as string) ? prefs.headphoneProfile : "auto") as HeadphoneProfileId,
   setQueue: (queue, index = 0) => set({ queue, index, current: 0, playing: queue.length > 0, seekTo: 0 }),
   playAt: (index) => {
     const { queue } = get();
@@ -186,15 +207,46 @@ export const useAcetatePlayer = create<PlayerState>((set, get) => {
   setSleep: (minutes) => set({ sleepUntil: minutes > 0 ? Date.now() + minutes * 60_000 : null, sleepEnd: false }),
   setSleepEnd: (on) => set({ sleepEnd: on, sleepUntil: null }),
   setEqBand: (index, gain) => set((s) => {
-    const eq = s.eq.slice();
-    eq[index] = Math.max(-12, Math.min(12, gain));
-    savePlayerPrefs({ eq });
-    return { eq, eqOn: true };
+    const eq = normalizeGains(s.eq);
+    if (index < 0 || index >= eq.length) return s;
+    eq[index] = gain;
+    const next = normalizeGains(eq);
+    savePlayerPrefs({ eq: next, eqPreset: "custom" });
+    return { eq: next, eqOn: true, eqPreset: "custom" };
   }),
   toggleEq: () => set((s) => {
     savePlayerPrefs({ eqOn: !s.eqOn });
     return { eqOn: !s.eqOn };
   }),
+  applyEqPreset: (id) => {
+    const preset = eqPreset(id);
+    const gains = [...preset.gains];
+    savePlayerPrefs({ eq: gains, eqPreset: preset.id, eqOn: true });
+    set({ eq: gains, eqPreset: preset.id, eqOn: true });
+  },
+  saveCustomEq: () => {
+    savePlayerPrefs({ eqCustom: normalizeGains(get().eq) });
+  },
+  loadCustomEq: () => {
+    const saved = loadPlayerPrefs().eqCustom;
+    if (!Array.isArray(saved) || saved.length !== 10) return false;
+    const gains = normalizeGains(saved as number[]);
+    savePlayerPrefs({ eq: gains, eqPreset: "custom", eqOn: true });
+    set({ eq: gains, eqPreset: "custom", eqOn: true });
+    return true;
+  },
+  toggleSpatial: () => set((s) => {
+    savePlayerPrefs({ spatialOn: !s.spatialOn });
+    return { spatialOn: !s.spatialOn };
+  }),
+  toggleLoudnessNorm: () => set((s) => {
+    savePlayerPrefs({ loudnessNorm: !s.loudnessNorm });
+    return { loudnessNorm: !s.loudnessNorm };
+  }),
+  setHeadphoneProfile: (id) => {
+    savePlayerPrefs({ headphoneProfile: id });
+    set({ headphoneProfile: id });
+  },
   removeAt: (index) => set((s) => {
     const queue = s.queue.filter((_, i) => i !== index);
     let next = s.index;

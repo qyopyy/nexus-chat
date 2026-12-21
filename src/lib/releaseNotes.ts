@@ -6,8 +6,20 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.36.0",
+  version: "1.37.0",
   items: [
+    {
+      title: "AirPods & headphone audio, a real EQ, and a mastering preset 🎧",
+      body: "Acetate's player now has a 10-band equalizer with presets — Flat, Bass Boost, Vocal, Treble, Phonk, Hard Techno, Lo-fi — plus Grammy Award Master, a mastering-style chain with a polished curve, glue compression and makeup gain. Sliders make any preset yours; Save my curve keeps it. A new Audio section detects what you're listening on (AirPods Pro get their own profile, suggested automatically when a Bluetooth mic is detected) with loudness normalization and a spatial room effect. Honest note: noise cancelling and transparency are controlled by your AirPods/iPhone — iOS gives no app or website a switch for them.",
+    },
+    {
+      title: "Acetate: folders, better projects, 100 MB WAVs 🎚️",
+      body: "Organise cuts into nested folders (Vocals/Live) — create, rename and delete folders from the library, tap one to filter, and move songs from the track editor. Projects can be renamed and re-typed (project/album/playlist) right from their card menu. WAV masters can now be up to 100 MB per file: big WAVs upload in parts and play back whole, never re-encoded.",
+    },
+    {
+      title: "Nexus Drive grows up 🗄️",
+      body: "Drive is more Proton-style: share links can carry your own page background (gradient presets, a custom two-colour gradient, or an image link) on top of the existing password, expiry, download caps and view-only options. File lists show real thumbnails — GIFs animate, videos show their first frame — GIFs play inline, and uploads are sturdier: if registering a finished upload hiccups, Drive retries instead of throwing the file away.",
+    },
     {
       title: "Christmas Gifts, Nexus Health + a pro Studio 🎁",
       body: "Apps → Christmas Gifts is a daily Advent calendar: open one door every day of December for Premium days (up to a full week on the big days) plus a one-of-a-kind emoji token with a rarity tier (Common → Mythic) and its own serial ID, all kept in your token inventory. Missed a day? Doors stay open — catch up anytime. Admins can send Christmas presents (Premium days + rarity tokens) to any user from the Admin Panel, unlimited, and every present is audit-logged. Staff also get a Nexus Health panel (Admin Panel → Health): server uptime, domain ping, database status, online users, total users and messages, auto-refreshing every 30 seconds. And the Studio got a professional dashboard: stat cards for subscribers, views, watch time, videos and live releases, a cleaner sidebar, and a mobile drawer that closes properly and never clips the page behind it.",
@@ -300,6 +312,14 @@ export const ACETATE_RELEASE: ReleaseNote = {
   app: "Acetate",
   version: "1.4.0",
   items: [
+    {
+      title: "Equalizer, headphone profiles & Grammy Award Master",
+      body: "The player's EQ is now 10 bands with presets (Flat, Bass Boost, Vocal, Treble, Phonk, Hard Techno, Lo-fi) and Grammy Award Master — a mastering-style curve with glue compression. Listening on AirPods Pro, Bluetooth, wired or speakers applies the matching profile; spatial and loudness normalization live in the same panel. ANC/transparency stay on the earbuds — iOS doesn't expose them.",
+    },
+    {
+      title: "Folders, project editing, 100 MB WAV",
+      body: "Nested folders organise the library: create, rename, delete and filter from the Folders row, and set a song's folder in its editor. Project cards can be renamed and re-typed from their menu. WAV files can be up to 100 MB — larger ones upload in parts and play back whole.",
+    },
     {
       title: "Set list",
       body: "The queue can be copied as a set list. Minutes are added only for tracks that already have a length.",

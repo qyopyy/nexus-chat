@@ -44,6 +44,7 @@ import {
   type VaultShare,
 } from "@/lib/protect";
 import { breadcrumbs, clashingNames, cleanFolder, folderBytes, sameFolder } from "@/lib/driveFolders";
+import { SHARE_BG_PRESETS, isHexColor, isShareImageUrl, shareBgCss, type ShareBg } from "@/lib/shareBg";
 
 const EXPIRY: [string, number | null][] = [
   ["1 hour", 1],
@@ -752,6 +753,10 @@ export function ShareDialog({ f, shares, onClose, onChange }: { f: VaultFile; sh
   const [max, setMax] = useState("");
   const [pw, setPw] = useState("");
   const [dl, setDl] = useState(true);
+  const [bg, setBg] = useState<ShareBg | null>(null);
+  const [bgFrom, setBgFrom] = useState("#2a1b4a");
+  const [bgTo, setBgTo] = useState("#0b0b0f");
+  const [bgUrl, setBgUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const copy = (t: string) => void navigator.clipboard.writeText(t).then(() => toast("Link copied", "success"));
   const now = Date.now();
@@ -798,12 +803,56 @@ export function ShareDialog({ f, shares, onClose, onChange }: { f: VaultFile; sh
             <input type="checkbox" checked={!dl} onChange={(e) => setDl(!e.target.checked)} className="size-4" />
             View only — people can {audio ? "stream" : "open"} it but not download
           </label>
+          <div>
+            <div className="mb-1 text-xs text-sub">Page background — what people see behind the file</div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button onClick={() => setBg(null)} className={cn("rounded-full px-3 py-1.5 font-semibold", bg === null ? "bg-accent text-white" : "bg-hover hover:bg-active")}>
+                Default
+              </button>
+              {SHARE_BG_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => setBg(p.bg)}
+                  className={cn("rounded-full px-3 py-1.5 font-semibold text-white ring-2", bg?.type === "gradient" && p.bg.type === "gradient" && bg.from === p.bg.from && bg.to === p.bg.to ? "ring-white" : "ring-transparent")}
+                  style={{ background: shareBgCss(p.bg) }}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-1.5 text-xs text-sub">
+                From
+                <input type="color" value={isHexColor(bgFrom) ? bgFrom : "#2a1b4a"} onChange={(e) => { setBgFrom(e.target.value); setBg({ type: "gradient", from: e.target.value, to: isHexColor(bgTo) ? bgTo : "#0b0b0f", angle: 160 }); }} className="h-8 w-10 cursor-pointer rounded bg-transparent" aria-label="Gradient start colour" />
+              </label>
+              <label className="flex items-center gap-1.5 text-xs text-sub">
+                To
+                <input type="color" value={isHexColor(bgTo) ? bgTo : "#0b0b0f"} onChange={(e) => { setBgTo(e.target.value); setBg({ type: "gradient", from: isHexColor(bgFrom) ? bgFrom : "#2a1b4a", to: e.target.value, angle: 160 }); }} className="h-8 w-10 cursor-pointer rounded bg-transparent" aria-label="Gradient end colour" />
+              </label>
+              <input
+                value={bgUrl}
+                onChange={(e) => {
+                  setBgUrl(e.target.value);
+                  if (isShareImageUrl(e.target.value.trim())) setBg({ type: "image", url: e.target.value.trim() });
+                }}
+                placeholder="…or an https:// image URL"
+                inputMode="url"
+                autoCapitalize="none"
+                className="min-w-44 flex-1 rounded-lg border border-line bg-transparent px-3 py-2 text-xs outline-none focus:border-accent"
+                aria-label="Background image URL"
+              />
+            </div>
+            {bgUrl.trim() && !isShareImageUrl(bgUrl.trim()) && <p className="mt-1 text-xs text-dnd">Background images need a clean https:// link.</p>}
+            {bg && (
+              <div className="mt-2 h-14 rounded-xl ring-1 ring-line" style={{ background: shareBgCss(bg) }} aria-label="Background preview" />
+            )}
+          </div>
           <button
             disabled={busy}
             onClick={async () => {
               setBusy(true);
               try {
-                const s = await createShare(f.id, { expiresInHours: exp, maxDownloads: max ? Number(max) : null, password: pw, download: dl });
+                const s = await createShare(f.id, { expiresInHours: exp, maxDownloads: max ? Number(max) : null, password: pw, download: dl, bg });
                 copy(shareLink(s));
                 setPw("");
                 onChange();
@@ -843,7 +892,7 @@ export function ShareDialog({ f, shares, onClose, onChange }: { f: VaultFile; sh
                       {s.revoked ? "Turned off" : s.expires_at ? `Expires ${new Date(s.expires_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}` : "Never expires"}
                       {" · "}
                       {s.views} views · {s.downloads}
-                      {s.max_downloads ? `/${s.max_downloads}` : ""} downloads{s.pass_hash ? " · 🔑 password" : ""}
+                      {s.max_downloads ? `/${s.max_downloads}` : ""} downloads{s.pass_hash ? " · 🔑 password" : ""}{s.bg ? " · 🎨 background" : ""}
                       {!s.allow_download ? " · view only" : ""}
                     </div>
                   </div>

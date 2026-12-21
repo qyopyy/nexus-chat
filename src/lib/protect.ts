@@ -6,6 +6,7 @@ import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { registerWork, removeWork, type ShieldWork } from "./shield";
 import type { DistRelease, DistTrack } from "./types";
+import type { ShareBg } from "./shareBg";
 
 const me = () => useApp.getState().userId!;
 export const fmtBytes = (n: number) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(n >= 10737418240 ? 0 : 1)} GB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -43,7 +44,7 @@ export type VaultFile = {
   created_at: string;
   updated_at?: string | null;
 };
-export type VaultShare = { id: string; file_id: string; token: string; expires_at: string | null; max_downloads: number | null; downloads: number; views: number; pass_hash: string | null; allow_download: boolean; revoked: boolean; last_at: string | null; created_at: string };
+export type VaultShare = { id: string; file_id: string; token: string; expires_at: string | null; max_downloads: number | null; downloads: number; views: number; pass_hash: string | null; allow_download: boolean; revoked: boolean; last_at: string | null; created_at: string; bg?: ShareBg | null };
 
 export const VAULT_KINDS: { id: VaultKind; label: string; emoji: string }[] = [
   { id: "master", label: "Master", emoji: "💎" },
@@ -250,15 +251,28 @@ export async function listShares(fileIds?: string[]) {
   const { data } = await q;
   return (data ?? []) as VaultShare[];
 }
-export async function createShare(fileId: string, o: { expiresInHours: number | null; maxDownloads: number | null; password: string; download: boolean }) {
-  const { data, error } = await supabase.rpc("vault_share_create", {
+export async function createShare(fileId: string, o: { expiresInHours: number | null; maxDownloads: number | null; password: string; download: boolean; bg?: ShareBg | null }) {
+  const base = {
     p_file: fileId,
     p_expires: o.expiresInHours ? new Date(Date.now() + o.expiresInHours * 3600_000).toISOString() : null,
     p_max: o.maxDownloads || null,
     p_password: o.password || null,
     p_download: o.download,
-  });
-  if (error) throw new Error(errorText(error));
+  };
+  const { data, error } = await supabase.rpc("vault_share_create", { ...base, p_bg: o.bg ?? null });
+  if (error) {
+    // Before the 1.37.0 migration the RPC has no p_bg argument: create the
+    // link without the background instead of failing the share outright.
+    if (o.bg && /p_bg|vault_share_create|bg/i.test(errorText(error))) {
+      const retry = await supabase.rpc("vault_share_create", base);
+      if (!retry.error) {
+        toast("Link created — backgrounds arrive with the next database update", "info");
+        return retry.data as VaultShare;
+      }
+      throw new Error(errorText(retry.error));
+    }
+    throw new Error(errorText(error));
+  }
   return data as VaultShare;
 }
 export async function revokeShare(id: string) {

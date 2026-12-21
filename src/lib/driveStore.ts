@@ -194,23 +194,40 @@ async function run(key: string) {
       },
     });
     patch(key, { sent: file.size, rate: 0 });
-    // register it in the drive only now that every byte is stored, so nothing half-finished ever shows in the list
+    // Register it in the drive only now that every byte is stored, so nothing half-finished ever shows in the list.
+    // Registration is retried: a transient failure here used to delete the fully
+    // uploaded object and lose the whole transfer. A 23505 with our own row
+    // already present means an earlier attempt actually landed — that's success.
     let duration_ms: number | null = null;
     if (/^(audio|video)\//.test(mime) || /\.(mp3|wav|flac|aiff?|m4a|ogg|mp4|mov|webm|mkv)$/i.test(file.name)) duration_ms = await probeMediaDuration(file).catch(() => null);
-    const { error } = await supabase.from("vault_files").insert({
-      id: saved.id,
-      owner_id: me(),
-      path: saved.path,
-      name: file.name.slice(0, 300),
-      mime: mime || null,
-      bytes: file.size,
-      folder: saved.folder,
-      kind: guessVaultKind(file),
-      duration_ms,
-    });
-    if (error) {
+    let registered = false;
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < 3 && !registered; attempt++) {
+      if (attempt > 0) await new Promise((r) => setTimeout(r, attempt * 1500));
+      const { error } = await supabase.from("vault_files").insert({
+        id: saved.id,
+        owner_id: me(),
+        path: saved.path,
+        name: file.name.slice(0, 300),
+        mime: mime || null,
+        bytes: file.size,
+        folder: saved.folder,
+        kind: guessVaultKind(file),
+        duration_ms,
+      });
+      if (!error) {
+        registered = true;
+        break;
+      }
+      lastError = error;
+      if ((error as { code?: string }).code === "23505") {
+        const { data: row } = await supabase.from("vault_files").select("id, path").eq("id", saved.id).maybeSingle();
+        if (row && (row as { path: string }).path === saved.path) registered = true;
+      }
+    }
+    if (!registered) {
       await supabase.storage.from(BUCKET).remove([saved.path]);
-      throw new Error(errorText(error));
+      throw new Error(errorText(lastError));
     }
     const m = readSaved();
     delete m[key];
