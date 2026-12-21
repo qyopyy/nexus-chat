@@ -1,5 +1,11 @@
 # Changelog
 
+## December 21, 2026 — MP3 downloader (YouTube + SoundCloud)
+
+- Music tab gains an MP3 downloader tool: paste a YouTube or SoundCloud link, preview title/artist/artwork, pick Original / MP3 128 / 192 / 320 kbps, and save to the device (iOS share sheet → Save to Files). Recent downloads are remembered on-device.
+- SoundCloud uses the existing official OAuth download — your own tracks/beats, or tracks where the artist enabled downloads — never the stream. Conversion to MP3 happens in the browser (lamejs) with ID3 title/artist tags; long masters fall back to the original file.
+- YouTube metadata comes from oEmbed. Audio extraction needs a cobalt instance Martin runs: set `COBALT_API_URL` (and `COBALT_API_KEY` if needed) in Vercel env; until then YouTube downloads return a clear setup message. Signed-in only, rate-limited, 80 MB cap.
+
 ## December 21, 2026 — Nightly: 4 games, 10 Admin Ops tools, Power Desk grows up
 
 - Four new games in the Games tab: Reversi against a positional bot (legal moves highlighted, passes handled), Word Vault hangman with category hints and streaks, Stack Tower timing stacker with perfect-drop bonuses, and Flow Connect — draw paths between matching colours across six levels. Scores, local bests and challenges work like the other solo games. Leaderboards: migration `20261221001000_game_scores_nightly_games.sql` adds reversi, hangman, stacker and flowlink to the `game_scores` check constraint — Martin: apply it in the Supabase SQL editor; local bests work either way.

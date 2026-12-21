@@ -6,8 +6,13 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.26.0",
+  version: "1.27.0",
   items: [
+    {
+      title: "MP3 downloader 🎵",
+      body: "Music tab → MP3 downloader: paste a YouTube or SoundCloud link and save your own tracks and beats as MP3 (128/192/320 kbps or the original file) straight to your device. SoundCloud uses the official download for your tracks. YouTube extraction switches on once Martin sets COBALT_API_URL.",
+    },
+
     {
       title: "Reversi, Word Vault, Stack Tower, Flow Connect + a bigger Power Desk",
       body: "Four new games join the Games tab — Reversi vs the bot, Word Vault hangman, Stack Tower and Flow Connect — and the hub now has search, star favorites and recently played. Staff get four more Admin Ops tools (queue SLA, staff activity, stickiness, incident timeline). Power Desk grows a creator studio (tap tempo & delay times, key & Camelot chords, release rollout planner), Money & focus (budget, habits, focus timer, gig invoices) and Everyday tools (password lab, text toolkit, world clock, contrast & palette studio). All local-first, nothing leaves your device.",
