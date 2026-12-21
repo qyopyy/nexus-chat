@@ -29,6 +29,7 @@ import { QUICK_KEY, insertPhrase, loadQuickReplies, nextQuickReplies } from "@/l
 import { useCarMode } from "@/lib/useCarMode";
 import { duplicateSend, looksHeated } from "@/lib/chatStudio";
 import { chatAttachmentBlock } from "@/lib/attachmentLimit";
+import { shouldPersistDraft } from "@/lib/profileClean";
 import { roleRank } from "@/lib/theme";
 
 const SnapCamera = dynamic(() => import("@/components/snap/SnapCamera"), { ssr: false });
@@ -123,8 +124,15 @@ export default function Composer({
     if (replyTo) area.current?.focus();
   }, [replyTo]);
 
-  // Restore unsent draft when switching chats
+  // Restore unsent draft when switching chats. Track which chat the
+  // draft in state belongs to: the persist effect below also runs on
+  // the switch render (old text, new id) and must not write the
+  // previous chat's draft into this chat's key.
+  const draftFor = useRef<string | null>(null);
   useEffect(() => {
+    // Mark restore pending: the persist run in this same commit still
+    // holds the previous chat's text, so it must skip once.
+    draftFor.current = null;
     try {
       const draft = localStorage.getItem(`nexus.draft.${conversationId}`) || "";
       setText(safeDraft(draft));
@@ -135,6 +143,10 @@ export default function Composer({
 
   // Persist draft (debounced via rAF coalesce on each keystroke is fine at chat scale)
   useEffect(() => {
+    if (!shouldPersistDraft(draftFor.current, conversationId)) {
+      draftFor.current = conversationId;
+      return;
+    }
     try {
       const key = `nexus.draft.${conversationId}`;
       if (!trimDraft(text)) localStorage.removeItem(key);
@@ -224,9 +236,14 @@ export default function Composer({
     }
     if (me) sendLive(me, "");
     setFile(null);
+    setPreview(null);
     setEditOpen(false);
     setEffect(null);
     setMode(null);
+    setFmtOpen(false);
+    setPicker(false);
+    if (area.current) area.current.style.height = "auto";
+    if (window.matchMedia("(hover: hover)").matches) area.current?.focus();
   }
 
   /** Wrap the current textarea selection (or insert empty markers) with Discord-style markup */
@@ -281,7 +298,7 @@ export default function Composer({
     <div className="composer shrink-0 border-t border-white/[.04] bg-wall/95 px-2 pt-1.5 pb-safe-2 backdrop-blur-md sm:px-6 sm:pb-3">
       <div className="mx-auto max-w-4xl">
         {car && !editingId && (
-          <div className="mb-2 flex gap-2 overflow-x-auto">
+          <div className="mb-2 flex flex-wrap gap-2">
             {["OK", "On my way", "Parked", "Call me"].map((phrase) => (
               <button
                 key={phrase}
@@ -436,7 +453,7 @@ export default function Composer({
 
             <div className="flex min-h-11 min-w-0 flex-1 flex-col rounded-[22px] border border-white/[.06] bg-side">
               {phrases.length > 0 && !recording && (
-                <div className="flex gap-1 overflow-x-auto border-b border-white/[.06] px-2 py-1">
+                <div className="flex max-h-16 flex-wrap gap-1 overflow-y-auto overscroll-contain border-b border-white/[.06] px-2 py-1">
                   {phrases.map((phrase) => (
                     <button key={phrase} type="button" className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-sub hover:text-txt" onClick={() => setText((current) => insertPhrase(current, phrase))}>
                       {phrase}
@@ -549,14 +566,14 @@ export default function Composer({
                 <button onClick={() => setEffects(true)} className={cn("grid size-9 shrink-0 place-items-center rounded-full transition active:scale-90 mb-1 max-[520px]:hidden", effect ? "text-accent" : "text-sub hover:text-accent")} title="Send with effect">
                   <Sparkles className="size-5" />
                 </button>
-                <div className="relative mb-1 hidden sm:block">
+                <div className="relative mb-1">
                   <button onClick={() => setPicker((v) => !v)} className="grid size-9 place-items-center rounded-full text-sub hover:text-idle" title="Emoji">
                     <Smile className="size-5" />
                   </button>
                   {picker && (
                     <EmojiPicker
                       keepOpen
-                      className="absolute right-0 bottom-12"
+                      className="absolute right-0 bottom-12 max-w-[calc(100vw-16px)]"
                       onClose={() => setPicker(false)}
                       onPick={(e) => {
                         setText((t) => t + e);

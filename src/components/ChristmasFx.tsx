@@ -5,6 +5,7 @@ import { useAppearance } from "@/store/appearance";
 import { CHRISTMAS_THEME_ID, christmasCountdown, snowFlakeCount } from "@/lib/winter";
 import { playChristmasSound } from "@/lib/winterSound";
 import { prefs } from "@/lib/prefs";
+import { effectiveFxSounds } from "@/lib/profileClean";
 
 const BULB_COLORS = ["#e63946", "#f4c542", "#2a9d5a", "#4cc9f0", "#ff8fab"];
 
@@ -146,7 +147,7 @@ export default function ChristmasFx() {
             className="cursor-pointer"
             onClick={() => {
               burstRef.current = performance.now() + 2200;
-              if (sound && prefs().uiSounds) playChristmasSound(prefs().uiVolume);
+              if (sound && prefs().uiSounds && effectiveFxSounds(useAppearance.getState().fxSoundsChoice)) playChristmasSound(prefs().uiVolume);
             }}
           >
             {countdown.label}

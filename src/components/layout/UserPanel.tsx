@@ -10,6 +10,8 @@ import { can, openStaffDesk } from "@/lib/privileges";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { setPref, usePrefs } from "@/lib/prefs";
+import { setAppearance, useAppearance } from "@/store/appearance";
+import { effectiveFxSounds } from "@/lib/profileClean";
 import Avatar, { statusLabel } from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import { NexusCredit, copyNexusAppLink } from "@/components/ui/NexusCredit";
@@ -96,7 +98,7 @@ function MeRow() {
   const muted = useCall((s) => s.muted);
   const deafened = useCall((s) => s.deafened);
   const speaking = useCall((s) => s.speaking);
-  const buttonFx = usePrefs((s) => s.buttonFx !== false);
+  const fxOn = useAppearance((s) => effectiveFxSounds(s.fxSoundsChoice));
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -112,7 +114,7 @@ function MeRow() {
   return (
     <div ref={ref} className="relative flex h-[60px] items-center gap-1 px-2">
       {menu && (
-        <div className="absolute bottom-[64px] left-2 z-40 w-64 animate-pop overflow-hidden rounded-xl bg-menu shadow-2xl">
+        <div className="absolute bottom-[64px] left-2 z-40 max-h-[calc(100dvh-80px)] w-64 max-w-[calc(100vw-16px)] animate-pop overflow-y-auto overscroll-contain rounded-xl bg-menu shadow-2xl">
           <div className="h-14" style={{ background: me?.avatar_color }} />
           <div className="-mt-8 px-4">
             <Avatar userId={me?.id} size={64} className="rounded-full ring-[6px] ring-menu" />
@@ -182,11 +184,11 @@ function MeRow() {
               Phone Link
             </a>
             <button
-              onClick={() => setPref("buttonFx", !buttonFx)}
+              onClick={() => { setAppearance({ fxSoundsChoice: !fxOn }); setPref("buttonFx", !fxOn); }}
               className="flex w-full items-center gap-3 rounded px-2 py-1.5 hover:bg-accent hover:text-white"
             >
-              {buttonFx ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
-              Button FX {buttonFx ? "on" : "off"}
+              {fxOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+              FX sounds {fxOn ? "on" : "off"}
             </button>
             <MenuMusic />
             <button

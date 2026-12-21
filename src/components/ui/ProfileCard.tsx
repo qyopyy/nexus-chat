@@ -30,6 +30,7 @@ import { BorderRing, EffectCanvas, themeBg } from "@/components/profile/ProfileF
 import { NowPlayingCard, liveNow } from "@/components/profile/NowPlaying";
 import ProfileSound from "@/components/profile/ProfileSound";
 import { usePrefs } from "@/lib/prefs";
+import { aliasSummary, clampCardPosition, collapseList, dedupeBadges, profileCompleteness } from "@/lib/profileClean";
 import { loadAliases, useAliases } from "@/lib/usernames";
 const NO_ALIASES: string[] = [];
 
@@ -63,8 +64,7 @@ export default function ProfileCard() {
   }
   if (!card || typeof document === "undefined") return null;
   const W = 340;
-  const left = Math.min(Math.max(8, card.x + 12), window.innerWidth - W - 8);
-  const top = Math.max(12, Math.min(card.y - 60, window.innerHeight - 640));
+  const { left, top } = clampCardPosition(card.x, card.y, W, 720, window.innerWidth, window.innerHeight);
   return createPortal(
     <div ref={ref} className="fixed z-[75] animate-pop" style={{ left, top, width: W }}>
       <CardBody userId={card.userId} />
@@ -80,6 +80,8 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
   const ids = useApp((s) => s.userBadges[userId] ?? EMPTY);
   const catalog = useApp((s) => s.badges);
   const [modOpen, setModOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false);
+  const [badgesOpen, setBadgesOpen] = useState(false);
   const [badgeOpen, setBadgeOpen] = useState(false);
   const [liked, setLiked] = useState(false);
   const [statsHidden, setStatsHidden] = useState(false);
@@ -88,7 +90,11 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
   const othersFx = usePrefs((s) => s.othersProfileFx);
   const hideListening = usePrefs((s) => s.hideListening);
   const devMode = usePrefs((s) => s.devMode);
-  const badges = useMemo(() => ids.map((id) => catalog[id]).filter(Boolean).sort((a, b) => b.priority - a.priority), [ids, catalog]);
+  const rawBadges = useMemo(() => ids.map((id) => catalog[id]).filter(Boolean).sort((a, b) => b.priority - a.priority), [ids, catalog]);
+  const badges = useMemo(
+    () => dedupeBadges(rawBadges, ROLE_INFO[((p?.site_role ?? "member") as SiteRole)]?.label),
+    [rawBadges, p?.site_role],
+  );
   // all-time profile views (one per visitor per day) + likes
   useEffect(() => {
     if (!me) return;
@@ -161,8 +167,22 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
       <div className="m-3 rounded-xl bg-side/70 p-3.5 backdrop-blur-[2px]">
         <NameTag userId={userId} wrap badgeSize="sm" maxBadges={4} className="w-full text-xl font-bold" />
         <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-sub">
-          <span className="max-w-full truncate">@{p.username}</span>
-          {aliases.length > 0 && <span className="text-xs" title="Also goes by">· also {aliases.map((x) => `@${x}`).join(" ")}</span>}
+          <button
+            type="button"
+            className="max-w-full truncate hover:underline"
+            title="Copy username"
+            onClick={() => {
+              void navigator.clipboard?.writeText(`@${p.username}`);
+              toast(`Copied @${p.username}`, "success");
+            }}
+          >
+            @{p.username}
+          </button>
+          {aliases.length > 0 && (
+            <span className="max-w-full truncate text-xs" title={`Also goes by ${aliases.map((x) => `@${x}`).join(" ")}`}>
+              · also {aliasSummary(aliases)}
+            </span>
+          )}
           {p.member_no != null && (
             <button
               type="button"
@@ -211,6 +231,28 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
             <Heart className={cn("size-4", liked && "fill-current")} /> {showStats ? <b className="tabular-nums">{(p.like_count ?? 0).toLocaleString()}</b> : <span>Like</span>}
           </button>
         </div>
+        {userId === me &&
+          (() => {
+            const c = profileCompleteness({
+              avatarUrl: p.avatar_url, bannerUrl: p.banner_url, bio: p.bio,
+              customStatus: p.custom_status, links, profileSong: p.profile_song,
+              decoration: p.avatar_decoration, nameStyle: p.name_style,
+            });
+            return (
+              <div className="mt-3 rounded-lg bg-black/25 p-2.5">
+                <div className="flex items-center justify-between text-xs font-semibold">
+                  <span>Profile {c.percent}% complete</span>
+                  <button type="button" className="text-accent hover:underline" onClick={() => { close(); openModal("settings", "account"); }}>
+                    Edit profile
+                  </button>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuenow={c.percent} aria-valuemin={0} aria-valuemax={100}>
+                  <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${c.percent}%` }} />
+                </div>
+                {c.missing.length > 0 && <div className="mt-1.5 text-[11px] text-sub">Add: {c.missing.slice(0, 3).join(" · ")}{c.missing.length > 3 ? ` +${c.missing.length - 3} more` : ""}</div>}
+              </div>
+            );
+          })()}
         {isBanned(p) && <div className="mt-2 rounded-md bg-dnd/20 px-2 py-1 text-xs text-dnd">Suspended{p.ban_reason ? `: ${p.ban_reason}` : ""}</div>}
         {isMuted(p) && rank >= 2 && <div className="mt-2 rounded-md bg-idle/15 px-2 py-1 text-xs text-idle">Messaging blocked{p.mute_reason ? `: ${p.mute_reason}` : ""}</div>}
 
@@ -227,10 +269,18 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
         <ReleaseCountdown userId={userId} />
 
         {links.length > 0 && (
-          <div className="mb-3 space-y-1">
-            {links.map((l, i) => (
-              <LinkRow key={i} link={l} />
-            ))}
+          <div className="mb-3">
+            <div className="mb-1 text-xs font-bold tracking-wide text-sub uppercase">Links</div>
+            <div className="space-y-1">
+              {collapseList(links, 5, linksOpen).visible.map((l, i) => (
+                <LinkRow key={i} link={l} />
+              ))}
+            </div>
+            {links.length > 5 && (
+              <button type="button" onClick={() => setLinksOpen((v) => !v)} className="mt-1 min-h-9 w-full rounded-lg bg-black/25 text-xs font-semibold text-sub hover:bg-black/40 hover:text-txt">
+                {linksOpen ? "Show fewer links" : `Show ${links.length - 5} more links`}
+              </button>
+            )}
           </div>
         )}
 
@@ -271,12 +321,17 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
             <div className="text-xs font-bold tracking-wide text-sub uppercase">Roles & badges</div>
             <div className="mt-1.5 mb-3 flex flex-wrap gap-1">
               {role.rank > 0 && <RoleTip icon={role.icon} label={role.label} text={role.text} color={role.color} />}
-              {badges.map((b) => (
+              {collapseList(badges, 8, badgesOpen).visible.map((b) => (
                 <span key={b.id} className="flex items-center gap-1 rounded-md bg-black/30 px-2 py-0.5 text-xs" title={b.description ?? undefined}>
                   {b.key === "verified" ? <VerifiedCheck size={12} /> : b.icon} <span style={{ color: b.key === "verified" ? "#fff" : b.color }}>{b.name}</span>
                 </span>
               ))}
             </div>
+            {badges.length > 8 && (
+              <button type="button" onClick={() => setBadgesOpen((v) => !v)} className="mb-3 min-h-9 w-full rounded-lg bg-black/25 text-xs font-semibold text-sub hover:bg-black/40 hover:text-txt">
+                {badgesOpen ? "Show fewer badges" : `Show ${badges.length - 8} more badges`}
+              </button>
+            )}
           </>
         )}
         <div className="text-xs font-bold tracking-wide text-sub uppercase">Member since</div>
@@ -483,7 +538,7 @@ export function LinkRow({ link }: { link: ProfileLink }) {
       </span>
       {count != null && count > 0 && (
         <span
-          className="flex shrink-0 items-baseline gap-1 rounded-full bg-gradient-to-r from-[#ffd400] via-[#ff8a00] to-[#ff2bd6] px-2.5 py-1 text-black shadow-[0_0_14px_rgba(255,138,0,.45)]"
+          className="flex max-w-[42%] shrink-0 items-baseline gap-1 overflow-hidden rounded-full bg-gradient-to-r from-[#ffd400] via-[#ff8a00] to-[#ff2bd6] px-2.5 py-1 text-black shadow-[0_0_14px_rgba(255,138,0,.45)]"
           title={
             liveOk
               ? `${count.toLocaleString()} ${audienceWord(link.type)} (live)`
@@ -491,7 +546,7 @@ export function LinkRow({ link }: { link: ProfileLink }) {
           }
         >
           <b className="text-sm leading-none font-black tabular-nums">{fmtCount(count)}</b>
-          <span className="text-[10px] leading-none font-bold">{audienceWord(link.type)}</span>
+          <span className="truncate text-[10px] leading-none font-bold">{audienceWord(link.type)}</span>
         </span>
       )}
       <ExternalLink className="size-3.5 shrink-0 text-sub" />

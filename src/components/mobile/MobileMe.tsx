@@ -22,7 +22,9 @@ import { roleRank } from "@/lib/theme";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/store";
-import { setPref, usePrefs } from "@/lib/prefs";
+import { setPref } from "@/lib/prefs";
+import { setAppearance, useAppearance } from "@/store/appearance";
+import { effectiveFxSounds, profileCompleteness } from "@/lib/profileClean";
 import Avatar from "@/components/ui/Avatar";
 import NameTag, { Badges } from "@/components/ui/NameTag";
 import LargeTitle from "./LargeTitle";
@@ -45,7 +47,7 @@ export default function MobileMe() {
   const spaces = useApp((s) => s.spaces.length);
   const chats = useApp((s) => s.chatList.length);
   const pending = useApp((s) => s.friendships.filter((f) => f.status === "pending" && f.addressee_id === s.userId).length);
-  const buttonFx = usePrefs((s) => s.buttonFx !== false);
+  const fxOn = useAppearance((s) => effectiveFxSounds(s.fxSoundsChoice));
   const panelOn = useDistributionPanelEnabled();
   const scroller = useRef<HTMLDivElement>(null);
   if (!me) return null;
@@ -227,6 +229,26 @@ export default function MobileMe() {
         {row(<Settings className="size-[18px]" />, "#4e5058", "Settings", () => openModal("settings"), <span className="mr-1 text-sm text-sub">{t("All settings")}</span>)}
       </div>
 
+      {(() => {
+        const c = profileCompleteness({
+          avatarUrl: me.avatar_url, bannerUrl: me.banner_url, bio: me.bio,
+          customStatus: me.custom_status, links: me.links, profileSong: me.profile_song,
+          decoration: me.avatar_decoration, nameStyle: me.name_style,
+        });
+        return (
+          <button onClick={() => openModal("settings", "account")} className="mx-4 mt-4 block w-[calc(100%-2rem)] rounded-2xl bg-side p-4 text-left active:bg-white/[.06]">
+            <span className="flex items-center justify-between text-sm font-semibold">
+              <span>Profile {c.percent}% complete</span>
+              <span className="text-accent">Edit</span>
+            </span>
+            <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/10">
+              <span className="block h-full rounded-full bg-accent" style={{ width: `${c.percent}%` }} />
+            </span>
+            {c.missing.length > 0 && <span className="mt-2 block truncate text-xs text-sub">Add: {c.missing.join(" · ")}</span>}
+          </button>
+        );
+      })()}
+
       <div className="mx-4 mt-4 overflow-hidden rounded-2xl bg-side [&>button+button]:border-t [&>button+button]:border-white/[.05]">
         {row(<UserPen className="size-[18px]" />, "#5865f2", "Edit profile", () => openModal("settings", "account"))}
         {row(<Shield className="size-[18px]" />, "#10b981", "Nexus Guard — link shield & 24/7 watch", () => window.location.assign("/guard"), <span className="mr-1 text-sm text-sub">{t("Protect")}</span>)}
@@ -244,16 +266,17 @@ export default function MobileMe() {
         {row(<Mic className="size-[18px]" />, "#23a55a", "Voice & video", () => openModal("settings", "voice"))}
         {row(<Bell className="size-[18px]" />, "#f23f43", "Notifications", () => openModal("settings", "notifications"))}
         {row(
-          buttonFx ? <Volume2 className="size-[18px]" /> : <VolumeX className="size-[18px]" />,
+          fxOn ? <Volume2 className="size-[18px]" /> : <VolumeX className="size-[18px]" />,
           "#5865f2",
-          buttonFx ? "Button FX on" : "Button FX off",
+          fxOn ? "FX sounds on" : "FX sounds off",
           () => {
             haptic.select();
-            setPref("buttonFx", !buttonFx);
+            setAppearance({ fxSoundsChoice: !fxOn });
+            setPref("buttonFx", !fxOn);
           },
           (
-            <span className={cn("relative mr-1 h-[30px] w-[50px] rounded-full transition", buttonFx ? "bg-ok" : "bg-white/15")}>
-              <span className={cn("absolute top-[2px] size-[26px] rounded-full bg-white shadow transition-all", buttonFx ? "left-[22px]" : "left-[2px]")} />
+            <span className={cn("relative mr-1 h-[30px] w-[50px] rounded-full transition", fxOn ? "bg-ok" : "bg-white/15")}>
+              <span className={cn("absolute top-[2px] size-[26px] rounded-full bg-white shadow transition-all", fxOn ? "left-[22px]" : "left-[2px]")} />
             </span>
           ),
         )}
