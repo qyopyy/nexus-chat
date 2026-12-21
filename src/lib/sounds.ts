@@ -1,5 +1,7 @@
 // Tiny synthesized UI sounds — no audio assets needed.
 import { prefs, type MessageSoundId } from "./prefs";
+import { resolveSoundPack, uiSoundNotes, type SoundPackId, type UiSoundEvent } from "./soundFx";
+import { useAppearance } from "@/store/appearance";
 
 let ctx: AudioContext | null = null;
 function audio() {
@@ -34,9 +36,9 @@ function tone(freqs: number[], dur = 0.09, gap = 0.02, vol = 0.12, type: Oscilla
 
 type Note = { f: number; at?: number; d?: number; type?: OscillatorType; vol?: number };
 
-function playNotes(notes: Note[], baseVol: number) {
+function playNotes(notes: Note[], baseVol: number, force = false) {
   const p = prefs();
-  if (!p.uiSounds) return;
+  if (!p.uiSounds && !force) return;
   const volMul = Math.max(0, (p.uiVolume ?? 1) * baseVol);
   if (volMul <= 0) return;
   const a = audio();
@@ -269,16 +271,39 @@ export const sfx = {
   leave: () => tone([784, 523], 0.1),
   mute: () => tone([440, 330], 0.06, 0.01, 0.08),
   unmute: () => tone([330, 440], 0.06, 0.01, 0.08),
-  /** Incoming message — uses prefs.messageSound */
-  message: () => playMessageSound(prefs().messageSound ?? "ping", "recv"),
-  /** Outgoing send — uses prefs.sendSound */
-  send: () => playMessageSound(prefs().sendSound ?? "pop", "send"),
+  /** Incoming message — pack sound, or prefs.messageSound on Classic */
+  message: () => {
+    const pack = currentSoundPack();
+    if (pack === "classic") playMessageSound(prefs().messageSound ?? "ping", "recv");
+    else if (prefs().messageSounds !== false) playPackSound("recv");
+  },
+  /** Outgoing send — pack sound, or prefs.sendSound on Classic */
+  send: () => {
+    const pack = currentSoundPack();
+    if (pack === "classic") playMessageSound(prefs().sendSound ?? "pop", "send");
+    else if (prefs().sendSounds !== false) playPackSound("send");
+  },
   /** Preview a pack from settings (still respects App sounds + volume) */
   previewMessage: (id: MessageSoundId, kind: "send" | "recv" = "recv") => playMessageSound(id, kind, { preview: true }),
   screenOn: () => tone([660, 880, 990], 0.06),
   screenOff: () => tone([990, 880, 660], 0.06),
-  /** Soft UI button / control click — uses prefs.buttonFx */
-  click: () => clickTone(),
+  /** Soft UI button / control click — pack sound, Classic keeps the soft click */
+  click: () => {
+    if (prefs().buttonFx === false) return;
+    if (currentSoundPack() === "classic") clickTone();
+    else playPackSound("click");
+  },
+  notify: () => playPackSound("notify"),
+  success: () => playPackSound("success"),
+  error: () => playPackSound("error"),
+  toggleOn: () => playPackSound("toggleOn"),
+  toggleOff: () => playPackSound("toggleOff"),
+  open: () => playPackSound("open"),
+  close: () => playPackSound("close"),
+  win: () => playPackSound("win"),
+  lose: () => playPackSound("lose"),
+  /** Preview a sound pack from Settings */
+  previewPack: (pack: SoundPackId) => playPackSound("notify", { pack, preview: true }),
   welcome: () => welcomeTone(false),
   discordo: () => welcomeTone(true),
 };
@@ -293,4 +318,41 @@ export function startRing(outgoing = false) {
 export function stopRing() {
   if (ringTimer) clearInterval(ringTimer);
   ringTimer = null;
+}
+
+// ------------------------------------------------------------------ sound packs
+
+/** Effective UI sound pack right now (explicit choice, else Christmas on the Christmas theme). */
+export function currentSoundPack(): SoundPackId {
+  try {
+    const a = useAppearance.getState();
+    return resolveSoundPack(a.soundPack, a.theme);
+  } catch {
+    return "classic";
+  }
+}
+
+const lastPlayed = new Map<string, number>();
+
+/**
+ * Play a UI event through the selected sound pack. Throttled per
+ * event so rapid taps/messages never stack into noise. Respects the
+ * App sounds master switch + volume; pack "off" is silent.
+ */
+export function playPackSound(event: UiSoundEvent, opts?: { pack?: SoundPackId; preview?: boolean }) {
+  const p = prefs();
+  if (!p.uiSounds && !opts?.preview) return;
+  const pack = opts?.pack ?? currentSoundPack();
+  if (pack === "off") return;
+  const now = performance.now();
+  const minGap = event === "click" ? 45 : 90;
+  if (!opts?.preview && now - (lastPlayed.get(event) ?? 0) < minGap) return;
+  lastPlayed.set(event, now);
+  const notes = uiSoundNotes(pack, event);
+  if (!notes.length) return;
+  playNotes(
+    notes.map((n) => ({ f: n.f, at: n.at, d: n.d, type: n.type, vol: n.vol })),
+    event === "click" ? 0.09 : 0.11,
+    !!opts?.preview,
+  );
 }

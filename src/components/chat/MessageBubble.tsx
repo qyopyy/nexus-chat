@@ -31,6 +31,7 @@ import { WUMP_CARD_RE } from "@/lib/wumpCard";
 import { BumpPinCard, CapsuleCard, JamCard } from "./Extras";
 import { useSignedUrl } from "@/lib/storage";
 import { downloadAttachment } from "@/lib/downloadAttachment";
+import { saveResultMessage } from "@/lib/saveFile";
 import { FormattedText } from "@/lib/chatFormat";
 import type { Message, Reaction } from "@/lib/types";
 
@@ -161,7 +162,7 @@ function Attachment({ m, mine }: { m: Message; mine: boolean }) {
       type="button"
       onClick={(e) => {
         e.stopPropagation();
-        void downloadAttachment(url, name).then((ok) => toast(ok ? "Saved" : "Opened download", ok ? "success" : "info"));
+        void downloadAttachment(url, name).then((ok) => toast(saveResultMessage(ok), ok === "saved" ? "success" : "info"));
       }}
       className="flex w-full min-w-0 max-w-[min(100%,18rem)] items-center gap-2 rounded-lg bg-black/20 p-2 text-left hover:bg-black/30 min-[400px]:min-w-[200px] min-[400px]:max-w-full min-[400px]:gap-3 min-[400px]:p-2.5"
     >

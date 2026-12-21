@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppearance } from "@/store/appearance";
 import { CHRISTMAS_THEME_ID, christmasCountdown, snowFlakeCount } from "@/lib/winter";
 import { playChristmasSound } from "@/lib/winterSound";
+import { prefs } from "@/lib/prefs";
 
 const BULB_COLORS = ["#e63946", "#f4c542", "#2a9d5a", "#4cc9f0", "#ff8fab"];
 
@@ -132,15 +133,20 @@ export default function ChristmasFx() {
           ))}
         </div>
       )}
+      {/* Compact countdown at the TOP, centered below the header + safe area,
+          so it never covers the mobile bottom navigation or header icons. */}
       {showPill && (
-        <div className="fixed bottom-3 left-3 z-30 flex items-center gap-1 rounded-full border border-line bg-panel/90 py-1 pr-1 pl-3 text-xs font-semibold text-txt shadow-lg backdrop-blur">
+        <div
+          className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-line bg-panel/85 py-0.5 pr-0.5 pl-2 text-[10px] leading-none font-semibold whitespace-nowrap text-txt shadow-md backdrop-blur"
+          style={{ top: "calc(env(safe-area-inset-top, 0px) + 3.25rem)" }}
+        >
           <button
             type="button"
             title="Snow burst"
             className="cursor-pointer"
             onClick={() => {
               burstRef.current = performance.now() + 2200;
-              if (sound) playChristmasSound();
+              if (sound && prefs().uiSounds) playChristmasSound(prefs().uiVolume);
             }}
           >
             {countdown.label}
@@ -148,7 +154,7 @@ export default function ChristmasFx() {
           <button
             type="button"
             aria-label="Hide Christmas countdown"
-            className="grid size-5 cursor-pointer place-items-center rounded-full text-sub hover:bg-hover hover:text-txt"
+            className="grid size-4 cursor-pointer place-items-center rounded-full text-sub hover:bg-hover hover:text-txt"
             onClick={() => setDismissed(true)}
           >
             ×

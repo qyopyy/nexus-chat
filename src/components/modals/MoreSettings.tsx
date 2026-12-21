@@ -21,6 +21,7 @@ import { claimUsername, loadAliases, makePrimary, releaseUsername, useAliases } 
 import { NexusCredit, copyNexusAppLink } from "@/components/ui/NexusCredit";
 import { shareAppUrl } from "@/lib/seo";
 import { MESSAGE_SOUNDS, sfx } from "@/lib/sounds";
+import SoundSettings from "./SoundSettings";
 import { MSG_LIMIT_FREE, MSG_LIMIT_PREMIUM, NEED, gate, useMyTier } from "@/lib/premium";
 import { CAMERA_QUALITY_OPTIONS, pickCameraQuality, useCall } from "@/lib/call";
 import { BlockedPeople, DeleteAccountBlock, MoreConnections, MutedWords } from "./ExtraSettings";
@@ -568,6 +569,7 @@ export function ChatPrefsBlock() {
       </p>
       <Hr />
       <Label>Sounds</Label>
+      <SoundSettings />
       <Toggle label="App sounds" hint="Message, join/leave, mute and screen-share sounds." checked={p.uiSounds} onChange={(v) => setPref("uiSounds", v)} />
       <Toggle
         label="Button FX"

@@ -1,4 +1,5 @@
 import { DEFAULT_APPEARANCE, type Appearance } from "./theme.ts";
+import { effectiveChristmasSound } from "./soundFx.ts";
 
 /**
  * Winter Christmas seasonal update.
@@ -20,14 +21,27 @@ export type SnowFx = "off" | "light" | "heavy";
 /** Resolve stored appearance (or null) into what should be shown. */
 export function resolveAppearance(stored: Partial<Appearance> | null | undefined): Appearance {
   const base: Appearance = { ...DEFAULT_APPEARANCE, ...(stored ?? {}) };
+  // Christmas sound is ON by default; only an explicit Settings
+  // choice (christmasSoundChoice) can turn it off. The legacy boolean
+  // is kept in sync as the effective value.
+  base.christmasSound = effectiveChristmasSound(base.christmasSoundChoice);
+  // Explicit Snow FX / lights choices always win — including OFF before
+  // the user ever picks a theme. (Bug fix: the seasonal default used to
+  // force snow back to Light and lights back on, so those two toggles
+  // appeared broken / not to stick.)
+  if (base.snowFxChoice) base.snowFx = base.snowFxChoice;
+  if (base.christmasLightsChoice !== null && base.christmasLightsChoice !== undefined) {
+    base.christmasLights = base.christmasLightsChoice;
+  }
   if (base.themeChoiceSeason === WINTER_SEASON) return base;
-  // Seasonal default: Christmas on, snow + lights on, sound stays off.
+  // Seasonal default: Christmas on, snow + lights + sound ON by default
+  // for users who never explicitly changed them.
   return {
     ...base,
     theme: CHRISTMAS_THEME_ID,
-    snowFx: base.snowFx && base.snowFx !== "off" ? base.snowFx : "light",
-    christmasLights: true,
-    christmasSound: false,
+    snowFx: base.snowFxChoice ?? (base.snowFx && base.snowFx !== "off" ? base.snowFx : "light"),
+    christmasLights: base.christmasLightsChoice ?? true,
+    christmasSound: effectiveChristmasSound(base.christmasSoundChoice),
   };
 }
 
@@ -42,16 +56,23 @@ export function themeChoicePatch(theme: string, current: Appearance): Partial<Ap
     return {
       theme,
       themeChoiceSeason: WINTER_SEASON,
-      snowFx: current.snowFx === "off" ? "light" : current.snowFx,
-      christmasLights: true,
+      snowFx: current.snowFxChoice ?? (current.snowFx === "off" ? "light" : current.snowFx),
+      snowFxChoice: current.snowFxChoice ?? (current.snowFx === "off" ? "light" : current.snowFx),
+      christmasLights: current.christmasLightsChoice ?? true,
+      christmasLightsChoice: current.christmasLightsChoice ?? true,
     };
   }
   return {
     theme,
     themeChoiceSeason: WINTER_SEASON,
     snowFx: "off",
+    snowFxChoice: "off",
     christmasLights: false,
-    christmasSound: false,
+    christmasLightsChoice: false,
+    // Sound choice is the user's own — leaving the theme doesn't
+    // override an explicit sound toggle; ambient bells only play
+    // while the Christmas theme is active anyway.
+    christmasSound: effectiveChristmasSound(current.christmasSoundChoice),
   };
 }
 

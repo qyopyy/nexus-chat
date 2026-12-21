@@ -87,11 +87,5 @@ export async function makeZip(entries: ZipEntry[], onProgress?: (done: number, t
 }
 
 export function saveBlob(blob: Blob, name: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  void import("./saveFile").then((m) => m.saveBlob(blob, name));
 }

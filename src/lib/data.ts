@@ -137,6 +137,62 @@ async function uploadProfileImage(kind: "banner" | "avatar", file: File): Promis
 /** Banner image (public avatars bucket, under your own folder) */
 export const uploadBanner = (file: File) => uploadProfileImage("banner", file);
 
+/**
+ * Profile background: image / animated GIF (existing banner path) or
+ * MP4/WebM video up to 15 seconds. Duration is read from the file's
+ * metadata and validated before upload; the video lands in the same
+ * public avatars bucket under your own folder and its URL is saved to
+ * banner_url, where ProfileBackground renders it muted + looping.
+ */
+export async function uploadProfileBackground(file: File): Promise<boolean> {
+  const id = get().userId;
+  if (!id) return false;
+  try {
+    const { planProfileBackground } = await import("./soundFx");
+    const head = new Uint8Array(await file.slice(0, 256).arrayBuffer());
+    const { profileImageType } = await import("./profileLook");
+    const type = profileImageType(file.type, head);
+    const isVideo = type.startsWith("video/") || /\.(mp4|webm|mov|m4v)$/i.test(file.name);
+    let duration: number | null = null;
+    if (isVideo) {
+      duration = await new Promise<number | null>((resolve) => {
+        const url = URL.createObjectURL(file);
+        const v = document.createElement("video");
+        const done = (d: number | null) => {
+          URL.revokeObjectURL(url);
+          resolve(d);
+        };
+        v.preload = "metadata";
+        v.onloadedmetadata = () => done(Number.isFinite(v.duration) ? v.duration : null);
+        v.onerror = () => done(null);
+        setTimeout(() => done(null), 8000);
+        v.src = url;
+      });
+    }
+    const plan = planProfileBackground({ type, size: file.size, name: file.name }, duration);
+    if (!plan.ok) {
+      toast(plan.error, "error");
+      return false;
+    }
+    if (plan.kind !== "video") return uploadProfileImage("banner", file);
+    const { malwareGate } = await import("./malwareGuard");
+    if (await malwareGate(file, { fileName: file.name, context: "media" })) return false;
+    const path = `${id}/banner-${crypto.randomUUID()}.${plan.ext}`;
+    const { error } = await supabase.storage
+      .from("avatars")
+      .upload(path, file, { contentType: plan.ext === "webm" ? "video/webm" : "video/mp4", cacheControl: "31536000" });
+    if (error) {
+      toast(errorText(error), "error");
+      return false;
+    }
+    const { data } = supabase.storage.from("avatars").getPublicUrl(path);
+    return await saveProfilePatch(id, { banner_url: data.publicUrl });
+  } catch (error) {
+    toast(`Couldn't upload that background: ${errorText(error)}`, "error");
+    return false;
+  }
+}
+
 export const uploadAvatar = (file: File) => uploadProfileImage("avatar", file);
 
 // ------------------------------------------------------------------ friends

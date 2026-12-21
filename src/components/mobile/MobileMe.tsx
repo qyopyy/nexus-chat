@@ -1,6 +1,6 @@
 "use client";
 
-import { bannerStyle } from "@/lib/profileLook";
+import ProfileBackground from "@/components/profile/ProfileBackground";
 import { useRef } from "react";
 import { AppWindow, Bell, ChevronRight, Copy, Crown, Disc3, Download, Gamepad2, Globe, Headphones, LayoutDashboard, Link2, LogOut, MapPin, Megaphone, Mic, Moon, Palette, Radio, Settings, Shield, Sparkles, Tv, UserPen, Users, Vault, Volume2, VolumeX } from "lucide-react";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
@@ -77,7 +77,8 @@ export default function MobileMe() {
 
       {/* profile hero */}
       <div className="mx-4 overflow-hidden rounded-3xl bg-side">
-        <div className="relative h-28" style={bannerStyle(me.banner_url, me.banner_color, me.avatar_color)}>
+        <div className="relative h-28">
+          <ProfileBackground url={me.banner_url} color={me.banner_color} fallback={me.avatar_color} className="absolute inset-0" />
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_20%,rgba(255,255,255,.25),transparent_50%)]" />
         </div>
         <div className="-mt-12 flex items-end gap-3 px-4">
