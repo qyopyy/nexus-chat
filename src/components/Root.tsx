@@ -6,6 +6,7 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase, isConfigured } from "@/lib/supabase";
 import { startLiveUpdates } from "@/lib/liveUpdate";
 import { startDataCounter } from "@/lib/dataCounter";
+import { touchActivityStreak } from "@/lib/activityStreak";
 import { startNetStatus } from "@/lib/netStatus";
 import { startOutbox } from "@/lib/outbox";
 import { installGlobalErrorLog } from "@/lib/diagLog";
@@ -32,6 +33,9 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
   // Capacitor APK/IPA load the live site — reload when a new web deploy lands
   useEffect(() => startLiveUpdates(), []);
   useEffect(() => startDataCounter(), []);
+  useEffect(() => {
+    touchActivityStreak();
+  }, []);
   useEffect(() => startConnectionWatch(), []);
   // Connection status center + offline outbox + local error log (1.31.0)
   useEffect(() => startNetStatus(), []);

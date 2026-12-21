@@ -31,6 +31,7 @@ import { duplicateSend, looksHeated } from "@/lib/chatStudio";
 import { chatAttachmentBlock } from "@/lib/attachmentLimit";
 import { shouldPersistDraft } from "@/lib/profileClean";
 import { roleRank } from "@/lib/theme";
+import { applyMention, filterMentionCandidates, mentionQueryAt } from "@/lib/mentions";
 
 const SnapCamera = dynamic(() => import("@/components/snap/SnapCamera"), { ssr: false });
 const EmojiPicker = dynamic(() => import("@/components/ui/EmojiPicker"), { ssr: false });
@@ -99,6 +100,32 @@ export default function Composer({
     }
   }, []);
   const fileInput = useRef<HTMLInputElement>(null);
+  // @mention autocomplete: candidates from loaded profiles, ranked by the pure helper
+  const profiles = useApp((s) => s.profiles);
+  const [caret, setCaret] = useState(0);
+  const [mentionIdx, setMentionIdx] = useState(0);
+  const [mentionOff, setMentionOff] = useState<string | null>(null);
+  const mentionQuery = mentionQueryAt(text, caret);
+  const mentionCandidates =
+    mentionQuery && mentionOff !== `${mentionQuery.start}:${mentionQuery.query}`
+      ? filterMentionCandidates(
+          Object.values(profiles)
+            .filter((p) => p.id !== me && !p.is_bot)
+            .map((p) => ({ id: p.id, username: p.username, displayName: p.display_name })),
+          mentionQuery.query,
+        )
+      : [];
+  const mentionOpen = mentionCandidates.length > 0;
+  function pickMention(username: string) {
+    const out = applyMention(text, caret, username);
+    if (!out) return;
+    setText(out.text);
+    setCaret(out.caret);
+    requestAnimationFrame(() => {
+      area.current?.focus();
+      area.current?.setSelectionRange(out.caret, out.caret);
+    });
+  }
     const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
   const skipAutoEdit = useRef(false);
@@ -451,6 +478,25 @@ export default function Composer({
               )}
             />
 
+            {mentionOpen && (
+              <div className="absolute bottom-full left-12 z-30 mb-2 w-64 max-w-[80vw] overflow-hidden rounded-2xl border border-line bg-rail shadow-xl" role="listbox" aria-label="Mention someone">
+                {mentionCandidates.map((c, i) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      pickMention(c.username);
+                    }}
+                    onMouseEnter={() => setMentionIdx(i)}
+                    className={`flex w-full items-center gap-2 px-3 py-2 text-left ${i === mentionIdx ? "bg-hover" : ""}`}
+                  >
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold">{c.displayName}</span>
+                    <span className="shrink-0 text-xs text-sub">@{c.username}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="flex min-h-11 min-w-0 flex-1 flex-col rounded-[22px] border border-white/[.06] bg-side">
               {phrases.length > 0 && !recording && (
                 <div className="flex max-h-16 flex-wrap gap-1 overflow-y-auto overscroll-contain border-b border-white/[.06] px-2 py-1">
@@ -499,9 +545,14 @@ export default function Composer({
                   enterKeyHint="send"
                   onChange={(e) => {
                     setText(e.target.value);
+                    setCaret(e.target.selectionStart ?? e.target.value.length);
+                    setMentionIdx(0);
                     if (me && e.target.value) sendTyping(me);
                     if (me) sendLive(me, e.target.value);
                   }}
+                  onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+                  onClick={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+                  onKeyUp={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
                   onPaste={(e) => {
                     const picked = firstDroppedFile(e.clipboardData.files);
                     if (picked.file) {
@@ -512,6 +563,22 @@ export default function Composer({
                     }
                   }}
                   onKeyDown={(e) => {
+                    if (mentionOpen) {
+                      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                        e.preventDefault();
+                        setMentionIdx((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + mentionCandidates.length) % mentionCandidates.length);
+                        return;
+                      }
+                      if (e.key === "Enter" || e.key === "Tab") {
+                        e.preventDefault();
+                        pickMention(mentionCandidates[Math.min(mentionIdx, mentionCandidates.length - 1)].username);
+                        return;
+                      }
+                      if (e.key === "Escape" && mentionQuery) {
+                        setMentionOff(`${mentionQuery.start}:${mentionQuery.query}`);
+                        return;
+                      }
+                    }
                     const touchDevice = window.matchMedia("(hover: none)").matches;
                     const enterSends = usePrefs.getState().enterToSend;
                     const mod = e.metaKey || e.ctrlKey;

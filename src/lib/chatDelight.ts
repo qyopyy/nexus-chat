@@ -191,26 +191,39 @@ export async function searchMessages(conversationId: string, q: string) {
   return msgs;
 }
 
-/** Search recent messages the signed-in user can already read. Encrypted rows are decrypted, then matched. */
-export async function searchAllMessages(q: string) {
-  const needle = q.trim().toLowerCase();
-  if (needle.length < 2) return [] as Message[];
-  const { data, error } = await supabase
+export type GlobalSearchKind = "all" | "links" | "files";
+
+/**
+ * Server-side global search: Postgres does the matching (ilike, backed by the
+ * pg_trgm indexes in 20261221233000_message_search_trgm.sql) instead of the
+ * old approach of downloading the newest 400 messages and filtering in the
+ * browser — that missed older hits and cost a big payload on every keystroke
+ * pause. RLS still scopes rows to what the signed-in user can read. Encrypted
+ * rows cannot be matched server-side, so ciphertext hits are dropped after
+ * decryption, exactly as before.
+ */
+export async function searchAllMessages(q: string, opts?: { kind?: GlobalSearchKind; authorId?: string }) {
+  const { messageSearchOrFilter } = await import("./searchNeedle");
+  const orFilter = messageSearchOrFilter(q);
+  if (!orFilter) return [] as Message[];
+  let query = supabase
     .from("messages")
     .select("id,content,author_id,conversation_id,created_at,attachment_name,attachment_type,deleted_at")
     .is("deleted_at", null)
+    .or(orFilter)
     .order("created_at", { ascending: false })
-    .limit(400);
+    .limit(40);
+  if (opts?.kind === "links") query = query.ilike("content", "%http%");
+  if (opts?.kind === "files") query = query.not("attachment_url", "is", null);
+  if (opts?.authorId) query = query.eq("author_id", opts.authorId);
+  const { data, error } = await query;
   if (error) {
     toast(errorText(error), "error");
     return [] as Message[];
   }
   const { decryptMessages, isEncryptedText } = await import("./e2ee");
   const rows = await decryptMessages((data ?? []) as Message[]);
-  const msgs = rows.filter((m) => {
-    const text = `${m.content ?? ""} ${m.attachment_name ?? ""}`.toLowerCase();
-    return !isEncryptedText(m.content ?? "") && text.includes(needle);
-  }).slice(0, 40);
+  const msgs = rows.filter((m) => !isEncryptedText(m.content ?? ""));
   await loadProfiles(msgs.map((m) => m.author_id));
   return msgs;
 }

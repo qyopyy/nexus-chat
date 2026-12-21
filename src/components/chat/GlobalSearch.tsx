@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import Modal from "@/components/ui/Modal";
-import { searchAllMessages } from "@/lib/chatDelight";
+import { searchAllMessages, type GlobalSearchKind } from "@/lib/chatDelight";
 import { openConversation } from "@/lib/data";
 import { useApp } from "@/store/app";
 import { useChat } from "@/store/chat";
@@ -17,11 +17,15 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Message[]>([]);
   const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState<GlobalSearchKind>("all");
+  const [authorId, setAuthorId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) {
       setQ("");
       setHits([]);
+      setKind("all");
+      setAuthorId(null);
     }
   }, [open]);
 
@@ -33,7 +37,7 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
     let dead = false;
     const t = setTimeout(() => {
       setBusy(true);
-      void searchAllMessages(q.trim()).then((rows) => {
+      void searchAllMessages(q.trim(), { kind, authorId: authorId ?? undefined }).then((rows) => {
         if (!dead) {
           setHits(rows);
           setBusy(false);
@@ -44,7 +48,26 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
       dead = true;
       clearTimeout(t);
     };
-  }, [q, open]);
+  }, [q, open, kind, authorId]);
+
+  const needle = q.trim().toLowerCase();
+  const people =
+    needle.length >= 2
+      ? Object.values(profiles)
+          .filter((p) => p.username.toLowerCase().includes(needle) || p.display_name.toLowerCase().includes(needle))
+          .slice(0, 5)
+      : [];
+
+  function openPerson(userId: string) {
+    const dm = chatList.find((c) => c.kind === "dm" && c.other_user_id === userId);
+    if (dm) {
+      onClose();
+      useApp.setState({ hub: null, mobileTab: "chats" });
+      openConversation(dm.id, null);
+    } else {
+      setAuthorId(userId);
+    }
+  }
 
   function openHit(m: Message) {
     onClose();
@@ -77,6 +100,39 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
           </button>
         )}
       </div>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        {(
+          [
+            ["all", "All"],
+            ["links", "Links"],
+            ["files", "Files"],
+          ] as [GlobalSearchKind, string][]
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            onClick={() => setKind(k)}
+            className={`rounded-full px-3 py-1 text-xs font-semibold ${kind === k ? "bg-accent text-white" : "bg-hover text-sub hover:text-txt"}`}
+          >
+            {label}
+          </button>
+        ))}
+        {authorId && (
+          <button onClick={() => setAuthorId(null)} className="rounded-full bg-hover px-3 py-1 text-xs font-semibold text-txt" title="Clear person filter">
+            From: {profiles[authorId]?.display_name ?? "someone"} ✕
+          </button>
+        )}
+      </div>
+      {people.length > 0 && (
+        <div className="mb-3 space-y-1">
+          <p className="px-1 text-[11px] font-bold tracking-wide text-sub uppercase">People</p>
+          {people.map((p) => (
+            <button key={p.id} onClick={() => openPerson(p.id)} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-hover">
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{p.display_name}</span>
+              <span className="shrink-0 text-xs text-sub">@{p.username}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="max-h-[50dvh] space-y-1 overflow-y-auto">
         {busy && <p className="py-6 text-center text-sm text-sub">Searching…</p>}
         {!busy && q.trim().length >= 2 && hits.length === 0 && <p className="py-6 text-center text-sm text-sub">No matches</p>}

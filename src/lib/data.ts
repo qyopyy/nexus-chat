@@ -26,13 +26,25 @@ function rememberMessages(convId: string, messages: Message[], hasMore: boolean)
 const set = useApp.setState;
 const get = useApp.getState;
 
+
+// Explicit column lists for the hottest queries — select("*") shipped every
+// column of every row (profiles carry appearance/name_style/vavatar JSON on
+// each presence sync). Keep these in sync with the types in types.ts.
+const PROFILE_COLUMNS = "id,username,display_name,avatar_color,avatar_url,custom_status,status_until,created_at,site_role,avatar_decoration,banner_color,bio,banned_until,ban_reason,links,banner_url,vavatar,profile_song,now_playing,view_count,premium_tier,premium_until,is_bot,like_count,profile_effect,profile_border,profile_theme,forum_name,member_no,muted_until,mute_reason,channel_description,appearance,name_style";
+const FRIENDSHIP_COLUMNS = "id,requester_id,addressee_id,status,created_at";
+const SPACE_COLUMNS = "id,name,icon_color,owner_id,invite_code,created_at,music_enabled,welcome,rules,icon_url,banner_url,background_url,vanity_code,description,verified,verified_at,discoverable,discover_tags";
+const CONVERSATION_COLUMNS = "id,kind,name,space_id,position,created_at,last_message_at,slowmode,is_private,password_hash,topic,nsfw,is_announcement,stage";
+const SPACE_MEMBER_COLUMNS = "space_id,user_id,role,joined_at";
+const MESSAGE_COLUMNS = "id,conversation_id,author_id,content,reply_to_id,attachment_url,attachment_name,attachment_type,edited_at,deleted_at,deleted_by,deleted_by_role,created_at,effect,bot_name,hidden,spoiler,embed";
+const REACTION_COLUMNS = "message_id,user_id,emoji,conversation_id";
+
 // ------------------------------------------------------------------ profiles
 
 export async function loadProfiles(ids: (string | null | undefined)[]) {
   const known = get().profiles;
   const missing = [...new Set(ids.filter((x): x is string => !!x && profileNeedsReload(known[x])))];
   if (missing.length === 0) return;
-  const { data } = await supabase.from("profiles").select("*").in("id", missing);
+  const { data } = await supabase.from("profiles").select(PROFILE_COLUMNS).in("id", missing);
   if (data) mergeProfiles(data as Profile[]);
 }
 
@@ -198,7 +210,7 @@ export const uploadAvatar = (file: File) => uploadProfileImage("avatar", file);
 // ------------------------------------------------------------------ friends
 
 export async function refreshFriends() {
-  const { data } = await supabase.from("friendships").select("*");
+  const { data } = await supabase.from("friendships").select(FRIENDSHIP_COLUMNS);
   const list = (data ?? []) as Friendship[];
   set({ friendships: list });
   await loadProfiles(list.flatMap((f) => [f.requester_id, f.addressee_id]));
@@ -296,14 +308,14 @@ export async function renameGroup(convId: string, name: string) {
 // ------------------------------------------------------------------ spaces (servers)
 
 export async function refreshSpaces() {
-  const { data } = await supabase.from("spaces").select("*").order("created_at");
+  const { data } = await supabase.from("spaces").select(SPACE_COLUMNS).order("created_at");
   set({ spaces: (data ?? []) as Space[] });
 }
 
 export async function loadSpace(spaceId: string) {
   const [{ data: ch }, { data: mem }] = await Promise.all([
-    supabase.from("conversations").select("*").eq("space_id", spaceId).order("position"),
-    supabase.from("space_members").select("*").eq("space_id", spaceId),
+    supabase.from("conversations").select(CONVERSATION_COLUMNS).eq("space_id", spaceId).order("position"),
+    supabase.from("space_members").select(SPACE_MEMBER_COLUMNS).eq("space_id", spaceId),
   ]);
   const channels = ((ch ?? []) as Conversation[]).map((c) => ({
     ...c,
@@ -486,7 +498,7 @@ export async function loadMessages(convId: string) {
   });
   const { data } = await supabase
     .from("messages")
-    .select("*")
+    .select(MESSAGE_COLUMNS)
     .eq("conversation_id", convId)
     .order("created_at", { ascending: false })
     .limit(PAGE);
@@ -517,7 +529,7 @@ export async function loadOlder() {
   useChat.setState({ loading: true });
     const { data } = await supabase
     .from("messages")
-    .select("*")
+    .select(MESSAGE_COLUMNS)
     .eq("conversation_id", convId)
     .lt("created_at", st.messages[0].created_at)
     .order("created_at", { ascending: false })
@@ -552,7 +564,7 @@ export async function loadUntilMessage(messageId: string, maxPages = 16) {
 
 async function loadReactions(messageIds: string[]) {
   if (!messageIds.length) return;
-  const { data } = await supabase.from("message_reactions").select("*").in("message_id", messageIds);
+  const { data } = await supabase.from("message_reactions").select(REACTION_COLUMNS).in("message_id", messageIds);
   const map: Record<string, Reaction[]> = {};
   for (const r of (data ?? []) as Reaction[]) (map[r.message_id] ??= []).push(r);
   useChat.setState((s) => ({ reactions: { ...s.reactions, ...map } }));

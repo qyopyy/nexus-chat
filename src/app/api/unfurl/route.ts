@@ -133,7 +133,7 @@ export async function GET(req: NextRequest) {
   const key = target.toString();
   const hit = cacheGet<CacheBody>(CACHE, key, CACHE_TTL_MS);
   if (hit) {
-    return NextResponse.json(hit.body, { status: hit.status, headers: { "Cache-Control": "private, max-age=300" } });
+    return NextResponse.json(hit.body, { status: hit.status, headers: { "Cache-Control": hit.status === 200 ? "public, s-maxage=300, stale-while-revalidate=600" : "private, max-age=300" } });
   }
 
   const ctrl = new AbortController();
@@ -177,7 +177,7 @@ export async function GET(req: NextRequest) {
         favicon: absUrl(finalUrl, "/favicon.ico"),
       };
       cacheSet(CACHE, key, { body, status: 200 } satisfies CacheBody);
-      return NextResponse.json(body, { headers: { "Cache-Control": "private, max-age=300" } });
+      return NextResponse.json(body, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } });
     }
 
     const reader = res.body?.getReader();
@@ -204,7 +204,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "no preview" }, { status: 404 });
     }
     cacheSet(CACHE, key, { body, status: 200 } satisfies CacheBody);
-    return NextResponse.json(body, { headers: { "Cache-Control": "private, max-age=300" } });
+    return NextResponse.json(body, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600" } });
   } catch {
     cacheSet(CACHE, key, { body: null, status: 502 } satisfies CacheBody);
     return NextResponse.json({ error: "fetch failed" }, { status: 502 });

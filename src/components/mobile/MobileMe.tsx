@@ -27,6 +27,7 @@ import { setAppearance, useAppearance } from "@/store/appearance";
 import { connectionHints, effectiveDataSaver, formatBytes } from "@/lib/dataSaver";
 import { useDataUsage } from "@/lib/dataCounter";
 import { effectiveFxSounds, profileCompleteness } from "@/lib/profileClean";
+import { dayKey, readActivityStreak, streakNow } from "@/lib/activityStreak";
 import Avatar from "@/components/ui/Avatar";
 import NameTag, { Badges } from "@/components/ui/NameTag";
 import LargeTitle from "./LargeTitle";
@@ -250,6 +251,21 @@ export default function MobileMe() {
             </span>
             {c.missing.length > 0 && <span className="mt-2 block truncate text-xs text-sub">Add: {c.missing.join(" · ")}</span>}
           </button>
+        );
+      })()}
+
+      {(() => {
+        const s = readActivityStreak();
+        const now = streakNow(s, dayKey(new Date()));
+        if (!now && !s.longest) return null;
+        return (
+          <div className="mx-4 mt-4 flex items-center gap-3 rounded-2xl bg-side p-4">
+            <span className="text-xl">🔥</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">{now > 0 ? `${now}-day streak` : "Streak paused"}</span>
+              <span className="block truncate text-xs text-sub">Open Nexus daily to keep it going · best {s.longest} {s.longest === 1 ? "day" : "days"}</span>
+            </span>
+          </div>
         );
       })()}
 

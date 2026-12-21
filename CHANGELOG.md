@@ -1,5 +1,16 @@
 # Changelog
 
+## December 21, 2026 — Features + Supabase optimization (1.33.0)
+
+- Global search rebuilt on server-side matching: `searchAllMessages` uses escaped Postgres `ilike` (content + attachment name) with All/Links/Files filters and an author filter, replacing the download-400-rows-and-filter-in-browser approach (fewer bytes, finds older hits). GlobalSearch gains filter chips and a People section (tap opens the DM, or filters to that author). New pure helper `src/lib/searchNeedle.ts` with tests. SQL file `supabase/migrations/20261221233000_message_search_trgm.sql` adds pg_trgm GIN indexes for the search — NOT applied live, apply in the Supabase SQL editor.
+- @mention autocomplete in the composer: type @ for a ranked dropdown (keyboard ↑/↓ + Enter/Tab, Esc dismisses, mouse supported). Pure helpers in `src/lib/mentions.ts` with tests.
+- Emoji favorites: right-click any emoji in the picker to pin it to a Favorites section (persisted on-device, 24 max).
+- First-unread jump button in long chats (uses the existing NEW marker + jump pipeline).
+- Keyboard shortcuts hub: press ? outside a text field for the shortcut list (Ctrl/⌘+K, composer formatting, ↑ to edit last message, …). Mounted in desktop and mobile shells.
+- Activity streak: pure day-math lib `src/lib/activityStreak.ts` with tests, recorded on app open, shown on the mobile Me tab (current + best).
+- Supabase/Postgres load cuts: explicit column lists replace `select("*")` on the hottest queries in `src/lib/data.ts` (profiles — incl. every presence sync, friendships, spaces, space conversations, space members, messages pages, message reactions). `/api/unfurl` link-preview successes are now CDN-cacheable (`public, s-maxage=300, stale-while-revalidate=600`) instead of private-only, so a link shared by many users is fetched upstream once per CDN window on top of the existing in-process cache. `/api/version` keeps its deliberate no-store (deploy detection depends on it).
+- Web/What's New version 1.33.0; mobile shell stays 1.30.0 (shells load the live site).
+
 ## December 21, 2026 — Link view + message fit fix (1.32.0)
 
 - Long links in messages render as a shortened label (domain + path tail, middle-ellipsized, extension kept — e.g. `drive.google.com/…/view`); the full URL stays as the href and in the tooltip. New pure helper `src/lib/linkDisplay.ts` with tests.
