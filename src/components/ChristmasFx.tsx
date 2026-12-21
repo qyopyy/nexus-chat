@@ -7,6 +7,7 @@ import { playChristmasSound } from "@/lib/winterSound";
 import { prefs } from "@/lib/prefs";
 import { effectiveFxSounds } from "@/lib/profileClean";
 import { isLiteNow } from "@/lib/perfClient";
+import { connectionHints, effectiveDataSaver } from "@/lib/dataSaver";
 
 const BULB_COLORS = ["#e63946", "#f4c542", "#2a9d5a", "#4cc9f0", "#ff8fab"];
 
@@ -22,6 +23,7 @@ export default function ChristmasFx() {
   const lights = useAppearance((s) => s.christmasLights);
   const sound = useAppearance((s) => s.christmasSound);
   const reduceMotion = useAppearance((s) => s.reduceMotion);
+  const saver = useAppearance((s) => effectiveDataSaver(s.dataSaverChoice, connectionHints()));
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const burstRef = useRef(0);
   const [dismissed, setDismissed] = useState(false);
@@ -29,8 +31,8 @@ export default function ChristmasFx() {
   const countdown = useMemo(() => christmasCountdown(), []);
 
   const isChristmas = theme === CHRISTMAS_THEME_ID;
-  const showSnow = snowFx !== "off" && !reduceMotion && !osReduced;
-  const showLights = isChristmas && lights;
+  const showSnow = !saver && snowFx !== "off" && !reduceMotion && !osReduced;
+  const showLights = isChristmas && lights && !saver;
   const showPill = isChristmas && !dismissed;
 
   useEffect(() => {

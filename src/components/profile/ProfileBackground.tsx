@@ -6,6 +6,7 @@ import { prefs } from "@/lib/prefs";
 import { bannerStyle } from "@/lib/profileLook";
 import { profileBgKind } from "@/lib/soundFx";
 import { cn } from "@/lib/utils";
+import { connectionHints, effectiveDataSaver } from "@/lib/dataSaver";
 
 /**
  * Profile background media: color/gradient, still image, animated
@@ -26,10 +27,11 @@ export default function ProfileBackground({
   className?: string;
 }) {
   const reduceMotion = useAppearance((s) => s.reduceMotion);
+  const saver = useAppearance((s) => effectiveDataSaver(s.dataSaverChoice, connectionHints()));
   const [osReduced, setOsReduced] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const kind = profileBgKind(url);
-  const still = reduceMotion || osReduced || prefs().othersProfileFx === false;
+  const still = saver || reduceMotion || osReduced || prefs().othersProfileFx === false;
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -46,6 +48,8 @@ export default function ProfileBackground({
     else void v.play().catch(() => {});
   }, [still, url]);
 
+  // Data Saver: gradient only — the GIF/MP4/image bytes never load.
+  if (saver) return <div className={cn("bg-cover bg-center", className)} style={bannerStyle(null, color, fallback)} aria-hidden="true" />;
   if (kind === "video" && url) {
     return (
       <div className={cn("relative overflow-hidden", className)} style={bannerStyle(null, color, fallback)}>

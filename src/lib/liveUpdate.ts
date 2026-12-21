@@ -9,6 +9,8 @@ import { isBumpApp, isNativeApp } from "./useMobile";
 import { checkCapgoUpdate, notifyCapgoAppReady } from "./capgo";
 import { supabase } from "./supabase";
 import { coalesce, tabHidden } from "./visiblePoll";
+import { connectionHints, effectiveDataSaver, saverPollMs } from "./dataSaver";
+import { useAppearance } from "@/store/appearance";
 
 /** tell every open Nexus (over Supabase Realtime) that this build is live — they re-check /api/version */
 function announce(build: string) {
@@ -118,7 +120,7 @@ export function startLiveUpdates() {
   let timer: ReturnType<typeof setInterval> | null = null;
   const disarmChunk = armChunkReload();
   const native = isNativeApp();
-  const pollMs = native ? POLL_MS_NATIVE : POLL_MS_WEB;
+  const pollMs = saverPollMs(native ? POLL_MS_NATIVE : POLL_MS_WEB, effectiveDataSaver(useAppearance.getState().dataSaverChoice, connectionHints()));
 
   if (native) {
     void notifyCapgoAppReady();

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, isConfigured } from "@/lib/supabase";
 import { startLiveUpdates } from "@/lib/liveUpdate";
+import { startDataCounter } from "@/lib/dataCounter";
 import { startCapgo } from "@/lib/capgo";
 import { mfaNeedsChallenge } from "@/lib/mfa";
 import AuthScreen, { ResetPasswordScreen, type AuthMode } from "@/components/AuthScreen";
@@ -27,6 +28,7 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
 
   // Capacitor APK/IPA load the live site — reload when a new web deploy lands
   useEffect(() => startLiveUpdates(), []);
+  useEffect(() => startDataCounter(), []);
   useEffect(() => startConnectionWatch(), []);
   // Capgo OTA: ready ping + background channel check
   useEffect(() => startCapgo(), []);

@@ -423,6 +423,8 @@ export type Appearance = {
    * explicit false turns UI/Christmas/welcome FX off and sticks.
    */
   fxSoundsChoice: boolean | null;
+  /** Data Saver choice. Null = follow Save-Data / slow-connection hints. */
+  dataSaverChoice: boolean | null;
   /**
    * Season stamp set when the user explicitly picks a theme in Settings.
    * Until it matches the current season, the seasonal theme is the default.
@@ -458,6 +460,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   greetingStyle: "boss",
   soundPack: null,
   fxSoundsChoice: null,
+  dataSaverChoice: null,
   themeChoiceSeason: null,
 };
 

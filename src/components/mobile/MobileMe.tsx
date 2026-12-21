@@ -2,7 +2,7 @@
 
 import ProfileBackground from "@/components/profile/ProfileBackground";
 import { useRef } from "react";
-import { AppWindow, Bell, ChevronRight, Copy, Crown, Disc3, Download, Gamepad2, Globe, Headphones, LayoutDashboard, Link2, LogOut, MapPin, Megaphone, Mic, Moon, Palette, Radio, Settings, Shield, Sparkles, Tv, UserPen, Users, Vault, Volume2, VolumeX } from "lucide-react";
+import { AppWindow, Bell, ChevronRight, Copy, Crown, Disc3, Download, Gamepad2, Globe, Headphones, LayoutDashboard, Link2, LogOut, MapPin, Megaphone, Mic, Moon, Palette, Radio, Settings, Shield, Sparkles, Tv, UserPen, Users, Vault, Volume2, VolumeX, Gauge } from "lucide-react";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { useApp, openModal, toast } from "@/store/app";
@@ -24,6 +24,8 @@ import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/store";
 import { setPref } from "@/lib/prefs";
 import { setAppearance, useAppearance } from "@/store/appearance";
+import { connectionHints, effectiveDataSaver, formatBytes } from "@/lib/dataSaver";
+import { useDataUsage } from "@/lib/dataCounter";
 import { effectiveFxSounds, profileCompleteness } from "@/lib/profileClean";
 import Avatar from "@/components/ui/Avatar";
 import NameTag, { Badges } from "@/components/ui/NameTag";
@@ -48,6 +50,8 @@ export default function MobileMe() {
   const chats = useApp((s) => s.chatList.length);
   const pending = useApp((s) => s.friendships.filter((f) => f.status === "pending" && f.addressee_id === s.userId).length);
   const fxOn = useAppearance((s) => effectiveFxSounds(s.fxSoundsChoice));
+  const saverOn = useAppearance((s) => effectiveDataSaver(s.dataSaverChoice, connectionHints()));
+  const usage = useDataUsage();
   const panelOn = useDistributionPanelEnabled();
   const scroller = useRef<HTMLDivElement>(null);
   if (!me) return null;
@@ -277,6 +281,23 @@ export default function MobileMe() {
           (
             <span className={cn("relative mr-1 h-[30px] w-[50px] rounded-full transition", fxOn ? "bg-ok" : "bg-white/15")}>
               <span className={cn("absolute top-[2px] size-[26px] rounded-full bg-white shadow transition-all", fxOn ? "left-[22px]" : "left-[2px]")} />
+            </span>
+          ),
+        )}
+        {row(
+          <Gauge className="size-[18px]" />,
+          "#0ea5e9",
+          saverOn ? "Data Saver on" : "Data Saver off",
+          () => {
+            haptic.select();
+            setAppearance({ dataSaverChoice: !saverOn });
+          },
+          (
+            <span className="mr-1 flex items-center gap-2">
+              <span className="text-[13px] text-sub">{formatBytes(usage.todayBytes)} today</span>
+              <span className={cn("relative h-[30px] w-[50px] rounded-full transition", saverOn ? "bg-ok" : "bg-white/15")}>
+                <span className={cn("absolute top-[2px] size-[26px] rounded-full bg-white shadow transition-all", saverOn ? "left-[22px]" : "left-[2px]")} />
+              </span>
             </span>
           ),
         )}

@@ -1,5 +1,11 @@
 # Changelog
 
+## December 21, 2026 — Data Saver + data counter (1.30.0)
+
+- Data Saver mode for every platform (web shell): toggle in Settings → Network, desktop user menu and mobile Me tab; explicit choice sticks and syncs via appearance. With no choice, browser Save-Data or a slow (2g/slow-2g) connection turns it on — roaming-friendly.
+- In Data Saver: profile GIF/MP4/image backgrounds don't load (gradient instead), snow/lights pause, hubs aren't prefetched, and realtime update polling stretches to 4× (min 5 min) while the realtime announce still applies deploys instantly.
+- App data counter: session / today / total MB in Settings → Network (today's MB also on the mobile Me tab), reset button. Browser-measured via PerformanceResourceTiming (transferSize, encodedBodySize fallback); call media + realtime frames aren't counted and cache hits count ~0, so it's a close estimate, not a carrier bill.
+
 ## December 21, 2026 — V-Avatar tracking + performance (1.29.0)
 
 - Face tracking (MediaPipe, on-device): neutral-pose calibration (auto + 🎯 Calibrate button), head pose blends facial transformation matrix with landmarks, outlier gate holds one wild detection, blink smoothstep + mouth deadzone mapping, tracking-quality hints (closer/center/light), adaptive detection interval targeting ≤45% analysis duty cycle, no detection in hidden tabs.
