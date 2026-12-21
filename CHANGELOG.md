@@ -1,5 +1,11 @@
 # Changelog
 
+## December 21, 2026 — V-Avatar tracking + performance (1.29.0)
+
+- Face tracking (MediaPipe, on-device): neutral-pose calibration (auto + 🎯 Calibrate button), head pose blends facial transformation matrix with landmarks, outlier gate holds one wild detection, blink smoothstep + mouth deadzone mapping, tracking-quality hints (closer/center/light), adaptive detection interval targeting ≤45% analysis duty cycle, no detection in hidden tabs.
+- V-Avatar studio cleaner: section cards, horizontally scrolling tab bar, quality hint banner, calibrate action.
+- Performance: snow canvas capped ~30fps, DPR 1.25 (1 in lite mode), ~55% fewer flakes in lite mode; avatar engine draws 12fps in background tabs (call stream stays alive) instead of 24/30.
+
 ## December 21, 2026 — Cleaner profile, UI polish, FX sounds toggle (1.28.0)
 
 - Profile card: Links heading with collapse past 5, Roles & badges collapse past 8, duplicate badges and the role-label repeat (Founder twice) deduped, alias line compacts to two + "+N more" (full list on hover), tap @username to copy it, follower pills can no longer widen the card.

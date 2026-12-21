@@ -200,6 +200,7 @@ export default function AvatarStudio() {
   const [tab, setTab] = useState<Tab>("styles");
   const [cam, setCam] = useState(false);
   const [mode, setMode] = useState<"loading" | "face" | "voice">("voice");
+  const [hint, setHint] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
   const engine = useRef<AvatarEngine | null>(null);
@@ -208,7 +209,7 @@ export default function AvatarStudio() {
   // (re)start the preview engine when the camera toggle changes
   useEffect(() => {
     const small = isMobileDevice();
-    const e = startAvatar({ cfg, width: small ? 480 : 720, height: small ? 360 : 540, camera: cam, onMode: setMode });
+    const e = startAvatar({ cfg, width: small ? 480 : 720, height: small ? 360 : 540, camera: cam, onMode: setMode, onQuality: (q) => setHint(q.hint === "closer" ? "Move a bit closer to the camera" : q.hint === "center" ? "Center your face in frame" : q.hint === "light" ? "More light on your face helps tracking" : "") });
     engine.current = e;
     e.canvas.className = "h-full w-full object-cover";
     holder.current?.replaceChildren(e.canvas);
@@ -302,6 +303,11 @@ export default function AvatarStudio() {
             {cam ? <CameraOff className="size-4" /> : <Camera className="size-4" />}
             {cam ? "Stop camera" : "Try with my face"}
           </button>
+          {cam && mode === "face" && (
+            <button onClick={() => engine.current?.calibrate()} className="flex items-center gap-1.5 rounded-full bg-hover px-3.5 py-2 text-sm font-semibold hover:bg-active" title="Look at the camera naturally, then tap — straight ahead becomes truly straight">
+              🎯 Calibrate
+            </button>
+          )}
           <button onClick={() => setCfg((c) => ({ ...randomAvatar(), shirtText: c.shirtText }))} className="flex items-center gap-1.5 rounded-full bg-hover px-3.5 py-2 text-sm font-semibold hover:bg-active">
             <Dices className="size-4" /> Randomize
           </button>
@@ -329,6 +335,7 @@ export default function AvatarStudio() {
             </>
           )}
         </div>
+        {cam && hint && <p className="mt-2 rounded-xl bg-hover px-3 py-2 text-xs font-semibold">💡 {hint}</p>}
         <p className="mt-2 flex items-start gap-1.5 text-xs text-sub">
           <Sparkles className="mt-0.5 size-3.5 shrink-0" />
           Your camera only drives the avatar on your device — nobody sees the real video. Without a camera it lip-syncs to your voice.
@@ -336,14 +343,14 @@ export default function AvatarStudio() {
       </div>
 
       <div className="min-w-0">
-        <div className="mb-3 flex flex-wrap gap-1">
+        <div className="mb-3 flex gap-1 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {TABS.map(([k, l]) => (
             <button key={k} onClick={() => setTab(k)} className={cn("shrink-0 rounded-full px-3.5 py-1.5 text-sm font-bold", tab === k ? "bg-white text-black" : "bg-hover text-sub hover:text-txt")}>
               {l}
             </button>
           ))}
         </div>
-        <div className="space-y-4">
+        <div className="space-y-3">
           {tab === "face" && (
             <>
               {choice("body", "Body")}
@@ -453,9 +460,9 @@ export default function AvatarStudio() {
 
 function Field({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div>
-      <div className="mb-1.5 text-xs font-bold tracking-wide text-sub uppercase">{title}</div>
+    <section className="rounded-2xl bg-panel/60 p-3.5 ring-1 ring-line/60">
+      <div className="mb-2 text-xs font-bold tracking-wide text-sub uppercase">{title}</div>
       {children}
-    </div>
+    </section>
   );
 }
