@@ -100,6 +100,7 @@ import TestFlightInvites from "@/components/apps/TestFlightInvites";
 import { openBump } from "@/lib/bump";
 import { openBrowser } from "@/lib/browser";
 import PhoneCheck from "@/components/apps/PhoneCheck";
+import LinkShortener from "./LinkShortener";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 
@@ -116,6 +117,7 @@ type ToolId =
   | "bump"
   | "browser"
   | "linkbio"
+  | "shorten"
   | "image"
   | "pdf"
   | "music"
@@ -309,6 +311,15 @@ const TOOLS: {
     desc: "Side-project link-in-bio with login, Juice 999 themes, animated backgrounds, glowing names, and its own admin.",
     bg: "linear-gradient(135deg,#a855f7,#4c1d95 50%,#0a0214)",
     emoji: "🔗",
+    Icon: Link2,
+  },
+  {
+    id: "shorten",
+    name: "Link shortener",
+    tag: "nexusproject.cc/s/… · click counts",
+    desc: "Paste a long link and get a short nexusproject.cc/s/ link. Copy it in one tap, keep your history, see click counts, delete links anytime.",
+    bg: "linear-gradient(135deg,#38bdf8,#1d4ed8 55%,#0b1220)",
+    emoji: "✂️",
     Icon: Link2,
   },
   {
@@ -766,6 +777,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
       </div>
     );
   }
+  if (tool === "shorten") return <LinkShortener mobile={mobile} onBack={backToGrid} />;
   if (tool === "image") return <ImageStudio mobile={mobile} onBack={backToGrid} />;
   if (tool === "pdf") return <PdfEditor mobile={mobile} onBack={backToGrid} />;
   if (tool === "music") return <MusicCheck mobile={mobile} onBack={backToGrid} />;

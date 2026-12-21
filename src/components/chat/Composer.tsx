@@ -30,6 +30,7 @@ import { useCarMode } from "@/lib/useCarMode";
 import { duplicateSend, looksHeated } from "@/lib/chatStudio";
 import { chatAttachmentBlock } from "@/lib/attachmentLimit";
 import { shouldPersistDraft } from "@/lib/profileClean";
+import { micBlocker } from "@/lib/microphone";
 import { roleRank } from "@/lib/theme";
 import { applyMention, filterMentionCandidates, mentionQueryAt } from "@/lib/mentions";
 
@@ -293,7 +294,7 @@ export default function Composer({
   function beginRecording() {
     if (recCtx) return;
     if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      toast("Voice messages aren't supported in this browser.", "error");
+      toast(micBlocker(typeof navigator.mediaDevices?.getUserMedia === "function", window.isSecureContext !== false)?.message ?? "Voice messages aren't supported in this browser.", "error");
       return;
     }
     try {

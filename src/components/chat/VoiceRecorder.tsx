@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Mic, Pause, SendHorizontal, Trash2 } from "lucide-react";
-import { openMicrophone, micFailure } from "@/lib/microphone";
+import { openMicrophone, micErrorInfo, currentMicBlocker } from "@/lib/microphone";
 import { cn } from "@/lib/utils";
 import { clock, downsamplePeaks, elapsedMs, levelFromBytes, voiceName } from "@/lib/voiceWave";
 
@@ -77,17 +77,26 @@ export default function VoiceRecorder({
   // start the microphone
   useEffect(() => {
     let alive = true;
+    // A stream that was opened but never became a session must be stopped on
+    // every failure path: a leaked live mic makes every later attempt fail
+    // with "microphone busy" (the old generic error loop on iPhone).
+    let loose: MediaStream | null = null;
+    const stopLoose = () => {
+      loose?.getTracks().forEach((t) => t.stop());
+      loose = null;
+    };
     (async () => {
       try {
         void ctx.resume?.();
+        const blocker = currentMicBlocker();
+        if (blocker) throw Object.assign(new Error(blocker.message), { name: blocker.code === "insecure" ? "SecurityError" : "NotSupportedError" });
         const audio: MediaTrackConstraints = studio
           ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } }
           : { echoCancellation: true, noiseSuppression: true, channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 } };
-        let stream: MediaStream;
-        try { stream = await openMicrophone(audio); }
-        catch (e) { throw new Error(micFailure(e)); }
+        const stream = await openMicrophone(audio);
+        loose = stream;
         if (!alive) {
-          stream.getTracks().forEach((t) => t.stop());
+          stopLoose();
           return;
         }
         const mime = pickMime();
@@ -126,18 +135,20 @@ export default function VoiceRecorder({
         });
         rec.start(250);
         S.current = s;
+        loose = null; // the session owns the stream now; release() stops it
         setReady(true);
       } catch (e) {
+        stopLoose();
         if (!alive || done.current) return;
         done.current = true;
         release();
-        const denied = e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "SecurityError");
-        cb.current.onError(denied ? "Microphone permission is needed for voice messages." : e instanceof Error ? e.message : "Couldn't start the microphone.");
+        cb.current.onError(micErrorInfo(e).message);
         cb.current.onDone(null);
       }
     })();
     return () => {
       alive = false;
+      stopLoose();
       if (!done.current) {
         done.current = true;
         const s = S.current;
