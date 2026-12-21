@@ -269,6 +269,16 @@ export default function MessageList({ conversationId, initialUnread }: { convers
           <TypingBubbles />
         </div>
       </div>
+      {unreadMarker && showJump && (
+        <button
+          type="button"
+          onClick={() => useChat.setState({ jumpTo: unreadMarker })}
+          className="absolute bottom-4 left-5 z-10 inline-flex animate-pop items-center gap-1.5 rounded-full border border-accent/50 bg-accent/90 px-3.5 py-2.5 text-sm font-semibold text-white shadow-xl backdrop-blur-md hover:bg-accent"
+          aria-label="Jump to first unread message"
+        >
+          <span className="pr-0.5">First unread</span>
+        </button>
+      )}
       {showJump && (
         <button
           type="button"

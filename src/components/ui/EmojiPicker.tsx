@@ -14,6 +14,7 @@ import { EmojiText } from "./CustomEmoji";
 const TONES = ["", "\u{1F3FB}", "\u{1F3FC}", "\u{1F3FD}", "\u{1F3FE}", "\u{1F3FF}"];
 const TONE_SWATCH = ["#FFCC4D", "#F7DECE", "#F3D2A2", "#D5AB88", "#AF7E57", "#7C533E"];
 const RECENT_KEY = "nexus:emoji-recent";
+const FAV_KEY = "nexus:emoji-favorites";
 const TONE_KEY = "nexus:emoji-tone";
 
 let cached: EmojiGroup[] | null = null;
@@ -106,14 +107,24 @@ function Body({ onPick, tall }: { onPick: (e: string) => void; tall?: boolean })
   const [tone, setTone] = useState(0);
   const [toneOpen, setToneOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
   const [active, setActive] = useState("recent");
   const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setRecent(load<string[]>(RECENT_KEY, []));
+    setFavorites(load<string[]>(FAV_KEY, []));
     setTone(load<number>(TONE_KEY, 0));
     void loadMyEmojis();
   }, []);
+
+  const toggleFavorite = (e: string) => {
+    setFavorites((cur) => {
+      const next = cur.includes(e) ? cur.filter((x) => x !== e) : [e, ...cur].slice(0, 24);
+      save(FAV_KEY, next);
+      return next;
+    });
+  };
 
   const customAll = useEmojis((s) => s.mine);
   const spaces = useApp((s) => s.spaces);
@@ -171,8 +182,12 @@ function Body({ onPick, tall }: { onPick: (e: string) => void; tall?: boolean })
     return (
       <button
         key={key}
-        title={`:${it[1].replace(/\s+/g, "_")}:`}
+        title={`:${it[1].replace(/\s+/g, "_")}: — right-click to ${favorites.includes(e) ? "unfavorite" : "favorite"}`}
         onClick={() => choose(e)}
+        onContextMenu={(ev) => {
+          ev.preventDefault();
+          toggleFavorite(e);
+        }}
         className="grid aspect-square place-items-center rounded-lg text-[26px] leading-none transition hover:scale-110 hover:bg-hover active:scale-95 md:text-[22px]"
       >
         {e}
@@ -269,6 +284,25 @@ function Body({ onPick, tall }: { onPick: (e: string) => void; tall?: boolean })
           )
         ) : (
           <>
+            {favorites.length > 0 && (
+              <Section id="favorites" label="Favorites — right-click an emoji to add or remove">
+                <div className={cn("grid gap-0.5", cols)}>
+                  {favorites.map((e) => (
+                    <button
+                      key={e}
+                      onClick={() => choose(e)}
+                      onContextMenu={(ev) => {
+                        ev.preventDefault();
+                        toggleFavorite(e);
+                      }}
+                      className="grid aspect-square place-items-center rounded-lg text-[26px] leading-none hover:bg-hover active:scale-95 md:text-[22px]"
+                    >
+                      <EmojiText value={e} />
+                    </button>
+                  ))}
+                </div>
+              </Section>
+            )}
             <Section id="recent" label="Recently used">
               {recent.length ? (
                 <div className={cn("grid gap-0.5", cols)}>

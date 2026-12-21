@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.32.0",
+  version: "1.33.0",
   items: [
+    {
+      title: "Search everything, mention anyone 🔎",
+      body: "Global search is rebuilt: Postgres now finds matches across all your chats and channels (not just recent ones), with All / Links / Files filters and a People section — tap a person to open your DM or filter results to just their messages. In any chat, type @ and pick from the autocomplete list to mention someone. The emoji picker has Favorites now (right-click an emoji to pin it), long chats get a First unread jump button, pressing ? anywhere opens a keyboard shortcuts hub, and your Me tab shows your daily activity streak — open Nexus every day to keep the 🔥 going.",
+    },
     {
       title: "Links & long messages fit your screen 🔗",
       body: "Long links no longer push message bubbles off the side of your phone. Links now show a short, readable label — the site name plus the end of the address (drive.google.com/…/view) — while tapping still opens the full link. Long words, file names, quoted replies, images and attachment cards all wrap or shrink inside the bubble on every screen size, especially iPhone widths, and chat list previews truncate cleanly instead of overflowing.",

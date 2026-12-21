@@ -7,6 +7,7 @@ import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import ChatView from "@/components/chat/ChatView";
 import QuickSwitcher from "@/components/chat/QuickSwitcher";
+import ShortcutsHub from "@/components/ShortcutsHub";
 import FriendsView from "@/components/chat/FriendsView";
 import TabBar from "./TabBar";
 import MobileChats from "./MobileChats";
@@ -136,6 +137,7 @@ export default function MobileShell() {
       </div>
       {!inChat && <TabBar />}
       <QuickSwitcher />
+      <ShortcutsHub />
     </div>
   );
 }

@@ -13,7 +13,7 @@ export const FEATURES: Feature[] = [
     emoji: "💬",
     title: "Chat that feels alive",
     blurb: "DMs, groups and servers with everything you'd expect — and a lot you wouldn't.",
-    points: ["Voice messages, polls, stickers & GIFs", "Message effects, reactions and replies", "Scheduled messages and disappearing timers", "Chat desk: cool-off, bill split, quiet hours, spoilers"],
+    points: ["Voice messages, polls, stickers & GIFs", "Message effects, reactions and replies", "Scheduled messages and disappearing timers", "Chat desk: cool-off, bill split, quiet hours, spoilers", "Global search with Links/Files filters & People results", "@mention autocomplete, emoji favorites, first-unread jump", "Keyboard shortcuts hub (press ?) and daily activity streaks"],
     color: "#5865f2",
   },
   {
