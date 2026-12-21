@@ -7,6 +7,7 @@ import VibeStudio from "./VibeStudio";
 import VisualizerMaker from "@/components/media/VisualizerMaker";
 import TakedownTool from "./Takedown";
 import BulkTakedown from "./BulkTakedown";
+import Mp3Downloader from "./Mp3Downloader";
 import TakedownShield from "./TakedownShield";
 import { supabase, errorText } from "@/lib/supabase";
 import { NEED, gate, useMyTier } from "@/lib/premium";
@@ -22,7 +23,7 @@ import { completeCode, drawUpcBars, sequentialBody, validateCode, type UpcMode }
 import { CheckView, ReportView, SplitEditor, printSplitSheet } from "./AudioBits";
 import type { Split } from "@/lib/types";
 
-export type ToolId = "isrc" | "upc" | "takedown" | "protect" | "analyzer" | "copyright" | "splits" | "tempo" | "tuner" | "royalties" | "master" | "vibe" | "visualizer" | "beats" | "convert" | "karaoke" | "scales";
+export type ToolId = "isrc" | "upc" | "takedown" | "protect" | "analyzer" | "copyright" | "splits" | "tempo" | "tuner" | "royalties" | "master" | "vibe" | "visualizer" | "beats" | "convert" | "karaoke" | "scales" | "downloader";
 
 export const TOOLS: { id: ToolId; label: string; sub: string; color: string; icon: React.ReactNode }[] = [
   { id: "isrc", label: "Audia ISRC generator", sub: "Official QT6HV codes", color: "#1DB954", icon: <Barcode className="size-5" /> },
@@ -41,6 +42,7 @@ export const TOOLS: { id: ToolId; label: string; sub: string; color: string; ico
   { id: "tuner", label: "Tuner", sub: "Tune with your mic", color: "#EB459E", icon: <Mic className="size-5" /> },
   { id: "convert", label: "Trim & convert", sub: "Cut, fade, normalize → WAV", color: "#5865F2", icon: <Scissors className="size-5" /> },
   { id: "karaoke", label: "Vocal remover", sub: "Instrumental / a cappella", color: "#36D39A", icon: <MicVocal className="size-5" /> },
+  { id: "downloader", label: "MP3 downloader", sub: "YouTube & SoundCloud → MP3", color: "#FF5500", icon: <Download className="size-5" /> },
   { id: "scales", label: "Scales & chords", sub: "Find chords in any key", color: "#C9B8FF", icon: <Piano className="size-5" /> },
 ];
 
@@ -101,6 +103,7 @@ export default function ToolView({ tool }: { tool: ToolId }) {
       {tool === "convert" && <ConvertTool />}
       {tool === "karaoke" && <KaraokeTool />}
       {tool === "scales" && <ScaleTool />}
+      {tool === "downloader" && <Mp3Downloader />}
     </div>
   );
 }
