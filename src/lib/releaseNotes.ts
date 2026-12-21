@@ -9,8 +9,8 @@ export const NEXUS_RELEASE: ReleaseNote = {
   version: "1.38.0",
   items: [
     {
-      title: "20 new features: creator studio, Christmas Studio, Chat & people 🎄🎧",
-      body: "Music tools grow five deep: a chord progression builder that exports real MIDI to your DAW, a lyric desk with syllable counts and rhyme schemes, a beat tag writer, a LUFS checker measured on-device against streaming targets, and a cover art checker for distributor rules. Apps gains Christmas Studio — Secret Santa draw, a card maker with PNG download, the Advent finale doors for Dec 22–25 and a shareable gift wishlist — and the Games tab gains Snowball Fight, a 45-second combo arcade game. Power Desk gets a Chat & people section (scheduled messages, profile guestbook, mood status that expires by itself, poll templates, birthday calendar) plus a status widget builder and a full my-data export under Everyday. Staff get a moderation digest, a welcome DM builder and a word-filter sandbox in Admin Ops. Everything is local-first: no new accounts, nothing leaves your device unless you copy or download it.",
+      title: "Nexus Drive: Email a copy 📧",
+      body: "Every file in Nexus Drive now has Email a copy in its ⋯ menu: type an email address and the file is on its way. Files up to 10 MB arrive as a real attachment; bigger files are emailed as a download link that works for 7 days (a normal share link, so it shows in the file's links and can be turned off). Each file keeps a list of the copies you've sent — who, when, and whether it went as an attachment or a link. Only your own files can be emailed, and sending is rate-limited. One honest note: email runs on the same provider as Nexus support mail, so if the server's email key isn't set, Drive says email isn't switched on yet instead of pretending to send.",
     },
     {
       title: "AirPods & headphone audio, a real EQ, and a mastering preset 🎧",
