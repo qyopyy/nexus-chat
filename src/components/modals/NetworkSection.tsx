@@ -7,6 +7,9 @@ import { useT } from "@/lib/i18n/store";
 import { cn } from "@/lib/utils";
 import { loadTurn } from "@/lib/call";
 import { DNS_PRESETS, cleanNextDnsId, loadNetPrefs, resolvePreset, saveNetPrefs, type NetPrefs } from "@/lib/netPrefs";
+import { useAppearance, setAppearance } from "@/store/appearance";
+import { connectionHints, effectiveDataSaver, formatBytes } from "@/lib/dataSaver";
+import { resetUsage, useDataUsage } from "@/lib/dataCounter";
 
 const H = ({ children }: { children: React.ReactNode }) => {
   const t = useT();
@@ -73,6 +76,7 @@ export default function NetworkSection() {
         <p className="-mt-3 text-sm text-sub">Privacy options for Nexus, plus encrypted ad-blocking DNS for your whole phone or computer.</p>
       </div>
 
+      <DataSaverBlock />
       <div>
         <Label>In Nexus</Label>
         <div className="rounded-2xl bg-side p-1">
@@ -96,6 +100,51 @@ export default function NetworkSection() {
 
       <DnsSetup p={p} set={set} />
       <ProxySetup />
+    </div>
+  );
+}
+
+
+/** Data Saver toggle + app data counter (session / today / total). */
+function DataSaverBlock() {
+  const choice = useAppearance((s) => s.dataSaverChoice);
+  const hints = connectionHints();
+  const on = effectiveDataSaver(choice, hints);
+  const usage = useDataUsage();
+  const auto = choice === null && on;
+  return (
+    <div>
+      <Label>Data Saver & usage</Label>
+      <div className="rounded-2xl bg-side p-1">
+        <Toggle
+          on={on}
+          onChange={(v) => setAppearance({ dataSaverChoice: v })}
+          label="Data Saver mode"
+          hint={
+            auto
+              ? "On automatically — your browser asked to save data or the connection is slow (roaming-friendly). Turning it off here sticks."
+              : "Less network traffic on every platform: profile GIF/MP4 backgrounds don't load, snow/lights pause, hubs aren't prefetched, and background update checks run far less often. Great for roaming."
+          }
+        />
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+        {[
+          ["This session", usage.sessionBytes],
+          ["Today", usage.todayBytes],
+          ["Total", usage.totalBytes],
+        ].map(([label, bytes]) => (
+          <div key={label as string} className="rounded-2xl bg-side px-2 py-3">
+            <div className="text-lg font-bold">{formatBytes(bytes as number)}</div>
+            <div className="text-[11px] text-sub">{label}</div>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-sub">
+        Browser-measured estimate of what Nexus downloaded on this device. Call media and realtime messages aren't counted, and cached files count as ~0 — so it's close, not a carrier bill.
+      </p>
+      <button onClick={() => resetUsage()} className="mt-2 rounded-lg bg-hover px-3 py-2 text-sm font-semibold hover:bg-active">
+        Reset counter
+      </button>
     </div>
   );
 }

@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.29.0",
+  version: "1.30.0",
   items: [
+    {
+      title: "Data Saver + data counter 📶",
+      body: "Roaming or on a slow connection? Data Saver mode (Settings → Network, your user menu, or the Me tab) cuts Nexus traffic on every platform: profile GIF/MP4 backgrounds don't load, snow and lights pause, hubs aren't prefetched, and background update checks run far less often — deploys still land realtime. It turns on by itself when your browser asks to save data or the connection is 2G, and your explicit choice always wins. The new counter shows how many MB Nexus used this session, today, and in total, with a reset button.",
+    },
     {
       title: "V-Avatar tracking upgrade + faster Nexus ⚡",
       body: "Face tracking is way steadier: your neutral pose is calibrated automatically (tap 🎯 Calibrate in the V-Avatar studio to re-learn it), head pose now blends MediaPipe's 3D facial matrix with landmarks, one wild detection can't whip your avatar around, and blink/mouth mapping has a proper deadzone. Hints tell you to move closer, center up, or add light. The studio is cleaner with section cards and a scrolling tab bar. Site-wide: snow renders at 30fps (less in lite mode), background tabs throttle avatar rendering and skip face analysis, and detection adapts to your device so calls stay smooth. Camera stays on your device — nothing is uploaded.",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Crown, Headphones, HeadphoneOff, Link2, LogOut, Mic, MicOff, MonitorOff, MonitorUp, PhoneOff, Settings, Signal, UserPen, Video, VideoOff, Volume2, VolumeX } from "lucide-react";
+import { Crown, Headphones, HeadphoneOff, Link2, LogOut, Mic, MicOff, MonitorOff, MonitorUp, PhoneOff, Settings, Signal, UserPen, Video, VideoOff, Volume2, VolumeX, Gauge } from "lucide-react";
 import { useApp, openModal, conversationTitle, findChannel } from "@/store/app";
 import { useCall, canScreenShare, leaveCall, toggleDeafen, toggleMute, toggleScreen, toggleVideo } from "@/lib/call";
 import { CALL_LINK_LABEL, getCallLink } from "@/lib/callLink";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { setPref, usePrefs } from "@/lib/prefs";
 import { setAppearance, useAppearance } from "@/store/appearance";
 import { effectiveFxSounds } from "@/lib/profileClean";
+import { connectionHints, effectiveDataSaver } from "@/lib/dataSaver";
 import Avatar, { statusLabel } from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import { NexusCredit, copyNexusAppLink } from "@/components/ui/NexusCredit";
@@ -99,6 +100,7 @@ function MeRow() {
   const deafened = useCall((s) => s.deafened);
   const speaking = useCall((s) => s.speaking);
   const fxOn = useAppearance((s) => effectiveFxSounds(s.fxSoundsChoice));
+  const saverOn = useAppearance((s) => effectiveDataSaver(s.dataSaverChoice, connectionHints()));
   const [menu, setMenu] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -189,6 +191,13 @@ function MeRow() {
             >
               {fxOn ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
               FX sounds {fxOn ? "on" : "off"}
+            </button>
+            <button
+              onClick={() => setAppearance({ dataSaverChoice: !saverOn })}
+              className="flex w-full items-center gap-3 rounded px-2 py-1.5 hover:bg-accent hover:text-white"
+            >
+              <Gauge className="size-4" />
+              Data Saver {saverOn ? "on" : "off"}
             </button>
             <MenuMusic />
             <button
