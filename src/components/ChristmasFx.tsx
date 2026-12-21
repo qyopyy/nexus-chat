@@ -6,6 +6,7 @@ import { CHRISTMAS_THEME_ID, christmasCountdown, snowFlakeCount } from "@/lib/wi
 import { playChristmasSound } from "@/lib/winterSound";
 import { prefs } from "@/lib/prefs";
 import { effectiveFxSounds } from "@/lib/profileClean";
+import { isLiteNow } from "@/lib/perfClient";
 
 const BULB_COLORS = ["#e63946", "#f4c542", "#2a9d5a", "#4cc9f0", "#ff8fab"];
 
@@ -53,7 +54,7 @@ export default function ChristmasFx() {
     let flakes: Flake[] = [];
 
     const resize = () => {
-      const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+      const dpr = isLiteNow() ? 1 : Math.min(1.25, window.devicePixelRatio || 1);
       w = window.innerWidth;
       h = window.innerHeight;
       canvas.width = Math.floor(w * dpr);
@@ -61,7 +62,7 @@ export default function ChristmasFx() {
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = snowFlakeCount(snowFx, w);
+      const count = Math.round(snowFlakeCount(snowFx, w) * (isLiteNow() ? 0.45 : 1));
       flakes = Array.from({ length: count }, () => ({
         x: Math.random() * w,
         y: Math.random() * h,
@@ -82,6 +83,7 @@ export default function ChristmasFx() {
         last = now;
         return;
       }
+      if (now - last < 33) return; // snow at ~30fps: half the canvas CPU, same look
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const burst = burstRef.current > now ? 2.6 : 1;

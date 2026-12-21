@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.28.0",
+  version: "1.29.0",
   items: [
+    {
+      title: "V-Avatar tracking upgrade + faster Nexus ⚡",
+      body: "Face tracking is way steadier: your neutral pose is calibrated automatically (tap 🎯 Calibrate in the V-Avatar studio to re-learn it), head pose now blends MediaPipe's 3D facial matrix with landmarks, one wild detection can't whip your avatar around, and blink/mouth mapping has a proper deadzone. Hints tell you to move closer, center up, or add light. The studio is cleaner with section cards and a scrolling tab bar. Site-wide: snow renders at 30fps (less in lite mode), background tabs throttle avatar rendering and skip face analysis, and detection adapts to your device so calls stay smooth. Camera stays on your device — nothing is uploaded.",
+    },
     {
       title: "Cleaner profile + FX sounds toggle 🔊",
       body: "Profiles are tidier: links and badges collapse with Show more, duplicate badges (Founder twice) are gone, long alias lists compact, and your own profile shows a completeness meter with what to add next. The profile popout now stays inside the screen instead of merging with other elements. FX sounds are on by default for everyone — turn them off anytime in Settings → Sound FX & voice, your user menu, or the Me tab, and off sticks across devices. The welcome back screen and voice now play once per page load — no more repeats when you navigate around; a refresh may greet you once again.",

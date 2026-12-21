@@ -1,4 +1,6 @@
 "use client";
+import { PoseCalibrator, OutlierGate, blinkOpenness, mouthOpenness, poseFromMatrix, blendHeadPose, trackQuality, detectIntervalMs, type TrackQuality } from "./faceTrack.ts";
+export type { TrackQuality };
 
 // V-Avatar — a live anime character that follows your face (MediaPipe face tracking, in the browser,
 // nothing leaves your device) or your voice when there's no camera. Rendered on a canvas and sent
@@ -3329,7 +3331,7 @@ export function drawAvatar(g: G, cfg: VAvatar, p: Pose, W: number, H: number, t:
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 type Landmark = { x: number; y: number; z: number };
-type FaceResult = { faceLandmarks: Landmark[][]; faceBlendshapes?: { categories: { categoryName: string; score: number }[] }[] };
+type FaceResult = { faceLandmarks: Landmark[][]; faceBlendshapes?: { categories: { categoryName: string; score: number }[] }[]; facialTransformationMatrixes?: { data: number[] }[] };
 type Landmarker = { detectForVideo: (v: HTMLVideoElement, t: number) => FaceResult; close: () => void };
 let landmarkerP: Promise<Landmarker | null> | null = null;
 
@@ -3357,7 +3359,7 @@ function loadLandmarkerInner(): Promise<Landmarker | null> {
       const FilesetResolver = vision.FilesetResolver as { forVisionTasks: (u: string) => Promise<unknown> };
       const FaceLandmarker = vision.FaceLandmarker as { createFromOptions: (f: unknown, o: unknown) => Promise<Landmarker> };
       const files = await FilesetResolver.forVisionTasks(`${MP}/wasm`);
-      const opts = (delegate: "GPU" | "CPU") => ({ baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: true });
+      const opts = (delegate: "GPU" | "CPU") => ({ baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
       // iPhone/iPad: the WebGL (GPU) path can lock up WebKit — the CPU (wasm SIMD) path is fast enough
       // at the small camera size we use on phones. Everywhere else try the GPU first.
       if (isAppleWebKit()) return await FaceLandmarker.createFromOptions(files, opts("CPU"));
@@ -3373,33 +3375,33 @@ function loadLandmarkerInner(): Promise<Landmarker | null> {
   })();
 }
 
-function poseFrom(res: FaceResult): Pose | null {
+function poseFrom(res: FaceResult): { pose: Pose; quality: TrackQuality } | null {
   const lm = res.faceLandmarks?.[0];
   if (!lm) return null;
   const bs: Record<string, number> = {};
   for (const c of res.faceBlendshapes?.[0]?.categories ?? []) bs[c.categoryName] = c.score;
-  const nose = lm[1],
-    l = lm[234],
-    r = lm[454],
-    top = lm[10],
-    chin = lm[152];
+  const nose = lm[1], l = lm[234], r = lm[454], top = lm[10], chin = lm[152];
   const faceW = Math.hypot(r.x - l.x, r.y - l.y) || 1;
-  // camera image is not mirrored: flip yaw/roll so the avatar moves like a reflection
-  const yaw = -((nose.x - (l.x + r.x) / 2) / faceW) * 3.2;
-  const pitch = ((nose.y - (top.y + chin.y) / 2) / Math.hypot(chin.x - top.x, chin.y - top.y) - 0.07) * 4;
-  const roll = -Math.atan2(r.y - l.y, r.x - l.x);
-  const blink = (v: number) => Math.max(0, Math.min(1, 1 - (v - 0.15) / 0.45));
+  const head = blendHeadPose(
+    {
+      yaw: -((nose.x - (l.x + r.x) / 2) / faceW) * 3.2,
+      pitch: ((nose.y - (top.y + chin.y) / 2) / Math.hypot(chin.x - top.x, chin.y - top.y) - 0.07) * 4,
+      roll: -Math.atan2(r.y - l.y, r.x - l.x),
+    },
+    poseFromMatrix(res.facialTransformationMatrixes?.[0]?.data),
+  );
   return {
-    yaw,
-    pitch,
-    roll,
-    blinkL: blink(bs.eyeBlinkLeft ?? 0),
-    blinkR: blink(bs.eyeBlinkRight ?? 0),
-    mouth: Math.min(1, (bs.jawOpen ?? 0) * 1.9 + (bs.mouthFunnel ?? 0) * 0.4),
-    smile: Math.min(1, ((bs.mouthSmileLeft ?? 0) + (bs.mouthSmileRight ?? 0)) * 0.8 + 0.15),
-    gazeX: ((bs.eyeLookOutLeft ?? 0) - (bs.eyeLookInLeft ?? 0) + (bs.eyeLookInRight ?? 0) - (bs.eyeLookOutRight ?? 0)) * 0.6,
-    gazeY: ((bs.eyeLookDownLeft ?? 0) + (bs.eyeLookDownRight ?? 0) - (bs.eyeLookUpLeft ?? 0) - (bs.eyeLookUpRight ?? 0)) * 0.6,
-    brow: Math.min(1, (bs.browInnerUp ?? 0) * 1.2),
+    pose: {
+      ...head,
+      blinkL: blinkOpenness(bs.eyeBlinkLeft ?? 0),
+      blinkR: blinkOpenness(bs.eyeBlinkRight ?? 0),
+      mouth: mouthOpenness(bs.jawOpen ?? 0, bs.mouthFunnel ?? 0),
+      smile: Math.min(1, ((bs.mouthSmileLeft ?? 0) + (bs.mouthSmileRight ?? 0)) * 0.8 + 0.15),
+      gazeX: ((bs.eyeLookOutLeft ?? 0) - (bs.eyeLookInLeft ?? 0) + (bs.eyeLookInRight ?? 0) - (bs.eyeLookOutRight ?? 0)) * 0.6,
+      gazeY: ((bs.eyeLookDownLeft ?? 0) + (bs.eyeLookDownRight ?? 0) - (bs.eyeLookUpLeft ?? 0) - (bs.eyeLookUpRight ?? 0)) * 0.6,
+      brow: Math.min(1, (bs.browInnerUp ?? 0) * 1.2),
+    },
+    quality: trackQuality(faceW, nose.x, nose.y),
   };
 }
 
@@ -3505,6 +3507,8 @@ export type AvatarEngine = {
   stream: () => MediaStream;
   setLook: (cfg: VAvatar) => void;
   mode: () => "loading" | "face" | "voice";
+  /** re-learn your neutral pose (look at the camera naturally) */
+  calibrate: () => void;
   stop: () => void;
 };
 
@@ -3512,7 +3516,7 @@ export type AvatarEngine = {
  * Animates the avatar. With `camera` it tracks your face; otherwise (or until the face model loads, or when
  * no face is visible) it lip-syncs to `level()` (mic loudness) with idle blinking & sway.
  */
-export function startAvatar(opts: { cfg: VAvatar; width: number; height: number; camera: boolean; cameraId?: string; /** custom renderer (Nexus Snap full body); default is the bust */ render?: (g: G, cfg: VAvatar, p: Pose, W: number, H: number, t: number) => void; level?: () => number; onMode?: (m: "loading" | "face" | "voice") => void }): AvatarEngine {
+export function startAvatar(opts: { cfg: VAvatar; width: number; height: number; camera: boolean; cameraId?: string; /** custom renderer (Nexus Snap full body); default is the bust */ render?: (g: G, cfg: VAvatar, p: Pose, W: number, H: number, t: number) => void; level?: () => number; onMode?: (m: "loading" | "face" | "voice") => void; onQuality?: (q: TrackQuality) => void }): AvatarEngine {
   const mobile = isMobileDevice();
   const canvas = document.createElement("canvas");
   canvas.width = opts.width;
@@ -3537,6 +3541,9 @@ export function startAvatar(opts: { cfg: VAvatar; width: number; height: number;
   let blinkUntil = 0;
   let stream: MediaStream | null = null;
   const smoother = new PoseSmoother();
+  const calibrator = new PoseCalibrator();
+  const gate = new OutlierGate();
+  let lastQualityHint = "";
   let lastFrame = performance.now();
 
   if (opts.camera) {
@@ -3574,23 +3581,25 @@ export function startAvatar(opts: { cfg: VAvatar; width: number; height: number;
   const t0 = performance.now();
   let lastVideoTime = -1;
   let nextDetect = 0;
-  const minGap = mobile ? 50 : 25; // face analysis ≤20 fps on phones, ≤40 on computers
+  const minGap = mobile ? 50 : 33; // face analysis ≤20 fps on phones, ≤30 on computers (adaptive below that)
   const frame = () => {
     if (stopped) return;
     const now = performance.now();
     const t = (now - t0) / 1000;
     // face tracking — adaptive: if analysis is slow on this device, run it less often instead of freezing
-    if (lmk && video && video.readyState >= 2 && video.currentTime !== lastVideoTime && now >= nextDetect) {
+    if (!document.hidden && lmk && video && video.readyState >= 2 && video.currentTime !== lastVideoTime && now >= nextDetect) {
       lastVideoTime = video.currentTime;
       try {
         const d0 = performance.now();
         const res = lmk.detectForVideo(video, now);
         const cost = performance.now() - d0;
-        nextDetect = performance.now() + Math.max(minGap, cost * 1.6);
-        const p = poseFrom(res);
-        if (p) {
+        nextDetect = performance.now() + Math.max(minGap, detectIntervalMs(cost, mobile));
+        const found = poseFrom(res);
+        if (found) {
+          const p = gate.accept(calibrator.apply(found.pose));
           target = p;
           smoother.push(p, now);
+          if (found.quality.hint !== lastQualityHint) { lastQualityHint = found.quality.hint; opts.onQuality?.(found.quality); }
           lastFace = now;
           setMode("face");
         }
@@ -3646,7 +3655,7 @@ export function startAvatar(opts: { cfg: VAvatar; width: number; height: number;
     } catch {
       /* keep animating */
     }
-    timer = setTimeout(loop, Math.max(8, frameMs - (performance.now() - a)));
+    timer = setTimeout(loop, Math.max(8, (document.hidden ? 1000 / 12 : frameMs) - (performance.now() - a))); // background: 12fps keeps call stream alive, saves CPU/RAM churn
   };
   loop();
 
@@ -3657,6 +3666,7 @@ export function startAvatar(opts: { cfg: VAvatar; width: number; height: number;
       cfg = c;
     },
     mode: () => mode,
+    calibrate: () => { calibrator.recalibrate(); gate.reset(); },
     stop: () => {
       stopped = true;
       clearTimeout(timer);
