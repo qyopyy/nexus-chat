@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.25.0",
+  version: "1.26.0",
   items: [
+    {
+      title: "Reversi, Word Vault, Stack Tower, Flow Connect + a bigger Power Desk",
+      body: "Four new games join the Games tab — Reversi vs the bot, Word Vault hangman, Stack Tower and Flow Connect — and the hub now has search, star favorites and recently played. Staff get four more Admin Ops tools (queue SLA, staff activity, stickiness, incident timeline). Power Desk grows a creator studio (tap tempo & delay times, key & Camelot chords, release rollout planner), Money & focus (budget, habits, focus timer, gig invoices) and Everyday tools (password lab, text toolkit, world clock, contrast & palette studio). All local-first, nothing leaves your device.",
+    },
     {
       title: "Daily server report stats",
       body: "A protected stats endpoint now feeds the nightly server report with real numbers: active users, new signups, messages sent and Spotify takedown activity for each day. Token-only access, counts only — no message contents ever leave the server.",

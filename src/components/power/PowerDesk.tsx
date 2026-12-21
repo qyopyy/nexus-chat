@@ -5,10 +5,14 @@ import { ArrowLeft, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EventTool, FlashcardsTool, KanbanTool, MeetingTool, PackingTool } from "./PlanTools";
 import { SetlistTool } from "./SetlistTool";
+import { BudgetTool, FocusTool, HabitsTool, InvoiceTool, KeyTool, RolloutTool, TempoTool } from "./StudioTools";
+import { ContrastTool, PasswordTool, TextTool, WorldClockTool } from "./LifeTools";
 
 export const POWER_SECTIONS = [
   { id: "plan", label: "Plan & organise", tools: ["kanban", "meeting", "event", "packing", "flashcards"] },
-  { id: "create", label: "Create & perform", tools: ["setlist"] },
+  { id: "create", label: "Create & perform", tools: ["setlist", "tempo", "key", "rollout"] },
+  { id: "money", label: "Money & focus", tools: ["budget", "habits", "focus", "invoice"] },
+  { id: "life", label: "Everyday", tools: ["password", "text", "worldclock", "contrast"] },
 ] as const;
 
 export default function PowerDesk() {
@@ -34,7 +38,9 @@ export default function PowerDesk() {
       </header>
       <main className="mx-auto grid max-w-6xl gap-4 px-3 py-4 sm:px-5">
         {section === "plan" && (<><KanbanTool /><MeetingTool /><EventTool /><PackingTool /><FlashcardsTool /></>)}
-        {section === "create" && <SetlistTool />}
+        {section === "create" && (<><SetlistTool /><TempoTool /><KeyTool /><RolloutTool /></>)}
+        {section === "money" && (<><BudgetTool /><HabitsTool /><FocusTool /><InvoiceTool /></>)}
+        {section === "life" && (<><PasswordTool /><TextTool /><WorldClockTool /><ContrastTool /></>)}
       </main>
     </div>
   );
