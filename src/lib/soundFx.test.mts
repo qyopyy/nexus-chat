@@ -4,6 +4,8 @@ import {
   bossGreeting,
   effectiveChristmasSound,
   effectiveWelcomeVoice,
+  effectiveWelcomeVolume,
+  DEFAULT_WELCOME_VOLUME,
   pickVoice,
   planProfileBackground,
   profileBgKind,
@@ -107,4 +109,16 @@ test("gif/image background validation", () => {
   assert.equal(planProfileBackground({ type: "image/png", size: 2_000_000, name: "bg.png" }).ok, true);
   assert.equal(planProfileBackground({ type: "application/pdf", size: 1000, name: "bg.pdf" }).ok, false);
   assert.equal(planProfileBackground({ type: "image/png", size: 0, name: "bg.png" }).ok, false);
+});
+
+test("welcome volume defaults to half and multiplies the master volume", () => {
+  assert.equal(DEFAULT_WELCOME_VOLUME, 0.5);
+  assert.equal(effectiveWelcomeVolume(1, undefined), 0.5);
+  assert.equal(effectiveWelcomeVolume(1, 0.5), 0.5);
+  assert.equal(effectiveWelcomeVolume(0.8, 0.5), 0.4);
+  assert.equal(effectiveWelcomeVolume(1, 1), 1);
+  assert.equal(effectiveWelcomeVolume(0, 0.5), 0);
+  assert.equal(effectiveWelcomeVolume(1, 0), 0);
+  assert.equal(effectiveWelcomeVolume(2, 3), 1); // clamped
+  assert.equal(effectiveWelcomeVolume(Number.NaN, Number.NaN), 0.5);
 });

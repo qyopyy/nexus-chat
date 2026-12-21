@@ -64,7 +64,7 @@ export default function SoundSettings() {
         checked={welcomeOn}
         onChange={(v) => {
           setAppearance({ welcomeVoice: v });
-          if (v) void previewVoice(a.voiceType, name, a.greetingStyle);
+          if (v) void previewVoice(a.voiceType, name, a.greetingStyle, p.welcomeVolume);
         }}
       />
       <Toggle
@@ -74,8 +74,8 @@ export default function SoundSettings() {
         onChange={(v) => {
           setAppearance({ welcomeFx: v });
           if (v) {
-            if (a.theme === "christmas") playChristmasSound(p.uiVolume);
-            else sfx.success();
+            if (a.theme === "christmas") playChristmasSound(p.uiVolume * p.welcomeVolume);
+            else sfx.welcomeSuccess(p.welcomeVolume);
           } else sfx.toggleOff();
         }}
       />
@@ -86,7 +86,7 @@ export default function SoundSettings() {
             value={a.voiceType || "female"}
             onChange={(v) => {
               setAppearance({ voiceType: v });
-              void previewVoice(v, name, a.greetingStyle);
+              void previewVoice(v, name, a.greetingStyle, p.welcomeVolume);
             }}
             options={VOICE_TYPES.map((v) => ({ value: v.id, label: `${v.name} — ${v.hint}` }))}
           />
@@ -97,7 +97,7 @@ export default function SoundSettings() {
             value={a.greetingStyle || "boss"}
             onChange={(v) => {
               setAppearance({ greetingStyle: v });
-              void previewVoice(a.voiceType, name, v);
+              void previewVoice(a.voiceType, name, v, p.welcomeVolume);
             }}
             options={GREETING_STYLES.map((g) => ({ value: g.id, label: g.name }))}
           />
@@ -105,7 +105,7 @@ export default function SoundSettings() {
       </div>
       <button
         type="button"
-        onClick={() => void previewVoice(a.voiceType, name, a.greetingStyle)}
+        onClick={() => void previewVoice(a.voiceType, name, a.greetingStyle, p.welcomeVolume)}
         className="mb-2 min-h-10 rounded-lg bg-hover px-3 py-2 text-sm font-semibold text-sub hover:text-txt"
       >
         🎙️ {t("Play voice preview")}
@@ -151,6 +151,11 @@ export default function SoundSettings() {
       <div className="py-3">
         <div className="mb-1 font-medium">{t("Sound volume")}</div>
         <Slider value={p.uiVolume} max={1} onChange={(v) => setPref("uiVolume", v)} format={(v) => `${Math.round(v * 100)}%`} />
+      </div>
+      <div className="py-3">
+        <div className="mb-1 font-medium">{t("Welcome volume")}</div>
+        <div className="mb-2 text-xs text-sub">{t("How loud the “Welcome back, boss” voice and the welcome jingle play. 50% by default — half the old level.")}</div>
+        <Slider value={p.welcomeVolume} max={1} onChange={(v) => setPref("welcomeVolume", v)} format={(v) => `${Math.round(v * 100)}%`} />
       </div>
       <button
         type="button"

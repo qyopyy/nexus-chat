@@ -296,6 +296,8 @@ export const sfx = {
   },
   notify: () => playPackSound("notify"),
   success: () => playPackSound("success"),
+  /** Welcome jingle at a caller-chosen gain (welcome volume slider; 0.5 by default). */
+  welcomeSuccess: (gain: number) => playPackSound("success", { gain }),
   error: () => playPackSound("error"),
   toggleOn: () => playPackSound("toggleOn"),
   toggleOff: () => playPackSound("toggleOff"),
@@ -341,7 +343,7 @@ const lastPlayed = new Map<string, number>();
  * event so rapid taps/messages never stack into noise. Respects the
  * App sounds master switch + volume; pack "off" is silent.
  */
-export function playPackSound(event: UiSoundEvent, opts?: { pack?: SoundPackId; preview?: boolean }) {
+export function playPackSound(event: UiSoundEvent, opts?: { pack?: SoundPackId; preview?: boolean; gain?: number }) {
   const p = prefs();
   if (!p.uiSounds && !opts?.preview) return;
   const pack = opts?.pack ?? currentSoundPack();
@@ -352,8 +354,10 @@ export function playPackSound(event: UiSoundEvent, opts?: { pack?: SoundPackId; 
   lastPlayed.set(event, now);
   const notes = uiSoundNotes(pack, event);
   if (!notes.length) return;
+  const gain = typeof opts?.gain === "number" && Number.isFinite(opts.gain) ? Math.max(0, Math.min(1, opts.gain)) : 1;
+  if (gain <= 0) return;
   playNotes(
-    notes.map((n) => ({ f: n.f, at: n.at, d: n.d, type: n.type, vol: n.vol })),
+    notes.map((n) => ({ f: n.f, at: n.at, d: n.d, type: n.type, vol: (n.vol ?? 1) * gain })),
     event === "click" ? 0.09 : 0.11,
     !!opts?.preview,
   );

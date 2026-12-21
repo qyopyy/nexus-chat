@@ -73,6 +73,8 @@ export type Prefs = {
   // sounds
   uiSounds: boolean;
   uiVolume: number; // 0–1
+  /** Welcome boss voice + welcome FX jingle volume, 0–1. Default 0.5 (half the old level). */
+  welcomeVolume: number;
   ringtone: boolean;
   /** Soft click FX when tapping buttons / links */
   buttonFx: boolean;
@@ -129,6 +131,7 @@ export const PREF_DEFAULTS: Prefs = {
   haptics: true,
   uiSounds: true,
   uiVolume: 1,
+  welcomeVolume: 0.5,
   ringtone: true,
   buttonFx: true,
   welcomeSplash: false,
@@ -143,13 +146,16 @@ export const PREF_DEFAULTS: Prefs = {
 export const usePrefs = create<Prefs>()(
   persist(() => ({ ...PREF_DEFAULTS }), {
     name: "nexus.prefs",
-    version: 7,
+    version: 8,
     migrate: (persisted, from) => {
       const p = { ...PREF_DEFAULTS, ...((persisted as object) ?? {}) };
       // v5: welcome splash off by default (Settings → Appearance / Chat)
       if (from != null && from < 5) p.welcomeSplash = false;
       // v7: Content ID stays on for existing devices until they turn it off
       if (from != null && from < 7) p.contentId = true;
+      // v8: welcome volume arrives at its 0.5 default for existing devices
+      // (the spread above already supplies it when the key is absent)
+      if (from != null && from < 8 && typeof (persisted as { welcomeVolume?: unknown })?.welcomeVolume !== "number") p.welcomeVolume = 0.5;
       return p;
     },
   }),

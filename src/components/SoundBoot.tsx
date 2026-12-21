@@ -5,7 +5,7 @@ import { useApp } from "@/store/app";
 import { useAppearance } from "@/store/appearance";
 import { prefs } from "@/lib/prefs";
 import { CHRISTMAS_THEME_ID } from "@/lib/winter";
-import { effectiveChristmasSound, effectiveWelcomeFx, effectiveWelcomeVoice } from "@/lib/soundFx";
+import { effectiveChristmasSound, effectiveWelcomeFx, effectiveWelcomeVoice, effectiveWelcomeVolume } from "@/lib/soundFx";
 import { createOnceGuard, effectiveFxSounds } from "@/lib/profileClean";
 import { playChristmasSound, startChristmasAmbient, stopChristmasAmbient } from "@/lib/winterSound";
 import { speakWelcome } from "@/lib/welcomeVoice";
@@ -67,17 +67,19 @@ export default function SoundBoot() {
       if ((welcomeOn || welcomeFxOn) && !already && welcomeGuard.claim()) {
         welcomed.current = true;
         // Welcome FX first (bells on Christmas theme, chime otherwise),
-        // then the boss voice so they never clash.
+        // then the boss voice so they never clash. Both play at the
+        // welcome volume (slider, 50% by default) × master volume.
+        const welcomeVol = effectiveWelcomeVolume(p.uiVolume, p.welcomeVolume);
         if (welcomeFxOn) {
           setTimeout(() => {
             if (cancelled) return;
-            if (theme === CHRISTMAS_THEME_ID) playChristmasSound(p.uiVolume);
-            else void import("@/lib/sounds").then((m) => m.sfx.success());
+            if (theme === CHRISTMAS_THEME_ID) playChristmasSound(welcomeVol);
+            else void import("@/lib/sounds").then((m) => m.sfx.welcomeSuccess(p.welcomeVolume ?? 0.5));
           }, 250);
         }
         if (welcomeOn) {
           setTimeout(() => {
-            if (!cancelled) void speakWelcome(name, { voiceType, greetingStyle, volume: Math.max(0.35, p.uiVolume) });
+            if (!cancelled) void speakWelcome(name, { voiceType, greetingStyle, volume: welcomeVol });
           }, welcomeFxOn ? 1500 : 450);
         }
       }

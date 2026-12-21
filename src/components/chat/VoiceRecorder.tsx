@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Mic, Pause, SendHorizontal, Trash2 } from "lucide-react";
-import { openMicrophone, micErrorInfo, currentMicBlocker } from "@/lib/microphone";
+import { openMicrophone, micErrorInfo, currentMicBlocker, classifyMicKind } from "@/lib/microphone";
 import { cn } from "@/lib/utils";
 import { clock, downsamplePeaks, elapsedMs, levelFromBytes, voiceName } from "@/lib/voiceWave";
 
@@ -55,6 +55,7 @@ export default function VoiceRecorder({
   const S = useRef<Session | null>(null);
   const done = useRef(false);
   const [ready, setReady] = useState(false);
+  const [inputName, setInputName] = useState("");
   const [paused, setPaused] = useState(false);
   const [ms, setMs] = useState(0);
   const [levels, setLevels] = useState<number[]>(() => Array(BARS).fill(0.08));
@@ -136,6 +137,11 @@ export default function VoiceRecorder({
         rec.start(250);
         S.current = s;
         loose = null; // the session owns the stream now; release() stops it
+        const trackLabel = stream.getAudioTracks()[0]?.label ?? "";
+        const kind = classifyMicKind(trackLabel, stream.getAudioTracks()[0]?.getSettings?.().deviceId);
+        setInputName(
+          kind === "bluetooth" ? "Bluetooth mic" : kind === "builtin" ? "Built-in mic" : kind === "usb" ? "USB mic" : kind === "headset" ? "Headset mic" : trackLabel || "Microphone",
+        );
         setReady(true);
       } catch (e) {
         stopLoose();
@@ -281,6 +287,11 @@ export default function VoiceRecorder({
         <span className="w-10 shrink-0 text-[15px] font-semibold tabular-nums" aria-live="off">
           {clock(ms)}
         </span>
+        {inputName && (
+          <span className="max-w-24 shrink-0 truncate text-[10px] font-medium text-sub max-[420px]:hidden" title={`Recording from: ${inputName}`} role="status">
+            🎙 {inputName}
+          </span>
+        )}
         {badge && (
           <span className="shrink-0 rounded-md bg-[#ffd400]/15 px-1.5 py-0.5 text-[10px] font-black tracking-wide text-[#ffd400] max-[420px]:hidden" title={studio ? "Studio voice · raw stereo, no noise filter · up to 510 kbps" : "HD voice · up to 510 kbps"}>
             ⚡ {badge}

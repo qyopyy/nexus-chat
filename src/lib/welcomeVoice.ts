@@ -7,7 +7,7 @@
  * closest device voice and shape it with pitch/rate, so every device
  * gets a working voice even with a tiny voice list.
  */
-import { bossGreeting, pickVoice, voicePreset } from "./soundFx";
+import { DEFAULT_WELCOME_VOLUME, bossGreeting, pickVoice, voicePreset } from "./soundFx";
 
 function synth(): SpeechSynthesis | null {
   try {
@@ -56,17 +56,22 @@ export async function speakText(text: string, voiceType: string | null | undefin
   }
 }
 
-/** Speak the boss greeting for this user. Returns false if TTS is unavailable/blocked. */
+/**
+ * Speak the boss greeting for this user. Returns false if TTS is unavailable/blocked.
+ * Volume goes to `utterance.volume` (the standard speechSynthesis field);
+ * browsers that ignore it simply play at their own level. Default is the
+ * welcome slider default — half volume.
+ */
 export function speakWelcome(
   name: string | null | undefined,
   opts: { voiceType?: string | null; greetingStyle?: string | null; volume?: number } = {},
 ): Promise<boolean> {
-  return speakText(bossGreeting(name, opts.greetingStyle), opts.voiceType, opts.volume ?? 1);
+  return speakText(bossGreeting(name, opts.greetingStyle), opts.voiceType, opts.volume ?? DEFAULT_WELCOME_VOLUME);
 }
 
-/** Settings preview: hear the selected voice type right away. */
-export function previewVoice(voiceType: string | null | undefined, name?: string | null, greetingStyle?: string | null) {
-  return speakWelcome(name, { voiceType, greetingStyle, volume: 1 });
+/** Settings preview: hear the selected voice type right away, at the welcome volume. */
+export function previewVoice(voiceType: string | null | undefined, name?: string | null, greetingStyle?: string | null, volume: number = DEFAULT_WELCOME_VOLUME) {
+  return speakWelcome(name, { voiceType, greetingStyle, volume });
 }
 
 export function stopWelcomeVoice() {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openMicrophone, micBlocker, micErrorInfo, micFailure } from "./microphone.ts";
+import { openMicrophone, micBlocker, micErrorInfo, micFailure, classifyMicKind, classifyMicDevices, preferredMicDevice, diffMicDevices, micRouteNotice } from "./microphone.ts";
 
 function capture(actual: string, failures: Error[] = []) {
   const calls: MediaStreamConstraints[] = [];
@@ -79,6 +79,58 @@ test("micBlocker explains unsupported and insecure contexts up front", () => {
   assert.equal(micBlocker(false, true)?.code, "unsupported");
   assert.equal(micBlocker(true, false)?.code, "insecure");
   assert.equal(micBlocker(false, false)?.code, "unsupported");
+});
+
+test("mic inputs classify as bluetooth / usb / headset / builtin / default", () => {
+  assert.equal(classifyMicKind("AirPods Pro", "abc"), "bluetooth");
+  assert.equal(classifyMicKind("Galaxy Buds2", "abc"), "bluetooth");
+  assert.equal(classifyMicKind("USB Audio Device", "abc"), "usb");
+  assert.equal(classifyMicKind("Wired Headset", "abc"), "headset");
+  assert.equal(classifyMicKind("Headphones (Hands-Free AG Audio)", "abc"), "headset");
+  assert.equal(classifyMicKind("iPhone Microphone", "abc"), "builtin");
+  assert.equal(classifyMicKind("Built-in Microphone", "abc"), "builtin");
+  assert.equal(classifyMicKind("Default - AirPods Pro", "abc"), "default");
+  assert.equal(classifyMicKind("Some Mic", "default"), "default");
+  assert.equal(classifyMicKind("", "abc"), "unknown");
+  assert.equal(classifyMicKind(null, null), "unknown");
+});
+
+test("classifyMicDevices keeps only audio inputs and names unnamed ones by kind", () => {
+  const list = classifyMicDevices([
+    { kind: "audioinput", deviceId: "default", label: "" },
+    { kind: "audioinput", deviceId: "bt1", label: "AirPods Pro" },
+    { kind: "audioinput", deviceId: "x1", label: "" },
+    { kind: "audiooutput", deviceId: "spk", label: "Speaker" },
+    { kind: "videoinput", deviceId: "cam", label: "Camera" },
+    { kind: "audioinput", deviceId: "", label: "No id" },
+  ]);
+  assert.deepEqual(list.map((d) => d.deviceId), ["default", "bt1", "x1"]);
+  assert.equal(list[0].displayName, "System default microphone");
+  assert.equal(list[1].kind, "bluetooth");
+  assert.equal(list[2].displayName, "Microphone 1");
+  // preferred: the system-default alias wins so Bluetooth routing just works
+  assert.equal(preferredMicDevice(list)?.deviceId, "default");
+  assert.equal(preferredMicDevice([]), null);
+});
+
+test("device diffs drive bluetooth connect/disconnect notices", () => {
+  const base = classifyMicDevices([
+    { kind: "audioinput", deviceId: "default", label: "" },
+    { kind: "audioinput", deviceId: "builtin1", label: "iPhone Microphone" },
+  ]);
+  const withBt = classifyMicDevices([
+    { kind: "audioinput", deviceId: "default", label: "" },
+    { kind: "audioinput", deviceId: "builtin1", label: "iPhone Microphone" },
+    { kind: "audioinput", deviceId: "bt1", label: "AirPods Pro" },
+  ]);
+  const connect = micRouteNotice(diffMicDevices(base, withBt), preferredMicDevice(withBt));
+  assert.ok(connect?.includes("Bluetooth microphone connected"));
+  assert.ok(connect?.includes("AirPods Pro"));
+  const disconnect = micRouteNotice(diffMicDevices(withBt, base), preferredMicDevice(base));
+  assert.ok(disconnect?.includes("Bluetooth microphone disconnected"));
+  assert.equal(micRouteNotice(diffMicDevices(base, base), preferredMicDevice(base)), null);
+  assert.deepEqual(diffMicDevices(base, withBt).added.map((d) => d.deviceId), ["bt1"]);
+  assert.deepEqual(diffMicDevices(withBt, base).removed.map((d) => d.deviceId), ["bt1"]);
 });
 
 test("default follows the system while an explicit wired mic requests its ID", async () => {
