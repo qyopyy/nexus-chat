@@ -6,7 +6,7 @@ export const FEATURES: Feature[] = [
     emoji: "🎄",
     title: "Winter Christmas",
     blurb: "Nexus dressed for the season — on by default, yours to switch off.",
-    points: ["Christmas theme with falling snow & twinkling lights", "Countdown to Dec 25 — tap for a snow burst", "Sleigh-bell sound FX on by default + welcome boss voice", "Female/Male/Robot voice types & UI sound packs", "GIF & MP4 (15s) profile backgrounds", "Back to Default any time — synced realtime across devices", "Christmas avatar decorations & animated usernames", "Use your V-Avatar as your profile picture"],
+    points: ["Christmas theme with falling snow & twinkling lights", "Countdown to Dec 25 — tap for a snow burst", "Sleigh-bell sound FX on by default + welcome boss voice", "Female/Male/Robot voice types & UI sound packs", "GIF & MP4 (15s) profile backgrounds", "Back to Default any time — synced realtime across devices", "Christmas avatar decorations & animated usernames", "Use your V-Avatar as your profile picture", "Christmas Gifts Advent calendar: daily Premium days + unique rarity tokens with serial IDs (Apps)", "Admins can send unlimited Christmas presents — Premium days & tokens, audit-logged"],
     color: "#e63946",
   },
   {

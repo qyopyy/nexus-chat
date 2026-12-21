@@ -113,6 +113,21 @@ export default function Studio() {
   const staff = myRank() >= 3;
   const reviewer = useCanReview();
 
+  // Mobile drawer: Escape closes it and the page behind it must not scroll.
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setNavOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [navOpen]);
+
   useEffect(() => {
     if (!reviewer) return;
     const load = () =>
@@ -127,9 +142,9 @@ export default function Studio() {
   }, [reviewer]);
 
   const nav = (
-    <nav className="flex h-full flex-col overflow-y-auto py-3">
+    <nav className="flex h-full min-h-0 flex-col overflow-y-auto py-3">
       <div className="flex flex-col items-center gap-2 px-4 pb-4 text-center">
-        <Avatar userId={me} size={88} plain />
+        <Avatar userId={me} size={72} plain />
         <div>
           <div className="text-sm font-semibold">Your channel</div>
           <NameTag userId={me} className="text-sm text-sub" badges={false} />
@@ -144,8 +159,8 @@ export default function Studio() {
               setNavOpen(false);
             }}
             className={cn(
-              "relative flex w-full items-center gap-5 px-6 py-2.5 text-[15px] transition",
-              section === n.id ? "bg-active font-semibold text-txt before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-accent" : "text-sub hover:bg-hover hover:text-txt",
+              "relative flex w-full items-center gap-3 px-5 py-2 text-sm transition",
+              section === n.id ? "bg-active font-semibold text-txt before:absolute before:inset-y-0 before:left-0 before:w-1 before:rounded-full before:bg-accent" : "text-sub hover:bg-hover hover:text-txt",
             )}
           >
             {n.icon}
@@ -185,7 +200,9 @@ export default function Studio() {
             <Plus className="size-4" /> Create
           </button>
           {createOpen && (
-            <div className="absolute top-11 right-0 z-30 w-56 animate-pop rounded-xl bg-menu p-1.5 shadow-2xl" onMouseLeave={() => setCreateOpen(false)}>
+            <>
+              <div className="fixed inset-0 z-20" onClick={() => setCreateOpen(false)} />
+              <div className="absolute top-11 right-0 z-30 w-56 animate-pop rounded-xl bg-menu p-1.5 shadow-2xl" onMouseLeave={() => setCreateOpen(false)}>
               <MenuBtn
                 icon={<Upload className="size-4" />}
                 label="Upload video"
@@ -202,7 +219,8 @@ export default function Studio() {
                   useStudio.setState({ section: "releases", releaseId: "new" });
                 }}
               />
-            </div>
+              </div>
+            </>
           )}
         </div>
         <button onClick={() => useApp.setState({ hub: "videos" })} className="hidden rounded-lg px-3 py-2 text-sm font-semibold text-sub hover:bg-hover hover:text-txt sm:block">
@@ -214,12 +232,15 @@ export default function Studio() {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-64 shrink-0 border-r border-black/20 bg-side lg:block">{nav}</aside>
+        <aside className="hidden min-h-0 w-64 shrink-0 border-r border-black/20 bg-side lg:block">{nav}</aside>
         {navOpen && (
-          <div className="fixed inset-0 z-[65] lg:hidden" onClick={() => setNavOpen(false)}>
+          <div className="fixed inset-0 z-[65] lg:hidden" onClick={() => setNavOpen(false)} role="dialog" aria-modal="true" aria-label="Studio menu">
             <div className="absolute inset-0 animate-fade bg-black/50" />
-            <aside className="absolute inset-y-0 left-0 w-72 animate-push bg-side pt-safe shadow-2xl" onClick={(e) => e.stopPropagation()}>
-              {nav}
+            <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] animate-push flex-col bg-side pt-safe shadow-2xl" onClick={(e) => e.stopPropagation()}>
+              <button onClick={() => setNavOpen(false)} className="absolute top-3 right-3 z-10 grid size-9 place-items-center rounded-full hover:bg-hover" aria-label="Close menu">
+                <X className="size-5" />
+              </button>
+              <div className="min-h-0 flex-1">{nav}</div>
             </aside>
           </div>
         )}
@@ -362,9 +383,38 @@ function Dashboard() {
   const views28 = days.reduce((a, d) => a + Number(d.views), 0);
   const hours28 = days.reduce((a, d) => a + Number(d.watch_seconds), 0) / 3600;
 
+  const liveReleases = releases.filter((r) => r.status === "live").length;
+  const stats: { label: string; value: string; hint: string }[] = [
+    { label: "Subscribers", value: subs.toLocaleString(), hint: "Channel total" },
+    { label: "Views · 28 days", value: views28.toLocaleString(), hint: "Across your videos" },
+    { label: "Watch time · 28 days", value: `${hours28.toFixed(1)}h`, hint: "Hours watched" },
+    { label: "Videos", value: String(videos?.length ?? "…"), hint: latest ? `Latest: ${latest.title}` : "Nothing published yet" },
+    { label: "Releases live", value: String(liveReleases), hint: `of ${releases.length} total` },
+  ];
+
   return (
     <>
       <H>Channel dashboard</H>
+      <section className="mb-5 flex flex-wrap items-center gap-4 rounded-2xl border border-line/70 bg-gradient-to-r from-accent/15 via-side to-[#eb459e]/10 p-4 sm:p-5">
+        <Avatar userId={me} size={56} plain />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-lg font-black"><NameTag userId={me} badges={false} /></div>
+          <p className="text-sm text-sub">Your creator home — videos, music distribution and protection in one place.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => useStudio.setState({ uploadOpen: true })} className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white">Upload video</button>
+          <button onClick={() => studioGo("analytics")} className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/15">Analytics</button>
+        </div>
+      </section>
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {stats.map((s) => (
+          <section key={s.label} className="rounded-2xl border border-line/70 bg-side p-4">
+            <div className="text-[11px] font-bold tracking-wide text-sub uppercase">{s.label}</div>
+            <div className="mt-1 truncate text-2xl font-black">{s.value}</div>
+            <div className="mt-0.5 truncate text-xs text-sub" title={s.hint}>{s.hint}</div>
+          </section>
+        ))}
+      </div>
       <div className="mb-5">
         <LicensesCard />
       </div>
