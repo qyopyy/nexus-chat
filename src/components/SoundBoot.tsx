@@ -6,10 +6,14 @@ import { useAppearance } from "@/store/appearance";
 import { prefs } from "@/lib/prefs";
 import { CHRISTMAS_THEME_ID } from "@/lib/winter";
 import { effectiveChristmasSound, effectiveWelcomeFx, effectiveWelcomeVoice } from "@/lib/soundFx";
+import { createOnceGuard, effectiveFxSounds } from "@/lib/profileClean";
 import { playChristmasSound, startChristmasAmbient, stopChristmasAmbient } from "@/lib/winterSound";
 import { speakWelcome } from "@/lib/welcomeVoice";
 
-const WELCOME_KEY = "nexus.welcome.voice.shown";
+// Welcome voice/FX: once per page load only. Module state resets on a
+// manual refresh (may play once again) but survives remounts,
+// navigation, reconnects and tab focus within the same load.
+const welcomeGuard = createOnceGuard();
 
 /**
  * Sound update boot:
@@ -18,7 +22,8 @@ const WELCOME_KEY = "nexus.welcome.voice.shown";
  *   Christmas theme is active, and stop when theme/sound turns off.
  * - The "Welcome back, boss" TTS greeting speaks once per session on
  *   app open (after the first gesture if autoplay blocks speech),
- *   in the selected voice type (Female by default).
+ *   in the selected voice type (Female by default). Once per page
+ *   load only; a manual refresh may play it once again.
  * Explicit Settings choices always win; master App sounds + volume
  * are respected.
  */
@@ -32,12 +37,13 @@ export default function SoundBoot() {
   const voiceType = useAppearance((s) => s.voiceType);
   const greetingStyle = useAppearance((s) => s.greetingStyle);
   const reduceMotion = useAppearance((s) => s.reduceMotion);
+  const fxOn = useAppearance((s) => effectiveFxSounds(s.fxSoundsChoice));
   const unlocked = useRef(false);
   const welcomed = useRef(false);
 
-  const christmasOn = theme === CHRISTMAS_THEME_ID && effectiveChristmasSound(soundChoice) && !reduceMotion;
+  const christmasOn = fxOn && theme === CHRISTMAS_THEME_ID && effectiveChristmasSound(soundChoice) && !reduceMotion;
   const welcomeOn = effectiveWelcomeVoice(welcomeChoice);
-  const welcomeFxOn = effectiveWelcomeFx(welcomeFxChoice);
+  const welcomeFxOn = fxOn && effectiveWelcomeFx(welcomeFxChoice);
 
   // Ambient bells follow theme/sound state once audio is unlocked.
   useEffect(() => {
@@ -55,20 +61,11 @@ export default function SoundBoot() {
       unlocked.current = true;
       const p = prefs();
       if (!p.uiSounds) return;
-      // Welcome boss greeting, once per session.
-      let already = welcomed.current;
-      try {
-        already = already || sessionStorage.getItem(WELCOME_KEY) === "1";
-      } catch {
-        /* private mode */
-      }
-      if ((welcomeOn || welcomeFxOn) && !already) {
+      // Welcome boss greeting, once per page load. Claim the guard
+      // before playing so concurrent triggers can never double-play.
+      const already = welcomed.current || welcomeGuard.claimed();
+      if ((welcomeOn || welcomeFxOn) && !already && welcomeGuard.claim()) {
         welcomed.current = true;
-        try {
-          sessionStorage.setItem(WELCOME_KEY, "1");
-        } catch {
-          /* ignore */
-        }
         // Welcome FX first (bells on Christmas theme, chime otherwise),
         // then the boss voice so they never clash.
         if (welcomeFxOn) {
@@ -114,7 +111,7 @@ export default function SoundBoot() {
       window.removeEventListener("touchstart", onGesture, true);
     };
     // name/voice read at unlock time; re-running on profile load is fine
-    // because welcomed/unlocked refs + session key prevent repeats.
+    // because welcomed/unlocked refs + the once-guard prevent repeats.
   }, [userId, name, theme, christmasOn, welcomeOn, welcomeFxOn, voiceType, greetingStyle]);
 
   useEffect(() => () => stopChristmasAmbient(), []);

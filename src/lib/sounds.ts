@@ -1,6 +1,7 @@
 // Tiny synthesized UI sounds — no audio assets needed.
 import { prefs, type MessageSoundId } from "./prefs";
 import { resolveSoundPack, uiSoundNotes, type SoundPackId, type UiSoundEvent } from "./soundFx";
+import { effectiveFxSounds } from "./profileClean";
 import { useAppearance } from "@/store/appearance";
 
 let ctx: AudioContext | null = null;
@@ -326,6 +327,7 @@ export function stopRing() {
 export function currentSoundPack(): SoundPackId {
   try {
     const a = useAppearance.getState();
+    if (!effectiveFxSounds(a.fxSoundsChoice)) return "off";
     return resolveSoundPack(a.soundPack, a.theme);
   } catch {
     return "classic";

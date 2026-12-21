@@ -16,6 +16,7 @@ import {
   type SoundPackId,
 } from "@/lib/soundFx";
 import { playChristmasSound } from "@/lib/winterSound";
+import { effectiveFxSounds } from "@/lib/profileClean";
 import { previewVoice } from "@/lib/welcomeVoice";
 import { sfx } from "@/lib/sounds";
 import { Label, Select, Slider, Toggle } from "./settingsUi";
@@ -37,6 +38,16 @@ export default function SoundSettings() {
   return (
     <div>
       <Label>Sound FX & voice 🔊</Label>
+      <Toggle
+        label="FX sounds"
+        hint="On by default for everyone — UI clicks, send/receive, Christmas bells and the welcome jingle. Turn it off here and it stays off on all your devices. (Ringtones and the welcome voice have their own toggles.)"
+        checked={effectiveFxSounds(a.fxSoundsChoice)}
+        onChange={(v) => {
+          setAppearance({ fxSoundsChoice: v });
+          setPref("buttonFx", v);
+          if (v) sfx.success();
+        }}
+      />
       <Toggle
         label="Christmas sound FX"
         hint="Sleigh bells, chime and gentle wind — on by default for the season. Starts after your first tap (browser autoplay rules)."

@@ -1,5 +1,14 @@
 # Changelog
 
+## December 21, 2026 — Cleaner profile, UI polish, FX sounds toggle (1.28.0)
+
+- Profile card: Links heading with collapse past 5, Roles & badges collapse past 8, duplicate badges and the role-label repeat (Founder twice) deduped, alias line compacts to two + "+N more" (full list on hover), tap @username to copy it, follower pills can no longer widen the card.
+- New profile completeness meter on your own profile card and the mobile Me tab: percent complete plus the next things to add (photo, background, bio, status, links, song, decoration, username style), tap to edit.
+- Dashboard/UI: desktop profile popout is clamped inside the viewport, the user menu scrolls instead of running off small screens, and embedded media (img/video/iframe) can never overflow its card.
+- Composer/message bar fixes: quick-phrase bar above the composer now wraps (scrolls vertically when long) instead of clipping items off the side; car-mode phrases wrap too; the emoji button is reachable on phones (it was hidden below `sm` and missing from the + menu) and its picker can't overflow the screen; after sending an attachment/image the composer resets fully (preview cleared, formatting/emoji panels closed, textarea height reset, desktop refocus) so all bar items show again. Draft bug fixed: switching chats could write the previous chat's draft into the new chat's storage. Date dividers now sit above message hover toolbars instead of merging with them.
+- Welcome back screen/voice/FX now play once per page load only: a module-level guard is claimed before showing/playing, so AppShell branch remounts (studio/mobile/desktop), navigation, reconnects and tab focus never replay it. A manual refresh is a new page load and may play it once again. Welcome toggle off / master mute still respected.
+- FX sounds: one clear master toggle, ON by default for everyone (null choice = on), in Settings → Sound FX & voice, the desktop user menu and the mobile Me tab. It gates UI sound packs, Christmas bells and the welcome jingle; explicit OFF sticks and syncs via appearance. Ringtones, master App sounds, volume, reduced-motion and autoplay rules unchanged.
+
 ## December 21, 2026 — MP3 downloader (YouTube + SoundCloud)
 
 - Music tab gains an MP3 downloader tool: paste a YouTube or SoundCloud link, preview title/artist/artwork, pick Original / MP3 128 / 192 / 320 kbps, and save to the device (iOS share sheet → Save to Files). Recent downloads are remembered on-device.

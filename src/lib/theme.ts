@@ -419,6 +419,11 @@ export type Appearance = {
   /** UI sound pack id; null = auto (Christmas pack on the Christmas theme) */
   soundPack: string | null;
   /**
+   * Master FX-sounds choice. Null = never chose → ON for everyone;
+   * explicit false turns UI/Christmas/welcome FX off and sticks.
+   */
+  fxSoundsChoice: boolean | null;
+  /**
    * Season stamp set when the user explicitly picks a theme in Settings.
    * Until it matches the current season, the seasonal theme is the default.
    */
@@ -452,6 +457,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   voiceType: "female",
   greetingStyle: "boss",
   soundPack: null,
+  fxSoundsChoice: null,
   themeChoiceSeason: null,
 };
 

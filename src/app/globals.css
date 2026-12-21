@@ -104,6 +104,10 @@ body {
   overflow: hidden;
 }
 
+/* UI cleanup: embedded media never widens its card/panel (no merged/overflowing elements) */
+img, video, iframe { max-width: 100%; }
+iframe { display: block; }
+
 /* normal pages (not the app screens) scroll with the finger; ScrollBoot sets data-doc on <html> for them */
 html[data-doc] body {
   overflow-y: auto;

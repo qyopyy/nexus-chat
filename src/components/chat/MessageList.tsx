@@ -229,7 +229,7 @@ export default function MessageList({ conversationId, initialUnread }: { convers
             return (
               <Fragment key={m.id}>
                 {newDay && (
-                  <div className="sticky top-2 z-10 my-3 self-center rounded-full bg-black/40 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur">
+                  <div className="sticky top-2 z-30 my-3 self-center rounded-full bg-black/40 px-3 py-1 text-xs font-medium text-white/90 backdrop-blur">
                     {formatDay(m.created_at)}
                   </div>
                 )}

@@ -8,18 +8,22 @@ import { sfx } from "@/lib/sounds";
 import { isNexusDesktop, triggerDiscordoEgg } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 import { NexusCredit } from "@/components/ui/NexusCredit";
+import { createOnceGuard } from "@/lib/profileClean";
 
-const SESSION_KEY = "nexus.welcome.shown";
+// Once per page load only: AppShell mounts this in several branches
+// (studio/mobile/desktop), so remounts/navigation must not replay it.
+// A manual refresh is a new page load and may show it once again.
+const welcomeGuard = createOnceGuard();
 
 type Props = {
   /** Display name under the greeting */
   name?: string | null;
-  /** Force show (tests); default once per session when pref on */
+  /** Force show (tests); default once per page load when pref on */
   force?: boolean;
 };
 
 /**
- * Launch screen shown once per session. Type `discordo` on desktop shells for the easter egg.
+ * Launch screen shown once per page load (refresh may show it once again). Type `discordo` on desktop shells for the easter egg.
  */
 export default function WelcomeSplash({ name, force }: Props) {
   const enabled = usePrefs((s) => s.welcomeSplash !== false);
@@ -31,13 +35,8 @@ export default function WelcomeSplash({ name, force }: Props) {
 
   useEffect(() => {
     if (!enabled && !force) return;
-    if (!force) {
-      try {
-        if (sessionStorage.getItem(SESSION_KEY) === "1") return;
-      } catch {
-        /* private mode */
-      }
-    }
+    // Claim before showing/playing so concurrent mounts dedupe.
+    if (!force && !welcomeGuard.claim()) return;
     setShow(true);
     const t = window.setTimeout(() => {
       if (prefs().welcomeSplash !== false) sfx.welcome();
@@ -73,11 +72,6 @@ export default function WelcomeSplash({ name, force }: Props) {
     if (closed.current) return;
     closed.current = true;
     setLeaving(true);
-    try {
-      sessionStorage.setItem(SESSION_KEY, "1");
-    } catch {
-      /* ignore */
-    }
     window.setTimeout(() => setShow(false), 280);
   }
 

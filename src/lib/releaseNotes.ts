@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.27.0",
+  version: "1.28.0",
   items: [
+    {
+      title: "Cleaner profile + FX sounds toggle 🔊",
+      body: "Profiles are tidier: links and badges collapse with Show more, duplicate badges (Founder twice) are gone, long alias lists compact, and your own profile shows a completeness meter with what to add next. The profile popout now stays inside the screen instead of merging with other elements. FX sounds are on by default for everyone — turn them off anytime in Settings → Sound FX & voice, your user menu, or the Me tab, and off sticks across devices. The welcome back screen and voice now play once per page load — no more repeats when you navigate around; a refresh may greet you once again.",
+    },
     {
       title: "MP3 downloader 🎵",
       body: "Music tab → MP3 downloader: paste a YouTube or SoundCloud link and save your own tracks and beats as MP3 (128/192/320 kbps or the original file) straight to your device. SoundCloud uses the official download for your tracks. YouTube extraction switches on once Martin sets COBALT_API_URL.",
