@@ -9,7 +9,8 @@ import { useApp, closeModal, openModal, toast } from "@/store/app";
 import { detectPush, disablePush, enablePush, usePush } from "@/lib/push";
 import { isNativeApp } from "@/lib/useMobile";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
-import { openMicrophone, micFailure } from "@/lib/microphone";
+import { openMicrophone, micFailure, preferredMicDevice, type MicDevice } from "@/lib/microphone";
+import { useAudioInputs } from "@/lib/useAudioInputs";
 import { CAMERA_QUALITY_OPTIONS, effectiveCameraQuality, pickCameraQuality, useCall, leaveCall, micConstraints, updateSettings, type NoiseMode, type ScreenQuality, type VoiceQuality } from "@/lib/call";
 import { lazyHub } from "@/components/ui/lazyHub";
 import { updateMyProfile, uploadAvatar } from "@/lib/data";
@@ -583,6 +584,7 @@ function VoiceSection() {
   const [testError, setTestError] = useState("");
   const callLevel = useCall((st) => st.inputLevel);
   const [devices, reloadDevices] = useDevices();
+  const { inputs: micInputs, notice: micNotice, dismissNotice, reload: reloadMicInputs } = useAudioInputs();
   const [testing, setTesting] = useState(false);
   const [testLevel, setTestLevel] = useState(0);
   const [recordingKey, setRecordingKey] = useState(false);
@@ -597,10 +599,20 @@ function VoiceSection() {
     ...list.filter((d) => d.deviceId && d.deviceId !== "default").map((d, i) => ({ value: d.deviceId, label: d.label || `${fallback} ${i + 1}` })),
   ];
 
-  const inputOptions = opts(inputs, "Microphone");
+  const inputOptions = opts(inputs, "Microphone").map((o) => {
+    if (o.value === "default") return { ...o, label: "Default (system)" };
+    const cls = micInputs.find((m) => m.deviceId === o.value);
+    return cls ? { ...o, label: cls.displayName } : o;
+  });
   if (s.inputDeviceId !== "default" && !inputOptions.some(o => o.value === s.inputDeviceId)) {
     inputOptions.push({ value: s.inputDeviceId, label: "Saved microphone (currently unlisted)" });
   }
+  // Which mic will actually record: the saved pick, or the system
+  // default route (Bluetooth when a headset is connected, built-in else).
+  const detectedInput: MicDevice | null =
+    s.inputDeviceId === "default"
+      ? preferredMicDevice(micInputs)
+      : (micInputs.find((m) => m.deviceId === s.inputDeviceId) ?? null);
   const outputSelectable = typeof AudioContext !== "undefined" && "setSinkId" in AudioContext.prototype;
 
   // mic test (outside calls)
@@ -619,6 +631,7 @@ function VoiceSection() {
         setTestMic(track.label || "Microphone active");
         track.onended = () => { if (active) { setTesting(false); setTestError("Microphone disconnected. Reconnect it and test again."); } };
         reloadDevices();
+        void reloadMicInputs(); // labels/classification appear once permission is granted
         ctx = new AudioContext();
         const src = ctx.createMediaStreamSource(stream);
         const gain = ctx.createGain();
@@ -649,7 +662,7 @@ function VoiceSection() {
       void ctx?.close();
       setTestLevel(0);
     };
-  }, [testing, inCall, s.inputDeviceId, s.inputVolume, s.stereoStudio, s.voiceQuality, s.noiseMode, s.echoCancellation, s.autoGainControl, reloadDevices]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [testing, inCall, s.inputDeviceId, s.inputVolume, s.stereoStudio, s.voiceQuality, s.noiseMode, s.echoCancellation, s.autoGainControl, reloadDevices, reloadMicInputs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // keybind capture
   useEffect(() => {
@@ -681,6 +694,20 @@ function VoiceSection() {
         <div>
           <Label>Input device</Label>
           <Select value={s.inputDeviceId} onChange={(v) => void updateSettings({ inputDeviceId: v })} options={inputOptions} />
+          {detectedInput && (
+            <p role="status" className="mt-2 text-sm text-sub">
+              Detected input: <span className="font-medium text-txt">{detectedInput.displayName}</span>
+              {detectedInput.kind !== "unknown" && detectedInput.kind !== "default" && <> · {detectedInput.kind}</>}
+              {s.inputDeviceId === "default" && <> · follows your system default (Bluetooth headset when connected, built-in mic otherwise)</>}
+            </p>
+          )}
+          {micNotice && (
+            <p role="status" className="mt-2 flex items-center gap-2 rounded-md bg-hover px-2 py-1 text-sm">
+              <span className="min-w-0 flex-1">{micNotice}</span>
+              <button type="button" onClick={dismissNotice} className="shrink-0 font-semibold text-accent">OK</button>
+            </p>
+          )}
+          <p className="mt-2 text-xs text-sub">On iPhone the audio output route (Bluetooth speaker vs phone speaker) is chosen by iOS and can't be detected or changed from the web — Nexus shows the input side here.</p>
         </div>
         <div>
           <Label>Output device</Label>

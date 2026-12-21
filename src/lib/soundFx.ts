@@ -28,6 +28,23 @@ export function effectiveWelcomeVoice(choice: boolean | null | undefined): boole
   return choice !== false;
 }
 
+/** Welcome volume slider default: the boss greeting + jingle play at half volume. */
+export const DEFAULT_WELCOME_VOLUME = 0.5;
+
+function clamp01(v: number | null | undefined, fallback: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : fallback;
+}
+
+/**
+ * Final welcome gain: master sound volume × the welcome slider.
+ * The slider defaults to 0.5, so a fresh install greets at half the
+ * old level (previously the TTS floor forced at least 0.35 and the FX
+ * played at full master volume). 0 on either side is silent.
+ */
+export function effectiveWelcomeVolume(uiVolume: number | null | undefined, welcomeVolume: number | null | undefined): number {
+  return clamp01(uiVolume, 1) * clamp01(welcomeVolume, DEFAULT_WELCOME_VOLUME);
+}
+
 // ------------------------------------------------------------------ voices
 
 export type VoiceTypeId = "female" | "male" | "deep" | "robot" | "chipmunk" | "narrator";

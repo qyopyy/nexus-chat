@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.34.0",
+  version: "1.35.0",
   items: [
+    {
+      title: "Softer welcome + smarter mic detection 🎙️",
+      body: "The “Welcome back, boss” voice and welcome jingle now play at half volume by default — tune them with the new Welcome volume slider in Settings → Sound FX & voice (50% unless you change it). Microphone detection is much better too: Settings → Voice shows your detected input and what kind it is (Bluetooth, USB, headset, built-in), Default follows your system route so AirPods and Bluetooth headsets are picked up automatically, and you get a notice when a Bluetooth mic connects or drops mid-session. The voice recorder shows which mic is live while you record. On iPhone, iOS still chooses the output route (speaker vs Bluetooth) itself — Nexus now says so instead of pretending.",
+    },
     {
       title: "Link shortener + microphone fix 🔗🎙️",
       body: "Apps → Link shortener turns any long link into a short nexusproject.cc/s/ link: one tap to copy, your link history, live click counts, and delete anytime. Only http(s) links can be shortened, and Nexus links can't point at other Nexus links. Voice messages also got a proper microphone fix: a recording that failed used to leave the mic captured, so every retry failed with the same vague error — failed starts now release the mic, and errors say what's actually wrong (permission off, mic busy in another app, no mic found, or an unsupported browser) instead of 'check the connection'.",

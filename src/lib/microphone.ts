@@ -53,6 +53,115 @@ export function micFailure(error: unknown) {
   return micErrorInfo(error).message;
 }
 
+// ------------------------------------------------------------------ input detection
+
+export type MicKind = "default" | "bluetooth" | "usb" | "headset" | "builtin" | "unknown";
+
+export interface MicDevice {
+  deviceId: string;
+  /** Browser label; empty until mic permission has been granted once. */
+  label: string;
+  kind: MicKind;
+  /** Human name for UI: the label when known, else a kind-based fallback. */
+  displayName: string;
+}
+
+const KIND_NAMES: Record<MicKind, string> = {
+  default: "System default microphone",
+  bluetooth: "Bluetooth microphone",
+  usb: "USB microphone",
+  headset: "Headset microphone",
+  builtin: "Built-in microphone",
+  unknown: "Microphone",
+};
+
+/**
+ * Classify one audio input from its deviceId + label. Browsers only
+ * expose labels after a mic permission grant; with no label the kind
+ * is "unknown" (or "default" for the system-default alias) and the UI
+ * falls back to a generic name — detection sharpens after first use.
+ * Order matters: "default" wins, then connection type, then form.
+ */
+export function classifyMicKind(label: string | null | undefined, deviceId: string | null | undefined): MicKind {
+  if (deviceId === "default") return "default";
+  const l = (label ?? "").toLowerCase();
+  if (/^default\b/.test(l)) return "default";
+  if (/bluetooth|airpods|galaxy buds|pixel buds|wireless|bt[-\s]/.test(l)) return "bluetooth";
+  if (/\busb\b|usb audio/.test(l)) return "usb";
+  if (/iphone|built[-\s]?in|internal|device microphone|phone microphone|macbook|imac/.test(l)) return "builtin";
+  if (/headset|headphones|earbuds|earphones|wired|hands[-\s]?free|\bhfp\b/.test(l)) return "headset";
+  return "unknown";
+}
+
+/** Turn raw enumerateDevices() output into classified audio inputs. */
+export function classifyMicDevices(devices: readonly { kind: string; deviceId: string; label: string }[]): MicDevice[] {
+  const out: MicDevice[] = [];
+  let unnamed = 0;
+  for (const d of devices) {
+    if (d.kind !== "audioinput" || !d.deviceId) continue;
+    const kind = classifyMicKind(d.label, d.deviceId);
+    const label = (d.label ?? "").trim();
+    let displayName = label;
+    if (!displayName) {
+      if (kind === "unknown") unnamed += 1;
+      displayName = kind === "unknown" ? `${KIND_NAMES.unknown} ${unnamed}` : KIND_NAMES[kind];
+    } else if (kind === "default" && !/^default/i.test(displayName)) {
+      displayName = `${displayName} (system default)`;
+    }
+    out.push({ deviceId: d.deviceId, label, kind, displayName });
+  }
+  return out;
+}
+
+/**
+ * The input Nexus records from when the saved choice is "default":
+ * the browser's system-default alias when listed, else the first
+ * input. The OS routes the default to Bluetooth when a headset is
+ * connected, so following it is what makes AirPods just work.
+ */
+export function preferredMicDevice(devices: readonly MicDevice[]): MicDevice | null {
+  return devices.find((d) => d.kind === "default") ?? devices[0] ?? null;
+}
+
+export interface MicDeviceDiff {
+  added: MicDevice[];
+  removed: MicDevice[];
+}
+
+/** What changed between two enumerations (devicechange events). */
+export function diffMicDevices(prev: readonly MicDevice[], next: readonly MicDevice[]): MicDeviceDiff {
+  const prevIds = new Set(prev.map((d) => d.deviceId));
+  const nextIds = new Set(next.map((d) => d.deviceId));
+  return {
+    added: next.filter((d) => !prevIds.has(d.deviceId)),
+    removed: prev.filter((d) => !nextIds.has(d.deviceId)),
+  };
+}
+
+/**
+ * One-line notice for a devicechange, or null when nothing worth
+ * saying happened. Bluetooth connects/disconnects are the headline:
+ * with the default input the OS silently re-routes, so the user
+ * should know which mic is live now.
+ */
+export function micRouteNotice(diff: MicDeviceDiff, activeAfter: MicDevice | null): string | null {
+  const btAdded = diff.added.find((d) => d.kind === "bluetooth");
+  if (btAdded) return `Bluetooth microphone connected: ${btAdded.displayName}. New recordings will use it when the input is set to Default.`;
+  const btRemoved = diff.removed.find((d) => d.kind === "bluetooth");
+  if (btRemoved) {
+    return activeAfter
+      ? `Bluetooth microphone disconnected. Recordings now use: ${activeAfter.displayName}.`
+      : "Bluetooth microphone disconnected.";
+  }
+  if (diff.added.length) return `Microphone connected: ${diff.added[0].displayName}.`;
+  if (diff.removed.length) {
+    return activeAfter
+      ? `Microphone disconnected. Recordings now use: ${activeAfter.displayName}.`
+      : "Microphone disconnected.";
+  }
+  return null;
+}
+
 /** Pure environment check: why the mic can't even be asked for, or null when it can. */
 export function micBlocker(hasGetUserMedia: boolean, isSecureContext: boolean): { code: MicErrorCode; message: string } | null {
   if (!hasGetUserMedia) {
