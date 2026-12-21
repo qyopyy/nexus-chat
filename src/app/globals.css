@@ -183,6 +183,10 @@ html.reduce-motion .hub-enter { animation: none; }
 }
 
 .msg-text { font-size: var(--msg-size, 15px); }
+
+/* Long links / unbroken strings / media can never push a bubble off-screen */
+.msg-bubble { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.msg-bubble img, .msg-bubble video, .msg-bubble iframe, .msg-bubble audio { max-width: 100%; }
 html.compact .msg-gap-first { margin-top: .25rem !important; }
 
 /* Telegram bubble tails */

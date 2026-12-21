@@ -1,5 +1,14 @@
 # Changelog
 
+## December 21, 2026 — Link view + message fit fix (1.32.0)
+
+- Long links in messages render as a shortened label (domain + path tail, middle-ellipsized, extension kept — e.g. `drive.google.com/…/view`); the full URL stays as the href and in the tooltip. New pure helper `src/lib/linkDisplay.ts` with tests.
+- Message bubbles can no longer be pushed off-screen: bubble column and bubble get `min-w-0`/`max-w-full`, message text uses `overflow-wrap: anywhere`, and globals.css enforces it for all bubble content (text, code, media).
+- Attachment cards (file/audio/voice) and link/Acetate embeds are capped at the bubble width with truncating filenames; images render `height: auto` at max-width 100%.
+- Quoted/reply previews shorten bare long URLs and truncate inside the bubble.
+- Chat list title/preview rows truncate correctly (flex `min-w-0`), same root bug.
+- Web/What's New version 1.32.0; mobile shell stays 1.30.0 (shells load the live site).
+
 ## December 21, 2026 — Networking features + major stability (1.31.0)
 
 - Connection status center (Settings → Network): live online state, effective network type, downlink/RTT from the browser, measured ping to /api/health with a Test button, realtime channel state, Data Saver state and queued-message count.

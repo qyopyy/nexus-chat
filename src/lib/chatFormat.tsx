@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { usePrefs } from "./prefs";
 import { linkRisk, shouldAsk, warningText } from "./linkSafety";
+import { shortenUrlForDisplay } from "./linkDisplay";
 import { URL_RE } from "./unfurl";
 import { cn } from "./utils";
 import { CustomEmojiImg } from "@/components/ui/CustomEmoji";
@@ -179,9 +180,10 @@ function renderTokens(tokens: Token[], keyBase: string, createdAt?: string): Rea
               const risk = linkRisk(tok.href);
               if (shouldAsk(risk, usePrefs.getState().askBeforeLinks) && !window.confirm(warningText(tok.href, risk))) e.preventDefault();
             }}
-            className="text-[#6ab7ff] underline-offset-2 hover:underline"
+            title={tok.href}
+            className="text-[#6ab7ff] underline-offset-2 [overflow-wrap:anywhere] hover:underline"
           >
-            {tok.href}
+            {shortenUrlForDisplay(tok.href)}
           </a>
         );
       case "bold":
@@ -208,7 +210,7 @@ function renderTokens(tokens: Token[], keyBase: string, createdAt?: string): Rea
         return <Spoiler key={k}>{renderTokens(tok.kids, k, createdAt)}</Spoiler>;
       case "code":
         return (
-          <code key={k} className="rounded bg-black/30 px-1 py-0.5 font-mono text-[0.9em]">
+          <code key={k} className="rounded bg-black/30 px-1 py-0.5 font-mono text-[0.9em] [overflow-wrap:anywhere]">
             {renderTokens(tok.kids, k, createdAt)}
           </code>
         );
