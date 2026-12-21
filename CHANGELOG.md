@@ -1,5 +1,15 @@
 # Changelog
 
+## December 21, 2026 — Nightly: 4 games, 10 Admin Ops tools, Power Desk grows up
+
+- Four new games in the Games tab: Reversi against a positional bot (legal moves highlighted, passes handled), Word Vault hangman with category hints and streaks, Stack Tower timing stacker with perfect-drop bonuses, and Flow Connect — draw paths between matching colours across six levels. Scores, local bests and challenges work like the other solo games. Leaderboards: migration `20261221001000_game_scores_nightly_games.sql` adds reversi, hangman, stacker and flowlink to the `game_scores` check constraint — Martin: apply it in the Supabase SQL editor; local bests work either way.
+- The Games hub is easier to browse: search by name or keyword, star favorites, jump back into recently played games, or sort A–Z. Favorites and recents stay on this device.
+- Admin Ops grows from six to ten staff tools: queue SLA & reason mix (breaches over 24h/72h and an estimated clear time at the recent action rate), a staff activity board with a concentration warning, stickiness & cohort health from daily activity, and a merged incident timeline with copy-ready export. Still read-only, still staff-only, no migration.
+- Power Desk gains a Create & perform studio: tap-tempo & delay calculator (dotted/triplet times in ms), a key & chords explorer with Camelot-compatible keys for DJ mixing, and a release rollout planner that builds your T-28 → T+7 checklist from the release date.
+- Power Desk gains Money & focus: a budget planner with savings rate, 50/30/20 check and runway; a habit tracker with streaks; a focus (Pomodoro) timer with a session log; and a gig invoice calculator with tax set-aside, deposit and copy-ready invoice text.
+- Power Desk gains an Everyday section: a password lab (strength checks + local generator, nothing stored), a text toolkit (stats, case/slug transforms, dedupe/sort lines), a world clock & meeting planner across timezones, and a contrast & palette studio with WCAG verdicts for profile/theme colours.
+- Everything new is local-first: no new secrets, no paid services, no database migration beyond the game-scores constraint above. Sound stays off by default; reduced-motion preferences are respected.
+
 ## December 21, 2026 — Protected daily stats endpoint
 
 - New `GET /api/admin/daily-stats?date=YYYY-MM-DD` for the 23:50 server report: active users (distinct message authors ∪ devices seen ∪ new signups that Europe/Budapest day), new signups, messages sent, Spotify takedown notices created/updated by status, plus total users/messages. Aggregates only — no message contents, emails or usernames.

@@ -43,7 +43,11 @@ export type GameId =
   | "defense"
   | "bubbles"
   | "checkers"
-  | "circuit";
+  | "circuit"
+  | "reversi"
+  | "hangman"
+  | "stacker"
+  | "flowlink";
 export type Row = { user_id: string; best: number; at: string };
 
 /** Solo arcade titles that track scores via submitScore / GameScreen (not room multiplayer). */
@@ -73,6 +77,10 @@ export const SOLO_SCORE_GAMES = [
   "bubbles",
   "checkers",
   "circuit",
+  "reversi",
+  "hangman",
+  "stacker",
+  "flowlink",
 ] as const satisfies readonly GameId[];
 
 export type SoloScoreGame = (typeof SOLO_SCORE_GAMES)[number];
@@ -107,6 +115,10 @@ export const SOLO_GAME_META: Record<SoloScoreGame, { name: string; emoji: string
   bubbles: { name: "Bubble Pop", emoji: "🫧", bg: "linear-gradient(135deg,#0369a1,#1e1b4b)" },
   checkers: { name: "Checkers", emoji: "🔴", bg: "linear-gradient(135deg,#881337,#1c1917)" },
   circuit: { name: "Nexus Circuit", emoji: "⚡", bg: "linear-gradient(135deg,#b45309,#111827)" },
+  reversi: { name: "Reversi", emoji: "⚫", bg: "linear-gradient(135deg,#166534,#052e16)" },
+  hangman: { name: "Word Vault", emoji: "🔤", bg: "linear-gradient(135deg,#7c2d12,#1c1917)" },
+  stacker: { name: "Stack Tower", emoji: "🏗️", bg: "linear-gradient(135deg,#0e7490,#164e63)" },
+  flowlink: { name: "Flow Connect", emoji: "🌈", bg: "linear-gradient(135deg,#be185d,#312e81)" },
 };
 
 export async function submitScore(game: GameId, score: number) {
