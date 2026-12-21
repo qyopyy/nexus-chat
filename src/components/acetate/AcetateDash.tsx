@@ -14,14 +14,17 @@ import {
   deleteProject,
   markNotices,
   moveInProject,
+  renameAcetateFolder,
   updateProject,
   uploadAudio,
+  type AcetateKind,
   type AcetateNotice,
   type AcetateProject,
   type AcetateShare,
   type AcetateStorage,
   type AcetateTrack,
 } from "@/lib/acetate";
+import { cleanAcetateFolder, folderTree, mergeFolderRegistry } from "@/lib/acetateFolders";
 import { fmtBytes, fmtTime } from "@/lib/acetateAudio";
 import { dropOffline, isOffline, keepOffline, offlineCuts, offlinePlaybackUrl } from "@/lib/acetateOffline";
 import { exportTheme, useAcetateTheme, ACETATE_THEMES } from "@/lib/acetateTheme";
@@ -94,18 +97,42 @@ export default function AcetateDash(props: {
   const [bell, setBell] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
+  const [folderSel, setFolderSel] = useState<string | null>(null);
+  const [folderRegistry, setFolderRegistry] = useState<string[]>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("acetate:folders:v1") ?? "[]") as unknown;
+      return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  });
+  const [editProject, setEditProject] = useState<{ id: string; title: string; kind: AcetateKind } | null>(null);
+  const saveRegistry = (next: string[]) => {
+    setFolderRegistry(next);
+    try {
+      localStorage.setItem("acetate:folders:v1", JSON.stringify(next));
+    } catch {
+      /* private mode */
+    }
+  };
   const shelfProjects = props.library.projects.filter((project) => (project.library ?? "shelf") !== "vault");
   const vaultProjects = props.library.projects.filter((project) => project.library === "vault");
   const shelfTracks = props.library.tracks.filter((track) => track.owner_id === props.userId && (track.library ?? "shelf") !== "vault");
   const vaultTracks = props.library.tracks.filter((track) => track.owner_id === props.userId && track.library === "vault");
   const q = query.trim().toLowerCase();
   const projects = (props.screen === "vault" ? vaultProjects : shelfProjects).filter((project) => !q || project.title.toLowerCase().includes(q) || (project.note ?? "").toLowerCase().includes(q));
+  const libraryTracks = props.screen === "vault" ? vaultTracks : shelfTracks;
+  const tree = folderTree(libraryTracks, mergeFolderRegistry(folderRegistry, libraryTracks));
   const tracks = sortAcetateTracks(
-    (props.screen === "vault" ? vaultTracks : shelfTracks).filter((track) => !q || track.title.toLowerCase().includes(q) || (track.note ?? "").toLowerCase().includes(q) || (track.folder ?? "").toLowerCase().includes(q)),
+    libraryTracks.filter(
+      (track) =>
+        (!q || track.title.toLowerCase().includes(q) || (track.note ?? "").toLowerCase().includes(q) || (track.folder ?? "").toLowerCase().includes(q)) &&
+        (!folderSel || cleanAcetateFolder(track.folder) === folderSel || cleanAcetateFolder(track.folder).startsWith(folderSel + "/")),
+    ),
     sort,
   );
   const showProjects = props.screen === "vault" || chip !== "tracks";
-  const showTracks = props.screen === "vault" || chip === "tracks" || (chip === "all" && projects.length === 0);
+  const showTracks = props.screen === "vault" || chip === "tracks" || !!folderSel || (chip === "all" && projects.length === 0);
   const ownerName = props.me?.display_name || props.me?.username || "You";
   const unread = props.notices.filter((notice) => !notice.read_at).length;
   useEffect(() => {
@@ -209,6 +236,77 @@ export default function AcetateDash(props: {
           <button type="button" onClick={() => props.onNavigate("bring")} className="rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--ac-card)" }}>Bring</button>
         </div>
       )}
+      {props.screen !== "project" && (
+        <div className="px-4 pt-3">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold tracking-[0.14em] uppercase" style={{ color: "var(--ac-muted)" }}>Folders</span>
+            <button
+              type="button"
+              className="rounded-full px-3 py-1 text-xs font-bold"
+              style={{ background: "var(--ac-card)" }}
+              onClick={() => {
+                const name = window.prompt("New folder name (use / for nesting, e.g. Vocals/Live)");
+                const clean = cleanAcetateFolder(name ?? "");
+                if (clean) saveRegistry(mergeFolderRegistry([...folderRegistry, clean], libraryTracks));
+              }}
+            >
+              + New folder
+            </button>
+            {folderSel && (
+              <>
+                <button
+                  type="button"
+                  className="rounded-full px-3 py-1 text-xs font-bold"
+                  style={{ background: "var(--ac-card)" }}
+                  onClick={() => {
+                    const name = window.prompt("Rename folder", folderSel);
+                    const clean = cleanAcetateFolder(name ?? "");
+                    if (!clean || clean === folderSel) return;
+                    props.run(async () => {
+                      await renameAcetateFolder(libraryTracks, folderSel, clean);
+                      saveRegistry(mergeFolderRegistry(folderRegistry.map((f) => (f === folderSel ? clean : f)), libraryTracks));
+                      setFolderSel(clean);
+                    });
+                  }}
+                >
+                  Rename
+                </button>
+                <button
+                  type="button"
+                  className="rounded-full px-3 py-1 text-xs font-bold"
+                  style={{ background: "var(--ac-card)" }}
+                  onClick={() => {
+                    if (!window.confirm(`Delete folder “${folderSel}”? Tracks stay — they just become unfiled.`)) return;
+                    props.run(async () => {
+                      await renameAcetateFolder(libraryTracks, folderSel, "");
+                      saveRegistry(folderRegistry.filter((f) => f !== folderSel && !f.startsWith(folderSel + "/")));
+                      setFolderSel(null);
+                    });
+                  }}
+                >
+                  Delete
+                </button>
+              </>
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <button type="button" onClick={() => setFolderSel(null)} className="rounded-full px-3 py-1.5 text-xs font-semibold" style={{ background: !folderSel ? "var(--ac-accent)" : "var(--ac-card)", color: !folderSel ? "var(--ac-accent-text)" : "var(--ac-text)" }}>
+              All tracks
+            </button>
+            {tree.map((node) => (
+              <button
+                key={node.path}
+                type="button"
+                onClick={() => setFolderSel(folderSel === node.path ? null : node.path)}
+                className="rounded-full py-1.5 pr-3 text-xs font-semibold"
+                style={{ background: folderSel === node.path ? "var(--ac-accent)" : "var(--ac-card)", color: folderSel === node.path ? "var(--ac-accent-text)" : "var(--ac-text)", paddingLeft: `${12 + node.depth * 14}px` }}
+              >
+                {node.name} <span style={{ color: "var(--ac-muted)" }}>· {node.total}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {props.screen === "vault" && (
         <div className="px-4 pt-4">
           <p className="text-xs font-bold tracking-[0.18em] uppercase" style={{ color: "var(--ac-accent)" }}>Vault</p>
@@ -273,8 +371,35 @@ export default function AcetateDash(props: {
                     {menu === project.id && (
                       <div className="mt-1 rounded-2xl p-2 text-sm" style={{ background: "var(--ac-card)" }}>
                         <button type="button" className="block w-full px-2 py-1 text-left" onClick={() => props.onShare("project", project.id, project.title)}>Share</button>
+                        <button type="button" className="block w-full px-2 py-1 text-left" onClick={() => setEditProject({ id: project.id, title: project.title, kind: project.kind })}>Rename / change type</button>
                         <button type="button" className="block w-full px-2 py-1 text-left" onClick={() => { if (window.confirm("Delete this project? Tracks stay.")) props.run(() => deleteProject(project.id)); }}>Delete</button>
                       </div>
+                    )}
+                    {editProject?.id === project.id && (
+                      <form
+                        className="mt-1 space-y-2 rounded-2xl p-2"
+                        style={{ background: "var(--ac-card)" }}
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (!editProject.title.trim()) return;
+                          props.run(async () => {
+                            await updateProject(project.id, { title: editProject.title.trim(), kind: editProject.kind });
+                            setEditProject(null);
+                            setMenu(null);
+                          });
+                        }}
+                      >
+                        <input value={editProject.title} onChange={(e) => setEditProject({ ...editProject, title: e.target.value })} maxLength={120} className="w-full rounded-xl px-3 py-2 text-sm outline-none" style={{ background: "var(--ac-line)", color: "var(--ac-text)" }} aria-label="Project title" />
+                        <div className="flex gap-2">
+                          <select value={editProject.kind} onChange={(e) => setEditProject({ ...editProject, kind: e.target.value as AcetateKind })} className="rounded-xl px-2 py-2 text-sm" style={{ background: "var(--ac-line)", color: "var(--ac-text)" }} aria-label="Project type">
+                            <option value="project">Project</option>
+                            <option value="album">Album</option>
+                            <option value="playlist">Playlist</option>
+                          </select>
+                          <button type="submit" className="rounded-full px-4 py-2 text-sm font-bold" style={{ background: "var(--ac-accent)", color: "var(--ac-accent-text)" }}>Save</button>
+                          <button type="button" className="rounded-full px-3 py-2 text-sm" onClick={() => setEditProject(null)}>Cancel</button>
+                        </div>
+                      </form>
                     )}
                   </article>
                 );

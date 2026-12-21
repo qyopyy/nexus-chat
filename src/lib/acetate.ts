@@ -5,6 +5,9 @@ import { xhrStorageUpload, resumableStorageUpload } from "./storageUpload";
 import { scanUpload } from "./malwareGuard";
 import { toast, useApp } from "@/store/app";
 import { artExt, asPeaks, audioExt, describeAudio, mimeForExt } from "./acetateAudio";
+import { acetateUploadGate, wavNeedsParts } from "./acetateUpload";
+import { planFolderRename } from "./acetateFolders";
+import { isVaultManifestPath, parseVaultManifest, planVaultUpload, vaultManifest, vaultObjectPaths } from "./shieldVault";
 
 export type AcetateKind = "project" | "album" | "playlist";
 export type AcetateLibrary = "shelf" | "vault";
@@ -204,10 +207,51 @@ export async function acetateSigned(path: string | null | undefined, downloadNam
   const key = `${path}:${downloadName ?? ""}`;
   const hit = urlCache.get(key);
   if (hit && hit.exp > Date.now() + 20_000) return hit.url;
+  // Big WAVs (over the 50 MB storage object cap) live as parts + a manifest:
+  // reassemble them here so every player/share call site just gets a URL.
+  if (isVaultManifestPath(path) && !downloadName) {
+    const blob = await downloadAcetateParts(path);
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    urlCache.set(key, { url, exp: Date.now() + 3_000_000 });
+    return url;
+  }
   const { data, error } = await supabase.storage.from("acetate").createSignedUrl(path, downloadName ? 120 : 3600, downloadName ? { download: downloadName } : undefined);
   if (error || !data?.signedUrl) return null;
   urlCache.set(key, { url: data.signedUrl, exp: Date.now() + (downloadName ? 90_000 : 3_000_000) });
   return data.signedUrl;
+}
+
+/** Download a parts manifest and stitch the parts back into one Blob (null when anything is missing). */
+export async function downloadAcetateParts(manifestPath: string): Promise<Blob | null> {
+  const { data, error } = await supabase.storage.from("acetate").download(manifestPath);
+  if (error || !data) return null;
+  let manifest;
+  try {
+    manifest = parseVaultManifest(JSON.parse(await data.text()));
+  } catch {
+    return null;
+  }
+  if (!manifest) return null;
+  const parts: Blob[] = [];
+  for (const part of manifest.parts) {
+    const got = await supabase.storage.from("acetate").download(part);
+    if (got.error || !got.data) return null;
+    parts.push(got.data);
+  }
+  return new Blob(parts, { type: manifest.mime || "audio/wav" });
+}
+
+/** Every storage object a stored path stands for (the path itself, or manifest + parts). */
+export async function acetateStoredPaths(path: string): Promise<string[]> {
+  if (!isVaultManifestPath(path)) return [path];
+  const { data } = await supabase.storage.from("acetate").download(path);
+  if (!data) return [path];
+  try {
+    return vaultObjectPaths(path, parseVaultManifest(JSON.parse(await data.text())));
+  } catch {
+    return [path];
+  }
 }
 
 export async function loadLibrary() {
@@ -343,7 +387,9 @@ export async function recordListen(trackId: string, token?: string | null, passw
 export async function deleteTrack(id: string) {
   const { data } = await supabase.from("acetate_versions").select("path").eq("track_id", id);
   const art = await supabase.from("acetate_tracks").select("artwork_path").eq("id", id).maybeSingle();
-  const paths = [...(data ?? []).map((r) => r.path as string), art.data?.artwork_path].filter((p): p is string => !!p);
+  const raw = [...(data ?? []).map((r) => r.path as string), art.data?.artwork_path].filter((p): p is string => !!p);
+  const paths: string[] = [];
+  for (const p of raw) paths.push(...(await acetateStoredPaths(p)));
   if (paths.length) {
     const removed = await supabase.storage.from("acetate").remove(paths);
     if (removed.error) throw new Error(errorText(removed.error));
@@ -364,10 +410,24 @@ export async function removeTrackFromProject(projectId: string, trackId: string)
 }
 
 export async function deleteVersion(version: AcetateVersion) {
-  const removed = await supabase.storage.from("acetate").remove([version.path]);
+  const removed = await supabase.storage.from("acetate").remove(await acetateStoredPaths(version.path));
   if (removed.error) throw new Error(errorText(removed.error));
   const { error } = await supabase.from("acetate_versions").delete().eq("id", version.id);
   if (error) throw new Error(errorText(error));
+}
+
+// ------------------------------------------------------------------ track folders
+
+/** Move tracks to a folder (null/"" = unfiled). Folder strings may nest: "Vocals/Live". */
+export async function setTracksFolder(trackIds: string[], folder: string | null) {
+  for (const id of trackIds) await updateTrack(id, { folder: folder || null });
+}
+
+/** Rename a folder (and everything under it) across the given tracks. Returns how many tracks moved. */
+export async function renameAcetateFolder(tracks: readonly AcetateTrack[], from: string, to: string): Promise<number> {
+  const plan = planFolderRename(tracks, from, to);
+  for (const row of plan) await updateTrack(row.id, { folder: row.folder });
+  return plan.length;
 }
 
 async function uploadReserved(file: File, kind: "audio" | "art", ext: string, library: AcetateLibrary, onProgress?: (ratio: number) => void) {
@@ -388,6 +448,46 @@ async function uploadReserved(file: File, kind: "audio" | "art", ext: string, li
   return path;
 }
 
+/**
+ * A WAV over the live 50 MB object cap: reserve once for the full size,
+ * send the file as parts under the reserved path, then write the
+ * manifest last — the version row points at the manifest, and playback
+ * reassembles it (see acetateSigned). Needs the 1.37.0 migration
+ * (20261221235930) for the storage guard to accept part objects.
+ */
+async function uploadReservedParts(file: File, ext: string, library: AcetateLibrary, onProgress?: (ratio: number) => void) {
+  const base = await rpc<string>("acetate_reserve_upload", { p_kind: "audio", p_bytes: file.size, p_ext: ext, p_library: library });
+  const plan = planVaultUpload(base, file.size);
+  const uploaded: string[] = [];
+  try {
+    let sent = 0;
+    for (const part of plan.parts) {
+      const blob = file.slice(part.start, part.end, file.type || "audio/wav");
+      const send = blob.size > 6 * 1024 * 1024 ? resumableStorageUpload : xhrStorageUpload;
+      await send({
+        bucket: "acetate",
+        path: part.path,
+        blob,
+        contentType: file.type || "audio/wav",
+        timeoutMs: 20 * 60 * 1000,
+        onProgress: (ratio) => onProgress?.((sent + ratio * blob.size) / file.size),
+      });
+      uploaded.push(part.path);
+      sent += blob.size;
+      onProgress?.(sent / file.size);
+    }
+    const body = new Blob([JSON.stringify(vaultManifest(file.size, file.type || "audio/wav", plan.parts.map((p) => p.path)))], { type: "application/json" });
+    await xhrStorageUpload({ bucket: "acetate", path: plan.filePath, blob: body, contentType: "application/json", timeoutMs: 60_000 });
+    uploaded.push(plan.filePath);
+    onProgress?.(1);
+    return plan.filePath;
+  } catch (e) {
+    if (uploaded.length) await supabase.storage.from("acetate").remove(uploaded);
+    const msg = (e as Error).message || "Upload failed";
+    throw new Error(/reserve|reservation|acetate_upload_allowed|storage guard/i.test(msg) ? "Large WAV uploads (over 50 MB) need the latest Acetate database update before they can be stored. Smaller files work as usual." : msg);
+  }
+}
+
 export async function uploadAudio(
   file: File,
   opts: { trackId?: string; title?: string; projectId?: string; label?: string; library?: AcetateLibrary; onProgress?: (ratio: number) => void },
@@ -399,17 +499,26 @@ export async function uploadAudio(
   if (!file.type.startsWith("audio/") && file.type && file.type !== "application/octet-stream") {
     throw new Error("That isn't an audio file");
   }
+  // Per-file gates (1.37.0): WAV masters may be up to 100 MB; over the
+  // 50 MB storage object cap they are stored as parts + manifest and
+  // never re-encoded. Other formats keep the fit-to-storage path below.
+  const gate = acetateUploadGate(file);
+  if (gate) throw new Error(gate);
+  const bigWav = wavNeedsParts(file);
   let library = opts.library ?? "shelf";
   if (opts.trackId) {
     const existing = await supabase.from("acetate_tracks").select("library").eq("id", opts.trackId).maybeSingle();
     if (existing.data?.library === "vault") library = "vault";
   }
-  const { fitFileForStorage } = await import("./storageFit");
-  const fitted = await fitFileForStorage(file, { hd: true });
-  file = fitted.file;
-  const fittedExt = (fitted.name.split(".").pop() || ext).toLowerCase().replace(/[^a-z0-9]/g, "") || ext;
+  let fittedExt = ext;
+  if (!bigWav) {
+    const { fitFileForStorage } = await import("./storageFit");
+    const fitted = await fitFileForStorage(file, { hd: true });
+    file = fitted.file;
+    fittedExt = (fitted.name.split(".").pop() || ext).toLowerCase().replace(/[^a-z0-9]/g, "") || ext;
+  }
   const meta = await describeAudio(file);
-  const path = await uploadReserved(file, "audio", fittedExt, library, opts.onProgress);
+  const path = bigWav ? await uploadReservedParts(file, fittedExt, library, opts.onProgress) : await uploadReserved(file, "audio", fittedExt, library, opts.onProgress);
   let trackId = opts.trackId ?? null;
   let created = false;
   try {
@@ -434,7 +543,7 @@ export async function uploadAudio(
     );
     return { trackId, version };
   } catch (e) {
-    await supabase.storage.from("acetate").remove([path]);
+    await supabase.storage.from("acetate").remove(await acetateStoredPaths(path));
     if (created && trackId) await supabase.from("acetate_tracks").delete().eq("id", trackId);
     throw e instanceof Error ? e : new Error("Couldn't save that version");
   }

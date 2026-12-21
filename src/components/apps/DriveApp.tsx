@@ -70,6 +70,52 @@ const KindIcon = ({ f, className }: { f: VaultFile; className?: string }) => {
   return <I className={className} />;
 };
 
+// Lazy thumbnails for images (GIFs animate) and videos (first frame), loaded
+// only when a row scrolls near the viewport; signed URLs are cached per file.
+const thumbCache = new Map<string, string>();
+function DriveThumb({ f }: { f: VaultFile }) {
+  const kind = playableKind(f.name, f.mime);
+  const [url, setUrl] = useState<string | null>(() => thumbCache.get(f.id) ?? null);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (url || (kind !== "image" && kind !== "video")) return;
+    const el = ref.current;
+    if (!el) return;
+    let dead = false;
+    const io = new IntersectionObserver(
+      (es) => {
+        if (!es.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        void (async () => {
+          const { supabase } = await import("@/lib/supabase");
+          const { data } = await supabase.storage.from("user-vault").createSignedUrl(f.path, 3600);
+          if (!dead && data?.signedUrl) {
+            thumbCache.set(f.id, data.signedUrl);
+            setUrl(data.signedUrl);
+          }
+        })();
+      },
+      { rootMargin: "240px" },
+    );
+    io.observe(el);
+    return () => {
+      dead = true;
+      io.disconnect();
+    };
+  }, [f.id, f.path, kind, url]);
+  return (
+    <span ref={ref} className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-hover">
+      {url && kind === "image" ? (
+        <img src={url} alt="" className="size-full object-cover" loading="lazy" />
+      ) : url && kind === "video" ? (
+        <video src={`${url}#t=0.1`} muted preload="metadata" playsInline className="size-full object-cover" aria-hidden />
+      ) : (
+        <KindIcon f={f} className="size-5 text-sky-300" />
+      )}
+    </span>
+  );
+}
+
 // ------------------------------------------------------------------ dropped folders
 type FsEntry = { isFile: boolean; isDirectory: boolean; name: string; file?: (cb: (f: File) => void, err?: (e: unknown) => void) => void; createReader?: () => { readEntries: (cb: (e: FsEntry[]) => void, err?: (e: unknown) => void) => void } };
 async function readDropped(dt: DataTransfer, base: string): Promise<{ file: File; folder: string }[]> {
@@ -294,9 +340,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                   {here.map((f) => (
                     <li key={f.id} className="relative flex items-center gap-2 rounded-2xl bg-menu px-3 py-2" data-testid="file-row">
                       <button onClick={() => openFile(f)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Open ${f.title || f.name}`}>
-                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-hover">
-                          <KindIcon f={f} className="size-5 text-sky-300" />
-                        </span>
+                        <DriveThumb f={f} />
                         <span className="min-w-0 flex-1">
                           <b className="block truncate text-sm">{f.title || f.name}</b>
                           <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-sub">

@@ -34,8 +34,15 @@ export const FEATURES: Feature[] = [
     emoji: "🎵",
     title: "Music & creator tools",
     blurb: "Release, protect and promote your music without leaving Nexus.",
-    points: ["Distribution with ISRC & UPC", "Smart links and release countdowns", "Takedown Shield monitoring", "Artist profiles with Spotify & more"],
+    points: ["Distribution with ISRC & UPC", "Smart links and release countdowns", "Takedown Shield monitoring", "Artist profiles with Spotify & more", "Acetate: 10-band EQ with Grammy Award Master preset & AirPods Pro profile", "Acetate folders & projects, WAV masters up to 100 MB"],
     color: "#ff9f1c",
+  },
+  {
+    emoji: "🗄️",
+    title: "Nexus Drive",
+    blurb: "A private, Proton-style drive for masters, stems and everything else.",
+    points: ["Resumable uploads that survive drops & reloads", "Share links with password, expiry & download caps", "Your own background on share pages", "Thumbnails, GIF & video previews, offline copies"],
+    color: "#38bdf8",
   },
   {
     emoji: "🎮",

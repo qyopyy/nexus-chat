@@ -1,8 +1,10 @@
 // Server-only: public vault share page (/s/<token>) rendered as plain HTML.
 
+import { parseShareBg, shareBgCss, type ShareBg } from "./shareBg";
+
 const FN = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/share`;
 
-export type ShareInfo = { ok: boolean; reason?: string; name?: string; mime?: string | null; bytes?: number; owner?: string; password?: boolean; download?: boolean; expires_at?: string | null; left?: number | null };
+export type ShareInfo = { ok: boolean; reason?: string; name?: string; mime?: string | null; bytes?: number; owner?: string; password?: boolean; download?: boolean; expires_at?: string | null; left?: number | null; bg?: ShareBg | null };
 
 export async function callShare<T>(body: Record<string, unknown>): Promise<T | null> {
   try {
@@ -25,9 +27,9 @@ const REASON: Record<string, string> = {
   storage: "The file couldn't be loaded. Try again later.",
 };
 
-const shell = (title: string, body: string, wide = false) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title>
+const shell = (title: string, body: string, wide = false, bg?: ShareBg | null) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(1200px 600px at 50% -10%,#2a1b4a,#0b0b0f 55%),linear-gradient(160deg,#0b0b0f,#12141c);color:#f2f3f5;font:16px/1.45 ui-sans-serif,system-ui,Segoe UI,sans-serif;padding:16px}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:${bg ? shareBgCss(bg) : "radial-gradient(1200px 600px at 50% -10%,#2a1b4a,#0b0b0f 55%),linear-gradient(160deg,#0b0b0f,#12141c)"};color:#f2f3f5;font:16px/1.45 ui-sans-serif,system-ui,Segoe UI,sans-serif;padding:16px}
 .card{width:100%;max-width:${wide ? "520px" : "440px"};background:#16171d;border:1px solid #ffffff14;border-radius:24px;padding:24px;box-shadow:0 30px 80px #0008}
 .ico{width:64px;height:64px;border-radius:18px;display:grid;place-items:center;font-size:30px;background:linear-gradient(135deg,#5865f2,#eb459e);margin-bottom:14px}
 .art{display:flex;gap:14px;align-items:center;margin-bottom:8px}.art .ico{margin:0;flex-shrink:0}
@@ -54,7 +56,8 @@ function icon(mime?: string | null) {
 }
 
 export function renderShare(token: string, info: ShareInfo, error?: string) {
-  if (!info?.ok) return shell("Link unavailable", `<div class="ico">🔒</div><h1>${esc(info?.name ?? "Link unavailable")}</h1><p class="sub">${esc(REASON[info?.reason ?? "missing"] ?? REASON.missing)}</p>`);
+  const bg = parseShareBg(info?.bg);
+  if (!info?.ok) return shell("Link unavailable", `<div class="ico">🔒</div><h1>${esc(info?.name ?? "Link unavailable")}</h1><p class="sub">${esc(REASON[info?.reason ?? "missing"] ?? REASON.missing)}</p>`, false, bg);
   const t = encodeURIComponent(token);
   const meta = [size(info.bytes), info.owner ? `shared by ${esc(info.owner)}` : "", info.expires_at ? `expires ${new Date(info.expires_at).toUTCString().slice(5, 22)} UTC` : "", info.left != null ? `${info.left} download${info.left === 1 ? "" : "s"} left` : ""].filter(Boolean).join(" · ");
   const m = info.mime ?? "";
@@ -88,5 +91,6 @@ ${info.download ? `<button name="mode" value="download">${audio ? "⬇ Download 
 ${info.password || !info.download ? `<button class="ghost" name="mode" value="preview">${audio ? "▶ Stream" : pdf || texty ? "Open preview" : "Open"}</button>` : ""}
 </form>`,
     audio || pdf || texty,
+    bg,
   );
 }

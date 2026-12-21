@@ -6,6 +6,8 @@ import { updateMyProfile } from "@/lib/data";
 import { recordListen } from "@/lib/acetate";
 import { fmtTime } from "@/lib/acetateAudio";
 import { useAcetatePlayer } from "@/lib/acetatePlayer";
+import { EQ_FREQS, EQ_PRESETS, activeDynamics, effectiveGains, effectiveProfile, eqPreset, spatialImpulse, spatialImpulseSpec, suggestHeadphoneProfile, type HeadphoneProfileId } from "@/lib/audioEq";
+import { classifyMicDevices } from "@/lib/microphone";
 import { activeLyricIndex } from "@/lib/acetateLyrics";
 import { useRecapRecorder } from "@/lib/acetateRecap";
 import { useApp } from "@/store/app";
@@ -31,8 +33,15 @@ export default function AcetatePlayerBar() {
   const queueOpen = useAcetatePlayer((s) => s.queueOpen);
   const eq = useAcetatePlayer((s) => s.eq);
   const eqOn = useAcetatePlayer((s) => s.eqOn);
+  const eqPresetId = useAcetatePlayer((s) => s.eqPreset);
+  const spatialOn = useAcetatePlayer((s) => s.spatialOn);
+  const loudnessNorm = useAcetatePlayer((s) => s.loudnessNorm);
+  const headphoneChoice = useAcetatePlayer((s) => s.headphoneProfile);
+  const [eqOpen, setEqOpen] = useState(false);
+  const [detectedProfile, setDetectedProfile] = useState<ReturnType<typeof suggestHeadphoneProfile>>(null);
+  const profile = effectiveProfile(headphoneChoice, detectedProfile);
   const crossfadeOn = useAcetatePlayer((s) => s.crossfade > 0);
-  const filters = useRef<BiquadFilterNode[] | null>(null);
+  const graph = useRef<{ filters: BiquadFilterNode[]; comp: DynamicsCompressorNode; makeup: GainNode; wet: GainNode } | null>(null);
   const item = queue[index] ?? null;
   const [lyricsOpen, setLyricsOpen] = useState(false);
   const [sleepOpen, setSleepOpen] = useState(false);
@@ -116,35 +125,104 @@ export default function AcetatePlayerBar() {
     audio.playbackRate = rate;
   }, [volume, rate, item]);
 
+  // Audio graph: element → 10-band EQ → compressor (preset glue / loudness
+  // normalization) → makeup gain → speakers, with a convolver wet path for
+  // spatial. Built once; every control below only moves node parameters, so
+  // toggling anything never interrupts playback. EQ off = all gains 0 and
+  // the compressor bypassed — the untouched original signal.
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || filters.current) return;
+    if (!audio || graph.current) return;
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return;
     const ctx = new Ctx();
     const source = ctx.createMediaElementSource(audio);
-    const freqs = [80, 250, 1000, 4000, 12000];
-    const nodes = freqs.map((freq, i) => {
+    const nodes = EQ_FREQS.map((freq, i) => {
       const filter = ctx.createBiquadFilter();
-      filter.type = i === 0 ? "lowshelf" : i === freqs.length - 1 ? "highshelf" : "peaking";
+      filter.type = i === 0 ? "lowshelf" : i === EQ_FREQS.length - 1 ? "highshelf" : "peaking";
       filter.frequency.value = freq;
       filter.Q.value = 1;
       filter.gain.value = 0;
       return filter;
     });
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = 0;
+    comp.ratio.value = 1;
+    const makeup = ctx.createGain();
+    makeup.gain.value = 1;
+    const convolver = ctx.createConvolver();
+    const spec = spatialImpulse(44100);
+    const impulse = ctx.createBuffer(2, spec.left.length, ctx.sampleRate);
+    impulse.copyToChannel(spec.left as Float32Array<ArrayBuffer>, 0);
+    impulse.copyToChannel(spec.right as Float32Array<ArrayBuffer>, 1);
+    convolver.buffer = impulse;
+    const wet = ctx.createGain();
+    wet.gain.value = 0;
     source.connect(nodes[0]);
     nodes.forEach((node, i) => {
       if (i < nodes.length - 1) node.connect(nodes[i + 1]);
     });
-    nodes[nodes.length - 1].connect(ctx.destination);
-    filters.current = nodes;
+    nodes[nodes.length - 1].connect(comp);
+    comp.connect(makeup);
+    makeup.connect(ctx.destination);
+    makeup.connect(convolver);
+    convolver.connect(wet);
+    wet.connect(ctx.destination);
+    graph.current = { filters: nodes, comp, makeup, wet };
   }, [item]);
 
   useEffect(() => {
-    filters.current?.forEach((filter, i) => {
-      filter.gain.value = eqOn ? eq[i] || 0 : 0;
+    const g = graph.current;
+    if (!g) return;
+    const gains = eqOn ? effectiveGains(eq, profile) : eq.map(() => 0);
+    g.filters.forEach((filter, i) => {
+      filter.gain.value = gains[i] || 0;
     });
-  }, [eq, eqOn]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [eq, eqOn, profile.id]);
+
+  useEffect(() => {
+    const g = graph.current;
+    if (!g) return;
+    const dyn = eqOn ? activeDynamics(eqPresetId, loudnessNorm) : null;
+    if (dyn) {
+      g.comp.threshold.value = dyn.threshold;
+      g.comp.knee.value = dyn.knee;
+      g.comp.ratio.value = dyn.ratio;
+      g.comp.attack.value = dyn.attack;
+      g.comp.release.value = dyn.release;
+      g.makeup.gain.value = Math.pow(10, dyn.makeupDb / 20);
+    } else {
+      g.comp.threshold.value = 0;
+      g.comp.ratio.value = 1;
+      g.makeup.gain.value = 1;
+    }
+  }, [eqOn, eqPresetId, loudnessNorm, item]);
+
+  useEffect(() => {
+    const g = graph.current;
+    if (!g) return;
+    g.wet.gain.value = spatialOn ? spatialImpulseSpec().wet : 0;
+  }, [spatialOn, item]);
+
+  // Suggest a headphone profile from already-known audio devices. Labels
+  // only exist after a mic grant somewhere in Nexus, so this sharpens
+  // after first voice use; it never asks for permission just to look.
+  useEffect(() => {
+    let dead = false;
+    (async () => {
+      try {
+        const devices = await navigator.mediaDevices?.enumerateDevices?.();
+        if (dead || !devices) return;
+        setDetectedProfile(suggestHeadphoneProfile(classifyMicDevices(devices)));
+      } catch {
+        /* detection is a suggestion only */
+      }
+    })();
+    return () => {
+      dead = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!playing || !item) return;
@@ -270,23 +348,67 @@ export default function AcetatePlayerBar() {
           player.next();
         }}
       />
-      {eqOn && (
-        <div className="mb-1 grid grid-cols-5 gap-2">
-          {["80", "250", "1k", "4k", "12k"].map((label, i) => (
-            <label key={label} className="text-center text-[10px] text-[#a3988c]">
-              <input
-                type="range"
-                min={-12}
-                max={12}
-                step={1}
-                value={eq[i] || 0}
-                aria-label={`${label} hertz`}
-                onChange={(e) => useAcetatePlayer.getState().setEqBand(i, Number(e.target.value))}
-                className="w-full accent-[#e4a15a]"
-              />
-              {label}
+      {eqOpen && (
+        <div className="mb-2 space-y-2 rounded-2xl bg-[#100e0c] p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold tracking-wide text-[#f3eadf]">Equalizer &amp; audio</span>
+            <button type="button" aria-pressed={eqOn} onClick={() => useAcetatePlayer.getState().toggleEq()} className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${eqOn ? "bg-[#e4a15a] text-[#100e0c]" : "bg-white/10 text-[#a3988c]"}`}>
+              {eqOn ? "On" : "Off — original sound"}
+            </button>
+            <span className="ml-auto text-[11px] text-[#a3988c]">{eqPresetId === "custom" ? "Custom curve" : eqPreset(eqPresetId).blurb}</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {EQ_PRESETS.map((p) => (
+              <button key={p.id} type="button" onClick={() => useAcetatePlayer.getState().applyEqPreset(p.id)} className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${eqPresetId === p.id ? "bg-[#e4a15a] text-[#100e0c]" : "bg-white/10 text-[#f3eadf]"}`}>
+                {p.label}
+              </button>
+            ))}
+            <button type="button" onClick={() => useAcetatePlayer.getState().saveCustomEq()} className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[#f3eadf]">Save my curve</button>
+            <button type="button" onClick={() => { if (!useAcetatePlayer.getState().loadCustomEq()) useAcetatePlayer.getState().applyEqPreset("flat"); }} className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-[#f3eadf]">My curve</button>
+          </div>
+          <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">
+            {EQ_FREQS.map((freq, i) => (
+              <label key={freq} className="text-center text-[10px] text-[#a3988c]">
+                <input
+                  type="range"
+                  min={-12}
+                  max={12}
+                  step={0.5}
+                  value={eq[i] || 0}
+                  aria-label={`${freq} hertz`}
+                  onChange={(e) => useAcetatePlayer.getState().setEqBand(i, Number(e.target.value))}
+                  className="w-full accent-[#e4a15a]"
+                />
+                {freq >= 1000 ? `${freq / 1000}k` : freq}
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2 text-[11px] text-[#a3988c]">
+            <label className="flex items-center gap-1.5">
+              Listening on
+              <select
+                value={headphoneChoice}
+                onChange={(e) => useAcetatePlayer.getState().setHeadphoneProfile(e.target.value as HeadphoneProfileId)}
+                className="rounded-full bg-white/10 px-2 py-1 font-semibold text-[#f3eadf] outline-none"
+                aria-label="Headphone profile"
+              >
+                <option value="auto">Auto{detectedProfile ? ` — detected ${profile.label}` : ""}</option>
+                <option value="airpods-pro">AirPods Pro</option>
+                <option value="bluetooth">Bluetooth headphones</option>
+                <option value="wired">Wired headphones</option>
+                <option value="speaker">Phone / laptop speaker</option>
+              </select>
             </label>
-          ))}
+            <button type="button" aria-pressed={spatialOn} onClick={() => useAcetatePlayer.getState().toggleSpatial()} className={`rounded-full px-2.5 py-1 font-semibold ${spatialOn ? "bg-[#e4a15a] text-[#100e0c]" : "bg-white/10 text-[#f3eadf]"}`}>
+              Spatial {spatialOn ? "on" : "off"}
+            </button>
+            <button type="button" aria-pressed={loudnessNorm} onClick={() => useAcetatePlayer.getState().toggleLoudnessNorm()} className={`rounded-full px-2.5 py-1 font-semibold ${loudnessNorm ? "bg-[#e4a15a] text-[#100e0c]" : "bg-white/10 text-[#f3eadf]"}`}>
+              Loudness normalize {loudnessNorm ? "on" : "off"}
+            </button>
+          </div>
+          <p className="text-[11px] leading-relaxed text-[#a3988c]">
+            {profile.blurb} Noise cancelling and transparency are set on your AirPods or iPhone (long-press the volume slider in Control Center) — iOS doesn&apos;t let any app or website switch them. Spatial here is a web room effect, not Apple&apos;s head-tracked spatial audio.
+          </p>
         </div>
       )}
       <Waveform
@@ -339,7 +461,7 @@ export default function AcetatePlayerBar() {
         <button type="button" onClick={() => setSleepOpen((open) => !open)} className={`rounded-full px-2 py-1 text-[11px] font-semibold ${sleepUntil || sleepEnd ? "text-[#e4a15a]" : "hover:bg-white/5"}`}>
           {sleepEnd ? "End" : sleepUntil ? `${Math.max(1, Math.ceil((sleepUntil - Date.now()) / 60_000))}m` : "Sleep"}
         </button>
-        <button type="button" onClick={() => useAcetatePlayer.getState().toggleEq()} className={`rounded-full px-2 py-1 text-[11px] font-semibold ${eqOn ? "text-[#e4a15a]" : "hover:bg-white/5"}`}>
+        <button type="button" aria-expanded={eqOpen} onClick={() => setEqOpen((open) => !open)} className={`rounded-full px-2 py-1 text-[11px] font-semibold ${eqOn || eqOpen ? "text-[#e4a15a]" : "hover:bg-white/5"}`}>
           EQ
         </button>
         <label className="ml-1 flex min-w-0 flex-1 items-center gap-2 text-[11px]">
