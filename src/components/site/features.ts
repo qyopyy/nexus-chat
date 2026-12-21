@@ -41,7 +41,7 @@ export const FEATURES: Feature[] = [
     emoji: "🗄️",
     title: "Nexus Drive",
     blurb: "A private, Proton-style drive for masters, stems and everything else.",
-    points: ["Resumable uploads that survive drops & reloads", "Share links with password, expiry & download caps", "Your own background on share pages", "Thumbnails, GIF & video previews, offline copies"],
+    points: ["Resumable uploads that survive drops & reloads", "Share links with password, expiry & download caps", "Email a copy — attachment, or a 7-day link for big files", "Your own background on share pages", "Thumbnails, GIF & video previews, offline copies"],
     color: "#38bdf8",
   },
   {

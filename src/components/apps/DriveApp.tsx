@@ -17,6 +17,7 @@ import {
   HardDrive,
   Image as ImageIcon,
   Link2,
+  Mail,
   MoreVertical,
   Star,
   Pause,
@@ -37,6 +38,8 @@ import { fmtEta } from "@/lib/driveTus";
 import { addFiles, cancel, clearFinished, forgetUnfinished, guardUnload, pause, pauseAll, resume, resumeAll, unfinished, useDrive } from "@/lib/driveStore";
 import { deviceStorage, isOffline, offlineList, offlineSupported, removeOffline, saveOffline } from "@/lib/driveOffline";
 import { addSyncFolder, listSync, removeSync, syncNow, syncSupported, type SyncEntry } from "@/lib/driveSync";
+import { EMAIL_ATTACH_MAX_BYTES, deliveryModeFor, validateEmail, type EmailCopyEntry } from "@/lib/driveEmail";
+import { DriveEmailSetupPending, emailHistoryFor, recordEmailCopy, sendEmailCopy } from "@/lib/driveEmailClient";
 import { ShareDialog } from "@/components/protect/Vault";
 import { DrivePlayer, type PlayItem } from "./DrivePlayer";
 
@@ -162,6 +165,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const [shareFor, setShareFor] = useState<VaultFile | null>(null);
   const [shares, setShares] = useState<VaultShare[]>([]);
   const [editFor, setEditFor] = useState<VaultFile | null>(null);
+  const [emailFor, setEmailFor] = useState<VaultFile | null>(null);
   const [delFor, setDelFor] = useState<VaultFile | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const [newFolder, setNewFolder] = useState<string | null>(null);
@@ -384,6 +388,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                           <MenuBtn icon={<Play className="size-4" />} onClick={() => (setMenu(null), openFile(f))}>Open / play</MenuBtn>
                           <OfflineToggle f={f} onChange={() => (setMenu(null), tick((n) => n + 1))} />
                           <MenuBtn icon={<Download className="size-4" />} onClick={() => (setMenu(null), void dl(f))}>Download</MenuBtn>
+                          <MenuBtn icon={<Mail className="size-4" />} onClick={() => (setMenu(null), setEmailFor(f))}>Email a copy</MenuBtn>
                           <MenuBtn icon={<Pencil className="size-4" />} onClick={() => (setMenu(null), setEditFor(f))}>Rename / move</MenuBtn>
                           <MenuBtn icon={<Trash2 className="size-4" />} danger onClick={() => (setMenu(null), setDelFor(f))}>Delete</MenuBtn>
                         </div>
@@ -437,6 +442,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
         </Sheet>
       )}
       {editFor && <EditSheet f={editFor} onClose={() => setEditFor(null)} onSaved={() => (setEditFor(null), void load())} />}
+      {emailFor && userId && <EmailSheet f={emailFor} userId={userId} onClose={() => setEmailFor(null)} />}
       {delFor && (
         <Sheet title="Delete this file?" onClose={() => setDelFor(null)}>
           <p className="text-sm">
@@ -787,6 +793,84 @@ function SyncTab({ remote, onUploadFolder }: { remote: VaultFile[]; onUploadFold
         {!list.length && <li className="rounded-2xl bg-menu p-8 text-center text-sm text-sub">No linked folders.</li>}
       </ul>
     </>
+  );
+}
+
+// ------------------------------------------------------------------ email a copy
+function EmailSheet({ f, userId, onClose }: { f: VaultFile; userId: string; onClose: () => void }) {
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [setupPending, setSetupPending] = useState(false);
+  const [entries, setEntries] = useState<EmailCopyEntry[]>(() => emailHistoryFor(userId, f.id));
+  const mode = deliveryModeFor(f.bytes);
+  const check = email.trim() ? validateEmail(email) : null;
+  return (
+    <Sheet title="Email a copy" onClose={onClose}>
+      <p className="text-sm">
+        Send “{f.title || f.name}” ({fmtBytes(f.bytes)}) to an email address.
+      </p>
+      <p className="text-xs text-sub">
+        {mode === "attachment"
+          ? "This file is small enough to travel as an attachment."
+          : `This file is over ${fmtBytes(EMAIL_ATTACH_MAX_BYTES)}, so the email carries a download link that works for 7 days instead of an attachment.`}
+      </p>
+      <input
+        className={input}
+        type="email"
+        autoFocus
+        placeholder="name@example.com"
+        aria-label="Recipient email address"
+        inputMode="email"
+        autoCapitalize="none"
+        autoCorrect="off"
+        value={email}
+        onChange={(e) => (setEmail(e.target.value), setError(""))}
+      />
+      {check && !check.ok && <p className="text-xs text-dnd">{check.error}</p>}
+      {error && <p className="text-xs text-dnd">{error}</p>}
+      {setupPending && (
+        <p className="rounded-xl bg-amber-400/10 p-3 text-xs text-amber-100">
+          Email isn't switched on for Nexus yet — the server needs its email key before copies can be sent. Share links still work in the meantime.
+        </p>
+      )}
+      <button
+        className={primary}
+        disabled={busy || !check?.ok}
+        onClick={async () => {
+          if (!check?.ok) return;
+          setBusy(true);
+          setError("");
+          try {
+            const r = await sendEmailCopy(f.id, check.email);
+            setEntries(recordEmailCopy(userId, f.id, { to: r.to, at: new Date().toISOString(), mode: r.mode }));
+            setEmail("");
+            toast(r.mode === "attachment" ? `Copy emailed to ${r.to}` : `Download link emailed to ${r.to}`, "success");
+          } catch (e) {
+            if (e instanceof DriveEmailSetupPending) setSetupPending(true);
+            else setError(e instanceof Error ? e.message : "Couldn't send that email.");
+          }
+          setBusy(false);
+        }}
+      >
+        {busy ? "Sending…" : "Send copy"}
+      </button>
+      {entries.length > 0 && (
+        <div>
+          <div className="mb-1.5 text-xs font-bold uppercase text-sub">Sent copies of this file</div>
+          <ul className="space-y-1" data-testid="email-history">
+            {entries.map((e, i) => (
+              <li key={`${e.at}-${i}`} className="flex items-center gap-2 text-xs">
+                <Mail className="size-3.5 shrink-0 text-sky-300" />
+                <span className="min-w-0 flex-1 truncate">{e.to}</span>
+                <span className="text-sub">{e.mode === "attachment" ? "attachment" : "link (7 days)"}</span>
+                <span className="text-sub">{new Date(e.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Sheet>
   );
 }
 

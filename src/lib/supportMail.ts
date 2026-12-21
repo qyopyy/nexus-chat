@@ -48,19 +48,37 @@ function layout(title: string, bodyHtml: string, cta?: { href: string; label: st
 
 const para = (t: string) => esc(t).replace(/\n/g, "<br>");
 
-export async function sendMail(to: string, subject: string, html: string, text: string) {
+export type MailAttachment = { filename: string; /** base64-encoded file bytes */ content: string };
+
+export async function sendMail(to: string, subject: string, html: string, text: string, attachments?: MailAttachment[]) {
   const key = process.env.RESEND_API_KEY;
   if (!key) return false;
   try {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: process.env.SUPPORT_FROM || "Nexus Support <support@nexusproject.cc>", to: [to], reply_to: supportAddress(), subject, html, text }),
+      body: JSON.stringify({ from: process.env.SUPPORT_FROM || "Nexus Support <support@nexusproject.cc>", to: [to], reply_to: supportAddress(), subject, html, text, ...(attachments?.length ? { attachments } : {}) }),
     });
     return r.ok;
   } catch {
     return false;
   }
+}
+
+/** Nexus Drive "Email a copy": the file attached, or a time-limited download link for big files. */
+export function fileCopyMail(a: { senderName: string; fileName: string; sizeLabel: string; mode: "attachment" | "link"; link?: string; expiresHours?: number }) {
+  const subject = `${a.senderName} sent you “${a.fileName}” from Nexus Drive`;
+  const meta = `<p style="color:#8b8b93">${esc(a.fileName)} · ${esc(a.sizeLabel)}</p>`;
+  const body =
+    a.mode === "attachment"
+      ? `<p><b>${esc(a.senderName)}</b> sent you a copy of this file from their Nexus Drive. It's attached to this email.</p>${meta}`
+      : `<p><b>${esc(a.senderName)}</b> sent you a copy of this file from their Nexus Drive. The file is too big to attach, so here's a download link instead — it works for ${Math.round((a.expiresHours ?? 168) / 24)} days.</p>${meta}`;
+  const html = layout(`A file from ${a.senderName}`, body, a.mode === "link" && a.link ? { href: a.link, label: "Download the file" } : undefined);
+  const text =
+    a.mode === "attachment"
+      ? `${a.senderName} sent you “${a.fileName}” (${a.sizeLabel}) from Nexus Drive. The file is attached to this email.`
+      : `${a.senderName} sent you “${a.fileName}” (${a.sizeLabel}) from Nexus Drive.\n\nDownload it here (link works for ${Math.round((a.expiresHours ?? 168) / 24)} days): ${a.link ?? ""}`;
+  return { subject, html, text };
 }
 
 export function confirmationMail(t: { ticket_no: number; name: string; subject: string; id: string; key: string }, message: string) {

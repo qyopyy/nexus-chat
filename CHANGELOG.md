@@ -1,34 +1,12 @@
 # Changelog
 
-## December 22, 2026 — Nightly 20: creator studio, Christmas Studio, Chat & people (1.38.0)
+## December 22, 2026 — Nexus Drive "Email a copy" (1.38.0)
 
-Music / creator (Music tab → Tools):
-- **Chord progression builder + MIDI export**: presets (pop, sad, jazz, lofi, phonk…) or tap numerals in any key/mode, optional 7ths, note names per chord, and a real Standard MIDI File download for your DAW. Pure logic in `src/lib/nightlyMusic.ts` with tests.
-- **Lyric desk**: sections (intro/verse/hook/bridge/outro) with live syllable counts per line and automatic rhyme schemes (ABAB…), saved on-device.
-- **Beat tag writer**: pick a tag style, get the exact script line to record plus the DAW-ready file name (`producer-tag-140bpm-c.wav` style).
-- **LUFS checker**: drop an audio file — integrated loudness (simplified K-weighting estimate) and true peak measured on-device against streaming/loud/club, podcast and broadcast targets. Nothing uploads.
-- **Cover art checker**: square/resolution/format/file-size checks against distributor rules with a preview, before you upload anywhere.
-
-Christmas / social:
-- **Christmas Studio** in Apps: **Secret Santa** draw (seeded derangement, nobody draws themselves, hidden assignments + shareable summary), **card maker** (6 themes, live preview, PNG download), **Advent finale** doors for Dec 22–25 (past doors stay openable), and a **gift wishlist** with priorities, claim toggles and a copy-ready share list. Logic in `src/lib/nightlyChristmas.ts` with tests.
-- **Snowball Fight** in the Games tab: 45-second arcade — tap snowmen, chain combo multipliers, speed bonuses; empty-snow taps are misses. Scores, local bests and challenges like the other solo games. Leaderboard: `supabase/migrations/20261221001000_game_scores_nightly_games.sql` now also lists `snowball` — re-apply it in the Supabase SQL editor for online scores; local bests work either way.
-
-Chat / profile (Power Desk → Chat & people):
-- **Scheduled messages**: queue messages on-device with chat label + send time; due ones surface with one-tap copy (nothing auto-sends).
-- **Profile guestbook**: sign-with-emoji guestbook with stats and a copy-ready export.
-- **Mood status**: 10 moods with a note and self-expiring durations (1h/4h/tonight/24h/sticky).
-- **Poll templates**: 6 proven polls, editable question/options, validation, copy-ready post text.
-- **Birthday calendar**: days-until countdown, turning age and zodiac, sorted by next up. Logic in `src/lib/nightlySocial.ts` with tests.
-
-Admin / Power:
-- **Moderation digest** (Admin Ops, staff): copy-ready headline + queue reasons, actions today and 24h SLA breaches from live Ops data.
-- **Welcome DM builder** (Admin Ops): 4 templates with {name}/{server}/{rules}/{channels} variables, live preview and length/leftover-variable checks.
-- **Word-filter sandbox** (Admin Ops): test text against a filter list with masking and clean/review/block verdicts — sandbox only, never touches the live filter.
-- **Status widget** (Power Desk → Everyday): per-service states roll up to an overall status and a copy-ready status block.
-- **My-data export** (Power Desk → Everyday): scan everything Nexus stores on this device and download it all as one JSON file. Logic in `src/lib/nightlyAdmin.ts` with tests.
-
-- Everything new is local-first: no new secrets, no paid services, no new migration (only the game_scores list above gains `snowball`). Sound off by default; reduced-motion respected.
-- Web/What's New version 1.38.0; mobile shell stays 1.30.0 (shells load the live site).
+- Nexus Drive gains **Email a copy** (a file's ⋯ menu → Email a copy): enter a recipient address and the file is sent from Nexus. New pure lib `src/lib/driveEmail.ts` (tested): pragmatic email validation/normalization, the delivery rule (attachment up to **10 MB**, download link above), subject/size formatting, and the defensive per-file send-history log (parse/add/caps). Client in `src/lib/driveEmailClient.ts` (session-auth fetch + on-device history under `nexus.drive.emailLog.v1.<userId>`, same pattern as Drive stars — no migration needed).
+- API route `src/app/api/drive/email-copy` (POST { fileId, email }): session auth via the existing `authenticatedRequest`, rate-limited 10/10 min per IP via `apiGuard`. The `vault_files` lookup runs on the caller's session so RLS scopes it to their own files, with an explicit owner check on top (404 for anything not theirs). Sender name comes from the caller's profile (display name → username → email prefix).
+- Delivery reuses the app's existing email path — Resend via `src/lib/supportMail.ts`: `sendMail` gains optional base64 attachments and a `fileCopyMail` builder (minimal Nexus Drive branding, sender name, file name + size in the mail). Small files are downloaded from `user-vault` storage on the caller's session and attached for real; larger files mint a download-allowed share via the existing `vault_share_create` RPC (7-day expiry; tries the current `p_bg` signature, falls back to the original 5-arg one) and the email carries the `/s/<token>` link, which the owner can revoke from the file's share list like any other link.
+- Gated like support mail: without `RESEND_API_KEY` in Vercel the route answers 503 `{ error: "setup-pending" }` and the Drive sheet shows a clear "email isn't switched on yet" notice instead of a fake success. A failed provider send answers 502 and records nothing.
+- Web/What's New version 1.38.0; mobile shell stays 1.30.0 (shells load the live site). No SQL migration in this batch.
 
 ## December 21, 2026 — AirPods/EQ + Acetate folders & 100 MB WAV + Nexus Drive (1.37.0)
 
