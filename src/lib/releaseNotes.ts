@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.33.0",
+  version: "1.34.0",
   items: [
+    {
+      title: "Link shortener + microphone fix 🔗🎙️",
+      body: "Apps → Link shortener turns any long link into a short nexusproject.cc/s/ link: one tap to copy, your link history, live click counts, and delete anytime. Only http(s) links can be shortened, and Nexus links can't point at other Nexus links. Voice messages also got a proper microphone fix: a recording that failed used to leave the mic captured, so every retry failed with the same vague error — failed starts now release the mic, and errors say what's actually wrong (permission off, mic busy in another app, no mic found, or an unsupported browser) instead of 'check the connection'.",
+    },
     {
       title: "Search everything, mention anyone 🔎",
       body: "Global search is rebuilt: Postgres now finds matches across all your chats and channels (not just recent ones), with All / Links / Files filters and a People section — tap a person to open your DM or filter results to just their messages. In any chat, type @ and pick from the autocomplete list to mention someone. The emoji picker has Favorites now (right-click an emoji to pin it), long chats get a First unread jump button, pressing ? anywhere opens a keyboard shortcuts hub, and your Me tab shows your daily activity streak — open Nexus every day to keep the 🔥 going.",
