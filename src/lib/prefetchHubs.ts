@@ -1,11 +1,14 @@
 import { connectionHints, effectiveDataSaver } from "./dataSaver";
+import { mediaPolicy } from "./netCore";
 import { useAppearance } from "@/store/appearance";
 
 /** Warm the hubs people jump to most so chat → Wump / Music / Settings feels instant. */
 export function prefetchPrimaryHubs() {
   if (typeof window === "undefined") return () => {};
-  // Data Saver: never spend roaming data warming hubs nobody opened.
-  if (effectiveDataSaver(useAppearance.getState().dataSaverChoice, connectionHints())) return () => {};
+  // Data Saver / slow link: never spend roaming data warming hubs nobody opened.
+  const saver = effectiveDataSaver(useAppearance.getState().dataSaverChoice, connectionHints());
+  const hints = connectionHints();
+  if (!mediaPolicy({ saver, effectiveType: hints.effectiveType, online: navigator.onLine }).prefetch) return () => {};
   const warm = () => {
     void import("@/components/bump/BumpHub");
     void import("@/components/music/MusicHub");

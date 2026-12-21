@@ -311,7 +311,9 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
   if (hub === "studio") {
     return (
       <ShieldGate><MaintenanceGate>
-        <Studio />
+        <ErrorBoundary label="Studio" resetKey="studio">
+          <Studio />
+        </ErrorBoundary>
         <IncomingCall />
         <InvitePopup />
         <ProfileCard />
@@ -370,7 +372,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
       <main className={cn("h-full min-w-0 flex-1 md:flex", mobileSidebar ? "hidden" : "flex")}>
         <div className="hub-enter flex h-full min-w-0 flex-1 flex-col bg-chat">
           <SiteNoticeBanner />
-          <ErrorBoundary label="Main view" onReset={() => useApp.setState({ hub: null, conversationId: null })}>
+          <ErrorBoundary label="Main view" resetKey={hub ?? conversationId ?? "home"} onReset={() => useApp.setState({ hub: null, conversationId: null })}>
           {hub === "gram" ? (
             <NexusGram />
           ) : hub === "games" ? (

@@ -7,6 +7,8 @@ import { bannerStyle } from "@/lib/profileLook";
 import { profileBgKind } from "@/lib/soundFx";
 import { cn } from "@/lib/utils";
 import { connectionHints, effectiveDataSaver } from "@/lib/dataSaver";
+import { mediaPolicy } from "@/lib/netCore";
+import { useNetStatus } from "@/lib/netStatus";
 
 /**
  * Profile background media: color/gradient, still image, animated
@@ -28,10 +30,17 @@ export default function ProfileBackground({
 }) {
   const reduceMotion = useAppearance((s) => s.reduceMotion);
   const saver = useAppearance((s) => effectiveDataSaver(s.dataSaverChoice, connectionHints()));
+  const effectiveType = useNetStatus((s) => s.effectiveType);
+  const online = useNetStatus((s) => s.online);
   const [osReduced, setOsReduced] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const kind = profileBgKind(url);
-  const still = saver || reduceMotion || osReduced || prefs().othersProfileFx === false;
+  // Network-aware (1.31.0): one media policy decides — Data Saver or a
+  // 2g-class link means gradient only; 3g loads stills but never
+  // autoplays video backgrounds.
+  const policy = mediaPolicy({ saver, effectiveType, online });
+  const still = saver || !policy.autoplayVideo || reduceMotion || osReduced || prefs().othersProfileFx === false;
+  const gradientOnly = saver || !policy.autoplayVideo && policy.imageWidth <= 480;
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -48,8 +57,8 @@ export default function ProfileBackground({
     else void v.play().catch(() => {});
   }, [still, url]);
 
-  // Data Saver: gradient only — the GIF/MP4/image bytes never load.
-  if (saver) return <div className={cn("bg-cover bg-center", className)} style={bannerStyle(null, color, fallback)} aria-hidden="true" />;
+  // Data Saver / very slow link: gradient only — the GIF/MP4/image bytes never load.
+  if (gradientOnly) return <div className={cn("bg-cover bg-center", className)} style={bannerStyle(null, color, fallback)} aria-hidden="true" />;
   if (kind === "video" && url) {
     return (
       <div className={cn("relative overflow-hidden", className)} style={bannerStyle(null, color, fallback)}>

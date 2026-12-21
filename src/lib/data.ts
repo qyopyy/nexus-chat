@@ -630,6 +630,19 @@ export async function sendMessage(convId: string, content: string, file?: File |
   useChat.setState((s) => (s.conversationId === convId ? { messages: [...s.messages, optimistic], replyTo: null } : { replyTo: null }));
   void import("./sounds").then(({ sfx }) => sfx.send());
 
+  // Offline outbox (1.31.0): a text-only message composed offline stays
+  // as a queued bubble on this device and sends itself on reconnect.
+  // Attachments can't queue — a File can't be persisted safely.
+  if (!file && typeof navigator !== "undefined" && !navigator.onLine) {
+    const { adoptQueuedBubble } = await import("./outbox");
+    adoptQueuedBubble({ id: tempId, convId, content: text, replyToId: replyTo?.id ?? null, effect, mode });
+    return;
+  }
+  if (file && typeof navigator !== "undefined" && !navigator.onLine) {
+    dropTemp(tempId);
+    return toast("You're offline — attachments need a connection. Text messages queue automatically.", "error");
+  }
+
   if (file) {
     const scan = import("./malwareGuard")
       .then(({ malwareGate }) => malwareGate(file, { fileName: file.name, context: "chat" }))
@@ -748,13 +761,22 @@ export async function sendMessage(convId: string, content: string, file?: File |
       const { xhrStorageUpload, resumableStorageUpload } = await import("./storageUpload");
       const resumable = useResumableUpload(body.size);
       const send = resumable ? resumableStorageUpload : xhrStorageUpload;
-      await send({
-        bucket: "attachments",
-        path,
-        blob: body,
-        contentType,
-        timeoutMs: resumable ? 30 * 60 * 1000 : 5 * 60 * 1000,
-      });
+      const attempt = () =>
+        send({
+          bucket: "attachments",
+          path,
+          blob: body,
+          contentType,
+          timeoutMs: resumable ? 30 * 60 * 1000 : 5 * 60 * 1000,
+        });
+      // Smart retry (1.31.0): transient network/5xx upload failures get
+      // two backoff retries; permanent refusals fail straight away.
+      // Resumable uploads manage their own resume, so they run once.
+      if (resumable) await attempt();
+      else {
+        const { withRetry } = await import("./netCore");
+        await withRetry(attempt, { retries: 2 });
+      }
     } catch (e) {
       dropTemp(tempId);
       return toast(friendlyUploadError(e, body.size), "error");

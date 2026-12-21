@@ -10,6 +10,7 @@ import { DNS_PRESETS, cleanNextDnsId, loadNetPrefs, resolvePreset, saveNetPrefs,
 import { useAppearance, setAppearance } from "@/store/appearance";
 import { connectionHints, effectiveDataSaver, formatBytes } from "@/lib/dataSaver";
 import { resetUsage, useDataUsage } from "@/lib/dataCounter";
+import NetStatusCenter from "./NetStatusCenter";
 
 const H = ({ children }: { children: React.ReactNode }) => {
   const t = useT();
@@ -76,6 +77,7 @@ export default function NetworkSection() {
         <p className="-mt-3 text-sm text-sub">Privacy options for Nexus, plus encrypted ad-blocking DNS for your whole phone or computer.</p>
       </div>
 
+      <NetStatusCenter />
       <DataSaverBlock />
       <div>
         <Label>In Nexus</Label>

@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.30.0",
+  version: "1.31.0",
   items: [
+    {
+      title: "Networking + major stability update 🛜",
+      body: "Nexus now handles bad connections properly. Write messages while offline and they queue on your device — you'll see them marked Queued — then send themselves when you're back, with automatic retries. Settings → Network has a new Connection center: live status, network type, Nexus ping (with a Test button), realtime state, and a one-tap diagnostics copy for support that never includes message contents or secrets. Under the hood: the realtime channel resyncs itself after a drop, presence signs off cleanly when you close the tab, uploads retry transient failures, each part of the app is crash-isolated so one broken screen can't take Nexus down, and slow connections automatically get lighter media. Recent errors are kept in a small on-device log in the same Settings page.",
+    },
     {
       title: "Data Saver + data counter 📶",
       body: "Roaming or on a slow connection? Data Saver mode (Settings → Network, your user menu, or the Me tab) cuts Nexus traffic on every platform: profile GIF/MP4 backgrounds don't load, snow and lights pause, hubs aren't prefetched, and background update checks run far less often — deploys still land realtime. It turns on by itself when your browser asks to save data or the connection is 2G, and your explicit choice always wins. The new counter shows how many MB Nexus used this session, today, and in total, with a reset button.",

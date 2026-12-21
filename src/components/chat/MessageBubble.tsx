@@ -12,6 +12,7 @@ import { canPurgeDeletedMessage, canSeeDeletedTombstone, removedBy } from "@/lib
 import NameTag from "@/components/ui/NameTag";
 import { useChat } from "@/store/chat";
 import { deleteMessage, editMessage, parseForwarded, purgeDeletedMessage, toggleReaction } from "@/lib/data";
+import { discardQueued, retryQueued } from "@/lib/outbox";
 import { pinMessage, toggleSaveMessage } from "@/lib/chatDelight";
 import { remindAboutMessage } from "@/lib/chatReminders";
 import { minutesUntilTomorrowMorning } from "@/lib/remindTomorrow";
@@ -478,6 +479,18 @@ function MessageBubbleImpl({
           <button onClick={() => playEffect(effect.id)} className="mt-0.5 flex items-center gap-1 px-1 text-[11px] font-semibold text-accent active:scale-95">
             <Sparkles className="size-3" /> Sent with {effect.label} · replay
           </button>
+        )}
+
+        {mine && m.queued && !deleted && (
+          <div className={cn("mt-0.5 flex items-center gap-2 px-1 text-[11px] font-semibold", mine && "justify-end")}>
+            <span className={m.sendFailed ? "text-dnd" : "text-idle"}>{m.sendFailed ? "Couldn't send — saved on this device" : "Queued — sends when you're back online"}</span>
+            <button onClick={() => retryQueued(m.id)} className="text-accent active:scale-95">
+              Retry
+            </button>
+            <button onClick={() => discardQueued(m.id)} className="text-sub active:scale-95">
+              Discard
+            </button>
+          </div>
         )}
 
         {Object.keys(grouped).length > 0 && (

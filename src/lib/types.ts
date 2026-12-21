@@ -295,6 +295,10 @@ export type Message = {
   e2ee?: "ok" | "locked";
   /** client-only: optimistic message not yet confirmed */
   pending?: boolean;
+  /** client-only: held in the offline outbox, sends on reconnect */
+  queued?: boolean;
+  /** client-only: queued message whose sends have run out of retries */
+  sendFailed?: boolean;
 };
 
 export type Reaction = {
