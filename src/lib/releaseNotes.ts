@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.37.0",
+  version: "1.38.0",
   items: [
+    {
+      title: "20 new features: creator studio, Christmas Studio, Chat & people 🎄🎧",
+      body: "Music tools grow five deep: a chord progression builder that exports real MIDI to your DAW, a lyric desk with syllable counts and rhyme schemes, a beat tag writer, a LUFS checker measured on-device against streaming targets, and a cover art checker for distributor rules. Apps gains Christmas Studio — Secret Santa draw, a card maker with PNG download, the Advent finale doors for Dec 22–25 and a shareable gift wishlist — and the Games tab gains Snowball Fight, a 45-second combo arcade game. Power Desk gets a Chat & people section (scheduled messages, profile guestbook, mood status that expires by itself, poll templates, birthday calendar) plus a status widget builder and a full my-data export under Everyday. Staff get a moderation digest, a welcome DM builder and a word-filter sandbox in Admin Ops. Everything is local-first: no new accounts, nothing leaves your device unless you copy or download it.",
+    },
     {
       title: "AirPods & headphone audio, a real EQ, and a mastering preset 🎧",
       body: "Acetate's player now has a 10-band equalizer with presets — Flat, Bass Boost, Vocal, Treble, Phonk, Hard Techno, Lo-fi — plus Grammy Award Master, a mastering-style chain with a polished curve, glue compression and makeup gain. Sliders make any preset yours; Save my curve keeps it. A new Audio section detects what you're listening on (AirPods Pro get their own profile, suggested automatically when a Bluetooth mic is detected) with loudness normalization and a spatial room effect. Honest note: noise cancelling and transparency are controlled by your AirPods/iPhone — iOS gives no app or website a switch for them.",

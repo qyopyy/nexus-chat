@@ -47,7 +47,8 @@ export type GameId =
   | "reversi"
   | "hangman"
   | "stacker"
-  | "flowlink";
+  | "flowlink"
+  | "snowball";
 export type Row = { user_id: string; best: number; at: string };
 
 /** Solo arcade titles that track scores via submitScore / GameScreen (not room multiplayer). */
@@ -81,6 +82,7 @@ export const SOLO_SCORE_GAMES = [
   "hangman",
   "stacker",
   "flowlink",
+  "snowball",
 ] as const satisfies readonly GameId[];
 
 export type SoloScoreGame = (typeof SOLO_SCORE_GAMES)[number];
@@ -119,6 +121,7 @@ export const SOLO_GAME_META: Record<SoloScoreGame, { name: string; emoji: string
   hangman: { name: "Word Vault", emoji: "🔤", bg: "linear-gradient(135deg,#7c2d12,#1c1917)" },
   stacker: { name: "Stack Tower", emoji: "🏗️", bg: "linear-gradient(135deg,#0e7490,#164e63)" },
   flowlink: { name: "Flow Connect", emoji: "🌈", bg: "linear-gradient(135deg,#be185d,#312e81)" },
+  snowball: { name: "Snowball Fight", emoji: "⛄", bg: "linear-gradient(135deg,#38bdf8,#172554)" },
 };
 
 export async function submitScore(game: GameId, score: number) {

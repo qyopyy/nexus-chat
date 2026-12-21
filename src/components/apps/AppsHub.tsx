@@ -103,6 +103,7 @@ import { openBrowser } from "@/lib/browser";
 import PhoneCheck from "@/components/apps/PhoneCheck";
 import LinkShortener from "./LinkShortener";
 import ChristmasGifts from "./ChristmasGifts";
+import ChristmasStudio from "./ChristmasStudio";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 
@@ -121,6 +122,7 @@ type ToolId =
   | "linkbio"
   | "shorten"
   | "gifts"
+  | "xmasstudio"
   | "image"
   | "pdf"
   | "music"
@@ -323,6 +325,15 @@ const TOOLS: {
     desc: "Open one Advent door every day of December: Premium days (up to a week) and a one-of-a-kind emoji token with a rarity tier and serial ID, kept in your inventory.",
     bg: "linear-gradient(135deg,#e63946,#7a0c18 55%,#0b2417)",
     emoji: "🎁",
+    Icon: Gift,
+  },
+  {
+    id: "xmasstudio",
+    name: "Christmas Studio",
+    tag: "Secret Santa · cards · advent finale · wishlist",
+    desc: "Draw Secret Santa names (nobody draws themselves), make a downloadable Christmas card, open the final Advent doors Dec 22–25, and keep a shareable gift wishlist.",
+    bg: "linear-gradient(135deg,#16a34a,#14532d 55%,#7a0c18)",
+    emoji: "🎄",
     Icon: Gift,
   },
   {
@@ -791,6 +802,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   }
   if (tool === "shorten") return <LinkShortener mobile={mobile} onBack={backToGrid} />;
   if (tool === "gifts") return <ChristmasGifts mobile={mobile} onBack={backToGrid} />;
+  if (tool === "xmasstudio") return <ChristmasStudio mobile={mobile} onBack={backToGrid} />;
   if (tool === "image") return <ImageStudio mobile={mobile} onBack={backToGrid} />;
   if (tool === "pdf") return <PdfEditor mobile={mobile} onBack={backToGrid} />;
   if (tool === "music") return <MusicCheck mobile={mobile} onBack={backToGrid} />;
