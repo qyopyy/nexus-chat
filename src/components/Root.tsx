@@ -6,6 +6,9 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase, isConfigured } from "@/lib/supabase";
 import { startLiveUpdates } from "@/lib/liveUpdate";
 import { startDataCounter } from "@/lib/dataCounter";
+import { startNetStatus } from "@/lib/netStatus";
+import { startOutbox } from "@/lib/outbox";
+import { installGlobalErrorLog } from "@/lib/diagLog";
 import { startCapgo } from "@/lib/capgo";
 import { mfaNeedsChallenge } from "@/lib/mfa";
 import AuthScreen, { ResetPasswordScreen, type AuthMode } from "@/components/AuthScreen";
@@ -30,6 +33,10 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
   useEffect(() => startLiveUpdates(), []);
   useEffect(() => startDataCounter(), []);
   useEffect(() => startConnectionWatch(), []);
+  // Connection status center + offline outbox + local error log (1.31.0)
+  useEffect(() => startNetStatus(), []);
+  useEffect(() => startOutbox(), []);
+  useEffect(() => installGlobalErrorLog(), []);
   // Capgo OTA: ready ping + background channel check
   useEffect(() => startCapgo(), []);
 

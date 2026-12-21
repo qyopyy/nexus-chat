@@ -9,6 +9,7 @@ import { useCall, receiveRing, cancelRing, declineRing } from "./call";
 import {
   addReactionLocal,
   bumpChatList,
+  loadMessages,
   loadProfiles,
   loadSpace,
   markRead,
@@ -21,6 +22,7 @@ import {
   isTimerNotice,
   loadTtl,
 } from "./data";
+import { logDiag } from "./diagLog";
 import { sfx } from "./sounds";
 import { useChatFx } from "./chatFx";
 import { onInviteRow, loadPendingInvites } from "./gameInvites";
@@ -247,10 +249,20 @@ function trackSoon() {
   trackTimer = setTimeout(trackPresence, 150);
 }
 
+/** Broadcast the db channel state for the connection status center. */
+function tellRealtimeState(status: string) {
+  try {
+    window.dispatchEvent(new CustomEvent("nexus:realtime", { detail: status }));
+  } catch {
+    /* old browsers */
+  }
+}
+
 export function useRealtime(userId: string | null) {
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
+    let dbWasDown = false;
 
     const db = supabase
       .channel(`db:${userId}`)
@@ -346,7 +358,23 @@ export function useRealtime(userId: string | null) {
         if (shouldPingTrail(userId, pt.user_id)) window.dispatchEvent(new Event(trailEventName()));
       })
       .subscribe((status) => {
-        if (status === "SUBSCRIBED") void loadPendingInvites();
+        tellRealtimeState(status);
+        if (status === "SUBSCRIBED") {
+          void loadPendingInvites();
+          // Reconnect resync (1.31.0): the socket auto-reconnects with
+          // backoff, but events missed while it was down are gone —
+          // pull the current state back in once we're live again.
+          if (dbWasDown && !cancelled) {
+            dbWasDown = false;
+            void refreshChatList();
+            void refreshUnread().then(() => syncAppBadge());
+            const conv = useChat.getState().conversationId;
+            if (conv) void loadMessages(conv);
+          }
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+          if (!dbWasDown) logDiag("realtime", `Main channel ${status.toLowerCase().replace("_", " ")} — reconnecting`);
+          dbWasDown = true;
+        }
       });
 
     // Separate channel: pin_call_guests is not on the live database yet, and a missing
@@ -419,6 +447,12 @@ export function useRealtime(userId: string | null) {
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
 
+    // Presence cleanup on tab close (1.31.0): pagehide is the last
+    // reliable moment to tell the server we're gone, so friends don't
+    // see a ghost "online" until the heartbeat ages out.
+    const onPageHide = () => beatPresence("offline");
+    window.addEventListener("pagehide", onPageHide);
+
     return () => {
       cancelled = true;
       unsubCall();
@@ -427,6 +461,7 @@ export function useRealtime(userId: string | null) {
       window.removeEventListener("focus", onVisible);
       window.removeEventListener("online", onNet);
       window.removeEventListener("offline", onNet);
+      window.removeEventListener("pagehide", onPageHide);
       if (heartbeatTimer) {
         clearInterval(heartbeatTimer);
         heartbeatTimer = null;
@@ -490,6 +525,14 @@ export function useTypingChannel(convId: string | null, userId: string | null) {
     }, 1000);
     return () => {
       clearInterval(sweep);
+      // A pending live-typing flush must not fire into the next chat's
+      // channel after a switch (1.31.0 race fix).
+      if (liveTimer) {
+        clearTimeout(liveTimer);
+        liveTimer = null;
+      }
+      pendingLive = null;
+      liveShown = false;
       useChat.setState({ live: {} });
       if (typingChannel === ch) typingChannel = null;
       void supabase.removeChannel(ch);

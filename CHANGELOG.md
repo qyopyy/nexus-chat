@@ -1,5 +1,16 @@
 # Changelog
 
+## December 21, 2026 — Networking features + major stability (1.31.0)
+
+- Connection status center (Settings → Network): live online state, effective network type, downlink/RTT from the browser, measured ping to /api/health with a Test button, realtime channel state, Data Saver state and queued-message count.
+- Offline outbox: text messages composed offline stay as queued bubbles (persisted on-device), auto-send on reconnect/foreground with exponential-backoff retries (5 attempts), manual Retry/Discard on the bubble and an outbox bar above the composer. Attachments still need a connection and say so.
+- Realtime resilience: main channel state is broadcast to the status center; after a drop it resyncs chat list, unread counts and the open conversation on resubscribe. Presence now signs off on pagehide so closing a tab doesn't leave a ghost online.
+- Smart retry: transient chat-attachment upload failures (network/5xx/429) retry twice with backoff; permanent refusals fail immediately. Outbox sends share the same backoff core.
+- Network-aware media: one media policy (Data Saver + live connection type) drives profile backgrounds (gradient-only on saver/2g, no video autoplay on 3g) and hub prefetching (off on slow links).
+- Diagnostics export: copy-ready support report (version, connection, usage, recent errors) with secrets/PII redaction, plus an on-device error log (ring buffer, 50 entries) fed by a global error/unhandled-rejection handler and crash boundaries.
+- Stability: error boundaries now auto-revive when you switch hub/tab/conversation (a crash card no longer follows you), Studio and mobile tabs/chat gained their own boundaries, a pending live-typing flush can no longer fire into the next chat after a switch, and liveUpdate's storage access is fully quota/private-mode guarded.
+- Web/What's New version 1.31.0; mobile shell stays 1.30.0 (no new native builds this round).
+
 ## December 21, 2026 — Data Saver + data counter (1.30.0)
 
 - Data Saver mode for every platform (web shell): toggle in Settings → Network, desktop user menu and mobile Me tab; explicit choice sticks and syncs via appearance. With no choice, browser Save-Data or a slow (2g/slow-2g) connection turns it on — roaming-friendly.

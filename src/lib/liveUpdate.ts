@@ -31,7 +31,11 @@ function signalReady(build: string) {
 }
 
 export function reloadToUpdate() {
-  sessionStorage.removeItem("nexus.pendingLiveReload");
+  try {
+    sessionStorage.removeItem("nexus.pendingLiveReload");
+  } catch {
+    /* ignore */
+  }
   reloadNow();
 }
 
@@ -77,9 +81,13 @@ function armChunkReload() {
         msg,
       );
     if (!isChunk) return;
-    const last = Number(sessionStorage.getItem(FLAG) || 0);
-    if (Date.now() - last < 20_000) return; // avoid reload loops
-    sessionStorage.setItem(FLAG, String(Date.now()));
+    try {
+      const last = Number(sessionStorage.getItem(FLAG) || 0);
+      if (Date.now() - last < 20_000) return; // avoid reload loops
+      sessionStorage.setItem(FLAG, String(Date.now()));
+    } catch {
+      return; // storage blocked — don't risk a reload loop
+    }
     reloadNow();
   };
   const onRej = (ev: PromiseRejectionEvent) => {
@@ -132,22 +140,38 @@ export function startLiveUpdates() {
     if (native) void checkCapgoUpdate();
     const v = await fetchVersion();
     if (!v?.build || stopped) return;
-    const prev = localStorage.getItem(KEY);
-    if (!prev) {
+    // Storage can be full or blocked (private mode) — never let the
+    // version check crash on it (1.31.0 hardening).
+    let prev: string | null = null;
+    try {
+      prev = localStorage.getItem(KEY);
       localStorage.setItem(KEY, v.build);
+    } catch {
+      /* storage unavailable — announce still works */
+    }
+    if (!prev) {
       announce(v.build);
       return;
     }
     if (prev !== v.build) {
-      localStorage.setItem(KEY, v.build);
       announce(v.build);
       // Installed apps and the Wump shell reload immediately so the open map matches production.
-      if (native || isBumpApp() || sessionStorage.getItem("nexus.forceLiveReload") === "1") {
+      let forceReload = false;
+      try {
+        forceReload = sessionStorage.getItem("nexus.forceLiveReload") === "1";
+      } catch {
+        /* ignore */
+      }
+      if (native || isBumpApp() || forceReload) {
         reloadNow();
         return;
       }
       // Web: apply on next focus so deploys feel live without interrupting mid-type.
-      sessionStorage.setItem("nexus.pendingLiveReload", "1");
+      try {
+        sessionStorage.setItem("nexus.pendingLiveReload", "1");
+      } catch {
+        /* ignore */
+      }
       signalReady(v.build);
     }
   };
@@ -191,10 +215,14 @@ export function startLiveUpdates() {
 
   const onVis = () => {
     if (document.visibilityState === "visible") {
-      if (sessionStorage.getItem("nexus.pendingLiveReload") === "1") {
-        sessionStorage.removeItem("nexus.pendingLiveReload");
-        reloadNow();
-        return;
+      try {
+        if (sessionStorage.getItem("nexus.pendingLiveReload") === "1") {
+          sessionStorage.removeItem("nexus.pendingLiveReload");
+          reloadNow();
+          return;
+        }
+      } catch {
+        /* storage blocked — just re-check below */
       }
       void check();
       clearClientCaches();

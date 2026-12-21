@@ -1,8 +1,9 @@
 "use client";
 
 import { Component, type ReactNode } from "react";
+import { logDiag } from "@/lib/diagLog";
 
-type Props = { children: ReactNode; label?: string; onReset?: () => void };
+type Props = { children: ReactNode; label?: string; onReset?: () => void; /** when this changes, a crashed boundary clears itself (e.g. user switched hub) */ resetKey?: string | null };
 type State = { err: Error | null };
 
 /** Catches render crashes so one broken panel (e.g. Spaces) doesn't blank the whole app. */
@@ -15,6 +16,15 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(err: Error) {
     console.error("[Nexus ErrorBoundary]", this.props.label ?? "ui", err);
+    logDiag("crash", `${this.props.label ?? "ui"}: ${err.name}: ${err.message}`);
+  }
+
+  componentDidUpdate(prev: Props) {
+    // Switching surface (hub / conversation) revives a crashed boundary
+    // instead of showing the old crash card on the new screen.
+    if (this.state.err && prev.resetKey !== this.props.resetKey) {
+      this.setState({ err: null });
+    }
   }
 
   render() {

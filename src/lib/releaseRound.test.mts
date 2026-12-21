@@ -44,7 +44,16 @@ test("wild spawns stay on the rounded block and are stable", () => {
 test("release notes match the shells", () => {
   const nexus = JSON.parse(readFileSync(new URL("../../mobile/package.json", import.meta.url), "utf8")) as { version: string };
   const acetate = JSON.parse(readFileSync(new URL("../../mobile-acetate/package.json", import.meta.url), "utf8")) as { version: string };
-  assert.equal(NEXUS_RELEASE.version, nexus.version);
+  // The shells load the live website, so the web What's New version may
+  // run AHEAD of the native shell version (1.31.0 web on the 1.30.0
+  // shells — no new native builds that round), but never behind it.
+  const cmp = (a: string, b: string) => {
+    const pa = a.split(".").map(Number);
+    const pb = b.split(".").map(Number);
+    for (let i = 0; i < 3; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    return 0;
+  };
+  assert.ok(cmp(NEXUS_RELEASE.version, nexus.version) >= 0, `web ${NEXUS_RELEASE.version} must not lag shell ${nexus.version}`);
   assert.equal(ACETATE_RELEASE.version, acetate.version);
   assert.equal(NEXUS_RELEASE.items.length >= 4, true);
   assert.equal(ACETATE_RELEASE.items.length >= 3, true);

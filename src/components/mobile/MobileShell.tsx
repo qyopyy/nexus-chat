@@ -15,6 +15,7 @@ import MobileMe from "./MobileMe";
 import MobileCallBar from "./MobileCallBar";
 import SiteNoticeBanner from "@/components/staff/SiteNoticeBanner";
 import ChannelLockGate from "@/components/space/ChannelLockGate";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import { lazyHub } from "@/components/ui/lazyHub";
 
 const GamesHub = lazyHub(() => import("@/components/games/GamesHub"));
@@ -54,6 +55,7 @@ export default function MobileShell() {
       <div className="relative min-h-0 flex-1">
         {/* tab content stays mounted so scroll position survives opening a chat */}
         <div className={cn("absolute inset-0 transition-transform duration-300", inChat && !dx && "-translate-x-[22%]")} style={dx ? { transform: `translateX(${-22 + (dx / window.innerWidth) * 22}%)` } : undefined} aria-hidden={inChat}>
+          <ErrorBoundary label="This tab" resetKey={`${tab}:${hub ?? ""}`}>
           {tab === "chats" && <MobileChats />}
           {tab === "spaces" && <MobileSpaces />}
           {tab === "friends" && (
@@ -77,6 +79,7 @@ export default function MobileShell() {
               <AppsHub mobile />
             ))}
           {tab === "me" && (hub === "staff" ? <StaffDesk mobile /> : <MobileMe />)}
+          </ErrorBoundary>
           {inChat && <div className="absolute inset-0 bg-black/40" style={{ opacity: dx ? 1 - dx / window.innerWidth : 1 }} />}
         </div>
 
@@ -122,7 +125,9 @@ export default function MobileShell() {
             }}
           >
             {callConv && callConv !== conversationId && <MobileCallBar className="absolute inset-x-0 top-14 z-30" />}
-            <ChatView conversationId={conversationId} />
+            <ErrorBoundary label="Chat" resetKey={conversationId}>
+              <ChatView conversationId={conversationId} />
+            </ErrorBoundary>
             {spaceId && <ChannelLockGate spaceId={spaceId} />}
           </div>
         )}
