@@ -202,20 +202,34 @@ export type GlobalSearchKind = "all" | "links" | "files";
  * rows cannot be matched server-side, so ciphertext hits are dropped after
  * decryption, exactly as before.
  */
-export async function searchAllMessages(q: string, opts?: { kind?: GlobalSearchKind; authorId?: string }) {
+export async function searchAllMessages(
+  q: string,
+  opts?: { kind?: GlobalSearchKind; authorId?: string; has?: import("./searchFilters").HasKind[]; before?: string; after?: string },
+) {
   const { messageSearchOrFilter } = await import("./searchNeedle");
   const orFilter = messageSearchOrFilter(q);
-  if (!orFilter) return [] as Message[];
+  const hasFilters = !!(opts?.has?.length || opts?.before || opts?.after || opts?.authorId || opts?.kind === "links" || opts?.kind === "files");
+  if (!orFilter && !hasFilters) return [] as Message[];
   let query = supabase
     .from("messages")
-    .select("id,content,author_id,conversation_id,created_at,attachment_name,attachment_type,deleted_at")
+    .select("id,content,author_id,conversation_id,created_at,attachment_name,attachment_type,attachment_url,deleted_at")
     .is("deleted_at", null)
-    .or(orFilter)
     .order("created_at", { ascending: false })
     .limit(40);
+  if (orFilter) query = query.or(orFilter);
   if (opts?.kind === "links") query = query.ilike("content", "%http%");
   if (opts?.kind === "files") query = query.not("attachment_url", "is", null);
   if (opts?.authorId) query = query.eq("author_id", opts.authorId);
+  for (const kind of opts?.has ?? []) {
+    if (kind === "image") query = query.like("attachment_type", "image/%");
+    else if (kind === "video") query = query.like("attachment_type", "video/%");
+    else if (kind === "audio") query = query.like("attachment_type", "audio/%");
+    else if (kind === "file") query = query.not("attachment_url", "is", null);
+    else if (kind === "link") query = query.ilike("content", "%http%");
+    else if (kind === "gif") query = query.or("content.ilike.%[gif:%,attachment_type.eq.image/gif");
+  }
+  if (opts?.after) query = query.gte("created_at", opts.after);
+  if (opts?.before) query = query.lt("created_at", opts.before);
   const { data, error } = await query;
   if (error) {
     toast(errorText(error), "error");

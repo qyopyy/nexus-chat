@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { searchAllMessages, type GlobalSearchKind } from "@/lib/chatDelight";
+import { hasActiveFilters, parseSearchQuery } from "@/lib/searchFilters";
 import { openConversation } from "@/lib/data";
 import { useApp } from "@/store/app";
 import { useChat } from "@/store/chat";
@@ -31,15 +32,35 @@ export default function GlobalSearch({ open, onClose, initialQuery }: { open: bo
     }
   }, [open, initialQuery]);
 
+  const parsed = useMemo(() => parseSearchQuery(q), [q]);
+  const filtersOn = hasActiveFilters(parsed);
+  const fromAuthorId = useMemo(() => {
+    if (!parsed.from) return null;
+    const want = parsed.from.toLowerCase();
+    return Object.values(profiles).find((p) => p.username.toLowerCase() === want)?.id ?? null;
+  }, [parsed.from, profiles]);
+  const effectiveAuthorId = fromAuthorId ?? authorId;
+
   useEffect(() => {
-    if (!open || q.trim().length < 2) {
+    if (!open || (parsed.text.length < 2 && !filtersOn)) {
+      setHits([]);
+      return;
+    }
+    // A from: naming nobody we know can't match anything.
+    if (parsed.from && !fromAuthorId) {
       setHits([]);
       return;
     }
     let dead = false;
     const t = setTimeout(() => {
       setBusy(true);
-      void searchAllMessages(q.trim(), { kind, authorId: authorId ?? undefined }).then((rows) => {
+      void searchAllMessages(parsed.text, {
+        kind,
+        authorId: effectiveAuthorId ?? undefined,
+        has: parsed.has,
+        before: parsed.before,
+        after: parsed.after,
+      }).then((rows) => {
         if (!dead) {
           setHits(rows);
           setBusy(false);
@@ -50,9 +71,14 @@ export default function GlobalSearch({ open, onClose, initialQuery }: { open: bo
       dead = true;
       clearTimeout(t);
     };
-  }, [q, open, kind, authorId]);
+  }, [q, open, kind, authorId, parsed, filtersOn, fromAuthorId, effectiveAuthorId]);
 
-  const needle = q.trim().toLowerCase();
+  /** Drop one filter token from the query string (chips edit the query). */
+  function removeToken(match: (token: string) => boolean) {
+    setQ(q.split(/\s+/).filter((t) => t && !match(t)).join(" "));
+  }
+
+  const needle = parsed.text.toLowerCase();
   const people =
     needle.length >= 2
       ? Object.values(profiles)
@@ -123,7 +149,28 @@ export default function GlobalSearch({ open, onClose, initialQuery }: { open: bo
             From: {profiles[authorId]?.display_name ?? "someone"} ✕
           </button>
         )}
+        {parsed.from && (
+          <button onClick={() => removeToken((t) => /^from:/i.test(t))} className="rounded-full bg-accent/20 px-3 py-1 text-xs font-semibold text-txt" title="Remove filter">
+            from:@{parsed.from} ✕
+          </button>
+        )}
+        {(parsed.has ?? []).map((h) => (
+          <button key={h} onClick={() => removeToken((t) => t.toLowerCase() === `has:${h}`)} className="rounded-full bg-accent/20 px-3 py-1 text-xs font-semibold text-txt" title="Remove filter">
+            has:{h} ✕
+          </button>
+        ))}
+        {parsed.before && (
+          <button onClick={() => removeToken((t) => /^before:/i.test(t))} className="rounded-full bg-accent/20 px-3 py-1 text-xs font-semibold text-txt" title="Remove filter">
+            before:{parsed.before} ✕
+          </button>
+        )}
+        {parsed.after && (
+          <button onClick={() => removeToken((t) => /^after:/i.test(t))} className="rounded-full bg-accent/20 px-3 py-1 text-xs font-semibold text-txt" title="Remove filter">
+            after:{parsed.after} ✕
+          </button>
+        )}
       </div>
+      <p className="mb-3 px-1 text-xs text-sub">Try from:@name has:image after:2026-01-01</p>
       {people.length > 0 && (
         <div className="mb-3 space-y-1">
           <p className="px-1 text-[11px] font-bold tracking-wide text-sub uppercase">People</p>
@@ -137,7 +184,7 @@ export default function GlobalSearch({ open, onClose, initialQuery }: { open: bo
       )}
       <div className="max-h-[50dvh] space-y-1 overflow-y-auto">
         {busy && <p className="py-6 text-center text-sm text-sub">Searching…</p>}
-        {!busy && q.trim().length >= 2 && hits.length === 0 && <p className="py-6 text-center text-sm text-sub">No matches</p>}
+        {!busy && (parsed.text.length >= 2 || filtersOn) && hits.length === 0 && <p className="py-6 text-center text-sm text-sub">No matches</p>}
         {!busy &&
           hits.map((m) => (
             <button key={m.id} onClick={() => openHit(m)} className="flex w-full flex-col gap-0.5 rounded-xl px-3 py-2.5 text-left hover:bg-hover">
@@ -148,7 +195,7 @@ export default function GlobalSearch({ open, onClose, initialQuery }: { open: bo
               <div className="line-clamp-2 text-sm">{m.content || m.attachment_name || "Attachment"}</div>
             </button>
           ))}
-        {q.trim().length > 0 && q.trim().length < 2 && <p className="py-4 text-center text-xs text-sub">Type at least 2 characters</p>}
+        {q.trim().length > 0 && parsed.text.length < 2 && !filtersOn && <p className="py-4 text-center text-xs text-sub">Type at least 2 characters</p>}
       </div>
     </Modal>
   );

@@ -26,6 +26,7 @@ import LanguagePicker from "@/components/LanguagePicker";
 import { useT } from "@/lib/i18n/store";
 import { ArtistAlertsBlock, NotificationPrefsBlock } from "./ExtraSettings";
 import ProfileExtras from "./ProfileExtras";
+import StatusStudio from "@/components/StatusStudio";
 import ProfileBackground from "@/components/profile/ProfileBackground";
 import NameTag from "@/components/ui/NameTag";
 import { supabase } from "@/lib/supabase";
@@ -488,6 +489,8 @@ function AccountSection() {
               {t("Save Changes")}
             </button>
           </div>
+
+          <StatusStudio />
 
           <div>
             <Label>Profile style ✨</Label>

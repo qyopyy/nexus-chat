@@ -2,19 +2,29 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EMPTY_GENIUS,
+  GENIUS_TOKEN_RE,
   activeLineIndex,
+  activeWordIndex,
+  buildGeniusLineToken,
   effectiveGeniusStyle,
   formatLrcTime,
   geniusFromAppearance,
   geniusPayloadTooBig,
   geniusPulse,
+  geniusStyle,
   hasGeniusContent,
   isGeniusSongFile,
+  nudgeLine,
+  parseGeniusLineToken,
   parseLrc,
   parseManualTime,
   plainLyricsToLines,
+  resyncFrom,
   sanitizeGenius,
+  shiftLyrics,
+  splitLineWords,
   stampLine,
+  stampWord,
   toLrc,
 } from "./genius.ts";
 
@@ -121,4 +131,100 @@ test("styles collapse to minimal under reduced motion / data saver; pulse decays
   assert.equal(geniusPulse({ sinceLineChangeMs: 900 }), 0);
   assert.equal(geniusPulse({ sinceLineChangeMs: 0, analyserLevel: 0.4 }), 0.4);
   assert.equal(geniusPulse({ sinceLineChangeMs: 0, analyserLevel: 7 }), 1);
+});
+
+test("enhanced LRC: word tags parse, emit and round-trip", () => {
+  const lines = parseLrc("[00:10.00]<00:10.00>hello <00:10.50>brave <00:11.25>world\n[00:20]plain synced");
+  assert.equal(lines[0].text, "hello brave world");
+  assert.deepEqual(lines[0].words, [
+    { t: 10, w: "hello" },
+    { t: 10.5, w: "brave" },
+    { t: 11.25, w: "world" },
+  ]);
+  assert.equal(lines[1].words, undefined);
+  const lrc = toLrc(lines);
+  assert.match(lrc, /\[00:10\.00\]<00:10\.00>hello <00:10\.50>brave <00:11\.25>world/);
+  assert.deepEqual(parseLrc(lrc), lines);
+  // plain lines stay plain (no word tags emitted)
+  assert.equal(toLrc([{ t: 5, text: "just words" }]), "[00:05.00]just words");
+});
+
+test("word helpers: split, stamp keeps order/sortedness, active word follows time", () => {
+  assert.deepEqual(splitLineWords("one  two three"), [
+    { t: null, w: "one" },
+    { t: null, w: "two" },
+    { t: null, w: "three" },
+  ]);
+  let lines = [{ t: 10, text: "one two three" }];
+  lines = stampWord(lines, 0, 0, 10);
+  lines = stampWord(lines, 0, 2, 12);
+  lines = stampWord(lines, 0, 1, 99); // clamped to next stamped word
+  assert.deepEqual(lines[0].words?.map((w) => w.t), [10, 12, 12]);
+  assert.deepEqual(lines[0].words?.map((w) => w.w), ["one", "two", "three"]);
+  assert.equal(activeWordIndex(lines[0], 9), -1);
+  assert.equal(activeWordIndex(lines[0], 10), 0);
+  assert.equal(activeWordIndex(lines[0], 11.5), 0);
+  assert.equal(activeWordIndex(lines[0], 12), 2);
+  assert.equal(activeWordIndex({ t: null, text: "x" }, 5), -1);
+});
+
+test("shift / nudge / resync-from move lines and words, clamped at 0", () => {
+  const lines = parseLrc("[00:10]<00:10.00>aa <00:11.00>bb\n[00:20]second\n[00:30]third\nloose");
+  const shifted = shiftLyrics(lines, -15);
+  assert.deepEqual(shifted.map((l) => l.t), [0, 5, 15, null]);
+  assert.deepEqual(shifted[0].words?.map((w) => w.t), [0, 0]);
+  const nudged = nudgeLine(lines, 1, 0.1);
+  assert.deepEqual(nudged.map((l) => l.t), [10, 20.1, 30, null]);
+  const resynced = resyncFrom(lines, 1, 25);
+  assert.deepEqual(resynced.map((l) => l.t), [10, 25, 35, null]);
+  const stampedLoose = resyncFrom(lines, 3, 40);
+  assert.equal(stampedLoose[3].t, 40);
+  assert.equal(stampedLoose[0].t, 10);
+});
+
+test("sanitize clamps words and alt text", () => {
+  const p = sanitizeGenius({
+    lines: [
+      {
+        t: 3,
+        text: "hey",
+        alt: "a".repeat(300),
+        words: [
+          { t: 5, w: "hey" },
+          { t: 4, w: "you" }, // out of order → clamped up to stay sorted
+          { t: -1, w: "neg" },
+          { t: 6, w: "" },
+          "junk",
+        ],
+      },
+    ],
+  });
+  assert.equal(p.lines[0].alt?.length, 200);
+  assert.deepEqual(p.lines[0].words, [
+    { t: 5, w: "hey" },
+    { t: 5, w: "you" },
+    { t: null, w: "neg" },
+  ]);
+});
+
+test("share token round-trips, sanitizes and rejects junk", () => {
+  const token = buildGeniusLineToken({ text: "midnight drive", alt: "éjféli út", songTitle: "Tape", songArtist: "Martin", style: "rage" });
+  assert.match(token, GENIUS_TOKEN_RE);
+  const parsed = parseGeniusLineToken(`look: ${token} 🔥`);
+  assert.deepEqual(parsed, { text: "midnight drive", alt: "éjféli út", songTitle: "Tape", songArtist: "Martin", style: "rage" });
+  const bogus = buildGeniusLineToken({ text: "x", songTitle: "", songArtist: "", style: "bogus" as never });
+  assert.equal(parseGeniusLineToken(bogus)?.style, "neon");
+  assert.equal(parseGeniusLineToken("[[genius:!!!]]"), null);
+  assert.equal(parseGeniusLineToken("no token here"), null);
+  assert.equal(parseGeniusLineToken("[[genius:aGVsbG8]]"), null); // "hello" is not JSON share data
+});
+
+test("new styles + genius frame exist; style fallback is minimal by id", () => {
+  assert.equal(geniusStyle("sigilx").name, "Sigil Glitch X");
+  assert.equal(geniusStyle("angel").stageClass, "genius-stage-angel");
+  assert.equal(geniusStyle("rage").activeClass, "genius-line-rage");
+  assert.equal(geniusStyle("bogus").id, "minimal");
+  const p = sanitizeGenius({ frame: "genius", style: "angel" });
+  assert.equal(p.frame, "genius");
+  assert.equal(p.style, "angel");
 });

@@ -293,7 +293,7 @@ export default function WumpMapTools({
   const directions = async (m: Mode = mode, origin = carOrigin() ?? me ?? center()) => {
     if (!sel) return;
     const from = origin;
-    if (!from) return setErr(tesla ? "Choose From car, or turn on Live for directions" : "Turn on Live (or allow location) for directions");
+    if (!from) return setErr(tesla ? "Choose From car, or allow location for directions" : "Allow location for directions — no need to go Live");
     setMode(m);
     setRouteBusy(true);
     setErr(null);
@@ -402,7 +402,7 @@ export default function WumpMapTools({
   async function shareHeading() {
     if (!sel || !route) return;
     const from = me ?? center();
-    if (!from) return setErr("Turn on Live (or allow location) for directions");
+    if (!from) return setErr("Allow location to share your heading — no need to go Live");
     try {
       const row = await startHeading({ title: `Heading to ${sel.name}`, lat: sel.lat, lng: sel.lng, name: sel.name });
       await pingHeading(row.id, from[0], from[1], null, Math.max(1, Math.round(route.duration / 60)));

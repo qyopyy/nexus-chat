@@ -4,7 +4,7 @@ import TypingBubbles from "./TypingBubbles";
 import { HighFivePrompt } from "./Extras";
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ChevronDown, Timer } from "lucide-react";
+import { ChevronDown, Check, Timer } from "lucide-react";
 import { useApp } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { clearChatWallpaper, getChatWallpaper, loadSharedWallpaper, setChatWallpaper, subscribeChatWallpapers } from "@/lib/chatWallpaper";
@@ -17,6 +17,7 @@ import { usePrefs } from "@/lib/prefs";
 import { loadBlocks } from "@/lib/blocks";
 import type { Message } from "@/lib/types";
 import { dmSeenTitle, groupSeenTitle, latestOwnId, prefersReducedMotion, seenCount, seenLabel, srNewMessage } from "@/lib/hundred";
+import { selectable, toggleSelected } from "@/lib/messageSelect";
 import { canSeeDeletedTombstone } from "@/lib/deletedBy";
 import EmptyState from "@/components/ui/EmptyState";
 
@@ -54,6 +55,8 @@ export default function MessageList({ conversationId, initialUnread }: { convers
   const loading = useChat((s) => s.loading);
   const hasMore = useChat((s) => s.hasMore);
   const jumpTo = useChat((s) => s.jumpTo);
+  const selectMode = useChat((s) => s.selectMode);
+  const selectedIds = useChat((s) => s.selectedIds);
   const me = useApp((s) => s.userId);
   const kind = useApp((s) => s.convKinds[conversationId]);
   const reads = useChat((s) => s.reads);
@@ -197,6 +200,18 @@ export default function MessageList({ conversationId, initialUnread }: { convers
       <div
         ref={ref}
         onScroll={onScroll}
+        onClickCapture={(e) => {
+          // multi-select: taps toggle selection instead of activating the message
+          if (!selectMode) return;
+          const node = (e.target as HTMLElement).closest?.("[data-mid]");
+          const id = node?.getAttribute("data-mid");
+          if (!id) return;
+          const target = byId[id];
+          if (!target || !selectable(target)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          useChat.setState({ selectedIds: toggleSelected(useChat.getState().selectedIds, id) });
+        }}
         className="chat-wallpaper relative h-full overflow-y-auto"
         style={wallpaper ? { backgroundImage: "none", backgroundColor: "transparent" } : undefined}
       >
@@ -239,7 +254,18 @@ export default function MessageList({ conversationId, initialUnread }: { convers
                     <span className="rounded bg-dnd px-1.5 text-[10px] font-bold text-white">NEW</span>
                   </div>
                 )}
-                <div className="msg-row">
+                <div className={selectMode ? "msg-row relative pl-9" : "msg-row"}>
+                {selectMode && (
+                  <button
+                    type="button"
+                    data-mid={m.id}
+                    aria-label={selectedIds.includes(m.id) ? "Deselect message" : "Select message"}
+                    aria-pressed={selectedIds.includes(m.id)}
+                    className={`absolute top-1/2 left-1 z-20 grid size-6 -translate-y-1/2 place-items-center rounded-full border-2 ${selectedIds.includes(m.id) ? "border-accent bg-accent text-white" : "border-sub/60 bg-black/30 text-transparent"}`}
+                  >
+                    <Check className="size-4" strokeWidth={3} />
+                  </button>
+                )}
                 {isTimerNotice(m) ? (
                   <div className="my-2 flex items-center gap-1.5 self-center rounded-full bg-black/30 px-3 py-1 text-xs text-sub">
                     <Timer className="size-3.5" />

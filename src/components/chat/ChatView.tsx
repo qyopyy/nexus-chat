@@ -8,6 +8,7 @@ import { loadMessages, setChannelStage } from "@/lib/data";
 import { useTypingChannel } from "@/lib/realtime";
 import ChatHeader from "./ChatHeader";
 import MessageList from "./MessageList";
+import SelectionBar from "./SelectionBar";
 import Composer from "./Composer";
 import PinsBar from "./PinsBar";
 import OutboxBar from "./OutboxBar";
@@ -89,6 +90,7 @@ export default function ChatView({ conversationId }: { conversationId: string })
           <PinsBar conversationId={conversationId} />
           <MessageList conversationId={conversationId} initialUnread={initialUnread} />
           <OutboxBar conversationId={conversationId} />
+          <SelectionBar conversationId={conversationId} />
           {muted ? <MutedBar until={myProfile?.muted_until ?? null} reason={myProfile?.mute_reason ?? null} /> : <Composer conversationId={conversationId} file={file} setFile={setFile} />}
         </>
       )}

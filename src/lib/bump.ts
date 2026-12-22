@@ -6,6 +6,7 @@ import { loadProfiles } from "./data";
 import { getWumpLocation, requestLocationPermission } from "./location";
 import { resetWumpFix, takeWumpFix } from "./wumpFix";
 import { carLocationKindFromMessage, carLocationNotice } from "./carMode";
+import { forgetPublishedPin, isPublishGateError, rememberPublishedPin } from "./wumpGate";
 import { publishCarLocation } from "./useCarMode";
 import { appleMapsLink, isAppleMapsUrl, scrapeAppleMaps, type AppleMapsPlace } from "./appleMaps";
 import { spotifyEmbed } from "./links";
@@ -345,6 +346,10 @@ export async function bumpPublish(visible: BumpVisible = "friends", label?: stri
       toast(errorText(error) || "Couldn't share location", "error");
       return null;
     }
+    const row = data as BumpPresenceRow;
+    // Persist exactly what the gate reads, so "published once" survives reloads
+    // (the server row itself is the other source, via bump_my_presence).
+    rememberPublishedPin(Date.now(), row.expires_at ? Date.parse(row.expires_at) : null);
     const where = place?.name || place?.city;
     toast(
       raw.source === "capacitor"
@@ -356,7 +361,7 @@ export async function bumpPublish(visible: BumpVisible = "friends", label?: stri
           : "Wump live",
       "success",
     );
-    return data as BumpPresenceRow;
+    return row;
   } catch (e) {
     toastLocationFailure(e instanceof Error ? e.message : "Location failed");
     return null;
@@ -367,14 +372,21 @@ export async function bumpClear(opts?: { silent?: boolean }) {
   const { error } = await supabase.rpc("bump_clear");
   if (error) {
     if (!opts?.silent) toast(errorText(error) || "Couldn't clear", "error");
-  } else if (!opts?.silent) toast("Location sharing stopped", "info");
+  } else {
+    forgetPublishedPin();
+    if (!opts?.silent) toast("Location sharing stopped", "info");
+  }
   return !error;
 }
 
-export async function bumpNearby(radiusM = 500) {
+export async function bumpNearby(radiusM = 500, opts?: { silent?: boolean }) {
   const { data, error } = await supabase.rpc("bump_nearby", { p_radius_m: radiusM });
   if (error) {
-    toast(errorText(error) || "Nearby lookup failed", "error");
+    // The publish-gate error is state, not a failure: the wumpGate in BumpHub
+    // turns it into one clear prompt per session instead of a toast per poll.
+    if (!opts?.silent && !isPublishGateError(error.message)) {
+      toast(errorText(error) || "Nearby lookup failed", "error");
+    }
     return [] as BumpNearby[];
   }
   const rows = (data ?? []) as BumpNearby[];
@@ -688,7 +700,10 @@ export async function bumpHeartbeat(visible: BumpVisible = "friends", label?: st
       p_battery: battery,
       ...placeArgs,
     });
-    if (!error) return true;
+    if (!error) {
+      rememberPublishedPin();
+      return true;
+    }
     // Older DBs without bump_heartbeat — full publish
     const { error: e2 } = await supabase.rpc("bump_publish", {
       p_lat: loc.lat,
@@ -702,6 +717,7 @@ export async function bumpHeartbeat(visible: BumpVisible = "friends", label?: st
       p_battery: battery,
       ...placeArgs,
     });
+    if (!e2) rememberPublishedPin();
     return !e2;
   } catch {
     return false;
@@ -749,7 +765,10 @@ export async function bumpPublishSample(
     p_battery: battery,
     ...placeArgs,
   });
-  if (!error) return true;
+  if (!error) {
+    rememberPublishedPin();
+    return true;
+  }
   const { error: e2 } = await supabase.rpc("bump_publish", {
     p_lat: loc.lat,
     p_lng: loc.lng,
@@ -762,6 +781,7 @@ export async function bumpPublishSample(
     p_battery: battery,
     ...placeArgs,
   });
+  if (!e2) rememberPublishedPin();
   return !e2;
 }
 

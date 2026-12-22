@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { HeadphoneOff, Maximize, MicOff, Monitor, PictureInPicture2, Volume2, VolumeX } from "lucide-react";
 import { useApp } from "@/store/app";
 import { useCall } from "@/lib/call";
+import { syncSharedQueue } from "@/lib/handQueue";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
 import VolumeMenu from "./VolumeMenu";
@@ -53,6 +54,20 @@ export default function VideoTile({
   const avatarOn = useCall((s) => s.avatarOn);
   const mirrorSelf = useCall((s) => s.settings.mirrorSelf !== false);
   const hand = useCall((s) => (tile.kind !== "cam" ? false : tile.isMe ? s.myHand : !!s.participants[tile.userId]?.hand));
+  const myId = useApp((s) => s.userId);
+  const myHand = useCall((s) => s.myHand);
+  const raisedKey = useCall((s) => Object.values(s.participants).filter((x) => x.hand).map((x) => x.id).sort().join(","));
+  // queue position for the raised-hand badge (shared singleton, kept cheap + guarded)
+  let handPos: number | null = null;
+  if (hand) {
+    try {
+      const ids = [...(raisedKey ? raisedKey.split(",") : []), ...(myHand && myId ? [myId] : [])].sort();
+      const i = syncSharedQueue(ids).indexOf(tile.userId);
+      handPos = i >= 0 ? i + 1 : null;
+    } catch {
+      handPos = null;
+    }
+  }
   const remotePingTest = useCall((s) => (tile.isMe ? false : !!s.participants[tile.userId]?.pingTest));
   const mirror = tile.isMe && tile.kind === "cam" && !avatarOn && mirrorSelf; // V-Avatar already moves like a reflection
   const name = tile.isMe ? `${profile?.display_name ?? "You"}` : profile?.display_name ?? "…";
@@ -111,8 +126,8 @@ export default function VideoTile({
       <div className="absolute top-2 left-2 flex flex-col items-start gap-1">
         {tile.kind === "screen" && <span className="rounded bg-dnd px-1.5 py-0.5 text-[10px] font-bold text-white">LIVE</span>}
         {hand && (
-          <span className="animate-pop rounded-full bg-[#f0b232] px-2 py-0.5 text-sm shadow-lg" title="Hand raised">
-            ✋
+          <span className="animate-pop rounded-full bg-[#f0b232] px-2 py-0.5 text-sm shadow-lg" title={handPos ? `Hand raised — #${handPos} in the queue` : "Hand raised"}>
+            ✋{handPos ? ` ${handPos}` : ""}
           </span>
         )}
         {tile.connecting && <span className="rounded bg-black/60 px-2 py-0.5 text-[11px] text-idle">connecting…</span>}

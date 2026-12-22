@@ -5,7 +5,7 @@ import { TypingAnim } from "./TypingBubbles";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Folder, Hash, Image as ImageIcon, Mail, Maximize2, MessageSquare, MoreHorizontal, Phone, Pin, PinOff, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Download, Folder, Hash, Image as ImageIcon, Mail, Maximize2, MessageSquare, MoreHorizontal, Music, Phone, Pin, PinOff, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
@@ -53,6 +53,9 @@ async function applyWallpaperPreset(conversationId: string, p: WallpaperPreset):
 import { usePrefs, toggleArchive, toggleMute, togglePin } from "@/store/prefs";
 import { createNestFolder, fileInNestFolder, useSpacePrefs } from "@/lib/spacePrefs";
 import { snoozeConversation } from "@/lib/chatReminders";
+import { downloadChatExport } from "@/lib/chatExport";
+import { MESSAGE_SOUNDS, sfx } from "@/lib/sounds";
+import { setPref as setLibPref, usePrefs as useLibPrefs, type MessageSoundId } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import Avatar, { statusLabel } from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
@@ -90,6 +93,8 @@ export default function ChatHeader({
   const [wallpaperMenu, setWallpaperMenu] = useState(false);
   const [wallpaperAi, setWallpaperAi] = useState(false);
   const [folderMenu, setFolderMenu] = useState(false);
+  const [soundMenu, setSoundMenu] = useState(false);
+  const chatSounds = useLibPrefs((s) => s.chatSounds);
   const fileRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
@@ -147,6 +152,7 @@ export default function ChatHeader({
 
   useEffect(() => {
     setWallpaperMenu(false);
+    setSoundMenu(false);
   }, [conversationId]);
 
   useEffect(() => {
@@ -223,6 +229,30 @@ export default function ChatHeader({
         setFolderMenu((v) => !v);
       },
     });
+    const exportNameOf = (id: string) => {
+      const p = useApp.getState().profiles[id];
+      return p?.display_name ?? p?.username ?? "Someone";
+    };
+    const runExport = (format: "txt" | "html") => {
+      toast("Preparing export…", "info");
+      void downloadChatExport(conversationId, typeof title === "string" ? title : "Chat", exportNameOf, format).then(
+        (n) => toast(`Exported ${n} messages`, "success"),
+        () => toast("Export failed", "error"),
+      );
+    };
+    actions.push({ id: "export", label: "Export chat", Icon: Download, run: () => runExport("txt") });
+    actions.push({ id: "exportHtml", label: "Export chat (HTML)", Icon: Download, run: () => runExport("html") });
+    actions.push({
+      id: "sound",
+      label: "Notification sound",
+      Icon: Music,
+      active: !!chatSounds?.[conversationId],
+      run: () => {
+        haptic.light();
+        setMoreMenu(false);
+        setSoundMenu((v) => !v);
+      },
+    });
     actions.push({ id: "search", label: "Find in chat", Icon: Search, run: () => setSearch(true) });
     actions.push({ id: "saved", label: "Saved messages", Icon: Bookmark, run: () => setSaved(true) });
     actions.push({ id: "scratch", label: "Scratch note", Icon: StickyNote, run: () => setScratch(true) });
@@ -285,16 +315,17 @@ export default function ChatHeader({
 
   // tap anywhere outside the toolbar / menus closes them
   useEffect(() => {
-    if (!moreMenu && !wallpaperMenu && !folderMenu) return;
+    if (!moreMenu && !wallpaperMenu && !folderMenu && !soundMenu) return;
     const close = (e: PointerEvent) => {
       if ((e.target as HTMLElement | null)?.closest?.("[data-htool]")) return;
       setMoreMenu(false);
       setWallpaperMenu(false);
       setFolderMenu(false);
+      setSoundMenu(false);
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
-  }, [moreMenu, wallpaperMenu, folderMenu]);
+  }, [moreMenu, wallpaperMenu, folderMenu, soundMenu]);
 
   return (
     <header ref={headerRef} className="chat-header relative flex h-14 shrink-0 items-center gap-3 border-b border-black/25 bg-chat/90 px-3 shadow-sm backdrop-blur-xl max-md:h-[3.75rem] max-md:gap-2 max-md:border-white/[.06] max-md:pl-0.5">
@@ -395,6 +426,47 @@ export default function ChatHeader({
               >
                 <span className="size-3 rounded-full" style={{ background: folder.color }} />
                 {on ? `Remove from ${folder.name}` : folder.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {soundMenu && (
+        <div data-htool className="absolute top-[calc(100%-0.25rem)] right-2 z-50 max-h-[70dvh] w-60 animate-pop overflow-y-auto rounded-2xl bg-menu p-1.5 shadow-2xl ring-1 ring-white/10">
+          <div className="px-3 pt-2 pb-1 text-[11px] font-bold tracking-wide text-sub uppercase">Notification sound for this chat</div>
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-hover"
+            onClick={() => {
+              const next = { ...(chatSounds ?? {}) };
+              delete next[conversationId];
+              setLibPref("chatSounds", next);
+              setSoundMenu(false);
+              toast("Using the default sound", "success");
+            }}
+          >
+            <span className="flex-1">Default</span>
+            {!chatSounds?.[conversationId] && <span className="text-accent">✓</span>}
+          </button>
+          {MESSAGE_SOUNDS.map((s) => {
+            const on = chatSounds?.[conversationId] === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-hover"
+                onClick={() => {
+                  setLibPref("chatSounds", { ...(chatSounds ?? {}), [conversationId]: s.id as MessageSoundId });
+                  sfx.previewMessage(s.id);
+                  setSoundMenu(false);
+                  toast(`${s.label} set for this chat`, "success");
+                }}
+              >
+                <span className="flex-1">
+                  {s.label}
+                  <span className="block text-xs font-normal text-sub">{s.hint}</span>
+                </span>
+                {on && <span className="text-accent">✓</span>}
               </button>
             );
           })}
