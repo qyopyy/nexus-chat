@@ -46,6 +46,7 @@ import {
   type VaultShare,
 } from "@/lib/protect";
 import { breadcrumbs, cleanFolder, folderBytes, sameFolder } from "@/lib/driveFolders";
+import { folderSummaryText, planRootSort, routeUploadFolder, type SortMove } from "@/lib/driveAutoSort";
 import { UploadQueue, dedupeName, type UploadItem } from "@/lib/uploadQueue";
 import { beginUploadBusy } from "@/lib/updateGate";
 import { SHARE_BG_PRESETS, isHexColor, isShareImageUrl, shareBgCss, type ShareBg } from "@/lib/shareBg";
@@ -118,6 +119,16 @@ export default function Vault() {
   const [drag, setDrag] = useState(false);
   const [uploadKind, setUploadKind] = useState<VaultKind | "auto">("auto");
   const [uploadArtist, setUploadArtist] = useState("");
+  // Auto-sort (1.56.0): with "Upload as: Auto-detect", files dropped at the
+  // Drive root are routed by type — audio → Music, stems → Stems, images →
+  // Photos, video → Media, docs → Docs. Shared with the Drive app.
+  const [autoSort, setAutoSort] = useState<boolean>(() => {
+    try { return localStorage.getItem("nexus.drive.autosort.v1") !== "0"; } catch { return true; }
+  });
+  const destRef = useRef(new Map<string, string>());
+  const [sortOpen, setSortOpen] = useState(false);
+  const [sortUndo, setSortUndo] = useState<{ moves: SortMove[]; at: number } | null>(null);
+  const autoSortOn = autoSort && uploadKind === "auto";
   const pick = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -187,20 +198,28 @@ export default function Vault() {
     const batch = [...list];
     if (!batch.length) return;
     const targetFolder = cleanFolder(folder);
-    // duplicate names in this folder (or earlier in this batch) get a (1) suffix
-    const taken = new Set((files ?? []).filter((f) => sameFolder(f.folder, targetFolder)).map((f) => f.name));
+    // Duplicate names in the destination folder (or earlier in this batch)
+    // get a (1) suffix — tracked per folder, since auto-sort can split one
+    // batch across Music / Stems / Photos / Media / Docs.
+    const takenByFolder = new Map<string, Set<string>>();
+    const takenFor = (dest: string) => {
+      if (!takenByFolder.has(dest)) takenByFolder.set(dest, new Set((files ?? []).filter((f) => sameFolder(f.folder, dest)).map((f) => f.name)));
+      return takenByFolder.get(dest)!;
+    };
     const q = ensureQueue();
-    q.add(
-      batch.map((f) => {
-        const name = dedupeName(f.name, taken);
-        const file = name === f.name ? f : new File([f], name, { type: f.type, lastModified: f.lastModified });
-        return {
-          name,
-          size: f.size,
-          payload: { file, kind: uploadKind === "auto" ? guessVaultKind(f) : uploadKind, artist: uploadArtist.trim() || undefined, folderName: targetFolder },
-        };
-      }),
-    );
+    const entries = batch.map((f) => {
+      const kind = uploadKind === "auto" ? guessVaultKind(f) : uploadKind;
+      const folderName = routeUploadFolder({ name: f.name, mime: f.type, kind }, { targetFolder, autoSort: autoSortOn });
+      const name = dedupeName(f.name, takenFor(folderName));
+      const file = name === f.name ? f : new File([f], name, { type: f.type, lastModified: f.lastModified });
+      return { name, size: f.size, folderName, payload: { file, kind, artist: uploadArtist.trim() || undefined, folderName } };
+    });
+    const added = q.add(entries);
+    // remember each item's destination for the queue rows + summary toast
+    added.forEach((item, i) => {
+      const e = entries[i];
+      if (e) destRef.current.set(item.id, e.folderName);
+    });
     const startsBusyPeriod = !busyEndRef.current;
     if (startsBusyPeriod) busyEndRef.current = beginUploadBusy();
     q.start();
@@ -213,8 +232,11 @@ export default function Vault() {
       busyEndRef.current?.();
       busyEndRef.current = null;
       void load();
-      if (s.failed === 0 && s.cancelled === 0) toast(`${s.done} file${s.done === 1 ? "" : "s"} uploaded to Drive`, "success");
-      else toast(`Uploads finished: ${s.done} done${s.failed ? `, ${s.failed} failed` : ""}${s.cancelled ? `, ${s.cancelled} cancelled` : ""}`, s.failed ? "error" : "info");
+      // summary grouped by destination folder: "Uploaded · 3 → Music · 2 → Photos"
+      const doneEntries = q.snapshot().filter((i) => i.state === "done").map((i) => ({ folder: destRef.current.get(i.id) ?? "" }));
+      const byFolder = doneEntries.length ? folderSummaryText(doneEntries) : "";
+      if (s.failed === 0 && s.cancelled === 0) toast(byFolder ? `Uploaded · ${byFolder}` : `${s.done} file${s.done === 1 ? "" : "s"} uploaded to Drive`, "success");
+      else toast(`Uploads finished: ${s.done} done${byFolder ? ` (${byFolder})` : ""}${s.failed ? `, ${s.failed} failed` : ""}${s.cancelled ? `, ${s.cancelled} cancelled` : ""}`, s.failed ? "error" : "info");
       // finished rows clear away; failures stay in the panel for retry
       setHiddenQ((prev) => {
         const n = new Set(prev);
@@ -302,6 +324,31 @@ export default function Vault() {
     { id: "docs", label: "Docs" },
   ];
 
+  const sortPlan = useMemo(() => planRootSort(files ?? []), [files]);
+  useEffect(() => {
+    if (!sortUndo) return;
+    const t = setTimeout(() => setSortUndo(null), 30_000);
+    return () => clearTimeout(t);
+  }, [sortUndo]);
+
+  const applySort = async (moves: SortMove[]) => {
+    const doneMoves: SortMove[] = [];
+    for (const m of moves) if (await updateVault(m.id, { folder: m.to })) doneMoves.push(m);
+    setSortOpen(false);
+    if (doneMoves.length) {
+      setSortUndo({ moves: doneMoves, at: Date.now() });
+      toast(`Sorted ${doneMoves.length} file${doneMoves.length === 1 ? "" : "s"} into folders`, "success");
+    } else toast("Couldn't move those files", "error");
+    void load();
+  };
+  const undoSort = async () => {
+    if (!sortUndo) return;
+    for (const m of sortUndo.moves) await updateVault(m.id, { folder: m.from });
+    setSortUndo(null);
+    toast("Sort undone — files are back at the Drive root", "success");
+    void load();
+  };
+
   const visibleQ = qItems.filter((i) => !hiddenQ.has(i.id));
   const qDone = qItems.filter((i) => i.state === "done").length;
   const qActive = qItems.some((i) => i.state === "queued" || i.state === "uploading");
@@ -326,7 +373,7 @@ export default function Vault() {
 
       {drag && (
         <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-2xl border-2 border-dashed border-accent bg-accent/10 text-sm font-bold text-accent">
-          Drop to upload{folder ? ` into “${folder}”` : ""}
+          Drop to upload{folder ? ` into “${folder}”` : autoSortOn ? " — auto-sorted by type" : ""}
         </div>
       )}
 
@@ -414,11 +461,31 @@ export default function Vault() {
                 placeholder="Artist credit (optional)"
                 className="w-full rounded-lg border border-line bg-transparent px-3 py-1.5 text-xs outline-none focus:border-accent"
               />
+              <label className="flex items-start gap-2 text-xs">
+                <input
+                  type="checkbox"
+                  checked={autoSort}
+                  disabled={uploadKind !== "auto"}
+                  onChange={(e) => {
+                    setAutoSort(e.target.checked);
+                    try { localStorage.setItem("nexus.drive.autosort.v1", e.target.checked ? "1" : "0"); } catch { /* ignore */ }
+                  }}
+                  className="mt-0.5 size-4 shrink-0"
+                />
+                <span>
+                  <span className="font-semibold">Auto-sort into folders</span>
+                  <span className="block text-[11px] text-faint">
+                    {uploadKind === "auto"
+                      ? "Files added at the Drive root are filed by type: audio → Music, stems → Stems, images → Photos, video → Media, docs → Docs. A folder you're browsing in always wins."
+                      : "Works with “Upload as: Auto-detect”."}
+                  </span>
+                </span>
+              </label>
               <p className="text-[11px] text-faint">Applies to the next files you add.</p>
             </div>
           )}
         </div>
-        <span className="text-xs text-sub">or drop files anywhere on this page{folder ? ` — into “${folder}”` : ""} · any format · private share links</span>
+        <span className="text-xs text-sub">or drop files anywhere on this page{folder ? ` — into “${folder}”` : autoSortOn ? " — auto-sorted by type" : ""} · any format · private share links</span>
       </div>
 
       {visibleQ.length > 0 && (
@@ -434,7 +501,10 @@ export default function Vault() {
           </div>
           {visibleQ.map((item) => (
             <div key={item.id} className="flex items-center gap-2 text-xs">
-              <span className="min-w-0 flex-1 truncate">{item.name}</span>
+              <span className="min-w-0 flex-1 truncate">
+                {item.name}
+                {destRef.current.has(item.id) && <span className="text-sub"> → {destRef.current.get(item.id) || "Drive root"}</span>}
+              </span>
               {item.state === "uploading" && (
                 <div className="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-black/30">
                   <div className="h-full bg-accent transition-all" style={{ width: `${item.progress * 100}%` }} />
@@ -514,6 +584,15 @@ export default function Vault() {
         >
           <FolderOpen className="size-4" /> New folder
         </button>
+        {sortPlan.length > 0 && (
+          <button
+            onClick={() => setSortOpen(true)}
+            className="flex items-center gap-1 rounded-full bg-hover px-3 py-2 text-sm font-semibold hover:bg-active"
+            title="File the loose files at the Drive root into Music / Stems / Photos / Media / Docs by type"
+          >
+            🗂️ Sort {sortPlan.length} root file{sortPlan.length === 1 ? "" : "s"}
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
@@ -669,6 +748,22 @@ export default function Vault() {
         </div>
       )}
 
+      {sortUndo && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line/70 bg-hover/40 px-3 py-2 text-sm">
+          <span>
+            Sorted {sortUndo.moves.length} file{sortUndo.moves.length === 1 ? "" : "s"}: {folderSummaryText(sortUndo.moves.map((m) => ({ folder: m.to })))}
+          </span>
+          <button onClick={() => void undoSort()} className="rounded-full bg-side px-3 py-1.5 text-xs font-bold hover:bg-active">
+            Undo
+          </button>
+          <button onClick={() => setSortUndo(null)} className="ml-auto text-xs text-sub hover:text-txt">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {sortOpen && <SortDialog moves={sortPlan} onClose={() => setSortOpen(false)} onApply={(moves) => void applySort(moves)} />}
+
       {editFor && (
         <EditDialog
           f={editFor}
@@ -709,6 +804,63 @@ export default function Vault() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** "Sort existing files" (1.56.0): propose metadata-only moves for the
+ *  loose files at the Drive root, grouped by destination folder. */
+function SortDialog({ moves, onClose, onApply }: { moves: SortMove[]; onClose: () => void; onApply: (moves: SortMove[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  const groups = useMemo(() => {
+    const map = new Map<string, SortMove[]>();
+    for (const m of moves) map.set(m.to, [...(map.get(m.to) ?? []), m]);
+    return [...map.entries()].sort((a, b) => b[1].length - a[1].length);
+  }, [moves]);
+  return (
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" onClick={onClose}>
+      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl bg-chat p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2">
+          <h3 className="min-w-0 flex-1 text-lg font-bold">Sort root files by type</h3>
+          <button onClick={onClose} className="grid size-8 place-items-center rounded-full hover:bg-hover" aria-label="Close">
+            <X className="size-5" />
+          </button>
+        </div>
+        <p className="mt-1 text-sm text-sub">
+          {moves.length} file{moves.length === 1 ? "" : "s"} at the Drive root can be filed automatically. Only the folder label changes — no file is
+          re-uploaded or renamed, and you can undo right after.
+        </p>
+        <div className="mt-4 space-y-3">
+          {groups.map(([folder, list]) => (
+            <div key={folder}>
+              <div className="text-xs font-bold tracking-wide text-sub uppercase">
+                → {folder} · {list.length}
+              </div>
+              <ul className="mt-1 space-y-0.5 text-sm">
+                {list.slice(0, 8).map((m) => (
+                  <li key={m.id} className="truncate text-sub">{m.name}</li>
+                ))}
+                {list.length > 8 && <li className="text-xs text-faint">…and {list.length - 8} more</li>}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <div className="mt-5 flex gap-2">
+          <button onClick={onClose} className="flex-1 rounded-full bg-hover py-2.5 font-bold hover:bg-active">
+            Cancel
+          </button>
+          <button
+            disabled={busy || !moves.length}
+            onClick={() => {
+              setBusy(true);
+              onApply(moves);
+            }}
+            className="flex-1 rounded-full bg-accent py-2.5 font-bold text-white disabled:opacity-50"
+          >
+            {busy ? "Sorting…" : `Sort ${moves.length} file${moves.length === 1 ? "" : "s"}`}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

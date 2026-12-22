@@ -17,6 +17,7 @@ import { ModerationControls } from "@/components/admin/ModTools";
 import RiderDesk from "@/components/admin/RiderDesk";
 import AdminSafety from "@/components/admin/AdminSafety";
 import AdminDesk from "@/components/admin/AdminDesk";
+import AdminManage from "@/components/admin/AdminManage";
 import AdminOps from "@/components/admin/AdminOps";
 import NexusHealth from "@/components/admin/NexusHealth";
 import AdminPresents from "@/components/admin/AdminPresents";
@@ -41,7 +42,7 @@ import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import type { AdminAction, AdminUserRow, Profile } from "@/lib/types";
 
-type Tab = "overview" | "desk" | "ops" | "health" | "members" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev" | "developers" | "rider";
+type Tab = "overview" | "desk" | "ops" | "health" | "members" | "manage" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev" | "developers" | "rider";
 const EMPTY: string[] = [];
 
 export default function AdminPanel({ focusUser }: { focusUser: string | null }) {
@@ -62,6 +63,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
     { id: "ops", label: "Ops", icon: <Gauge className="size-4" />, min: 2 },
     { id: "health", label: "Health", icon: <Activity className="size-4" />, min: 2 },
     { id: "members", label: "Members", icon: <Users className="size-4" />, min: 2 },
+    { id: "manage", label: "Manage", icon: <Users className="size-4" />, min: 2 },
     { id: "safety", label: "Safety", icon: <Ban className="size-4" />, min: 2 },
     { id: "tickets", label: "Tickets", icon: <LifeBuoy className="size-4" />, min: 2 },
     { id: "reports", label: openReports ? `Reports (${openReports})` : "Reports", icon: <Flag className="size-4" />, min: 2 },
@@ -121,6 +123,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
       {tab === "ops" && rank >= 2 && <AdminOps rank={rank} onOpen={(next) => setTab(next)} />}
       {tab === "health" && rank >= 2 && <NexusHealth />}
       {tab === "members" && <Members key={jump?.n ?? 0} rank={rank} focusUser={jump?.id ?? focusUser} initialQuery={jump?.q ?? ""} />}
+      {tab === "manage" && <AdminManage me={me?.id ?? ""} rank={rank} />}
       {tab === "safety" && <AdminSafety />}
       {tab === "reports" && (
         <ReportsTab

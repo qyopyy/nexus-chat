@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { fmtBytes, fmtDuration, listShares, listVault, removeVault, updateVault, vaultIsUnlimited, vaultLimitLabel, vaultUsage, type VaultFile, type VaultShare } from "@/lib/protect";
 import { baseName, breadcrumbs, childFolders, cleanFolder, filesIn, folderBytes, isLossless, joinPath, matchDriveFile, parseStreamUrl, playableKind, sameFolder, type DriveFilter } from "@/lib/driveFolders";
 import { dedupeName } from "@/lib/uploadQueue";
+import { planRootSort, routeUploadFolder, type SortMove } from "@/lib/driveAutoSort";
 import { fmtEta } from "@/lib/driveTus";
 import { addFiles, cancel, clearFinished, forgetUnfinished, guardUnload, pause, pauseAll, resume, resumeAll, unfinished, useDrive } from "@/lib/driveStore";
 import { deviceStorage, isOffline, offlineList, offlineSupported, removeOffline, saveOffline } from "@/lib/driveOffline";
@@ -162,6 +163,12 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     }
   });
   const [made, setMade] = useState<string[]>([]);
+  // Auto-sort (1.56.0): loose files added at the Drive root are filed by
+  // type (Music / Stems / Photos / Media / Docs). Shared with Studio Drive.
+  const [autoSort, setAutoSort] = useState<boolean>(() => {
+    try { return localStorage.getItem("nexus.drive.autosort.v1") !== "0"; } catch { return true; }
+  });
+  const [sortUndo, setSortUndo] = useState<SortMove[] | null>(null);
   const [play, setPlay] = useState<PlayItem | null>(null);
   const [shareFor, setShareFor] = useState<VaultFile | null>(null);
   const [shares, setShares] = useState<VaultShare[]>([]);
@@ -192,10 +199,13 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     // duplicate names in the target folder (or earlier in this batch) get a (1) suffix
     const takenByFolder = new Map<string, Set<string>>();
     const renamed = list.map(({ file, folder }) => {
-      const f = cleanFolder(folder);
+      // auto-sort only re-routes loose files at the root; a chosen folder or
+      // a dropped folder tree always keeps its structure
+      const dest = routeUploadFolder({ name: file.name, mime: file.type }, { targetFolder: folder, autoSort });
+      const f = cleanFolder(dest);
       if (!takenByFolder.has(f)) takenByFolder.set(f, new Set((files ?? []).filter((x) => sameFolder(x.folder, f)).map((x) => x.name)));
       const name = dedupeName(file.name, takenByFolder.get(f)!);
-      return { file: name === file.name ? file : new File([file], name, { type: file.type, lastModified: file.lastModified }), folder };
+      return { file: name === file.name ? file : new File([file], name, { type: file.type, lastModified: file.lastModified }), folder: dest };
     });
     const n = addFiles(renamed);
     if (n) {
@@ -207,6 +217,26 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const openShare = async (f: VaultFile) => {
     setShares(await listShares([f.id]));
     setShareFor(f);
+  };
+
+  const sortPlan = useMemo(() => planRootSort(files ?? []), [files]);
+  const applyRootSort = async () => {
+    if (!sortPlan.length) return;
+    if (!confirm(`Sort ${sortPlan.length} loose file${sortPlan.length === 1 ? "" : "s"} at the Drive root into type folders (Music / Stems / Photos / Media / Docs)? Only the folder label changes — nothing re-uploads, and you can undo.`)) return;
+    const doneMoves: SortMove[] = [];
+    for (const m of sortPlan) if (await updateVault(m.id, { folder: m.to })) doneMoves.push(m);
+    if (doneMoves.length) {
+      setSortUndo(doneMoves);
+      toast(`Sorted ${doneMoves.length} file${doneMoves.length === 1 ? "" : "s"}`, "success");
+    } else toast("Couldn't move those files", "error");
+    void load();
+  };
+  const undoRootSort = async () => {
+    if (!sortUndo) return;
+    for (const m of sortUndo) await updateVault(m.id, { folder: m.from });
+    setSortUndo(null);
+    toast("Sort undone", "success");
+    void load();
   };
 
   const folders = useMemo(() => childFolders(files ?? [], path, made), [files, path, made]);
@@ -312,7 +342,45 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                 <button onClick={() => pickDir.current?.click()} className={cn(quiet, "inline-flex items-center gap-1.5 !px-3")} aria-label="Upload a folder">
                   <FolderSync className="size-4" />
                 </button>
+                <button
+                  onClick={() => {
+                    const next = !autoSort;
+                    setAutoSort(next);
+                    try { localStorage.setItem("nexus.drive.autosort.v1", next ? "1" : "0"); } catch { /* ignore */ }
+                  }}
+                  className={cn(quiet, "inline-flex items-center gap-1.5 !px-3 text-xs", autoSort && "ring-1 ring-sky-400/60")}
+                  aria-pressed={autoSort}
+                  title="Auto-sort: loose files added at the Drive root are filed by type — audio → Music, stems → Stems, images → Photos, video → Media, docs → Docs"
+                >
+                  🗂️ Auto-sort {autoSort ? "on" : "off"}
+                </button>
+                {!path && sortPlan.length > 0 && (
+                  <button
+                    onClick={() => void applyRootSort()}
+                    className={cn(quiet, "inline-flex items-center gap-1.5 !px-3 text-xs")}
+                    title="Move the loose files at the Drive root into type folders (folder label only — nothing re-uploads)"
+                  >
+                    Sort {sortPlan.length} root file{sortPlan.length === 1 ? "" : "s"}
+                  </button>
+                )}
               </div>
+
+              {sortUndo && (
+                <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-menu px-3 py-2 text-sm">
+                  <span>
+                    Sorted {sortUndo.length} file{sortUndo.length === 1 ? "" : "s"} into type folders.
+                  </span>
+                  <button
+                    onClick={() => void undoRootSort()}
+                    className="rounded-full bg-hover px-3 py-1 text-xs font-bold hover:bg-active"
+                  >
+                    Undo
+                  </button>
+                  <button onClick={() => setSortUndo(null)} className="ml-auto text-xs text-sub hover:text-txt">
+                    Dismiss
+                  </button>
+                </div>
+              )}
 
               <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="File type">
                 {(["all", "starred", "audio", "video", "image", "pdf"] as DriveFilter[]).map((id) => (
