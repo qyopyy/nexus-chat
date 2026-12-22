@@ -19,11 +19,13 @@ export default function WumpRoutesPanel({ headingPoints }: { headingPoints: { la
   const [routes, setRoutes] = useState<SavedRoute[]>([]);
   const [links, setLinks] = useState<RouteLink[]>([]);
   const [title, setTitle] = useState("");
+  const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     const [saved, shared] = await Promise.all([myRoutes(), myRouteLinks()]);
     setRoutes(saved);
     setLinks(shared);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -73,11 +75,25 @@ export default function WumpRoutesPanel({ headingPoints }: { headingPoints: { la
             Save heading path ({headingPoints.length})
           </button>
         </div>
+        {loading ? (
+          <div className="animate-pulse space-y-2" aria-label="Loading saved paths">
+            {[0, 1].map((i) => (
+              <div key={i} className="rounded-xl bg-black/25 px-3 py-2.5">
+                <div className="h-3.5 w-1/2 rounded bg-white/10" />
+                <div className="mt-2 h-3 w-2/3 rounded bg-white/5" />
+              </div>
+            ))}
+          </div>
+        ) : routes.length === 0 ? (
+          <p className="rounded-xl bg-black/25 px-3 py-2.5 text-xs leading-relaxed text-sub">
+            No saved paths yet. Save your trail or a heading path above and it will show up here, ready to share.
+          </p>
+        ) : null}
         <ul className="space-y-2">
           {routes.map((route) => {
             const live = links.filter((link) => link.route_id === route.id);
             return (
-              <li key={route.id} className="rounded-xl bg-black/25 px-3 py-2 text-xs">
+              <li key={route.id} className="rounded-xl bg-black/25 px-3 py-2 text-xs ring-1 ring-white/5 transition hover:bg-black/35">
                 <div className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate font-semibold">{route.title}</span>
                   <span className="text-sub">{route.source === "trail" ? "Trail" : "Heading"} · {route.points.length} pts</span>

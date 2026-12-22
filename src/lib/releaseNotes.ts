@@ -6,8 +6,20 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.40.0",
+  version: "1.41.0",
   items: [
+      {
+      title: "Wump map moves with one finger 🗺️",
+      body: "The Wump map no longer asks you to hold two fingers down to move it. One finger pans, a pinch zooms — like every other map on your phone. The change applies to the Wump map everywhere it appears, in normal and car mode alike.",
+    },
+    {
+      title: "Bus & rail checks inside Wump 🚆🚌",
+      body: "Wump has a new Bus & rail panel: type two stations or towns and get real journeys from menetrendek.hu, split clearly into Rail and Bus with filter chips (All / Rail / Bus / Direct), journey times, changes, fares, and colour-coded legs so you can see exactly which train or bus each part rides. Departure boards on Nexus Map are grouped the same way — Rail first, then Bus & road — with the next departure highlighted, skeleton loading, and a proper Try again button when the timetable doesn't answer.",
+    },
+    {
+      title: "Recent routes + favourite stops ⭐",
+      body: "Every route you check — in Wump or in the Nexus Map journey planner — is remembered under Recent routes, so the trip home is one tap away. On any stop's departure board, tap 📌 Save stop and that stop joins your favourite stops in Wump, where each one expands to its next departures with the soonest ride marked Next. Saved paths in Wump also load more gracefully now, with skeletons while they fetch and a friendly empty state.",
+    },
     {
       title: "Nexus Teams are here 🏆",
       body: "Apps → Teams: create a crew with a name, colour and emoji, and it gets its own 4-digit invite code and vanity link — nexusproject.cc/team/CODE. Anyone with the code joins instantly. Owners and admins can send invite DMs to friends (pick from your friends list or send to all of them): each friend gets a team card with a Join button right in your DM. Blocks and DM privacy are always respected, invites are capped per send, and strangers can't be spammed — the picker only offers friends. Teams have roles (owner / admin / member), a pinned announcement, member management, a regenerable code, and a team badge on your profile. Until the one-time server setup lands, teams are kept on your device and sync afterwards — invite DMs send for real either way.",

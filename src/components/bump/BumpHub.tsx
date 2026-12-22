@@ -97,6 +97,7 @@ import WumpWilds from "./WumpWilds";
 import WumpLiveSharePanel from "./WumpLiveSharePanel";
 import WumpSafetyPanel from "./WumpSafetyPanel";
 import WumpRoutesPanel from "./WumpRoutesPanel";
+import WumpTransitPanel from "./WumpTransitPanel";
 import {
   NUDGE_EMOJI,
   subscribeWumpNudges,
@@ -1137,6 +1138,7 @@ export default function BumpHub({
             {me && <WumpSafetyPanel me={me} friendIds={friendIds} />}
             <WumpLiveSharePanel lat={myLat} lng={myLng} places={savedPlaces} onHeadingPath={setHeadingPath} />
             <WumpRoutesPanel headingPoints={headingPath} />
+            <WumpTransitPanel />
             {showOnboarding && privacy && (
               <WumpOnboarding
                 precision={privacy.wump_precision}

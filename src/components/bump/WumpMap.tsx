@@ -539,8 +539,7 @@ export default function WumpMap({
         if (cancelled || !wrapRef.current) return;
         LRef.current = L;
         const center: [number, number] = myLat != null && myLng != null ? [myLat, myLng] : [47.4979, 19.0402];
-        const carNow = document.documentElement.classList.contains("car-mode");
-        const { map, setStyle } = await newWumpGlMap(wrapRef.current, center, myLat != null ? 15 : 12, mapStyle, { cooperativeGestures: !carNow });
+        const { map, setStyle } = await newWumpGlMap(wrapRef.current, center, myLat != null ? 15 : 12, mapStyle);
         if (cancelled) {
           map.remove();
           return;

@@ -27,7 +27,7 @@ export default function WumpExplorePanel({
   const gps = live ? [fixQualityLabel(accuracyM), accuracyLabel(accuracyM)].filter(Boolean).join(" · ") : null;
 
   return (
-    <section className={cn("overflow-visible rounded-2xl bg-side ring-1 ring-white/5", className)}>
+    <section className={cn("overflow-visible rounded-2xl bg-side shadow-lg shadow-black/20 ring-1 ring-white/5 transition hover:ring-white/10", className)}>
       <div className="flex items-start gap-3 px-4 py-3.5">
         <div className="relative grid size-11 shrink-0 place-items-center">
           <svg viewBox="0 0 44 44" className="absolute inset-0 size-11 -rotate-90" aria-hidden>
@@ -75,10 +75,11 @@ export default function WumpExplorePanel({
               <span
                 key={mark}
                 className={cn(
-                  "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
-                  pct >= mark ? "bg-emerald-400/15 text-emerald-200" : "bg-white/5 text-sub",
+                  "rounded-full px-1.5 py-0.5 text-[10px] font-semibold transition",
+                  pct >= mark ? "bg-emerald-400/15 text-emerald-200 ring-1 ring-emerald-300/25" : "bg-white/5 text-sub",
                 )}
               >
+                {pct >= mark ? "✓ " : ""}
                 {mark}%
               </span>
             ))}
