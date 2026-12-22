@@ -81,6 +81,7 @@ export const qualityByKey = (k: string | null | undefined): SnapQuality => SNAP_
 export const SNAP_RATIOS: { key: string; label: string; r: number | null }[] = [
   { key: "full", label: "Full", r: null },
   { key: "3:4", label: "3:4", r: 3 / 4 },
+  { key: "4:5", label: "4:5", r: 4 / 5 },
   { key: "9:16", label: "9:16", r: 9 / 16 },
   { key: "1:1", label: "1:1", r: 1 },
   { key: "4:3", label: "4:3", r: 4 / 3 },
@@ -234,7 +235,7 @@ export function isMissingRpc(err: unknown): boolean {
 }
 
 /** self-timer choices in seconds (0 = off) */
-export const SNAP_TIMERS = [0, 3, 10] as const;
+export const SNAP_TIMERS = [0, 3, 5, 10] as const;
 export const parseTimer = (raw: string | null | undefined): number => {
   const n = Number(raw);
   return (SNAP_TIMERS as readonly number[]).includes(n) ? n : 0;

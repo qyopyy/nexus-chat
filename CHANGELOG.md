@@ -1,5 +1,31 @@
 # Changelog
 
+## December 22, 2026 — Nexus Snap: 20 camera features (1.55.0)
+
+Martin asked for 20 more features in the Nexus Snap camera. No migration, no new secrets/env, mobile shell stays 1.48.0. New pure lib `src/lib/snapPro.ts` (15 tests) carries the logic; the camera, gallery and settings wire it in.
+
+- **Live histogram.** Pro panel toggle; a tiny copy of the preview is sampled ~3×/s into 64-bin RGB + luminance histograms (`histogramBins`) with an exposure hint when the frame reads very dark or blown out.
+- **Burst mode.** Off/3/5/10 from the Pro panel (or the shutter): frames are captured through a new collect path in `takePhoto`; the first opens as the shot, the rest enqueue and upload in the background via the existing Snap queue.
+- **Photobooth strip.** Four frames with a 3 s countdown each, stitched by `stripLayout` into a bordered strip with a Nexus footer; the singles are saved too. If stitching fails, the first frame is shown with an honest toast.
+- **Collage maker.** Snap Gallery → Collage: pick 2–4 photos, `collageLayout` grids them (3 = one wide + two small) cover-fit on a 1200² canvas, saved back into the Snap folder via `uploadVault`.
+- **QR scanner mode.** Toolbar/Pro toggle using the browser `BarcodeDetector` (Chrome/Edge/Android); `qrAction` classifies links (the only kind offered as a tappable href), Wi-Fi, tel, mailto and text, with a "check links" warning. Browsers without the API get a plain fail-soft message.
+- **Beauty slider.** `applyBeauty` blends skin-weighted pixels toward a double box-blur, so skin smooths while eyes/hair/backgrounds stay sharp. Baked into the photo, labelled in-panel.
+- **Portrait blur.** `applyPortraitBlur`: centre ellipse sharp, corners blended into a blurred copy — a simulation, and the UI says so.
+- **Night boost.** `applyNightBoost` gamma lift (shadows more than highlights) baked in, with a matching live preview filter.
+- **Draggable stickers.** Up to 6 emoji placed anywhere on the preview (drag while the Pro panel is open), drawn into the capture at the same relative spot/size via `placedStickerPx`.
+- **Draw & text editor.** New `SnapEdit` on the shot screen: freehand strokes (colour + brush size), one placed text label, undo/clear, flattened to a new JPEG that becomes the shot (and re-saves under auto-save).
+- **Session filmstrip.** Captures from this session line up above the shutter; tap to re-open one as the shot, ✕ to drop it from the strip.
+- **Capture details.** A Details action on the shot (and a details strip in the gallery viewer) listing size, dimensions, format, effect/ratio/quality/camera/zoom from `captureDetails` — only facts Snap actually knows; no fake EXIF.
+- **Self-timer 5 s.** `SNAP_TIMERS` is now 0/3/5/10 (existing timer test updated to the new cycle).
+- **4:5 portrait ratio.** Added to `SNAP_RATIOS` — the Gram feed crop, available everywhere ratios are offered.
+- **True-view selfies.** The front preview now follows the Selfies (Natural/Mirrored) setting instead of always mirroring, so the preview matches the saved photo.
+- **Voice shutter.** Speech recognition where the browser offers it (Chrome/Edge): "cheese / snap / photo / capture / smile / shoot" fires the shutter (`isShutterWord`, whole-word match). Photo mode only; unsupported browsers get a fail-soft toast.
+- **Silent shutter.** New `silentShutter` pref + Settings switch + Pro chip: one switch mutes shutter sound, vibration and screen flash together.
+- **Memories — On this day.** The gallery surfaces captures from the same month/day in earlier years (`onThisDay`, `memoryLabel`) in their own row.
+- **To Story / To Gram.** The shot screen posts straight through Gram's own `uploadMedia` + `createStory`/`createPost`, so Shield/scan checks apply as usual.
+- **Save a copy to Drive → Photos.** Reuses `savePhotoToDrive`/`PHOTOS_FOLDER` from the 1.51 photo work — the camera's own copy stays in the Snap folder.
+- Tests: `snapPro.test.mts` adds 15 (histogram, blur, skin weight, beauty, portrait, night, burst cycle, strip/collage layout, QR actions, shutter words, placed stickers, details, memories, exposure hint); the snap timer test follows the new 3/5/10 cycle. Typecheck, full suite (1,356) and production build pass.
+
 ## December 22, 2026 — Mega batch: Gram ×50, Wump ×30, Chat ×20, servers, music tools; floating Guide button removed (1.54.0)
 
 Martin's hour-long mega batch. No migration, no new secrets/env, mobile shell stays 1.48.0. (1.53.0 is tonight's separate midnight batch.)
