@@ -8,12 +8,13 @@ import { SetlistTool } from "./SetlistTool";
 import { BudgetTool, FocusTool, HabitsTool, InvoiceTool, KeyTool, RolloutTool, TempoTool } from "./StudioTools";
 import { ContrastTool, PasswordTool, TextTool, WorldClockTool } from "./LifeTools";
 import { BirthdaysTool, DataExportTool, GuestbookTool, MoodTool, PollTemplatesTool, ScheduledTool, StatusWidgetTool } from "./SocialTools";
+import { CountdownsTool, DebtPayoffTool, DecisionTool, PracticeTool, SongStructureTool } from "./PowerTools2";
 
 export const POWER_SECTIONS = [
-  { id: "plan", label: "Plan & organise", tools: ["kanban", "meeting", "event", "packing", "flashcards"] },
-  { id: "create", label: "Create & perform", tools: ["setlist", "tempo", "key", "rollout"] },
-  { id: "money", label: "Money & focus", tools: ["budget", "habits", "focus", "invoice"] },
-  { id: "life", label: "Everyday", tools: ["password", "text", "worldclock", "contrast", "statuswidget", "dataexport"] },
+  { id: "plan", label: "Plan & organise", tools: ["kanban", "meeting", "event", "packing", "flashcards", "countdowns"] },
+  { id: "create", label: "Create & perform", tools: ["setlist", "tempo", "key", "rollout", "songstructure", "practice"] },
+  { id: "money", label: "Money & focus", tools: ["budget", "habits", "focus", "invoice", "debtpayoff"] },
+  { id: "life", label: "Everyday", tools: ["password", "text", "worldclock", "contrast", "statuswidget", "dataexport", "decision"] },
   { id: "social", label: "Chat & people", tools: ["scheduled", "guestbook", "mood", "polls", "birthdays"] },
 ] as const;
 
@@ -39,10 +40,10 @@ export default function PowerDesk() {
         </nav>
       </header>
       <main className="mx-auto grid max-w-6xl gap-4 px-3 py-4 sm:px-5">
-        {section === "plan" && (<><KanbanTool /><MeetingTool /><EventTool /><PackingTool /><FlashcardsTool /></>)}
-        {section === "create" && (<><SetlistTool /><TempoTool /><KeyTool /><RolloutTool /></>)}
-        {section === "money" && (<><BudgetTool /><HabitsTool /><FocusTool /><InvoiceTool /></>)}
-        {section === "life" && (<><PasswordTool /><TextTool /><WorldClockTool /><ContrastTool /><StatusWidgetTool /><DataExportTool /></>)}
+        {section === "plan" && (<><KanbanTool /><MeetingTool /><EventTool /><PackingTool /><FlashcardsTool /><CountdownsTool /></>)}
+        {section === "create" && (<><SetlistTool /><TempoTool /><KeyTool /><RolloutTool /><SongStructureTool /><PracticeTool /></>)}
+        {section === "money" && (<><BudgetTool /><HabitsTool /><FocusTool /><InvoiceTool /><DebtPayoffTool /></>)}
+        {section === "life" && (<><PasswordTool /><TextTool /><WorldClockTool /><ContrastTool /><StatusWidgetTool /><DataExportTool /><DecisionTool /></>)}
         {section === "social" && (<><ScheduledTool /><GuestbookTool /><MoodTool /><PollTemplatesTool /><BirthdaysTool /></>)}
       </main>
     </div>

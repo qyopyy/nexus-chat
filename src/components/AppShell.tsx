@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import { useApp, openModal, toast } from "@/store/app";
+import { useChat } from "@/store/chat";
 import { initCallEngine } from "@/lib/call";
 import { useRealtime } from "@/lib/realtime";
 import { joinSpace, loadProfiles, openConversation, refreshChatList, refreshFriends, refreshSpaces, refreshUnread } from "@/lib/data";
@@ -230,6 +231,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
     const g = q.get("g");
     const join = q.get("join");
     const teamjoin = q.get("teamjoin");
+    const msgParam = q.get("msg");
     const beatSong = q.get("beat");
     const gift = q.get("gift");
     const addbot = q.get("addbot");
@@ -287,6 +289,23 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
       void joinSpace(join).then((err) => {
         if (err) toast(err, "error");
         else toast("Joined the server", "success");
+      });
+    } else if (msgParam) {
+      window.history.replaceState(null, "", "/");
+      void import("@/lib/messageLink").then(({ parseMessageLinkParam }) => {
+        const target = parseMessageLinkParam(msgParam);
+        if (!target) return;
+        const st = useApp.getState();
+        const inChats = st.chatList.some((c) => c.id === target.conversationId);
+        let spaceId: string | null = null;
+        if (!inChats) {
+          for (const [sid, list] of Object.entries(st.channels)) {
+            if (list.some((c) => c.id === target.conversationId)) spaceId = sid;
+          }
+        }
+        useApp.setState({ hub: null, mobileTab: spaceId ? "spaces" : "chats" });
+        openConversation(target.conversationId, spaceId);
+        window.setTimeout(() => useChat.setState({ jumpTo: target.messageId }), 350);
       });
     } else if (teamjoin && /^\d{4}$/.test(teamjoin)) {
       window.history.replaceState(null, "", "/");

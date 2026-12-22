@@ -80,7 +80,7 @@ export default function SnapSettings({ onClose }: { onClose: () => void }) {
     setBusy(true);
     const r = await checkForUpdateNow();
     setBusy(false);
-    toast(r === "offline" ? "Couldn't check. Are you online?" : r === "latest" ? "You have the newest version." : "Updating…", r === "offline" ? "error" : "success");
+    toast(r === "offline" ? "Couldn't check. Are you online?" : r === "latest" ? "You have the newest version." : r === "deferred" ? "Update found — it will wait until you're not busy. Refresh when ready." : "Updating…", r === "offline" ? "error" : "success");
   };
 
   const confirm = (k: "signout" | "clear" | "reset", run: () => void | Promise<void>) => {

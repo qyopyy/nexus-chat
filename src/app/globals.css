@@ -147,6 +147,20 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
   transition-duration: 0.001ms !important;
 }
 
+/* Accessibility pack (1.42.0) — toggled from Settings → Appearance. */
+html.a11y-underline-links [data-mid] a {
+  text-decoration: underline !important;
+  text-underline-offset: 3px;
+}
+html.a11y-strong-focus :focus-visible {
+  outline: 3px solid var(--color-accent, #5865f2) !important;
+  outline-offset: 2px !important;
+}
+html.a11y-solid body::before {
+  filter: none !important;
+  opacity: 0.35;
+}
+
 * { scrollbar-width: thin; scrollbar-color: rgb(0 0 0 / .45) transparent; }
 *::-webkit-scrollbar { width: 8px; height: 8px; }
 *::-webkit-scrollbar-thumb { background: rgb(0 0 0 / .45); border-radius: 8px; }

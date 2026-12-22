@@ -6,9 +6,89 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.41.0",
+  version: "1.42.0",
   items: [
-      {
+    {
+      title: "Updates now wait for you — no more surprise refreshes 🔄",
+      body: "Nexus used to refresh itself the moment a new version landed — even mid-conversation, and it could drop you out of a voice call. Not anymore. When a new version is ready you get a quiet pill: “Update available — refresh when ready”. Nothing reloads until YOU tap Refresh (or refresh the page yourself). During a voice or video call, a screen share, a recording, or while a file is uploading or a message is still sending, the update doesn't even ask — it waits silently and only shows the pill once you're free. Checking for updates by hand now tells you honestly if one is waiting for a quieter moment.",
+    },
+    {
+      title: "Word Grid — a daily five-letter duel 🟩",
+      body: "Games → Word Grid: guess the day's five-letter Nexus word in six tries with green/yellow feedback and a proper on-screen keyboard. Everyone gets the same word each day, and a fresh puzzle lands at midnight. Wins feed your game scores like every other Nexus game.",
+    },
+    {
+      title: "Pixel Logic — picture crosswords 🖼️",
+      body: "Games → Pixel Logic: classic nonogram puzzles — fill the cells the number clues describe and a picture appears (heart, music note, rocket, skull, crown). Fill or mark mode, three mistakes ends the run, and finishing faster scores more.",
+    },
+    {
+      title: "Color Flood 🌊",
+      body: "Games → Color Flood: flood the whole board from the top-left corner in 22 taps or fewer. Pick your colour, watch the flood spread, and plan two moves ahead — the fewer taps, the bigger the score.",
+    },
+    {
+      title: "Type Rush — how fast are your fingers? ⌨️",
+      body: "Games → Type Rush: type real Nexus-flavoured passages against the clock with live words-per-minute and accuracy. Clean fast runs score big; sloppy ones don't — backspace is allowed, pride is not.",
+    },
+    {
+      title: "Daily Challenge in the Games hub 🏆",
+      body: "The Games hub now opens with a Daily Challenge card: one featured game a day on a rotating roster, a Play button, and a streak flame that counts the days you've shown up. Today's challenge is marked done the moment you play it from the card.",
+    },
+    {
+      title: "Countdowns in Power Desk ⏳",
+      body: "Power Desk → Plan: countdowns for releases, gigs and birthdays with big day numbers and get-ready milestones (30 days out, a week out, tomorrow, today!). Saved on your device, sorted soonest-first.",
+    },
+    {
+      title: "Song structure planner 🧱",
+      body: "Power Desk → Create: stack Intro / Verse / Chorus / Bridge / Drop sections, drag the order around, and see the energy curve and the exact runtime at your BPM before you bounce. A verdict line tells you if the shape runs long or lacks a chorus.",
+    },
+    {
+      title: "Practice journal 🎹",
+      body: "Power Desk → Create: log practice and production sessions with minutes and a focus, and watch the weekly chart, totals and your day streak grow. Small sessions count — the streak only cares that you showed up.",
+    },
+    {
+      title: "Debt payoff planner 🧨",
+      body: "Power Desk → Money: list your debts and a monthly budget, then compare Avalanche (kill the highest interest first) vs Snowball (quick wins first) — payoff order, months to debt-free, and total interest for each path, side by side in one plan.",
+    },
+    {
+      title: "Decision maker ⚖️",
+      body: "Power Desk → Everyday: stuck between two release dates, distributors or setlist orders? Give each option pros, cons and a gut score, see the weighted ranking — or spin the deterministic wheel when the numbers tie.",
+    },
+    {
+      title: "Stopwatch & laps ⏱️",
+      body: "Apps → Stopwatch & laps: a precise stopwatch with lap splits and fastest/slowest highlighting — for timing takes, drills and soundcheck turnarounds.",
+    },
+    {
+      title: "Sound meter 🔊",
+      body: "Apps → Sound meter: measure how loud the room is with your phone's mic — a live dB estimate with a peak hold and plain-English labels (Conversation, Club, Hearing risk). Handy for comparing rehearsal spaces; audio never leaves the device, and it's an estimate, not a calibrated meter.",
+    },
+    {
+      title: "Focus sounds 🌧️",
+      body: "Apps → Focus sounds: mix generated rain, deep rumble, soft hiss, wind and hum tones to mask a noisy room while you write or mix. Four presets (Rainy studio, Deep focus, Night train, Cafe air), per-layer sliders, and everything is generated on-device — nothing streams.",
+    },
+    {
+      title: "Interval timer 🔁",
+      body: "Apps → Interval timer: warm-up, work and rest rounds with phase beeps and a big phase readout — workouts, studio drills and vocal exercises. Beeps only ever sound after you press Start.",
+    },
+    {
+      title: "Copy a link to any message 🔗",
+      body: "Long-press (or open the actions of) any message → Copy link to message. Opening the link lands right in that conversation with the message jumped to and highlighted. Links only work for people who can already open the chat — they carry the message id, never access.",
+    },
+    {
+      title: "Wallpaper presets for chats 🎨",
+      body: "Chat wallpaper menu → Presets: six curated scenes — Midnight, Sunset, Forest, Ember, Sakura and Mono — rendered on your device and shared with everyone in the chat, just like an uploaded photo. They sit alongside Set from URL, Upload and Generate with AI.",
+    },
+    {
+      title: "Dormant members watch 🌙 (Admin)",
+      body: "Admin Panel → Ops: established accounts whose presence has gone quiet for 7+ days, dormant at 14+, and ghosts with no presence record at all — so staff can check in before members churn. Read-only, like every Ops tool.",
+    },
+    {
+      title: "Shift notes 📝 (Admin)",
+      body: "Admin Panel → Ops: timestamped handover notes next to the shift briefing. Notes stay on the staff device and are folded into the Copy handover briefing text automatically, so context survives the shift change.",
+    },
+    {
+      title: "Accessibility pack ♿",
+      body: "Settings → Appearance → Accessibility pack: Underline links (message links always underlined, not just coloured), Strong focus ring (a thick high-contrast outline for keyboard and switch navigation), and Reduce transparency (solid panels instead of glass blur, so text stays readable over busy wallpapers). They combine freely with Reduce motion and sync with your appearance like everything else.",
+    },
+    {
       title: "Wump map moves with one finger 🗺️",
       body: "The Wump map no longer asks you to hold two fingers down to move it. One finger pans, a pinch zooms — like every other map on your phone. The change applies to the Wump map everywhere it appears, in normal and car mode alike.",
     },
