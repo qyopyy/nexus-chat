@@ -42,6 +42,7 @@ import { isNativeApp } from "./useMobile";
 import { isPhoneDevice } from "./handset";
 import type { Message, PresenceState, Profile, Reaction } from "./types";
 import { decryptMessage } from "./e2ee";
+import { decideIncomingMessage, liveViewingState } from "./focusedChat";
 import {
   channelStillOpen,
   connectionLabel,
@@ -129,7 +130,6 @@ async function onMessageInsert(raw: Message) {
   }
 
   if (m.author_id !== me) {
-    // Always play the incoming SFX (respects mute / DND / sound prefs inside notify & sfx)
     const sid = spaceIdForConv(m.conversation_id);
     const silenced =
       useApp.getState().myStatus === "dnd" ||
@@ -137,15 +137,21 @@ async function onMessageInsert(raw: Message) {
       (!!sid && isSpaceMuted(sid)) ||
       phoneFocusActive() ||
       conversationSnoozed(m.conversation_id);
-    if (!silenced) {
+    // 1.48.0: a message landing in the conversation the user is actively
+    // viewing (open + window focused + visible) is already seen — no SFX,
+    // no unread increment, no badge sync; it just marks read. Before, the
+    // SFX fired anyway and a visible-but-unfocused window swallowed the
+    // counter via markRead because only document.hidden was checked.
+    const decision = decideIncomingMessage({ ...liveViewingState(m.conversation_id, chat.conversationId), muted: silenced });
+    if (decision.playSound) {
       sfx.message();
       haptic.light();
     }
-    if (isOpen && !document.hidden) {
+    if (decision.markReadNow) {
       void markRead(m.conversation_id);
-    } else {
+    } else if (decision.countUnread) {
       useApp.setState((s) => ({ unread: { ...s.unread, [m.conversation_id]: (s.unread[m.conversation_id] ?? 0) + 1 } }));
-      notify(m, { skipSound: true }); // sound already played above
+      notify(m, { skipSound: true }); // sound already played above (notify self-guards mutes/banners)
       if (isPhoneDevice()) {
         const name = useApp.getState().profiles[m.author_id]?.display_name || useApp.getState().profiles[m.author_id]?.username || "Nexus";
         void import("@/lib/phoneLink").then(({ recordChatNotice }) =>

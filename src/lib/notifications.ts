@@ -8,8 +8,16 @@
 import { create } from "zustand";
 import { supabase } from "./supabase";
 import { useApp } from "@/store/app";
+import { useChat } from "@/store/chat";
 import { loadProfiles } from "./data";
 import { openConversation } from "./data";
+import { isViewingConversation, liveViewingState } from "./focusedChat";
+
+/** Is this inbox row's conversation the one on screen right now? (1.48.0) */
+function rowIsViewed(row: { conversation_id: string | null }): boolean {
+  if (!row.conversation_id) return false;
+  return isViewingConversation(liveViewingState(row.conversation_id, useChat.getState().conversationId));
+}
 
 export type InboxItem = {
   id: number;
@@ -95,10 +103,17 @@ export async function refreshNotificationInbox() {
   const items = await (await import("./e2ee")).decryptInboxBodies(data as InboxItem[]);
   const actors = [...new Set(items.map((i) => i.actor_id).filter(Boolean))] as string[];
   if (actors.length) void loadProfiles(actors);
+  // 1.48.0: rows for the conversation currently on screen arrive already
+  // seen — never let a reload resurrect their counter.
+  const viewedIds = items.filter((i) => !i.read_at && rowIsViewed(i)).map((i) => i.id);
+  const shown = viewedIds.length
+    ? items.map((i) => (viewedIds.includes(i.id) ? { ...i, read_at: i.read_at ?? new Date().toISOString() } : i))
+    : items;
+  if (viewedIds.length) void markNotificationsRead(viewedIds);
   const localUnread = useNotificationInbox.getState().localItems.filter((i) => !i.read_at).length;
   useNotificationInbox.setState({
-    items,
-    unread: items.filter((i) => !i.read_at).length + localUnread,
+    items: shown,
+    unread: shown.filter((i) => !i.read_at).length + localUnread,
     loaded: true,
   });
 }
@@ -145,8 +160,13 @@ export function subscribeNotificationInbox(userId: string) {
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "notification_inbox", filter: `user_id=eq.${userId}` },
       (payload) => {
-        const row = payload.new as InboxItem;
-        if (row.actor_id) void loadProfiles([row.actor_id]);
+        const raw = payload.new as InboxItem;
+        if (raw.actor_id) void loadProfiles([raw.actor_id]);
+        // 1.48.0: an inbox row for the conversation on screen is already
+        // seen — store it read and never bump the new-notification counter.
+        const viewed = !raw.read_at && rowIsViewed(raw);
+        const row = viewed ? { ...raw, read_at: new Date().toISOString() } : raw;
+        if (viewed) void markNotificationsRead([raw.id]);
         useNotificationInbox.setState((s) => ({
           items: [row, ...s.items].slice(0, 60),
           unread: s.unread + (row.read_at ? 0 : 1),

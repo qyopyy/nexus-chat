@@ -336,8 +336,13 @@ export async function refreshChatList() {
 
 export async function refreshUnread() {
   const { data } = await supabase.rpc("get_unread_counts");
-  const unread: Record<string, number> = {};
-  for (const row of (data ?? []) as { conversation_id: string; unread: number }[]) unread[row.conversation_id] = row.unread;
+  const raw: Record<string, number> = {};
+  for (const row of (data ?? []) as { conversation_id: string; unread: number }[]) raw[row.conversation_id] = row.unread;
+  // 1.48.0: the conversation on screen right now never carries a counter,
+  // even if the server's last-read row lags a beat behind markRead.
+  const { suppressViewedUnread, liveViewingState } = await import("./focusedChat");
+  const openId = useChat.getState().conversationId;
+  const unread = openId ? suppressViewedUnread(raw, liveViewingState(openId, openId)) : raw;
   set({ unread });
   void import("./badge").then(({ syncAppBadge }) => syncAppBadge());
 }

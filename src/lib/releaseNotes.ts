@@ -6,8 +6,28 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.47.0",
+  version: "1.48.0",
   items: [
+    {
+      title: "Genius profile page — your song, synced lyrics 🎤",
+      body: "Your profile has a Genius page now: attach your own song (mp3/wav/m4a, up to 12 MB) in Settings → My Account, paste your lyrics (or import LRC), then play the song in the editor and tap “Sync next line” to stamp each line as it plays — manual mm:ss editing works too. On your profile the lyrics light up line by line with the music, auto-scroll, and tapping a line jumps the song there. Pick a lyric style: Luci4 (dark sigilkore glitch, red on black), Neon Karaoke, Typewriter Terminal, VHS Wave, Clean Minimal or Christmas Lights — plus a frame for the whole panel. Reduced motion and Data Saver calm it to a static highlight. Only add lyrics you wrote or have the rights to.",
+    },
+    {
+      title: "More for your profile ✨",
+      body: "A “status song” line under your name (🎧 + a short line), up to 3 about cards (DAW, city, label — label + value), and a Featured badges showcase that pins up to 3 of your badges large above Roles & badges. Your own card also shows your newest Community Creations; your Teams were already there. All of it is edited in Settings → My Account, right under the Spotify section.",
+    },
+    {
+      title: "GIFs that respect the quota 🎞️",
+      body: "Live GIF search runs on GIPHY now, and the plan only allows 100 searches an hour for everyone combined — so Nexus treats them like gold: trending results are cached for an hour, every search for 30 minutes, shared by all users and the CDN edge, and your picker remembers this session's results instead of asking again. Past 80% of the hourly budget the picker quietly serves cached results (“Saving GIF quota”) instead of erroring, and the grid ships lighter previews. Search away — repeats are free.",
+    },
+    {
+      title: "Notifications: the chat you're reading stays quiet 🔕",
+      body: "Fixed: messages landing in the conversation you are actively looking at no longer bump the new-notification counter, the sidebar/title badges or the app icon — and they no longer play the incoming-message sound. The notification inbox follows the same rule. Background the app, blur the window or open another chat and counting works exactly as before.",
+    },
+    {
+      title: "Install Nexus by its real name 📲",
+      body: "The Chrome “Install app” prompt showed a stale name (PlayGTA) and a game-controller icon left over from an old bundled page. It now installs as “Nexus - Chat” with the Nexus logo — including a proper maskable icon for Android. If you installed it before, remove the old shortcut and install again to get the new name and icon.",
+    },
     {
       title: "Phone battery you can trust 🔋",
       body: "The phone battery in Devices & Items is fixed: every reading now carries its own time and source (“88% · updated 12s ago · via Nexus app”), readings from an old phone record are never merged into your current phone, and anything older than 10 minutes is labelled Stale instead of posing as current. While Nexus is open on the phone — even with the screen off in the installed app — battery and location refresh about every minute (every 5 minutes on Data Saver); a fully closed app is suspended by iOS/Android, and the age label always tells the truth. There's a “Request fresh reading” button on the phone card.",
