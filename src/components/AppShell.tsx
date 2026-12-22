@@ -229,6 +229,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
     const play = q.get("play");
     const g = q.get("g");
     const join = q.get("join");
+    const teamjoin = q.get("teamjoin");
     const beatSong = q.get("beat");
     const gift = q.get("gift");
     const addbot = q.get("addbot");
@@ -287,6 +288,10 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         if (err) toast(err, "error");
         else toast("Joined the server", "success");
       });
+    } else if (teamjoin && /^\d{4}$/.test(teamjoin)) {
+      window.history.replaceState(null, "", "/");
+      useApp.setState({ hub: "apps", appsTool: "teams", mobileTab: "apps" });
+      void import("@/lib/teamsClient").then(({ stashPendingTeamCode }) => stashPendingTeamCode(teamjoin));
     } else if (addbot) {
       window.history.replaceState(null, "", "/");
       openModal("addBot", addbot);

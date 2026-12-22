@@ -45,6 +45,7 @@ import {
   CalendarDays,
   Clock,
   Gift,
+  Trophy,
   GraduationCap,
   Cloud,
   Bus,
@@ -103,6 +104,7 @@ import { openBrowser } from "@/lib/browser";
 import PhoneCheck from "@/components/apps/PhoneCheck";
 import LinkShortener from "./LinkShortener";
 import ChristmasGifts from "./ChristmasGifts";
+import TeamsApp from "./TeamsApp";
 import ChristmasStudio from "./ChristmasStudio";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
@@ -121,6 +123,7 @@ type ToolId =
   | "browser"
   | "linkbio"
   | "shorten"
+  | "teams"
   | "gifts"
   | "xmasstudio"
   | "image"
@@ -317,6 +320,15 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#a855f7,#4c1d95 50%,#0a0214)",
     emoji: "🔗",
     Icon: Link2,
+  },
+  {
+    id: "teams",
+    name: "Teams",
+    tag: "Your crew · 4-digit code · invite DMs",
+    desc: "Create a Nexus Team with its own 4-digit vanity code and link (nexusproject.cc/team/CODE). Owners and admins invite friends by DM with a Join card, pin announcements, manage roles — and the team badge shows on your profile.",
+    bg: "linear-gradient(135deg,#faa61a,#b45309 55%,#1c1005)",
+    emoji: "🏆",
+    Icon: Trophy,
   },
   {
     id: "gifts",
@@ -801,6 +813,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
     );
   }
   if (tool === "shorten") return <LinkShortener mobile={mobile} onBack={backToGrid} />;
+  if (tool === "teams") return <TeamsApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "gifts") return <ChristmasGifts mobile={mobile} onBack={backToGrid} />;
   if (tool === "xmasstudio") return <ChristmasStudio mobile={mobile} onBack={backToGrid} />;
   if (tool === "image") return <ImageStudio mobile={mobile} onBack={backToGrid} />;

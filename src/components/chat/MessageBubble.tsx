@@ -43,6 +43,7 @@ const VideoEmbed = dynamic(() => import("@/components/videos/VideoEmbed"), { ssr
 const GameInvite = dynamic(() => import("@/components/games/GameInvite"), { ssr: false });
 const ScoreChallengeCard = dynamic(() => import("@/components/games/ScoreChallenge").then((m) => ({ default: m.ScoreChallengeCard })), { ssr: false });
 const ServerInvite = dynamic(() => import("@/components/space/ServerInvite"), { ssr: false });
+const TeamInviteCard = dynamic(() => import("./TeamInviteCard"), { ssr: false });
 const LinkEmbed = dynamic(() => import("./LinkEmbed"), { ssr: false });
 const AcetateEmbed = dynamic(() => import("@/components/acetate/AcetateEmbed"), { ssr: false });
 const PollCard = dynamic(() => import("./Poll").then((m) => ({ default: m.PollCard })), { ssr: false });
@@ -445,12 +446,14 @@ function MessageBubbleImpl({
                 !CAPSULE_RE.test(displayContent) &&
                 !WUMP_CARD_RE.test(displayContent) &&
                 !BUMP_PIN_RE.test(displayContent) &&
+                !/\/team\/\d{4}\b/.test(displayContent) &&
                 !displayContent.includes("/acetate/s/") && <LinkEmbed text={displayContent} mine={mine} message={m} />}
               {displayContent.includes("/v/") && !deleted && <VideoEmbed text={displayContent} />}
               {displayContent.includes("/acetate/s/") && !deleted && <AcetateEmbed text={displayContent} />}
               {displayContent.includes("play=") && !deleted && <GameInvite text={displayContent} />}
               {m.content.includes("🎯") && /Beat my score/i.test(m.content) && !deleted && <ScoreChallengeCard text={m.content} fromId={m.author_id} />}
               {(displayContent.includes("/i/") || /[?&]join=/.test(displayContent)) && !deleted && <ServerInvite text={displayContent} />}
+              {/\/team\/\d{4}\b|\[\[team:/.test(displayContent) && !deleted && <TeamInviteCard text={displayContent} />}
               </VeilIf>
             </>
           )}

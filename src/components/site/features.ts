@@ -13,7 +13,7 @@ export const FEATURES: Feature[] = [
     emoji: "💬",
     title: "Chat that feels alive",
     blurb: "DMs, groups and servers with everything you'd expect — and a lot you wouldn't.",
-    points: ["Voice messages, polls, stickers & GIFs", "Link shortener: nexusproject.cc/s/ links with click counts (Apps)", "Message effects, reactions and replies", "Scheduled messages and disappearing timers", "Chat desk: cool-off, bill split, quiet hours, spoilers", "Global search with Links/Files filters & People results", "@mention autocomplete, emoji favorites, first-unread jump", "Keyboard shortcuts hub (press ?) and daily activity streaks"],
+    points: ["Voice messages, polls, stickers & GIFs", "Nexus Teams: crews with a 4-digit vanity code, invite DMs & profile badges (Apps)", "Add friends by any of their usernames — main or extra names", "Link shortener: nexusproject.cc/s/ links with click counts (Apps)", "Message effects, reactions and replies", "Scheduled messages and disappearing timers", "Chat desk: cool-off, bill split, quiet hours, spoilers", "Global search with Links/Files filters & People results", "@mention autocomplete, emoji favorites, first-unread jump", "Keyboard shortcuts hub (press ?) and daily activity streaks"],
     color: "#5865f2",
   },
   {
@@ -55,7 +55,7 @@ export const FEATURES: Feature[] = [
     emoji: "🛡️",
     title: "Servers & safety",
     blurb: "Run a community with the tools big platforms use.",
-    points: ["AutoMod, slowmode and roles", "Onboarding, auto-roles and level rewards", "Reports reviewed by the Nexus team", "Two-factor sign-in and passkeys"],
+    points: ["AutoMod, slowmode and roles", "Server Settings: basics, music, join & invite permissions", "Onboarding, auto-roles and level rewards", "Reports reviewed by the Nexus team", "Two-factor sign-in and passkeys"],
     color: "#eb459e",
   },
   {

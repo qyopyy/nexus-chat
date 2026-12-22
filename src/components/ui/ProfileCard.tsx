@@ -32,6 +32,8 @@ import ProfileSound from "@/components/profile/ProfileSound";
 import { usePrefs } from "@/lib/prefs";
 import { aliasSummary, clampCardPosition, collapseList, dedupeBadges, profileCompleteness } from "@/lib/profileClean";
 import { loadAliases, useAliases } from "@/lib/usernames";
+import { loadTeamsForUser } from "@/lib/teamsClient";
+import type { Team } from "@/lib/teams";
 const NO_ALIASES: string[] = [];
 
 const EMPTY: string[] = [];
@@ -216,6 +218,7 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
           </a>
         )}
         {p.custom_status && <div className="mt-1 text-sm">{p.custom_status}</div>}
+        <TeamBadges userId={userId} />
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
           {showStats && (
             <span className="flex items-center gap-1 rounded-full bg-black/25 px-2.5 py-1" title={statsHidden ? "Hidden from others (Settings → Privacy)" : "All-time profile views"}>
@@ -551,6 +554,38 @@ export function LinkRow({ link }: { link: ProfileLink }) {
       )}
       <ExternalLink className="size-3.5 shrink-0 text-sub" />
     </a>
+  );
+}
+
+/** Nexus Teams badges (up to 3) under the name — tapping one opens Apps → Teams. */
+function TeamBadges({ userId }: { userId: string }) {
+  const [teams, setTeams] = useState<Team[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void loadTeamsForUser(userId).then((t) => {
+      if (!cancelled) setTeams(t.slice(0, 3));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+  if (!teams.length) return null;
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1.5">
+      {teams.map((t) => (
+        <button
+          key={t.id}
+          onClick={() => useApp.setState({ hub: "apps", appsTool: "teams", mobileTab: "apps" })}
+          className="flex items-center gap-1.5 rounded-full bg-black/30 py-1 pr-2.5 pl-1 text-[11px] font-bold text-white/90 transition hover:bg-black/50"
+          title={`${t.name} — Nexus Team ${t.code}`}
+        >
+          <span className="grid size-4.5 place-items-center rounded-full text-[10px]" style={{ background: t.iconColor }}>
+            {t.iconEmoji}
+          </span>
+          {t.name}
+        </button>
+      ))}
+    </div>
   );
 }
 

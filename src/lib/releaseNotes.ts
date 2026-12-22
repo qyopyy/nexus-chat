@@ -6,8 +6,20 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.39.0",
+  version: "1.40.0",
   items: [
+    {
+      title: "Nexus Teams are here 🏆",
+      body: "Apps → Teams: create a crew with a name, colour and emoji, and it gets its own 4-digit invite code and vanity link — nexusproject.cc/team/CODE. Anyone with the code joins instantly. Owners and admins can send invite DMs to friends (pick from your friends list or send to all of them): each friend gets a team card with a Join button right in your DM. Blocks and DM privacy are always respected, invites are capped per send, and strangers can't be spammed — the picker only offers friends. Teams have roles (owner / admin / member), a pinned announcement, member management, a regenerable code, and a team badge on your profile. Until the one-time server setup lands, teams are kept on your device and sync afterwards — invite DMs send for real either way.",
+    },
+    {
+      title: "Add friends by ANY of their usernames 👥",
+      body: "People own extra usernames besides their main one — and Add Friend finally honours all of them. Type or paste any of someone's names (even a full profile link) and the request goes to the real account; when an extra name matched, you'll see “via @alias”. The Add Friend tab now searches as you type across main names, extra names and display names, with the matched name shown on every result. Settings → Account → Usernames also got a live availability check when you claim a new name — taken, reserved and invalid names are flagged before you save, not after.",
+    },
+    {
+      title: "Server Settings ⚙️",
+      body: "Servers get a real Settings tab (server menu → Server Settings, or Server Hub → Settings): name, description and accent colour in one place, the Listen Together music toggle, join & member-permission prefs — including “Members can create invites”, which actually hides Invite People for regular members when off — a join-mode policy, and the owner danger zone. It sits alongside the existing Look, Invites, Roles, AutoMod and Onboarding tabs instead of replacing them.",
+    },
     {
       title: "Glow names fixed + 4 new name animations ✨",
       body: "The Glow pulse username no longer shows a white bar under the name while it pulses — the pulse is now a glyph-shaped drop-shadow glow in your name colour, with no box behind the text on any surface (Me tab, chat, profile card). Four new animations join Gradient shine, Glow pulse, Rainbow and Bounce: Wave (letters ripple one by one), Neon flicker (a real neon-sign flicker), Shimmer sweep (a light band sweeps your colour) and Aurora flow (a slow multi-colour drift). The colour palette grows by 8 (crimson, royal blue, ice blue, violet, toxic green, sunset orange, rose, mint) and there are 6 two-colour gradient fills — Blood Moon, Royal Ice, Sunset Drive, Toxic Violet, Rose Gold, Mint Circuit. Glow and Neon take their colour from your colour or gradient start. Settings → Account → Username style. Animations still respect Reduce motion and Lite mode.",

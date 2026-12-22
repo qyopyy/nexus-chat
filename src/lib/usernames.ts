@@ -42,3 +42,10 @@ export async function userIdFor(name: string) {
   const { data } = await supabase.rpc("user_by_username", { p_username: name });
   return (data as string | null) ?? null;
 }
+
+/** Is this handle taken anywhere (main username, alias, or artist page)? Uses the server's handle_taken check. */
+export async function usernameTaken(name: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("handle_taken", { p_handle: name });
+  if (error) return false; // check unavailable — the claim itself will give the real verdict
+  return data === true;
+}

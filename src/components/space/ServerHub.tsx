@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BadgeCheck, Bell, BellRing, ShieldAlert, Smile, Sparkles, CalendarDays, CalendarPlus, Crown, Gauge, Hash, Image as ImageIcon, Link2, MapPin, ScrollText, Shield, Trash2, Trophy, X } from "lucide-react";
+import { BadgeCheck, Bell, BellRing, Settings2, ShieldAlert, Smile, Sparkles, CalendarDays, CalendarPlus, Crown, Gauge, Hash, Image as ImageIcon, Link2, MapPin, ScrollText, Shield, Trash2, Trophy, X } from "lucide-react";
 import { useApp, toast } from "@/store/app";
 import { createEvent, deleteEvent, events, icsFor, leaderboard, levelOf, rsvp, setInfo, setRole, setSlowmode, xpFor, type Rsvp, type SpaceEvent, type XpRow } from "@/lib/serverHub";
 import { loadEventReminders, scheduleEventReminder, useEventReminders } from "@/lib/eventReminders";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import { InvitesPanel, LookPanel, RolesPanel } from "./ServerStudio";
+import ServerSettingsPanel from "./ServerSettingsPanel";
 import AutoModPanel from "./AutoModPanel";
 import EmojiManager from "./EmojiManager";
 import VerifyPanel from "./VerifyPanel";
@@ -18,7 +19,7 @@ import VerifiedServerBadge from "@/components/ui/VerifiedServerBadge";
 import OnboardingPanel from "./OnboardingPanel";
 import type { Conversation, SpaceMember } from "@/lib/types";
 
-type Tab = "home" | "look" | "invites" | "emojis" | "verify" | "roles" | "events" | "levels" | "members" | "channels" | "automod" | "onboarding";
+type Tab = "home" | "look" | "invites" | "emojis" | "verify" | "roles" | "events" | "levels" | "members" | "channels" | "automod" | "onboarding" | "settings";
 const EMPTY_M: SpaceMember[] = [];
 const EMPTY_C: Conversation[] = [];
 
@@ -45,6 +46,7 @@ export default function ServerHub({ spaceId, onClose, initial = "home" }: { spac
           ["channels", "Channels", <Gauge key="c" className="size-4" />],
           ["automod", "AutoMod", <ShieldAlert key="a" className="size-4" />],
           ["onboarding", "Onboarding", <Sparkles key="o" className="size-4" />],
+          ["settings", "Settings", <Settings2 key="s" className="size-4" />],
         ] as [Tab, string, React.ReactNode][])
       : []),
     ["verify", space.verified ? "Verified" : "Get verified", <BadgeCheck key="v" className="size-4" />],
@@ -101,6 +103,7 @@ export default function ServerHub({ spaceId, onClose, initial = "home" }: { spac
           {tab === "events" && <Events spaceId={spaceId} staff={staff} />}
           {tab === "levels" && <Levels spaceId={spaceId} />}
           {tab === "members" && <Members spaceId={spaceId} owner={myRole === "owner"} />}
+          {tab === "settings" && staff && <ServerSettingsPanel spaceId={spaceId} staff={staff} owner={myRole === "owner"} onJump={(t) => setTab(t as Tab)} />}
           {tab === "channels" && staff && <Channels spaceId={spaceId} />}
           {tab === "automod" && staff && <AutoModPanel spaceId={spaceId} />}
           {tab === "onboarding" && staff && <OnboardingPanel spaceId={spaceId} />}
