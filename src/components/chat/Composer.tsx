@@ -33,9 +33,11 @@ import { shouldPersistDraft } from "@/lib/profileClean";
 import { micBlocker } from "@/lib/microphone";
 import { roleRank } from "@/lib/theme";
 import { applyMention, filterMentionCandidates, mentionQueryAt } from "@/lib/mentions";
+import { gifMessageContent } from "@/lib/gifs";
 
 const SnapCamera = dynamic(() => import("@/components/snap/SnapCamera"), { ssr: false });
 const EmojiPicker = dynamic(() => import("@/components/ui/EmojiPicker"), { ssr: false });
+const GifPicker = dynamic(() => import("./Gif").then((m) => m.GifPicker), { ssr: false });
 const ChatDesk = dynamic(() => import("./ChatDesk"), { ssr: false });
 const PresetImageEdit = dynamic(() => import("../snap/PresetImageEdit"), { ssr: false });
 
@@ -64,6 +66,7 @@ export default function Composer({
   const presetOpen = !!presetDraft && presetDraft.chat === conversationId && presetDraft.source === file;
   const [text, setText] = useState("");
   const [picker, setPicker] = useState(false);
+  const [gifOpen, setGifOpen] = useState(false);
   const [effects, setEffects] = useState(false);
   const [timerOpen, setTimerOpen] = useState(false);
   const ttl = useApp((s) => s.convTtl[conversationId]);
@@ -634,6 +637,31 @@ export default function Composer({
                 <button onClick={() => setEffects(true)} className={cn("grid size-9 shrink-0 place-items-center rounded-full transition active:scale-90 mb-1 max-[520px]:hidden", effect ? "text-accent" : "text-sub hover:text-accent")} title="Send with effect">
                   <Sparkles className="size-5" />
                 </button>
+                <div className="relative mb-1">
+                  <button
+                    onClick={() => {
+                      setGifOpen((v) => !v);
+                      setPicker(false);
+                    }}
+                    className={cn("grid size-9 place-items-center rounded-full font-black tracking-tight transition", gifOpen ? "text-accent" : "text-sub hover:text-idle")}
+                    title="GIF"
+                    aria-label="Open GIF picker"
+                    aria-expanded={gifOpen}
+                  >
+                    <span className="rounded border-2 border-current px-1 text-[10px] leading-4">GIF</span>
+                  </button>
+                  {gifOpen && (
+                    <GifPicker
+                      onClose={() => setGifOpen(false)}
+                      onPick={(g) => {
+                        setGifOpen(false);
+                        void sendMessage(conversationId, gifMessageContent(g.url));
+                        import("@/lib/gifs").then(({ loadGifRecents, pushGifRecent }) => pushGifRecent(loadGifRecents(), g));
+                        area.current?.focus();
+                      }}
+                    />
+                  )}
+                </div>
                 <div className="relative mb-1">
                   <button onClick={() => setPicker((v) => !v)} className="grid size-9 place-items-center rounded-full text-sub hover:text-idle" title="Emoji">
                     <Smile className="size-5" />

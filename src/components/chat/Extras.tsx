@@ -31,6 +31,15 @@ export function ComposerPlus({ conversationId, phoneItems, onDesk }: { conversat
   const profiles = useApp((s) => s.profiles);
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState<null | "poll" | "capsule" | "bump" | "schedule" | "place">(null);
+  // Nexus AI's "create a poll" command lands here
+  useEffect(() => {
+    const on = (e: Event) => {
+      const detail = (e as CustomEvent<{ conversationId?: string }>).detail;
+      if (!detail?.conversationId || detail.conversationId === conversationId) setSheet("poll");
+    };
+    window.addEventListener("nexus:create-poll", on);
+    return () => window.removeEventListener("nexus:create-poll", on);
+  }, [conversationId]);
   const item = (emoji: string, label: string, sub: string, fn: () => void) => (
     <button
       onClick={() => {

@@ -22,6 +22,7 @@ import { ROLE_INFO, roleRank, type SiteRole } from "@/lib/theme";
 import RoleTip from "@/components/ui/RoleTip";
 import Avatar, { statusLabel } from "./Avatar";
 import NameTag, { VerifiedCheck } from "./NameTag";
+import BadgeIcon from "./BadgeIcon";
 import Sheet from "./Sheet";
 import { useIsMobile } from "@/lib/useMobile";
 import ProfileBackground from "@/components/profile/ProfileBackground";
@@ -66,9 +67,13 @@ export default function ProfileCard() {
   }
   if (!card || typeof document === "undefined") return null;
   const W = 340;
-  const { left, top } = clampCardPosition(card.x, card.y, W, 720, window.innerWidth, window.innerHeight);
+  const { left, top, maxHeight } = clampCardPosition(card.x, card.y, W, 720, window.innerWidth, window.innerHeight);
   return createPortal(
-    <div ref={ref} className="fixed z-[75] animate-pop" style={{ left, top, width: W }}>
+    <div
+      ref={ref}
+      className="fixed z-[75] animate-pop overflow-y-auto overscroll-contain rounded-3xl"
+      style={{ left, top, width: `min(${W}px, calc(100vw - 16px))`, maxHeight }}
+    >
       <CardBody userId={card.userId} />
     </div>,
     document.body,
@@ -326,7 +331,7 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
               {role.rank > 0 && <RoleTip icon={role.icon} label={role.label} text={role.text} color={role.color} />}
               {collapseList(badges, 8, badgesOpen).visible.map((b) => (
                 <span key={b.id} className="flex items-center gap-1 rounded-md bg-black/30 px-2 py-0.5 text-xs" title={b.description ?? undefined}>
-                  {b.key === "verified" ? <VerifiedCheck size={12} /> : b.icon} <span style={{ color: b.key === "verified" ? "#fff" : b.color }}>{b.name}</span>
+                  {b.key === "verified" ? <VerifiedCheck size={12} /> : <BadgeIcon badge={b} size={13} />} <span style={{ color: b.key === "verified" ? "#fff" : b.color }}>{b.name}</span>
                 </span>
               ))}
             </div>

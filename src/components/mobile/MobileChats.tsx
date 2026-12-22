@@ -115,7 +115,7 @@ export default function MobileChats() {
     chatList.filter((c) => (f === "all" || c.kind === f) && (unread[c.id] ?? 0) > 0).length;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="sidebar-surface flex h-full min-h-0 flex-col">
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <LargeTitle
           title={t("Chats")}

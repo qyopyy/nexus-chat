@@ -52,6 +52,8 @@ import {
   Cloud,
   Bus,
   Bike,
+  Bot,
+  Wand2,
   type LucideIcon,
 } from "lucide-react";
 import { useApp } from "@/store/app";
@@ -108,6 +110,8 @@ import LinkShortener from "./LinkShortener";
 import { FocusSoundsApp, IntervalTimerApp, SoundMeterApp, StopwatchApp } from "./AppsWave2";
 import ChristmasGifts from "./ChristmasGifts";
 import TeamsApp from "./TeamsApp";
+import NexusAiApp from "./NexusAiApp";
+import CreationsApp from "./CreationsApp";
 import ChristmasStudio from "./ChristmasStudio";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
@@ -115,6 +119,8 @@ import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 type ToolId =
   | "snap"
   | "muse"
+  | "nexusai"
+  | "creations"
   | "math"
   | "weather"
   | "map"
@@ -253,6 +259,24 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#fb7185,#4c0519)",
     emoji: "🔁",
     Icon: TimerReset,
+  },
+  {
+    id: "nexusai",
+    name: "Nexus AI",
+    tag: "On-device assistant · guide brain · quick commands",
+    desc: "Chat with Nexus AI: it answers from the built-in guide knowledge, opens features for you, starts the focus timer, creates polls and searches your messages. Runs on your device — no external AI is connected.",
+    bg: "linear-gradient(135deg,#5865f2,#23265d 55%,#0b0e1a)",
+    emoji: "🤖",
+    Icon: Bot,
+  },
+  {
+    id: "creations",
+    name: "Community Creations",
+    tag: "Themes · sound packs · quizzes · polls · stickers",
+    desc: "Build your own little add-ons from safe templates, use them instantly, and share them into chats for anyone to import. Regular accounts make 3 a day; founders & moderators are exempt and get the Official badge.",
+    bg: "linear-gradient(135deg,#a259ff,#3b1470 55%,#12041f)",
+    emoji: "🧩",
+    Icon: Wand2,
   },
   {
     id: "snap",
@@ -821,6 +845,8 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
       </div>
     );
   }
+  if (tool === "nexusai") return <NexusAiApp onBack={backToGrid} onOpenTool={(t) => { setTool(t as ToolId); useApp.setState({ appsTool: t }); }} />;
+  if (tool === "creations") return <CreationsApp onBack={backToGrid} />;
   if (tool === "math") return <NexusMath key={account} onBack={backToGrid} />;
   if (tool === "weather") {
     return (

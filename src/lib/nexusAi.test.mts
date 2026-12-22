@@ -1,0 +1,46 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { AI_STARTER_CHIPS, answerAi, parseAiIntent, whatsNewSummary } from "./nexusAi.ts";
+import { NEXUS_RELEASE } from "./releaseNotes.ts";
+
+test("intent: what's new", () => {
+  assert.equal(parseAiIntent("What's new?").type, "whatsNew");
+  assert.equal(parseAiIntent("what is the latest version").type, "whatsNew");
+  const r = answerAi("What's new?");
+  assert.equal(r.kind, "answer");
+  assert.ok(r.text.includes(NEXUS_RELEASE.version));
+  assert.ok(whatsNewSummary().includes(NEXUS_RELEASE.version));
+});
+
+test("intent: search messages extracts the query", () => {
+  assert.deepEqual(parseAiIntent("search messages for release date"), { type: "searchMessages", query: "release date" });
+  assert.deepEqual(parseAiIntent("find messages about the tour"), { type: "searchMessages", query: "about the tour" });
+  const r = answerAi("search messages for release date");
+  assert.equal(r.kind, "command");
+  assert.equal(r.actions[0].type, "searchMessages");
+});
+
+test("intent: create a poll + focus timer are commands with actions", () => {
+  assert.equal(parseAiIntent("create a poll").type, "createPoll");
+  assert.equal(parseAiIntent("make a poll for friday").type, "createPoll");
+  assert.equal(answerAi("create a poll").actions[0].type, "createPoll");
+  assert.equal(parseAiIntent("start focus timer").type, "focusTimer");
+  const f = answerAi("start the focus timer");
+  assert.equal(f.actions[0].type, "appsTool");
+  if (f.actions[0].type === "appsTool") assert.equal(f.actions[0].tool, "focus");
+});
+
+test("questions fall through to the guide brain with deep-link actions", () => {
+  const r = answerAi("where is nexus drive?");
+  assert.ok(r.text.length > 0);
+  assert.ok(r.actions.length > 0, "expected at least one action");
+  const open = answerAi("open games");
+  assert.ok(open.actions.length > 0);
+  assert.ok(AI_STARTER_CHIPS.length >= 4);
+});
+
+test("gibberish still answers politely with chips", () => {
+  const r = answerAi("zxqw blorp fnord");
+  assert.ok(typeof r.text === "string" && r.text.length > 0);
+  assert.ok(Array.isArray(r.chips));
+});
