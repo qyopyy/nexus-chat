@@ -33,7 +33,8 @@ import {
 import { toast, useApp } from "@/store/app";
 import { cn } from "@/lib/utils";
 import { fmtBytes, fmtDuration, listShares, listVault, removeVault, updateVault, vaultIsUnlimited, vaultLimitLabel, vaultUsage, type VaultFile, type VaultShare } from "@/lib/protect";
-import { baseName, breadcrumbs, childFolders, cleanFolder, filesIn, folderBytes, isLossless, joinPath, matchDriveFile, parseStreamUrl, playableKind, type DriveFilter } from "@/lib/driveFolders";
+import { baseName, breadcrumbs, childFolders, cleanFolder, filesIn, folderBytes, isLossless, joinPath, matchDriveFile, parseStreamUrl, playableKind, sameFolder, type DriveFilter } from "@/lib/driveFolders";
+import { dedupeName } from "@/lib/uploadQueue";
 import { fmtEta } from "@/lib/driveTus";
 import { addFiles, cancel, clearFinished, forgetUnfinished, guardUnload, pause, pauseAll, resume, resumeAll, unfinished, useDrive } from "@/lib/driveStore";
 import { deviceStorage, isOffline, offlineList, offlineSupported, removeOffline, saveOffline } from "@/lib/driveOffline";
@@ -188,7 +189,15 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   useEffect(() => guardUnload(), []);
 
   const upload = (list: { file: File; folder: string }[]) => {
-    const n = addFiles(list);
+    // duplicate names in the target folder (or earlier in this batch) get a (1) suffix
+    const takenByFolder = new Map<string, Set<string>>();
+    const renamed = list.map(({ file, folder }) => {
+      const f = cleanFolder(folder);
+      if (!takenByFolder.has(f)) takenByFolder.set(f, new Set((files ?? []).filter((x) => sameFolder(x.folder, f)).map((x) => x.name)));
+      const name = dedupeName(file.name, takenByFolder.get(f)!);
+      return { file: name === file.name ? file : new File([file], name, { type: file.type, lastModified: file.lastModified }), folder };
+    });
+    const n = addFiles(renamed);
     if (n) {
       toast(`${n} file${n > 1 ? "s" : ""} added to the upload queue`, "success");
       setTab("transfers");

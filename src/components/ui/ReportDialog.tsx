@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Flag } from "lucide-react";
-import { REPORT_REASONS, fileReport, useReportDialog, type ReportReason } from "@/lib/adminTools";
+import { REPORT_REASONS, fileReport, useReportDialog, type ReportReason, type ReportTarget } from "@/lib/adminTools";
 import { blockUser, useIsBlocked } from "@/lib/blocks";
 import { useApp } from "@/store/app";
 import { cn } from "@/lib/utils";
@@ -19,7 +19,7 @@ export default function ReportDialog() {
   );
 }
 
-function ReportBody({ target, onDone }: { target: { messageId?: string; userId?: string; excerpt?: string; name?: string }; onDone: () => void }) {
+function ReportBody({ target, onDone }: { target: ReportTarget; onDone: () => void }) {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
   const [alsoBlock, setAlsoBlock] = useState(false);
@@ -29,7 +29,7 @@ function ReportBody({ target, onDone }: { target: { messageId?: string; userId?:
   const send = async () => {
     if (!reason) return;
     setBusy(true);
-    const ok = await fileReport(reason, details.trim(), { messageId: target.messageId, userId: target.userId });
+    const ok = await fileReport(reason, details.trim(), { messageId: target.messageId, userId: target.userId, contentKind: target.contentKind, contentRef: target.contentRef });
     if (ok && alsoBlock && target.userId && !blocked) await blockUser(target.userId, who ?? undefined);
     setBusy(false);
     if (ok) onDone();
@@ -37,7 +37,7 @@ function ReportBody({ target, onDone }: { target: { messageId?: string; userId?:
   return (
     <div className="space-y-3 p-1 text-txt">
       <div className="flex items-center gap-2 text-lg font-bold">
-        <Flag className="size-5 text-dnd" /> {target.messageId ? "Report message" : `Report ${who ?? "user"}`}
+        <Flag className="size-5 text-dnd" /> {target.messageId ? "Report message" : target.contentKind ? `Report ${target.name ?? "content"}` : `Report ${who ?? "user"}`}
       </div>
       {target.excerpt && <p className="line-clamp-3 rounded-lg bg-black/25 p-2.5 text-sm text-sub italic">“{target.excerpt}”</p>}
       <div className="space-y-1">

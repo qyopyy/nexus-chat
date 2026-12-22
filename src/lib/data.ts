@@ -673,6 +673,13 @@ export async function sendMessage(convId: string, content: string, file?: File |
   const { loadNetPrefs, stripTrackingFromText } = await import("./netPrefs");
   const text = loadNetPrefs().stripTrackers ? stripTrackingFromText(content.trim()) : content.trim();
   if (!text && !file) return;
+  // Client mirror of the server word filter (enforce_site_rules): same list,
+  // same whole-word rule, same staff exemption (rank ≥ 2) — the composer
+  // refuses instantly instead of the send failing at the database trigger.
+  if (text && roleRank(get().profiles[me]?.site_role) < 2) {
+    const { loadBlockedWords, findBlockedWord, BLOCKED_WORD_MESSAGE } = await import("./contentFilter");
+    if (findBlockedWord(text, await loadBlockedWords())) return toast(BLOCKED_WORD_MESSAGE, "error");
+  }
   const tier = myTier();
   if (text.length > msgLimit(tier)) {
     if (text.length <= msgLimit(NEED.longMessages) && tier < NEED.longMessages) gate(NEED.longMessages, `Messages over ${MSG_LIMIT_FREE.toLocaleString()} characters`);

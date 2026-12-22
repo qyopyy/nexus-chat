@@ -8,6 +8,7 @@ import { create } from "zustand";
 import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { fingerprint, cleanFolder } from "./driveFolders";
+import { beginUploadBusy } from "./updateGate";
 import { tusUpload, tusCancel, makeMeter, TusAbort, type TusReq, type TusRes } from "./driveTus";
 import { guessVaultKind, probeMediaDuration, vaultUsage, vaultIsUnlimited, fmtBytes, type VaultFile } from "./protect";
 
@@ -88,7 +89,22 @@ const files = new Map<string, File>();
 const ctls = new Map<string, AbortController>();
 const meters = new Map<string, ReturnType<typeof makeMeter>>();
 
-const patch = (key: string, p: Partial<Transfer>) => useDrive.setState((s) => ({ items: s.items.map((t) => (t.key === key ? { ...t, ...p } : t)) }));
+const patch = (key: string, p: Partial<Transfer>) => {
+  useDrive.setState((s) => ({ items: s.items.map((t) => (t.key === key ? { ...t, ...p } : t)) }));
+  syncBusy();
+};
+
+// Gentle Updates: hold the upload-busy state for as long as anything is
+// queued or uploading, so a new build never reloads mid-transfer.
+let busyEnd: (() => void) | null = null;
+function syncBusy() {
+  const active = useDrive.getState().items.some((t) => t.state === "queued" || t.state === "uploading");
+  if (active && !busyEnd) busyEnd = beginUploadBusy();
+  else if (!active && busyEnd) {
+    busyEnd();
+    busyEnd = null;
+  }
+}
 
 export function addFiles(list: { file: File; folder: string }[]) {
   const saved = readSaved();
@@ -107,6 +123,7 @@ export function addFiles(list: { file: File; folder: string }[]) {
   }
   writeSaved(saved);
   useDrive.setState((s) => ({ items: [...s.items.filter((t) => !fresh.some((n) => n.key === t.key)), ...fresh] }));
+  syncBusy();
   pump();
   return fresh.length;
 }
@@ -128,6 +145,7 @@ export function cancel(key: string) {
   forgetUnfinished(key);
   files.delete(key);
   useDrive.setState((s) => ({ items: s.items.filter((t) => t.key !== key) }));
+  syncBusy();
 }
 export const pauseAll = () => useDrive.getState().items.forEach((t) => (t.state === "uploading" || t.state === "queued") && pause(t.key));
 export const resumeAll = () => useDrive.getState().items.forEach((t) => t.state === "paused" && resume(t.key));

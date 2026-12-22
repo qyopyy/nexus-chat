@@ -23,6 +23,8 @@ import {
   type Report,
   type SiteSettings,
 } from "@/lib/adminTools";
+import { banUser } from "@/lib/admin";
+import { formatAge, openCountsByTarget, queueHealth, REPEAT_OFFENDER_THRESHOLD } from "@/lib/reportQueue";
 import { Toggle } from "@/components/modals/settingsUi";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
@@ -104,12 +106,14 @@ export function ActivityChart() {
 export function ReportsTab({ onModerate }: { onModerate?: (userId: string, username?: string) => void }) {
   const [status, setStatus] = useState<Report["status"] | "all">("open");
   const [rows, setRows] = useState<Report[] | null>(null);
+  const [openRows, setOpenRows] = useState<Report[]>([]);
   const profiles = useApp((s) => s.profiles);
   const load = useCallback(async () => {
     setRows(null);
-    const r = await listReports(status);
+    const [r, open] = await Promise.all([listReports(status), listReports("open")]);
     setRows(r);
-    void loadProfiles(r.flatMap((x) => [x.reporter_id, x.target_user ?? "", x.resolved_by ?? ""]).filter(Boolean));
+    setOpenRows(open);
+    void loadProfiles([...r, ...open].flatMap((x) => [x.reporter_id, x.target_user ?? "", x.resolved_by ?? ""]).filter(Boolean));
   }, [status]);
   useEffect(() => {
     void load();
@@ -127,6 +131,25 @@ export function ReportsTab({ onModerate }: { onModerate?: (userId: string, usern
     return m;
   }, [rows]);
 
+  // 24h store-review target + repeat-offender badges, from the full open queue
+  const health = useMemo(() => queueHealth(openRows), [openRows]);
+  const offenderCounts = useMemo(() => new Map(openCountsByTarget(openRows).map((x) => [x.userId, x.count])), [openRows]);
+
+  const punish = async (r: Report, kind: "warn" | "timeout" | "ban") => {
+    if (!r.target_user) return;
+    const name = profiles[r.target_user]?.display_name ?? "this user";
+    if (kind === "timeout" && !confirm(`Suspend ${name} for 24 hours over this report?`)) return;
+    if (kind === "ban" && !confirm(`Ban ${name} permanently over this report? This uses the site ban system.`)) return;
+    if (kind === "warn") {
+      // No staff→user DM system exists; a warning is recorded in the member's
+      // staff audit history via the report resolution (admin_resolve_report logs it).
+      await act(r, "resolved", "Warning issued");
+      return;
+    }
+    const ok = await banUser(r.target_user, kind === "timeout" ? 24 * 60 : null, `Report #${r.id}: ${reasonLabel(r.reason)}`);
+    if (ok) await act(r, "resolved", kind === "timeout" ? "Suspended 24h" : "Banned");
+  };
+
   return (
     <>
       <div className="mb-3 flex items-center gap-2">
@@ -140,6 +163,15 @@ export function ReportsTab({ onModerate }: { onModerate?: (userId: string, usern
         <button onClick={() => void load()} className="ml-auto text-sm text-sub hover:text-txt">
           Refresh
         </button>
+      </div>
+      <div className={cn("mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2 text-xs font-semibold", health.breached ? "bg-dnd/15 text-dnd" : "bg-side text-sub")}>
+        <span>
+          {health.openCount} open report{health.openCount === 1 ? "" : "s"}
+        </span>
+        <span>
+          Oldest unresolved: <b className={health.breached ? "text-dnd" : "text-txt"}>{formatAge(health.oldestAgeMs)}</b>
+        </span>
+        <span>Target: act within 24h{health.breached ? " — BREACHED" : health.msToBreach !== null ? ` · ${formatAge(health.msToBreach)} left` : ""}</span>
       </div>
       {!rows ? (
         <p className="py-6 text-center text-sub">Loading…</p>
@@ -162,6 +194,10 @@ export function ReportsTab({ onModerate }: { onModerate?: (userId: string, usern
                       {target && <span className="text-sub">@{target.username}</span>}
                       <span className="rounded bg-dnd/15 px-1.5 py-0.5 text-[11px] font-bold text-dnd">{reasonLabel(r.reason)}</span>
                       {r.message_id && (counts[r.message_id] ?? 0) > 1 && <span className="rounded bg-idle/20 px-1.5 py-0.5 text-[11px] font-bold text-idle">{counts[r.message_id]} reports</span>}
+                      {r.target_user && (offenderCounts.get(r.target_user) ?? 0) >= REPEAT_OFFENDER_THRESHOLD && (
+                        <span className="rounded bg-dnd px-1.5 py-0.5 text-[11px] font-bold text-white">⚠ {offenderCounts.get(r.target_user)} open reports</span>
+                      )}
+                      {r.content_kind && <span className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-semibold text-sub">{r.content_kind.replace(/_/g, " ")}</span>}
                       {r.status !== "open" && <span className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-semibold capitalize text-sub">{r.status}</span>}
                     </div>
                     {r.excerpt && <blockquote className="mt-1.5 line-clamp-4 rounded-lg border-l-2 border-dnd/60 bg-black/20 px-2.5 py-1.5 text-sm break-words whitespace-pre-wrap">{r.excerpt}</blockquote>}
@@ -178,6 +214,19 @@ export function ReportsTab({ onModerate }: { onModerate?: (userId: string, usern
                       <button onClick={() => void act(r, "resolved", "Message deleted", true)} className="flex items-center gap-1 rounded-full bg-dnd px-3 py-1 text-xs font-bold text-white hover:bg-dnd/85">
                         <Trash2 className="size-3.5" /> Delete message
                       </button>
+                    )}
+                    {r.target_user && (
+                      <>
+                        <button onClick={() => void punish(r, "warn")} title="Records a warning in the member's staff history" className="rounded-full bg-idle/20 px-3 py-1 text-xs font-bold text-idle hover:bg-idle/30">
+                          Warn
+                        </button>
+                        <button onClick={() => void punish(r, "timeout")} className="rounded-full bg-idle/20 px-3 py-1 text-xs font-bold text-idle hover:bg-idle/30">
+                          Suspend 24h
+                        </button>
+                        <button onClick={() => void punish(r, "ban")} className="rounded-full bg-dnd px-3 py-1 text-xs font-bold text-white hover:bg-dnd/85">
+                          Ban
+                        </button>
+                      </>
                     )}
                     {r.target_user && (
                       <button

@@ -43,7 +43,7 @@ button.ghost{background:#ffffff14;color:#fff}audio,video,img{width:100%;margin-t
 .preview-text{background:#fff}.generic{margin-top:16px;padding:18px;border-radius:16px;background:#0b0b0f;border:1px solid #ffffff10;text-align:center;color:#b5bac1;font-size:14px}
 .generic-ico{font-size:36px;margin-bottom:8px}
 .foot{margin-top:18px;text-align:center;color:#80848e;font-size:12px}.foot a{color:#b5bac1}
-</style></head><body><div class="card">${body}<div class="foot">🔒 Shared privately with <a href="/">Nexus Vault</a></div></div></body></html>`;
+</style></head><body><div class="card">${body}<div class="foot">🔒 Shared privately with <a href="/">Nexus Vault</a> · <a href="/guidelines">Report this content</a></div></div></body></html>`;
 
 function icon(mime?: string | null) {
   if (!mime) return "📄";

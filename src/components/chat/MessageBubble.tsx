@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Bookmark, Check, CheckCheck, CheckSquare, Clock, Copy, Download, FileText, Flag, Forward, Link2, Lock, Pencil, Pin, Reply, SmilePlus, Sparkles, Trash2 } from "lucide-react";
+import { Bookmark, Check, CheckCheck, Clock, Copy, Download, FileText, Flag, Forward, HardDrive, Link2, Lock, Pencil, Pin, Reply, SmilePlus, Sparkles, Trash2 } from "lucide-react";
 import { copyFailedMessage } from "@/lib/hundred";
 import { openReport } from "@/lib/adminTools";
 import { usePrefs } from "@/lib/prefs";
@@ -34,8 +34,6 @@ import { parseGifContent } from "@/lib/gifs";
 import { parseCreationToken } from "@/lib/creations";
 import { GifMessageCard } from "./Gif";
 import CreationCard from "./CreationCard";
-import GeniusLineCard from "./GeniusLineCard";
-import { GENIUS_TOKEN_RE } from "@/lib/genius";
 import { useSignedUrl } from "@/lib/storage";
 import { downloadAttachment } from "@/lib/downloadAttachment";
 import { saveResultMessage } from "@/lib/saveFile";
@@ -45,6 +43,7 @@ import type { Message, Reaction } from "@/lib/types";
 
 const EmojiPicker = dynamic(() => import("@/components/ui/EmojiPicker"), { ssr: false });
 const AttachViewer = dynamic(() => import("./AttachViewer"), { ssr: false });
+const SaveToDriveSheet = dynamic(() => import("./SaveToDriveSheet"), { ssr: false });
 const VideoEmbed = dynamic(() => import("@/components/videos/VideoEmbed"), { ssr: false });
 const GameInvite = dynamic(() => import("@/components/games/GameInvite"), { ssr: false });
 const ScoreChallengeCard = dynamic(() => import("@/components/games/ScoreChallenge").then((m) => ({ default: m.ScoreChallengeCard })), { ssr: false });
@@ -224,12 +223,11 @@ function MessageBubbleImpl({
   const repliedAuthor = useApp((s) => (replied ? s.profiles[replied.author_id] : undefined));
   const reactions = useChat((s) => s.reactions[m.id] ?? EMPTY_REACTIONS);
   const editing = useChat((s) => s.editingId === m.id);
-  const selectMode = useChat((s) => s.selectMode);
-  const isSelectedMsg = useChat((s) => s.selectedIds.includes(m.id));
   const me = useApp((s) => s.userId);
   const [picker, setPicker] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [forwardOpen, setForwardOpen] = useState(false);
+  const [saveDriveOpen, setSaveDriveOpen] = useState(false);
   const [burst, setBurst] = useState(0);
   const [dx, setDx] = useState(0);
   const authorRole = useApp((s) => s.profiles[m.author_id]?.site_role);
@@ -285,7 +283,7 @@ function MessageBubbleImpl({
   return (
     <div
       data-mid={m.id}
-      className={cn("group relative flex items-end gap-2 rounded-lg px-1 select-none md:select-text", first ? "msg-gap-first mt-2" : "mt-0.5", mine ? "justify-end" : "justify-start", selectMode && isSelectedMsg && "bg-accent/10 ring-2 ring-accent")}
+      className={cn("group relative flex items-end gap-2 rounded-lg px-1 select-none md:select-text", first ? "msg-gap-first mt-2" : "mt-0.5", mine ? "justify-end" : "justify-start")}
       onPointerDown={(e) => {
         if ((!interactive && !canPurge) || e.pointerType === "mouse") return;
         const ctl = !!(e.target as HTMLElement).closest("button,a,audio,video,textarea,input");
@@ -445,8 +443,6 @@ function MessageBubbleImpl({
                 <BumpPinCard text={displayContent} mine={mine} />
               ) : parseGifContent(displayContent) ? (
                 <GifMessageCard url={parseGifContent(displayContent)!} />
-              ) : GENIUS_TOKEN_RE.test(displayContent) ? (
-                <GeniusLineCard token={displayContent} />
               ) : parseCreationToken(displayContent) ? (
                 <CreationCard encoded={parseCreationToken(displayContent)!} conversationId={m.conversation_id} />
               ) : displayContent ? (
@@ -581,9 +577,6 @@ function MessageBubbleImpl({
           >
             <Bookmark className="size-[18px]" />
           </ToolBtn>
-          <ToolBtn label="Select" onClick={() => useChat.setState({ selectMode: true, selectedIds: [m.id] })}>
-            <CheckSquare className="size-[18px]" />
-          </ToolBtn>
           <ToolBtn
             label="Pin"
             onClick={() => void pinMessage(m.id).then((ok) => ok && refreshPins())}
@@ -596,7 +589,7 @@ function MessageBubbleImpl({
             </ToolBtn>
           )}
           {!mine && (
-            <ToolBtn label="Report" danger onClick={() => openReport({ messageId: m.id, userId: m.author_id, excerpt: m.content?.slice(0, 200) })}>
+            <ToolBtn label="Report" danger onClick={() => openReport({ messageId: m.id, userId: m.author_id, excerpt: m.content?.slice(0, 200), contentKind: "message", contentRef: m.id })}>
               <Flag className="size-[18px]" />
             </ToolBtn>
           )}
@@ -651,14 +644,6 @@ function MessageBubbleImpl({
         </div>
         <SheetGroup>
           <SheetItem icon={<Reply className="size-5" />} label="Reply" onClick={() => (setSheet(false), reply())} />
-          <SheetItem
-            icon={<CheckSquare className="size-5" />}
-            label="Select"
-            onClick={() => {
-              setSheet(false);
-              useChat.setState({ selectMode: true, selectedIds: [m.id] });
-            }}
-          />
           <SheetItem icon={<Forward className="size-5" />} label="Forward" onClick={openForward} />
           <SheetItem
             icon={<Bookmark className="size-5" />}
@@ -668,6 +653,16 @@ function MessageBubbleImpl({
               void toggleSaveMessage(m.id);
             }}
           />
+          {m.attachment_url && m.attachment_type?.startsWith("image/") && (
+            <SheetItem
+              icon={<HardDrive className="size-5" />}
+              label="Save to Drive"
+              onClick={() => {
+                setSheet(false);
+                setSaveDriveOpen(true);
+              }}
+            />
+          )}
           <SheetItem
             icon={<Clock className="size-5" />}
             label="Remind me in 1 hour"
@@ -732,7 +727,7 @@ function MessageBubbleImpl({
               danger
               onClick={() => {
                 setSheet(false);
-                openReport({ messageId: m.id, userId: m.author_id, excerpt: m.content?.slice(0, 200) });
+                openReport({ messageId: m.id, userId: m.author_id, excerpt: m.content?.slice(0, 200), contentKind: "message", contentRef: m.id });
               }}
             />
           </SheetGroup>
@@ -754,6 +749,9 @@ function MessageBubbleImpl({
       </Sheet>
 
       {forwardOpen && <ForwardPicker message={m} open={forwardOpen} onClose={() => setForwardOpen(false)} />}
+      {saveDriveOpen && (
+        <SaveToDriveSheet open={saveDriveOpen} onClose={() => setSaveDriveOpen(false)} source={{ ref: m.attachment_url, name: m.attachment_name }} />
+      )}
     </div>
   );
 }

@@ -170,13 +170,37 @@ export function DeleteAccountBlock() {
   const uname = useApp((s) => (s.userId ? s.profiles[s.userId]?.username : null));
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
+  const [typedDelete, setTypedDelete] = useState("");
+  const [password, setPassword] = useState("");
+  const [emailAuth, setEmailAuth] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Re-auth applies to email/password accounts (OAuth/passkey accounts have
+  // no password to re-check — their provider already gates the session).
+  useEffect(() => {
+    if (!open || emailAuth !== null) return;
+    void import("@/lib/supabase").then(async ({ supabase }) => {
+      const { data } = await supabase.auth.getUser();
+      const providers = (data.user?.app_metadata?.providers as string[] | undefined) ?? [data.user?.app_metadata?.provider as string];
+      setEmailAuth(providers.includes("email"));
+    });
+  }, [open, emailAuth]);
+
+  const confirmOk = !!uname && typed.trim().toLowerCase() === uname.toLowerCase() && typedDelete.trim() === "DELETE" && (emailAuth !== true || password.length > 0);
+
   return (
     <div className="mt-6 rounded-xl border border-dnd/40 p-4">
       <div className="flex items-center gap-2 font-semibold text-dnd">
         <Trash2 className="size-4" /> Delete account
       </div>
-      <p className="mt-1 text-sm text-sub">Permanently deletes your profile, messages access and servers you own (with no other members). This can&apos;t be undone — download your data first.</p>
+      <p className="mt-1 text-sm text-sub">This permanently deletes:</p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-sub">
+        <li>your profile, sign-in and account data</li>
+        <li>your Nexus Drive files and other uploads</li>
+        <li>servers you own that have no other members</li>
+        <li>your access to your messages and chats</li>
+      </ul>
+      <p className="mt-1 text-sm text-sub">You&apos;ll be signed out everywhere. This can&apos;t be undone — download anything you want to keep first.</p>
       {!open ? (
         <button onClick={() => setOpen(true)} className="mt-3 rounded-md bg-dnd/15 px-4 py-2 text-sm font-semibold text-dnd hover:bg-dnd/25">
           Delete my account…
@@ -184,18 +208,48 @@ export function DeleteAccountBlock() {
       ) : (
         <div className="mt-3 space-y-2">
           <label className="block text-sm">
-            Type <b className="font-mono">{uname}</b> to confirm
+            Type your username <b className="font-mono">{uname}</b> to confirm
           </label>
           <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" className="w-full rounded-md bg-rail px-3 py-2 font-mono text-sm outline-none focus:ring-2 focus:ring-dnd/60" />
+          <label className="block text-sm">
+            Type <b className="font-mono">DELETE</b>
+          </label>
+          <input value={typedDelete} onChange={(e) => setTypedDelete(e.target.value)} autoComplete="off" className="w-full rounded-md bg-rail px-3 py-2 font-mono text-sm outline-none focus:ring-2 focus:ring-dnd/60" />
+          {emailAuth && (
+            <>
+              <label className="block text-sm">Your password (to prove it&apos;s you)</label>
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" className="w-full rounded-md bg-rail px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-dnd/60" />
+            </>
+          )}
           <div className="flex gap-2">
-            <button onClick={() => (setOpen(false), setTyped(""))} className="rounded-md bg-hover px-4 py-2 text-sm font-semibold">
+            <button
+              onClick={() => {
+                setOpen(false);
+                setTyped("");
+                setTypedDelete("");
+                setPassword("");
+              }}
+              className="rounded-md bg-hover px-4 py-2 text-sm font-semibold"
+            >
               Cancel
             </button>
             <button
-              disabled={busy || !uname || typed.trim().toLowerCase() !== uname.toLowerCase()}
+              disabled={busy || !confirmOk}
               onClick={async () => {
                 setBusy(true);
-                await deleteMyAccount(typed.trim());
+                try {
+                  if (emailAuth) {
+                    const { supabase } = await import("@/lib/supabase");
+                    const { data } = await supabase.auth.getUser();
+                    const email = data.user?.email;
+                    if (!email) throw new Error("Couldn't verify your account — sign in again and retry.");
+                    const { error } = await supabase.auth.signInWithPassword({ email, password });
+                    if (error) throw new Error("That password didn't match — account not deleted.");
+                  }
+                  await deleteMyAccount(typed.trim());
+                } catch (e) {
+                  toast((e as Error).message, "error");
+                }
                 setBusy(false);
               }}
               className="rounded-md bg-dnd px-4 py-2 text-sm font-bold text-white disabled:opacity-40"

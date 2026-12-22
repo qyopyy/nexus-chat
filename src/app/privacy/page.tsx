@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPage() {
-  const updated = "November 6, 2026";
+  const updated = "December 22, 2026";
   return (
     <main className="h-full overflow-y-auto bg-[#0b0c0f] text-white/90">
       <div className="mx-auto max-w-3xl px-5 py-12 sm:px-8 sm:py-16">
@@ -55,6 +55,12 @@ export default function PrivacyPage() {
                 <span className="text-white/90">Messages and content</span> — chats, media, files,
                 voice/video call signaling, and content you create in Nexus apps (for example Nexus
                 Link pages).
+              </li>
+              <li>
+                <span className="text-white/90">Nexus Drive files</span> — files you upload to your
+                private Drive (Vault), including their names, sizes and the folders and share
+                settings you choose. Files you share by link are visible to anyone who has the
+                link, with the password, expiry and background options you set.
               </li>
               <li>
                 <span className="text-white/90">Location (optional)</span> — when you turn on Wump /
@@ -107,6 +113,11 @@ export default function PrivacyPage() {
               <li>Edit profile and privacy settings in the app</li>
               <li>Turn Live location off anytime in Wump</li>
               <li>Control notification permissions in system settings</li>
+              <li>
+                Delete your account in the app: Settings → My Account → Delete account. That
+                removes your profile and uploaded files, deletes your sign-in, and signs you out
+                everywhere.
+              </li>
               <li>
                 Request access, correction, or deletion of your account data by emailing{" "}
                 <a className="text-white underline decoration-white/30 underline-offset-2" href="mailto:owner@qyopy.hu">

@@ -33,8 +33,6 @@ import ButtonFxBoot from "./ButtonFxBoot";
 import WelcomeSplash from "./WelcomeSplash";
 import ErrorBoundary from "./ErrorBoundary";
 import { useCarMode, useCompactNav } from "@/lib/useCarMode";
-import { useStatusRotation } from "@/lib/statusRotation";
-import { useAfkStatus } from "@/lib/afkStatus";
 import { useHandsetReporter } from "@/lib/handset";
 import PhoneCommandHost from "@/components/phone/PhoneCommandHost";
 import { startSpotifySync } from "@/lib/spotifyUser";
@@ -47,6 +45,7 @@ import PartyDock from "./party/PartyDock";
 import { GuideHost } from "./guide/GuideSheet";
 import SiteNoticeBanner from "./staff/SiteNoticeBanner";
 import ReportDialog from "./ui/ReportDialog";
+import TermsGate from "./ui/TermsGate";
 import UpdateReadyPill from "./ui/UpdateReadyPill";
 import WhatsNew from "./ui/WhatsNew";
 import { NEXUS_RELEASE } from "@/lib/releaseNotes";
@@ -121,8 +120,6 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
 
   useRealtime(bootstrapped ? userId : null);
   useHandsetReporter(bootstrapped ? userId : null);
-  useStatusRotation();
-  useAfkStatus();
   useEffect(() => {
     if (!bootstrapped) return;
     return prefetchPrimaryHubs();
@@ -350,6 +347,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         <InvitePopup />
         <ProfileCard />
         <ReportDialog />
+        <TermsGate />
         <UpdateReadyPill />
         <Modals />
         <Toasts />
@@ -369,6 +367,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         <InvitePopup />
         <ProfileCard />
         <ReportDialog />
+        <TermsGate />
         <UpdateReadyPill />
         <Modals />
         <Toasts />
@@ -459,6 +458,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         <InvitePopup />
       <ProfileCard />
       <ReportDialog />
+        <TermsGate />
       <UpdateReadyPill />
       <WhatsNew release={NEXUS_RELEASE} storageKey="nexus.seenRelease" openEvent="nexus-whats-new" />
       <Modals />

@@ -6,51 +6,23 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.50.0",
+  version: "1.51.0",
   items: [
     {
-      title: "Genius lyrics: word-by-word karaoke 🎤",
-      body: "Your Genius page learned real karaoke. In the editor (Settings → My Account → Genius) switch on word-sync mode and tap each word as it plays to stamp it — the viewer then lights the song up word by word inside the active line. Enhanced LRC with <mm:ss.xx> word tags imports and exports too; plain LRC keeps working exactly as before. You can also add a second-language line under any lyric — it shows under the main line for everyone.",
+      title: "Safety, reporting & blocking — the full set 🛡️",
+      body: "Nexus now has the complete store-grade safety kit. Report anything — every message, profile, NexusGram post and shared item — with a reason (spam, harassment, hate, sexual content, violence, self-harm, impersonation, other) and it lands in the staff moderation queue, which now shows its oldest unresolved report against a 24-hour target, flags accounts with 3+ open reports, and gives staff one-tap Warn, Suspend 24h and Ban next to Delete message. Blocking is complete too: blocked people's posts are hidden in NexusGram (their chat messages were already placeholdered), and their calls are now declined automatically instead of ringing you. The staff word filter demonstrably covers messages, usernames, display names, statuses and bios — same list, same rules, checked before you hit send or save.",
     },
     {
-      title: "Genius sync tools + a bigger stage 🎚️",
-      body: "Syncing is faster: nudge the whole song with −/+0.1s buttons or a slider, nudge a single line, or “Resync from here” to re-stamp a line and shift everything after it by the same amount. The preview player has a scrub bar, 0.5×/0.75×/1× sync speeds and a loop-current-line practice mode. The viewer scrolls smoothly (and pauses when you grab it), has a font-size control, a fullscreen lyric stage, a Copy LRC button, and a Share button on every line that sends it into the open chat as a styled lyric card. New styles: Sigil Glitch X, Angel / Aetherial and Rage / Distorted — plus a Genius yellow frame, a proper song header, play/lyric-view counts for the owner, and a ❤ button (counts live on this device).",
+      title: "Terms, guidelines & real account deletion 📜",
+      body: "Sign-up now asks you to accept the Terms & Community Guidelines (zero tolerance for abusive content, in the app at /guidelines) and the Privacy Policy, and the acceptance is stamped on your account; existing accounts get a one-time prompt on their next sign-in. The Privacy Policy (/privacy) now also covers Nexus Drive files. And deleting your account in Settings → My Account is the real thing: type your username and DELETE, re-enter your password if you have one, and Nexus removes your uploaded files, your profile and your sign-in, then signs you out everywhere. Support is published on the guidelines page and in Settings → My Account → About & legal: owner@qyopy.hu.",
     },
     {
-      title: "Search with filters 🔎",
-      body: "Global search and in-chat search understand filters now: from:@name, has:image / has:video / has:file / has:audio / has:link / has:gif, before:2026-01-01 and after:2026-01-01. Active filters show as chips you can tap away. Try: from:@you has:image after:2026-12-01.",
+      title: "Photo zoom + Save to Drive 🔍",
+      body: "The photo viewer finally zooms: pinch on touch, double-tap or double-click to jump between 1× and 2.5×, mouse wheel and +/− buttons (with a reset) on desktop, and drag to pan while zoomed. Closing gestures — backdrop tap and swipe-down — only work at 1×, so they never fight the zoom, and everything is smooth transform-only motion that respects Reduce motion. The viewer and photo messages (long-press menu) also gain “Save to Drive”: pick a folder (Photos by default — it's created for you), and the photo is fetched on tap only, uploaded with progress, and duplicates are saved as “name (1)”. NexusGram photos have it in their ⋯ menu too.",
     },
     {
-      title: "Media Gallery + chat export 🖼️",
-      body: "Apps → Media Gallery gathers every photo, video, file and link from all your chats into one place — tap anything to jump to it in its chat. And any conversation can now be exported: chat menu (⋯) → Export chat downloads it as a tidy text file, or pick Export chat (HTML) for a styled page (up to 2,000 messages).",
-    },
-    {
-      title: "Per-chat notification sounds 🔔",
-      body: "Give a chat its own incoming-message sound: open the chat menu (⋯) → Notification sound, pick one, hear a preview. Chats without their own sound keep your usual one. Plus: press Ctrl/Cmd+G in the composer to open the GIF picker.",
-    },
-    {
-      title: "Status rotation + AFK auto-status 🔄",
-      body: "Settings → My Account: list up to 10 statuses and Nexus rotates your custom status through them on a timer (every 5 minutes to 4 hours). Turn on AFK auto-status and stepping away for a few minutes sets your “💤 AFK” status automatically — your previous status comes back when you return (the two never fight: coming back re-applies your rotation).",
-    },
-    {
-      title: "Calls: hand queue ✋",
-      body: "Raised hands in a call are a real queue now: first hand up is #1. The call chip shows the order (“✋ Queue: 1. You · 2. …”) and your video tile badge shows your position, so everyone knows whose turn to speak is next.",
-    },
-    {
-      title: "Select many messages at once ✅",
-      body: "Long-press a message (or hover it) → Select, then tap more messages: copy them all as one tidy transcript, save them all, or delete your own in one go from the selection bar.",
-    },
-    {
-      title: "Friend notes & nicknames 📝",
-      body: "On anyone's profile card you can keep a private nickname and note — the nickname shows everywhere their name appears, the note stays on their card. Only you see them, and they're saved on this device only.",
-    },
-    {
-      title: "Wump: the “publish your location first” loop is fixed 🗺️",
-      body: "Root cause found: the nearby check only accepted a published server pin, the pin expires after 20 minutes, and Wump re-asked on every refresh — while directions and stops never used your plain device location at all. Now: directions, nearby stops and walk times work with plain device location (no publishing); seeing friends still needs Live, and Wump asks once per session with a clear “Not now” instead of looping. Quiet hours no longer pretend you're unpublished.",
-    },
-    {
-      title: "Wump: favourite routes, walk times, alerts, offline stops 🚏",
-      body: "Save a whole from→to journey as a favourite route and re-plan it in one tap. Favourite stops show your walking time (“· 6 min walk”). Share a planned journey straight into a chat with a friend. If the network drops, your last departures stay visible with a “Cached · HH:mm” badge instead of an error. And favourite stops can ring you: tap the bell, pick 5/10/15 minutes, and Wump warns you before your bus or train leaves (while Wump is open).",
+      title: "Nexus Drive, decluttered + a real upload queue ⬆️",
+      body: "The Drive page in Studio lost the giant blue hero and the huge dashed box: a one-line header with your storage, a compact Upload button with the kind/artist options in a small popover, and one sticky toolbar (search, folder, sort, filters) — your files start immediately. Dropping files anywhere on the page shows a drop overlay. Uploads now run as a queue, up to 3 at a time: per-file progress and cancel, retry for failures, one automatic retry when the network drops, duplicate names saved as “name (1)” instead of another copy, one refresh and one summary toast at the end — and the whole queue holds off app updates until it finishes. The Apps → Nexus Drive queue holds updates the same way and dedupes names too.",
     },
     {
       title: "The chat look is back 🎨",

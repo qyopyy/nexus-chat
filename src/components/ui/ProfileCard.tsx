@@ -35,7 +35,6 @@ import { geniusFromAppearance } from "@/lib/genius";
 import { loadCreations, type Creation } from "@/lib/creations";
 import { usePrefs } from "@/lib/prefs";
 import { aliasSummary, clampCardPosition, collapseList, dedupeBadges, profileCompleteness } from "@/lib/profileClean";
-import { noteFor, useFriendNotes } from "@/lib/friendNotes";
 import { loadAliases, useAliases } from "@/lib/usernames";
 import { loadTeamsForUser } from "@/lib/teamsClient";
 import type { Team } from "@/lib/teams";
@@ -229,7 +228,6 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
           </a>
         )}
         {p.custom_status && <div className="mt-1 text-sm">{p.custom_status}</div>}
-        {userId !== me && <FriendNoteLine userId={userId} />}
         {genius.statusSong && <div className="mt-0.5 truncate text-[13px] text-sub" title={genius.statusSong}>🎧 {genius.statusSong}</div>}
         <TeamBadges userId={userId} />
         {userId === me && <OwnCreations userId={userId} />}
@@ -282,7 +280,6 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
             <p className="mt-1 mb-3 text-sm break-words whitespace-pre-wrap">{p.bio}</p>
           </>
         )}
-        {userId !== me && <FriendNoteEditor userId={userId} />}
 
         {genius.aboutCards.length > 0 && (
           <div className="mb-3 grid grid-cols-3 gap-1.5">
@@ -678,60 +675,9 @@ function SafetyRow({ userId, name }: { userId: string; name: string }) {
           <Ban className="size-3.5" /> {blocked ? "Unblock" : "Block"}
         </button>
       )}
-      <button onClick={() => openReport({ userId, name })} className="flex items-center gap-1 hover:text-dnd">
+      <button onClick={() => openReport({ userId, name, contentKind: "profile", contentRef: userId })} className="flex items-center gap-1 hover:text-dnd">
         <Flag className="size-3.5" /> Report
       </button>
-    </div>
-  );
-}
-
-/** Your saved private note for this person, shown under their name (1.50.0). */
-function FriendNoteLine({ userId }: { userId: string }) {
-  const note = useFriendNotes((s) => noteFor(s.byUser, userId));
-  if (!note) return null;
-  return (
-    <div className="mt-1 text-[13px] break-words whitespace-pre-wrap text-sub" title="Your private note — only you see this">
-      📝 {note}
-    </div>
-  );
-}
-
-/** Private nickname + note editor for someone else's card — device-local only. */
-function FriendNoteEditor({ userId }: { userId: string }) {
-  const entry = useFriendNotes((s) => s.byUser[userId]);
-  const setEntry = useFriendNotes((s) => s.setEntry);
-  const [nickname, setNickname] = useState(entry?.nickname ?? "");
-  const [note, setNote] = useState(entry?.note ?? "");
-  useEffect(() => {
-    setNickname(entry?.nickname ?? "");
-    setNote(entry?.note ?? "");
-    // resync when the card switches to a different person
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId]);
-  const save = () => setEntry(userId, { nickname, note });
-  return (
-    <div className="mb-3 rounded-lg bg-black/25 p-2.5">
-      <div className="text-xs font-bold tracking-wide text-sub uppercase">Your private note</div>
-      <input
-        value={nickname}
-        maxLength={32}
-        onChange={(e) => setNickname(e.target.value)}
-        onBlur={save}
-        placeholder="Nickname (shown to you instead of their name)"
-        className="mt-2 w-full rounded-md bg-black/30 px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent/60"
-        aria-label="Private nickname"
-      />
-      <textarea
-        value={note}
-        maxLength={500}
-        rows={2}
-        onChange={(e) => setNote(e.target.value)}
-        onBlur={save}
-        placeholder="Note to self about this person…"
-        className="mt-2 w-full resize-none rounded-md bg-black/30 px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent/60"
-        aria-label="Private note"
-      />
-      <div className="mt-1 text-[11px] text-faint">Only you see this · saved on this device</div>
     </div>
   );
 }
