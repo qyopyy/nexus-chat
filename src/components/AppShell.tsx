@@ -72,6 +72,7 @@ const RadioHub = lazyHub(() => import("./radio/RadioHub"));
 const LiveHub = lazyHub(() => import("./live/LiveHub"));
 const PulseHub = lazyHub(() => import("./pulse/PulseHub"));
 const StaffDesk = lazyHub(() => import("./staff/StaffDesk"));
+const UpdatesHub = lazyHub(() => import("./UpdatesHub"));
 const NexusGram = lazyHub(() => import("./gram/NexusGram"));
 
 
@@ -381,7 +382,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
       {/* rail + sidebar */}
       <div className={cn("h-full shrink-0 md:flex", mobileSidebar ? "flex w-full md:w-auto" : "hidden")}>
         <ServerRail />
-        <aside className={cn("sidebar-surface h-full w-full min-w-0 flex-col bg-side md:w-[320px]", car && hub === "bump" ? "hidden" : "flex")}>
+        <aside className={cn("h-full w-full flex-col bg-side md:w-[320px]", car && hub === "bump" ? "hidden" : "flex")}>
           <div className="min-h-0 flex-1">
             {spaceId ? (
               <ErrorBoundary label="Server" onReset={() => useApp.setState({ spaceId: null, conversationId: null })}>
@@ -420,6 +421,8 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
             <PulseHub />
           ) : hub === "staff" ? (
             <StaffDesk />
+          ) : hub === "updates" ? (
+            <UpdatesHub />
           ) : hub === "music" ? (
             <MusicHub />
           ) : hub === "videos" ? (

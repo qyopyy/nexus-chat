@@ -15,11 +15,13 @@ import NameTag from "@/components/ui/NameTag";
 export function Ring({ userId, size, unseen, onClick, add }: { userId: string; size: number; unseen: boolean; onClick?: () => void; add?: boolean }) {
   return (
     <button onClick={onClick} className="relative shrink-0 rounded-full p-[3px] active:scale-95" style={{ background: unseen ? "conic-gradient(from 200deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5, #feda75)" : "rgba(255,255,255,.25)" }}>
-      <span className="block rounded-full bg-chat p-[2px]">
+      {/* gap + badge ring use NexusGram's own surface (#0b0b0f), not the chat
+          theme colour, so the ring doesn't halo in a foreign colour (1.49.0) */}
+      <span className="block rounded-full bg-[#0b0b0f] p-[2px]">
         <Avatar userId={userId} size={size} plain />
       </span>
       {add && (
-        <span className="absolute right-0 bottom-0 grid size-6 place-items-center rounded-full bg-accent text-white ring-2 ring-chat">
+        <span className="absolute right-0 bottom-0 grid size-6 place-items-center rounded-full bg-accent text-white ring-2 ring-[#0b0b0f]">
           <Plus className="size-4" />
         </span>
       )}

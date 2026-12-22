@@ -228,7 +228,7 @@ function PhoneTab({ d }: { d: DeviceBarData }) {
         <>
           <Coords s={spot} label="Exact location of this phone" />
           <div className="h-48 overflow-hidden rounded-xl">
-            <PinMap pins={[{ id: phone.device_id, lat: spot.lat, lng: spot.lng, label: phone.label, accuracy: spot.accuracy }]} className="h-full w-full" />
+            <PinMap calm pins={[{ id: phone.device_id, lat: spot.lat, lng: spot.lng, label: phone.label, accuracy: spot.accuracy }]} className="h-full w-full" />
           </div>
         </>
       ) : (
@@ -577,7 +577,7 @@ function ItemCard({ item, d }: { item: NexusItem; d: DeviceBarData }) {
             <>
               <Coords s={spot} label={linked ? `Live from ${linked.label}` : "Last known spot"} />
               <div className="h-40 overflow-hidden rounded-xl">
-                <PinMap pins={[{ id: item.id, lat: spot.lat, lng: spot.lng, label: item.name, accuracy: spot.accuracy }]} className="h-full w-full" />
+                <PinMap calm pins={[{ id: item.id, lat: spot.lat, lng: spot.lng, label: item.name, accuracy: spot.accuracy }]} className="h-full w-full" />
               </div>
             </>
           ) : (

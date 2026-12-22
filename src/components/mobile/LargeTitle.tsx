@@ -29,8 +29,11 @@ export default function LargeTitle({
     <>
       <div
         className={cn(
-          "sticky top-0 z-20 flex h-12 items-center justify-between px-2 transition-colors duration-200",
-          compact ? "border-b border-white/[.07] bg-rail/85 backdrop-blur-xl" : "border-b border-transparent",
+          "sticky top-0 z-20 flex h-12 items-center justify-between px-2",
+          // 1.49.0: once the compact bar shows, it is FULLY solid — the old
+          // translucent bg-rail/85 + blur let list content scroll visibly
+          // under/through the header while it faded in.
+          compact ? "border-b border-white/[.07] bg-rail" : "border-b border-transparent",
         )}
       >
         <div className="flex min-w-16 items-center">{left}</div>

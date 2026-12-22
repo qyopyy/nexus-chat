@@ -95,9 +95,22 @@ export function windowReadings(readings: readonly BatteryReading[], hours: numbe
   return readings.filter((r) => r.at >= from && r.at <= now + 60_000);
 }
 
+/** Max points in a sparkline — a 7-day window can hold ~1,500 readings, and
+ * a 1,500-point polyline string rebuilt on every render was part of the
+ * Devices sheet freeze (1.49.0). Downsample evenly; the shape is unchanged. */
+export const SPARK_MAX_POINTS = 240;
+
+export function downsample<T>(rows: readonly T[], max = SPARK_MAX_POINTS): T[] {
+  if (rows.length <= max) return rows.slice();
+  const step = (rows.length - 1) / (max - 1);
+  const out: T[] = [];
+  for (let i = 0; i < max; i++) out.push(rows[Math.round(i * step)]);
+  return out;
+}
+
 /** SVG polyline points (0..100 × 0..40) across a window of `hours`. "" when <2 points. */
 export function sparkPointsWindow(readings: readonly BatteryReading[], hours: number, now = Date.now()): string {
-  const rows = windowReadings(readings, hours, now);
+  const rows = downsample(windowReadings(readings, hours, now));
   if (rows.length < 2) return "";
   const span = hours * 3600_000;
   return rows.map((r) => `${(100 - ((now - r.at) / span) * 100).toFixed(1)},${(40 - (r.pct / 100) * 40).toFixed(1)}`).join(" ");

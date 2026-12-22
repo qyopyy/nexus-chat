@@ -40,12 +40,16 @@ export default function Profile({ username }: { username: string }) {
       {/* background */}
       <div className="relative h-44 w-full overflow-hidden sm:h-56 sm:rounded-b-3xl">
         <ProfileBackground url={banner} color={p.banner_color} fallback={p.avatar_color} className="absolute inset-0" />
-        <div className="absolute inset-0 bg-gradient-to-t from-chat via-transparent to-transparent" />
+        {/* Fade into NexusGram's OWN surface colour (#0b0b0f) — this used to
+            fade to the chat theme colour (from-chat / ring-chat), so a themed
+            chat background bled a mismatched colour band into the Gram
+            profile header (1.49.0 layer fix). */}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0b0b0f] via-transparent to-transparent" />
       </div>
 
       <div className="relative -mt-14 px-4">
         <div className="flex items-end gap-4">
-          {p.stories.length ? <Ring userId={p.id} size={104} unseen onClick={() => useGram.setState({ story: { authors: [p.id], index: 0 } })} /> : <Avatar userId={p.id} size={112} plain className="ring-4 ring-chat" />}
+          {p.stories.length ? <Ring userId={p.id} size={104} unseen onClick={() => useGram.setState({ story: { authors: [p.id], index: 0 } })} /> : <Avatar userId={p.id} size={112} plain className="ring-4 ring-[#0b0b0f]" />}
           <div className="mb-1 grid flex-1 grid-cols-3 text-center">
             <Stat n={p.posts} label={t("posts")} />
             <Stat n={p.followers} label={t("followers")} onClick={async () => setList({ which: "followers", ids: await followList(p.id, "followers") })} />

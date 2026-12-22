@@ -86,7 +86,7 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#0b0b0f] text-[#f5f5f7]">
-      <header className={cn("z-20 shrink-0 border-b border-white/8 bg-[#0b0b0f]/95 backdrop-blur-xl", mobile ? "pt-safe" : "")}>
+      <header className={cn("z-20 shrink-0 border-b border-white/8 bg-[#0b0b0f]", mobile ? "pt-safe" : "")}>
         <div className={cn("flex items-center gap-1.5", mobile ? "min-h-12 px-2.5 py-1.5" : "h-14 px-3")}>
           {stack.length > 1 ? (
             <button onClick={gramBack} className="tap-target grid place-items-center rounded-full hover:bg-white/5" aria-label="Back">

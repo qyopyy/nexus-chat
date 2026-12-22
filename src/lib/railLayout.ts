@@ -15,6 +15,7 @@ export type RailHubId =
   | "radio"
   | "games"
   | "apps"
+  | "updates"
   | "studio"
   | "bump"
   | "panel"
@@ -31,6 +32,7 @@ export const RAIL_HUB_IDS: RailHubId[] = [
   "radio",
   "games",
   "apps",
+  "updates",
   "studio",
   "bump",
   "panel",

@@ -6,8 +6,24 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.48.0",
+  version: "1.49.0",
   items: [
+    {
+      title: "The chat look is back 🎨",
+      body: "You told us the chat list had started blending into everything else — so the 1.46 layout change is reverted: the sidebar and chat header are back to the previous look (original header height and buttons, no extra surface layer over your theme). Everything else from those releases stays: GIFs, badge icons, Nexus AI, Community Creations, the profile-card fit fix. The home widgets didn't disappear either — New Chats and the Founder widget now live in a collapsible “Widgets” section inside the chat list, so they scroll with it and can never overlap your profile bar at the bottom. The Founder widget is tidier too: every label fits, and the fine print is now one line — “Live · refreshes every minute”.",
+    },
+    {
+      title: "New: the Updates tab 🚀",
+      body: "A public page for live progress — find it in the left rail (the rocket), separate from Apps, and everyone can open it. It shows whether the live site is healthy, the current version and build, the release timeline, and the latest commits from the public Nexus GitHub repo as they land. It refreshes itself every minute while you keep it open (every 5 minutes on Data Saver). If GitHub is ever unreachable it honestly shows the release timeline only.",
+    },
+    {
+      title: "Battery click freeze — fixed 🔋",
+      body: "Tapping the battery bar could freeze the whole page. The cause: the map inside Devices & items rebuilt itself from scratch every time your phone's GPS wobbled by a few metres — which, live, is every few seconds — and its scroll-zoom trapped the sheet's scrolling. The map is now built once and its pins glide in place (the view only recentres when a device really moved), sheet maps no longer trap scrolling, and maps only load when they're actually on screen. The battery charts and the 35 checks are also memoized and capped now, so the sheet stays light no matter how long it's open.",
+    },
+    {
+      title: "Mobile panels, cleaned up 📱",
+      body: "On phones, the Chats / My Servers / You headers are solid once they stick — list content no longer scrolls visibly underneath them. The Christmas countdown pill sits inside the page flow on mobile instead of floating over the headers (desktop keeps the floating pill). The return-to-call pill no longer covers the bottom rows of your lists, and NexusGram's profile header and story rings now use Gram's own colours instead of borrowing the chat theme, so no foreign colour band bleeds into the panel.",
+    },
     {
       title: "Genius profile page — your song, synced lyrics 🎤",
       body: "Your profile has a Genius page now: attach your own song (mp3/wav/m4a, up to 12 MB) in Settings → My Account, paste your lyrics (or import LRC), then play the song in the editor and tap “Sync next line” to stamp each line as it plays — manual mm:ss editing works too. On your profile the lyrics light up line by line with the music, auto-scroll, and tapping a line jumps the song there. Pick a lyric style: Luci4 (dark sigilkore glitch, red on black), Neon Karaoke, Typewriter Terminal, VHS Wave, Clean Minimal or Christmas Lights — plus a frame for the whole panel. Reduced motion and Data Saver calm it to a static highlight. Only add lyrics you wrote or have the rights to.",

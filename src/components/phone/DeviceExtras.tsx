@@ -56,8 +56,10 @@ function Row<T extends number>({ label, value, options, fmt, onPick }: { label: 
 
 /** 24 h battery graph + "time left" estimate. */
 export function BatteryGraph({ history, now }: { history: Reading[]; now: number }) {
-  const pts = sparkPoints(history, now);
-  const left = estimateHoursLeft(history);
+  // Memoized (1.49.0): the device sheet re-renders on every age tick and
+  // realtime row update; the chart math must not re-run for a label change.
+  const pts = useMemo(() => sparkPoints(history, now), [history, now]);
+  const left = useMemo(() => estimateHoursLeft(history), [history]);
   return (
     <div>
       {pts ? (
@@ -122,11 +124,20 @@ function download(name: string, text: string, type: string) {
 function BatteryHistoryCard({ d }: { d: DeviceBarData }) {
   const [range, setRange] = useState<24 | 168>(24);
   const readings = d.readings;
-  const pts = sparkPointsWindow(readings, range, d.now);
-  const drain = drainRatePerHour(readings);
-  const eta = chargeEtaMinutes(readings, d.phone?.full_in_sec ?? null);
-  const health = healthSnapshot(readings);
-  const inWindow = windowReadings(readings, range, d.now).length;
+  // Memoized (1.49.0): these walk up to ~1,500 readings; they used to re-run
+  // on every render of the sheet (age tick, realtime updates, tab switches).
+  const stats = useMemo(
+    () => ({
+      pts: sparkPointsWindow(readings, range, d.now),
+      drain: drainRatePerHour(readings),
+      eta: chargeEtaMinutes(readings, d.phone?.full_in_sec ?? null),
+      health: healthSnapshot(readings),
+      inWindow: windowReadings(readings, range, d.now).length,
+    }),
+    [readings, range, d.now, d.phone?.full_in_sec],
+  );
+  const { pts, drain, eta, health, inWindow } = stats;
+  const historyLeft = useMemo(() => estimateHoursLeft(d.history), [d.history]);
   return (
     <Card title="Battery history & health" hint="From this phone's real timestamped readings (kept 7 days on this device). Nothing here is estimated from a model.">
       <div className="mb-2 flex gap-1.5">
@@ -153,7 +164,7 @@ function BatteryHistoryCard({ d }: { d: DeviceBarData }) {
         </div>
         <div className="rounded-lg bg-menu p-2">
           <dt className="text-[0.65rem] text-sub">{d.phone?.charging ? "Charge ETA" : "Time left (est.)"}</dt>
-          <dd className="text-base font-bold">{d.phone?.charging ? (eta != null ? `${eta} min` : "—") : hoursText(estimateHoursLeft(d.history))}</dd>
+          <dd className="text-base font-bold">{d.phone?.charging ? (eta != null ? `${eta} min` : "—") : hoursText(historyLeft)}</dd>
         </div>
         <div className="rounded-lg bg-menu p-2">
           <dt className="text-[0.65rem] text-sub">Observed cycles*</dt>
@@ -253,27 +264,40 @@ export function ToolsTab({ d }: { d: DeviceBarData }) {
   const here = phone?.lat != null && phone.lng != null ? { lat: phone.lat, lng: phone.lng, acc: phone.accuracy_m ?? null } : null;
   const air = d.airpods;
 
-  const checks = packLines({
-    // Only the phone this sheet is showing — merging every phone record on the account
-    // (e.g. an old iPhone11,8 next to the current iPhone16,1) made the checks describe a
-    // phone that isn't this one.
-    phones: phone ? [{ id: phone.device_id, label: phone.label, battery: phone.battery, charging: !!phone.charging, lastSeen: phone.last_seen }] : [],
-    items: d.items.map((item) => ({ id: item.id, name: item.name, kind: item.kind, seenAt: item.seen_at, batteryL: item.battery_l, batteryR: item.battery_r, batteryC: item.battery_c, linked: !!item.linked_device_id, hasPlace: item.lat != null })),
-    history: d.history,
-    threshold: prefs.airpodsLow || 20,
-    chargeLimit: prefs.chargeLimit,
-    now: d.now,
-    lessonStart: null,
-    words: 0,
-    titles: d.items.map((item) => item.name),
-    statuses: [],
-    dropExpires: [],
-    queueSec: [],
-    links: [],
-    lastCallName: null,
-    lastCallAgo: "",
-  });
-  const spark = packSpark(d.history.map((row) => row.pct));
+  // Memoized (1.49.0): the 35 checks + spark used to recompute on every
+  // render of the sheet — every 15 s age tick and every realtime row update
+  // re-ran them over the full item list and history.
+  const packInput = useMemo(
+    () => ({
+      // Only the phone this sheet is showing — merging every phone record on the account
+      // (e.g. an old iPhone11,8 next to the current iPhone16,1) made the checks describe a
+      // phone that isn't this one.
+      phones: phone ? [{ id: phone.device_id, label: phone.label, battery: phone.battery, charging: !!phone.charging, lastSeen: phone.last_seen }] : [],
+      items: d.items.map((item) => ({ id: item.id, name: item.name, kind: item.kind, seenAt: item.seen_at, batteryL: item.battery_l, batteryR: item.battery_r, batteryC: item.battery_c, linked: !!item.linked_device_id, hasPlace: item.lat != null })),
+      history: d.history,
+      threshold: prefs.airpodsLow || 20,
+      chargeLimit: prefs.chargeLimit,
+      now: d.now,
+      titles: d.items.map((item) => item.name),
+    }),
+    [phone, d.items, d.history, prefs.airpodsLow, prefs.chargeLimit, d.now],
+  );
+  const checks = useMemo(
+    () =>
+      packLines({
+        ...packInput,
+        lessonStart: null,
+        words: 0,
+        statuses: [],
+        dropExpires: [],
+        queueSec: [],
+        links: [],
+        lastCallName: null,
+        lastCallAgo: "",
+      }),
+    [packInput],
+  );
+  const spark = useMemo(() => packSpark(d.history.map((row) => row.pct)), [d.history]);
   return (
     <div className="space-y-3">
       <Card title="35 checks" hint={NOT_FIND_MY}>
@@ -411,7 +435,7 @@ export function ToolsTab({ d }: { d: DeviceBarData }) {
         </div>
         {allMap && pins.length > 0 && (
           <div className="mt-2 h-56 overflow-hidden rounded-xl">
-            <PinMap pins={pins} className="h-full w-full" />
+            <PinMap calm pins={pins} className="h-full w-full" />
           </div>
         )}
       </Card>

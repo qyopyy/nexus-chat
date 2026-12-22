@@ -66,6 +66,11 @@ export function useDeviceBar() {
     // honest, and device data reloads every 60 s (5 min under Data Saver) or the moment
     // the tab/app becomes visible again.
     const t = window.setInterval(() => {
+      // Hidden tabs don't tick: the age labels are invisible anyway, and the
+      // tick used to re-render the whole device sheet (maps, charts, the 35
+      // checks) every 15 s for nobody. visibilitychange below refreshes the
+      // moment the tab comes back. (Part of the 1.49.0 freeze fix.)
+      if (document.hidden) return;
       setNow(Date.now());
       if (Date.now() - lastReload.current >= heartbeatMs()) {
         lastReload.current = Date.now();

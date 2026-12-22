@@ -75,6 +75,11 @@ export default function HomeSidebar() {
   const [openGroups, setOpenGroups] = useStored<Record<string, boolean>>("menu.groups", { people: true, create: true, tools: true, play: false });
   const [menuRecents, setMenuRecents] = useStored<string[]>("menu.recents", []);
   const [menuDensity, setMenuDensity] = useStored<"comfortable" | "compact">("menu.density", "comfortable");
+  // 1.49.0: the in-app widgets live in their own collapsible section inside
+  // the scroll area (they used to stack in the fixed block above the folder
+  // tabs, where they crowded — and visually overlapped — the bottom profile
+  // bar). Collapsed state persists per device.
+  const [widgetsOpen, setWidgetsOpen] = useStored<boolean>("home.widgetsOpen", true);
 
   const titleOf = (c: ChatListItem) =>
     c.kind === "dm" ? profiles[c.other_user_id ?? ""]?.display_name ?? "Direct message" : c.name ?? "Group";
@@ -196,7 +201,6 @@ export default function HomeSidebar() {
       </div>
       <div className="car-extra">
         <DeviceBar />
-        <HomeWidgets />
         <GuideLauncher />
         <button
           type="button"
@@ -358,6 +362,26 @@ export default function HomeSidebar() {
             </div>
           );
         })()}
+
+        {/* Widgets (1.49.0): collapsible section inside the scroll area —
+            New Chats + the founder widget scroll with the list and can never
+            overlap the bottom profile bar. */}
+        <div className="car-extra mb-2">
+          <button
+            type="button"
+            aria-expanded={widgetsOpen}
+            onClick={() => setWidgetsOpen(!widgetsOpen)}
+            className="flex w-full items-center gap-1 px-3 pt-1.5 pb-1 text-left text-[11px] font-bold tracking-wide text-sub uppercase hover:text-txt"
+          >
+            <span className="flex-1">Widgets</span>
+            {widgetsOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+          </button>
+          {widgetsOpen && (
+            <div className="px-1 pb-1">
+              <HomeWidgets />
+            </div>
+          )}
+        </div>
 
         <div className="car-extra">
           <DraftVaultCard />
