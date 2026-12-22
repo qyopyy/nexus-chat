@@ -3,10 +3,28 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDownUp, ChevronDown, Search, X } from "lucide-react";
 import { bestPlace, type Journey, type Place } from "@/lib/transit/menetrend";
+import { KIND_INFO } from "@/lib/transit/types";
 import { useT } from "@/lib/i18n/store";
 import { loadJourneys, rememberJourney } from "@/components/round/DeskCards";
+import {
+  RECENTS_EVENT,
+  journeyMatchesFilter,
+  journeyModes,
+  legKind,
+  loadRecentRoutes,
+  rememberRouteSearch,
+  type JourneyFilter,
+  type RecentRoute,
+} from "@/lib/wumpTransit";
 import TripNotes from "./TripNotes";
 import { cn } from "@/lib/utils";
+
+const FILTERS: { id: JourneyFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "rail", label: "Rail 🚆" },
+  { id: "bus", label: "Bus 🚌" },
+  { id: "direct", label: "Direct only" },
+];
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const today = () => {
@@ -93,6 +111,15 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
   const [res, setRes] = useState<Journey[] | null>(null);
   const [open, setOpen] = useState<number | null>(0);
   const [saved, setSaved] = useState(loadJourneys);
+  const [filter, setFilter] = useState<JourneyFilter>("all");
+  const [recents, setRecents] = useState<RecentRoute[]>([]);
+
+  useEffect(() => {
+    const sync = () => setRecents(loadRecentRoutes());
+    sync();
+    window.addEventListener(RECENTS_EVENT, sync);
+    return () => window.removeEventListener(RECENTS_EVENT, sync);
+  }, []);
 
   // a station that was tapped on the map arrives as text: find it in the timetable
   useEffect(() => {
@@ -110,14 +137,17 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
     setRes(null);
   };
 
-  const search = async () => {
+  const search = async (fromName?: string, toName?: string) => {
+    const aText = (fromName ?? fromText).trim();
+    const bText = (toName ?? toText).trim();
     setErr(null);
     setRes(null);
+    setFilter("all");
     setBusy(true);
     try {
       // typed but not picked: take the best match so a quick "Keleti" → "Győr" works
-      const a = from && fromText === from.name ? from : bestPlace(await lookup(fromText.trim()), fromText);
-      const b = to && toText === to.name ? to : bestPlace(await lookup(toText.trim()), toText);
+      const a = from && aText === from.name ? from : bestPlace(await lookup(aText), aText);
+      const b = to && bText === to.name ? to : bestPlace(await lookup(bText), bText);
       if (!a || !b) return setErr(t("I could not find that place. Pick one from the list."));
       setFrom(a);
       setTo(b);
@@ -129,11 +159,20 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
       if (!r.ok || j.error) return setErr(j.error ? t(j.error) : t("The timetable is busy. Try again in a minute."));
       setRes(j.journeys ?? []);
       setOpen(0);
+      rememberRouteSearch(a.name, b.name);
     } catch {
       setErr(t("No connection."));
     } finally {
       setBusy(false);
     }
+  };
+
+  const applyRecent = (r: RecentRoute) => {
+    setFrom(null);
+    setTo(null);
+    setFromText(r.from);
+    setToText(r.to);
+    void search(r.from, r.to);
   };
 
   return (
@@ -160,6 +199,18 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
             <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label={t("Time")} className="rounded-xl bg-[var(--m-card)] px-3 py-2.5 text-sm font-semibold text-[var(--m-txt)] outline-none" />
           </div>
           <TripNotes from={from?.name || fromText} to={to?.name || toText} actualMin={res && res[0] ? res[0].minutes : null} />
+          {recents.length > 0 && (
+            <div>
+              <div className="mb-1.5 text-[11px] font-bold tracking-wider text-[var(--m-sub)] uppercase">{t("Recent routes")}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {recents.slice(0, 5).map((r) => (
+                  <button key={r.id} type="button" onClick={() => applyRecent(r)} className="rounded-full bg-[var(--m-card)] px-3 py-1.5 text-xs font-semibold active:scale-95">
+                    {r.from} → {r.to}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {saved.length > 0 && (
             <ul className="space-y-1 text-xs text-[var(--m-sub)]">
               {saved.slice(0, 4).map((trip) => (
@@ -175,8 +226,26 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
 
         {res && !res.length && !err && <p className="px-5 pb-3 text-sm text-[var(--m-sub)]">{t("No journeys found for that time. Try another time or day.")}</p>}
         {res && res.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 px-5 pb-3">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilter(f.id)}
+                aria-pressed={filter === f.id}
+                className={cn("rounded-full px-3 py-1.5 text-xs font-bold active:scale-95", filter === f.id ? "bg-[var(--m-accent)] text-[var(--m-on-accent)]" : "bg-[var(--m-card)]")}
+              >
+                {t(f.label)}
+              </button>
+            ))}
+          </div>
+        )}
+        {res && res.length > 0 && res.filter((j) => journeyMatchesFilter(j, filter)).length === 0 && (
+          <p className="px-5 pb-3 text-sm text-[var(--m-sub)]">{t("No journeys match that filter. Try All.")}</p>
+        )}
+        {res && res.length > 0 && (
           <ul className="space-y-2 px-5 pb-3">
-            {res.map((j, i) => (
+            {res.filter((j) => journeyMatchesFilter(j, filter)).map((j, i) => (
               <li key={`${j.dep}-${j.arr}-${i}`} className="overflow-hidden rounded-2xl bg-[var(--m-card)]">
                 <button type="button" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i} className="flex w-full items-center gap-3 p-3 text-left">
                   <div className="min-w-0 flex-1">
@@ -188,26 +257,51 @@ export default function JourneyPanel({ initialFrom, initialTo, onClose }: { init
                       {dur(j.minutes)} · {j.transfers === 0 ? t("direct") : t("{n} changes", { n: j.transfers })}
                       {j.fare > 0 ? ` · ${j.fare.toLocaleString()} Ft` : ""}
                     </div>
+                    {(() => {
+                      const modes = journeyModes(j);
+                      return modes.rail || modes.bus ? (
+                        <div className="mt-1 flex gap-1">
+                          {modes.rail && <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-200">🚆 {t("Rail")}</span>}
+                          {modes.bus && <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">🚌 {t("Bus")}</span>}
+                        </div>
+                      ) : null;
+                    })()}
                   </div>
                   <ChevronDown className={cn("size-4 text-[var(--m-sub)] transition", open === i && "rotate-180")} />
                 </button>
                 <button type="button" className="px-3 pb-2 text-[11px] font-semibold text-[var(--m-accent)]" onClick={() => setSaved(rememberJourney({ from: from?.name || fromText, to: to?.name || toText, minutes: j.minutes }))}>Save this journey</button>
                 {open === i && (
                   <ol className="space-y-2 border-t border-white/10 px-3 py-2.5">
-                    {j.legs.map((l, k) => (
-                      <li key={k} className="text-sm leading-snug">
-                        <div className="font-bold tabular-nums">
-                          {l.dep} {l.from}
-                        </div>
-                        <div className="my-0.5 border-l-2 border-[var(--m-accent)] pl-3 text-xs text-[var(--m-sub)]">
-                          {l.line ? `${l.line} · ` : ""}{l.walk ? t("Walk") : l.company || t("Service")}
-                          {l.km ? ` · ${l.km} km` : ""}
-                        </div>
-                        <div className="font-bold tabular-nums">
-                          {l.arr} {l.to}
-                        </div>
-                      </li>
-                    ))}
+                    {j.legs.map((l, k) => {
+                      const kind = legKind(l);
+                      return (
+                        <li key={k} className="text-sm leading-snug">
+                          <div className="font-bold tabular-nums">
+                            {l.dep} {l.from}
+                          </div>
+                          <div className="my-0.5 flex items-center gap-1.5 border-l-2 border-[var(--m-accent)] pl-3 text-xs text-[var(--m-sub)]">
+                            {l.walk ? (
+                              <span>🚶 {t("Walk")}</span>
+                            ) : (
+                              <>
+                                {l.line && (
+                                  <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-md px-1 text-[11px] font-extrabold text-white" style={{ background: kind ? KIND_INFO[kind].color : "#64748b" }}>
+                                    {l.line}
+                                  </span>
+                                )}
+                                <span className="truncate">
+                                  {kind ? t(KIND_INFO[kind].label) : l.company || t("Service")}
+                                  {l.km ? ` · ${l.km} km` : ""}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <div className="font-bold tabular-nums">
+                            {l.arr} {l.to}
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ol>
                 )}
               </li>

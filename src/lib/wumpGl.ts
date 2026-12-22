@@ -547,7 +547,6 @@ export async function newWumpGlMap(
   center: [number, number] = [47.5, 19.05],
   zoom = 14,
   style: WumpMapStyle = "streets",
-  { cooperativeGestures = false } = {},
 ): Promise<{ map: LMap; setStyle: (s: WumpMapStyle) => void; style: () => WumpMapStyle }> {
   const ml = await loadMl();
   if (typeof ml.supported === "function" && !ml.supported()) throw new Error("This device can’t show the map");
@@ -568,7 +567,9 @@ export async function newWumpGlMap(
     minZoom: 2,
     maxZoom: 20,
     attributionControl: { compact: true },
-    cooperativeGestures,
+    // No cooperativeGestures: one finger pans and pinches like a normal map.
+    // The old two-finger gate (MapLibre's "use two fingers to move the map")
+    // made the map feel broken inside the scrolling Wump sheet.
     dragRotate: true,
     pitchWithRotate: true,
     touchZoomRotate: true,

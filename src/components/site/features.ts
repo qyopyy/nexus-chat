@@ -62,7 +62,7 @@ export const FEATURES: Feature[] = [
     emoji: "📍",
     title: "Wump live map",
     blurb: "See where friends are — only when they choose to share.",
-    points: ["Friends, family or everyone nearby", "Phone Link rings an open phone", "Apps → Phone check lists haptics and location", "Map desk: sayable grid, leave-by, fair meeting point"],
+    points: ["Friends, family or everyone nearby", "One-finger map — pan and pinch like a normal map", "Bus & rail checks, recent routes and favourite stops", "Phone Link rings an open phone", "Apps → Phone check lists haptics and location", "Map desk: sayable grid, leave-by, fair meeting point"],
     color: "#8b5cff",
   },
   {
