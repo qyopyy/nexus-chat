@@ -45,7 +45,7 @@ const clock = (s: number) => {
  * Streams straight from storage: the browser asks for byte ranges, so playback starts at once and
  * seeking works without downloading the whole file. If the file is kept offline, that copy is played instead.
  */
-export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy }: { item: PlayItem; list: VaultFile[]; onPick: (f: VaultFile) => void; onClose: () => void; onShare?: (f: VaultFile) => void; onSavedCopy: (f: VaultFile) => void }) {
+export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy, coverUrl }: { item: PlayItem; list: VaultFile[]; onPick: (f: VaultFile) => void; onClose: () => void; onShare?: (f: VaultFile) => void; onSavedCopy: (f: VaultFile) => void; /** cover art for audio files (Drive cover sidecar, 1.57.0) */ coverUrl?: string | null }) {
   const f = item.kind === "file" ? item.f : null;
   const name = item.kind === "file" ? item.f.title?.trim() || item.f.name : item.name;
   const media = item.kind === "file" ? playableKind(item.f.name, item.f.mime) : item.media;
@@ -204,7 +204,12 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy 
                 />
               ) : (
                 <div className="rounded-2xl bg-white/5 p-4">
-                  <div className="mb-3 grid h-28 place-items-center rounded-xl bg-gradient-to-br from-fuchsia-600/40 to-indigo-700/40 text-5xl">🎧</div>
+                  {coverUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={coverUrl} alt={`Cover art for ${name}`} className="mx-auto mb-3 aspect-square max-h-64 rounded-xl object-cover" />
+                  ) : (
+                    <div className="mb-3 grid h-28 place-items-center rounded-xl bg-gradient-to-br from-fuchsia-600/40 to-indigo-700/40 text-5xl">🎧</div>
+                  )}
                   <audio
                     key={src}
                     ref={el}

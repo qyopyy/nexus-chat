@@ -4,22 +4,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckSquare,
   ChevronDown,
+  ChevronRight,
+  Clock,
   Copy,
   Download,
   Eye,
+  Folder,
   FolderOpen,
+  ImagePlus,
+  Info,
+  LayoutGrid,
   Link2,
+  List as ListIcon,
   Lock,
+  MoreVertical,
   Music2,
   Pause,
   Pencil,
   Play,
   RotateCcw,
   Square,
+  Star,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
+import { CoverEditor, DriveDetailsSheet, DriveMenu, DriveThumb, type DriveMenuItem } from "@/components/drive/DrivePieces";
+import { buildCoverMap, isHiddenDriveFile } from "@/lib/driveCovers";
+import { deleteCoverFor } from "@/lib/driveCoverActions";
 import { toast, openModal } from "@/store/app";
 import { useMyTier, needPlan } from "@/lib/premium";
 import { cn } from "@/lib/utils";
@@ -132,9 +144,13 @@ export default function Vault() {
   const pick = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  // Cover art (1.57.0): sidecar files in the hidden ".covers" folder, keyed
+  // by audio file id — resolved into a map and kept out of every list.
+  const [coverMap, setCoverMap] = useState<Map<string, VaultFile>>(new Map());
   const load = useCallback(async () => {
     const [f, s, u] = await Promise.all([listVault(), listShares(), vaultUsage()]);
-    setFiles(f);
+    setCoverMap(buildCoverMap(f));
+    setFiles(f.filter((x) => !isHiddenDriveFile(x)));
     setShares(s);
     setUsage(u);
   }, []);
@@ -159,10 +175,43 @@ export default function Vault() {
   const folders = useMemo(() => [...new Set((files ?? []).map((f) => cleanFolder(f.folder)).filter(Boolean))].sort(), [files]);
   const musicBytes = useMemo(() => (files ?? []).filter(isAudio).reduce((n, f) => n + f.bytes, 0), [files]);
   const musicCount = useMemo(() => (files ?? []).filter(isAudio).length, [files]);
+  // Proton-style browser state (1.57.0): list/grid, sidebar sections, stars
+  // (the stars key is shared with the Drive app), one ⋯ menu per row.
+  const [view, setView] = useState<"list" | "grid">(() => {
+    try { return localStorage.getItem("nexus.drive.view.v1") === "grid" ? "grid" : "list"; } catch { return "list"; }
+  });
+  const [section, setSection] = useState<"files" | "recent" | "shared" | "starred">("files");
+  const [selectMode, setSelectMode] = useState(false);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [detailsFor, setDetailsFor] = useState<VaultFile | null>(null);
+  const [stars, setStars] = useState<Set<string>>(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("nexus.drive.stars.v1") ?? "[]") as unknown;
+      return new Set(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
+    } catch {
+      return new Set();
+    }
+  });
+  const toggleStar = (id: string) =>
+    setStars((prev) => {
+      const n = new Set(prev);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      try { localStorage.setItem("nexus.drive.stars.v1", JSON.stringify([...n])); } catch { /* ignore */ }
+      return n;
+    });
+  const sharedIds = useMemo(() => new Set(shares.filter((s) => !s.revoked).map((s) => s.file_id)), [shares]);
+
   const shown = useMemo(() => {
     const qq = q.trim().toLowerCase();
     return (files ?? [])
-      .filter((f) => (!folder || sameFolder(f.folder, folder)) && matchFilter(f, filter))
+      .filter((f) => {
+        if (section === "recent") return true;
+        if (section === "shared") return sharedIds.has(f.id);
+        if (section === "starred") return stars.has(f.id);
+        return !folder || sameFolder(f.folder, folder);
+      })
+      .filter((f) => matchFilter(f, filter))
       .filter(
         (f) =>
           !qq ||
@@ -173,8 +222,8 @@ export default function Vault() {
           (f.kind || "").includes(qq) ||
           (f.folder || "").toLowerCase().includes(qq),
       )
-      .sort((a, b) => sortFiles(a, b, sort));
-  }, [files, folder, filter, q, sort]);
+      .sort((a, b) => sortFiles(a, b, section === "recent" ? "newest" : sort));
+  }, [files, folder, filter, q, sort, section, sharedIds, stars]);
 
   const ensureQueue = () => {
     if (queueRef.current) return queueRef.current;
@@ -298,6 +347,7 @@ export default function Vault() {
       setPlaying(null);
     }
     if (await removeVaultMany(list)) {
+      for (const f of list) await deleteCoverFor(f.id, coverMap);
       setSelected(new Set());
       void load();
     }
@@ -349,6 +399,63 @@ export default function Vault() {
     void load();
   };
 
+  const deleteOne = async (f: VaultFile) => {
+    if (!confirm(`Delete “${displayName(f)}” forever? Its share links stop working.`)) return;
+    if (await removeVault(f)) {
+      await deleteCoverFor(f.id, coverMap);
+      if (playing?.id === f.id) {
+        audioRef.current?.pause();
+        setPlaying(null);
+      }
+      void load();
+    }
+  };
+
+  /** Images the cover editor can pick from — Photos folder first. */
+  const coverImages = useMemo(() => {
+    const imgs = (files ?? []).filter(isImage);
+    return [...imgs.filter((x) => sameFolder(x.folder, "Photos")), ...imgs.filter((x) => !sameFolder(x.folder, "Photos"))];
+  }, [files]);
+
+  /** Every row action lives in this one ⋯ menu (1.57.0). */
+  const menuItems = (f: VaultFile): DriveMenuItem[] => {
+    const items: DriveMenuItem[] = [];
+    if (/^(audio|video|image)\/|pdf/.test(f.mime ?? "") || isAudio(f))
+      items.push({
+        icon: <Eye className="size-4" />,
+        label: "Preview",
+        onClick: async () => {
+          const url = await vaultUrl(f);
+          if (url) setPreview({ f, url });
+        },
+      });
+    if (isAudio(f))
+      items.push({ icon: playing?.id === f.id ? <Pause className="size-4" /> : <Play className="size-4" />, label: playing?.id === f.id ? "Pause" : "Play", onClick: () => void togglePlay(f) });
+    items.push({ icon: <Info className="size-4" />, label: "Details", onClick: () => setDetailsFor(f) });
+    items.push({
+      icon: <Download className="size-4" />,
+      label: "Download",
+      onClick: async () => {
+        const url = await vaultUrl(f, true);
+        if (url) window.location.href = url;
+      },
+    });
+    items.push({ icon: <Link2 className="size-4" />, label: "Share link…", onClick: () => setShareFor(f) });
+    items.push({ icon: <Pencil className="size-4" />, label: "Edit details", onClick: () => setEditFor(f) });
+    items.push({
+      icon: <FolderOpen className="size-4" />,
+      label: "Move to folder…",
+      onClick: async () => {
+        const n = prompt("Folder (empty = none)", f.folder);
+        if (n !== null && (await updateVault(f.id, { folder: n.trim().slice(0, 100) }))) void load();
+      },
+    });
+    items.push({ icon: <Star className={cn("size-4", stars.has(f.id) && "fill-current text-amber-300")} />, label: stars.has(f.id) ? "Unstar" : "Star", onClick: () => toggleStar(f.id) });
+    if (isAudio(f)) items.push({ icon: <ImagePlus className="size-4" />, label: coverMap.has(f.id) ? "Cover art…" : "Add cover art…", onClick: () => setDetailsFor(f) });
+    items.push({ icon: <Trash2 className="size-4" />, label: "Delete", danger: true, onClick: () => void deleteOne(f) });
+    return items;
+  };
+
   const visibleQ = qItems.filter((i) => !hiddenQ.has(i.id));
   const qDone = qItems.filter((i) => i.state === "done").length;
   const qActive = qItems.some((i) => i.state === "queued" || i.state === "uploading");
@@ -377,375 +484,558 @@ export default function Vault() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <div className="flex items-center gap-2 text-base font-black">
-          <Lock className="size-4 text-accent" /> Nexus Drive
-        </div>
-        <span className="text-xs text-sub">
-          {fmtBytes(usage.used)}
-          {unlimited ? " · Unlimited storage" : ` of ${vaultLimitLabel(usage.limit)}`} · {usage.files} files
-          {musicCount > 0 && (
-            <>
-              {" "}
-              · {musicCount} audio · {fmtBytes(musicBytes)}
-            </>
-          )}
-        </span>
-        {!unlimited && (
-          <div className="h-1.5 w-28 overflow-hidden rounded-full bg-white/10">
-            <div className={cn("h-full rounded-full", pct > 90 ? "bg-[#ff6b6b]" : "bg-accent")} style={{ width: `${pct}%` }} />
-          </div>
-        )}
-        {!unlimited && tier < 4 && (
-          <button onClick={() => openModal("premium", needPlan(tier + 1).id)} className="text-xs font-semibold text-accent underline">
-            Get more space
-          </button>
-        )}
-      </div>
-
-      {playing && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-accent/40 bg-accent/10 px-4 py-3">
-          <button
-            onClick={() => {
-              audioRef.current?.pause();
-              setPlaying(null);
-              setPlayProg(0);
-            }}
-            className="grid size-10 place-items-center rounded-full bg-accent text-white"
-            aria-label="Pause"
-          >
-            <Pause className="size-4" />
-          </button>
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-bold">{displayName((files ?? []).find((x) => x.id === playing.id) ?? ({ name: "Playing…" } as VaultFile))}</div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-black/30">
-              <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${playProg * 100}%` }} />
-            </div>
-          </div>
-          <Music2 className="size-4 text-accent" />
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={pick}
-          type="file"
-          multiple
-          accept="*/*"
-          hidden
-          onChange={(e) => (e.target.files?.length && add(e.target.files), (e.target.value = ""))}
-        />
-        <button onClick={() => pick.current?.click()} className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-bold text-white">
-          <Upload className="size-4" /> Upload files
-        </button>
-        <div className="relative">
-          <button onClick={() => setOptsOpen((v) => !v)} className="inline-flex items-center gap-1 rounded-full bg-hover px-3 py-2 text-xs font-semibold hover:bg-active">
-            Upload options <ChevronDown className="size-3.5" />
-          </button>
-          {optsOpen && (
-            <div className="absolute top-full left-0 z-20 mt-1.5 w-72 space-y-2 rounded-2xl border border-line bg-side p-3 shadow-2xl">
-              <label className="block text-xs text-sub">
-                Upload as
-                <select value={uploadKind} onChange={(e) => setUploadKind(e.target.value as VaultKind | "auto")} className="mt-1 w-full rounded-lg border border-line bg-rail px-2 py-1.5 text-xs text-txt outline-none">
-                  <option value="auto">Auto-detect</option>
-                  {VAULT_KINDS.map((k) => (
-                    <option key={k.id} value={k.id}>
-                      {k.emoji} {k.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <input
-                value={uploadArtist}
-                onChange={(e) => setUploadArtist(e.target.value.slice(0, 120))}
-                placeholder="Artist credit (optional)"
-                className="w-full rounded-lg border border-line bg-transparent px-3 py-1.5 text-xs outline-none focus:border-accent"
-              />
-              <label className="flex items-start gap-2 text-xs">
-                <input
-                  type="checkbox"
-                  checked={autoSort}
-                  disabled={uploadKind !== "auto"}
-                  onChange={(e) => {
-                    setAutoSort(e.target.checked);
-                    try { localStorage.setItem("nexus.drive.autosort.v1", e.target.checked ? "1" : "0"); } catch { /* ignore */ }
-                  }}
-                  className="mt-0.5 size-4 shrink-0"
-                />
-                <span>
-                  <span className="font-semibold">Auto-sort into folders</span>
-                  <span className="block text-[11px] text-faint">
-                    {uploadKind === "auto"
-                      ? "Files added at the Drive root are filed by type: audio → Music, stems → Stems, images → Photos, video → Media, docs → Docs. A folder you're browsing in always wins."
-                      : "Works with “Upload as: Auto-detect”."}
-                  </span>
-                </span>
-              </label>
-              <p className="text-[11px] text-faint">Applies to the next files you add.</p>
-            </div>
-          )}
-        </div>
-        <span className="text-xs text-sub">or drop files anywhere on this page{folder ? ` — into “${folder}”` : autoSortOn ? " — auto-sorted by type" : ""} · any format · private share links</span>
-      </div>
-
-      {visibleQ.length > 0 && (
-        <div className="space-y-1.5 rounded-2xl border border-line/70 p-3">
-          <div className="flex items-center gap-2 text-xs font-semibold">
-            <span>
-              {qActive ? `Uploading… ${qDone}/${qItems.length} done` : `${qDone}/${qItems.length} uploaded`}
-            </span>
-            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/30">
-              <div className="h-full bg-accent transition-all" style={{ width: `${Math.round((queueRef.current?.overallProgress() ?? 0) * 100)}%` }} />
-            </div>
-            <span className="text-sub">{Math.round((queueRef.current?.overallProgress() ?? 0) * 100)}%</span>
-          </div>
-          {visibleQ.map((item) => (
-            <div key={item.id} className="flex items-center gap-2 text-xs">
-              <span className="min-w-0 flex-1 truncate">
-                {item.name}
-                {destRef.current.has(item.id) && <span className="text-sub"> → {destRef.current.get(item.id) || "Drive root"}</span>}
-              </span>
-              {item.state === "uploading" && (
-                <div className="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-black/30">
-                  <div className="h-full bg-accent transition-all" style={{ width: `${item.progress * 100}%` }} />
-                </div>
-              )}
-              <span className={cn("shrink-0 font-semibold", item.state === "failed" ? "text-dnd" : "text-sub")}>
-                {item.state === "queued" && "Queued"}
-                {item.state === "uploading" && `${Math.round(item.progress * 100)}%`}
-                {item.state === "done" && "Done"}
-                {item.state === "cancelled" && "Cancelled"}
-                {item.state === "failed" && (item.error ? `Failed — ${item.error}` : "Failed")}
-              </span>
-              {(item.state === "queued" || item.state === "uploading") && (
-                <button onClick={() => queueRef.current?.cancel(item.id)} className="grid size-6 shrink-0 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt" aria-label={`Cancel ${item.name}`}>
-                  <X className="size-3.5" />
-                </button>
-              )}
-              {item.state === "failed" && (
-                <button onClick={() => retryItem(item.id)} className="grid size-6 shrink-0 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt" aria-label={`Retry ${item.name}`}>
-                  <RotateCcw className="size-3.5" />
-                </button>
-              )}
-              {(item.state === "done" || item.state === "cancelled" || item.state === "failed") && (
-                <button
-                  onClick={() => setHiddenQ((s) => new Set(s).add(item.id))}
-                  className="grid size-6 shrink-0 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt"
-                  aria-label={`Dismiss ${item.name}`}
-                >
-                  <X className="size-3.5" />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="sticky top-0 z-10 -mx-1 space-y-2 bg-chat/95 px-1 py-2 backdrop-blur">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Search title, artist, note, folder…"
-          className="min-w-0 flex-1 rounded-full border border-line bg-transparent px-4 py-2 text-sm outline-none focus:border-accent"
-        />
-        <select value={folder} onChange={(e) => setFolder(e.target.value)} className="rounded-full border border-line bg-side px-3 py-2 text-sm outline-none">
-          <option value="">All folders</option>
-          {folders.map((f) => (
-            <option key={f} value={f}>
-              {f}
-            </option>
-          ))}
-        </select>
-        <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="rounded-full border border-line bg-side px-3 py-2 text-sm outline-none">
-          <option value="newest">Newest</option>
-          <option value="name">Name</option>
-          <option value="size">Size</option>
-          <option value="duration">Duration</option>
-          <option value="kind">Kind</option>
-        </select>
-        {folder && (
-          <div className="flex flex-wrap items-center gap-1 text-xs text-sub">
-            <button type="button" className="font-semibold text-txt" onClick={() => setFolder("")}>Drive</button>
-            {breadcrumbs(folder).map((crumb) => (
-              <button key={crumb.path} type="button" className="hover:text-txt" onClick={() => setFolder(crumb.path)}>
-                / {crumb.name}
+      <div className="flex items-start gap-5">
+        {/* ------------------------------------------------ sidebar (desktop) */}
+        <aside className="sticky top-4 hidden w-60 shrink-0 space-y-5 lg:block">
+          <nav className="space-y-0.5" aria-label="Drive sections">
+            {(
+              [
+                ["files", FolderOpen, "My files", (files ?? []).length],
+                ["recent", Clock, "Recent", null],
+                ["shared", Link2, "Shared", sharedIds.size],
+                ["starred", Star, "Starred", stars.size],
+              ] as const
+            ).map(([id, Icon, label, count]) => (
+              <button
+                key={id}
+                onClick={() => setSection(id)}
+                className={cn("flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold", section === id ? "bg-accent/15 text-txt" : "text-sub hover:bg-hover hover:text-txt")}
+                aria-pressed={section === id}
+              >
+                <Icon className="size-4 shrink-0" />
+                <span className="min-w-0 flex-1 text-left">{label}</span>
+                {count !== null && <span className="text-xs text-faint">{count}</span>}
               </button>
             ))}
-            <span>· {fmtBytes(folderBytes(files ?? [], folder))}</span>
-          </div>
-        )}
-        <button
-          onClick={() => {
-            const n = cleanFolder(window.prompt("New folder name") || "");
-            if (n) setFolder(n);
-          }}
-          className="flex items-center gap-1 rounded-full bg-hover px-3 py-2 text-sm font-semibold hover:bg-active"
-        >
-          <FolderOpen className="size-4" /> New folder
-        </button>
-        {sortPlan.length > 0 && (
-          <button
-            onClick={() => setSortOpen(true)}
-            className="flex items-center gap-1 rounded-full bg-hover px-3 py-2 text-sm font-semibold hover:bg-active"
-            title="File the loose files at the Drive root into Music / Stems / Photos / Media / Docs by type"
-          >
-            🗂️ Sort {sortPlan.length} root file{sortPlan.length === 1 ? "" : "s"}
-          </button>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-1.5">
-        {FILTERS.map((f) => (
-          <button
-            key={f.id}
-            onClick={() => setFilter(f.id)}
-            className={cn("rounded-full px-3 py-1.5 text-xs font-bold transition", filter === f.id ? "bg-accent text-white" : "bg-hover text-sub hover:bg-active hover:text-txt")}
-          >
-            {f.label}
-          </button>
-        ))}
-        {shown.length > 0 && (
-          <button onClick={selectAllShown} className="ml-auto flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-txt">
-            {selected.size === shown.length ? <CheckSquare className="size-3.5" /> : <Square className="size-3.5" />}
-            {selected.size ? `${selected.size} selected` : "Select"}
-          </button>
-        )}
-      </div>
-      </div>
-
-      {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line/70 bg-hover/40 px-3 py-2 text-sm">
-          <span className="font-semibold">{selected.size} selected</span>
-          <button onClick={() => void bulkMove()} className="rounded-full bg-side px-3 py-1.5 text-xs font-bold hover:bg-active">
-            Move to folder
-          </button>
-          <button onClick={() => void bulkDelete()} className="rounded-full bg-dnd/15 px-3 py-1.5 text-xs font-bold text-dnd">
-            Delete
-          </button>
-          <button onClick={() => setSelected(new Set())} className="ml-auto text-xs text-sub hover:text-txt">
-            Clear
-          </button>
-        </div>
-      )}
-
-      {files === null ? (
-        <p className="text-sm text-sub">Loading…</p>
-      ) : shown.length === 0 ? (
-        <p className="py-8 text-center text-sm text-sub">{files.length ? "Nothing matches." : "Your vault is empty — upload your first master or stem."}</p>
-      ) : (
-        <div className="divide-y divide-line/60 overflow-hidden rounded-2xl border border-line/70">
-          {shown.map((f) => {
-            const live = shares.filter((s) => s.file_id === f.id && !s.revoked);
-            const on = playing?.id === f.id;
-            const km = kindMeta(f.kind);
-            return (
-              <div key={f.id} className={cn("flex flex-wrap items-center gap-3 p-3 hover:bg-white/[.02]", selected.has(f.id) && "bg-accent/5")}>
+          </nav>
+          <div>
+            <div className="mb-1 px-3 text-[11px] font-bold tracking-wide text-faint uppercase">Folders</div>
+            <nav className="max-h-64 space-y-0.5 overflow-y-auto" aria-label="Folder tree">
+              <button
+                onClick={() => {
+                  setSection("files");
+                  setFolder("");
+                }}
+                className={cn("flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-sm", section === "files" && !folder ? "bg-hover font-semibold text-txt" : "text-sub hover:bg-hover hover:text-txt")}
+              >
+                <Folder className="size-4 shrink-0 text-amber-300" /> Drive
+              </button>
+              {folders.map((fd) => (
                 <button
-                  onClick={() => toggleSelect(f.id)}
-                  className={cn("grid size-7 shrink-0 place-items-center rounded-md border", selected.has(f.id) ? "border-accent bg-accent text-white" : "border-line text-sub")}
-                  aria-label={selected.has(f.id) ? "Deselect" : "Select"}
+                  key={fd}
+                  onClick={() => {
+                    setSection("files");
+                    setFolder(fd);
+                  }}
+                  className={cn("flex w-full items-center gap-2 rounded-xl py-1.5 pr-3 text-sm", section === "files" && sameFolder(folder, fd) ? "bg-hover font-semibold text-txt" : "text-sub hover:bg-hover hover:text-txt")}
+                  style={{ paddingLeft: `${12 + (breadcrumbs(fd).length - 1) * 14}px` }}
                 >
-                  {selected.has(f.id) ? <CheckSquare className="size-3.5" /> : <Square className="size-3.5" />}
+                  <Folder className="size-4 shrink-0 text-amber-300" />
+                  <span className="min-w-0 flex-1 truncate text-left">{breadcrumbs(fd)[breadcrumbs(fd).length - 1]?.name ?? fd}</span>
+                  <span className="text-xs text-faint">{(files ?? []).filter((x) => sameFolder(x.folder, fd)).length}</span>
                 </button>
-                {isAudio(f) ? (
-                  <button
-                    onClick={() => void togglePlay(f)}
-                    className={cn("grid size-10 shrink-0 place-items-center rounded-xl text-lg transition", on ? "bg-accent text-white" : "bg-hover hover:bg-active")}
-                    aria-label={on ? "Pause" : "Play"}
-                  >
-                    {on ? <Pause className="size-4" /> : <Play className="size-4 ml-0.5" />}
-                  </button>
-                ) : (
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-hover text-xl">{icon(f)}</span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <div className="truncate text-sm font-semibold">{displayName(f)}</div>
-                    <span className="shrink-0 rounded-full bg-hover px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sub">
-                      {km.emoji} {km.label}
-                    </span>
-                  </div>
-                  <div className="truncate text-xs text-sub">
-                    {f.artist && <span className="text-txt/80">{f.artist} · </span>}
-                    {fmtBytes(f.bytes)}
-                    {f.duration_ms ? ` · ${fmtDuration(f.duration_ms)}` : ""}
-                    {" · "}
-                    {new Date(f.created_at).toLocaleDateString([], { dateStyle: "medium" })}
-                    {f.folder && ` · 📁 ${f.folder}`}
-                    {f.note && ` · ${f.note.slice(0, 40)}${f.note.length > 40 ? "…" : ""}`}
-                    {live.length > 0 && (
-                      <span className="text-accent">
-                        {" "}
-                        · 🔗 {live.length} link{live.length > 1 ? "s" : ""}
-                      </span>
-                    )}
-                  </div>
-                  {on && (
-                    <div className="mt-1.5 h-1 max-w-xs overflow-hidden rounded-full bg-black/30">
-                      <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${playProg * 100}%` }} />
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-1">
-                  {/^(audio|video|image)\/|pdf/.test(f.mime ?? "") && (
-                    <IconBtn
-                      label="Preview"
-                      onClick={async () => {
-                        const url = await vaultUrl(f);
-                        if (url) setPreview({ f, url });
-                      }}
-                    >
-                      <Eye className="size-4" />
-                    </IconBtn>
-                  )}
-                  <IconBtn
-                    label="Edit details"
-                    onClick={() => setEditFor(f)}
-                  >
-                    <Pencil className="size-4" />
-                  </IconBtn>
-                  <IconBtn
-                    label="Download"
-                    onClick={async () => {
-                      const url = await vaultUrl(f, true);
-                      if (url) window.location.href = url;
-                    }}
-                  >
-                    <Download className="size-4" />
-                  </IconBtn>
-                  <IconBtn label="Share link" onClick={() => setShareFor(f)} accent>
-                    <Link2 className="size-4" />
-                  </IconBtn>
-                  <IconBtn
-                    label="Move to folder"
-                    onClick={async () => {
-                      const n = prompt("Folder (empty = none)", f.folder);
-                      if (n !== null && (await updateVault(f.id, { folder: n.trim().slice(0, 100) }))) void load();
-                    }}
-                  >
-                    <FolderOpen className="size-4" />
-                  </IconBtn>
-                  <IconBtn
-                    label="Delete"
-                    danger
-                    onClick={async () => {
-                      if (confirm(`Delete “${displayName(f)}” forever? Its share links stop working.`) && (await removeVault(f))) {
-                        if (playing?.id === f.id) {
-                          audioRef.current?.pause();
-                          setPlaying(null);
-                        }
-                        void load();
-                      }
-                    }}
-                  >
-                    <Trash2 className="size-4" />
-                  </IconBtn>
+              ))}
+              {!folders.length && <p className="px-3 py-1 text-xs text-faint">No folders yet — files organise themselves with Auto-sort.</p>}
+            </nav>
+          </div>
+          <div className="rounded-2xl border border-line/60 p-3">
+            <div className="flex items-center gap-2 text-xs font-bold">
+              <Lock className="size-3.5 text-accent" /> Storage
+            </div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div className={cn("h-full rounded-full", pct > 90 ? "bg-[#ff6b6b]" : "bg-accent")} style={{ width: `${unlimited ? Math.min(12, usage.used > 0 ? 8 : 0) : pct}%` }} />
+            </div>
+            <p className="mt-2 text-xs text-sub">
+              {fmtBytes(usage.used)}
+              {unlimited ? " · Unlimited" : ` of ${vaultLimitLabel(usage.limit)}`} · {usage.files} files
+            </p>
+            {!unlimited && tier < 4 && (
+              <button onClick={() => openModal("premium", needPlan(tier + 1).id)} className="mt-1 text-xs font-semibold text-accent underline">
+                Get more space
+              </button>
+            )}
+          </div>
+        </aside>
+
+        {/* ------------------------------------------------ main column */}
+        <div className="min-w-0 flex-1 space-y-4">
+          {/* top bar: breadcrumb + view + sort */}
+          <div className="flex flex-wrap items-center gap-2">
+            <nav className="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-[15px]" aria-label="Breadcrumb">
+              <button type="button" onClick={() => { setSection("files"); setFolder(""); }} className={cn("rounded-lg px-2 py-1 font-bold hover:bg-hover", section === "files" && !folder && "text-accent")}>
+                Drive
+              </button>
+              {section === "files" &&
+                breadcrumbs(folder).map((crumb) => (
+                  <span key={crumb.path} className="inline-flex items-center gap-1">
+                    <ChevronRight className="size-4 text-faint" />
+                    <button type="button" onClick={() => setFolder(crumb.path)} className={cn("rounded-lg px-2 py-1 font-semibold hover:bg-hover", crumb.path === folder && "text-accent")}>
+                      {crumb.name}
+                    </button>
+                  </span>
+                ))}
+              {section !== "files" && (
+                <span className="inline-flex items-center gap-1">
+                  <ChevronRight className="size-4 text-faint" />
+                  <span className="px-1 font-semibold text-accent capitalize">{section}</span>
+                </span>
+              )}
+              {section === "files" && folder && <span className="text-xs text-faint">· {fmtBytes(folderBytes(files ?? [], folder))}</span>}
+            </nav>
+            <div className="flex items-center rounded-full bg-hover p-0.5" role="group" aria-label="View">
+              {(
+                [
+                  ["list", ListIcon, "List view"],
+                  ["grid", LayoutGrid, "Grid view"],
+                ] as const
+              ).map(([v, Icon, label]) => (
+                <button
+                  key={v}
+                  onClick={() => {
+                    setView(v);
+                    try { localStorage.setItem("nexus.drive.view.v1", v); } catch { /* ignore */ }
+                  }}
+                  className={cn("grid size-8 place-items-center rounded-full", view === v ? "bg-accent text-white" : "text-sub hover:text-txt")}
+                  aria-label={label}
+                  aria-pressed={view === v}
+                >
+                  <Icon className="size-4" />
+                </button>
+              ))}
+            </div>
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort" className="rounded-full border border-line bg-side px-3 py-2 text-sm outline-none">
+              <option value="newest">Newest</option>
+              <option value="name">Name</option>
+              <option value="size">Size</option>
+              <option value="duration">Duration</option>
+              <option value="kind">Kind</option>
+            </select>
+          </div>
+
+          {/* slim identity line */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-txt">
+              <Lock className="size-3.5 text-accent" /> Nexus Drive
+            </span>
+            <span>
+              {fmtBytes(usage.used)}
+              {unlimited ? " · Unlimited storage" : ` of ${vaultLimitLabel(usage.limit)}`} · {usage.files} files
+              {musicCount > 0 && <> · {musicCount} audio · {fmtBytes(musicBytes)}</>}
+            </span>
+            {!unlimited && tier < 4 && (
+              <button onClick={() => openModal("premium", needPlan(tier + 1).id)} className="font-semibold text-accent underline lg:hidden">
+                Get more space
+              </button>
+            )}
+          </div>
+
+          {playing && (
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-accent/40 bg-accent/10 px-4 py-3">
+              <button
+                onClick={() => {
+                  audioRef.current?.pause();
+                  setPlaying(null);
+                  setPlayProg(0);
+                }}
+                className="grid size-10 place-items-center rounded-full bg-accent text-white"
+                aria-label="Pause"
+              >
+                <Pause className="size-4" />
+              </button>
+              {(() => {
+                const pf = (files ?? []).find((x) => x.id === playing.id);
+                return pf ? <DriveThumb f={pf} cover={coverMap.get(pf.id)} className="size-10 rounded-lg" fallback={<Music2 className="size-4 text-accent" />} /> : null;
+              })()}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-bold">{displayName((files ?? []).find((x) => x.id === playing.id) ?? ({ name: "Playing…" } as VaultFile))}</div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-black/30">
+                  <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${playProg * 100}%` }} />
                 </div>
               </div>
-            );
-          })}
+              <Music2 className="size-4 text-accent" />
+            </div>
+          )}
+
+          {/* toolbar: search + upload */}
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search title, artist, note, folder…"
+              aria-label="Search Drive"
+              className="min-w-40 flex-1 rounded-full border border-line bg-transparent px-4 py-2 text-sm outline-none focus:border-accent"
+            />
+            <select value={folder} onChange={(e) => { setSection("files"); setFolder(e.target.value); }} aria-label="Folder" className="rounded-full border border-line bg-side px-3 py-2 text-sm outline-none lg:hidden">
+              <option value="">All folders</option>
+              {folders.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+            </select>
+            <input
+              ref={pick}
+              type="file"
+              multiple
+              accept="*/*"
+              hidden
+              onChange={(e) => (e.target.files?.length && add(e.target.files), (e.target.value = ""))}
+            />
+            <button onClick={() => pick.current?.click()} className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-bold text-white">
+              <Upload className="size-4" /> Upload files
+            </button>
+            <div className="relative">
+              <button onClick={() => setOptsOpen((v) => !v)} className="inline-flex items-center gap-1 rounded-full bg-hover px-3 py-2 text-xs font-semibold hover:bg-active">
+                Upload options <ChevronDown className="size-3.5" />
+              </button>
+              {optsOpen && (
+                <div className="absolute top-full right-0 z-20 mt-1.5 w-72 space-y-2 rounded-2xl border border-line bg-side p-3 shadow-2xl sm:left-0 sm:right-auto">
+                  <label className="block text-xs text-sub">
+                    Upload as
+                    <select value={uploadKind} onChange={(e) => setUploadKind(e.target.value as VaultKind | "auto")} className="mt-1 w-full rounded-lg border border-line bg-rail px-2 py-1.5 text-xs text-txt outline-none">
+                      <option value="auto">Auto-detect</option>
+                      {VAULT_KINDS.map((k) => (
+                        <option key={k.id} value={k.id}>
+                          {k.emoji} {k.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <input
+                    value={uploadArtist}
+                    onChange={(e) => setUploadArtist(e.target.value.slice(0, 120))}
+                    placeholder="Artist credit (optional)"
+                    className="w-full rounded-lg border border-line bg-transparent px-3 py-1.5 text-xs outline-none focus:border-accent"
+                  />
+                  <label className="flex items-start gap-2 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={autoSort}
+                      disabled={uploadKind !== "auto"}
+                      onChange={(e) => {
+                        setAutoSort(e.target.checked);
+                        try { localStorage.setItem("nexus.drive.autosort.v1", e.target.checked ? "1" : "0"); } catch { /* ignore */ }
+                      }}
+                      className="mt-0.5 size-4 shrink-0"
+                    />
+                    <span>
+                      <span className="font-semibold">Auto-sort into folders</span>
+                      <span className="block text-[11px] text-faint">
+                        {uploadKind === "auto"
+                          ? "Files added at the Drive root are filed by type: audio → Music, stems → Stems, images → Photos, video → Media, docs → Docs. A folder you're browsing in always wins."
+                          : "Works with “Upload as: Auto-detect”."}
+                      </span>
+                    </span>
+                  </label>
+                  <p className="text-[11px] text-faint">Applies to the next files you add.</p>
+                </div>
+              )}
+            </div>
+            <button
+              onClick={() => {
+                const n = cleanFolder(window.prompt("New folder name") || "");
+                if (n) {
+                  setSection("files");
+                  setFolder(n);
+                }
+              }}
+              className="flex items-center gap-1 rounded-full bg-hover px-3 py-2 text-sm font-semibold hover:bg-active"
+            >
+              <FolderOpen className="size-4" /> New folder
+            </button>
+          </div>
+          <p className="-mt-2 text-xs text-sub">or drop files anywhere on this page{folder && section === "files" ? ` — into “${folder}”` : autoSortOn ? " — auto-sorted by type" : ""} · any format · private share links</p>
+
+          {visibleQ.length > 0 && (
+            <div className="space-y-1.5 rounded-2xl border border-line/70 p-3">
+              <div className="flex items-center gap-2 text-xs font-semibold">
+                <span>
+                  {qActive ? `Uploading… ${qDone}/${qItems.length} done` : `${qDone}/${qItems.length} uploaded`}
+                </span>
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/30">
+                  <div className="h-full bg-accent transition-all" style={{ width: `${Math.round((queueRef.current?.overallProgress() ?? 0) * 100)}%` }} />
+                </div>
+                <span className="text-sub">{Math.round((queueRef.current?.overallProgress() ?? 0) * 100)}%</span>
+              </div>
+              {visibleQ.map((item) => (
+                <div key={item.id} className="flex items-center gap-2 text-xs">
+                  <span className="min-w-0 flex-1 truncate">
+                    {item.name}
+                    {destRef.current.has(item.id) && <span className="text-sub"> → {destRef.current.get(item.id) || "Drive root"}</span>}
+                  </span>
+                  {item.state === "uploading" && (
+                    <div className="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-black/30">
+                      <div className="h-full bg-accent transition-all" style={{ width: `${item.progress * 100}%` }} />
+                    </div>
+                  )}
+                  <span className={cn("shrink-0 font-semibold", item.state === "failed" ? "text-dnd" : "text-sub")}>
+                    {item.state === "queued" && "Queued"}
+                    {item.state === "uploading" && `${Math.round(item.progress * 100)}%`}
+                    {item.state === "done" && "Done"}
+                    {item.state === "cancelled" && "Cancelled"}
+                    {item.state === "failed" && (item.error ? `Failed — ${item.error}` : "Failed")}
+                  </span>
+                  {(item.state === "queued" || item.state === "uploading") && (
+                    <button onClick={() => queueRef.current?.cancel(item.id)} className="grid size-6 shrink-0 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt" aria-label={`Cancel ${item.name}`}>
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                  {item.state === "failed" && (
+                    <button onClick={() => retryItem(item.id)} className="grid size-6 shrink-0 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt" aria-label={`Retry ${item.name}`}>
+                      <RotateCcw className="size-3.5" />
+                    </button>
+                  )}
+                  {(item.state === "done" || item.state === "cancelled" || item.state === "failed") && (
+                    <button
+                      onClick={() => setHiddenQ((s) => new Set(s).add(item.id))}
+                      className="grid size-6 shrink-0 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt"
+                      aria-label={`Dismiss ${item.name}`}
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* filter chips + select toggle + sort-existing */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                onClick={() => setFilter(f.id)}
+                className={cn("rounded-full px-3 py-1.5 text-xs font-bold transition", filter === f.id ? "bg-accent text-white" : "bg-hover text-sub hover:bg-active hover:text-txt")}
+              >
+                {f.label}
+              </button>
+            ))}
+            {sortPlan.length > 0 && section === "files" && (
+              <button
+                onClick={() => setSortOpen(true)}
+                className="flex items-center gap-1 rounded-full bg-hover px-3 py-1.5 text-xs font-semibold hover:bg-active"
+                title="File the loose files at the Drive root into Music / Stems / Photos / Media / Docs by type"
+              >
+                🗂️ Sort {sortPlan.length} root file{sortPlan.length === 1 ? "" : "s"}
+              </button>
+            )}
+            {shown.length > 0 && (
+              <button
+                onClick={() => {
+                  if (selectMode) setSelected(new Set());
+                  setSelectMode((v) => !v);
+                }}
+                className={cn("ml-auto flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold", selectMode ? "bg-accent text-white" : "text-sub hover:bg-hover hover:text-txt")}
+                aria-pressed={selectMode}
+              >
+                {selectMode ? <CheckSquare className="size-3.5" /> : <Square className="size-3.5" />}
+                {selected.size ? `${selected.size} selected` : "Select"}
+              </button>
+            )}
+            {selectMode && shown.length > 0 && (
+              <button onClick={selectAllShown} className="rounded-full px-3 py-1.5 text-xs font-semibold text-sub hover:bg-hover hover:text-txt">
+                {selected.size === shown.length ? "Clear all" : "Select all"}
+              </button>
+            )}
+          </div>
+
+          {selected.size > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line/70 bg-hover/40 px-3 py-2 text-sm">
+              <span className="font-semibold">{selected.size} selected</span>
+              <button onClick={() => void bulkMove()} className="rounded-full bg-side px-3 py-1.5 text-xs font-bold hover:bg-active">
+                Move to folder
+              </button>
+              <button onClick={() => void bulkDelete()} className="rounded-full bg-dnd/15 px-3 py-1.5 text-xs font-bold text-dnd">
+                Delete
+              </button>
+              <button onClick={() => setSelected(new Set())} className="ml-auto text-xs text-sub hover:text-txt">
+                Clear
+              </button>
+            </div>
+          )}
+
+          {files === null ? (
+            <p className="text-sm text-sub">Loading…</p>
+          ) : shown.length === 0 ? (
+            <p className="py-10 text-center text-sm text-sub">{files.length ? "Nothing matches." : "Your vault is empty — upload your first master or stem."}</p>
+          ) : view === "list" ? (
+            <div className="divide-y divide-line/50">
+              {/* table header (desktop) */}
+              <div className="hidden items-center gap-3 px-3 py-1.5 text-[11px] font-bold tracking-wide text-faint uppercase sm:flex">
+                <span className="w-7 shrink-0" />
+                <span className="min-w-0 flex-1">Name</span>
+                <span className="hidden w-24 shrink-0 text-right md:block">Size</span>
+                <span className="hidden w-28 shrink-0 text-right lg:block">Modified</span>
+                <span className="w-9 shrink-0" />
+              </div>
+              {shown.map((f) => {
+                const live = shares.filter((s) => s.file_id === f.id && !s.revoked);
+                const on = playing?.id === f.id;
+                const km = kindMeta(f.kind);
+                const cover = coverMap.get(f.id);
+                return (
+                  <div key={f.id} className={cn("group flex items-center gap-3 px-3 py-2.5 hover:bg-white/[.02]", selected.has(f.id) && "bg-accent/5")}>
+                    <span className={cn("w-7 shrink-0", !selectMode && !selected.has(f.id) && "sm:opacity-0 sm:group-hover:opacity-100")}>
+                      <button
+                        onClick={() => toggleSelect(f.id)}
+                        className={cn("grid size-6 place-items-center rounded-md border", selected.has(f.id) ? "border-accent bg-accent text-white" : "border-line text-sub")}
+                        aria-label={selected.has(f.id) ? `Deselect ${displayName(f)}` : `Select ${displayName(f)}`}
+                      >
+                        {selected.has(f.id) ? <CheckSquare className="size-3.5" /> : <Square className="size-3.5" />}
+                      </button>
+                    </span>
+                    {isAudio(f) ? (
+                      <span className="relative shrink-0">
+                        <DriveThumb f={f} cover={cover} className="size-11 rounded-xl text-xl" fallback={<span className="text-xl">🎵</span>} />
+                        <button
+                          onClick={() => void togglePlay(f)}
+                          className={cn("absolute inset-0 grid place-items-center rounded-xl text-white transition", on ? "bg-accent/70" : "bg-black/35 opacity-0 group-hover:opacity-100 max-lg:opacity-100")}
+                          aria-label={on ? `Pause ${displayName(f)}` : `Play ${displayName(f)}`}
+                        >
+                          {on ? <Pause className="size-4" /> : <Play className="size-4 ml-0.5" />}
+                        </button>
+                      </span>
+                    ) : (
+                      <button onClick={() => setDetailsFor(f)} className="shrink-0" aria-label={`Details for ${displayName(f)}`}>
+                        <DriveThumb f={f} cover={cover} className="size-11 rounded-xl text-xl" fallback={<span className="text-xl">{icon(f)}</span>} />
+                      </button>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <button onClick={() => setDetailsFor(f)} className="block max-w-full text-left" title={displayName(f)}>
+                        <span className="block text-sm font-semibold break-words [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">{displayName(f)}</span>
+                      </button>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-sub">
+                        <span className="rounded-full bg-hover px-1.5 py-px text-[10px] font-bold tracking-wide uppercase">
+                          {km.emoji} {km.label}
+                        </span>
+                        {f.artist && <span className="text-txt/80">{f.artist}</span>}
+                        {f.duration_ms ? <span>{fmtDuration(f.duration_ms)}</span> : null}
+                        <span className="sm:hidden">{fmtBytes(f.bytes)}</span>
+                        <span className="sm:hidden">{new Date(f.created_at).toLocaleDateString([], { dateStyle: "medium" })}</span>
+                        {f.folder && section === "files" && !sameFolder(f.folder, folder) && <span>📁 {f.folder}</span>}
+                        {f.note && <span className="max-w-56 truncate">{f.note}</span>}
+                        {live.length > 0 && (
+                          <span className="font-semibold text-accent">
+                            🔗 {live.length} link{live.length > 1 ? "s" : ""}
+                          </span>
+                        )}
+                        {stars.has(f.id) && <Star className="size-3 fill-current text-amber-300" />}
+                      </div>
+                      {on && (
+                        <div className="mt-1.5 h-1 max-w-xs overflow-hidden rounded-full bg-black/30">
+                          <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${playProg * 100}%` }} />
+                        </div>
+                      )}
+                    </div>
+                    <span className="hidden w-24 shrink-0 text-right text-xs text-sub tabular-nums md:block">{fmtBytes(f.bytes)}</span>
+                    <span className="hidden w-28 shrink-0 text-right text-xs text-sub lg:block">{new Date(f.created_at).toLocaleDateString([], { dateStyle: "medium" })}</span>
+                    <span className="relative w-9 shrink-0">
+                      <button
+                        onClick={() => setMenuId(menuId === f.id ? null : f.id)}
+                        className="grid size-9 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt"
+                        aria-label={`Actions for ${displayName(f)}`}
+                        aria-expanded={menuId === f.id}
+                      >
+                        <MoreVertical className="size-4.5" />
+                      </button>
+                      {menuId === f.id && <DriveMenu items={menuItems(f)} onClose={() => setMenuId(null)} />}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              {shown.map((f) => {
+                const live = shares.filter((s) => s.file_id === f.id && !s.revoked);
+                const on = playing?.id === f.id;
+                const cover = coverMap.get(f.id);
+                return (
+                  <div key={f.id} className={cn("group relative overflow-hidden rounded-2xl border border-line/60 hover:bg-white/[.02]", selected.has(f.id) && "ring-2 ring-accent")}>
+                    <button onClick={() => setDetailsFor(f)} className="block w-full text-left" title={displayName(f)}>
+                      <DriveThumb f={f} cover={cover} className="aspect-[4/3] w-full rounded-none text-5xl" fallback={<span className="text-5xl">{icon(f)}</span>} />
+                      <span className="block px-3 pt-2.5">
+                        <span className="block text-sm font-semibold break-words [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">{displayName(f)}</span>
+                        <span className="mt-1 block pb-3 text-xs text-sub">
+                          {fmtBytes(f.bytes)} · {new Date(f.created_at).toLocaleDateString([], { dateStyle: "medium" })}
+                          {f.duration_ms ? ` · ${fmtDuration(f.duration_ms)}` : ""}
+                          {live.length > 0 ? " · 🔗 shared" : ""}
+                        </span>
+                      </span>
+                    </button>
+                    {isAudio(f) && (
+                      <button
+                        onClick={() => void togglePlay(f)}
+                        className={cn("absolute top-2 left-2 grid size-9 place-items-center rounded-full text-white", on ? "bg-accent" : "bg-black/50 opacity-0 group-hover:opacity-100 max-lg:opacity-100")}
+                        aria-label={on ? `Pause ${displayName(f)}` : `Play ${displayName(f)}`}
+                      >
+                        {on ? <Pause className="size-4" /> : <Play className="size-4 ml-0.5" />}
+                      </button>
+                    )}
+                    {(selectMode || selected.has(f.id)) && (
+                      <button
+                        onClick={() => toggleSelect(f.id)}
+                        className={cn("absolute top-2 right-12 grid size-7 place-items-center rounded-md border bg-chat/80", selected.has(f.id) ? "border-accent bg-accent text-white" : "border-line text-sub")}
+                        aria-label={selected.has(f.id) ? `Deselect ${displayName(f)}` : `Select ${displayName(f)}`}
+                      >
+                        {selected.has(f.id) ? <CheckSquare className="size-3.5" /> : <Square className="size-3.5" />}
+                      </button>
+                    )}
+                    <span className="absolute top-1.5 right-1.5">
+                      <button
+                        onClick={() => setMenuId(menuId === f.id ? null : f.id)}
+                        className="grid size-9 place-items-center rounded-full bg-black/40 text-white hover:bg-black/60"
+                        aria-label={`Actions for ${displayName(f)}`}
+                        aria-expanded={menuId === f.id}
+                      >
+                        <MoreVertical className="size-4.5" />
+                      </button>
+                      {menuId === f.id && <DriveMenu items={menuItems(f)} onClose={() => setMenuId(null)} />}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
+      </div>
+
+      {detailsFor && (
+        <DriveDetailsSheet
+          f={detailsFor}
+          cover={coverMap.get(detailsFor.id)}
+          sharedLabel={shares.filter((s) => s.file_id === detailsFor.id && !s.revoked).length ? `${shares.filter((s) => s.file_id === detailsFor.id && !s.revoked).length} active link(s)` : "Private — no links"}
+          onClose={() => setDetailsFor(null)}
+        >
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button
+              onClick={async () => {
+                const url = await vaultUrl(detailsFor, true);
+                if (url) window.location.href = url;
+              }}
+              className="rounded-full bg-accent px-4 py-2 text-xs font-bold text-white"
+            >
+              Download
+            </button>
+            <button onClick={() => { setDetailsFor(null); setShareFor(detailsFor); }} className="rounded-full bg-hover px-4 py-2 text-xs font-bold hover:bg-active">
+              Share link…
+            </button>
+            <button onClick={() => { setDetailsFor(null); setEditFor(detailsFor); }} className="rounded-full bg-hover px-4 py-2 text-xs font-bold hover:bg-active">
+              Edit details
+            </button>
+            <button onClick={() => { setDetailsFor(null); void deleteOne(detailsFor); }} className="rounded-full bg-dnd/15 px-4 py-2 text-xs font-bold text-dnd">
+              Delete
+            </button>
+          </div>
+          {isAudio(detailsFor) && (
+            <CoverEditor
+              f={detailsFor}
+              cover={coverMap.get(detailsFor.id)}
+              images={coverImages}
+              onChanged={() => void load()}
+            />
+          )}
+        </DriveDetailsSheet>
       )}
 
       {sortUndo && (
@@ -792,7 +1082,12 @@ export default function Vault() {
               </button>
             </div>
             {preview.f.mime?.startsWith("audio/") || isAudio(preview.f) ? (
-              <VaultAudioPreview url={preview.url} title={displayName(preview.f)} artist={preview.f.artist} />
+              <VaultAudioPreview
+                url={preview.url}
+                title={displayName(preview.f)}
+                artist={preview.f.artist}
+                art={<DriveThumb f={preview.f} cover={coverMap.get(preview.f.id)} className="size-16 rounded-2xl text-3xl" fallback={<span className="text-3xl">🎵</span>} />}
+              />
             ) : preview.f.mime?.startsWith("video/") ? (
               <video src={preview.url} controls autoPlay className="max-h-[75dvh] w-full rounded-xl bg-black" />
             ) : preview.f.mime?.startsWith("image/") ? (
@@ -865,7 +1160,7 @@ function SortDialog({ moves, onClose, onApply }: { moves: SortMove[]; onClose: (
   );
 }
 
-function VaultAudioPreview({ url, title, artist }: { url: string; title: string; artist?: string | null }) {
+function VaultAudioPreview({ url, title, artist, art }: { url: string; title: string; artist?: string | null; art?: React.ReactNode }) {
   const ref = useRef<HTMLAudioElement>(null);
   const [rate, setRate] = useState(1);
   const [loop, setLoop] = useState(false);
@@ -886,7 +1181,7 @@ function VaultAudioPreview({ url, title, artist }: { url: string; title: string;
   return (
     <div className="rounded-2xl bg-white/5 p-5">
       <div className="mb-4 flex items-center gap-3">
-        <div className="grid size-16 place-items-center rounded-2xl bg-gradient-to-br from-[#5865f2] to-[#eb459e] text-3xl">🎵</div>
+        {art ?? <div className="grid size-16 place-items-center rounded-2xl bg-gradient-to-br from-[#5865f2] to-[#eb459e] text-3xl">🎵</div>}
         <div className="min-w-0">
           <div className="truncate text-lg font-bold text-white">{title}</div>
           <div className="text-sm text-white/70">{artist || "Unknown artist"}</div>
@@ -919,14 +1214,6 @@ function VaultAudioPreview({ url, title, artist }: { url: string; title: string;
         ))}
       </div>
     </div>
-  );
-}
-
-function IconBtn({ children, label, onClick, danger, accent }: { children: React.ReactNode; label: string; onClick: () => void; danger?: boolean; accent?: boolean }) {
-  return (
-    <button onClick={onClick} title={label} aria-label={label} className={cn("grid size-8 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt", danger && "hover:bg-dnd/15 hover:text-dnd", accent && "text-accent")}>
-      {children}
-    </button>
   );
 }
 
