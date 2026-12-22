@@ -5,6 +5,7 @@ import { activePlan } from "@/lib/premium";
 import { useApp } from "@/store/app";
 import { ROLE_INFO, type SiteRole } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import BadgeIcon from "./BadgeIcon";
 import { isDefaultNameStyle, nameLetters, nameStyleProps, normalizeNameStyle } from "@/lib/profileStyle";
 import type { Badge } from "@/lib/types";
 
@@ -30,17 +31,17 @@ export function Badges({ userId, size = "sm", max = 6, className }: { userId: st
   const catalog = useApp((s) => s.badges);
 
   const list = useMemo(() => {
-    const out: (Pick<Badge, "name" | "icon" | "color" | "description"> & { key: string })[] = [];
+    const out: (Pick<Badge, "name" | "icon" | "color" | "description"> & { key: string; badgeKey: string | null })[] = [];
     if (role !== "member") {
       const r = ROLE_INFO[role] ?? ROLE_INFO.member;
-      if (r.label) out.push({ key: `role-${role}`, name: r.label, icon: r.icon, color: r.color, description: r.text });
+      if (r.label) out.push({ key: `role-${role}`, badgeKey: `role-${role}`, name: r.label, icon: r.icon, color: r.color, description: r.text });
     }
     ids
       .map((id) => catalog[id])
       .filter((b) => b && b.key !== "verified" && b.key !== "premium")
       .sort((a, b) => b.priority - a.priority)
       .filter((b) => !out.some((o) => o.icon === b.icon))
-      .forEach((b) => out.push({ key: b.id, name: b.name, icon: b.icon, color: b.color, description: b.description }));
+      .forEach((b) => out.push({ key: b.id, badgeKey: b.key, name: b.name, icon: b.icon, color: b.color, description: b.description }));
     return out;
   }, [role, ids, catalog]);
 
@@ -60,8 +61,9 @@ export function Badges({ userId, size = "sm", max = 6, className }: { userId: st
             className={cn("inline-grid place-items-center rounded-md leading-none", box)}
             style={{ background: `${b.color}26`, boxShadow: `inset 0 0 0 1px ${b.color}55` }}
             aria-expanded={open === b.key}
+            aria-label={b.name}
           >
-            {b.icon}
+            <BadgeIcon badge={{ key: b.badgeKey, name: b.name, icon: b.icon, color: b.color }} size={size === "lg" ? 17 : size === "md" ? 14 : 12} />
           </button>
           {open === b.key && b.description && (
             <span role="tooltip" className="absolute top-full left-1/2 z-30 mt-1 w-48 -translate-x-1/2 rounded-xl bg-black px-3 py-2 text-left text-[11px] leading-snug font-normal text-white shadow-xl">

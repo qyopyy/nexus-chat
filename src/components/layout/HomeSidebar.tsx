@@ -1,8 +1,8 @@
 "use client";
 
 import { emojiPlain } from "@/lib/customEmoji";
-import { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, Phone, Pin, Radio, Search, ShieldCheck, SquarePen, Users, Zap } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Bot, ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, Phone, Pin, Radio, Search, ShieldCheck, SquarePen, Users, Zap } from "lucide-react";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { useApp, openModal } from "@/store/app";
@@ -58,6 +58,16 @@ export default function HomeSidebar() {
   const chatOrder = useSpacePrefs((s) => s.chatOrder);
   const [reorderChats, setReorderChats] = useState(false);
   const [globalSearch, setGlobalSearch] = useState(false);
+  const [globalQuery, setGlobalQuery] = useState("");
+  // Nexus AI (and anything else) can open message search with a query
+  useEffect(() => {
+    const on = (e: Event) => {
+      setGlobalQuery((e as CustomEvent<{ query?: string }>).detail?.query ?? "");
+      setGlobalSearch(true);
+    };
+    window.addEventListener("nexus:global-search", on);
+    return () => window.removeEventListener("nexus:global-search", on);
+  }, []);
   const panelOn = useDistributionPanelEnabled();
   const [menuQuery, setMenuQuery] = useState("");
   const [menuPins, setMenuPins] = useStored<string[]>("menu.pins", []);
@@ -136,7 +146,7 @@ export default function HomeSidebar() {
   return (
     <div className="relative flex h-full flex-col">
       <NotificationPanel />
-      <GlobalSearch open={globalSearch} onClose={() => setGlobalSearch(false)} />
+      <GlobalSearch open={globalSearch} onClose={() => setGlobalSearch(false)} initialQuery={globalQuery} />
       {/* search header */}
       <div className="flex items-center gap-2 px-3 pt-3 pb-2">
         <div className="relative flex-1">
@@ -186,6 +196,17 @@ export default function HomeSidebar() {
       <div className="car-extra">
         <DeviceBar />
         <GuideLauncher />
+        <button
+          type="button"
+          onClick={() => useApp.setState({ hub: "apps", appsTool: "nexusai", mobileTab: "apps" })}
+          title="Nexus AI — on-device assistant"
+          className="mx-2 mt-1.5 flex w-[calc(100%-1rem)] items-center gap-2 rounded-2xl bg-rail px-3 py-2 text-left text-sm text-sub transition hover:bg-hover hover:text-txt"
+        >
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent text-white">
+            <Bot className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1 truncate">Ask Nexus AI — commands & answers</span>
+        </button>
       </div>
 
       {/* Telegram folder tabs */}

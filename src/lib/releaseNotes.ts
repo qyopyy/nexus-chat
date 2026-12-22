@@ -6,8 +6,24 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.45.0",
+  version: "1.46.0",
   items: [
+    {
+      title: "GIF library 🎞️",
+      body: "The composer has a GIF button now: trending GIFs, search, categories, ★ favorites and recents — Discord-style. Sending drops the GIF right into the chat, playing; tap it to pause. On Data Saver or Reduce motion it starts as a still poster with a play button. Live search runs through GIPHY or Google when a provider is connected on the server (family-friendly results only); until then you get a built-in starter pack plus paste-any-GIF-link.",
+    },
+    {
+      title: "Nexus AI is here 🤖",
+      body: "A built-in assistant in Apps (and the sidebar): ask where anything lives and get an answer with a button that opens it, or give commands — “open games”, “start focus timer”, “create a poll”, “search messages for …”, “what's new?”. Nexus AI runs on your device using Nexus's own guide knowledge — no external AI service is connected, and nothing leaves your device to answer.",
+    },
+    {
+      title: "Community Creations 🧩",
+      body: "Make your own little add-ons from safe templates: custom themes, sound packs, playable quiz mini-games, poll packs and sticker packs. Use them instantly, share them into any chat, and import other people's (there's a report button on imports). Regular accounts create up to 3 a day — founders & moderators are exempt, and their creations wear an Official badge. There's also a Suggest an update form for feature ideas and bug reports.",
+    },
+    {
+      title: "Sharper badges, calmer layout ✨",
+      body: "Profile badges (Founder crown, Moderator shield, Verified seal, Premium gem…) are now crisp drawn icons everywhere they appear. The chat list sits on its own solid surface so it never blends into your wallpaper, the chat header is taller with bigger buttons, and the profile card always fits on screen — no more cut-off edges at any window size.",
+    },
     {
       title: "High-Ping Tester — Founder only 🧪",
       body: "A QA tool for the Founder seat (rank 5 only — not owners or admins): simulate a bad connection on your OWN client to check that Nexus spots it. Add 0–2000 ms of latency plus up to ±250 ms jitter (presets 150/300/600/1000/1500) from Admin → Ops or the call More menu, and your health/version pings and your call quality readout behave exactly like a real bad connection — the header chip flips to Poor, and everyone else in the call sees a small “ping test” chip on your tile so the test is never a mystery. It is a local simulation only: no extra traffic is sent, nobody else's connection is touched, and every run auto-stops after 2 minutes. The one-tap detection check measures /api/health once and grades the result in a pass/fail list, entirely on your device.",

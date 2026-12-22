@@ -10,7 +10,7 @@ import { useChat } from "@/store/chat";
 import { formatTime } from "@/lib/utils";
 import type { Message } from "@/lib/types";
 
-export default function GlobalSearch({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function GlobalSearch({ open, onClose, initialQuery }: { open: boolean; onClose: () => void; initialQuery?: string }) {
   const profiles = useApp((s) => s.profiles);
   const chatList = useApp((s) => s.chatList);
   const channels = useApp((s) => s.channels);
@@ -26,8 +26,10 @@ export default function GlobalSearch({ open, onClose }: { open: boolean; onClose
       setHits([]);
       setKind("all");
       setAuthorId(null);
+    } else if (initialQuery) {
+      setQ(initialQuery);
     }
-  }, [open]);
+  }, [open, initialQuery]);
 
   useEffect(() => {
     if (!open || q.trim().length < 2) {

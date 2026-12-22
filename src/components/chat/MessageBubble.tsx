@@ -30,6 +30,10 @@ import { POLL_RE } from "@/lib/polls";
 import { BUMP_PIN_RE, CAPSULE_RE, JAM_RE } from "@/lib/chatExtras";
 import { WUMP_CARD_RE } from "@/lib/wumpCard";
 import { BumpPinCard, CapsuleCard, JamCard } from "./Extras";
+import { parseGifContent } from "@/lib/gifs";
+import { parseCreationToken } from "@/lib/creations";
+import { GifMessageCard } from "./Gif";
+import CreationCard from "./CreationCard";
 import { useSignedUrl } from "@/lib/storage";
 import { downloadAttachment } from "@/lib/downloadAttachment";
 import { saveResultMessage } from "@/lib/saveFile";
@@ -55,6 +59,8 @@ const SWIPE = 64;
 
 /** Reply previews show a bare long URL shortened, never raw (it would push the bubble off-screen). */
 function replyPreviewText(content: string): string {
+  if (parseGifContent(content)) return "🎞️ GIF";
+  if (parseCreationToken(content)) return "🧩 Creation";
   const t = content.trim();
   return /^https?:\/\/\S+$/i.test(t) ? shortenUrlForDisplay(t) : content;
 }
@@ -433,6 +439,10 @@ function MessageBubbleImpl({
                 <WumpPlaceCard text={displayContent} mine={mine} />
               ) : BUMP_PIN_RE.test(displayContent) ? (
                 <BumpPinCard text={displayContent} mine={mine} />
+              ) : parseGifContent(displayContent) ? (
+                <GifMessageCard url={parseGifContent(displayContent)!} />
+              ) : parseCreationToken(displayContent) ? (
+                <CreationCard encoded={parseCreationToken(displayContent)!} conversationId={m.conversation_id} />
               ) : displayContent ? (
                 <span data-i18n-skip className={cn("wrap-anywhere whitespace-pre-wrap", bigEmoji ? "text-5xl leading-tight" : "msg-text", m.attachment_url && "mt-1 block")}>
                   <Linkified text={displayContent} createdAt={m.created_at} />
@@ -443,6 +453,8 @@ function MessageBubbleImpl({
                 /https?:\/\//i.test(displayContent) &&
                 !POLL_RE.test(displayContent) &&
                 !JAM_RE.test(displayContent) &&
+                !parseGifContent(displayContent) &&
+                !parseCreationToken(displayContent) &&
                 !CAPSULE_RE.test(displayContent) &&
                 !WUMP_CARD_RE.test(displayContent) &&
                 !BUMP_PIN_RE.test(displayContent) &&
