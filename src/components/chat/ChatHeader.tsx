@@ -5,7 +5,7 @@ import { TypingAnim } from "./TypingBubbles";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, ChevronLeft, Clock, Download, Folder, Hash, Image as ImageIcon, Mail, Maximize2, MessageSquare, MoreHorizontal, Music, Phone, Pin, PinOff, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, CalendarDays, ChevronLeft, Clock, Download, Folder, Hash, Image as ImageIcon, Mail, Maximize2, MessageSquare, MoonStar, MoreHorizontal, Music, Phone, Pin, PinOff, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
@@ -64,6 +64,9 @@ import { fitCount } from "@/lib/uiFit";
 import E2eeBadge from "./E2eeBadge";
 import { PinnedMessagesMenu } from "./PinsBar";
 
+import { typingNames } from "@/lib/megaChat";
+import { JumpToDateModal, MemberSearchModal, QuietHoursModal } from "./MegaChatModals";
+
 const CallRooms = dynamic(() => import("../call/CallRooms"), { ssr: false });
 const ChatScratch = dynamic(() => import("./ChatScratch"), { ssr: false });
 const BotsPanel = dynamic(() => import("./BotsPanel"), { ssr: false });
@@ -87,6 +90,9 @@ export default function ChatHeader({
   const mobile = useCompactNav();
   const [rooms, setRooms] = useState(false);
   const [bots, setBots] = useState(false);
+  const [jumpDate, setJumpDate] = useState(false);
+  const [quiet, setQuiet] = useState(false);
+  const [memberSearch, setMemberSearch] = useState(false);
   const [search, setSearch] = useState(false);
   const [saved, setSaved] = useState(false);
   const [scratch, setScratch] = useState(false);
@@ -134,7 +140,7 @@ export default function ChatHeader({
     subtitle = (
       <span className="flex items-center gap-1 text-accent">
         <TypingDots />
-        {typers.length === 1 ? `${typers[0]} is typing` : `${typers.length} people are typing`}
+        {typingNames(typers)}
       </span>
     );
   } else if (channel?.topic) {
@@ -254,6 +260,9 @@ export default function ChatHeader({
       },
     });
     actions.push({ id: "search", label: "Find in chat", Icon: Search, run: () => setSearch(true) });
+    actions.push({ id: "jumpdate", label: "Jump to date", Icon: CalendarDays, run: () => setJumpDate(true) });
+    actions.push({ id: "quiet", label: "Quiet hours (this device)", Icon: MoonStar, run: () => setQuiet(true) });
+    actions.push({ id: "membersearch", label: "Search members", Icon: Users, run: () => setMemberSearch(true) });
     actions.push({ id: "saved", label: "Saved messages", Icon: Bookmark, run: () => setSaved(true) });
     actions.push({ id: "scratch", label: "Scratch note", Icon: StickyNote, run: () => setScratch(true) });
     actions.push({
@@ -592,6 +601,9 @@ export default function ChatHeader({
       {search && <ChatSearch conversationId={conversationId} open={search} onClose={() => setSearch(false)} />}
       {saved && <SavedMessages open={saved} onClose={() => setSaved(false)} />}
       {scratch && <ChatScratch conversationId={conversationId} open={scratch} onClose={() => setScratch(false)} />}
+      {jumpDate && <JumpToDateModal open={jumpDate} onClose={() => setJumpDate(false)} />}
+      {quiet && <QuietHoursModal conversationId={conversationId} open={quiet} onClose={() => setQuiet(false)} />}
+      {memberSearch && <MemberSearchModal conversationId={conversationId} open={memberSearch} onClose={() => setMemberSearch(false)} />}
     </header>
   );
 }

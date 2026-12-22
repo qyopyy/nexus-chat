@@ -18,10 +18,9 @@ type Msg = { id: number; from: "me" | "ai"; text: string; reply?: GuideReply };
 const OPEN_EVENT = "nexus:guide";
 export const openGuide = () => window.dispatchEvent(new Event(OPEN_EVENT));
 
-/** One sheet for every app. The sidebar card and the corner button both open it. */
+/** One sheet for every app. The sidebar card opens it; no floating button. */
 export function GuideHost() {
   const [open, setOpen] = useState(false);
-  const t = useT();
   useEffect(() => {
     const on = () => setOpen(true);
     const key = (e: KeyboardEvent) => {
@@ -42,18 +41,9 @@ export function GuideHost() {
   return (
     <>
       <UiTranslator />
-      {!open && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label={t("Nexus Guide")}
-          title={t("Nexus Guide")}
-          className="fixed right-3 z-[70] grid size-12 place-items-center rounded-full bg-accent text-white shadow-lg"
-          style={{ top: "calc(env(safe-area-inset-top) + 7.25rem)" }}
-        >
-          <Sparkles className="size-5" />
-        </button>
-      )}
+      {/* No floating corner button: it overlapped other apps' UI (removed at
+          Martin's request). The Guide opens from the sidebar launcher card,
+          from Apps, or with Ctrl/⌘ J. */}
       {open && <GuideSheet onClose={() => setOpen(false)} />}
     </>
   );

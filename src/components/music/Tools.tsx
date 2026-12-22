@@ -8,6 +8,8 @@ import VisualizerMaker from "@/components/media/VisualizerMaker";
 import TakedownTool from "./Takedown";
 import BulkTakedown from "./BulkTakedown";
 import Mp3Downloader from "./Mp3Downloader";
+import { EqCodeTool, StemRenameTool } from "./MegaMusicTools";
+import { loadTunerHistory, pushTunerEntry, saveTunerHistory, tunerStats, type TunerEntry } from "@/lib/megaMusic";
 import { BeatTagTool, ChordBuilderTool, CoverArtTool, LufsTool, LyricDeskTool } from "./NightlyMusicTools";
 import TakedownShield from "./TakedownShield";
 import { supabase, errorText } from "@/lib/supabase";
@@ -24,7 +26,7 @@ import { completeCode, drawUpcBars, sequentialBody, validateCode, type UpcMode }
 import { CheckView, ReportView, SplitEditor, printSplitSheet } from "./AudioBits";
 import type { Split } from "@/lib/types";
 
-export type ToolId = "isrc" | "upc" | "takedown" | "protect" | "analyzer" | "copyright" | "splits" | "tempo" | "tuner" | "royalties" | "master" | "vibe" | "visualizer" | "beats" | "convert" | "karaoke" | "scales" | "downloader" | "chords" | "lyrics" | "beattag" | "lufs" | "coverart";
+export type ToolId = "isrc" | "upc" | "takedown" | "protect" | "analyzer" | "copyright" | "splits" | "tempo" | "tuner" | "royalties" | "master" | "vibe" | "visualizer" | "beats" | "convert" | "karaoke" | "scales" | "downloader" | "chords" | "lyrics" | "beattag" | "lufs" | "coverart" | "eqshare" | "stemrename";
 
 export const TOOLS: { id: ToolId; label: string; sub: string; color: string; icon: React.ReactNode }[] = [
   { id: "isrc", label: "Audia ISRC generator", sub: "Official QT6HV codes", color: "#1DB954", icon: <Barcode className="size-5" /> },
@@ -50,6 +52,8 @@ export const TOOLS: { id: ToolId; label: string; sub: string; color: string; ico
   { id: "lufs", label: "LUFS checker", sub: "Loudness vs platform targets", color: "#F59E0B", icon: <Gauge className="size-5" /> },
   { id: "coverart", label: "Cover art checker", sub: "Distributor rules, pre-upload", color: "#38BDF8", icon: <ImageIcon className="size-5" /> },
   { id: "scales", label: "Scales & chords", sub: "Find chords in any key", color: "#C9B8FF", icon: <Piano className="size-5" /> },
+  { id: "eqshare", label: "EQ preset codes", sub: "Share / import 10-band EQ as text", color: "#14B8A6", icon: <SlidersHorizontal className="size-5" /> },
+  { id: "stemrename", label: "Stem batch rename", sub: "Rename a whole stem pack at once", color: "#F97316", icon: <Tags className="size-5" /> },
 ];
 
 export function ToolsGrid({ onPick, active }: { onPick?: (t: ToolId) => void; active?: ToolId | null }) {
@@ -115,6 +119,8 @@ export default function ToolView({ tool }: { tool: ToolId }) {
       {tool === "beattag" && <BeatTagTool />}
       {tool === "lufs" && <LufsTool />}
       {tool === "coverart" && <CoverArtTool />}
+      {tool === "eqshare" && <EqCodeTool />}
+      {tool === "stemrename" && <StemRenameTool />}
     </div>
   );
 }
@@ -485,6 +491,8 @@ function TunerTool() {
   const [hz, setHz] = useState<number | null>(null);
   const [ref, setRef] = useState(440);
   const stopRef = useRef<(() => void) | null>(null);
+  const [tunerHistory, setTunerHistory] = useState<TunerEntry[]>(() => loadTunerHistory());
+  const lastNoteRef = useRef<TunerEntry | null>(null);
 
   const start = async () => {
     try {
@@ -520,6 +528,16 @@ function TunerTool() {
     stopRef.current = null;
     setOn(false);
     setHz(null);
+    // log the last stable note of the session (this device)
+    const entry = lastNoteRef.current;
+    lastNoteRef.current = null;
+    if (entry) {
+      setTunerHistory((prev) => {
+        const next = pushTunerEntry(prev, { ...entry, at: Date.now() });
+        saveTunerHistory(next);
+        return next;
+      });
+    }
   };
   useEffect(() => () => stopRef.current?.(), []);
 
@@ -527,6 +545,10 @@ function TunerTool() {
   const n = midi != null ? Math.round(midi) : null;
   const cents = midi != null && n != null ? Math.round((midi - n) * 100) : 0;
   const inTune = hz != null && Math.abs(cents) <= 5;
+  if (hz != null && n != null) {
+    lastNoteRef.current = { note: `${NOTE_NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 12) - 1}`, cents, hz, at: 0 };
+  }
+  const tStats = tunerStats(tunerHistory);
 
   return (
     <div className="space-y-4 rounded-2xl bg-side p-5 text-center">
@@ -551,6 +573,22 @@ function TunerTool() {
           Hz
         </label>
       </div>
+      {tunerHistory.length > 0 && (
+        <div className="rounded-2xl bg-side p-4 text-left">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-bold">Session history <span className="font-normal text-sub">(this device)</span></span>
+            <span className="text-xs text-sub">{tStats.count} notes · {tStats.inTunePct}% in tune · avg {tStats.avgAbsCents}¢ off</span>
+            <button onClick={() => { setTunerHistory([]); saveTunerHistory([]); }} className="text-xs font-semibold text-dnd">Clear</button>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {tunerHistory.slice(0, 14).map((e) => (
+              <span key={e.at} className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", Math.abs(e.cents) <= 5 ? "bg-ok/20 text-ok" : "bg-idle/20 text-idle")} title={`${e.hz.toFixed(1)} Hz · ${new Date(e.at).toLocaleString()}`}>
+                {e.note} {e.cents > 0 ? `+${e.cents}` : e.cents}¢
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

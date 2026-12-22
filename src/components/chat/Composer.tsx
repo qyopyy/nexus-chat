@@ -28,6 +28,8 @@ import { charCountLabel, composerPlaceholder, editingEscape, extraFilesNote, fir
 import { QUICK_KEY, insertPhrase, loadQuickReplies, nextQuickReplies } from "@/lib/quickReplies";
 import { useCarMode } from "@/lib/useCarMode";
 import { duplicateSend, looksHeated } from "@/lib/chatStudio";
+import { saveSlowmodeLast } from "@/lib/megaServer";
+import SlowmodeCountdown from "./SlowmodeCountdown";
 import { chatAttachmentBlock } from "@/lib/attachmentLimit";
 import { shouldPersistDraft } from "@/lib/profileClean";
 import { micBlocker } from "@/lib/microphone";
@@ -268,6 +270,7 @@ export default function Composer({
     // `:name:` typed by hand → your custom emoji (personal first, then this server's / any server you're in)
     const outText = isCmd ? text : withCustomEmojis(text);
     void sendMessage(conversationId, outText, file, withEffect, mode).then(() => {
+      saveSlowmodeLast(conversationId, Date.now());
       if (isCmd) void runBotCommand(conversationId, t);
     });
     setText("");
@@ -360,6 +363,7 @@ export default function Composer({
         {slow > 0 && (
           <div className="mb-1 flex items-center gap-1.5 px-2 text-xs font-semibold text-sub">
             <span className="animate-pulse">🐢</span> Slow mode is on · one message every {slow >= 60 ? `${Math.round(slow / 60)} min` : `${slow}s`}
+            <SlowmodeCountdown conversationId={conversationId} slow={slow} />
           </div>
         )}
         {file && !editingId && presetOpen && <PresetImageEdit initial={presetDraft.command}

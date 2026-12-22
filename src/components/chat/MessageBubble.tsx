@@ -16,6 +16,8 @@ import { discardQueued, retryQueued } from "@/lib/outbox";
 import { pinMessage, toggleSaveMessage } from "@/lib/chatDelight";
 import { remindAboutMessage } from "@/lib/chatReminders";
 import { minutesUntilTomorrowMorning } from "@/lib/remindTomorrow";
+import { bumpEmojiUsage, frequentEmojis, loadEmojiUsage, minutesUntilWeekday, quoteCardText } from "@/lib/megaChat";
+import { openEditHistory, openReactionsPanel } from "./MegaChatModals";
 import { refreshPins } from "./PinsBar";
 import { EFFECTS, isEffect, playEffect } from "@/lib/effects";
 import { haptic } from "@/lib/haptics";
@@ -261,6 +263,14 @@ function MessageBubbleImpl({
     if (r.user_id === me) g.mine = true;
   }
 
+  // your most-used emojis (this device) lead the quick-reaction bars
+  const [emojiUsage] = useState(() => loadEmojiUsage());
+  const quickReactions = [...frequentEmojis(emojiUsage, 3), ...QUICK_REACTIONS.filter((e) => !frequentEmojis(emojiUsage, 3).includes(e))].slice(0, Math.max(3, QUICK_REACTIONS.length));
+  const react = (e: string) => {
+    bumpEmojiUsage(e);
+    void toggleReaction(m, e);
+  };
+
   const reply = () => {
     haptic.light();
     useChat.setState({ replyTo: m, editingId: null });
@@ -481,7 +491,19 @@ function MessageBubbleImpl({
                 voice && "-mt-4",
               )}
             >
-              {m.edited_at && !deleted && "edited"}
+              {m.edited_at && !deleted && (
+                <button
+                  type="button"
+                  className="underline-offset-2 hover:underline"
+                  title="See edit history (versions this device has seen)"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEditHistory(m.id);
+                  }}
+                >
+                  edited
+                </button>
+              )}
               {formatTime(m.created_at)}
               {mine && (m.pending ? <Clock className="size-3" /> : seen > 0 ? <CheckCheck className="size-3.5" aria-label={seenTitle || "Seen"} /> : <Check className="size-3.5" aria-label="Sent" />)}
             </span>
@@ -557,8 +579,8 @@ function MessageBubbleImpl({
             mine ? "right-2" : "right-2 sm:left-auto",
           )}
         >
-          {QUICK_REACTIONS.slice(0, 3).map((e) => (
-            <button key={e} onClick={() => void toggleReaction(m, e)} className="grid size-8 place-items-center rounded-md text-lg hover:bg-hover">
+          {quickReactions.slice(0, 3).map((e) => (
+            <button key={e} onClick={() => react(e)} className="grid size-8 place-items-center rounded-md text-lg hover:bg-hover">
               {e}
             </button>
           ))}
@@ -604,7 +626,7 @@ function MessageBubbleImpl({
               onClose={() => setPicker(false)}
               onPick={(e) => {
                 setPicker(false);
-                void toggleReaction(m, e);
+                react(e);
               }}
             />
           )}
@@ -628,12 +650,12 @@ function MessageBubbleImpl({
         )}
         {!deleted && (<>
         <div className="mb-3 flex justify-between rounded-full bg-white/[.07] p-1.5">
-          {QUICK_REACTIONS.map((e) => (
+          {quickReactions.map((e) => (
             <button
               key={e}
               onClick={() => {
                 haptic.light();
-                void toggleReaction(m, e);
+                react(e);
                 setSheet(false);
               }}
               className={cn("grid size-10 place-items-center rounded-full text-[26px] transition active:scale-125", grouped[e]?.mine && "bg-accent/30")}
@@ -696,6 +718,42 @@ function MessageBubbleImpl({
             }}
           />
           <SheetItem
+            icon={<Clock className="size-5" />}
+            label="Remind me in 2 days"
+            onClick={() => {
+              setSheet(false);
+              void remindAboutMessage(m.id, m.conversation_id, 2880).then(() => toast("Reminder set for in 2 days", "success"), (error: Error) => toast(error.message, "error"));
+            }}
+          />
+          <SheetItem
+            icon={<Clock className="size-5" />}
+            label="Remind me Monday 9:00"
+            onClick={() => {
+              setSheet(false);
+              void remindAboutMessage(m.id, m.conversation_id, minutesUntilWeekday(new Date(), 1, 9)).then(() => toast("Reminder set for Monday 9:00", "success"), (error: Error) => toast(error.message, "error"));
+            }}
+          />
+          {Object.keys(grouped).length > 0 && (
+            <SheetItem
+              icon={<SmilePlus className="size-5" />}
+              label="Who reacted"
+              onClick={() => {
+                setSheet(false);
+                openReactionsPanel(m.id);
+              }}
+            />
+          )}
+          {m.edited_at && (
+            <SheetItem
+              icon={<Pencil className="size-5" />}
+              label="Edit history"
+              onClick={() => {
+                setSheet(false);
+                openEditHistory(m.id);
+              }}
+            />
+          )}
+          <SheetItem
             icon={<Pin className="size-5" />}
             label="Pin to chat"
             onClick={() => {
@@ -703,6 +761,23 @@ function MessageBubbleImpl({
               void pinMessage(m.id).then((ok) => ok && refreshPins());
             }}
           />
+          {m.content && (
+            <SheetItem
+              icon={<FileText className="size-5" />}
+              label="Copy as quote card"
+              onClick={() => {
+                const author = useApp.getState().profiles[m.author_id]?.display_name ?? "Someone";
+                void navigator.clipboard?.writeText(quoteCardText({ author, content: displayContent, when: formatTime(m.created_at) })).then(
+                  () => {
+                    haptic.success();
+                    toast("Quote card copied", "success");
+                  },
+                  () => toast(copyFailedMessage(), "error"),
+                );
+                setSheet(false);
+              }}
+            />
+          )}
           {m.content && (
             <SheetItem
               icon={<Copy className="size-5" />}

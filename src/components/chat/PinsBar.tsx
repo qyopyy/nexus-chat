@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Pin, X } from "lucide-react";
+import { Pin, StickyNote, X } from "lucide-react";
 import { listPins, unpinMessage, type PinRow } from "@/lib/chatDelight";
+import { loadPinNotes, savePinNote, type PinNotes } from "@/lib/megaChat";
 import { useApp } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { cn } from "@/lib/utils";
@@ -10,6 +11,7 @@ import { cn } from "@/lib/utils";
 export default function PinsBar({ conversationId }: { conversationId: string }) {
   const profiles = useApp((s) => s.profiles);
   const [pins, setPins] = useState<PinRow[]>([]);
+  const [pinNotes, setPinNotes] = useState<PinNotes>(() => loadPinNotes());
   const [i, setI] = useState(0);
 
   const load = useCallback(async () => {
@@ -46,6 +48,18 @@ export default function PinsBar({ conversationId }: { conversationId: string }) 
       >
         <span className="font-semibold text-accent">{profiles[msg.author_id]?.display_name ?? "Pinned"} · </span>
         <span className="text-sub">{msg.content || msg.attachment_name || "Attachment"}</span>
+        {pinNotes[pin.message_id] && <span className="text-idle"> · 📝 {pinNotes[pin.message_id]}</span>}
+      </button>
+      <button
+        onClick={() => {
+          const note = window.prompt("Note for this pin (this device only — clear it by saving empty)", pinNotes[pin.message_id] ?? "");
+          if (note !== null) setPinNotes(savePinNote(pin.message_id, note || null));
+        }}
+        className="grid size-6 shrink-0 place-items-center rounded-full text-sub hover:text-txt"
+        aria-label="Pin note"
+        title="Add a note to this pin (this device)"
+      >
+        <StickyNote className="size-3.5" />
       </button>
       {live.length > 1 && (
         <button

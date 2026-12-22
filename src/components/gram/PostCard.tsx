@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { addComment, ago, comments, countView, coverPath, extractHashtags, fmt, GRAM_GENRES, GRAM_MOODS, gramGo, mediaUrl, publicContentUrl, publicProfileUrl, removeComment, removePost, reportPost, resolvePostGenre, setLike, setSave, shareLink, useGram, type Comment, type Post } from "@/lib/gram";
 import { editGramCaption, hideGramPost } from "@/lib/gramSocial";
 import { threadComments } from "@/lib/gramSocialCore";
+import { collectionsWithPost, loadCollections, loadCommentOverlay, loadGramSettings, loadNotInterested, saveCollections, saveCommentOverlay, saveNotInterested, toggleInCollection, type Collection } from "@/lib/gramPlus";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import GramShare from "./GramShare";
@@ -60,6 +61,9 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(post.caption);
   const [share, setShare] = useState(false);
+  const [colPick, setColPick] = useState(false);
+  const [altOpen, setAltOpen] = useState(false);
+  const [collections, setCollections] = useState<Collection[]>(() => loadCollections());
   const [commentCount, setCommentCount] = useState(post.comment_count);
   const lastTap = useRef(0);
   const swipeX = useRef<number | null>(null);
@@ -91,6 +95,21 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
           if (!viewed.current) {
             viewed.current = true;
             countView(post.id);
+          }
+          // Gram Plus autoplay rule: "never" keeps videos manual; "wifi"
+          // autoplays muted; "always" tries with sound, falls back to muted.
+          if (v) {
+            const rule = loadGramSettings().autoplay;
+            if (rule === "wifi") {
+              v.muted = true;
+              void v.play().catch(() => {});
+            } else if (rule === "always") {
+              v.muted = false;
+              void v.play().catch(() => {
+                v.muted = true;
+                void v.play().catch(() => {});
+              });
+            }
           }
         } else v?.pause();
       },
@@ -183,6 +202,75 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
               >
                 <Send className="size-4" /> Send to chat
               </button>
+              <button
+                onClick={() => setColPick((v) => !v)}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+              >
+                <Bookmark className="size-4" /> Save to collection
+              </button>
+              {colPick && (
+                <div className="border-t border-white/10 px-1 py-1">
+                  {collections.length === 0 && <p className="px-2 py-1 text-xs text-sub">No collections yet — create one in Gram → Stats → Gram Plus.</p>}
+                  {collections.map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => {
+                        const next = toggleInCollection(collections, c.id, post.id);
+                        saveCollections(next);
+                        setCollections(next);
+                        if (!saved) {
+                          setSaved(true);
+                          void setSave(post.id, true);
+                        }
+                        toast(collectionsWithPost(next, post.id).includes(c.id) ? `Saved to ${c.name}` : `Removed from ${c.name}`, "success");
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+                    >
+                      <span>{c.name}</span>
+                      <span>{collectionsWithPost(collections, post.id).includes(c.id) ? "✓" : ""}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {caption && (
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    void navigator.clipboard?.writeText(caption).then(() => toast("Caption copied", "success")).catch(() => {});
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+                >
+                  <Link2 className="size-4" /> Copy caption
+                </button>
+              )}
+              {!mine && (
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    const ni = loadNotInterested();
+                    const next = { ...ni, authors: [...new Set([...ni.authors, post.author_id])] };
+                    saveNotInterested(next);
+                    toast("You'll see less from this author in For you", "success");
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+                >
+                  <EyeOff className="size-4" /> See less from @{author?.username ?? "author"}
+                </button>
+              )}
+              {!mine && extractHashtags(caption).length > 0 && (
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    const ni = loadNotInterested();
+                    const next = { ...ni, tags: [...new Set([...ni.tags, ...extractHashtags(caption).map((t) => t.toLowerCase())])] };
+                    saveNotInterested(next);
+                    toast("You'll see less with these hashtags", "success");
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+                >
+                  <EyeOff className="size-4" /> See less like this (hashtags)
+                </button>
+              )}
               {mine && (
                 <button
                   onClick={() => {
@@ -274,6 +362,13 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
       <div
         ref={mediaBox}
         className="relative bg-black select-none"
+        tabIndex={post.media.length > 1 ? 0 : undefined}
+        aria-label={post.media.length > 1 ? "Media carousel — use arrow keys to browse" : undefined}
+        onKeyDown={(e) => {
+          if (post.media.length < 2) return;
+          if (e.key === "ArrowRight" && i < post.media.length - 1) setI(i + 1);
+          if (e.key === "ArrowLeft" && i > 0) setI(i - 1);
+        }}
         onClick={tap}
         onPointerDown={(e) => {
           swipeX.current = e.clientX;
@@ -305,6 +400,20 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
           <img src={mediaUrl(m.path)} alt={m.alt || post.caption || "NexusGram post"} loading="lazy" draggable={false} className="max-h-[78dvh] w-full object-contain" style={m.w && m.h ? { aspectRatio: `${m.w}/${m.h}` } : undefined} />
         )}
         <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+          {m?.alt && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setAltOpen((v) => !v);
+              }}
+              className="rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur"
+              aria-expanded={altOpen}
+              title="Alt text for this media"
+            >
+              ALT
+            </button>
+          )}
           {(() => {
             const g = resolvePostGenre(post);
             const meta = g ? GRAM_GENRES.find((x) => x.id === g) : null;
@@ -375,6 +484,7 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
       </div>
 
       <div className="px-3 pt-2 pb-3">
+        {altOpen && m?.alt && <p className="mb-1.5 rounded-lg bg-black/25 px-2.5 py-1.5 text-xs text-sub">Alt text: {m.alt}</p>}
         <div className="flex items-center gap-1">
           <button onClick={() => toggle()} className="tap-target grid place-items-center rounded-full active:scale-90" aria-label={liked ? "Unlike" : "Like"}>
             <Heart className={cn("size-7 transition", liked ? "fill-[#ff3040] text-[#ff3040]" : "")} />
@@ -512,8 +622,26 @@ export function CommentsSheet({ post, onClose, onCount }: { post: Post; onClose:
   const [rows, setRows] = useState<Comment[] | null>(null);
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  const [overlay, setOverlay] = useState(() => loadCommentOverlay());
   useEffect(() => void comments(post.id).then(setRows), [post.id]);
-  const threaded = threadComments(rows ?? []);
+  const pinnedId = overlay.pinned[post.id] ?? null;
+  const threadedRaw = threadComments(rows ?? []);
+  const threaded = pinnedId ? [...threadedRaw].sort((a, b) => (a.comment.id === pinnedId ? -1 : b.comment.id === pinnedId ? 1 : 0)) : threadedRaw;
+  const togglePin = (c: Comment) => {
+    const next = { ...overlay, pinned: { ...overlay.pinned } };
+    if (pinnedId === c.id) delete next.pinned[post.id];
+    else next.pinned[post.id] = c.id;
+    saveCommentOverlay(next);
+    setOverlay(next);
+  };
+  const toggleCommentLike = (c: Comment) => {
+    const key = `${post.id}:${c.id}`;
+    const next = { ...overlay, likes: { ...overlay.likes } };
+    if (next.likes[key]) delete next.likes[key];
+    else next.likes[key] = [1];
+    saveCommentOverlay(next);
+    setOverlay(next);
+  };
   return (
     <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/60 sm:items-center" onClick={onClose}>
       <div className="flex max-h-[80dvh] w-full max-w-lg flex-col rounded-t-3xl bg-chat sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
@@ -538,9 +666,24 @@ export function CommentsSheet({ post, onClose, onCount }: { post: Post; onClose:
                   </span>
                   <span className="text-xs text-sub">{ago(c.created_at)}</span>
                   <p className="break-words whitespace-pre-wrap">{c.body}</p>
-                  <button onClick={() => setReplyTo(c)} className="mt-0.5 text-xs font-semibold text-sub hover:text-txt">
-                    Reply
-                  </button>
+                  <span className="mt-0.5 flex items-center gap-3">
+                    <button onClick={() => setReplyTo(c)} className="text-xs font-semibold text-sub hover:text-txt">
+                      Reply
+                    </button>
+                    <button
+                      onClick={() => toggleCommentLike(c)}
+                      aria-pressed={!!overlay.likes[`${post.id}:${c.id}`]}
+                      className={cn("text-xs font-semibold", overlay.likes[`${post.id}:${c.id}`] ? "text-[#ff3040]" : "text-sub hover:text-txt")}
+                    >
+                      {overlay.likes[`${post.id}:${c.id}`] ? "❤ Liked" : "♡ Like"}
+                    </button>
+                    {post.author_id === meId && (
+                      <button onClick={() => togglePin(c)} className="text-xs font-semibold text-sub hover:text-txt">
+                        {pinnedId === c.id ? "📌 Unpin" : "📌 Pin"}
+                      </button>
+                    )}
+                    {pinnedId === c.id && <span className="text-[10px] font-bold tracking-wider text-amber-300 uppercase">Pinned by author</span>}
+                  </span>
                 </div>
                 {(c.author_id === meId || post.author_id === meId) && (
                   <button

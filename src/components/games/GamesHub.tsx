@@ -12,6 +12,7 @@ import NameTag from "@/components/ui/NameTag";
 import StreetsLauncher from "./streets/StreetsLauncher";
 import SouthParkNexus from "./southpark/SouthParkNexus";
 import { useGames } from "@/store/games";
+import { dayKeyOf, loadPlayStreaks, playStreakNow, recordGamePlay, type PlayStreakMap } from "@/lib/megaTools";
 import { ScoreChallengeSheet } from "./ScoreChallenge";
 import Blocks from "./Blocks";
 import Snake from "./Snake";
@@ -181,6 +182,7 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
   const [favorites, setFavorites] = useState<string[]>([]);
   const [recents, setRecents] = useState<string[]>([]);
   const [challengeDays, setChallengeDays] = useState<string[]>([]);
+  const [playStreaks, setPlayStreaks] = useState<PlayStreakMap>(() => loadPlayStreaks());
   useEffect(() => {
     try {
       setFavorites(JSON.parse(localStorage.getItem("nexus:games:favorites") ?? "[]") as string[]);
@@ -201,6 +203,7 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
   };
   const openGame = (id: GameId) => {
     setOpen(id);
+    setPlayStreaks(recordGamePlay(id));
     setRecents((prev) => {
       const next = pushRecent(prev, id);
       try { localStorage.setItem("nexus:games:recents", JSON.stringify(next)); } catch { /* ignore */ }
@@ -378,6 +381,29 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
               ))}
             </div>
           </section>
+
+          {(() => {
+            const today = dayKeyOf(new Date());
+            const active = GAMES.map((g) => ({ g, now: playStreakNow(playStreaks[g.id] ?? { lastDay: null, current: 0, longest: 0 }, today), best: playStreaks[g.id]?.longest ?? 0 }))
+              .filter((x) => x.now > 0)
+              .sort((a, b) => b.now - a.now)
+              .slice(0, 6);
+            if (!active.length) return null;
+            return (
+              <section>
+                <h2 className="mb-3 text-lg font-bold">🔥 Your play streaks</h2>
+                <div className="flex flex-wrap gap-2">
+                  {active.map(({ g, now, best }) => (
+                    <button key={g.id} onClick={() => openGame(g.id)} className="flex items-center gap-2 rounded-full bg-side py-1.5 pr-3 pl-2 text-sm font-semibold hover:bg-hover" title={`Best streak: ${best} days`}>
+                      <span className="text-lg">{g.emoji}</span> {g.name} <span className="text-idle">🔥 {now}d</span>
+                      {best > now && <span className="text-xs text-sub">best {best}d</span>}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-xs text-sub">Play a game on consecutive days to grow its streak — tracked on this device.</p>
+              </section>
+            );
+          })()}
 
           {challengeGame && (
             <section>

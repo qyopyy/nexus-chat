@@ -45,6 +45,8 @@ import GramAdmin from "./GramAdmin";
 import { StoryTray, StoryViewer } from "./Stories";
 import GramActivity from "./GramActivity";
 import GramSuggest from "./GramSuggest";
+import GramPlus from "./GramPlus";
+import { addSearchTerm, applyFeedTraining, loadCollections, loadGramSettings, loadNotInterested, loadSearchHistory, saveSearchHistory, trendingTags } from "@/lib/gramPlus";
 import { searchGramPeople, type GramPerson } from "@/lib/gramSocial";
 
 export default function NexusGram({ mobile }: { mobile?: boolean }) {
@@ -155,7 +157,12 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
             {r.view === "home" && <Home />}
             {r.view === "explore" && <Explore tag={r.tag} mood={r.mood} genre={r.genre} />}
             {r.view === "saved" && <Saved />}
-            {r.view === "insights" && <Insights />}
+            {r.view === "insights" && (
+              <>
+                <Insights />
+                <GramPlus />
+              </>
+            )}
             {r.view === "memories" && <Memories />}
             {r.view === "admin" && <GramAdmin />}
             {r.view === "activity" && <GramActivity />}
@@ -229,9 +236,15 @@ function Sentinel({ onHit }: { onHit: () => void }) {
 function Home() {
   const t = useT();
   const [scope, setScope] = useState<"discover" | "following">("discover");
-  const { rows, setRows, done, error, more, reload } = useFeed(scope, null);
+  const { rows: rawRows, setRows, done, error, more, reload } = useFeed(scope, null);
+  const [training] = useState(() => loadNotInterested());
+  const [density] = useState(() => loadGramSettings().density);
+  const rows = rawRows && scope === "discover" ? applyFeedTraining(rawRows, training) : rawRows;
   return (
-    <div className="pb-10">
+    <div className={cn("pb-10", density === "compact" && "gram-compact")}>
+      {density === "compact" && (
+        <style>{`.gram-compact article img,.gram-compact article video{max-height:52dvh}`}</style>
+      )}
       <StoryTray />
       <GramSuggest />
       <div className="mx-3 mb-3 flex items-center gap-2">
@@ -288,6 +301,8 @@ function Saved() {
   const t = useT();
   const [rows, setRows] = useState<Post[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [collections] = useState(() => loadCollections());
+  const [colFilter, setColFilter] = useState<string | null>(null);
   const load = () => {
     setError(null);
     void savedFeed()
@@ -318,13 +333,26 @@ function Saved() {
         <p className="mt-1 text-sm text-white/45">{t("Tap the bookmark on any post to keep it here.")}</p>
       </div>
     );
+  const shownRows = colFilter ? rows.filter((p) => collections.find((c) => c.id === colFilter)?.postIds.includes(p.id)) : rows;
   return (
     <div className="space-y-2 pb-10 sm:space-y-4 sm:px-3">
       <div className="px-4 pt-4">
         <h2 className="text-lg font-semibold">{t("Saved")}</h2>
-        <p className="text-sm text-white/45">{rows.length} {t("posts")}</p>
+        <p className="text-sm text-white/45">{shownRows.length} {t("posts")}</p>
       </div>
-      {rows.map((p) => (
+      {collections.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 px-4">
+          <button onClick={() => setColFilter(null)} className={cn("rounded-full px-3 py-1 text-xs font-bold", !colFilter ? "bg-white text-black" : "bg-white/10 text-white/70")}>
+            All saved
+          </button>
+          {collections.map((c) => (
+            <button key={c.id} onClick={() => setColFilter(c.id)} className={cn("rounded-full px-3 py-1 text-xs font-bold", colFilter === c.id ? "bg-white text-black" : "bg-white/10 text-white/70")}>
+              📁 {c.name} ({c.postIds.length})
+            </button>
+          ))}
+        </div>
+      )}
+      {shownRows.map((p) => (
         <PostCard key={p.id} post={p} onRemoved={() => setRows((r) => (r ?? []).filter((x) => x.id !== p.id))} />
       ))}
     </div>
@@ -429,7 +457,9 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
   }, [tag, mood, genre]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = tag || mood || genre ? filterRows : discover.rows;
-  const trending = ["hiphop", "trap", "phonk", "electronic", "pop", "nexus", "shorts", "music", "live"];
+  const realTrending = trendingTags(discover.rows ?? []).map((x) => x.tag);
+  const trending = realTrending.length >= 3 ? realTrending : ["hiphop", "trap", "phonk", "electronic", "pop", "nexus", "shorts", "music", "live"];
+  const [history] = useState(() => loadSearchHistory());
 
   return (
     <div className="pb-10">
@@ -442,6 +472,7 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
               gramHome({ view: "explore" });
               return;
             }
+            saveSearchHistory(addSearchTerm(loadSearchHistory(), raw));
             if (!raw.startsWith("#") && people.length === 1) {
               gramGo({ view: "profile", username: people[0].username });
               return;
@@ -462,6 +493,20 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
             {t("Go")}
           </button>
         </form>
+        {history.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold tracking-wide text-white/40 uppercase">{t("Recent")}</span>
+            {history.slice(0, 8).map((h) => (
+              <button
+                key={h}
+                onClick={() => (h.startsWith("#") || !h.includes(" ") ? gramHome({ view: "explore", tag: h.replace(/^#/, "").toLowerCase() }) : setQ(h))}
+                className="rounded-full bg-white/5 px-2.5 py-1 text-xs font-semibold text-white/70 hover:bg-white/10"
+              >
+                🕘 {h}
+              </button>
+            ))}
+          </div>
+        )}
         {people.length > 0 && (
           <div className="space-y-1">
             {people.map((p) => (

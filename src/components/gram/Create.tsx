@@ -6,6 +6,7 @@ import { toast } from "@/store/app";
 import { cn } from "@/lib/utils";
 import { createPost, createStory, GRAM_GENRES, GRAM_MOODS, gramHome, mediaKind, uploadMedia, useGram, type GramGenre, type GramMood, type Media } from "@/lib/gram";
 import { can } from "@/lib/privileges";
+import { loadDrafts, saveDrafts } from "@/lib/gramPlus";
 
 const TABS = [
   ["post", "Post", "Photos or a video for your profile grid"],
@@ -265,10 +266,24 @@ export default function Create() {
             </div>
           )}
         </div>
-        <div className="p-4 pb-safe-4">
+        <div className="space-y-2 p-4 pb-safe-4">
           <button disabled={!!busy || !files.length} onClick={() => void share()} className="min-h-12 w-full rounded-full bg-gradient-to-r from-[#ff2bd6] via-[#8b5cff] to-[#00c2ff] py-3 font-black text-white disabled:opacity-50">
             {busy ?? (kind === "story" ? `Share story · ${hours}h` : kind === "short" ? "Post Short" : remixOf ? "Share remix" : "Share")}
           </button>
+          {kind !== "story" && caption.trim().length > 0 && (
+            <button
+              type="button"
+              disabled={!!busy}
+              onClick={() => {
+                const next = [{ id: `draft-${Date.now()}`, kind: kind as "post" | "short", caption, mood: mood ?? null, genre: genre ?? null, updatedAt: Date.now() }, ...loadDrafts()];
+                saveDrafts(next);
+                toast("Draft saved on this device — find it in Gram → Stats → Gram Plus", "success");
+              }}
+              className="min-h-10 w-full rounded-full bg-white/10 py-2 text-sm font-bold text-white disabled:opacity-50"
+            >
+              Save caption as draft
+            </button>
+          )}
         </div>
       </div>
     </div>

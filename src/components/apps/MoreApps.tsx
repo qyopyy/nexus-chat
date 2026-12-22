@@ -4,6 +4,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, Music2, NotebookPen, ChartPie, Ruler, Timer } from "lucide-react";
 import AppFrame from "./AppFrame";
 import { cn } from "@/lib/utils";
+import {
+  focusMinutesOn,
+  focusStreakDays,
+  loadConvertHistory,
+  loadPomodoroLog,
+  pushConvertHistory,
+  saveConvertHistory,
+  savePomodoroLog,
+  type ConvertHistoryEntry,
+  type PomodoroSession,
+} from "@/lib/megaTools";
 
 type P = { onBack: () => void; mobile?: boolean };
 const box = "rounded-2xl bg-side p-4 sm:p-5";
@@ -16,6 +27,7 @@ export function FocusTimer({ onBack, mobile }: P) {
   const [left, setLeft] = useState(MODES.focus * 60);
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState(0);
+  const [pomoLog, setPomoLog] = useState<PomodoroSession[]>(() => loadPomodoroLog());
   const end = useRef(0);
   useEffect(() => {
     if (!running) return;
@@ -25,6 +37,18 @@ export function FocusTimer({ onBack, mobile }: P) {
       setLeft(s);
       if (s === 0) {
         setRunning(false);
+        const session: PomodoroSession = {
+          startedAt: end.current - MODES[mode] * 60_000,
+          minutes: MODES[mode],
+          kind: mode === "focus" ? "focus" : "break",
+          completed: true,
+          at: Date.now(),
+        };
+        setPomoLog((prev) => {
+          const next = [session, ...prev].slice(0, 200);
+          savePomodoroLog(next);
+          return next;
+        });
         if (mode === "focus") setDone((d) => d + 1);
         try {
           const ctx = new AudioContext();
@@ -78,6 +102,23 @@ export function FocusTimer({ onBack, mobile }: P) {
         </div>
         <p className="mt-3 text-sm text-sub">Focus sessions done today: {done}</p>
       </div>
+      <div className={cn(box, "mt-3 text-left")}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-bold">Session log <span className="font-normal text-sub">(this device)</span></span>
+          <span className="text-xs text-sub">
+            {(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return `${focusMinutesOn(pomoLog, d.getTime())} focus min today · ${focusStreakDays(pomoLog)}-day streak`; })()}
+          </span>
+        </div>
+        {pomoLog.length === 0 && <p className="mt-1 text-sm text-sub">Finished sessions land here — focus and breaks, with the day streak they build.</p>}
+        <div className="mt-2 space-y-1">
+          {pomoLog.slice(0, 8).map((s) => (
+            <div key={s.at} className="flex items-center justify-between rounded-lg bg-black/20 px-3 py-1.5 text-sm">
+              <span>{s.kind === "focus" ? "🎯 Focus" : "☕ Break"} · {s.minutes} min</span>
+              <span className="text-xs text-sub">{new Date(s.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+            </div>
+          ))}
+        </div>
+      </div>
     </AppFrame>
   );
 }
@@ -101,6 +142,7 @@ export function UnitConverter({ onBack, mobile }: P) {
   const [from, setFrom] = useState(units[2] ?? units[0]);
   const [to, setTo] = useState(units[5] ?? units[1]);
   const [v, setV] = useState("1");
+  const [convHistory, setConvHistory] = useState<ConvertHistoryEntry[]>(() => loadConvertHistory());
   useEffect(() => {
     const u = Object.keys(UNITS[kind]);
     setFrom(u[0]);
@@ -137,7 +179,31 @@ export function UnitConverter({ onBack, mobile }: P) {
             ))}
           </select>
         </div>
+        <button
+          disabled={!Number.isFinite(out)}
+          onClick={() => {
+            const next = pushConvertHistory(convHistory, { text: `${v} ${from} = ${+out.toPrecision(10)} ${to} · ${kind}`, at: Date.now() });
+            setConvHistory(next);
+            saveConvertHistory(next);
+          }}
+          className="w-full rounded-xl bg-accent py-2 text-sm font-bold text-white disabled:opacity-40"
+        >
+          Save conversion to history
+        </button>
       </div>
+      {convHistory.length > 0 && (
+        <div className={cn(box, "mt-3")}>
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-sm font-bold">History <span className="font-normal text-sub">(this device)</span></span>
+            <button onClick={() => { setConvHistory([]); saveConvertHistory([]); }} className="text-xs font-semibold text-dnd">Clear</button>
+          </div>
+          <div className="space-y-1">
+            {convHistory.map((h) => (
+              <div key={`${h.at}-${h.text}`} className="rounded-lg bg-black/20 px-3 py-1.5 text-sm tabular-nums">{h.text}</div>
+            ))}
+          </div>
+        </div>
+      )}
     </AppFrame>
   );
 }
