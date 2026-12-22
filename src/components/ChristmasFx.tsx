@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAppearance } from "@/store/appearance";
-import { CHRISTMAS_THEME_ID, christmasCountdown, snowFlakeCount } from "@/lib/winter";
+import { CHRISTMAS_THEME_ID, snowFlakeCount } from "@/lib/winter";
 import { playChristmasSound } from "@/lib/winterSound";
 import { prefs } from "@/lib/prefs";
 import { effectiveFxSounds } from "@/lib/profileClean";
 import { isLiteNow } from "@/lib/perfClient";
 import { connectionHints, effectiveDataSaver } from "@/lib/dataSaver";
+import ChristmasCountdownPill, { SNOW_BURST_EVENT } from "./ChristmasCountdownPill";
 
 const BULB_COLORS = ["#e63946", "#f4c542", "#2a9d5a", "#4cc9f0", "#ff8fab"];
 
@@ -26,14 +27,22 @@ export default function ChristmasFx() {
   const saver = useAppearance((s) => effectiveDataSaver(s.dataSaverChoice, connectionHints()));
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const burstRef = useRef(0);
-  const [dismissed, setDismissed] = useState(false);
   const [osReduced, setOsReduced] = useState(false);
-  const countdown = useMemo(() => christmasCountdown(), []);
 
   const isChristmas = theme === CHRISTMAS_THEME_ID;
   const showSnow = !saver && snowFx !== "off" && !reduceMotion && !osReduced;
   const showLights = isChristmas && lights && !saver;
-  const showPill = isChristmas && !dismissed;
+
+  // The countdown pill (ChristmasCountdownPill) asks for a snow burst via
+  // event — the canvas and the jingle live here.
+  useEffect(() => {
+    const on = () => {
+      burstRef.current = performance.now() + 2200;
+      if (sound && prefs().uiSounds && effectiveFxSounds(useAppearance.getState().fxSoundsChoice)) playChristmasSound(prefs().uiVolume);
+    };
+    window.addEventListener(SNOW_BURST_EVENT, on);
+    return () => window.removeEventListener(SNOW_BURST_EVENT, on);
+  }, [sound]);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -122,8 +131,6 @@ export default function ChristmasFx() {
     };
   }, [showSnow, snowFx]);
 
-  if (!showSnow && !showLights && !showPill) return null;
-
   const bulbs = Array.from({ length: 28 }, (_, i) => i);
 
   return (
@@ -147,34 +154,10 @@ export default function ChristmasFx() {
           ))}
         </div>
       )}
-      {/* Compact countdown at the TOP, centered below the header + safe area,
-          so it never covers the mobile bottom navigation or header icons. */}
-      {showPill && (
-        <div
-          className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-line bg-panel/85 py-0.5 pr-0.5 pl-2 text-[10px] leading-none font-semibold whitespace-nowrap text-txt shadow-md backdrop-blur"
-          style={{ top: "calc(env(safe-area-inset-top, 0px) + 3.25rem)" }}
-        >
-          <button
-            type="button"
-            title="Snow burst"
-            className="cursor-pointer"
-            onClick={() => {
-              burstRef.current = performance.now() + 2200;
-              if (sound && prefs().uiSounds && effectiveFxSounds(useAppearance.getState().fxSoundsChoice)) playChristmasSound(prefs().uiVolume);
-            }}
-          >
-            {countdown.label}
-          </button>
-          <button
-            type="button"
-            aria-label="Hide Christmas countdown"
-            className="grid size-4 cursor-pointer place-items-center rounded-full text-sub hover:bg-hover hover:text-txt"
-            onClick={() => setDismissed(true)}
-          >
-            ×
-          </button>
-        </div>
-      )}
+      {/* Countdown pill: floating on desktop; on mobile the shell renders
+          the in-flow variant instead (ChristmasCountdownPill handles both,
+          sharing one dismiss state). */}
+      <ChristmasCountdownPill variant="floating" />
     </>
   );
 }

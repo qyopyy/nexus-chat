@@ -265,7 +265,7 @@ export default function ChatHeader({
       const gap = parseFloat(cs.columnGap) || 0;
       const left = leftRef.current?.getBoundingClientRect().width ?? 0;
       const avail = header.clientWidth - pad - left - gap * 2 - root * 7; // keep ~7rem for the name
-      setFit(fitCount(avail, root * 2.5, root * 0.25, nActions));
+      setFit(fitCount(avail, root * 2.25, root * 0.25, nActions));
       setWide(window.innerWidth >= 1024);
     };
     measure();
@@ -297,7 +297,7 @@ export default function ChatHeader({
   }, [moreMenu, wallpaperMenu, folderMenu]);
 
   return (
-    <header ref={headerRef} className="chat-header relative flex h-16 shrink-0 items-center gap-3 border-b border-black/25 bg-chat/90 px-3 shadow-sm backdrop-blur-xl max-md:gap-2 max-md:border-white/[.06] max-md:pl-0.5">
+    <header ref={headerRef} className="chat-header relative flex h-14 shrink-0 items-center gap-3 border-b border-black/25 bg-chat/90 px-3 shadow-sm backdrop-blur-xl max-md:h-[3.75rem] max-md:gap-2 max-md:border-white/[.06] max-md:pl-0.5">
       <div ref={leftRef} className="flex shrink-0 items-center gap-3 max-md:gap-2">
         <button
           onClick={() => {
@@ -515,7 +515,7 @@ function HeaderBtn({
       title={label}
       aria-label={label}
       className={cn(
-        "grid size-10 shrink-0 place-items-center rounded-full transition hover:bg-hover disabled:opacity-40",
+        "grid size-9 place-items-center rounded-full transition hover:bg-hover disabled:opacity-40",
         active ? "text-txt" : "text-sub hover:text-txt",
         className,
       )}

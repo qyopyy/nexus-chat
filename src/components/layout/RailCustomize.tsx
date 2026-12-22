@@ -44,6 +44,7 @@ export const HUB_META: Record<RailHubId, { label: string; hint: string }> = {
   radio: { label: "Nexus Radio", hint: "Listen & jam" },
   games: { label: "Games", hint: "Play together" },
   apps: { label: "Apps", hint: "Tools & utilities" },
+  updates: { label: "Updates", hint: "Live progress, releases & commits" },
   studio: { label: "Studio", hint: "Upload & distribute" },
   bump: { label: "Wump", hint: "Map, places, music & friends" },
   panel: { label: "Panel", hint: "Music distribution" },

@@ -15,6 +15,7 @@ import MobileSpaces from "./MobileSpaces";
 import MobileMe from "./MobileMe";
 import MobileCallBar from "./MobileCallBar";
 import SiteNoticeBanner from "@/components/staff/SiteNoticeBanner";
+import ChristmasCountdownPill from "@/components/ChristmasCountdownPill";
 import ChannelLockGate from "@/components/space/ChannelLockGate";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { lazyHub } from "@/components/ui/lazyHub";
@@ -31,6 +32,7 @@ const RadioHub = lazyHub(() => import("@/components/radio/RadioHub"));
 const LiveHub = lazyHub(() => import("@/components/live/LiveHub"));
 const PulseHub = lazyHub(() => import("@/components/pulse/PulseHub"));
 const StaffDesk = lazyHub(() => import("@/components/staff/StaffDesk"));
+const UpdatesHub = lazyHub(() => import("@/components/UpdatesHub"));
 
 
 /** Phone layout: bottom tabs + push-style chat screen with swipe-from-edge to go back */
@@ -53,10 +55,17 @@ export default function MobileShell() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-rail">
       <SiteNoticeBanner />
+      {/* Christmas countdown sits IN the flow on mobile (1.49.0) — the
+          floating pill used to hover over the page headers. */}
+      <ChristmasCountdownPill variant="inline" />
       <div className="relative min-h-0 flex-1">
         {/* tab content stays mounted so scroll position survives opening a chat */}
         <div className={cn("absolute inset-0 transition-transform duration-300", inChat && !dx && "-translate-x-[22%]")} style={dx ? { transform: `translateX(${-22 + (dx / window.innerWidth) * 22}%)` } : undefined} aria-hidden={inChat}>
           <ErrorBoundary label="This tab" resetKey={`${tab}:${hub ?? ""}`}>
+          {hub === "updates" ? (
+            <UpdatesHub mobile />
+          ) : (
+            <>
           {tab === "chats" && <MobileChats />}
           {tab === "spaces" && <MobileSpaces />}
           {tab === "friends" && (
@@ -80,6 +89,8 @@ export default function MobileShell() {
               <AppsHub mobile />
             ))}
           {tab === "me" && (hub === "staff" ? <StaffDesk mobile /> : <MobileMe />)}
+            </>
+          )}
           </ErrorBoundary>
           {inChat && <div className="absolute inset-0 bg-black/40" style={{ opacity: dx ? 1 - dx / window.innerWidth : 1 }} />}
         </div>
@@ -133,8 +144,11 @@ export default function MobileShell() {
           </div>
         )}
 
-        {!inChat && <MobileCallBar className="absolute inset-x-0 bottom-0" />}
       </div>
+      {/* The return-to-call pill sits IN the flow above the tab bar (1.49.0)
+          instead of floating over the bottom of the tab content, where it
+          hid the last rows of lists. It renders nothing when no call runs. */}
+      {!inChat && <MobileCallBar />}
       {!inChat && <TabBar />}
       <QuickSwitcher />
       <ShortcutsHub />

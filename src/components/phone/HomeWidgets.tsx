@@ -9,7 +9,6 @@ import { myRank } from "@/lib/admin";
 import { isFounderRank } from "@/lib/listenIn";
 import { founderStatRows, type AdminHealth } from "@/lib/homeWidgets";
 import { publishWidgetSnapshot } from "@/lib/widgetBridge";
-import { cn } from "@/lib/utils";
 
 /**
  * Home widgets strip (chat home, under the Device bar):
@@ -64,7 +63,7 @@ export default function HomeWidgets() {
     .slice(0, 5);
 
   return (
-    <div className="mx-3 mb-2 space-y-2">
+    <div className="space-y-2">
       <section className="rounded-2xl bg-rail px-3 py-2.5" aria-label="New chats">
         <div className="flex items-center gap-2 text-xs font-bold tracking-wide text-sub uppercase">
           <MessageSquare className="size-3.5" /> New chats
@@ -94,15 +93,15 @@ export default function HomeWidgets() {
             <Crown className="size-3.5" /> Founder
             <span className="font-semibold normal-case text-sub">only you see this</span>
           </div>
-          <dl className="mt-2 grid grid-cols-4 gap-2 text-center">
+          <dl className="mt-2 grid grid-cols-2 gap-1.5">
             {founderStatRows(health).map((row) => (
-              <div key={row.label} className="rounded-lg bg-menu px-1 py-1.5">
-                <dd className={cn("truncate text-sm font-bold text-txt")}>{row.value}</dd>
-                <dt className="truncate text-[0.6rem] text-sub">{row.label}</dt>
+              <div key={row.label} className="flex items-baseline justify-between gap-2 rounded-lg bg-menu px-2 py-1.5">
+                <dt className="text-[0.65rem] leading-tight text-sub">{row.label}</dt>
+                <dd className="text-sm font-bold whitespace-nowrap text-txt">{row.value}</dd>
               </div>
             ))}
           </dl>
-          <p className="mt-1.5 text-[0.65rem] text-sub">Live from Nexus Health (refreshes every minute). Requests today has no client-reachable source — the daily-stats route is server-token only — so it stays “—”.</p>
+          <p className="mt-1.5 text-[0.65rem] text-sub">Live · refreshes every minute</p>
         </section>
       )}
     </div>

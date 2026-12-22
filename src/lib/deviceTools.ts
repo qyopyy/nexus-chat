@@ -128,10 +128,13 @@ export function hoursText(h: number | null): string {
   return min >= 5 ? `${whole} h ${Math.round(min / 5) * 5 === 60 ? 55 : Math.round(min / 5) * 5} min` : `${whole} h`;
 }
 
-/** SVG polyline points (0..100 × 0..40) for the last 24 h. */
+/** SVG polyline points (0..100 × 0..40) for the last 24 h, downsampled to
+ * at most 240 points so the string stays cheap to rebuild (1.49.0). */
 export function sparkPoints(hist: Reading[], now: number): string {
   if (hist.length < 2) return "";
-  return hist.map((r) => `${(100 - ((now - r.t) / DAY) * 100).toFixed(1)},${(40 - (r.pct / 100) * 40).toFixed(1)}`).join(" ");
+  const MAX = 240;
+  const rows = hist.length <= MAX ? hist : Array.from({ length: MAX }, (_, i) => hist[Math.round((i * (hist.length - 1)) / (MAX - 1))]);
+  return rows.map((r) => `${(100 - ((now - r.t) / DAY) * 100).toFixed(1)},${(40 - (r.pct / 100) * 40).toFixed(1)}`).join(" ");
 }
 
 /* ---------- ear-rest reminders ---------- */

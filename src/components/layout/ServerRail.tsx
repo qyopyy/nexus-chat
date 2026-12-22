@@ -21,6 +21,7 @@ import {
   Plus,
   Compass,
   Radio,
+  Rocket,
   Star,
   Tv,
 } from "lucide-react";
@@ -102,6 +103,7 @@ const HUB_ICON: Record<RailHubId, React.ReactNode> = {
   radio: <Radio className="size-5" />,
   games: <Gamepad2 className="size-6" />,
   apps: <AppWindow className="size-6" />,
+  updates: <Rocket className="size-5" />,
   studio: <LayoutDashboard className="size-6" />,
   bump: <MapPin className="size-5" />,
   panel: <Disc3 className="size-5" />,
@@ -118,6 +120,7 @@ const HUB_COLOR: Partial<Record<RailHubId, string>> = {
   radio: "#ff2bd6",
   games: "#ff2bd6",
   apps: "#00a8fc",
+  updates: "#23a55a",
   bump: "#7c3aed",
   panel: "#e4a15a",
   staff: "#eb459e",
@@ -155,6 +158,9 @@ function activateHub(id: RailHubId) {
       break;
     case "apps":
       useApp.setState({ hub: "apps", appsTool: null });
+      break;
+    case "updates":
+      useApp.setState({ hub: "updates" });
       break;
     case "studio":
       useApp.setState({ hub: "studio" });

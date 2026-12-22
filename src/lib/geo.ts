@@ -231,8 +231,11 @@ export function loadLeaflet(): Promise<LeafletNS> {
   return leafletP;
 }
 
-export function newMap(L: LeafletNS, el: HTMLElement): LMap {
-  const m = L.map(el, { worldCopyJump: true, minZoom: 1, zoomControl: true, attributionControl: true }).setView([25, 10], 1);
+export function newMap(L: LeafletNS, el: HTMLElement, opts?: { calm?: boolean }): LMap {
+  // `calm` maps live inside a scrolling sheet/panel: Leaflet's default
+  // scroll-wheel zoom would trap the wheel and make the sheet feel frozen,
+  // so calm maps never zoom on wheel (pinch/drag/buttons still work).
+  const m = L.map(el, { worldCopyJump: true, minZoom: 1, zoomControl: true, attributionControl: true, scrollWheelZoom: !opts?.calm }).setView([25, 10], 1);
   const streets = KEYLESS_WUMP_TILES.streets;
   L.tileLayer(streets.url, {
     attribution: streets.attr,
