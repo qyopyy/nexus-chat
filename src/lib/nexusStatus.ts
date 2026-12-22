@@ -11,7 +11,7 @@ export type NexusStatus = {
   kind: "text" | "photo";
   body: string | null;
   media_path: string | null;
-  audience: "friends" | "space";
+  audience: "friends" | "space" | "close";
   space_id: string | null;
   expires_at: string;
   created_at: string;
@@ -56,7 +56,7 @@ async function shrinkPhoto(file: File) {
   }
 }
 
-export async function postTextStatus(body: string, audience: { kind: "friends" } | { kind: "space"; spaceId: string }) {
+export async function postTextStatus(body: string, audience: { kind: "friends" } | { kind: "close" } | { kind: "space"; spaceId: string }) {
   const me = useApp.getState().userId;
   if (!me) throw new Error("Sign in required");
   const text = body.trim().slice(0, 280);
@@ -72,7 +72,7 @@ export async function postTextStatus(body: string, audience: { kind: "friends" }
   if (error) throw new Error(errorText(error));
 }
 
-export async function postPhotoStatus(file: File, caption: string, audience: { kind: "friends" } | { kind: "space"; spaceId: string }) {
+export async function postPhotoStatus(file: File, caption: string, audience: { kind: "friends" } | { kind: "close" } | { kind: "space"; spaceId: string }) {
   const me = useApp.getState().userId;
   if (!me) throw new Error("Sign in required");
   if (!/^image\/(jpeg|png|webp)$/.test(file.type) && !/\.(jpe?g|png|webp)$/i.test(file.name)) {

@@ -680,6 +680,22 @@ function MessageBubbleImpl({
             }}
           />
           <SheetItem
+            icon={<Clock className="size-5" />}
+            label="Remind me in 3 hours"
+            onClick={() => {
+              setSheet(false);
+              void remindAboutMessage(m.id, m.conversation_id, 180).then(() => toast("Reminder set for 3 hours from now", "success"), (error: Error) => toast(error.message, "error"));
+            }}
+          />
+          <SheetItem
+            icon={<Clock className="size-5" />}
+            label="Remind me next week"
+            onClick={() => {
+              setSheet(false);
+              void remindAboutMessage(m.id, m.conversation_id, 10080).then(() => toast("Reminder set for next week", "success"), (error: Error) => toast(error.message, "error"));
+            }}
+          />
+          <SheetItem
             icon={<Pin className="size-5" />}
             label="Pin to chat"
             onClick={() => {

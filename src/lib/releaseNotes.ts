@@ -6,8 +6,68 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.51.0",
+  version: "1.52.0",
   items: [
+    {
+      title: "Beat lease contracts, generated in seconds 📄",
+      body: "Creator Studio in Apps: pick a tier — Basic (MP3, 50k streams), Premium (MP3+WAV, 250k), Unlimited (stems, no caps) or Exclusive (the beat leaves the shop) — set the price, term and publishing split, and Nexus writes the full plain-language agreement with your names in it. Copy it or download the .txt. It's a template, not legal advice, and it says so on the contract.",
+    },
+    {
+      title: "Caption + hashtag pack for your release 📣",
+      body: "Tell it the track, artist, genre, mood and whether it's out now or coming soon, and get three caption options plus a right-sized hashtag set for Instagram, TikTok, X or YouTube — the same track always gets the same pack, so your whole team posts consistently.",
+    },
+    {
+      title: "Waveform posters + fan links 🌊🔗",
+      body: "Waveform poster maker turns any audio file into a 1080×1080 poster with its real waveform (decoded on your device, nothing uploads) in five themes. The fan-link builder collects your Spotify, Apple, YouTube, SoundCloud, Bandcamp, TIDAL, Deezer and Amazon links, checks each one actually points at the right service, and formats the share text for your nexusproject.cc/l/ page.",
+    },
+    {
+      title: "Ear training drills 👂",
+      body: "A companion to the Instrument tuner: hear two notes, name the interval. Streaks, accuracy, levels from “Warming up” to “Golden ears”, and a cheat sheet — all-time stats are saved on your device.",
+    },
+    {
+      title: "Christmas Eve gift room 🎄",
+      body: "A festive room with the live countdown to the Dec 24 18:00 gift-door opening, how many doors you've already opened, and a wish wall. When the doors open it points you straight at Christmas Gifts.",
+    },
+    {
+      title: "Holiday photo frames + New Year fireworks 🖼️🎆",
+      body: "Frame a photo in Christmas lights, snowfall, New Year gold or candy cane, add a caption and download the PNG. And the fireworks app counts down to midnight Jan 1 with a launch-your-own show — the gold New Year theme notes are in Appearance.",
+    },
+    {
+      title: "2026 Nexus Wrapped 🎁",
+      body: "Your year on Nexus as a shareable card: days here, messages sent, your top game and best score, Christmas gifts opened and your longest activity streak. Built only from your real data — anything Nexus can't count is left off, never invented.",
+    },
+    {
+      title: "Resolutions board with streaks ✅",
+      body: "Pin your 2027 resolutions and check in daily: progress bars, day streaks and best streaks per resolution, saved on your device. Small and daily beats big and never.",
+    },
+    {
+      title: "Karaoke room 🎤",
+      body: "Paste LRC lyrics (export them from your Genius page editor), add the song file, and sing: lines light up in time, the big 🎤 button scores your timing, and duet mode splits lines between singers A and B. Open a Nexus Party and start together on the count of three.",
+    },
+    {
+      title: "Watch-party queue 🍿",
+      body: "Queue YouTube, Vimeo or direct video files, vote the running order, and the top pick plays in the built-in player. The host drives Next; the queue order is the same for the whole party.",
+    },
+    {
+      title: "Story highlights archive ✨",
+      body: "NexusGram stories no longer have to die at 24/48 hours: file them into named highlights on your profile (they keep a copy of the photo/video and caption), and visitors can watch them any time from the bubbles under your bio.",
+    },
+    {
+      title: "Close-friends lists 💚",
+      body: "Curate a close-friends list in NexusGram and in chat statuses, then post stories only they can see — they wear the green ring. Nobody is told when you add or remove them. On NexusGram, manage the list from your profile; in chat, from the 💚 button in the status tray.",
+    },
+    {
+      title: "Snooze & reminders centre 🔔",
+      body: "Snoozing grows up: chat headers now offer 1 hour, until tomorrow morning, 1 week, and end-snooze; message reminders add 3 hours and next week. The new Apps → Snooze & reminders page lists everything currently snoozed and every pending reminder, with wake/cancel and tap-to-open.",
+    },
+    {
+      title: "Admin Power: storage, backups, incidents, release day 🛠️",
+      body: "Admin Ops gains a Power section: a storage quota dashboard (vault totals, per-user bars, who's near their limit), a backup/export checker that grades your last export's freshness, coverage and checksum, an incident banner control (rank 3+; shows a status line at the top of Nexus for everyone, with tone and optional auto-expiry), and a release-day checklist whose health items check themselves against the live site.",
+    },
+    {
+      title: "Getting started checklist 🧭",
+      body: "New members get an eight-step onboarding checklist in Apps — display name, avatar, first friend, first message, join a space, post a story, play a game, notifications on — with a live progress ring computed from their real account.",
+    },
     {
       title: "Safety, reporting & blocking — the full set 🛡️",
       body: "Nexus now has the complete store-grade safety kit. Report anything — every message, profile, NexusGram post and shared item — with a reason (spam, harassment, hate, sexual content, violence, self-harm, impersonation, other) and it lands in the staff moderation queue, which now shows its oldest unresolved report against a 24-hour target, flags accounts with 3+ open reports, and gives staff one-tap Warn, Suspend 24h and Ban next to Delete message. Blocking is complete too: blocked people's posts are hidden in NexusGram (their chat messages were already placeholdered), and their calls are now declined automatically instead of ringing you. The staff word filter demonstrably covers messages, usernames, display names, statuses and bios — same list, same rules, checked before you hit send or save.",

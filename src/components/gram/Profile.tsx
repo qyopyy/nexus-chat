@@ -13,6 +13,7 @@ import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import { LinkRow } from "@/components/ui/ProfileCard";
 import { Ring } from "./Stories";
+import { CloseFriendsCard, HighlightsSection } from "./Highlights";
 import { detectPlatform } from "@/lib/links";
 
 export default function Profile({ username }: { username: string }) {
@@ -126,6 +127,10 @@ export default function Profile({ username }: { username: string }) {
           )}
         </div>
       </div>
+
+      {/* 1.52.0 — story highlights archive + close-friends manager */}
+      <HighlightsSection userId={p.id} mine={mine} />
+      {mine && <CloseFriendsCard />}
 
       <div className="mt-5 flex border-b border-line/60">
         {(

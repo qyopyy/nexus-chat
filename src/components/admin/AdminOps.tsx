@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase";
 import { useApp } from "@/store/app";
 import AdminOpsExtra from "./AdminOpsExtra";
 import AdminNightly from "./AdminNightly";
+import AdminPower from "./AdminPower";
 import { PingTesterPanel } from "@/components/PingTesterPanel";
 import type { AdminAction, AdminUserRow } from "@/lib/types";
 
@@ -307,6 +308,12 @@ export default function AdminOps({ rank, onOpen }: { rank: number; onOpen: (tab:
       )}
       <AdminOpsExtra rank={rank} stats={stats} days={days} reports={reports} audit={audit} />
         <AdminNightly rank={rank} stats={stats} days={days} reports={reports} audit={audit} />
+      {/* 1.52.0 — Admin Power: storage quota dashboard, incident banner,
+          backup/export checker, release-day checklist. */}
+      <section className={section}>
+        {head(<Gauge className="size-4 text-sub" />, "Admin Power", "Storage quota overview, the public incident banner, backup/export health and the release-day checklist.")}
+        <AdminPower rank={rank} />
+      </section>
     </div>
   );
 }

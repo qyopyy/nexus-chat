@@ -110,6 +110,10 @@ import LinkShortener from "./LinkShortener";
 import MediaGalleryApp from "./MediaGalleryApp";
 import { FocusSoundsApp, IntervalTimerApp, SoundMeterApp, StopwatchApp } from "./AppsWave2";
 import ChristmasGifts from "./ChristmasGifts";
+import { BeatLeaseApp, CaptionPackApp, EarTrainerApp, FanLinkApp, WaveformPosterApp } from "./CreatorApps";
+import { FireworksApp, GiftRoomApp, PhotoFrameApp, ResolutionsApp, WrappedApp } from "./SeasonalApps";
+import { KaraokeApp, WatchPartyApp } from "./PartyApps";
+import { OnboardingApp, RemindersApp } from "./LifeApps";
 import TeamsApp from "./TeamsApp";
 import NexusAiApp from "./NexusAiApp";
 import CreationsApp from "./CreationsApp";
@@ -181,6 +185,20 @@ type ToolId =
   | "rider"
   | "permitpatrol"
   | "subvita"
+  | "lease"
+  | "captionpack"
+  | "fanlink"
+  | "waveform"
+  | "eartrain"
+  | "giftroom"
+  | "photoframe"
+  | "fireworks"
+  | "wrapped"
+  | "resolutions"
+  | "karaoke"
+  | "watchparty"
+  | "reminders"
+  | "onboarding"
   | ProToolId;
 
 const TOOLS: {
@@ -759,6 +777,132 @@ const TOOLS: {
     emoji: "🌍",
     Icon: Clock,
   },
+  {
+    id: "lease",
+    name: "Beat lease contracts",
+    tag: "Terms in plain language",
+    desc: "Pick a tier (Basic, Premium, Unlimited, Exclusive), set price and publishing split, and get a ready-to-sign lease agreement as text.",
+    bg: "linear-gradient(135deg,#f5c542,#7a5410)",
+    emoji: "📄",
+    Icon: FilePen,
+  },
+  {
+    id: "captionpack",
+    name: "Caption + hashtag pack",
+    tag: "For your next release",
+    desc: "Three caption options plus a sized hashtag set for Instagram, TikTok, X or YouTube — tuned to your genre and mood.",
+    bg: "linear-gradient(135deg,#eb459e,#4a0b2e)",
+    emoji: "📣",
+    Icon: Megaphone,
+  },
+  {
+    id: "fanlink",
+    name: "Fan-link builder",
+    tag: "One link, every platform",
+    desc: "Build your nexusproject.cc/l/ page model: paste Spotify, Apple, YouTube and more — links are checked against each service.",
+    bg: "linear-gradient(135deg,#00a8fc,#0b2a5c)",
+    emoji: "🔗",
+    Icon: Link2,
+  },
+  {
+    id: "waveform",
+    name: "Waveform poster maker",
+    tag: "Your track as art",
+    desc: "Drop an audio file, Nexus draws its real waveform into a 1080×1080 poster in five themes. Decoding happens on your device.",
+    bg: "linear-gradient(135deg,#7c6cff,#241a5e)",
+    emoji: "🌊",
+    Icon: AudioLines,
+  },
+  {
+    id: "eartrain",
+    name: "Ear training",
+    tag: "Intervals drill",
+    desc: "Hear two notes, name the interval. Streaks, accuracy and levels — the companion drill to the Instrument tuner.",
+    bg: "linear-gradient(135deg,#57f287,#0b3d24)",
+    emoji: "👂",
+    Icon: GraduationCap,
+  },
+  {
+    id: "giftroom",
+    name: "Christmas Eve gift room",
+    tag: "The big countdown",
+    desc: "A festive room counting down to the Dec 24 18:00 gift-door opening, with your claimed doors and a wish wall.",
+    bg: "linear-gradient(135deg,#e63950,#5e0b18)",
+    emoji: "🎄",
+    Icon: Gift,
+  },
+  {
+    id: "photoframe",
+    name: "Holiday photo frames",
+    tag: "Lights, snow, gold",
+    desc: "Frame a photo with Christmas lights, snowfall, New Year gold or candy cane, add a caption and download the PNG.",
+    bg: "linear-gradient(135deg,#3cd6ff,#0b3550)",
+    emoji: "🖼️",
+    Icon: Camera,
+  },
+  {
+    id: "fireworks",
+    name: "New Year fireworks",
+    tag: "Countdown + show",
+    desc: "Live countdown to midnight Jan 1 with a launch-your-own fireworks show and the New Year theme notes.",
+    bg: "linear-gradient(135deg,#f5c542,#6e4d05)",
+    emoji: "🎆",
+    Icon: Wand2,
+  },
+  {
+    id: "wrapped",
+    name: "2026 Nexus Wrapped",
+    tag: "Your year in Nexus",
+    desc: "Your real year: days on Nexus, messages, top game, gifts opened and your longest streak — as a shareable card.",
+    bg: "linear-gradient(135deg,#a259ff,#3d1470)",
+    emoji: "🎁",
+    Icon: Trophy,
+  },
+  {
+    id: "resolutions",
+    name: "Resolutions board",
+    tag: "Streaks into 2027",
+    desc: "Pin your New Year resolutions and check in daily — progress bars and fire streaks keep you honest.",
+    bg: "linear-gradient(135deg,#2fd48c,#0b4d2a)",
+    emoji: "✅",
+    Icon: CheckSquare,
+  },
+  {
+    id: "karaoke",
+    name: "Karaoke room",
+    tag: "Sing-along, scored",
+    desc: "Paste LRC lyrics, add the song file, and sing: lines light up in time, taps score your timing, duet mode splits A/B.",
+    bg: "linear-gradient(135deg,#ff5d8f,#5e0b2a)",
+    emoji: "🎤",
+    Icon: Music2,
+  },
+  {
+    id: "watchparty",
+    name: "Watch-party queue",
+    tag: "Watch together",
+    desc: "Queue YouTube, Vimeo or video files, vote the order, and watch the top pick in the built-in player with your party.",
+    bg: "linear-gradient(135deg,#5865f2,#141a4d)",
+    emoji: "🍿",
+    Icon: Film,
+  },
+  {
+    id: "reminders",
+    name: "Snooze & reminders",
+    tag: "Quiet chats, on time",
+    desc: "Snooze any chat for an hour, a morning or a week, and manage every message reminder you've set in one place.",
+    bg: "linear-gradient(135deg,#8b9cf9,#2a356e)",
+    emoji: "🔔",
+    Icon: TimerReset,
+  },
+  {
+    id: "onboarding",
+    name: "Getting started",
+    tag: "New-member checklist",
+    desc: "Eight small steps to a fully set-up Nexus — avatar, first friend, first message, a story, a game and more.",
+    bg: "linear-gradient(135deg,#38e1ff,#0b4a5e)",
+    emoji: "🧭",
+    Icon: Clipboard,
+  },
   ...PRO_TOOLS.map((t) => ({ id: t.id as ToolId, name: t.name, tag: t.tag, desc: t.desc, bg: t.bg, emoji: t.emoji, Icon: t.Icon })),
 ];
 
@@ -895,6 +1039,20 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "shorten") return <LinkShortener mobile={mobile} onBack={backToGrid} />;
   if (tool === "teams") return <TeamsApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "gifts") return <ChristmasGifts mobile={mobile} onBack={backToGrid} />;
+  if (tool === "lease") return <BeatLeaseApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "captionpack") return <CaptionPackApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "fanlink") return <FanLinkApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "waveform") return <WaveformPosterApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "eartrain") return <EarTrainerApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "giftroom") return <GiftRoomApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "photoframe") return <PhotoFrameApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "fireworks") return <FireworksApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "wrapped") return <WrappedApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "resolutions") return <ResolutionsApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "karaoke") return <KaraokeApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "watchparty") return <WatchPartyApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "reminders") return <RemindersApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "onboarding") return <OnboardingApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "xmasstudio") return <ChristmasStudio mobile={mobile} onBack={backToGrid} />;
   if (tool === "image") return <ImageStudio mobile={mobile} onBack={backToGrid} />;
   if (tool === "pdf") return <PdfEditor mobile={mobile} onBack={backToGrid} />;

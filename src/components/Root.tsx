@@ -17,6 +17,7 @@ import ChatDeviceLock from "./ChatDeviceLock";
 import SetupScreen from "@/components/SetupScreen";
 import HomeLanding from "@/components/site/HomeLanding";
 import ConnectionBanner from "@/components/ConnectionBanner";
+import IncidentBanner from "@/components/IncidentBanner";
 import BootScreen from "@/components/ui/BootScreen";
 import { startConnectionWatch } from "@/lib/reconnect";
 
@@ -100,7 +101,7 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
   if (!session && !mode && showLanding()) return <><ConnectionBanner /><HomeLanding /></>;
   if (!session) return <><ConnectionBanner /><AuthScreen initialMode={mode ?? "login"} /></>;
   if (needsMfa) return <><ConnectionBanner /><AuthScreen initialMode="mfa" /></>;
-  return <><ConnectionBanner /><ChatDeviceLock key={session.user.id} user={session.user.id}><AppShell userId={session.user.id} initialVideo={initialVideo} initialRelease={initialRelease} initialGram={initialGram} initialGramPost={initialGramPost} initialGramContent={initialGramContent} initialUntitled={initialUntitled} /></ChatDeviceLock></>;
+  return <><ConnectionBanner /><IncidentBanner /><ChatDeviceLock key={session.user.id} user={session.user.id}><AppShell userId={session.user.id} initialVideo={initialVideo} initialRelease={initialRelease} initialGram={initialGram} initialGramPost={initialGramPost} initialGramContent={initialGramContent} initialUntitled={initialUntitled} /></ChatDeviceLock></>;
 }
 
 function showLanding() {

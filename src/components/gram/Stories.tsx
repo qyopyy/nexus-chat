@@ -11,10 +11,10 @@ import { supabase } from "@/lib/supabase";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 
-/** gradient ring: colourful when there's something unseen */
-export function Ring({ userId, size, unseen, onClick, add }: { userId: string; size: number; unseen: boolean; onClick?: () => void; add?: boolean }) {
+/** gradient ring: colourful when there's something unseen; green for close-friends stories (1.52.0) */
+export function Ring({ userId, size, unseen, onClick, add, close }: { userId: string; size: number; unseen: boolean; onClick?: () => void; add?: boolean; close?: boolean }) {
   return (
-    <button onClick={onClick} className="relative shrink-0 rounded-full p-[3px] active:scale-95" style={{ background: unseen ? "conic-gradient(from 200deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5, #feda75)" : "rgba(255,255,255,.25)" }}>
+    <button onClick={onClick} className="relative shrink-0 rounded-full p-[3px] active:scale-95" style={{ background: close ? "conic-gradient(from 200deg, #57f287, #1f9d55, #57f287)" : unseen ? "conic-gradient(from 200deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5, #feda75)" : "rgba(255,255,255,.25)" }}>
       {/* gap + badge ring use NexusGram's own surface (#0b0b0f), not the chat
           theme colour, so the ring doesn't halo in a foreign colour (1.49.0) */}
       <span className="block rounded-full bg-[#0b0b0f] p-[2px]">
@@ -44,7 +44,7 @@ export function StoryTray() {
   return (
     <div className="flex gap-3 overflow-x-auto px-3 py-3 [scrollbar-width:none]">
       <div className="flex w-[74px] shrink-0 flex-col items-center gap-1">
-        <Ring userId={meId} size={62} unseen={!!mine?.unseen} add={!mine} onClick={() => (mine ? useGram.setState({ story: { authors, index: 0 } }) : useGram.setState({ create: "story", remixOf: null }))} />
+        <Ring userId={meId} size={62} unseen={!!mine?.unseen} close={!!mine?.close} add={!mine} onClick={() => (mine ? useGram.setState({ story: { authors, index: 0 } }) : useGram.setState({ create: "story", remixOf: null }))} />
         <span className="w-full truncate text-center text-xs">{mine ? "Your story" : "Add story"}</span>
       </div>
       {others.map((t) => (
@@ -58,8 +58,8 @@ function TrayItemView({ t, onOpen }: { t: TrayItem; onOpen: () => void }) {
   const p = useApp((s) => s.profiles[t.author_id]);
   return (
     <div className="flex w-[74px] shrink-0 flex-col items-center gap-1">
-      <Ring userId={t.author_id} size={62} unseen={t.unseen > 0} onClick={onOpen} />
-      <span className={cn("w-full truncate text-center text-xs", t.unseen ? "" : "text-sub")}>{p?.username ?? "…"}</span>
+      <Ring userId={t.author_id} size={62} unseen={t.unseen > 0} close={!!t.close} onClick={onOpen} />
+      <span className={cn("w-full truncate text-center text-xs", t.unseen ? "" : "text-sub")}>{p?.username ?? "…"}{t.close ? " 💚" : ""}</span>
     </div>
   );
 }
@@ -283,6 +283,7 @@ export function StoryViewer() {
               <span className="truncate text-sm font-bold">{p?.username}</span>
             </button>
             {s && <span className="hidden shrink-0 text-xs text-white/70 min-[380px]:inline">{ago(s.created_at)} · {s.duration_h}h</span>}
+            {s?.audience === "close" && <span className="shrink-0 rounded-full bg-emerald-500/85 px-2 py-0.5 text-[10px] font-black text-white">💚 Close friends</span>}
             {s?.media.type === "video" && (
               <button
                 onClick={() => setMuted((m) => !m)}

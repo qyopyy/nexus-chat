@@ -258,11 +258,42 @@ export default function ChatHeader({
     actions.push({ id: "scratch", label: "Scratch note", Icon: StickyNote, run: () => setScratch(true) });
     actions.push({
       id: "snooze",
-      label: "Snooze notifications",
+      label: "Snooze 1 hour",
       Icon: Clock,
       run: () => {
         haptic.light();
         void snoozeConversation(conversationId, 60).then(() => toast("Snoozed for 1 hour", "success"), (error: Error) => toast(error.message, "error"));
+      },
+    });
+    actions.push({
+      id: "snooze-morning",
+      label: "Snooze until tomorrow morning",
+      Icon: Clock,
+      run: () => {
+        haptic.light();
+        const t = new Date();
+        t.setDate(t.getDate() + 1);
+        t.setHours(9, 0, 0, 0);
+        const minutes = Math.max(1, Math.round((t.getTime() - Date.now()) / 60000));
+        void snoozeConversation(conversationId, minutes).then(() => toast("Snoozed until tomorrow morning", "success"), (error: Error) => toast(error.message, "error"));
+      },
+    });
+    actions.push({
+      id: "snooze-week",
+      label: "Snooze 1 week",
+      Icon: Clock,
+      run: () => {
+        haptic.light();
+        void snoozeConversation(conversationId, 10080).then(() => toast("Snoozed for 1 week", "success"), (error: Error) => toast(error.message, "error"));
+      },
+    });
+    actions.push({
+      id: "unsnooze",
+      label: "End snooze / manage snoozes",
+      Icon: Clock,
+      run: () => {
+        haptic.light();
+        void snoozeConversation(conversationId, 0).then(() => toast("Snooze ended", "success"), (error: Error) => toast(error.message, "error"));
       },
     });
     actions.push({ id: "bots", label: "Bots & webhooks", Icon: Bot, run: () => setBots(true) });
