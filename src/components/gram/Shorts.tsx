@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { countView, coverPath, feed, feedPageDone, fmt, getPost, gramGo, mediaUrl, mergeUniqueById, oldestCreatedAt, publicContentUrl, setFollow, setLike, shareLink, useGram, type Post } from "@/lib/gram";
 import Avatar from "@/components/ui/Avatar";
 import { CommentsSheet } from "./PostCard";
+import { addWatchEntry, loadGramSettings, loadWatchHistory, saveGramSettings, saveWatchHistory } from "@/lib/gramPlus";
 import YouTubeShorts from "./YouTubeShorts";
 
 /** vertical, full-height, swipe-up Shorts feed (autoplay the one on screen) */
@@ -123,6 +124,8 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
   const [likes, setLikes] = useState(p.like_count);
   const [following, setFollowing] = useState(!!p.following);
   const [paused, setPaused] = useState(false);
+  const [gramSettings] = useState(() => loadGramSettings());
+  const watched = useRef(false);
   const [comments, setComments] = useState(false);
   const [burst, setBurst] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -147,6 +150,10 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
             counted.current = true;
             countView(p.id);
           }
+          if (!watched.current) {
+            watched.current = true;
+            saveWatchHistory(addWatchEntry(loadWatchHistory(), { id: p.id, caption: p.caption ?? "", author: author?.username ?? "", at: Date.now() }));
+          }
         } else v?.pause();
       },
       { threshold: [0, 0.6, 1] },
@@ -167,6 +174,12 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
     });
   };
 
+  // Remembered Shorts volume: applied whenever the video (un)mutes.
+  useEffect(() => {
+    const v = vid.current;
+    if (v) v.volume = gramSettings.shortsVolume;
+  }, [muted, gramSettings.shortsVolume]);
+
   if (!m) {
     return (
       <div ref={ref} className="relative flex h-full w-full snap-start snap-always items-center justify-center bg-black text-white/60">
@@ -183,7 +196,7 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
           src={mediaUrl(m.path)}
           poster={mediaUrl(coverPath(m))}
           muted={muted}
-          loop
+          loop={gramSettings.loopShorts}
           playsInline
           preload="metadata"
           onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime / Math.max(0.1, e.currentTarget.duration))}
@@ -242,9 +255,21 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
         {p.caption && <p className="mt-2 line-clamp-3 max-w-[calc(100%-4.5rem)] text-sm">{p.caption}</p>}
       </div>
       {m.type === "video" && (
-        <div className="absolute inset-x-0 bottom-0 h-0.5 bg-white/20 sm:mx-auto sm:max-w-[480px]">
-          <div className="h-full bg-white" style={{ width: `${progress * 100}%` }} />
-        </div>
+        <button
+          type="button"
+          aria-label="Seek"
+          className="absolute inset-x-0 bottom-0 h-3 bg-transparent sm:mx-auto sm:max-w-[480px]"
+          onClick={(e) => {
+            const v = vid.current;
+            if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
+            const rect = e.currentTarget.getBoundingClientRect();
+            v.currentTime = ((e.clientX - rect.left) / rect.width) * v.duration;
+          }}
+        >
+          <span className="absolute inset-x-0 bottom-0 block h-0.5 bg-white/20">
+            <span className="block h-full bg-white" style={{ width: `${progress * 100}%` }} />
+          </span>
+        </button>
       )}
 
       {/* right rail */}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BadgeCheck, Bell, BellRing, Settings2, ShieldAlert, Smile, Sparkles, CalendarDays, CalendarPlus, Crown, Gauge, Hash, Image as ImageIcon, Link2, MapPin, ScrollText, Shield, Trash2, Trophy, X } from "lucide-react";
+import { BadgeCheck, Bell, BellRing, Settings2, ShieldAlert, Smile, Sparkles, CalendarDays, CalendarPlus, Crown, Gauge, Hash, Image as ImageIcon, LayoutTemplate, Link2, MapPin, ScrollText, Shield, Trash2, Trophy, X } from "lucide-react";
 import { useApp, toast } from "@/store/app";
 import { createEvent, deleteEvent, events, icsFor, leaderboard, levelOf, rsvp, setInfo, setRole, setSlowmode, xpFor, type Rsvp, type SpaceEvent, type XpRow } from "@/lib/serverHub";
 import { loadEventReminders, scheduleEventReminder, useEventReminders } from "@/lib/eventReminders";
@@ -17,9 +17,11 @@ import EmojiManager from "./EmojiManager";
 import VerifyPanel from "./VerifyPanel";
 import VerifiedServerBadge from "@/components/ui/VerifiedServerBadge";
 import OnboardingPanel from "./OnboardingPanel";
+import { ServerTemplatesPanel } from "./MegaServerPanels";
+import { filterMembersByRole, roleCounts } from "@/lib/megaServer";
 import type { Conversation, SpaceMember } from "@/lib/types";
 
-type Tab = "home" | "look" | "invites" | "emojis" | "verify" | "roles" | "events" | "levels" | "members" | "channels" | "automod" | "onboarding" | "settings";
+type Tab = "home" | "look" | "invites" | "emojis" | "verify" | "roles" | "events" | "levels" | "members" | "channels" | "automod" | "onboarding" | "settings" | "templates";
 const EMPTY_M: SpaceMember[] = [];
 const EMPTY_C: Conversation[] = [];
 
@@ -44,6 +46,7 @@ export default function ServerHub({ spaceId, onClose, initial = "home" }: { spac
     ...(staff
       ? ([
           ["channels", "Channels", <Gauge key="c" className="size-4" />],
+          ["templates", "Templates", <LayoutTemplate key="t" className="size-4" />],
           ["automod", "AutoMod", <ShieldAlert key="a" className="size-4" />],
           ["onboarding", "Onboarding", <Sparkles key="o" className="size-4" />],
           ["settings", "Settings", <Settings2 key="s" className="size-4" />],
@@ -105,6 +108,7 @@ export default function ServerHub({ spaceId, onClose, initial = "home" }: { spac
           {tab === "members" && <Members spaceId={spaceId} owner={myRole === "owner"} />}
           {tab === "settings" && staff && <ServerSettingsPanel spaceId={spaceId} staff={staff} owner={myRole === "owner"} onJump={(t) => setTab(t as Tab)} />}
           {tab === "channels" && staff && <Channels spaceId={spaceId} />}
+          {tab === "templates" && staff && <ServerTemplatesPanel spaceId={spaceId} staff={staff} />}
           {tab === "automod" && staff && <AutoModPanel spaceId={spaceId} />}
           {tab === "onboarding" && staff && <OnboardingPanel spaceId={spaceId} />}
         </div>
@@ -431,10 +435,19 @@ function Levels({ spaceId }: { spaceId: string }) {
 function Members({ spaceId, owner }: { spaceId: string; owner: boolean }) {
   const members = useApp((s) => s.spaceMembers[spaceId] ?? EMPTY_M);
   const presence = useApp((s) => s.presence);
+  const [roleFilter, setRoleFilter] = useState("all");
   const order = { owner: 0, admin: 1, member: 2 } as Record<string, number>;
-  const sorted = [...members].sort((a, b) => (order[a.role] ?? 3) - (order[b.role] ?? 3) || Number(!!presence[b.user_id]) - Number(!!presence[a.user_id]));
+  const counts = roleCounts(members);
+  const sorted = filterMembersByRole([...members].sort((a, b) => (order[a.role] ?? 3) - (order[b.role] ?? 3) || Number(!!presence[b.user_id]) - Number(!!presence[a.user_id])), roleFilter);
   return (
     <div className="space-y-1">
+      <div className="mb-2 flex flex-wrap gap-1.5">
+        {["all", "owner", "admin", "member"].map((r) => (
+          <button key={r} onClick={() => setRoleFilter(r)} className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize", roleFilter === r ? "bg-accent text-white" : "bg-side")}>
+            {r} · {counts[r] ?? 0}
+          </button>
+        ))}
+      </div>
       {sorted.map((m) => (
         <div key={m.user_id} className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-hover">
           <div className="relative">

@@ -18,6 +18,38 @@ import {
   type LeaseTierId,
 } from "@/lib/creatorStudio";
 import { POSTER_THEMES, computePeaks, mergeChannels } from "@/lib/musicEar";
+import {
+  CAPTION_HISTORY_KEY,
+  LEASE_HISTORY_KEY,
+  loadHistory,
+  pushHistoryEntry,
+  saveHistory,
+  type HistoryEntry,
+} from "@/lib/megaMusic";
+
+/** Small device-local history list with re-copy, shared by the lease + caption tools. */
+function HistoryList({ entries, onClear }: { entries: HistoryEntry[]; onClear: () => void }) {
+  if (!entries.length) return null;
+  return (
+    <div className={box}>
+      <div className="mb-2 flex items-center gap-2">
+        <span className="text-sm font-bold">History <span className="font-normal text-sub">(this device)</span></span>
+        <button onClick={onClear} className="ml-auto text-xs font-semibold text-rose-300">Clear</button>
+      </div>
+      <div className="space-y-1.5">
+        {entries.map((e) => (
+          <div key={e.at} className="flex items-center gap-2 rounded-lg bg-black/25 px-3 py-2">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{e.title}</span>
+              <span className="block text-[11px] text-sub">{new Date(e.at).toLocaleString()}</span>
+            </span>
+            <CopyBtn text={e.body} className={btnGhost}>Re-copy</CopyBtn>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 import { EMPTY_EAR_SCORE, INTERVALS, earLevel, gradeAnswer, makeQuestion, midiFreq, midiName, type EarQuestion, type EarScore } from "@/lib/musicEar";
 
 type P = { onBack: () => void; mobile?: boolean };
@@ -48,7 +80,19 @@ export function BeatLeaseApp({ onBack, mobile }: P) {
       }),
     [producer, artist, beatTitle, tier, price, currency, termYears, share],
   );
+  const [leaseHistory, setLeaseHistory] = useState<HistoryEntry[]>(() => loadHistory(LEASE_HISTORY_KEY));
+  const rememberLease = () => {
+    const entry: HistoryEntry = {
+      title: `${beatTitle || "Untitled beat"} — ${LEASE_TIERS.find((t) => t.id === tier)?.name ?? tier} · ${artist || "no artist yet"}`,
+      body: contract,
+      at: Date.now(),
+    };
+    const next = pushHistoryEntry(leaseHistory, entry);
+    setLeaseHistory(next);
+    saveHistory(LEASE_HISTORY_KEY, next);
+  };
   const download = () => {
+    rememberLease();
     const blob = new Blob([contract], { type: "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -88,8 +132,9 @@ export function BeatLeaseApp({ onBack, mobile }: P) {
           </span>
         </div>
         <pre className="max-h-96 overflow-y-auto whitespace-pre-wrap rounded-xl bg-black/30 p-3 font-mono text-xs leading-relaxed">{contract}</pre>
-        <p className="mt-2 text-xs text-sub">Plain-language template, not legal advice — get a lawyer to check it before big releases.</p>
+        <p className="mt-2 text-xs text-sub">Plain-language template, not legal advice — get a lawyer to check it before big releases. Downloading a contract also saves it to the history below so you can re-copy it later.</p>
       </div>
+      <HistoryList entries={leaseHistory} onClear={() => { setLeaseHistory([]); saveHistory(LEASE_HISTORY_KEY, []); }} />
     </AppFrame>
   );
 }
@@ -105,6 +150,18 @@ export function CaptionPackApp({ onBack, mobile }: P) {
   const [date, setDate] = useState("");
   const [outNow, setOutNow] = useState(true);
   const pack = useMemo(() => buildCaptionPack({ title, artist, genre, mood, platform, releaseDate: date, outNow }), [title, artist, genre, mood, platform, date, outNow]);
+  const [captionHistory, setCaptionHistory] = useState<HistoryEntry[]>(() => loadHistory(CAPTION_HISTORY_KEY));
+  const rememberPack = () => {
+    if (!pack.full) return;
+    const next = pushHistoryEntry(captionHistory, {
+      title: `${title || "Untitled"} — ${artist || "no artist"} · ${platform}`,
+      body: pack.full,
+      at: Date.now(),
+    });
+    setCaptionHistory(next);
+    saveHistory(CAPTION_HISTORY_KEY, next);
+    toast("Pack saved to history (this device)", "success");
+  };
   return (
     <AppFrame title="Caption + hashtag pack" Icon={Megaphone} mobile={mobile} onBack={onBack}>
       <div className={box}>
@@ -138,8 +195,9 @@ export function CaptionPackApp({ onBack, mobile }: P) {
       <div className={box}>
         <div className="mb-2 flex items-center gap-2"><span className="text-sm font-bold">Hashtags ({pack.hashtags.length})</span><CopyBtn text={pack.hashtags.join(" ")} className={cn(btnGhost, "ml-auto")}>Copy tags</CopyBtn></div>
         <p className="text-sm text-accent">{pack.hashtags.join(" ")}</p>
-        {pack.full && <><div className="mb-2 mt-4 flex items-center gap-2"><span className="text-sm font-bold">Ready to paste</span><CopyBtn text={pack.full} className={cn(btnGhost, "ml-auto")}>Copy all</CopyBtn></div><pre className="whitespace-pre-wrap rounded-xl bg-black/30 p-3 text-sm">{pack.full}</pre></>}
+        {pack.full && <><div className="mb-2 mt-4 flex items-center gap-2"><span className="text-sm font-bold">Ready to paste</span><span className="ml-auto flex gap-2"><button onClick={rememberPack} className={btnGhost}>Save to history</button><CopyBtn text={pack.full} className={btnGhost}>Copy all</CopyBtn></span></div><pre className="whitespace-pre-wrap rounded-xl bg-black/30 p-3 text-sm">{pack.full}</pre></>}
       </div>
+      <HistoryList entries={captionHistory} onClear={() => { setCaptionHistory([]); saveHistory(CAPTION_HISTORY_KEY, []); }} />
     </AppFrame>
   );
 }

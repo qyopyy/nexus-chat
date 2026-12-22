@@ -5,6 +5,7 @@ import { useApp, toast } from "@/store/app";
 import { supabase } from "@/lib/supabase";
 import { deleteStatus, listStatuses, postPhotoStatus, postTextStatus, statusPhotoUrl, type NexusStatus } from "@/lib/nexusStatus";
 import { listChatCloseFriends, setChatCloseFriend } from "@/lib/gramCircles";
+import { dueScheduledStatuses, loadScheduledStatuses, saveScheduledStatuses, type ScheduledStatus } from "@/lib/megaChat";
 import Avatar from "@/components/ui/Avatar";
 import { useT } from "@/lib/i18n/store";
 
@@ -36,6 +37,8 @@ export default function StatusTray() {
   const [closeList, setCloseList] = useState<string[]>([]);
   const [closeOpen, setCloseOpen] = useState(false);
   const friendships = useApp((s) => s.friendships);
+  const [scheduled, setScheduled] = useState<ScheduledStatus[]>(() => loadScheduledStatuses());
+  const [scheduleAt, setScheduleAt] = useState("");
 
   useEffect(() => {
     if (me) void listChatCloseFriends().then(setCloseList);
@@ -53,6 +56,25 @@ export default function StatusTray() {
       .on("postgres_changes", { event: "*", schema: "public", table: "nexus_statuses" }, () => void refresh())
       .subscribe();
     return () => void supabase.removeChannel(channel);
+  }, [me, refresh]);
+
+  // post any scheduled statuses that came due while this device was away
+  useEffect(() => {
+    if (!me) return;
+    const { due, pending } = dueScheduledStatuses(loadScheduledStatuses(), Date.now());
+    if (!due.length) return;
+    saveScheduledStatuses(pending);
+    setScheduled(pending);
+    void (async () => {
+      for (const s of due) {
+        try {
+          await postTextStatus(s.text, { kind: "friends" });
+        } catch {
+          /* a failed post is dropped; the tray refresh shows reality */
+        }
+      }
+      void refresh();
+    })();
   }, [me, refresh]);
 
   const people = useMemo(() => {
@@ -118,6 +140,51 @@ export default function StatusTray() {
           <div className="flex gap-2">
             <button type="submit" className="rounded-full bg-accent px-3 py-1.5 text-xs font-bold text-white">Post</button>
             <button type="button" className="text-xs text-sub" onClick={() => setOpen(false)}>Close</button>
+          </div>
+          <div className="border-t border-white/10 pt-2">
+            <p className="mb-1.5 text-[11px] font-semibold text-sub">⏰ Or schedule it — stored on this device, posted to Friends when the time comes and Nexus is open here.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <input type="datetime-local" value={scheduleAt} onChange={(event) => setScheduleAt(event.target.value)} className="rounded-xl bg-black/30 px-2 py-1.5 text-xs" />
+              <button
+                type="button"
+                disabled={!body.trim() || !scheduleAt}
+                onClick={() => {
+                  const at = new Date(scheduleAt).getTime();
+                  if (!Number.isFinite(at) || at <= Date.now()) return toast("Pick a time in the future", "error");
+                  const next = [...scheduled, { id: `ss-${at}`, text: body.trim().slice(0, 280), at }];
+                  saveScheduledStatuses(next);
+                  setScheduled(next);
+                  setBody("");
+                  setScheduleAt("");
+                  setOpen(false);
+                  toast("Status scheduled on this device", "success");
+                }}
+                className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold disabled:opacity-40"
+              >
+                Schedule status
+              </button>
+            </div>
+            {scheduled.length > 0 && (
+              <div className="mt-2 space-y-1">
+                {scheduled.map((s) => (
+                  <div key={s.id} className="flex items-center gap-2 rounded-lg bg-black/20 px-2 py-1 text-xs">
+                    <span className="text-sub">{new Date(s.at).toLocaleString()}</span>
+                    <span className="min-w-0 flex-1 truncate">{s.text}</span>
+                    <button
+                      type="button"
+                      className="text-dnd"
+                      onClick={() => {
+                        const next = scheduled.filter((x) => x.id !== s.id);
+                        saveScheduledStatuses(next);
+                        setScheduled(next);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </form>
       )}

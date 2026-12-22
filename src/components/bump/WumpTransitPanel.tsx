@@ -1,7 +1,36 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDownUp, Bell, BellRing, ChevronDown, RefreshCw, Search, Share2, Star, TrainFront, Trash2, X } from "lucide-react";
+import { ArrowDownUp, Bell, BellRing, CalendarPlus, ChevronDown, Copy, Pin, RefreshCw, Search, Share2, Star, TrainFront, Trash2, Volume2, X } from "lucide-react";
+import {
+  boardGapNotice,
+  cleanCommute,
+  countdownLabel,
+  distLabel,
+  etaShareText,
+  farePerKm,
+  journeyBadges,
+  journeyCo2Grams,
+  journeyIcs,
+  journeyRailKm,
+  journeyRideKm,
+  journeySpeechText,
+  journeyWalkKm,
+  journeyWalkMinutes,
+  liveMinutes,
+  loadCommute,
+  loadTripSettings,
+  nextCommuteAt,
+  saveCommute,
+  saveTripSettings,
+  scaleWalkMinutes,
+  secondsUntil,
+  sortJourneys,
+  type Commute,
+  type JourneySort,
+  type TripSettings,
+} from "@/lib/wumpJourney";
+import { saveBlob } from "@/lib/saveFile";
 import { toast, useApp } from "@/store/app";
 import { bestPlace, type Journey, type Place } from "@/lib/transit/menetrend";
 import { KIND_INFO, MODE_EMOJI, MODE_LABEL } from "@/lib/transit/types";
@@ -137,12 +166,13 @@ function PlaceField({
   );
 }
 
-type BoardState = { loading: boolean; failed: boolean; rows: BoardRow[]; source: string; cachedAt?: number | null };
+type BoardState = { loading: boolean; failed: boolean; rows: BoardRow[]; source: string; cachedAt?: number | null; fetchedAt: number };
 
 function FavStopCard({
   stop,
   walkMin,
   alert,
+  autoRefresh,
   onRemove,
   onToggleAlert,
   onBoard,
@@ -150,15 +180,17 @@ function FavStopCard({
   stop: FavStop;
   walkMin: number | null;
   alert: StopAlert | undefined;
+  autoRefresh: boolean;
   onRemove: () => void;
   onToggleAlert: (minutesBefore: (5 | 10 | 15) | null) => void;
   onBoard: (stop: FavStop, rows: BoardRow[]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [board, setBoard] = useState<BoardState | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const load = useCallback(async () => {
-    setBoard((b) => ({ loading: true, failed: false, rows: b?.rows ?? [], source: b?.source ?? "", cachedAt: b?.cachedAt ?? null }));
+    setBoard((b) => ({ loading: true, failed: false, rows: b?.rows ?? [], source: b?.source ?? "", cachedAt: b?.cachedAt ?? null, fetchedAt: b?.fetchedAt ?? Date.now() }));
     try {
       const r = await fetch(`/api/transit/board?lat=${stop.lat}&lng=${stop.lng}&name=${encodeURIComponent(stop.name)}&mode=${encodeURIComponent(stop.mode)}`);
       const j = (await r.json()) as { rows?: BoardRow[]; source?: string };
@@ -166,18 +198,31 @@ function FavStopCard({
       const rows = j.rows ?? [];
       cacheBoard(stop.id, rows, j.source ?? "");
       onBoard(stop, rows);
-      setBoard({ loading: false, failed: false, rows, source: j.source ?? "", cachedAt: null });
+      setBoard({ loading: false, failed: false, rows, source: j.source ?? "", cachedAt: null, fetchedAt: Date.now() });
     } catch {
       // Offline / fetch failed: fall back to the last good board for this stop.
       const cached = loadCachedBoard(stop.id);
       if (cached && boardCacheFresh(cached, Date.now())) {
         onBoard(stop, cached.rows);
-        setBoard({ loading: false, failed: false, rows: cached.rows, source: cached.source, cachedAt: cached.at });
+        setBoard({ loading: false, failed: false, rows: cached.rows, source: cached.source, cachedAt: cached.at, fetchedAt: cached.at });
       } else {
-        setBoard({ loading: false, failed: true, rows: [], source: "", cachedAt: null });
+        setBoard({ loading: false, failed: true, rows: [], source: "", cachedAt: null, fetchedAt: Date.now() });
       }
     }
   }, [stop, onBoard]);
+
+  // While the board is open: age the minutes honestly (30 s tick) and,
+  // when the trip setting is on, refetch every minute.
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(t);
+  }, [open ]);
+  useEffect(() => {
+    if (!open || !autoRefresh) return;
+    const t = window.setInterval(() => void load(), 60_000);
+    return () => window.clearInterval(t);
+  }, [open, autoRefresh, load]);
 
   const toggle = () => {
     const next = !open;
@@ -185,7 +230,9 @@ function FavStopCard({
     if (next && !board) void load();
   };
 
-  const next = board && !board.failed ? nextBoardRow(board.rows) : null;
+  const nextRaw = board && !board.failed ? nextBoardRow(board.rows) : null;
+  const next = nextRaw && board ? { ...nextRaw, minutes: liveMinutes(nextRaw, board.fetchedAt, nowMs) } : null;
+  const gapNotice = board && !board.failed && board.rows.length > 1 ? boardGapNotice(board.rows) : null;
 
   return (
     <li className="rounded-xl bg-black/25 px-3 py-2.5">
@@ -271,7 +318,7 @@ function FavStopCard({
                           </span>
                           <span className="min-w-0 flex-1 truncate font-semibold">{r.destination}</span>
                           {isNext && <span className="shrink-0 rounded-full bg-sky-400 px-1.5 py-0.5 text-[9px] font-extrabold text-sky-950 uppercase">Next</span>}
-                          <span className="shrink-0 text-sub">{r.minutes <= 0 ? "Due" : `${r.minutes} min`}</span>
+                          <span className="shrink-0 text-sub">{liveMinutes(r, board.fetchedAt, nowMs) <= 0 ? "Due" : `${liveMinutes(r, board.fetchedAt, nowMs)} min`}</span>
                           <span className="shrink-0 font-semibold tabular-nums">{r.at}</span>
                         </li>
                       );
@@ -279,6 +326,7 @@ function FavStopCard({
                   </ul>
                 </div>
               ))}
+              {gapNotice && <p className="mt-1.5 rounded-lg bg-amber-400/10 px-2 py-1 text-[10px] font-semibold text-amber-200">⚠ {gapNotice}</p>}
               <div className="mt-1.5 flex items-center justify-between text-[10px] text-sub">
                 <span>
                   {board.cachedAt ? (
@@ -322,6 +370,27 @@ export default function WumpTransitPanel() {
   const [shareIdx, setShareIdx] = useState<number | null>(null);
   const [sharePicked, setSharePicked] = useState<Set<string>>(new Set());
   const [shareBusy, setShareBusy] = useState(false);
+  const [trip, setTrip] = useState<TripSettings>(() => loadTripSettings());
+  const [sort, setSort] = useState<JourneySort>("best");
+  const [commute, setCommute] = useState<Commute | null>(() => loadCommute());
+  const [boardMap, setBoardMap] = useState<Map<string, { stop: FavStop; rows: BoardRow[]; fetchedAt: number }>>(new Map());
+  const [boardMode, setBoardMode] = useState(false);
+  const [pinnedKey, setPinnedKey] = useState<string | null>(null);
+  const [nowSec, setNowSec] = useState(() => new Date());
+
+  const updateTrip = (patch: Partial<TripSettings>) => {
+    setTrip((cur) => {
+      const next = { ...cur, ...patch };
+      saveTripSettings(next);
+      return next;
+    });
+  };
+
+  // 1 s clock for the next-departure countdown hero.
+  useEffect(() => {
+    const t = window.setInterval(() => setNowSec(new Date()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
   const boardsRef = useRef(new Map<string, { stopId: string; stopName: string; rows: BoardRow[] }>());
   const firedRef = useRef(new Set<string>());
   const meId = useApp((s) => s.userId);
@@ -365,13 +434,21 @@ export default function WumpTransitPanel() {
 
   const onBoard = useCallback((stop: FavStop, rows: BoardRow[]) => {
     boardsRef.current.set(stop.id, { stopId: stop.id, stopName: stop.name, rows });
+    setBoardMap((cur) => new Map(cur).set(stop.id, { stop, rows, fetchedAt: Date.now() }));
   }, []);
 
   // Departure alerts: while Wump is open, check already-fetched boards every 30 s.
   useEffect(() => {
     if (!stopAlerts.length) return;
     const tick = () => {
-      const due = dueStopAlerts(stopAlerts, [...boardsRef.current.values()], firedRef.current);
+      const boards = [...boardsRef.current.values()].filter((b) => {
+        if (!trip.alertRadiusKm || !myFix) return true;
+        const stop = favStops.find((s) => s.id === b.stopId);
+        if (!stop) return true;
+        const wm = walkMinutesToStop(myFix, stop);
+        return wm != null && wm <= trip.alertRadiusKm * 12; // ~12 min walk per km
+      });
+      const due = dueStopAlerts(stopAlerts, boards, firedRef.current);
       for (const d of due) {
         firedRef.current.add(d.key);
         toast(`🚌 Your ${d.line} from ${d.stopName} leaves in ${d.minutes} min`, "info");
@@ -380,13 +457,28 @@ export default function WumpTransitPanel() {
         } catch {
           /* sound is a bonus */
         }
+        if (trip.vibrate) {
+          try {
+            navigator.vibrate?.(120);
+          } catch {
+            /* unsupported */
+          }
+        }
+        if (trip.voice) {
+          try {
+            const u = new SpeechSynthesisUtterance(`Your ${d.line} from ${d.stopName} leaves in ${d.minutes} minutes.`);
+            speechSynthesis.speak(u);
+          } catch {
+            /* unsupported */
+          }
+        }
       }
       if (firedRef.current.size > 200) firedRef.current = new Set([...firedRef.current].slice(-100));
     };
     tick();
     const t = window.setInterval(tick, 30_000);
     return () => window.clearInterval(t);
-  }, [stopAlerts]);
+  }, [stopAlerts, trip.alertRadiusKm, trip.vibrate, trip.voice, myFix, favStops]);
 
   const setAlertFor = useCallback((stopId: string, minutesBefore: (5 | 10 | 15) | null) => {
     setStopAlerts((cur) => {
@@ -524,7 +616,55 @@ export default function WumpTransitPanel() {
     toast(n ? `Journey sent to ${n} chat${n === 1 ? "" : "s"}` : "Couldn't send the journey", n ? "success" : "error");
   };
 
-  const shown = res ? res.filter((j) => journeyMatchesFilter(j, filter)) : null;
+  const filtered = res
+    ? res.filter((j) => journeyMatchesFilter(j, filter) && (!trip.maxWalkMin || journeyWalkMinutes(j) <= trip.maxWalkMin))
+    : null;
+  const shown = filtered ? sortJourneys(filtered, sort) : null;
+  const badges = shown ? journeyBadges(shown) : new Map<Journey, ReturnType<typeof journeyBadges> extends Map<Journey, infer B> ? B : never>();
+  const ordered = shown
+    ? [...shown].sort((a, b) => {
+        const ka = `${a.dep}-${a.arr}` === pinnedKey ? 0 : 1;
+        const kb = `${b.dep}-${b.arr}` === pinnedKey ? 0 : 1;
+        return ka - kb;
+      })
+    : null;
+
+  const downloadIcs = (j: Journey) => {
+    const name = `${fromText} → ${toText}`;
+    void saveBlob(new Blob([journeyIcs(j, date, name)], { type: "text/calendar" }), `wump-journey-${date}.ics`);
+    toast("Calendar file saved", "success");
+  };
+
+  const copyEta = async (j: Journey) => {
+    try {
+      await navigator.clipboard.writeText(etaShareText(j, fromText, toText, new Date()));
+      toast("Live ETA copied — paste it anywhere", "success");
+    } catch {
+      toast("Couldn't copy on this device", "error");
+    }
+  };
+
+  const announce = (j: Journey) => {
+    try {
+      speechSynthesis.cancel();
+      speechSynthesis.speak(new SpeechSynthesisUtterance(journeySpeechText(j, fromText, toText)));
+    } catch {
+      toast("Voice isn't available on this device", "error");
+    }
+  };
+
+  // Next departure across all loaded favourite-stop boards (countdown hero).
+  const heroNext = ((): { stopName: string; row: BoardRow; secs: number } | null => {
+    let best: { stopName: string; row: BoardRow; secs: number } | null = null;
+    for (const { stop, rows } of boardMap.values()) {
+      const row = nextBoardRow(rows);
+      if (!row) continue;
+      const secs = secondsUntil(row.at, nowSec);
+      if (secs < -300) continue;
+      if (!best || secs < best.secs) best = { stopName: stop.name, row, secs };
+    }
+    return best;
+  })();
 
   return (
     <section className="overflow-hidden rounded-2xl bg-side ring-1 ring-white/5">
@@ -584,6 +724,136 @@ export default function WumpTransitPanel() {
           </div>
         )}
 
+        <details className="rounded-xl bg-black/25 px-3 py-2">
+          <summary className="cursor-pointer text-xs font-bold text-sub">🧭 Trip tools — walk speed, units, voice, commute</summary>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] font-semibold text-sub">
+            <label className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-2 py-1.5">
+              Walk speed
+              <select value={trip.walkSpeed} onChange={(e) => updateTrip({ walkSpeed: e.target.value as TripSettings["walkSpeed"] })} className="rounded-md bg-black/40 px-1.5 py-1 text-txt outline-none" aria-label="Walking speed">
+                <option value="slow">Slow</option>
+                <option value="standard">Standard</option>
+                <option value="fast">Fast</option>
+              </select>
+            </label>
+            <label className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-2 py-1.5">
+              Distances
+              <select value={trip.units} onChange={(e) => updateTrip({ units: e.target.value as TripSettings["units"] })} className="rounded-md bg-black/40 px-1.5 py-1 text-txt outline-none" aria-label="Distance units">
+                <option value="km">km</option>
+                <option value="mi">miles</option>
+              </select>
+            </label>
+            <label className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-2 py-1.5">
+              Max walk / trip
+              <select value={trip.maxWalkMin} onChange={(e) => updateTrip({ maxWalkMin: Number(e.target.value) })} className="rounded-md bg-black/40 px-1.5 py-1 text-txt outline-none" aria-label="Maximum walking per journey">
+                <option value={0}>Any</option>
+                <option value={10}>10 min</option>
+                <option value={20}>20 min</option>
+                <option value={30}>30 min</option>
+              </select>
+            </label>
+            <label className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-2 py-1.5">
+              Alert radius
+              <select value={trip.alertRadiusKm} onChange={(e) => updateTrip({ alertRadiusKm: Number(e.target.value) })} className="rounded-md bg-black/40 px-1.5 py-1 text-txt outline-none" aria-label="Departure alert radius">
+                <option value={0}>Any</option>
+                <option value={1}>1 km</option>
+                <option value={2}>2 km</option>
+                <option value={5}>5 km</option>
+                <option value={10}>10 km</option>
+              </select>
+            </label>
+            <button type="button" onClick={() => updateTrip({ voice: !trip.voice })} aria-pressed={trip.voice} className={cn("rounded-lg px-2 py-1.5 text-left", trip.voice ? "bg-sky-400/20 text-sky-100" : "bg-white/5")}>
+              🔊 Voice alerts {trip.voice ? "on" : "off"}
+            </button>
+            <button type="button" onClick={() => updateTrip({ vibrate: !trip.vibrate })} aria-pressed={trip.vibrate} className={cn("rounded-lg px-2 py-1.5 text-left", trip.vibrate ? "bg-sky-400/20 text-sky-100" : "bg-white/5")}>
+              📳 Vibration {trip.vibrate ? "on" : "off"}
+            </button>
+            <button type="button" onClick={() => updateTrip({ boardAutoRefresh: !trip.boardAutoRefresh })} aria-pressed={trip.boardAutoRefresh} className={cn("rounded-lg px-2 py-1.5 text-left", trip.boardAutoRefresh ? "bg-sky-400/20 text-sky-100" : "bg-white/5")}>
+              🔄 Board auto-refresh {trip.boardAutoRefresh ? "on" : "off"}
+            </button>
+            <button
+              type="button"
+              disabled={!from || !to}
+              onClick={() => {
+                const c = cleanCommute({ fromName: from!.name, toName: to!.name, days: [1, 2, 3, 4, 5], time });
+                if (c) {
+                  saveCommute(c);
+                  setCommute(c);
+                  toast("Commute saved — weekdays at " + c.time, "success");
+                }
+              }}
+              className="rounded-lg bg-white/5 px-2 py-1.5 text-left disabled:opacity-40"
+            >
+              🏠 Set this route as my commute
+            </button>
+          </div>
+          {commute && (
+            <div className="mt-2 rounded-lg bg-white/5 px-2.5 py-2 text-[11px]">
+              <div className="font-bold text-txt">
+                🏠 {commute.fromName} → {commute.toName}
+              </div>
+              <div className="mt-0.5 text-sub">
+                Next: {nextCommuteAt(commute, new Date()).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })} · days{" "}
+                {commute.days.map((d) => "SMTWTFS"[d]).join(" ")} · {commute.time}
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={commute.days.includes(d)}
+                    onClick={() => {
+                      const days = commute.days.includes(d) ? commute.days.filter((x) => x !== d) : [...commute.days, d].sort();
+                      if (!days.length) return;
+                      const c = { ...commute, days };
+                      saveCommute(c);
+                      setCommute(c);
+                    }}
+                    className={cn("size-6 rounded-full text-[10px] font-bold", commute.days.includes(d) ? "bg-sky-400 text-sky-950" : "bg-white/10 text-sub")}
+                  >
+                    {"SMTWTFS"[d]}
+                  </button>
+                ))}
+                <input
+                  type="time"
+                  value={commute.time}
+                  aria-label="Commute time"
+                  onChange={(e) => {
+                    const c = { ...commute, time: e.target.value || commute.time };
+                    saveCommute(c);
+                    setCommute(c);
+                  }}
+                  className="rounded-md bg-black/40 px-1.5 py-0.5 text-txt outline-none [color-scheme:dark]"
+                />
+                <button type="button" onClick={() => void search(commute.fromName, commute.toName)} className="rounded-full bg-white px-2.5 py-0.5 font-bold text-black">
+                  Plan commute now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveCommute(null);
+                    setCommute(null);
+                  }}
+                  className="rounded-full bg-white/10 px-2.5 py-0.5 font-bold text-sub"
+                >
+                  Remove
+                </button>
+              </div>
+            </div>
+          )}
+        </details>
+
+        {heroNext && (
+          <div className="flex items-center gap-2 rounded-xl bg-sky-400/10 px-3 py-2 ring-1 ring-sky-300/20" role="status">
+            <span className="text-base" aria-hidden>⏱️</span>
+            <p className="min-w-0 flex-1 truncate text-xs font-semibold">
+              Next: <span className="font-extrabold">{heroNext.row.line}</span> from {heroNext.stopName} — {countdownLabel(heroNext.secs)}
+            </p>
+            <button type="button" onClick={() => setBoardMode(true)} className="shrink-0 rounded-full bg-sky-400 px-2.5 py-1 text-[11px] font-extrabold text-sky-950">
+              Board mode
+            </button>
+          </div>
+        )}
+
         {busy && (
           <div className="animate-pulse space-y-2" aria-label="Searching for journeys">
             {[0, 1].map((i) => (
@@ -611,11 +881,29 @@ export default function WumpTransitPanel() {
                 </button>
               ))}
             </div>
+            <div className="flex items-center gap-2 text-[11px] font-semibold text-sub">
+              <label htmlFor="wump-sort">Sort journeys</label>
+              <select id="wump-sort" value={sort} onChange={(e) => setSort(e.target.value as JourneySort)} className="rounded-md bg-black/40 px-1.5 py-1 text-txt outline-none">
+                <option value="best">Best overall</option>
+                <option value="fastest">Fastest</option>
+                <option value="cheapest">Cheapest</option>
+                <option value="changes">Fewest changes</option>
+                <option value="walking">Least walking</option>
+                <option value="arrival">Earliest arrival</option>
+              </select>
+              {trip.maxWalkMin > 0 && <span>· max {trip.maxWalkMin} min walk</span>}
+            </div>
             {shown && !shown.length && <p className="text-xs text-sub">No journeys match that filter. Try All.</p>}
             <ul className="space-y-2">
-              {(shown ?? []).map((j, i) => {
+              {(ordered ?? []).map((j, i) => {
                 const modes = journeyModes(j);
                 const open = openIdx === i;
+                const jb = badges.get(j);
+                const rideKm = journeyRideKm(j);
+                const walkKm = journeyWalkKm(j);
+                const co2 = journeyCo2Grams(j, journeyRailKm(j));
+                const fpk = farePerKm(j);
+                const isPinned = pinnedKey === `${j.dep}-${j.arr}`;
                 return (
                   <li key={`${j.dep}-${j.arr}-${i}`} className="overflow-hidden rounded-xl bg-black/25">
                     <button type="button" onClick={() => setOpenIdx(open ? null : i)} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-2.5 text-left">
@@ -628,6 +916,19 @@ export default function WumpTransitPanel() {
                           {dur(j.minutes)} · {j.transfers === 0 ? "direct" : `${j.transfers} change${j.transfers > 1 ? "s" : ""}`}
                           {j.fare > 0 ? ` · ${j.fare.toLocaleString()} Ft` : ""}
                         </div>
+                        {(jb?.fastest || jb?.cheapest || jb?.fewestChanges || jb?.leastWalking || isPinned) && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {isPinned && <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold">📌 Pinned</span>}
+                            {jb?.fastest && <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-200">⚡ Fastest</span>}
+                            {jb?.cheapest && <span className="rounded-full bg-lime-500/20 px-2 py-0.5 text-[10px] font-bold text-lime-200">💰 Cheapest</span>}
+                            {jb?.fewestChanges && <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-[10px] font-bold text-violet-200">🔁 Fewest changes</span>}
+                            {jb?.leastWalking && <span className="rounded-full bg-teal-500/20 px-2 py-0.5 text-[10px] font-bold text-teal-200">🚶 Least walking</span>}
+                          </div>
+                        )}
+                        <div className="mt-0.5 text-[11px] text-sub">
+                          {distLabel(rideKm, trip.units)} riding{walkKm > 0 ? ` · ${distLabel(walkKm, trip.units)} walking` : ""} · ≈{co2 >= 1000 ? `${(co2 / 1000).toFixed(1)} kg` : `${co2} g`} CO₂ (estimate)
+                          {fpk ? ` · ${fpk} Ft/km` : ""}
+                        </div>
                         {(modes.rail || modes.bus) && (
                           <div className="mt-1 flex gap-1">
                             {modes.rail && <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-200">🚆 Rail</span>}
@@ -637,7 +938,7 @@ export default function WumpTransitPanel() {
                       </div>
                       <ChevronDown className={cn("size-4 shrink-0 text-sub transition", open && "rotate-180")} />
                     </button>
-                    <div className="flex items-center gap-2 border-t border-white/5 px-3 py-1.5">
+                    <div className="flex flex-wrap items-center gap-2 border-t border-white/5 px-3 py-1.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -647,6 +948,23 @@ export default function WumpTransitPanel() {
                         className="inline-flex items-center gap-1 rounded-full bg-sky-400/10 px-2.5 py-1 text-[11px] font-bold text-sky-200 ring-1 ring-sky-300/20"
                       >
                         <Share2 className="size-3" /> Share to chat
+                      </button>
+                      <button type="button" onClick={() => downloadIcs(j)} className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-1 text-[11px] font-bold text-sub ring-1 ring-white/10 hover:bg-white/10">
+                        <CalendarPlus className="size-3" /> Calendar
+                      </button>
+                      <button type="button" onClick={() => void copyEta(j)} className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-1 text-[11px] font-bold text-sub ring-1 ring-white/10 hover:bg-white/10">
+                        <Copy className="size-3" /> Live ETA
+                      </button>
+                      <button type="button" onClick={() => announce(j)} className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-1 text-[11px] font-bold text-sub ring-1 ring-white/10 hover:bg-white/10">
+                        <Volume2 className="size-3" /> Announce
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPinnedKey(isPinned ? null : `${j.dep}-${j.arr}`)}
+                        aria-pressed={isPinned}
+                        className="inline-flex items-center gap-1 rounded-full bg-white/5 px-2.5 py-1 text-[11px] font-bold text-sub ring-1 ring-white/10 hover:bg-white/10"
+                      >
+                        <Pin className="size-3" /> {isPinned ? "Unpin" : "Pin"}
                       </button>
                       {shareIdx === i && (
                         <span className="text-[11px] text-sub">{friendIds.length ? "Pick friends, then send:" : "Add Nexus friends first to share."}</span>
@@ -790,7 +1108,8 @@ export default function WumpTransitPanel() {
                 <FavStopCard
                   key={s.id}
                   stop={s}
-                  walkMin={walkMinutesToStop(myFix, s)}
+                  walkMin={scaleWalkMinutes(walkMinutesToStop(myFix, s), trip.walkSpeed)}
+                  autoRefresh={trip.boardAutoRefresh}
                   alert={stopAlerts.find((a) => a.stopId === s.id)}
                   onToggleAlert={(minutes) => setAlertFor(s.id, minutes)}
                   onBoard={onBoard}
@@ -806,6 +1125,40 @@ export default function WumpTransitPanel() {
         </div>
         <p className="text-[10px] leading-relaxed text-sub/80">Timetable data from menetrendek.hu. Check the operator for last-minute changes.</p>
       </div>
+      {boardMode && (
+        <div className="fixed inset-0 z-[80] overflow-y-auto bg-[#05080f] p-4" role="dialog" aria-label="Departure board mode">
+          <div className="mx-auto max-w-2xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold">🚌 Departure board</h2>
+              <button type="button" onClick={() => setBoardMode(false)} className="rounded-full bg-white/10 px-3 py-1.5 text-sm font-bold">
+                Close
+              </button>
+            </div>
+            {boardMap.size === 0 ? (
+              <p className="mt-4 text-sm text-sub">Open a favourite stop above first — board mode shows the departures already loaded here, big and glanceable.</p>
+            ) : (
+              [...boardMap.values()].map(({ stop, rows, fetchedAt }) => (
+                <div key={stop.id} className="mt-5">
+                  <div className="text-sm font-bold tracking-wider text-sky-200 uppercase">{stop.name}</div>
+                  <ul className="mt-1 divide-y divide-white/10">
+                    {[...rows]
+                      .sort((a, b) => a.minutes - b.minutes)
+                      .slice(0, 8)
+                      .map((r, i) => (
+                        <li key={`${r.line}-${r.at}-${i}`} className="flex items-baseline gap-3 py-2">
+                          <span className="text-2xl font-extrabold text-white">{r.line}</span>
+                          <span className="min-w-0 flex-1 truncate text-lg font-semibold">{r.destination}</span>
+                          <span className="text-lg font-bold text-amber-300 tabular-nums">{liveMinutes(r, fetchedAt, nowSec.getTime()) <= 0 ? "Due" : `${liveMinutes(r, fetchedAt, nowSec.getTime())} min`}</span>
+                          <span className="text-lg tabular-nums text-sub">{r.at}</span>
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

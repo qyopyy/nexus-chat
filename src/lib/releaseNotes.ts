@@ -6,8 +6,32 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.52.0",
+  version: "1.54.0",
   items: [
+    {
+      title: "The blue sparkle button is gone ✨🚫",
+      body: "The floating Nexus Guide button that hovered over Gram, Drive and Settings is removed. The Guide still lives in the sidebar card, in Apps, and on Ctrl/⌘ J — it just doesn't float over your content anymore.",
+    },
+    {
+      title: "NexusGram Plus: 50 updates 📸",
+      body: "A whole Gram toolkit under Gram → Stats: save collections (and filter Saved by them), caption drafts, a scheduled-post reminder queue, Shorts watch history with seek bar and remembered volume, Explore search history and real trending tags, feed training (see less from an author or hashtag), comment pinning and likes, feed density + autoplay rules, story sticker presets, quick-link bookmarks, and creator extras — engagement rates, best posting hour and like milestones. Local tools are stored on your device and labelled as such.",
+    },
+    {
+      title: "Wump: 30 trip upgrades 🚌",
+      body: "Bus & rail grows up: sort journeys by fastest, cheapest, fewest changes, least walking or earliest arrival, with ⚡/💰 badges on the winners; CO₂ estimates, walk-vs-ride distances and fare per km from the real timetable data; calendar (.ics) export, live-ETA copy and voice announcements per journey; trip settings for walk speed, units, max walking, alert radius, voice and vibration departure alerts; a live next-departure countdown with big-text Board mode; long-gap service notices; and a weekday commute planner. Boards now age honestly while open and can auto-refresh.",
+    },
+    {
+      title: "Chat: 20 fresh updates 💬",
+      body: "Message edit history with a version diff, a Who-reacted panel, copy-as-quote-card, jump-to-date, per-chat quiet hours, more reminder snoozes (2 days, Monday 9:00), bookmark folders + export for Saved messages, poll results export (CSV), typing names, group member search, scheduled statuses, emoji frequents in reaction bars, pin notes, game play-streaks, unit-converter history, a Pomodoro session log, call speaking stats, and screen-share zoom (Fit / 1.5× / 2×).",
+    },
+    {
+      title: "Servers: deeper settings 🛠️",
+      body: "Slowmode countdown in the composer, server templates you can share as text codes, an invite-links stats strip, role colour swatches with a readability preview, a live Discover-card preview while you write your blurb, member filters by role, an onboarding-questions builder, and emoji search + sorting.",
+    },
+    {
+      title: "Music tools polished 🎵",
+      body: "MP3 downloader history gets search and tidy-up controls; EQ presets can be shared and imported as text codes; the tuner keeps a session history with in-tune stats; a batch stem-rename tool plans collision-safe names from a token pattern; and promo caption packs + beat lease contracts keep a re-copyable history on your device.",
+    },
     {
       title: "Beat lease contracts, generated in seconds 📄",
       body: "Creator Studio in Apps: pick a tier — Basic (MP3, 50k streams), Premium (MP3+WAV, 250k), Unlimited (stems, no caps) or Exclusive (the beat leaves the shop) — set the price, term and publishing split, and Nexus writes the full plain-language agreement with your names in it. Copy it or download the .txt. It's a template, not legal advice, and it says so on the contract.",

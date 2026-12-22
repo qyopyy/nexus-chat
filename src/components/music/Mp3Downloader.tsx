@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Cloud, Download, History, Loader2, Music2, PlaySquare } from "lucide-react";
+import { Cloud, Download, History, Loader2, Music2, PlaySquare, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/store/app";
 import { cn } from "@/lib/utils";
@@ -55,6 +55,11 @@ export default function Mp3Downloader() {
   const [scCard, setScCard] = useState<SoundCloudCard | null>(null);
   const [scConnected, setScConnected] = useState<boolean | null>(null);
   const [history, setHistory] = useState<DownloadHistoryItem[]>([]);
+  const [historyQuery, setHistoryQuery] = useState("");
+  const visibleHistory = history.filter((h) => {
+    const q = historyQuery.trim().toLowerCase();
+    return !q || h.title.toLowerCase().includes(q) || (h.artist ?? "").toLowerCase().includes(q);
+  });
 
   useEffect(() => {
     try {
@@ -348,30 +353,64 @@ export default function Mp3Downloader() {
 
       {history.length > 0 && (
         <div className="space-y-2 rounded-2xl bg-side p-4">
-          <p className="flex items-center gap-2 text-sm font-semibold">
-            <History className="size-4" /> Recent downloads
-          </p>
-          {history.map((h) => (
+          <div className="flex items-center gap-2">
+            <p className="flex flex-1 items-center gap-2 text-sm font-semibold">
+              <History className="size-4" /> Recent downloads
+            </p>
             <button
-              key={`${h.url}-${h.quality}-${h.at}`}
               onClick={() => {
-                reset(h.source);
-                setUrl(h.url);
+                setHistory([]);
+                try { localStorage.removeItem(DOWNLOAD_HISTORY_KEY); } catch { /* ignore */ }
               }}
-              className="flex w-full items-center gap-3 rounded-xl bg-main p-3 text-left hover:bg-hover"
+              className="text-xs font-semibold text-dnd"
             >
-              {h.source === "youtube" ? (
-                <PlaySquare className="size-5 shrink-0 text-[#FF0033]" />
-              ) : (
-                <Cloud className="size-5 shrink-0 text-[#FF5500]" />
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">{h.title}</span>
-                <span className="block truncate text-xs text-sub">
-                  {[h.artist, h.quality, new Date(h.at).toLocaleDateString()].filter(Boolean).join(" · ")}
-                </span>
-              </span>
+              Clear all
             </button>
+          </div>
+          <input
+            value={historyQuery}
+            onChange={(e) => setHistoryQuery(e.target.value)}
+            placeholder="Search downloads by title or artist…"
+            className="w-full rounded-lg bg-main px-3 py-2 text-sm outline-none"
+            aria-label="Search download history"
+          />
+          {visibleHistory.length === 0 && <p className="text-xs text-sub">Nothing matches “{historyQuery}”.</p>}
+          {visibleHistory.map((h) => (
+            <div key={`${h.url}-${h.quality}-${h.at}`} className="flex w-full items-center gap-3 rounded-xl bg-main p-3 hover:bg-hover">
+              <button
+                onClick={() => {
+                  reset(h.source);
+                  setUrl(h.url);
+                }}
+                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                title="Load this link again to re-download"
+              >
+                {h.source === "youtube" ? (
+                  <PlaySquare className="size-5 shrink-0 text-[#FF0033]" />
+                ) : (
+                  <Cloud className="size-5 shrink-0 text-[#FF5500]" />
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{h.title}</span>
+                  <span className="block truncate text-xs text-sub">
+                    {[h.artist, h.quality, new Date(h.at).toLocaleDateString()].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+              </button>
+              <button
+                aria-label={`Remove ${h.title} from history`}
+                onClick={() => {
+                  setHistory((prev) => {
+                    const next = prev.filter((x) => !(x.url === h.url && x.at === h.at));
+                    try { localStorage.setItem(DOWNLOAD_HISTORY_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+                    return next;
+                  });
+                }}
+                className="grid size-7 shrink-0 place-items-center rounded-full text-sub hover:text-dnd"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
           ))}
         </div>
       )}

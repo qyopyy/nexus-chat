@@ -16,6 +16,7 @@ import CallStage from "@/components/call/CallStage";
 import Avatar from "@/components/ui/Avatar";
 import MobileCallScreen from "@/components/call/MobileCallScreen";
 import MobileCallBar from "@/components/mobile/MobileCallBar";
+import { EditHistoryTracker, MegaChatHost, QuietHoursChip } from "./MegaChatModals";
 import { useCompactNav } from "@/lib/useCarMode";
 import { isMuted } from "@/lib/admin";
 
@@ -76,7 +77,10 @@ export default function ChatView({ conversationId }: { conversationId: string })
         onToggleStage={() => (mobile ? useApp.setState({ callMinimized: false }) : setExpanded((v) => !v))}
       />
 
+      <EditHistoryTracker />
+      <MegaChatHost />
       {!inThisCall && kind !== "voice" && <OngoingCallBanner conversationId={conversationId} />}
+      {kind !== "voice" && <QuietHoursChip conversationId={conversationId} />}
 
       {inThisCall && !mobile && <CallStage conversationId={conversationId} expanded={expanded} onToggleExpand={() => setExpanded((v) => !v)} />}
       {inThisCall && mobile && !callMinimized && <MobileCallScreen conversationId={conversationId} />}

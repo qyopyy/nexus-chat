@@ -6,6 +6,7 @@ import { useApp, toast } from "@/store/app";
 import { supabase } from "@/lib/supabase";
 import { loadProfiles } from "@/lib/data";
 import { closePoll, createPoll, loadPoll, vote, type Poll, type Vote } from "@/lib/polls";
+import { pollResultsCsv } from "@/lib/megaChat";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
@@ -141,11 +142,24 @@ export function PollCard({ id, mine }: { id: string; mine: boolean }) {
           );
         })}
       </div>
-      {poll.author_id === me && !closed && (
-        <button onClick={() => void closePoll(poll).then((ok) => ok && setPoll({ ...poll, closes_at: new Date().toISOString() }))} className="mt-2 flex items-center gap-1 text-xs opacity-75 hover:opacity-100">
-          <Lock className="size-3" /> End poll
+      <div className="mt-2 flex items-center gap-3">
+        {poll.author_id === me && !closed && (
+          <button onClick={() => void closePoll(poll).then((ok) => ok && setPoll({ ...poll, closes_at: new Date().toISOString() }))} className="flex items-center gap-1 text-xs opacity-75 hover:opacity-100">
+            <Lock className="size-3" /> End poll
+          </button>
+        )}
+        <button
+          onClick={() => {
+            void navigator.clipboard?.writeText(pollResultsCsv(poll.question, poll.options, counts)).then(
+              () => toast("Poll results copied as CSV", "success"),
+              () => toast("Couldn't copy the results", "error"),
+            );
+          }}
+          className="flex items-center gap-1 text-xs opacity-75 hover:opacity-100"
+        >
+          <ChartColumn className="size-3" /> Export results
         </button>
-      )}
+      </div>
       <Sheet open={rosterOpen} onClose={() => setRosterOpen(false)} title="Votes" className="bg-menu">
         <div className="space-y-4 px-1 pb-2">
           {poll.options.map((o, i) => {

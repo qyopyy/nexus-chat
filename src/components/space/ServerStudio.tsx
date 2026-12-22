@@ -25,6 +25,7 @@ import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import VerifiedServerBadge from "@/components/ui/VerifiedServerBadge";
 import { DISCOVER_TAGS, setDiscoverable } from "@/lib/discover";
+import { InviteStatsBar, RoleColorSwatches } from "./MegaServerPanels";
 
 const EMPTY_M: SpaceMember[] = [];
 const COLORS = ["#5865F2", "#3BA55D", "#FAA61A", "#ED4245", "#EB459E", "#2AABEE", "#9B59B6", "#1ABC9C", "#F47B67", "#23272A"];
@@ -177,6 +178,25 @@ function DiscoverListing({ spaceId }: { spaceId: string }) {
           Save tags ({tags.length}/5)
         </button>
       )}
+      <div className="mt-3 rounded-xl bg-rail/60 p-3">
+        <div className="mb-1.5 text-[10px] font-bold tracking-wide text-sub uppercase">Discover preview — your blurb is the server description (edit it above)</div>
+        <div className="flex items-start gap-2.5">
+          <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl text-xs font-black text-white" style={{ background: space.icon_color }}>
+            {space.icon_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={space.icon_url} alt="" className="size-full object-cover" />
+            ) : (
+              space.name.slice(0, 2).toUpperCase()
+            )}
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-bold">{space.name}</div>
+            <p className="line-clamp-2 text-[12.5px] text-sub">{space.description?.trim() ? space.description : "A Nexus community. — add a description above so people know what this server is about."}</p>
+            {tags.length > 0 && <p className="mt-1 text-[11px] text-accent">{tags.map((t) => `#${t}`).join(" ")}</p>}
+          </div>
+        </div>
+        <p className="mt-1.5 text-[11px] text-sub">Discover shows about two lines (~140 characters). Yours is {(space.description ?? "").length} characters.</p>
+      </div>
     </div>
   );
 }
@@ -313,6 +333,7 @@ export function InvitesPanel({ spaceId, staff, owner }: { spaceId: string; staff
         </div>
       )}
 
+      {list && list.length > 0 && <InviteStatsBar invites={list} />}
       <div className="space-y-1">
         <div className="text-xs font-bold tracking-wide text-sub uppercase">Active invites</div>
         {list === null ? (
@@ -386,6 +407,7 @@ export function RolesPanel({ spaceId, staff }: { spaceId: string; staff: boolean
             <input value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} placeholder="Role name" className="min-w-0 flex-1 rounded-lg bg-rail px-3 py-2 text-sm outline-none" />
             <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-12 cursor-pointer rounded-lg bg-transparent" />
           </div>
+          <RoleColorSwatches value={color} onChange={setColor} />
           <div className="grid grid-cols-2 gap-1">
             {ROLE_PERMS.map((p) => (
               <label key={p.key} className="flex items-center gap-2 rounded-lg bg-rail/60 px-2 py-1.5 text-xs">

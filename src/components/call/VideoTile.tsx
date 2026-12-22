@@ -41,6 +41,7 @@ export default function VideoTile({
   const stat = useCall((s) => s.peerStats[tile.userId]);
   const screenAdjusted = useCall((s) => (s.screenVolumes[tile.userId] ?? 1) !== 1 || !!s.screenMutes[tile.userId]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [screenZoom, setScreenZoom] = useState(1);
   const pipOk = typeof document !== "undefined" && "pictureInPictureEnabled" in document && !!document.pictureInPictureEnabled;
 
   useEffect(() => {
@@ -95,6 +96,7 @@ export default function VideoTile({
           playsInline
           muted
           className={cn("h-full w-full", tile.kind === "screen" || focused ? "object-contain" : "object-cover", mirror && "-scale-x-100")}
+          style={tile.kind === "screen" && screenZoom !== 1 ? { transform: `scale(${screenZoom})` } : undefined}
         />
       ) : (
         <>
@@ -125,6 +127,18 @@ export default function VideoTile({
           tile they collapsed into a single detached red sliver */}
       <div className="absolute top-2 left-2 flex flex-col items-start gap-1">
         {tile.kind === "screen" && <span className="rounded bg-dnd px-1.5 py-0.5 text-[10px] font-bold text-white">LIVE</span>}
+        {tile.kind === "screen" && hasVideo && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setScreenZoom((z) => (z === 1 ? 1.5 : z === 1.5 ? 2 : 1));
+            }}
+            className="rounded bg-black/60 px-2 py-0.5 text-[10px] font-bold text-white opacity-0 transition group-hover:opacity-100"
+            title="Zoom the shared screen (fit → 1.5× → 2×)"
+          >
+            {screenZoom === 1 ? "Fit" : `${screenZoom}×`}
+          </button>
+        )}
         {hand && (
           <span className="animate-pop rounded-full bg-[#f0b232] px-2 py-0.5 text-sm shadow-lg" title={handPos ? `Hand raised — #${handPos} in the queue` : "Hand raised"}>
             ✋{handPos ? ` ${handPos}` : ""}

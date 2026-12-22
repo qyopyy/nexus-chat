@@ -7,6 +7,7 @@ import { listRoles } from "@/lib/spaceExtras";
 import { useApp, toast } from "@/store/app";
 import { cn } from "@/lib/utils";
 import type { Conversation, SpaceRole } from "@/lib/types";
+import { JoinQuestionsPanel } from "./MegaServerPanels";
 
 type Reward = { level: number; role_id: string };
 type Cfg = { enabled: boolean; auto_roles: string[]; welcome_channel: string | null; welcome_text: string; level_rewards: Reward[] };
@@ -157,6 +158,7 @@ export default function OnboardingPanel({ spaceId }: { spaceId: string }) {
             </div>
           )}
         </div>
+        <JoinQuestionsPanel spaceId={spaceId} staff />
       </div>
     </div>
   );

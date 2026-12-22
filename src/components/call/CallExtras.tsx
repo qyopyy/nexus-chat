@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AudioLines,
   Check,
@@ -48,6 +48,52 @@ import { PingTesterPanel } from "../PingTesterPanel";
 import { VOICE_FX_MODELS, voiceFxModel } from "@/lib/voiceFxModels";
 import { loadMySounds, loadPinnedSounds, resolveSoundById, useSounds } from "@/lib/soundboard";
 import { cn } from "@/lib/utils";
+import { addSpeaking, formatTalkTime, topSpeaker, type SpeakingTotals } from "@/lib/megaTools";
+
+/**
+ * Speaking history for this call (this device, this session): samples the
+ * call store's speaking flags twice a second and totals talk time per
+ * person. Shown in the More menu — a mini "who's been driving the call".
+ */
+export function SpeakingStats() {
+  const profiles = useApp((s) => s.profiles);
+  const me = useApp((s) => s.userId);
+  const [, setTick] = useState(0);
+  const totalsRef = useRef<SpeakingTotals>({});
+  useEffect(() => {
+    const SAMPLE_MS = 500;
+    const t = setInterval(() => {
+      const s = useCall.getState();
+      let next = totalsRef.current;
+      if (s.speaking && me) next = addSpeaking(next, me, SAMPLE_MS);
+      for (const p of Object.values(s.participants)) {
+        if (p.speaking) next = addSpeaking(next, p.id, SAMPLE_MS);
+      }
+      totalsRef.current = next;
+      setTick((n) => n + 1);
+    }, SAMPLE_MS);
+    return () => clearInterval(t);
+  }, [me]);
+  const rows = Object.entries(totalsRef.current).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const top = topSpeaker(totalsRef.current);
+  return (
+    <div className="mt-1 border-t border-white/10 px-2 pt-2 pb-1">
+      <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-white/50 uppercase">
+        <AudioLines className="size-3.5" /> Speaking time · this call
+      </div>
+      {rows.length === 0 && <p className="mt-1 text-[12px] text-white/60">Nobody has spoken yet — totals build up as people talk.</p>}
+      {rows.map(([id, ms]) => (
+        <div key={id} className="mt-1 flex items-center justify-between text-[12px]">
+          <span className="min-w-0 truncate text-white/80">
+            {id === me ? "You" : (profiles[id]?.display_name ?? "Someone")}
+            {top?.userId === id && rows.length > 1 ? " · top speaker" : ""}
+          </span>
+          <span className="shrink-0 font-semibold text-white/60 tabular-nums">{formatTalkTime(ms)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 /** Compact quality + recording + layout tools for the call chrome */
 export function CallStatusChips() {
@@ -334,6 +380,7 @@ function CallMoreMenu() {
         </div>
         {micSilent && <p className="mt-1 text-[11px] text-[#f0b232]">No signal for a while — check the device or its hardware mute switch.</p>}
       </div>
+      <SpeakingStats />
       {canUsePingTester(myCallRank()) && (
         <div className="mt-1 border-t border-white/10 pt-1">
           <div className="flex items-center gap-1.5 px-2 pt-1.5 text-[11px] font-bold tracking-wide text-white/50 uppercase">

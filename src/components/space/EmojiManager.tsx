@@ -15,6 +15,7 @@ import {
   useEmojis,
   type CustomEmoji,
 } from "@/lib/customEmoji";
+import { filterEmojisByName } from "@/lib/megaServer";
 
 /**
  * Upload & manage custom emojis — for a server (spaceId) or your personal set (spaceId = null).
@@ -28,6 +29,8 @@ export default function EmojiManager({ spaceId, canEdit }: { spaceId: string | n
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
+  const [emojiQuery, setEmojiQuery] = useState("");
+  const [emojiSort, setEmojiSort] = useState<"name" | "new" | "animated">("name");
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -35,6 +38,13 @@ export default function EmojiManager({ spaceId, canEdit }: { spaceId: string | n
   }, [spaceId]);
 
   const list = spaceId ? (serverList ?? []) : mine.filter((e) => !e.space_id && e.owner_id === me);
+  const visibleEmojis = filterEmojisByName(list, emojiQuery).sort((a, b) =>
+    emojiSort === "name"
+      ? a.name.localeCompare(b.name)
+      : emojiSort === "animated"
+        ? Number(!!b.animated) - Number(!!a.animated)
+        : (b.created_at ?? "").localeCompare(a.created_at ?? ""),
+  );
   const limit = spaceId ? SERVER_EMOJI_LIMIT : PERSONAL_EMOJI_LIMIT;
   const loading = spaceId ? serverList === null : false;
 
@@ -103,13 +113,26 @@ export default function EmojiManager({ spaceId, canEdit }: { spaceId: string | n
         )}
       </div>
 
+      {list.length > 3 && (
+        <div className="flex items-center gap-2">
+          <input value={emojiQuery} onChange={(e) => setEmojiQuery(e.target.value)} placeholder="Search emojis by name…" className="min-w-0 flex-1 rounded-lg bg-side px-3 py-2 text-sm outline-none" />
+          <select value={emojiSort} onChange={(e) => setEmojiSort(e.target.value as typeof emojiSort)} className="rounded-lg bg-side px-2 py-2 text-xs font-semibold" aria-label="Sort emojis">
+            <option value="name">A–Z</option>
+            <option value="new">Newest</option>
+            <option value="animated">Animated first</option>
+          </select>
+        </div>
+      )}
+
       {loading ? (
         <p className="text-sm text-sub">Loading…</p>
       ) : list.length === 0 ? (
         <p className="rounded-xl bg-side px-3 py-6 text-center text-sm text-sub">No custom emojis yet.</p>
+      ) : visibleEmojis.length === 0 ? (
+        <p className="rounded-xl bg-side px-3 py-6 text-center text-sm text-sub">No emojis match “{emojiQuery}”.</p>
       ) : (
         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-          {list.map((e) => (
+          {visibleEmojis.map((e) => (
             <div key={e.id} className="flex items-center gap-2 rounded-xl bg-side px-2.5 py-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={e.url} alt={`:${e.name}:`} className="size-8 shrink-0 object-contain" />
