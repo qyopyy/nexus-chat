@@ -125,6 +125,7 @@ export default function SnapSettings({ onClose }: { onClose: () => void }) {
           <Switch label="Level guide" hint="A line that turns green when the phone is straight" on={p.levelGuide} onChange={(v) => void toggleLevel(v)} />
           <Choice label="Grid" value={p.gridStyle} options={GRID_STYLES.map((g) => [g, g[0].toUpperCase() + g.slice(1)])} onChange={(v) => set("gridStyle", v)} />
           <Switch label="Shutter sound" on={p.shutterSound} onChange={(v) => set("shutterSound", v)} />
+          <Switch label="Silent shutter" hint="One switch for quiet places: no shutter sound, no vibration, no screen flash" on={p.silentShutter} onChange={(v) => set("silentShutter", v)} />
           <Switch label="Timer beeps" on={p.timerBeep} onChange={(v) => set("timerBeep", v)} />
           <Switch label="Vibration" on={p.haptics} onChange={(v) => set("haptics", v)} />
           <Switch label="Screen flash" hint="Brief white flash when a photo is taken" on={p.screenFlash} onChange={(v) => set("screenFlash", v)} />

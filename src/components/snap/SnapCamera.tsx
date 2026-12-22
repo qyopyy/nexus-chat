@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, ChevronLeft, Download, Grid3x3, Images, Lightbulb, Link2, MessageSquarePlus, Mic, MicOff, PersonStanding, Radar, Radio, RefreshCw, RotateCcw, Search, Send, Settings as SettingsIcon, Share2, Shirt, SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserPlus, Video, X, Zap, ZapOff } from "lucide-react";
+import { Camera, ChartColumn, ChevronLeft, Download, Film, Grid3x3, Images, Info, Layers, LayoutGrid, Lightbulb, Link2, MessageSquarePlus, Mic, MicOff, Moon, Pencil, PersonStanding, QrCode, Radar, Radio, RefreshCw, RotateCcw, Save, Search, Send, Settings as SettingsIcon, Share2, Shirt, SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserPlus, Video, VolumeX, Wand2, X, Zap, ZapOff } from "lucide-react";
 import { NexusPet } from "@/components/pet/NexusPet";
 import { toast, useApp, conversationTitle, openModal } from "@/store/app";
 import { sendMessage } from "@/lib/data";
@@ -93,6 +93,30 @@ import SnapDrop from "./SnapDrop";
 import SnapVoice from "./SnapVoice";
 import { Act, PanelBox, Sheet, copyText } from "./SnapUi";
 import { loadRecentCaptions, quickCaptions, rememberCaption } from "@/lib/liveExtras";
+import {
+  BOOTH_COUNT_SEC,
+  BOOTH_SHOTS,
+  BURST_GAP_MS,
+  MAX_PLACED_STICKERS,
+  PLACED_STICKER_EMOJI,
+  applyBeauty,
+  applyNightBoost,
+  applyPortraitBlur,
+  captureDetails,
+  clampPlaced,
+  exposureHint,
+  histogramBins,
+  isShutterWord,
+  meanLuminance,
+  nextBurst,
+  parseBurst,
+  placedStickerPx,
+  qrAction,
+  stripLayout,
+  type CaptureMeta,
+  type PlacedSticker,
+} from "@/lib/snapPro";
+import SnapEdit from "./SnapEdit";
 
 type Mode = "photo" | "video";
 type Shot = { file: File; url: string; video: boolean; durationMs: number | null; /** recorded straight to the cloud: there is no local file, the preview streams from Nexus Drive */ live?: boolean };
@@ -216,7 +240,7 @@ export default function SnapCamera({
   const [ratio, setRatio] = useState(() => ratioByKey(store.get("snap.ratio")).key);
   const [effectRaw, setEffect] = useState(() => effectByKeyAll(store.get("snap.effect")).key);
   const [expiry, setExpiry] = useState<number | null>(() => parseExpiry(store.get("snap.expiry")));
-  const [panel, setPanel] = useState<null | "effects" | "settings" | "caption" | "presets">(null);
+  const [panel, setPanel] = useState<null | "effects" | "settings" | "caption" | "presets" | "pro">(null);
   const [timer, setTimer] = useState(() => parseTimer(store.get("snap.timer")));
   const [countdown, setCountdown] = useState<number | null>(null);
   const [grid, setGrid] = useState(() => store.get("snap.grid") === "1");
@@ -286,6 +310,24 @@ export default function SnapCamera({
   const [toUser, setToUser] = useState(false);
   const [drop, setDrop] = useState(false);
   const [flash, setFlash] = useState(false);
+  // ---- Pro toolbox (1.55.0): beauty/portrait/night pixel work, burst, booth, QR, histogram, voice shutter, placed stickers
+  const [beauty, setBeauty] = useState(() => Math.max(0, Math.min(100, Number(store.get("snap.beauty")) || 0)));
+  const [portrait, setPortrait] = useState(() => store.get("snap.portrait") === "1");
+  const [night, setNight] = useState(() => store.get("snap.night") === "1");
+  const [burst, setBurst] = useState(() => parseBurst(store.get("snap.burst")));
+  const [histOn, setHistOn] = useState(() => store.get("snap.hist") === "1");
+  const [qrOn, setQrOn] = useState(false);
+  const [qrHit, setQrHit] = useState<string | null>(null);
+  const [voiceShutter, setVoiceShutter] = useState(false);
+  const [placed, setPlaced] = useState<PlacedSticker[]>([]);
+  const [busySeq, setBusySeq] = useState<string | null>(null); // "burst 2/5" / "booth 3/4" while a sequence runs
+  const [session, setSession] = useState<{ file: File; url: string; video: boolean }[]>([]);
+  const [lastMeta, setLastMeta] = useState<CaptureMeta | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [gramBusy, setGramBusy] = useState<"" | "story" | "post">("");
+  const [driveBusy, setDriveBusy] = useState(false);
+  const seqRef = useRef(false);
 
   const qKey = effectiveQualityKey(quality, prefs.autoQuality, prefs.dataSaver, dev);
   const q = qualityByKey(qKey);
@@ -733,6 +775,26 @@ export default function SnapCamera({
     if (track) setFocusModes(track, "continuous", "continuous");
   };
 
+  /** drag a placed sticker around the preview (only while the Pro panel is open, so it never fights tap-to-focus) */
+  const dragPlaced = (e: React.PointerEvent, id: string) => {
+    if (panel !== "pro") return;
+    e.stopPropagation();
+    e.preventDefault();
+    const el = boxRef.current;
+    if (!el) return;
+    const move = (ev: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      setPlaced((list) => list.map((s) => (s.id === id ? clampPlaced({ ...s, x: (ev.clientX - r.left) / r.width, y: (ev.clientY - r.top) / r.height }) : s)));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
   const gestureOn = !avatarOn && ready && !err;
   const onDown = (e: React.PointerEvent) => {
     try {
@@ -893,7 +955,7 @@ export default function SnapCamera({
   );
 
   const finish = useCallback(
-    (file: File, video: boolean, durationMs: number | null) => {
+    (file: File, video: boolean, durationMs: number | null, meta?: Partial<CaptureMeta>) => {
       stop();
       recordSnap();
       shotIdRef.current = crypto.randomUUID();
@@ -904,6 +966,16 @@ export default function SnapCamera({
         /* the preview can fail on a very full phone; the upload below doesn't need it */
       }
       setShot({ file, url, video, durationMs });
+      setLastMeta({ name: file.name, bytes: file.size, mime: file.type || null, when: new Date(), durationMs, ...meta });
+      if (url) {
+        let filmUrl = "";
+        try {
+          filmUrl = URL.createObjectURL(file);
+        } catch {
+          filmUrl = url;
+        }
+        setSession((s) => [{ file, url: filmUrl, video }, ...s].slice(0, 20));
+      }
       if (prefsRef.current.downloadCopy) downloadFile(file);
       if (prefsRef.current.autoSave) void begin(file, durationMs);
       else setPhase("idle");
@@ -911,7 +983,7 @@ export default function SnapCamera({
     [stop, begin],
   );
 
-  const takePhoto = useCallback(() => {
+  const takePhoto = useCallback((collect?: (f: File) => void) => {
     let cv: HTMLCanvasElement;
     const av = avatarOn ? avatarRef.current : null;
     let pixelFx = effect !== "none";
@@ -955,21 +1027,35 @@ export default function SnapCamera({
     }
     const ctx = cv.getContext("2d");
     if (!ctx) return;
-    if (pixelFx) {
+    const silent = prefsRef.current.silentShutter;
+    // Pro pixel work runs on the same buffer as the chosen effect: smooth → blur → lift → look
+    if (pixelFx || beauty > 0 || portrait || night) {
       const img = ctx.getImageData(0, 0, cv.width, cv.height);
-      applyEffectAll(img.data, effect);
+      if (beauty > 0) applyBeauty(img.data, cv.width, cv.height, beauty / 100);
+      if (portrait) applyPortraitBlur(img.data, cv.width, cv.height, 0.9);
+      if (night) applyNightBoost(img.data, 0.85);
+      if (pixelFx) applyEffectAll(img.data, effect);
       ctx.putImageData(img, 0, 0);
     }
     const when = new Date();
     const deco: DecoAll = { overlay, caption: capShown, sticker, when, frameColor, capStyle, capPos, stickerSize, stickerCorner, watermark: flags.watermark };
     if (hasDecoAll(deco)) decorateAll(ctx, cv.width, cv.height, deco);
     if (prefsRef.current.dateStamp) drawStamp(ctx, cv.width, cv.height, when);
-    if (prefsRef.current.screenFlash && !prefsRef.current.reduceMotion) {
+    for (const s of placed) {
+      const px = placedStickerPx(s, cv.width, cv.height);
+      ctx.save();
+      ctx.font = `${px.fontPx}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(s.emoji, px.x, px.y);
+      ctx.restore();
+    }
+    if (prefsRef.current.screenFlash && !prefsRef.current.reduceMotion && !silent) {
       setFlash(true);
       setTimeout(() => setFlash(false), 160);
     }
-    if (prefsRef.current.shutterSound) shutterClick();
-    if (prefsRef.current.haptics) {
+    if (prefsRef.current.shutterSound && !silent) shutterClick();
+    if (prefsRef.current.haptics && !silent) {
       try {
         navigator.vibrate?.(15);
       } catch {
@@ -983,12 +1069,14 @@ export default function SnapCamera({
           return;
         }
         const name = av ? snapFileName(when, "user").replace("snap-", "snap-avatar-") : snapFileName(when, facing);
-        finish(new File([blob], name, { type: "image/jpeg" }), false, null);
+        const file = new File([blob], name, { type: "image/jpeg" });
+        if (collect) collect(file);
+        else finish(file, false, null, { w: cv.width, h: cv.height, effect, ratio, quality: q.label, facing, zoom: Math.round(zoomNow.current * 10) / 10 });
       },
       "image/jpeg",
       q.jpeg,
     );
-  }, [avatarOn, ready, ratioDef.r, q.maxEdge, q.jpeg, effect, facing, mirror, overlay, capShown, sticker, frameColor, capStyle, capPos, stickerSize, stickerCorner, flags.watermark, finish]);
+  }, [avatarOn, ready, ratioDef.r, q.maxEdge, q.jpeg, q.label, effect, ratio, facing, mirror, overlay, capShown, sticker, frameColor, capStyle, capPos, stickerSize, stickerCorner, flags.watermark, beauty, portrait, night, placed, finish]);
 
   const stopRecording = useCallback(() => {
     const r = recRef.current;
@@ -1211,6 +1299,93 @@ export default function SnapCamera({
     takePhoto();
   }, [mode, flashOn, torchOk, facing, avatarOn, startRecording, takePhoto]);
 
+  /** one extra capture saved straight to the vault in the background (burst frames 2..n, the booth singles) */
+  const saveExtra = useCallback(
+    async (file: File) => {
+      try {
+        const id = crypto.randomUUID();
+        await enqueueSnap(file, { id, kind: "artwork", durationMs: null, note: snapNote(null), expiryHours: expiry, maxDownloads: prefsRef.current.maxDownloads || null, download: prefsRef.current.linkDownload });
+        await sendSnapNow(id, () => undefined);
+      } catch {
+        /* the offline queue retries by itself */
+      }
+    },
+    [expiry],
+  );
+
+  /** burst: n rapid frames — the first opens as the shot, the rest save themselves in the background */
+  const runBurst = useCallback(
+    async (n: number) => {
+      if (seqRef.current) return;
+      seqRef.current = true;
+      const got: File[] = [];
+      for (let i = 0; i < n; i++) {
+        setBusySeq(`Burst ${i + 1}/${n}`);
+        takePhoto((f) => got.push(f));
+        await sleep(BURST_GAP_MS + 300);
+      }
+      setBusySeq(null);
+      seqRef.current = false;
+      if (!got.length) return;
+      const [first, ...rest] = got;
+      rest.forEach((f) => void saveExtra(f));
+      if (rest.length) toast(`${got.length} photos taken — the others are saving to your Drive`);
+      finish(first, false, null, { effect, ratio, quality: q.label, facing });
+    },
+    [takePhoto, saveExtra, finish, effect, ratio, q.label, facing],
+  );
+
+  /** photobooth: 4 counted-down frames stitched into one classic strip (the singles are kept too) */
+  const runBooth = useCallback(async () => {
+    if (seqRef.current || mode !== "photo" || avatarOn) return;
+    seqRef.current = true;
+    const got: File[] = [];
+    for (let i = 0; i < BOOTH_SHOTS; i++) {
+      for (let c = BOOTH_COUNT_SEC; c > 0; c--) {
+        setCountdown(c);
+        if (prefsRef.current.timerBeep) timerBeep(c === 1);
+        await sleep(1000);
+      }
+      setCountdown(null);
+      setBusySeq(`Booth ${i + 1}/${BOOTH_SHOTS}`);
+      takePhoto((f) => got.push(f));
+      await sleep(550);
+    }
+    setBusySeq(null);
+    seqRef.current = false;
+    if (!got.length) return;
+    if (got.length < 2) {
+      finish(got[0], false, null, { effect, ratio, quality: q.label, facing });
+      return;
+    }
+    try {
+      const imgs = await Promise.all(got.map((f) => createImageBitmap(f)));
+      const L = stripLayout(imgs[0].width, imgs[0].height, imgs.length);
+      const cv = document.createElement("canvas");
+      cv.width = L.w;
+      cv.height = L.h;
+      const cx = cv.getContext("2d");
+      if (!cx) throw new Error("no canvas");
+      cx.fillStyle = "#f6f3ec";
+      cx.fillRect(0, 0, L.w, L.h);
+      L.cells.forEach((cell, i) => cx.drawImage(imgs[i], cell.x, cell.y, cell.w, cell.h));
+      cx.fillStyle = "#141414";
+      cx.textAlign = "center";
+      cx.textBaseline = "middle";
+      cx.font = `800 ${Math.round(L.footerH * 0.4)}px system-ui, sans-serif`;
+      cx.fillText("NEXUS SNAP", L.w / 2, L.h - L.footerH / 2);
+      const blob = await new Promise<Blob | null>((res) => cv.toBlob(res, "image/jpeg", 0.92));
+      imgs.forEach((b) => b.close());
+      if (!blob) throw new Error("no blob");
+      finish(new File([blob], snapFileName(new Date(), facing).replace("snap-", "snap-booth-"), { type: "image/jpeg" }), false, null, { w: L.w, h: L.h });
+      got.forEach((f) => void saveExtra(f));
+      toast("Booth strip ready — the single frames are saving too");
+    } catch {
+      finish(got[0], false, null, { effect, ratio, quality: q.label, facing });
+      toast("Couldn't build the strip — showing the first frame instead", "error");
+    }
+  }, [mode, avatarOn, takePhoto, finish, saveExtra, effect, ratio, q.label, facing]);
+
   /** iPhone: hand the shot to the real Camera app (its own focus, zoom, HDR, Night mode and lenses). */
   // Always the Nexus camera (photos and videos are captured and uploaded in-app); the old "open the iPhone Camera" route is retired.
   const nativeOn = false as boolean;
@@ -1226,7 +1401,8 @@ export default function SnapCamera({
       setCountdown(null);
       return;
     }
-    if (timer <= 0) return void run();
+    const capture = () => (mode === "photo" && burst > 0 && !avatarOn && !seqRef.current ? void runBurst(burst) : void run());
+    if (timer <= 0) return capture();
     let n = timer;
     setCountdown(n);
     if (prefsRef.current.timerBeep) timerBeep();
@@ -1236,7 +1412,7 @@ export default function SnapCamera({
         if (cdRef.current) clearInterval(cdRef.current);
         cdRef.current = null;
         setCountdown(null);
-        void run();
+        capture();
       } else {
         setCountdown(n);
         if (prefsRef.current.timerBeep) timerBeep(n === 1);
@@ -1261,6 +1437,107 @@ export default function SnapCamera({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [keyOk, ready, avatarReady]);
+
+  // QR mode: scan the preview with the browser's BarcodeDetector where it exists (Chrome/Edge/Android); fail soft elsewhere
+  useEffect(() => {
+    if (!qrOn || shot) return;
+    type Detector = { detect: (s: HTMLVideoElement) => Promise<{ rawValue?: string }[]> };
+    const BD = (window as unknown as { BarcodeDetector?: new (o?: { formats?: string[] }) => Detector }).BarcodeDetector;
+    if (!BD) {
+      toast("QR scanning isn't built into this browser — Chrome and Edge have it. The camera still works as usual.", "error");
+      setQrOn(false);
+      return;
+    }
+    const det = new BD({ formats: ["qr_code"] });
+    let dead = false;
+    const iv = setInterval(() => {
+      const v = videoRef.current;
+      if (!v || !v.videoWidth || dead) return;
+      void det
+        .detect(v)
+        .then((codes) => {
+          const val = codes.find((c) => c.rawValue)?.rawValue;
+          if (val && !dead) {
+            setQrHit(val);
+            setQrOn(false);
+            if (prefsRef.current.haptics) {
+              try {
+                navigator.vibrate?.(30);
+              } catch {
+                /* not supported */
+              }
+            }
+          }
+        })
+        .catch(() => undefined);
+    }, 450);
+    return () => {
+      dead = true;
+      clearInterval(iv);
+    };
+  }, [qrOn, shot]);
+
+  // voice shutter: say "cheese", "snap" or "photo" (photo mode only — video mode owns the microphone)
+  useEffect(() => {
+    if (!voiceShutter) return;
+    type Rec = {
+      continuous: boolean;
+      interimResults: boolean;
+      lang: string;
+      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onend: (() => void) | null;
+      onerror: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    };
+    const w = window as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec };
+    const SR = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!SR || mode !== "photo") {
+      if (!SR) toast("Voice shutter isn't supported in this browser — it needs Chrome or Edge speech recognition.", "error");
+      setVoiceShutter(false);
+      return;
+    }
+    const rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    let dead = false;
+    rec.onresult = (e) => {
+      for (let i = 0; i < e.results.length; i++) {
+        const t = e.results[i]?.[0]?.transcript ?? "";
+        if (isShutterWord(t)) {
+          shootRef.current();
+          return;
+        }
+      }
+    };
+    rec.onend = () => {
+      if (!dead) {
+        try {
+          rec.start();
+        } catch {
+          /* already running */
+        }
+      }
+    };
+    rec.onerror = () => {
+      dead = true;
+      setVoiceShutter(false);
+    };
+    try {
+      rec.start();
+    } catch {
+      setVoiceShutter(false);
+    }
+    return () => {
+      dead = true;
+      rec.onend = null;
+      try {
+        rec.stop();
+      } catch {
+        /* already stopped */
+      }
+    };
+  }, [voiceShutter, mode]);
 
   // the queue keeps running in the background; show its state and pick up a finished upload
   useEffect(() => {
@@ -1355,11 +1632,86 @@ export default function SnapCamera({
     onClose?.();
   };
 
+  /** post the shot straight to NexusGram — as a 24 h story or a feed post (goes through Gram's own upload checks) */
+  const sendToGram = async (kind: "story" | "post") => {
+    if (!shot || shot.live || gramBusy) return;
+    setGramBusy(kind);
+    try {
+      const { uploadMedia, createStory, createPost } = await import("@/lib/gram");
+      const media = await uploadMedia(shot.file);
+      if (kind === "story") await createStory(media, caption, 24);
+      else await createPost("post", [media], caption);
+      toast(kind === "story" ? "Posted to your Gram story" : "Posted to NexusGram", "success");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't post to Gram", "error");
+    } finally {
+      setGramBusy("");
+    }
+  };
+
+  /** an extra copy of the shot in Drive's Photos folder (the camera's own copy lives in the Snap folder) */
+  const saveCopyToDrive = async () => {
+    if (!shot || shot.live || !shot.url || driveBusy) return;
+    setDriveBusy(true);
+    try {
+      const { savePhotoToDrive, PHOTOS_FOLDER } = await import("@/lib/saveToDrive");
+      await savePhotoToDrive({ url: shot.url, name: shot.file.name }, PHOTOS_FOLDER);
+      toast("Saved a copy in Drive → Photos", "success");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't save to Drive", "error");
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  /** the doodle/text editor hands back a flattened photo: it becomes the shot (and re-saves when auto-save is on) */
+  const applyEdit = (f: File) => {
+    setEditOpen(false);
+    if (!shot) return;
+    let url = "";
+    try {
+      url = URL.createObjectURL(f);
+    } catch {
+      /* preview only */
+    }
+    setShot({ ...shot, file: f, url });
+    setSaved(null);
+    setLastMeta((m) => (m ? { ...m, name: f.name, bytes: f.size } : m));
+    if (prefsRef.current.autoSave && !shot.live) void begin(f, shot.durationMs);
+    else setPhase("idle");
+    toast("Edited photo ready");
+  };
+
+  const openSession = (it: { file: File; video: boolean }) => {
+    stop();
+    shotIdRef.current = crypto.randomUUID();
+    let url = "";
+    try {
+      url = URL.createObjectURL(it.file);
+    } catch {
+      /* preview only */
+    }
+    setShot({ file: it.file, url, video: it.video, durationMs: null });
+    setSaved(null);
+    setPhase("idle");
+    setLastMeta({ name: it.file.name, bytes: it.file.size, mime: it.file.type || null, when: new Date() });
+  };
+
+  const removeSession = (it: { url: string }) => {
+    setSession((s) => s.filter((x) => x.url !== it.url));
+    try {
+      URL.revokeObjectURL(it.url);
+    } catch {
+      /* ignore */
+    }
+  };
+
   const shutterOuter = prefs.bigShutter ? "size-[92px]" : compact ? "size-[62px]" : "size-[76px]";
   const shutterInner = prefs.bigShutter ? "size-[68px]" : compact ? "size-[44px]" : "size-14";
   const chats = useApp((s) => s.chatList);
   const state = useApp.getState();
-  const mirrored = facing === "user";
+  // true view: the front preview mirrors only when the Selfies setting says Mirrored, so the preview matches the saved photo
+  const mirrored = facing === "user" && mirror;
 
   return (
     <div className="fixed inset-0 z-[90] flex flex-col bg-black text-white">
@@ -1451,7 +1803,7 @@ export default function SnapCamera({
                   muted
                   autoPlay
                   className={cn("h-full w-full object-cover", mirrored && "-scale-x-100")}
-                  style={{ filter: fx.css === "none" ? undefined : fx.css }}
+                  style={{ filter: [fx.css !== "none" ? fx.css : "", night ? "brightness(1.22) contrast(1.04) saturate(1.08)" : ""].filter(Boolean).join(" ") || undefined }}
                 />
               </div>
               {avatarOn && (
@@ -1495,6 +1847,33 @@ export default function SnapCamera({
                   <span className="text-[120px] font-black leading-none drop-shadow-[0_4px_24px_rgba(0,0,0,.8)]">{countdown}</span>
                 </div>
               )}
+              {busySeq && (
+                <div className="pointer-events-none absolute left-1/2 top-2 z-[9] -translate-x-1/2 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-black shadow-lg">{busySeq}</div>
+              )}
+              {qrOn && (
+                <div className="pointer-events-none absolute inset-0 z-[6] grid place-items-center">
+                  <div className="aspect-square w-3/5 rounded-3xl border-2 border-dashed border-white/80 shadow-[0_0_0_999px_rgba(0,0,0,.35)]" />
+                  <span className="absolute bottom-[16%] rounded-full bg-black/60 px-3 py-1 text-[11px] font-bold">Point at a QR code…</span>
+                </div>
+              )}
+              {placed.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-label={`Placed sticker ${s.emoji}${panel === "pro" ? " — drag to move" : ""}`}
+                  className={cn("absolute z-[8] -translate-x-1/2 -translate-y-1/2 select-none leading-none", panel === "pro" ? "cursor-grab touch-none" : "pointer-events-none")}
+                  style={{ left: `${s.x * 100}%`, top: `${s.y * 100}%`, fontSize: Math.max(20, Math.round(s.size * (box?.w ?? 320))) }}
+                  onPointerDown={(e) => dragPlaced(e, s.id)}
+                >
+                  {s.emoji}
+                </button>
+              ))}
+              {histOn && !avatarOn && <Histogram videoRef={videoRef} active={ready && !shot} />}
+              {voiceShutter && (
+                <span className="pointer-events-none absolute bottom-2 right-2 z-[6] inline-flex items-center gap-1 rounded-full bg-rose-600/90 px-2.5 py-1 text-[10px] font-bold">
+                  <Mic className="size-3" /> Say “cheese”
+                </span>
+              )}
               {target && (
                 <button type="button" onClick={() => setTarget(null)} aria-label={`Stop sending to ${target.username}`} className="absolute left-1/2 top-2 z-[8] -translate-x-1/2 whitespace-nowrap rounded-full bg-emerald-400 px-3 py-1 text-[11px] font-extrabold text-black">
                   To @{target.username} ✕
@@ -1524,6 +1903,14 @@ export default function SnapCamera({
               <button type="button" aria-expanded={panel === "presets"} onClick={() => setPanel((p) => p === "presets" ? null : "presets")} className={cn("flex min-h-10 shrink-0 flex-col items-center justify-center rounded-xl px-1 text-[10px] font-semibold", panel === "presets" ? "bg-white text-black" : "bg-black/60 text-white")} aria-label="Camera Presets">
                 <Images className="size-4" /> Presets
               </button>
+              <Tool label="Pro tools" on={panel === "pro" || beauty > 0 || portrait || night || burst > 0} onClick={() => setPanel((p) => (p === "pro" ? null : "pro"))}>
+                <Wand2 className="size-5" />
+              </Tool>
+              {!avatarOn && (
+                <Tool label="Scan a QR code" on={qrOn} onClick={() => { setQrHit(null); setQrOn((v) => !v); }}>
+                  <QrCode className="size-5" />
+                </Tool>
+              )}
               <Tool label="Caption and frames" on={panel === "caption" || !!caption || !!sticker || overlay !== "none"} onClick={() => setPanel((p) => (p === "caption" ? null : "caption"))}>
                 <Type className="size-5" />
               </Tool>
@@ -1781,6 +2168,145 @@ export default function SnapCamera({
               </PanelBox>
             )}
 
+            {panel === "pro" && (
+              <PanelBox title="Pro tools" onClose={() => setPanel(null)}>
+                <Row label="Beauty">
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={beauty}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setBeauty(v);
+                      store.set("snap.beauty", String(v));
+                    }}
+                    className="w-full accent-white"
+                    aria-label="Skin smoothing"
+                  />
+                  <span className="shrink-0 text-white/60 tabular-nums">{beauty}%</span>
+                </Row>
+                <Row label="Look">
+                  <Chip
+                    on={portrait}
+                    onClick={() => {
+                      setPortrait(!portrait);
+                      store.set("snap.portrait", portrait ? "0" : "1");
+                    }}
+                  >
+                    Portrait blur
+                  </Chip>
+                  <Chip
+                    on={night}
+                    onClick={() => {
+                      setNight(!night);
+                      store.set("snap.night", night ? "0" : "1");
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <Moon className="size-3.5" /> Night boost
+                    </span>
+                  </Chip>
+                  <Chip on={prefs.silentShutter} onClick={() => setPrefs({ silentShutter: !prefs.silentShutter })}>
+                    <span className="inline-flex items-center gap-1">
+                      <VolumeX className="size-3.5" /> Silent
+                    </span>
+                  </Chip>
+                </Row>
+                <Row label="Capture">
+                  <Chip on={burst > 0} onClick={() => {
+                    const n = nextBurst(burst);
+                    setBurst(n);
+                    store.set("snap.burst", String(n));
+                  }}>
+                    Burst {burst ? `${burst}×` : "off"}
+                  </Chip>
+                  <Chip on={false} onClick={() => void runBooth()}>
+                    <span className="inline-flex items-center gap-1">
+                      <Film className="size-3.5" /> Photobooth
+                    </span>
+                  </Chip>
+                  <Chip on={voiceShutter} onClick={() => setVoiceShutter((v) => !v)}>
+                    <span className="inline-flex items-center gap-1">
+                      <Mic className="size-3.5" /> Voice shutter
+                    </span>
+                  </Chip>
+                </Row>
+                <Row label="Guides">
+                  <Chip
+                    on={histOn}
+                    onClick={() => {
+                      setHistOn(!histOn);
+                      store.set("snap.hist", histOn ? "0" : "1");
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <ChartColumn className="size-3.5" /> Histogram
+                    </span>
+                  </Chip>
+                  <Chip on={qrOn} onClick={() => { setQrHit(null); setQrOn((v) => !v); }}>
+                    <span className="inline-flex items-center gap-1">
+                      <QrCode className="size-3.5" /> QR scan
+                    </span>
+                  </Chip>
+                </Row>
+                <div className="space-y-1.5">
+                  <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Place a sticker">
+                    {PLACED_STICKER_EMOJI.map((e) => (
+                      <button
+                        key={e}
+                        type="button"
+                        aria-label={`Place sticker ${e}`}
+                        onClick={() =>
+                          setPlaced((list) =>
+                            list.length >= MAX_PLACED_STICKERS
+                              ? list
+                              : [...list, { id: crypto.randomUUID(), emoji: e, x: 0.3 + 0.14 * (list.length % 4), y: 0.3 + 0.12 * (list.length % 3), size: 0.2 }],
+                          )
+                        }
+                        className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-base"
+                      >
+                        {e}
+                      </button>
+                    ))}
+                  </div>
+                  {placed.length > 0 && (
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <span className="text-white/60">Drag stickers on the preview to place them — they're baked into the photo.</span>
+                      <button type="button" onClick={() => setPlaced((list) => list.slice(0, -1))} className="shrink-0 font-semibold text-white/80 underline">
+                        Undo
+                      </button>
+                      <button type="button" onClick={() => setPlaced([])} className="shrink-0 font-semibold text-white/80 underline">
+                        Clear
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <p className="text-white/40">Beauty, Portrait blur and Night boost are baked into photos. Portrait blur is a simulation — the centre stays sharp, the edges soften. Voice shutter needs Chrome or Edge.</p>
+              </PanelBox>
+            )}
+
+            {!recording && session.length > 0 && (
+              <div className="mb-2 flex gap-1.5 overflow-x-auto pb-0.5" aria-label="Captured in this session">
+                {session.map((it) => (
+                  <span key={it.url} className="relative shrink-0">
+                    <button type="button" onClick={() => openSession(it)} aria-label={`View ${it.file.name}`} className="block size-11 overflow-hidden rounded-lg ring-1 ring-white/25">
+                      {it.video ? (
+                        <video src={it.url} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={it.url} alt="" className="h-full w-full object-cover" />
+                      )}
+                    </button>
+                    <button type="button" onClick={() => removeSession(it)} aria-label="Remove from this session strip" className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-black/80 text-[9px] font-bold ring-1 ring-white/40">
+                      ✕
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
             {!recording && (
               <div className={cn("flex items-center justify-center gap-1 text-xs font-bold", compact ? "mb-1.5" : "mb-3")}>
                 {(["photo", "video"] as Mode[]).map((m) => (
@@ -1884,11 +2410,59 @@ export default function SnapCamera({
                   Download
                 </button>
               )}
+              <Act icon={<Info className="size-5" />} label="Details" onClick={() => setDetailsOpen(true)} />
+              {!shot.video && !shot.live && <Act icon={<Pencil className="size-5" />} label="Draw & text" onClick={() => setEditOpen(true)} />}
+              {!shot.live && <Act icon={<Sparkles className="size-5" />} label={gramBusy === "story" ? "Posting…" : "To Story"} onClick={() => void sendToGram("story")} disabled={!!gramBusy} />}
+              {!shot.live && <Act icon={<LayoutGrid className="size-5" />} label={gramBusy === "post" ? "Posting…" : "To Gram"} onClick={() => void sendToGram("post")} disabled={!!gramBusy} />}
+              {!shot.live && <Act icon={<Save className="size-5" />} label={driveBusy ? "Saving…" : "To Drive"} onClick={() => void saveCopyToDrive()} disabled={driveBusy} />}
               <Act icon={<Trash2 className="size-5" />} label={delArmed ? "Tap again" : "Delete"} onClick={() => void discard()} disabled={!saved} />
             </div>
           </div>
         </>
       )}
+
+      {detailsOpen && lastMeta && (
+        <Sheet title="Capture details" onClose={() => setDetailsOpen(false)}>
+          <div className="space-y-1.5 px-4 py-3">
+            {captureDetails(lastMeta).map((r) => (
+              <div key={r.label} className="flex items-baseline justify-between gap-4 text-sm">
+                <span className="shrink-0 text-white/50">{r.label}</span>
+                <span className="min-w-0 truncate font-semibold">{r.value}</span>
+              </div>
+            ))}
+            <p className="pt-2 text-xs leading-relaxed text-white/40">
+              What Snap knows from this device — phone-style EXIF isn't embedded. When location tags are on, the place is kept in the file's Drive note instead.
+            </p>
+          </div>
+        </Sheet>
+      )}
+      {editOpen && shot && !shot.video && !shot.live && <SnapEdit file={shot.file} onClose={() => setEditOpen(false)} onApply={applyEdit} />}
+      {qrHit &&
+        (() => {
+          const a = qrAction(qrHit);
+          return (
+            <Sheet title="QR code scanned" onClose={() => setQrHit(null)}>
+              <div className="space-y-3 px-4 py-3">
+                <p className="break-all rounded-xl bg-white/5 px-3 py-2 text-sm">{a.text}</p>
+                <div className="flex flex-wrap gap-2">
+                  {a.href && (
+                    <a href={a.href} target={a.kind === "url" ? "_blank" : undefined} rel="noreferrer" className="rounded-full bg-white px-4 py-2 text-sm font-bold text-black">
+                      {a.label}
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void copyText(a.text).then((ok) => toast(ok ? "Copied" : a.text, "success"))}
+                    className="rounded-full bg-white/15 px-4 py-2 text-sm font-bold"
+                  >
+                    {a.href ? "Copy instead" : a.label}
+                  </button>
+                </div>
+                <p className="text-xs text-white/40">Check links before opening them — a QR code can point anywhere.</p>
+              </div>
+            </Sheet>
+          );
+        })()}
 
       {picker && (
         <Sheet title="Send to…" onClose={() => setPicker(false)}>
@@ -2037,6 +2611,61 @@ function PackCanvas({ deco }: { deco: DecoAll }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return <canvas ref={ref} className="absolute inset-0 size-full" data-testid="pack-preview" />;
+}
+
+/** Live RGB histogram over the preview, redrawn a few times a second from a tiny copy of the frame. */
+function Histogram({ videoRef, active }: { videoRef: React.RefObject<HTMLVideoElement | null>; active: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [hint, setHint] = useState("");
+  useEffect(() => {
+    if (!active) return;
+    const tiny = document.createElement("canvas");
+    tiny.width = 96;
+    tiny.height = 54;
+    const tc = tiny.getContext("2d", { willReadFrequently: true });
+    if (!tc) return;
+    let dead = false;
+    const iv = setInterval(() => {
+      const v = videoRef.current;
+      const out = ref.current;
+      if (!v || !v.videoWidth || !out || dead) return;
+      tc.drawImage(v, 0, 0, tiny.width, tiny.height);
+      let img: ImageData;
+      try {
+        img = tc.getImageData(0, 0, tiny.width, tiny.height);
+      } catch {
+        return;
+      }
+      const hst = histogramBins(img.data);
+      const g = out.getContext("2d");
+      if (!g) return;
+      g.clearRect(0, 0, out.width, out.height);
+      const bw = out.width / hst.r.length;
+      const draw = (arr: number[], color: string) => {
+        g.fillStyle = color;
+        arr.forEach((val, i) => {
+          const bh = val * (out.height - 3);
+          if (bh > 0.5) g.fillRect(i * bw, out.height - bh, Math.ceil(bw), bh);
+        });
+      };
+      g.globalCompositeOperation = "lighter";
+      draw(hst.r, "rgba(255,70,70,.55)");
+      draw(hst.g, "rgba(70,255,130,.45)");
+      draw(hst.b, "rgba(90,150,255,.55)");
+      g.globalCompositeOperation = "source-over";
+      setHint(exposureHint(meanLuminance(img.data)));
+    }, 300);
+    return () => {
+      dead = true;
+      clearInterval(iv);
+    };
+  }, [active, videoRef]);
+  return (
+    <div className="absolute bottom-2 left-2 z-[6] rounded-lg bg-black/55 p-1.5 backdrop-blur">
+      <canvas ref={ref} width={96} height={40} className="block" aria-label="Live histogram" />
+      {hint && <div className="mt-0.5 max-w-[130px] text-[9px] font-semibold leading-tight text-amber-300">{hint}</div>}
+    </div>
+  );
 }
 
 const line = (dir: "right" | "bottom", at: number) => `linear-gradient(to ${dir}, transparent ${at - 0.15}%, #fff ${at}%, transparent ${at + 0.15}%)`;

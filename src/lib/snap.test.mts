@@ -149,14 +149,16 @@ import { cleanCaption, stampText, overlayKey, stickerKey, hasDeco, SNAP_OVERLAYS
 import { SCENES, normalizeSceneKey, sceneByKey, coverRect, avatarSize, legsOf, shade, bodyLayout, PANTS_LABEL, SHOES_LABEL } from "./snapScenes.ts";
 import { PANTS, SHOES, DEFAULT_AVATAR, normalizeAvatar } from "./vavatar.ts";
 
-test("self-timer cycles off → 3 → 10 → off and rejects junk", () => {
-  assert.deepEqual([...SNAP_TIMERS], [0, 3, 10]);
+test("self-timer cycles off → 3 → 5 → 10 → off and rejects junk", () => {
+  assert.deepEqual([...SNAP_TIMERS], [0, 3, 5, 10]);
   assert.equal(nextTimer(0), 3);
-  assert.equal(nextTimer(3), 10);
+  assert.equal(nextTimer(3), 5);
+  assert.equal(nextTimer(5), 10);
   assert.equal(nextTimer(10), 0);
   assert.equal(nextTimer(7), 3);
   assert.equal(parseTimer("10"), 10);
-  assert.equal(parseTimer("5"), 0);
+  assert.equal(parseTimer("5"), 5);
+  assert.equal(parseTimer("7"), 0);
   assert.equal(parseTimer(null), 0);
   assert.equal(SNAP_EXPIRY[0].hours, 1);
 });

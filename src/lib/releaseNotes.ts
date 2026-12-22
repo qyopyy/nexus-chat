@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.54.0",
+  version: "1.55.0",
   items: [
+    {
+      title: "Nexus Snap Pro: 20 camera upgrades 📸",
+      body: "The Snap camera gains a Pro toolbox (the wand button): a live RGB histogram with exposure hints, Beauty skin-smoothing and Night boost baked into the photo, a simulated Portrait blur (centre sharp, edges soft), burst mode (3/5/10 frames — the rest save themselves), a photobooth that stitches 4 counted-down frames into one classic strip, and draggable emoji stickers that are burned into the shot exactly where you place them. Selfies get true view — the preview now matches the Natural/Mirrored setting — plus a 5-second timer and the Gram-ready 4:5 ratio.",
+    },
+    {
+      title: "Snap: scan, speak, draw ✍️",
+      body: "Point the camera at a QR code to open or copy what it holds (Chrome/Edge), or turn on the voice shutter and say “cheese”. After the shot you can Draw & text on the photo before sending, check its capture details, post it straight to your Gram story or feed, or save an extra copy into Drive → Photos. The camera keeps a filmstrip of this session's captures for quick re-opening, a Silent shutter switch kills sound, vibration and screen flash in one tap, and the Snap gallery grows an On this day memories row plus a collage maker that stitches 2–4 photos into one square.",
+    },
     {
       title: "The blue sparkle button is gone ✨🚫",
       body: "The floating Nexus Guide button that hovered over Gram, Drive and Settings is removed. The Guide still lives in the sidebar card, in Apps, and on Ctrl/⌘ J — it just doesn't float over your content anymore.",

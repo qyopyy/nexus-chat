@@ -18,6 +18,7 @@ export type SnapPrefs = {
   nativeCamera: boolean;
   doubleTapFlip: boolean;
   shutterSound: boolean;
+  silentShutter: boolean;
   timerBeep: boolean;
   haptics: boolean;
   levelGuide: boolean;
@@ -64,6 +65,7 @@ export const DEFAULT_PREFS: SnapPrefs = {
   nativeCamera: false,
   doubleTapFlip: true,
   shutterSound: false,
+  silentShutter: false,
   timerBeep: true,
   haptics: true,
   levelGuide: false,

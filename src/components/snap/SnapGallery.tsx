@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, Copy, Download, MessageSquarePlus, Play, Radar, Send, Trash2, UserPlus } from "lucide-react";
+import { ChevronLeft, Copy, Download, LayoutGrid, MessageSquarePlus, Play, Radar, Send, Trash2, UserPlus } from "lucide-react";
 import { toast, useApp, conversationTitle } from "@/store/app";
-import { listVault, removeVault, vaultUrl, type VaultFile } from "@/lib/protect";
+import { listVault, removeVault, uploadVault, vaultUrl, type VaultFile } from "@/lib/protect";
 import { SNAP_FOLDER, formatDuration, isVideoMime } from "@/lib/snap";
+import { captureDetails, collageLayout, memoryLabel, onThisDay } from "@/lib/snapPro";
 import { snapLink, sendSnapToChat } from "@/lib/snapShare";
 import { cn } from "@/lib/utils";
 import SnapShareSheet from "./SnapShareSheet";
@@ -21,6 +22,69 @@ export default function SnapGallery({ onClose, expiry, chatId, onAttachFile }: {
   const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState<VaultFile | null>(null);
   const [loadErr, setLoadErr] = useState("");
+  const [picking, setPicking] = useState(false); // collage selection mode
+  const [picked, setPicked] = useState<VaultFile[]>([]);
+  const [collaging, setCollaging] = useState(false);
+
+  const memories = useMemo(() => (files ? onThisDay(files.filter((f) => !isVid(f)), new Date()) : []), [files]);
+
+  const togglePick = (f: VaultFile) => {
+    if (isVid(f)) return toast("Collages use photos — videos can't join yet");
+    setPicked((p) => (p.some((x) => x.id === f.id) ? p.filter((x) => x.id !== f.id) : p.length >= 4 ? p : [...p, f]));
+  };
+
+  /** stitch the picked photos into one square collage and save it back to the Snap folder */
+  const makeCollage = async () => {
+    if (picked.length < 2 || collaging) return;
+    setCollaging(true);
+    try {
+      const size = 1200;
+      const { cells, gap } = collageLayout(picked.length, size);
+      const cv = document.createElement("canvas");
+      cv.width = size;
+      cv.height = size;
+      const g = cv.getContext("2d");
+      if (!g) throw new Error("no canvas");
+      g.fillStyle = "#0a0a10";
+      g.fillRect(0, 0, size, size);
+      for (let i = 0; i < picked.length; i++) {
+        const u = await vaultUrl(picked[i]);
+        if (!u) throw new Error("One photo couldn't load");
+        const img = await new Promise<HTMLImageElement>((res, rej) => {
+          const im = new Image();
+          im.crossOrigin = "anonymous";
+          im.onload = () => res(im);
+          im.onerror = rej;
+          im.src = u;
+        });
+        const cell = cells[i];
+        // cover-fit the photo into its cell
+        const scale = Math.max(cell.w / img.naturalWidth, cell.h / img.naturalHeight);
+        const dw = img.naturalWidth * scale;
+        const dh = img.naturalHeight * scale;
+        g.save();
+        g.beginPath();
+        g.rect(cell.x, cell.y, cell.w, cell.h);
+        g.clip();
+        g.drawImage(img, cell.x + (cell.w - dw) / 2, cell.y + (cell.h - dh) / 2, dw, dh);
+        g.restore();
+        void gap;
+      }
+      const blob = await new Promise<Blob | null>((res) => cv.toBlob(res, "image/jpeg", 0.92));
+      if (!blob) throw new Error("Couldn't build the collage");
+      const name = `snap-collage-${new Date().toISOString().slice(0, 10)}.jpg`;
+      const saved = await uploadVault(new File([blob], name, { type: "image/jpeg" }), SNAP_FOLDER, undefined, { kind: "artwork", note: "Nexus Snap collage" });
+      setFiles((x) => [saved, ...(x ?? [])]);
+      setPicked([]);
+      setPicking(false);
+      setOpen(saved);
+      toast("Collage saved to your Drive", "success");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't make the collage", "error");
+    } finally {
+      setCollaging(false);
+    }
+  };
 
   useEffect(() => {
     let live = true;
@@ -54,7 +118,17 @@ export default function SnapGallery({ onClose, expiry, chatId, onAttachFile }: {
           <ChevronLeft className="size-5" />
         </button>
         <b className="flex-1 text-center text-sm tracking-wide">GALLERY</b>
-        <span className="size-10" />
+        <button
+          type="button"
+          onClick={() => {
+            setPicking((v) => !v);
+            setPicked([]);
+          }}
+          aria-pressed={picking}
+          className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold", picking ? "bg-white text-black" : "bg-white/10 hover:bg-white/20")}
+        >
+          <LayoutGrid className="size-4" /> Collage
+        </button>
       </header>
       <div className="flex justify-center gap-1.5 pb-2 text-xs">
         {(["all", "photos", "videos"] as Filter[]).map((k) => (
@@ -67,12 +141,51 @@ export default function SnapGallery({ onClose, expiry, chatId, onAttachFile }: {
         {files === null && <p className="p-6 text-center text-sm text-white/60">Loading…</p>}
         {loadErr && <p className="p-6 text-center text-sm text-rose-300">{loadErr}</p>}
         {files && !loadErr && shown.length === 0 && <p className="p-6 text-center text-sm text-white/60">{files.length === 0 ? "Nothing yet. Take your first snap." : "Nothing in this filter."}</p>}
+        {filter === "all" && !picking && memories.length > 0 && (
+          <div className="mb-3 px-1">
+            <div className="flex items-baseline gap-2 px-1 pb-1.5">
+              <b className="text-xs tracking-wide">✨ ON THIS DAY</b>
+              <span className="text-[10px] text-white/45">from your Snap vault</span>
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {memories.map((f) => (
+                <span key={f.id} className="relative w-24 shrink-0">
+                  <Tile f={f} onOpen={() => setOpen(f)} />
+                  <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent px-1.5 pb-1 pt-4 text-[9px] font-bold">{memoryLabel(f.created_at, new Date())}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+        {picking && <p className="px-2 pb-2 text-center text-xs text-white/60">Tap 2–4 photos to stitch into one collage. {picked.length} picked.</p>}
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 md:grid-cols-5">
           {shown.map((f) => (
-            <Tile key={f.id} f={f} onOpen={() => setOpen(f)} />
+            <span key={f.id} className="relative">
+              <Tile f={f} onOpen={() => (picking ? togglePick(f) : setOpen(f))} />
+              {picking && picked.some((x) => x.id === f.id) && (
+                <span className="pointer-events-none absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-white text-[11px] font-black text-black">{picked.findIndex((x) => x.id === f.id) + 1}</span>
+              )}
+            </span>
           ))}
         </div>
       </div>
+      {picking && (
+        <div className="flex gap-2 px-4 pb-safe-2 pt-2">
+          <button type="button" onClick={() => void makeCollage()} disabled={picked.length < 2 || collaging} className="flex-1 rounded-full bg-white py-2.5 text-sm font-bold text-black disabled:opacity-40">
+            {collaging ? "Building…" : `Make collage (${picked.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPicking(false);
+              setPicked([]);
+            }}
+            className="rounded-full bg-white/10 px-4 py-2.5 text-sm font-bold"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
       {open && (
         <Viewer
           f={open}
@@ -220,6 +333,18 @@ function Viewer({
           ) : (
             <DrivePhotoPresets key={f.id} file={f} src={url} onSaved={onSavedCopy} />
           ))}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-0.5 px-4 pt-2 text-[11px] text-white/50">
+        {captureDetails({ name: f.name, bytes: f.bytes, mime: f.mime, when: f.created_at, durationMs: f.duration_ms }).map((r) => (
+          <span key={r.label}>
+            {r.label}: <b className="text-white/80">{r.value}</b>
+          </span>
+        ))}
+        {f.note && (
+          <span>
+            Note: <b className="text-white/80">{f.note}</b>
+          </span>
+        )}
       </div>
       <div className="grid grid-cols-4 gap-2 px-4 pb-safe-2 pt-3 sm:grid-cols-7">
         <Act icon={<UserPlus className="size-5" />} label="To a user" onClick={() => setShare(true)} />
