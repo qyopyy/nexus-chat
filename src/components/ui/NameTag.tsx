@@ -5,10 +5,23 @@ import { activePlan } from "@/lib/premium";
 import { useApp } from "@/store/app";
 import { ROLE_INFO, type SiteRole } from "@/lib/theme";
 import { cn } from "@/lib/utils";
-import { isDefaultNameStyle, nameStyleProps, normalizeNameStyle } from "@/lib/profileStyle";
+import { isDefaultNameStyle, nameLetters, nameStyleProps, normalizeNameStyle } from "@/lib/profileStyle";
 import type { Badge } from "@/lib/types";
 
 const EMPTY: string[] = [];
+
+/** Per-letter spans for the Wave name effect (delay stagger via --i). */
+export function FxLetters({ text }: { text: string }) {
+  return (
+    <>
+      {nameLetters(text).map((l) => (
+        <span key={l.index} className="namefx-letter" style={{ "--i": l.index } as React.CSSProperties}>
+          {l.ch}
+        </span>
+      ))}
+    </>
+  );
+}
 
 /** Role badge + granted badges, sorted by priority */
 export function Badges({ userId, size = "sm", max = 6, className }: { userId: string; size?: "sm" | "md" | "lg"; max?: number; className?: string }) {
@@ -100,6 +113,7 @@ export default function NameTag({
   const nameStyle = normalizeNameStyle(p?.name_style);
   const styled = !isDefaultNameStyle(nameStyle);
   const fx = styled ? nameStyleProps(nameStyle) : null;
+  const displayName = p?.display_name ?? "…";
   return (
     <span className={cn(wrap ? "flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5" : "inline-flex min-w-0 items-center gap-1", className)}>
       <span
@@ -107,7 +121,11 @@ export default function NameTag({
         className={cn("min-w-0 truncate", wrap && "max-w-full", styled ? fx?.className : info.nameClass)}
         style={styled ? (fx?.style as React.CSSProperties) : !info.nameClass && fallbackColor ? { color: fallbackColor } : undefined}
       >
-        {p?.display_name ?? "…"}
+        {styled && nameStyle.effect === "wave" ? (
+          <FxLetters text={displayName} />
+        ) : (
+          displayName
+        )}
       </span>
       {p?.is_bot && <span className="shrink-0 rounded bg-accent px-1 text-[9px] leading-[14px] font-black text-white">BOT</span>}
       {badges && (() => {
