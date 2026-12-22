@@ -585,6 +585,9 @@ export async function followList(userId: string, which: "followers" | "following
   return ids;
 }
 export async function changeUsername(name: string) {
+  // word-filter coverage for username changes (same list/rule as messages)
+  const { loadBlockedWords, findBlockedWord, BLOCKED_WORD_MESSAGE } = await import("./contentFilter");
+  if (findBlockedWord(name, await loadBlockedWords())) throw new Error(BLOCKED_WORD_MESSAGE);
   const { data, error } = await supabase.rpc("change_username", { p_username: name });
   if (error) throw new Error(errorText(error));
   const u = data as string;

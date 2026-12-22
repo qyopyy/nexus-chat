@@ -9,7 +9,9 @@ export const REPORT_REASONS = [
   { id: "spam", label: "Spam or ads" },
   { id: "harassment", label: "Harassment or bullying" },
   { id: "hate", label: "Hate speech" },
-  { id: "nsfw", label: "Sexual or graphic content" },
+  { id: "nsfw", label: "Sexual content" },
+  { id: "violence", label: "Violence or threats" },
+  { id: "self_harm", label: "Self-harm or suicide" },
   { id: "scam", label: "Scam, phishing or malware" },
   { id: "impersonation", label: "Pretending to be someone" },
   { id: "other", label: "Something else" },
@@ -25,6 +27,9 @@ export type Report = {
   excerpt: string | null;
   reason: ReportReason;
   details: string | null;
+  /** non-message content pointer (migration 20261222153000): e.g. kind "gram_post" / "drive_share", ref = id or URL */
+  content_kind: string | null;
+  content_ref: string | null;
   status: "open" | "resolved" | "dismissed";
   resolved_by: string | null;
   resolved_at: string | null;
@@ -32,11 +37,27 @@ export type Report = {
   created_at: string;
 };
 
-/** who/what the report dialog is about — opened from a message menu or a profile */
-export const useReportDialog = create<{ target: { messageId?: string; userId?: string; excerpt?: string; name?: string } | null }>(() => ({ target: null }));
-export const openReport = (target: { messageId?: string; userId?: string; excerpt?: string; name?: string }) => useReportDialog.setState({ target });
+/** who/what the report dialog is about — opened from a message menu, a profile, or a shared item */
+export type ReportTarget = { messageId?: string; userId?: string; excerpt?: string; name?: string; contentKind?: string; contentRef?: string };
+export const useReportDialog = create<{ target: ReportTarget | null }>(() => ({ target: null }));
+export const openReport = (target: ReportTarget) => useReportDialog.setState({ target });
 
-export async function fileReport(reason: ReportReason, details: string, target: { messageId?: string; userId?: string }) {
+export async function fileReport(reason: ReportReason, details: string, target: { messageId?: string; userId?: string; contentKind?: string; contentRef?: string }) {
+  // Prefer file_report2 (carries the content pointer for non-message items);
+  // until that migration is applied it doesn't exist yet, so fall back to the
+  // original RPC — a report must never be lost over a pending migration.
+  const v2 = await supabase.rpc("file_report2", {
+    p_reason: reason,
+    p_details: details,
+    p_message: target.messageId ?? null,
+    p_user: target.userId ?? null,
+    p_content_kind: target.contentKind ?? null,
+    p_content_ref: target.contentRef ?? null,
+  });
+  if (!v2.error) {
+    toast("Thanks — the Nexus team will review it", "success");
+    return true;
+  }
   const { error } = await supabase.rpc("file_report", { p_reason: reason, p_details: details, p_message: target.messageId ?? null, p_user: target.userId ?? null });
   if (error) {
     toast(errorText(error), "error");
@@ -178,7 +199,32 @@ export async function saveNotifPrefs(userId: string, p: NotifPrefs) {
   return !error;
 }
 
+/**
+ * Full in-app account deletion (Apple 5.1.1(v) / Google):
+ *  1. storage objects first — via the protected /api/account/delete route
+ *     (service role; removes the caller's objects from every user bucket),
+ *     falling back to deleting their Drive files client-side;
+ *  2. the delete_my_account RPC — verifies the typed username, refuses
+ *     owner/staff edge cases, deletes owned empty servers, then deletes the
+ *     auth.users row, which cascades the profile and all user-owned rows;
+ *  3. sign out everywhere on this device + wipe local state.
+ */
 export async function deleteMyAccount(confirmUsername: string) {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (token) {
+      const res = await fetch("/api/account/delete", { method: "POST", headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
+      if (!res?.ok) {
+        // fallback: remove this account's Drive (Vault) files with its own session
+        const { listVault, removeVaultMany } = await import("./protect");
+        const files = await listVault().catch(() => []);
+        if (files.length) await removeVaultMany(files).catch(() => false);
+      }
+    }
+  } catch {
+    /* storage cleanup is best-effort; the RPC below is the point of no return */
+  }
   const { error } = await supabase.rpc("delete_my_account", { p_confirm: confirmUsername });
   if (error) {
     toast(errorText(error), "error");

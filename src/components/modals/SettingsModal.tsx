@@ -24,9 +24,8 @@ import ColorPick from "@/components/ui/ColorPick";
 import { DECORATIONS, roleRank } from "@/lib/theme";
 import LanguagePicker from "@/components/LanguagePicker";
 import { useT } from "@/lib/i18n/store";
-import { ArtistAlertsBlock, NotificationPrefsBlock } from "./ExtraSettings";
+import { ArtistAlertsBlock, DeleteAccountBlock, NotificationPrefsBlock } from "./ExtraSettings";
 import ProfileExtras from "./ProfileExtras";
-import StatusStudio from "@/components/StatusStudio";
 import ProfileBackground from "@/components/profile/ProfileBackground";
 import NameTag from "@/components/ui/NameTag";
 import { supabase } from "@/lib/supabase";
@@ -306,7 +305,29 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
           ))}
         </div>
         <div className={cn("px-4 py-6 pb-safe-2 sm:block sm:px-10 sm:py-14", home && "hidden", section === "vavatar" ? "max-w-[1040px]" : "max-w-[740px]")}>
-          {section === "account" && <AccountSection />}
+          {section === "account" && (
+            <>
+              <AccountSection />
+              <div className="mt-8">
+                <H>About & legal</H>
+                <div className="flex flex-wrap gap-2 text-sm">
+                  <a href="/guidelines" target="_blank" rel="noreferrer" className="rounded-full bg-hover px-4 py-2 font-semibold hover:bg-white/15">
+                    Terms & Community Guidelines
+                  </a>
+                  <a href="/privacy" target="_blank" rel="noreferrer" className="rounded-full bg-hover px-4 py-2 font-semibold hover:bg-white/15">
+                    Privacy Policy
+                  </a>
+                  <a href="/contact" target="_blank" rel="noreferrer" className="rounded-full bg-hover px-4 py-2 font-semibold hover:bg-white/15">
+                    Contact support
+                  </a>
+                </div>
+                <p className="mt-2 text-xs text-sub">
+                  Support: <span className="font-mono">owner@qyopy.hu</span> · Nexus web 1.51.0
+                </p>
+              </div>
+              <DeleteAccountBlock />
+            </>
+          )}
           {section === "language" && (
             <>
               <H>{t("Change language")}</H>
@@ -480,17 +501,29 @@ function AccountSection() {
             <button
               disabled={!dirty || !name.trim()}
               onClick={() => {
-                const until = untilFor(clearAfter);
-                void updateMyProfile({ display_name: name.trim(), custom_status: status.trim() || null, bio: bio.trim() || null, ...(until !== undefined || !status.trim() ? { status_until: status.trim() ? (until ?? null) : null } : {}) });
-                setClearAfter("keep");
+                void (async () => {
+                  // word-filter coverage for display name / status / bio — same
+                  // list and whole-word rule as the message filter
+                  const { loadBlockedWords, findBlockedWordInFields, BLOCKED_WORD_MESSAGE } = await import("@/lib/contentFilter");
+                  const hit = findBlockedWordInFields(
+                    [
+                      { field: "Display name", text: name },
+                      { field: "Status", text: status },
+                      { field: "Bio", text: bio },
+                    ],
+                    await loadBlockedWords(),
+                  );
+                  if (hit) return toast(`${hit.field}: ${BLOCKED_WORD_MESSAGE}`, "error");
+                  const until = untilFor(clearAfter);
+                  void updateMyProfile({ display_name: name.trim(), custom_status: status.trim() || null, bio: bio.trim() || null, ...(until !== undefined || !status.trim() ? { status_until: status.trim() ? (until ?? null) : null } : {}) });
+                  setClearAfter("keep");
+                })();
               }}
               className="rounded-md bg-ok px-4 py-2 text-sm font-semibold text-white hover:bg-ok/85 disabled:opacity-40"
             >
               {t("Save Changes")}
             </button>
           </div>
-
-          <StatusStudio />
 
           <div>
             <Label>Profile style ✨</Label>

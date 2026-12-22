@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bookmark, ChevronLeft, ChevronRight, Download, EyeOff, Flag, Heart, Link2, MessageCircle, Ellipsis, Pencil, Repeat2, Rocket, Send, Share2, Trash2, X } from "lucide-react";
+import { Bookmark, ChevronLeft, ChevronRight, Download, EyeOff, Flag, HardDrive, Heart, Link2, MessageCircle, Ellipsis, Pencil, Repeat2, Rocket, Send, Share2, Trash2, X } from "lucide-react";
+import SaveToDriveSheet from "@/components/chat/SaveToDriveSheet";
 import { useApp, toast } from "@/store/app";
 import { myRank } from "@/lib/admin";
+import { REPORT_REASONS } from "@/lib/adminTools";
+import { unblockUser, useIsBlocked } from "@/lib/blocks";
 import { boostGramPost, can, isBoosted } from "@/lib/privileges";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
@@ -48,6 +51,8 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
   const [burst, setBurst] = useState(0);
   const [showComments, setShowComments] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [reportPick, setReportPick] = useState(false);
+  const [saveOpen, setSaveOpen] = useState(false);
   const [more, setMore] = useState(false);
   const [saved, setSaved] = useState(!!post.saved);
   const [boosted, setBoosted] = useState(false);
@@ -63,6 +68,7 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
   const viewed = useRef(false);
   const m = post.media[i];
   const mine = post.author_id === meId;
+  const authorBlocked = useIsBlocked(post.author_id);
 
   useEffect(() => {
     setLiked(!!post.liked);
@@ -114,6 +120,16 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
     }
     lastTap.current = now;
   };
+
+  if (authorBlocked && !mine)
+    return (
+      <article className="border-line/60 bg-chat px-4 py-3 text-sm text-sub sm:rounded-2xl sm:border">
+        Post hidden — you blocked this person.{" "}
+        <button className="font-semibold text-txt underline" onClick={() => void unblockUser(post.author_id)}>
+          Unblock
+        </button>
+      </article>
+    );
 
   return (
     <article className="overflow-hidden border-line/60 bg-chat sm:rounded-2xl sm:border">
@@ -202,17 +218,42 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
                   <Rocket className={cn("size-4", boosted && "text-[#eb459e]")} /> {boosted ? "Boosted (24h)" : "Boost (VIP)"}
                 </button>
               )}
-              {post.author_id !== meId && (
+              {m && m.type !== "video" && (
                 <button
-                  onClick={async () => {
+                  onClick={() => {
                     setMenu(false);
-                    const reason = prompt("Why are you reporting this post?");
-                    if (reason?.trim()) await reportPost(post.id, reason);
+                    setSaveOpen(true);
                   }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+                >
+                  <HardDrive className="size-4" /> Save to Drive
+                </button>
+              )}
+              {post.author_id !== meId && !reportPick && (
+                <button
+                  onClick={() => setReportPick(true)}
                   className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
                 >
                   <Flag className="size-4" /> Report
                 </button>
+              )}
+              {post.author_id !== meId && reportPick && (
+                <div className="border-t border-white/10 px-1 py-1">
+                  <p className="px-2 py-1 text-[11px] font-semibold tracking-wide text-white/50 uppercase">Report — why?</p>
+                  {REPORT_REASONS.map((r) => (
+                    <button
+                      key={r.id}
+                      onClick={async () => {
+                        setMenu(false);
+                        setReportPick(false);
+                        await reportPost(post.id, r.label);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+                    >
+                      <Flag className="size-3.5" /> {r.label}
+                    </button>
+                  ))}
+                </div>
               )}
               {(post.author_id === meId || (useApp.getState().profiles[meId ?? ""]?.site_role ?? "member") !== "member") && (
                 <button
@@ -422,6 +463,9 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
       </div>
       {showComments && <CommentsSheet post={post} commentCount={commentCount} onCount={setCommentCount} onClose={() => setShowComments(false)} />}
       <GramShare postId={post.id} open={share} onClose={() => setShare(false)} />
+      {saveOpen && m && (
+        <SaveToDriveSheet open={saveOpen} onClose={() => setSaveOpen(false)} source={{ url: mediaUrl(m.path), name: m.path.split("/").pop() ?? "gram-photo.jpg" }} />
+      )}
     </article>
   );
 }

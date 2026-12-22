@@ -155,7 +155,7 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
         if (cleanUser.length < 1) throw new Error("Pick a username.");
         if (password.length < 8) throw new Error("Password needs at least 8 characters.");
         if (password !== confirm) throw new Error("Passwords don't match.");
-        if (!agree) throw new Error("Please accept the community rules.");
+        if (!agree) throw new Error("Please accept the Terms & Community Guidelines.");
         const { error } = await supabase.functions.invoke("signup", {
           body: {
             email: email.trim(),
@@ -176,6 +176,9 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
         }
         const { error: loginErr } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (loginErr) throw loginErr;
+        // stamp the Terms + Guidelines acceptance on the new account
+        const { recordTermsAcceptance } = await import("@/lib/contentFilter");
+        await recordTermsAcceptance().catch(() => false);
         await enterMfaIfNeeded();
       }
     } catch (err) {
@@ -401,8 +404,20 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
                 </div>
                 <label className="flex cursor-pointer items-start gap-3 text-sm text-white/60">
                   <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 accent-accent" />
-                  I&apos;ll be respectful and follow the community rules. Staff can time out or ban accounts.
+                  <span>
+                    I agree to the Terms &amp; Community Guidelines and the Privacy Policy. Nexus has zero tolerance for abusive content — staff can remove content, time out or ban accounts.
+                  </span>
                 </label>
+                <p className="-mt-2 text-xs text-white/45">
+                  Read them:{" "}
+                  <a href="/guidelines" target="_blank" rel="noreferrer" className="text-accent hover:underline">
+                    Terms & Community Guidelines
+                  </a>{" "}
+                  ·{" "}
+                  <a href="/privacy" target="_blank" rel="noreferrer" className="text-accent hover:underline">
+                    Privacy Policy
+                  </a>
+                </p>
               </>
             )}
           </div>

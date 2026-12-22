@@ -384,6 +384,13 @@ export function PrivacySection() {
       <StreamerToggle />
       <Hr />
       <BlockedPeople />
+      <p className="mt-2 text-xs leading-relaxed text-sub">
+        Nexus also checks messages, usernames, display names, statuses and bios against a staff-managed list of banned words — anything on the list can&apos;t be sent or saved. Reports and blocking are covered by the{" "}
+        <a href="/guidelines" target="_blank" rel="noreferrer" className="underline">
+          Community Guidelines
+        </a>
+        .
+      </p>
       <Hr />
       <MutedWords />
       <Hr />
@@ -868,6 +875,9 @@ export function UsernamesField() {
           const v = clean(val);
           if (v.length < 1) return toast("Type a username", "error");
           void run(async () => {
+            // word-filter coverage for username claims (same list/rule as messages)
+            const { loadBlockedWords, findBlockedWord, BLOCKED_WORD_MESSAGE } = await import("@/lib/contentFilter");
+            if (findBlockedWord(v, await loadBlockedWords())) throw new Error(BLOCKED_WORD_MESSAGE);
             await claimUsername(v);
             setVal("");
           }, `@${v} is yours`);

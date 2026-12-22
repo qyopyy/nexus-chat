@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckSquare,
+  ChevronDown,
   Copy,
   Download,
   Eye,
@@ -13,6 +14,7 @@ import {
   Pause,
   Pencil,
   Play,
+  RotateCcw,
   Square,
   Trash2,
   Upload,
@@ -43,7 +45,9 @@ import {
   type VaultKind,
   type VaultShare,
 } from "@/lib/protect";
-import { breadcrumbs, clashingNames, cleanFolder, folderBytes, sameFolder } from "@/lib/driveFolders";
+import { breadcrumbs, cleanFolder, folderBytes, sameFolder } from "@/lib/driveFolders";
+import { UploadQueue, dedupeName, type UploadItem } from "@/lib/uploadQueue";
+import { beginUploadBusy } from "@/lib/updateGate";
 import { SHARE_BG_PRESETS, isHexColor, isShareImageUrl, shareBgCss, type ShareBg } from "@/lib/shareBg";
 
 const EXPIRY: [string, number | null][] = [
@@ -100,7 +104,11 @@ export default function Vault() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("newest");
-  const [ups, setUps] = useState<{ name: string; key: string; p: number }[]>([]);
+  const [qItems, setQItems] = useState<UploadItem<VaultFile>[]>([]);
+  const [hiddenQ, setHiddenQ] = useState<ReadonlySet<string>>(new Set());
+  const [optsOpen, setOptsOpen] = useState(false);
+  const queueRef = useRef<UploadQueue<VaultFile, { file: File; kind: VaultKind; artist?: string; folderName: string }> | null>(null);
+  const busyEndRef = useRef<(() => void) | null>(null);
   const [shareFor, setShareFor] = useState<VaultFile | null>(null);
   const [editFor, setEditFor] = useState<VaultFile | null>(null);
   const [preview, setPreview] = useState<{ f: VaultFile; url: string } | null>(null);
@@ -157,26 +165,72 @@ export default function Vault() {
       .sort((a, b) => sortFiles(a, b, sort));
   }, [files, folder, filter, q, sort]);
 
-  const add = async (list: FileList | File[]) => {
+  const ensureQueue = () => {
+    if (queueRef.current) return queueRef.current;
+    const q = new UploadQueue<VaultFile, { file: File; kind: VaultKind; artist?: string; folderName: string }>({
+      concurrency: 3,
+      upload: (p, _item, onProgress) =>
+        uploadVault(p.file, p.folderName, onProgress, {
+          kind: p.kind,
+          artist: p.artist,
+          title: p.file.name.replace(/\.[^.]+$/, "").slice(0, 200),
+        }),
+      onChange: (items) => setQItems(items),
+      // cancelled mid-flight: the upload still landed — remove the orphan row
+      onDiscarded: (_item, result) => void removeVault(result),
+    });
+    queueRef.current = q;
+    return q;
+  };
+
+  const add = (list: FileList | File[]) => {
     const batch = [...list];
-    const clashes = clashingNames(files ?? [], batch.map((file) => file.name), folder);
-    if (clashes.length) toast(`Already in this folder: ${clashes.slice(0, 3).join(", ")}. Uploading another copy.`, "info");
-    for (const f of batch) {
-      const key = `${f.name}:${f.size}:${f.lastModified}`;
-      setUps((u) => [...u, { name: f.name, key, p: 0 }]);
-      try {
-        const kind = uploadKind === "auto" ? guessVaultKind(f) : uploadKind;
-        await uploadVault(f, cleanFolder(folder), (p) => setUps((u) => u.map((x) => (x.key === key ? { ...x, p } : x))), {
-          kind,
-          artist: uploadArtist.trim() || undefined,
-          title: f.name.replace(/\.[^.]+$/, "").slice(0, 200),
-        });
-      } catch (e) {
-        toast(`${f.name}: ${(e as Error).message}`, "error");
-      }
-      setUps((u) => u.filter((x) => x.key !== key));
-    }
-    void load();
+    if (!batch.length) return;
+    const targetFolder = cleanFolder(folder);
+    // duplicate names in this folder (or earlier in this batch) get a (1) suffix
+    const taken = new Set((files ?? []).filter((f) => sameFolder(f.folder, targetFolder)).map((f) => f.name));
+    const q = ensureQueue();
+    q.add(
+      batch.map((f) => {
+        const name = dedupeName(f.name, taken);
+        const file = name === f.name ? f : new File([f], name, { type: f.type, lastModified: f.lastModified });
+        return {
+          name,
+          size: f.size,
+          payload: { file, kind: uploadKind === "auto" ? guessVaultKind(f) : uploadKind, artist: uploadArtist.trim() || undefined, folderName: targetFolder },
+        };
+      }),
+    );
+    const startsBusyPeriod = !busyEndRef.current;
+    if (startsBusyPeriod) busyEndRef.current = beginUploadBusy();
+    q.start();
+    if (startsBusyPeriod) watchSettled(q);
+  };
+
+  /** Hold the Gentle Updates upload-busy state until the queue drains, then refresh once + one summary toast. */
+  const watchSettled = (q: NonNullable<typeof queueRef.current>) => {
+    void q.whenSettled().then((s) => {
+      busyEndRef.current?.();
+      busyEndRef.current = null;
+      void load();
+      if (s.failed === 0 && s.cancelled === 0) toast(`${s.done} file${s.done === 1 ? "" : "s"} uploaded to Drive`, "success");
+      else toast(`Uploads finished: ${s.done} done${s.failed ? `, ${s.failed} failed` : ""}${s.cancelled ? `, ${s.cancelled} cancelled` : ""}`, s.failed ? "error" : "info");
+      // finished rows clear away; failures stay in the panel for retry
+      setHiddenQ((prev) => {
+        const n = new Set(prev);
+        for (const i of q.snapshot()) if (i.state !== "failed") n.add(i.id);
+        return n;
+      });
+    });
+  };
+
+  const retryItem = (id: string) => {
+    const q = queueRef.current;
+    if (!q) return;
+    const startsBusyPeriod = !busyEndRef.current;
+    if (startsBusyPeriod) busyEndRef.current = beginUploadBusy();
+    q.retry(id);
+    if (startsBusyPeriod) watchSettled(q);
   };
 
   const togglePlay = async (f: VaultFile) => {
@@ -248,40 +302,58 @@ export default function Vault() {
     { id: "docs", label: "Docs" },
   ];
 
+  const visibleQ = qItems.filter((i) => !hiddenQ.has(i.id));
+  const qDone = qItems.filter((i) => i.state === "done").length;
+  const qActive = qItems.some((i) => i.state === "queued" || i.state === "uploading");
+
   return (
-    <div className="space-y-4">
+    <div
+      className="relative space-y-4"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDrag(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDrag(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDrag(false);
+        if (e.dataTransfer.files?.length) add(e.dataTransfer.files);
+      }}
+    >
       <audio ref={audioRef} preload="none" className="hidden" />
 
-      <div className="overflow-hidden rounded-3xl p-5 text-white" style={{ background: "linear-gradient(135deg,#0f172a,#1e3a5f 45%,#0ea5e9 120%)" }}>
-        <div className="flex items-center gap-2 text-xs font-bold tracking-widest text-white/70 uppercase">
-          <Lock className="size-4" /> Nexus Drive
+      {drag && (
+        <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-2xl border-2 border-dashed border-accent bg-accent/10 text-sm font-bold text-accent">
+          Drop to upload{folder ? ` into “${folder}”` : ""}
         </div>
-        <div className="mt-1 text-2xl font-black">Private cloud · all formats</div>
-        <p className="mt-1 max-w-2xl text-sm text-white/80">
-          Google Drive–clean layout with Proton-style private share links. Upload any file type, preview media, and share with expiry, password, or download caps.
-        </p>
-        <div className="mt-4">
-          <div className="flex flex-wrap justify-between gap-2 text-xs font-semibold text-white/80">
-            <span>
-              {fmtBytes(usage.used)}
-              {unlimited ? " · Unlimited storage" : ` of ${vaultLimitLabel(usage.limit)}`} · {usage.files} files
-              {musicCount > 0 && (
-                <span className="text-white/60">
-                  {" "}
-                  · {musicCount} audio · {fmtBytes(musicBytes)}
-                </span>
-              )}
-            </span>
-            {!unlimited && tier < 4 && (
-              <button onClick={() => openModal("premium", needPlan(tier + 1).id)} className="underline">
-                Get more space
-              </button>
-            )}
-          </div>
-          <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/15">
-            <div className={cn("h-full rounded-full", pct > 90 ? "bg-[#ff6b6b]" : "bg-white")} style={{ width: `${pct}%` }} />
-          </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="flex items-center gap-2 text-base font-black">
+          <Lock className="size-4 text-accent" /> Nexus Drive
         </div>
+        <span className="text-xs text-sub">
+          {fmtBytes(usage.used)}
+          {unlimited ? " · Unlimited storage" : ` of ${vaultLimitLabel(usage.limit)}`} · {usage.files} files
+          {musicCount > 0 && (
+            <>
+              {" "}
+              · {musicCount} audio · {fmtBytes(musicBytes)}
+            </>
+          )}
+        </span>
+        {!unlimited && (
+          <div className="h-1.5 w-28 overflow-hidden rounded-full bg-white/10">
+            <div className={cn("h-full rounded-full", pct > 90 ? "bg-[#ff6b6b]" : "bg-accent")} style={{ width: `${pct}%` }} />
+          </div>
+        )}
+        {!unlimited && tier < 4 && (
+          <button onClick={() => openModal("premium", needPlan(tier + 1).id)} className="text-xs font-semibold text-accent underline">
+            Get more space
+          </button>
+        )}
       </div>
 
       {playing && (
@@ -307,59 +379,99 @@ export default function Vault() {
         </div>
       )}
 
-      <div
-        onDragOver={(e) => (e.preventDefault(), setDrag(true))}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDrag(false);
-          if (e.dataTransfer.files?.length) void add(e.dataTransfer.files);
-        }}
-        className={cn("rounded-2xl border-2 border-dashed p-5 text-center transition", drag ? "border-accent bg-accent/10" : "border-line")}
-      >
+      <div className="flex flex-wrap items-center gap-2">
         <input
           ref={pick}
           type="file"
           multiple
           accept="*/*"
           hidden
-          onChange={(e) => (e.target.files?.length && void add(e.target.files), (e.target.value = ""))}
+          onChange={(e) => (e.target.files?.length && add(e.target.files), (e.target.value = ""))}
         />
-        <div className="mb-3 flex flex-wrap items-center justify-center gap-2 text-left">
-          <label className="text-xs text-sub">
-            Upload as{" "}
-            <select value={uploadKind} onChange={(e) => setUploadKind(e.target.value as VaultKind | "auto")} className="ml-1 rounded-full border border-line bg-side px-2 py-1 text-xs text-txt outline-none">
-              <option value="auto">Auto-detect</option>
-              {VAULT_KINDS.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.emoji} {k.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <input
-            value={uploadArtist}
-            onChange={(e) => setUploadArtist(e.target.value.slice(0, 120))}
-            placeholder="Artist credit (optional)"
-            className="min-w-[10rem] flex-1 rounded-full border border-line bg-transparent px-3 py-1.5 text-xs outline-none focus:border-accent"
-          />
-        </div>
-        <button onClick={() => pick.current?.click()} className="inline-flex items-center gap-1.5 rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white">
+        <button onClick={() => pick.current?.click()} className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-bold text-white">
           <Upload className="size-4" /> Upload files
         </button>
-        <p className="mt-2 text-xs text-sub">
-          or drop them here{folder ? ` — into “${folder}”` : ""} · any format · unlimited storage · private share links
-        </p>
-        {ups.map((u) => (
-          <div key={u.key} className="mx-auto mt-2 max-w-md text-left text-xs">
-            <div className="truncate">{u.name}</div>
-            <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-black/30">
-              <div className="h-full bg-accent transition-all" style={{ width: `${u.p * 100}%` }} />
+        <div className="relative">
+          <button onClick={() => setOptsOpen((v) => !v)} className="inline-flex items-center gap-1 rounded-full bg-hover px-3 py-2 text-xs font-semibold hover:bg-active">
+            Upload options <ChevronDown className="size-3.5" />
+          </button>
+          {optsOpen && (
+            <div className="absolute top-full left-0 z-20 mt-1.5 w-72 space-y-2 rounded-2xl border border-line bg-side p-3 shadow-2xl">
+              <label className="block text-xs text-sub">
+                Upload as
+                <select value={uploadKind} onChange={(e) => setUploadKind(e.target.value as VaultKind | "auto")} className="mt-1 w-full rounded-lg border border-line bg-rail px-2 py-1.5 text-xs text-txt outline-none">
+                  <option value="auto">Auto-detect</option>
+                  {VAULT_KINDS.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.emoji} {k.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <input
+                value={uploadArtist}
+                onChange={(e) => setUploadArtist(e.target.value.slice(0, 120))}
+                placeholder="Artist credit (optional)"
+                className="w-full rounded-lg border border-line bg-transparent px-3 py-1.5 text-xs outline-none focus:border-accent"
+              />
+              <p className="text-[11px] text-faint">Applies to the next files you add.</p>
             </div>
-          </div>
-        ))}
+          )}
+        </div>
+        <span className="text-xs text-sub">or drop files anywhere on this page{folder ? ` — into “${folder}”` : ""} · any format · private share links</span>
       </div>
 
+      {visibleQ.length > 0 && (
+        <div className="space-y-1.5 rounded-2xl border border-line/70 p-3">
+          <div className="flex items-center gap-2 text-xs font-semibold">
+            <span>
+              {qActive ? `Uploading… ${qDone}/${qItems.length} done` : `${qDone}/${qItems.length} uploaded`}
+            </span>
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/30">
+              <div className="h-full bg-accent transition-all" style={{ width: `${Math.round((queueRef.current?.overallProgress() ?? 0) * 100)}%` }} />
+            </div>
+            <span className="text-sub">{Math.round((queueRef.current?.overallProgress() ?? 0) * 100)}%</span>
+          </div>
+          {visibleQ.map((item) => (
+            <div key={item.id} className="flex items-center gap-2 text-xs">
+              <span className="min-w-0 flex-1 truncate">{item.name}</span>
+              {item.state === "uploading" && (
+                <div className="h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-black/30">
+                  <div className="h-full bg-accent transition-all" style={{ width: `${item.progress * 100}%` }} />
+                </div>
+              )}
+              <span className={cn("shrink-0 font-semibold", item.state === "failed" ? "text-dnd" : "text-sub")}>
+                {item.state === "queued" && "Queued"}
+                {item.state === "uploading" && `${Math.round(item.progress * 100)}%`}
+                {item.state === "done" && "Done"}
+                {item.state === "cancelled" && "Cancelled"}
+                {item.state === "failed" && (item.error ? `Failed — ${item.error}` : "Failed")}
+              </span>
+              {(item.state === "queued" || item.state === "uploading") && (
+                <button onClick={() => queueRef.current?.cancel(item.id)} className="grid size-6 shrink-0 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt" aria-label={`Cancel ${item.name}`}>
+                  <X className="size-3.5" />
+                </button>
+              )}
+              {item.state === "failed" && (
+                <button onClick={() => retryItem(item.id)} className="grid size-6 shrink-0 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt" aria-label={`Retry ${item.name}`}>
+                  <RotateCcw className="size-3.5" />
+                </button>
+              )}
+              {(item.state === "done" || item.state === "cancelled" || item.state === "failed") && (
+                <button
+                  onClick={() => setHiddenQ((s) => new Set(s).add(item.id))}
+                  className="grid size-6 shrink-0 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt"
+                  aria-label={`Dismiss ${item.name}`}
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="sticky top-0 z-10 -mx-1 space-y-2 bg-chat/95 px-1 py-2 backdrop-blur">
       <div className="flex flex-wrap items-center gap-2">
         <input
           value={q}
@@ -420,6 +532,7 @@ export default function Vault() {
             {selected.size ? `${selected.size} selected` : "Select"}
           </button>
         )}
+      </div>
       </div>
 
       {selected.size > 0 && (

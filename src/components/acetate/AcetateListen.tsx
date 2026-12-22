@@ -8,6 +8,7 @@ import { commentOnShare, downloadShare, openShare, recordListen, shareInfo, type
 import { CONVERT_MAX_BYTES, convertLimitMessage } from "@/lib/acetateConvert";
 import { featureFlags, loadFeatureFlags } from "@/lib/featureFlags";
 import AcetateConvert from "./AcetateConvert";
+import ReportShareButton from "@/components/ui/ReportShareButton";
 import { updateMyProfile } from "@/lib/data";
 import { supabase } from "@/lib/supabase";
 import { useApp } from "@/store/app";
@@ -392,6 +393,9 @@ export default function AcetateListen({ token }: { token: string }) {
             </form>
           </section>
         )}
+        <footer className="mt-10">
+          <ReportShareButton contentKind="acetate_share" contentRef={clean} />
+        </footer>
       </main>
     </div>
   );

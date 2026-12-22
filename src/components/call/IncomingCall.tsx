@@ -5,6 +5,7 @@ import { Phone, PhoneOff, Video } from "lucide-react";
 import { useApp, conversationTitle } from "@/store/app";
 import { usePrefs } from "@/lib/prefs";
 import { useCall, dismissIncoming, joinCall, unlockCallAudio } from "@/lib/call";
+import { useIsBlocked } from "@/lib/blocks";
 import { openConversation } from "@/lib/data";
 import Avatar from "@/components/ui/Avatar";
 
@@ -16,11 +17,16 @@ export default function IncomingCall() {
   const me = useApp((s) => s.userId);
   const friendships = useApp((s) => s.friendships);
   const friendsOnly = usePrefs((s) => s.friendsOnlyCalls);
+  const callerBlocked = useIsBlocked(incoming?.callerId);
   useEffect(() => {
     if (!incoming || !friendsOnly || !me || kind === "group") return;
     const friend = friendships.some((f) => f.status === "accepted" && (f.requester_id === incoming.callerId || f.addressee_id === incoming.callerId));
     if (!friend) dismissIncoming(true);
   }, [incoming, friendsOnly, me, kind, friendships]);
+  // a blocked person's calls never ring: auto-decline, same as if we'd tapped Decline
+  useEffect(() => {
+    if (incoming && callerBlocked) dismissIncoming(true);
+  }, [incoming, callerBlocked]);
   if (!incoming) return null;
 
   const accept = async (video: boolean) => {

@@ -11,12 +11,15 @@ export default function Sheet({
   children,
   className,
   title,
+  rootClassName,
 }: {
   open: boolean;
   onClose: () => void;
   children: React.ReactNode;
   className?: string;
   title?: string;
+  /** override the root stacking (e.g. z-[100] when opened above the photo viewer) */
+  rootClassName?: string;
 }) {
   const [dy, setDy] = useState(0);
   const start = useRef<number | null>(null);
@@ -32,7 +35,7 @@ export default function Sheet({
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[85]" role="dialog" aria-modal>
+    <div className={cn("fixed inset-0 z-[85]", rootClassName)} role="dialog" aria-modal>
       <div className="absolute inset-0 animate-fade bg-black/55 backdrop-blur-[2px]" onClick={onClose} />
       <div
         className={cn(
