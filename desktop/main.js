@@ -18,6 +18,9 @@ function createWindow() {
     minHeight: 600,
     backgroundColor: "#1e1f22",
     title: "Nexus",
+    // Nexus default logo (same artwork as the web app icon) — taskbar/Dock
+    // on Linux/Windows; macOS uses the bundle icon from icon.icns.
+    icon: path.join(__dirname, "icon.png"),
     autoHideMenuBar: true,
     show: false,
     webPreferences: {

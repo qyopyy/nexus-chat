@@ -21,7 +21,7 @@ import { isNativeApp } from "./useMobile";
 import { checkCapgoUpdate, notifyCapgoAppReady } from "./capgo";
 import { supabase } from "./supabase";
 import { coalesce, tabHidden } from "./visiblePoll";
-import { connectionHints, effectiveDataSaver, saverPollMs } from "./dataSaver";
+import { connectionHints, effectiveDataSaver, versionPollMs } from "./dataSaver";
 import { useAppearance } from "@/store/appearance";
 import {
   busyNotice, busyReasons, canApplyNow, decideUpdate, onUpdateBusyChange, registeredBusy,
@@ -238,7 +238,7 @@ export function startLiveUpdates() {
   let lastServerBuild: string | null = null;
   const disarmChunk = armChunkReload(() => lastServerBuild);
   const native = isNativeApp();
-  const pollMs = saverPollMs(native ? POLL_MS_NATIVE : POLL_MS_WEB, effectiveDataSaver(useAppearance.getState().dataSaverChoice, connectionHints()));
+  const pollMs = versionPollMs(native ? POLL_MS_NATIVE : POLL_MS_WEB, effectiveDataSaver(useAppearance.getState().dataSaverChoice, connectionHints()));
 
   // Retire the pre-1.42 auto-apply flags so an old pending reload can never fire.
   try {

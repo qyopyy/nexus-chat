@@ -20,6 +20,16 @@ export const supabase: SupabaseClient = createClient(
       experimental: { passkey: true },
     },
     realtime: { params: { eventsPerSecond: 40 } },
+    global: {
+      // 1.43.0 ping pass: keep-alive on bodyless requests so short
+      // reads/auth checks survive view switches on the same connection
+      // instead of paying a fresh TLS handshake (pairs with the fra1
+      // function region + Supabase preconnect in the root layout).
+      fetch: (input: RequestInfo | URL, init?: RequestInit) => {
+        const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+        return fetch(input, method === "GET" || method === "HEAD" ? { ...init, keepalive: true } : init);
+      },
+    },
   },
 );
 

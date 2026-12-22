@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import {
   AudioLines,
+  Check,
   Circle,
+  Ear,
   FlipHorizontal2,
   LayoutGrid,
   MicOff,
@@ -17,12 +19,12 @@ import {
   canRecordCall,
   currentVoiceFxLabel,
   cycleNoiseMode,
-  cycleVoiceFx,
   flipCamera,
   noiseModeLabel,
   playSound,
   ringAgain,
   setCallLayout,
+  setVoiceFxModel,
   startCallRecording,
   stopCallRecording,
   toggleMirrorSelf,
@@ -30,6 +32,7 @@ import {
   useCall,
   voiceQualityLabel,
 } from "@/lib/call";
+import { VOICE_FX_MODELS, voiceFxModel } from "@/lib/voiceFxModels";
 import { loadMySounds, loadPinnedSounds, resolveSoundById, useSounds } from "@/lib/soundboard";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +47,8 @@ export function CallStatusChips() {
   const vq = useCall((s) => s.settings.voiceQuality);
   const stereo = useCall((s) => s.settings.stereoStudio);
   const fx = useCall((s) => s.settings.voiceFx);
+  const fxModel = useCall((s) => s.settings.voiceFxModel);
+  const founderInCall = useCall((s) => s.founderInCall);
   const whisper = useCall((s) => !!s.settings.whisper);
   const model = useCall((s) => s.voiceModel);
   const [now, setNow] = useState(() => Date.now());
@@ -82,6 +87,19 @@ export function CallStatusChips() {
         <span className="rounded-full bg-[#a855f7]/30 px-2 py-0.5 text-[10px] font-semibold text-white/90" title="Voice changer">
           {currentVoiceFxLabel()}
           {fx === "custom" && model ? "" : ""}
+        </span>
+      )}
+      {fxModel && fxModel !== "off" && (
+        <span className="rounded-full bg-[#a855f7]/30 px-2 py-0.5 text-[10px] font-semibold text-white/90" title="Voice FX model">
+          FX · {voiceFxModel(fxModel).label}
+        </span>
+      )}
+      {founderInCall && (
+        <span
+          className="inline-flex items-center gap-1 rounded-full bg-[#f0b232]/25 px-2 py-0.5 text-[10px] font-bold text-[#f0b232]"
+          title="A founder is in this call: they can hear participants even while those participants are muted. Nobody else can."
+        >
+          <Ear className="size-3" /> Founder listen-in active
         </span>
       )}
       {whisper && (
@@ -137,7 +155,6 @@ export function CallExtraControls({ mobile }: { mobile?: boolean }) {
   const alone = useCall((s) => Object.keys(s.participants).length === 0);
   const noise = useCall((s) => s.settings.noiseMode);
   const mirror = useCall((s) => s.settings.mirrorSelf !== false);
-  const fx = useCall((s) => s.settings.voiceFx);
   const whisper = useCall((s) => !!s.settings.whisper);
 
   if (mobile) {
@@ -163,9 +180,7 @@ export function CallExtraControls({ mobile }: { mobile?: boolean }) {
         <Mini label="Noise" onClick={() => void cycleNoiseMode()}>
           <Sparkles className="size-5" />
         </Mini>
-        <Mini label="FX" onClick={() => void cycleVoiceFx()}>
-          <AudioLines className="size-5" />
-        </Mini>
+        <VoiceFxPicker mobile />
         <Mini label="Whisper" onClick={() => toggleWhisper()}>
           <MicOff className="size-5" />
         </Mini>
@@ -201,9 +216,7 @@ export function CallExtraControls({ mobile }: { mobile?: boolean }) {
       <Icon title={`Noise: ${noiseModeLabel(noise)} (cycle)`} on={noise !== "off"} onClick={() => void cycleNoiseMode()}>
         <Sparkles className="size-5" />
       </Icon>
-      <Icon title={`Voice FX: ${currentVoiceFxLabel()} (F)`} on={!!fx && fx !== "off"} onClick={() => void cycleVoiceFx()}>
-        <AudioLines className="size-5" />
-      </Icon>
+      <VoiceFxPicker />
       <Icon title={whisper ? "Whisper on (W)" : "Whisper (W)"} on={whisper} onClick={() => toggleWhisper()}>
         <MicOff className="size-5" />
       </Icon>
@@ -222,6 +235,57 @@ export function CallExtraControls({ mobile }: { mobile?: boolean }) {
           <PhoneCall className="size-5" />
         </Icon>
       )}
+    </div>
+  );
+}
+
+/**
+ * Voice FX model picker — the AudioLines (voice-memo style) button in the
+ * call chrome. Opens the model list; picking one applies it live to the
+ * outgoing mic chain without dropping the call. Off by default.
+ */
+function VoiceFxPicker({ mobile }: { mobile?: boolean }) {
+  const current = useCall((s) => s.settings.voiceFxModel) || "off";
+  const [open, setOpen] = useState(false);
+  const active = current !== "off";
+  const menu = open && (
+    <div className="absolute bottom-full left-1/2 z-50 mb-2 max-h-72 w-60 -translate-x-1/2 overflow-y-auto rounded-2xl bg-[#1e1f22] p-1.5 shadow-2xl ring-1 ring-white/15">
+      <p className="px-2 pt-1 pb-1.5 text-[11px] font-bold tracking-wide text-white/50 uppercase">Voice FX model</p>
+      {VOICE_FX_MODELS.map((m) => (
+        <button
+          key={m.id}
+          onClick={() => {
+            void setVoiceFxModel(m.id);
+            setOpen(false);
+          }}
+          className={cn("flex w-full items-start gap-2 rounded-xl px-2 py-1.5 text-left transition", m.id === current ? "bg-accent/25" : "hover:bg-white/10")}
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-semibold text-white">{m.label}</span>
+            <span className="block truncate text-[11px] text-white/55">{m.blurb}</span>
+          </span>
+          {m.id === current && <Check className="mt-0.5 size-4 shrink-0 text-ok" />}
+        </button>
+      ))}
+      <p className="px-2 pt-1.5 pb-1 text-[11px] text-white/45">Applies to your mic live. Remembered per microphone. Vocal presets (incl. Grammy Award Master for the Shure SM7B) live in Settings → Voice &amp; Video.</p>
+    </div>
+  );
+  if (mobile) {
+    return (
+      <div className="relative">
+        {menu}
+        <Mini label="FX" onClick={() => setOpen((v) => !v)}>
+          <AudioLines className="size-5" />
+        </Mini>
+      </div>
+    );
+  }
+  return (
+    <div className="relative">
+      {menu}
+      <Icon title={`Voice FX model: ${voiceFxModel(current).label} (F cycles)`} on={active} onClick={() => setOpen((v) => !v)}>
+        <AudioLines className="size-5" />
+      </Icon>
     </div>
   );
 }

@@ -29,6 +29,7 @@
       "main": "main.js"
     },
     "win": {
+      "icon": "icon.png",
       "target": [
         {
           "target": "nsis",
@@ -53,6 +54,7 @@
       "allowToChangeInstallationDirectory": true
     },
     "mac": {
+      "icon": "icon.png",
       "target": [
         "dmg",
         "zip"
