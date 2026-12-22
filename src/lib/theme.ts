@@ -443,6 +443,12 @@ export type Appearance = {
    * Until it matches the current season, the seasonal theme is the default.
    */
   themeChoiceSeason: string | null;
+  /** Accessibility pack (1.42.0): always underline links in messages. */
+  underlineLinks: boolean;
+  /** Accessibility pack (1.42.0): thick high-contrast focus rings. */
+  strongFocus: boolean;
+  /** Accessibility pack (1.42.0): solid panels instead of glass/transparency. */
+  reduceTransparency: boolean;
 };
 
 export const DEFAULT_APPEARANCE: Appearance = {
@@ -475,6 +481,9 @@ export const DEFAULT_APPEARANCE: Appearance = {
   fxSoundsChoice: null,
   dataSaverChoice: null,
   themeChoiceSeason: null,
+  underlineLinks: false,
+  strongFocus: false,
+  reduceTransparency: false,
 };
 
 /** Curated animated wallpapers (CSS). Safe — no remote fetch. */
@@ -648,7 +657,7 @@ export function paint(
   var root = document.documentElement;
   var t = themes[a.theme] || themes.discord;
   var c = t.colors as unknown as Record<string, string>;
-  var glass = !!(a.bgImage || a.bgVideo || a.bgAnim);
+  var glass = !!((a.bgImage || a.bgVideo || a.bgAnim) && !a.reduceTransparency);
   var op = a.panelOpacity == null ? 0.78 : a.panelOpacity;
   function rgba(hex: string, al: number) {
     var h = hex.replace("#", "");
@@ -673,6 +682,9 @@ export function paint(
   root.classList.toggle("glass", glass);
   root.classList.toggle("glass-video", !!a.bgVideo);
   root.classList.toggle("reduce-motion", !!a.reduceMotion);
+  root.classList.toggle("a11y-underline-links", !!a.underlineLinks);
+  root.classList.toggle("a11y-strong-focus", !!a.strongFocus);
+  root.classList.toggle("a11y-solid", !!a.reduceTransparency);
   root.classList.toggle("compact", !!a.compact);
   root.setAttribute("data-theme", a.theme);
   root.classList.toggle("christmas-theme", a.theme === "christmas");

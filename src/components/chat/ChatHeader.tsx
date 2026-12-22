@@ -12,6 +12,44 @@ import { haptic } from "@/lib/haptics";
 import { useChat } from "@/store/chat";
 import { useCall, startCall } from "@/lib/call";
 import { clearSharedWallpaper, getChatWallpaper, saveSharedWallpaper, saveSharedWallpaperUrl, subscribeChatWallpapers } from "@/lib/chatWallpaper";
+import { WALLPAPER_PRESETS, presetCss, presetStars, type WallpaperPreset } from "@/lib/wallpaperPresets";
+
+/** Render a preset scene to a PNG and share it as this chat's wallpaper. */
+async function applyWallpaperPreset(conversationId: string, p: WallpaperPreset): Promise<void> {
+  const W = 900;
+  const H = 1600;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas unavailable");
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, p.stops[0]);
+  grad.addColorStop(0.55, p.stops[1]);
+  grad.addColorStop(1, p.stops[2]);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+  for (const [x, y, r, color] of p.glows) {
+    const g = ctx.createRadialGradient((x / 100) * W, (y / 100) * H, 0, (x / 100) * W, (y / 100) * H, (r / 100) * W);
+    g.addColorStop(0, color);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+  if (p.stars) {
+    for (const s of presetStars(p.id)) {
+      ctx.globalAlpha = s.a;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
+  if (!blob) throw new Error("render failed");
+  await saveSharedWallpaper(conversationId, new File([blob], `wallpaper-${p.id}.png`, { type: "image/png" }));
+}
 import { usePrefs, toggleArchive, toggleMute, togglePin } from "@/store/prefs";
 import { createNestFolder, fileInNestFolder, useSpacePrefs } from "@/lib/spacePrefs";
 import { snoozeConversation } from "@/lib/chatReminders";
@@ -396,6 +434,27 @@ export default function ChatHeader({
           >
             Generate with AI ✨
           </button>
+          <div className="px-3 pt-2 pb-1 text-[11px] font-bold tracking-wide text-sub uppercase">Presets</div>
+          <div className="grid grid-cols-3 gap-1.5 px-1.5 pb-1.5">
+            {WALLPAPER_PRESETS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                title={p.name}
+                className="h-12 rounded-xl ring-1 ring-white/15 transition hover:scale-[1.04]"
+                style={{ background: presetCss(p) }}
+                onClick={() => {
+                  setWallpaperMenu(false);
+                  void applyWallpaperPreset(conversationId, p).then(
+                    () => toast(`${p.name} wallpaper set for everyone here`, "success"),
+                    () => toast("Couldn't set that wallpaper", "error"),
+                  );
+                }}
+              >
+                <span className="text-base">{p.emoji}</span>
+              </button>
+            ))}
+          </div>
           {wallpaper && (
             <button
               type="button"

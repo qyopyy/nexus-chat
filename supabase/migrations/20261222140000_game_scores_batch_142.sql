@@ -1,0 +1,20 @@
+-- 1.42.0 batch: let the 4 newest games post online leaderboard scores
+-- (Word Grid 'wordgrid', Pixel Logic 'picross', Color Flood 'flood',
+-- Type Rush 'typerush'). Replaces the game_scores check constraint with the
+-- full current game id list from src/lib/games.ts. Idempotent: safe to run
+-- more than once. NOT VALID so existing rows can never block it; new
+-- inserts are checked. Apply in the Supabase SQL editor (or supabase db
+-- push) — not auto-applied. Until applied, these games keep local bests
+-- and their online score inserts fail silently, like earlier batches.
+
+alter table public.game_scores drop constraint if exists game_scores_game_check;
+alter table public.game_scores add constraint game_scores_game_check
+  check (game = any (array[
+    'streets', 'blocks', 'snake', '2048', 'beatbird', 'geo', 'swing', 'four',
+    'bay', 'flappy', 'pinball', 'bricks', 'pong', 'memory', 'tictactoe',
+    'reaction', 'whack', 'runner', 'mines', 'orbit', 'drift', 'classicstrike',
+    'globalstrike', 'beat', 'heroes', 'riftforge', 'harbor', 'yard', 'pier',
+    'southpark', 'sudoku', 'wordforge', 'gems', 'echo', 'lander', 'defense',
+    'bubbles', 'checkers', 'circuit', 'reversi', 'hangman', 'stacker', 'flowlink',
+    'snowball', 'wordgrid', 'picross', 'flood', 'typerush'
+  ])) not valid;

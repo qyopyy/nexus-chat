@@ -1,11 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, ClipboardList, Download, Flag, Gauge, ScrollText, Search, ShieldAlert } from "lucide-react";
+import { Activity, ClipboardList, Download, Flag, Gauge, MoonStar, NotebookPen, ScrollText, Search, ShieldAlert } from "lucide-react";
 import { adminStats, auditLog, listUsers } from "@/lib/admin";
 import { activity, downloadCsv, listReports, type ActivityDay, type Report } from "@/lib/adminTools";
 import { auditSummary, growthPulse, memberRisk, triageQueue, usageWatch } from "@/lib/adminOps";
 import { shiftBrief } from "@/lib/adminBrief";
+import { dormantMembers, dormantSummary } from "@/lib/dormantWatch";
+import { addShiftNote, parseShiftNotes, shiftNotesDigest, type ShiftNote } from "@/lib/shiftNotes";
+import { supabase } from "@/lib/supabase";
+import { useApp } from "@/store/app";
 import AdminOpsExtra from "./AdminOpsExtra";
 import AdminNightly from "./AdminNightly";
 import type { AdminAction, AdminUserRow } from "@/lib/types";
@@ -40,6 +44,45 @@ export default function AdminOps({ rank, onOpen }: { rank: number; onOpen: (tab:
   const brief = useMemo(() => shiftBrief({ stats, days, reports, audit }), [stats, days, reports, audit]);
   const [copied, setCopied] = useState(false);
 
+  // 1.42.0 — shift notes (on-device) folded into the handover copy.
+  const myName = useApp((s) => (s.userId ? s.profiles[s.userId]?.username ?? "staff" : "staff"));
+  const [notes, setNotes] = useState<ShiftNote[]>(() => {
+    try { return parseShiftNotes(localStorage.getItem("nexus.shiftNotes.v1")); } catch { return []; }
+  });
+  const [noteText, setNoteText] = useState("");
+  const saveNotes = (next: ShiftNote[]) => {
+    setNotes(next);
+    try { localStorage.setItem("nexus.shiftNotes.v1", JSON.stringify(next)); } catch { /* ignore */ }
+  };
+  const notesDigest = useMemo(() => shiftNotesDigest(notes, Date.now()), [notes]);
+
+  // 1.42.0 — dormant members watch: directory + presence heartbeats.
+  const [presence, setPresence] = useState<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (rank < 2) return;
+    let live = true;
+    void (async () => {
+      const [users, pres] = await Promise.all([
+        listUsers(""),
+        supabase.from("user_presence").select("user_id, updated_at").limit(2000),
+      ]);
+      if (!live) return;
+      setMembers((prev) => (prev.length ? prev : users));
+      const map = new Map<string, number>();
+      for (const r of (pres.data ?? []) as { user_id: string; updated_at: string }[]) {
+        const t = Date.parse(r.updated_at);
+        if (Number.isFinite(t)) map.set(r.user_id, Math.max(map.get(r.user_id) ?? 0, t));
+      }
+      setPresence(map);
+    })();
+    return () => { live = false; };
+  }, [rank]);
+  const dormant = useMemo(
+    () => (presence ? dormantMembers(members, presence, Date.now()) : []),
+    [members, presence],
+  );
+  const dormantCounts = useMemo(() => dormantSummary(dormant), [dormant]);
+
   if (rank < 2) return <p className="text-sub">Staff only.</p>;
 
   const section = "rounded-2xl border border-line bg-side p-4";
@@ -60,7 +103,7 @@ export default function AdminOps({ rank, onOpen }: { rank: number; onOpen: (tab:
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-sub">Ten read-only ops tools on live Nexus data. Fixes happen in Reports, Members and Site settings.</p>
+        <p className="text-sm text-sub">Twelve read-only ops tools on live Nexus data. Fixes happen in Reports, Members and Site settings.</p>
         <button type="button" onClick={() => void load()} className="shrink-0 rounded-lg bg-hover px-3 py-1.5 text-xs font-semibold">{loading ? "Loading…" : "Refresh"}</button>
       </div>
 
@@ -76,9 +119,72 @@ export default function AdminOps({ rank, onOpen }: { rank: number; onOpen: (tab:
         <ul className="mt-3 space-y-1.5">
           {brief.actions.map((a) => <li key={a} className="rounded-lg bg-rail px-3 py-2 text-sm">→ {a}</li>)}
         </ul>
-        <button type="button" className="mt-3 rounded-lg bg-hover px-3 py-1.5 text-xs font-semibold" onClick={() => { void navigator.clipboard?.writeText(brief.text); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
+        <button type="button" className="mt-3 rounded-lg bg-hover px-3 py-1.5 text-xs font-semibold" onClick={() => { void navigator.clipboard?.writeText(notesDigest ? `${brief.text}\n\n${notesDigest}` : brief.text); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
           {copied ? "Copied ✓" : "Copy handover briefing"}
         </button>
+      </section>
+
+      {/* 0b. Shift notes (1.42.0) */}
+      <section className={section}>
+        {head(<NotebookPen className="size-4 text-sub" />, "Shift notes", "Quick handover notes, kept on this device and folded into the briefing copy above.")}
+        <div className="flex gap-2">
+          <input
+            value={noteText}
+            onChange={(e) => setNoteText(e.target.value)}
+            placeholder="Note for the next shift — e.g. watching a spam wave in #general…"
+            className="min-w-0 flex-1 rounded-lg bg-rail px-3 py-2 text-sm"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && noteText.trim()) {
+                saveNotes(addShiftNote(notes, { id: `${Date.now()}`, at: Date.now(), author: myName, text: noteText.trim() }));
+                setNoteText("");
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="shrink-0 rounded-lg bg-hover px-3 py-2 text-sm font-semibold disabled:opacity-40"
+            disabled={!noteText.trim()}
+            onClick={() => { saveNotes(addShiftNote(notes, { id: `${Date.now()}`, at: Date.now(), author: myName, text: noteText.trim() })); setNoteText(""); }}
+          >
+            Add note
+          </button>
+        </div>
+        <ul className="mt-3 space-y-1.5">
+          {notes.slice(0, 8).map((n) => (
+            <li key={n.id} className="flex items-start gap-2 rounded-lg bg-rail px-3 py-2 text-sm">
+              <span className="shrink-0 text-sub">{new Date(n.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {n.author}</span>
+              <span className="min-w-0 flex-1">{n.text}</span>
+              <button type="button" className="shrink-0 text-sub hover:text-white" onClick={() => saveNotes(notes.filter((x) => x.id !== n.id))} aria-label="Delete note">✕</button>
+            </li>
+          ))}
+          {!notes.length && <li className="text-sm text-sub">No notes yet this shift.</li>}
+        </ul>
+      </section>
+
+      {/* 0c. Dormant members watch (1.42.0) */}
+      <section className={section}>
+        {head(<MoonStar className="size-4 text-sub" />, "Dormant members watch", "Established accounts (30+ days old) whose presence heartbeat has gone quiet — worth a friendly check-in before they churn.")}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {stat("Quiet 7d+", dormantCounts.quiet)}
+          {stat("Dormant 14d+", dormantCounts.dormant)}
+          {stat("No presence record", dormantCounts.ghost)}
+          {stat("Directory loaded", members.length)}
+        </div>
+        {presence === null ? (
+          <p className="mt-2 text-sm text-sub">Loading presence…</p>
+        ) : (
+          <ul className="mt-3 space-y-1.5">
+            {dormant.slice(0, 12).map((r) => (
+              <li key={r.id} className="flex items-center gap-2 rounded-lg bg-rail px-3 py-2 text-sm">
+                <span>{r.level === "ghost" ? "👻" : r.level === "dormant" ? "🌙" : "🌗"}</span>
+                <span className="font-semibold">@{r.username}</span>
+                <span className="text-sub">account {r.accountAgeDays}d old</span>
+                <span className="ml-auto text-sub">{r.lastActiveDaysAgo === null ? "never seen online" : `last seen ${r.lastActiveDaysAgo}d ago`}</span>
+              </li>
+            ))}
+            {!dormant.length && <li className="text-sm text-sub">Nobody established is quiet right now. 🎉</li>}
+          </ul>
+        )}
       </section>
 
       {/* 1. Health & growth pulse */}

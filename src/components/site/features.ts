@@ -13,7 +13,7 @@ export const FEATURES: Feature[] = [
     emoji: "💬",
     title: "Chat that feels alive",
     blurb: "DMs, groups and servers with everything you'd expect — and a lot you wouldn't.",
-    points: ["Voice messages, polls, stickers & GIFs", "Nexus Teams: crews with a 4-digit vanity code, invite DMs & profile badges (Apps)", "Add friends by any of their usernames — main or extra names", "Link shortener: nexusproject.cc/s/ links with click counts (Apps)", "Message effects, reactions and replies", "Scheduled messages and disappearing timers", "Chat desk: cool-off, bill split, quiet hours, spoilers", "Global search with Links/Files filters & People results", "@mention autocomplete, emoji favorites, first-unread jump", "Keyboard shortcuts hub (press ?) and daily activity streaks"],
+    points: ["Voice messages, polls, stickers & GIFs", "Nexus Teams: crews with a 4-digit vanity code, invite DMs & profile badges (Apps)", "Add friends by any of their usernames — main or extra names", "Link shortener: nexusproject.cc/s/ links with click counts (Apps)", "Message effects, reactions and replies", "Scheduled messages and disappearing timers", "Chat desk: cool-off, bill split, quiet hours, spoilers", "Global search with Links/Files filters & People results", "@mention autocomplete, emoji favorites, first-unread jump", "Keyboard shortcuts hub (press ?) and daily activity streaks", "Copy a link to any message — opens the chat right at it", "Chat wallpaper presets: six scenes shared with the whole chat", "Gentle updates: new versions never refresh mid-call — a pill waits until you tap Refresh"],
     color: "#5865f2",
   },
   {
@@ -48,7 +48,7 @@ export const FEATURES: Feature[] = [
     emoji: "🎮",
     title: "Games",
     blurb: "Jump into a match with friends — no downloads.",
-    points: ["Global Strike & Classic Strike shooters", "Neon Streets open-city driving", "Reversi, Word Vault, Stack Tower & Flow Connect", "Sudoku, Checkers, Nexus Defense & Bubble Pop", "Search, star favorites & recently played"],
+    points: ["Global Strike & Classic Strike shooters", "Neon Streets open-city driving", "Reversi, Word Vault, Stack Tower & Flow Connect", "Sudoku, Checkers, Nexus Defense & Bubble Pop", "Word Grid (daily word), Pixel Logic, Color Flood & Type Rush", "Daily Challenge card with a play streak", "Search, star favorites & recently played"],
     color: "#00c2ff",
   },
   {
@@ -76,7 +76,7 @@ export const FEATURES: Feature[] = [
     emoji: "⚡",
     title: "Power Desk",
     blurb: "Plan the release, the show and the week without leaving Nexus.",
-    points: ["Kanban, meetings, events, packing & flashcards", "Setlists, tap tempo, Camelot keys & rollout planner", "Budget, habits, focus timer & gig invoices", "Password lab, text toolkit, world clock & contrast studio"],
+    points: ["Kanban, meetings, events, packing & flashcards", "Setlists, tap tempo, Camelot keys & rollout planner", "Budget, habits, focus timer & gig invoices", "Password lab, text toolkit, world clock & contrast studio", "Countdowns, song structure planner & practice journal", "Debt payoff planner (avalanche vs snowball) & decision maker", "Apps: stopwatch, sound meter, focus sounds & interval timer", "Accessibility pack: underlined links, strong focus ring, solid panels"],
     color: "#ffd400",
   },
   {

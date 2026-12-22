@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Bookmark, Check, CheckCheck, Clock, Copy, Download, FileText, Flag, Forward, Lock, Pencil, Pin, Reply, SmilePlus, Sparkles, Trash2 } from "lucide-react";
+import { Bookmark, Check, CheckCheck, Clock, Copy, Download, FileText, Flag, Forward, Link2, Lock, Pencil, Pin, Reply, SmilePlus, Sparkles, Trash2 } from "lucide-react";
 import { copyFailedMessage } from "@/lib/hundred";
 import { openReport } from "@/lib/adminTools";
 import { usePrefs } from "@/lib/prefs";
@@ -679,6 +679,19 @@ function MessageBubbleImpl({
               }}
             />
           )}
+          <SheetItem
+            icon={<Link2 className="size-5" />}
+            label="Copy link to message"
+            onClick={() => {
+              setSheet(false);
+              void import("@/lib/messageLink").then(({ messageLink }) =>
+                navigator.clipboard?.writeText(messageLink(window.location.origin, m.conversation_id, m.id)).then(
+                  () => { haptic.success(); toast("Link copied — anyone in this chat can open it", "success"); },
+                  () => toast(copyFailedMessage(), "error"),
+                ),
+              );
+            }}
+          />
           {effect && <SheetItem icon={<Sparkles className="size-5" />} label={`Replay ${effect.label}`} onClick={() => (setSheet(false), playEffect(effect.id))} />}
           {mine && !m.attachment_url && <SheetItem icon={<Pencil className="size-5" />} label="Edit" onClick={() => (setSheet(false), useChat.setState({ editingId: m.id, replyTo: null }))} />}
         </SheetGroup>

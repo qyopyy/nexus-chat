@@ -38,6 +38,8 @@ import {
   QrCode,
   ShieldAlert,
   Timer,
+  TimerReset,
+  Waves,
   Film,
   Gauge,
   Radio,
@@ -103,6 +105,7 @@ import { openBump } from "@/lib/bump";
 import { openBrowser } from "@/lib/browser";
 import PhoneCheck from "@/components/apps/PhoneCheck";
 import LinkShortener from "./LinkShortener";
+import { FocusSoundsApp, IntervalTimerApp, SoundMeterApp, StopwatchApp } from "./AppsWave2";
 import ChristmasGifts from "./ChristmasGifts";
 import TeamsApp from "./TeamsApp";
 import ChristmasStudio from "./ChristmasStudio";
@@ -163,6 +166,10 @@ type ToolId =
   | "planner"
   | "worldclock"
   | "phonecheck"
+  | "stopwatch"
+  | "soundmeter"
+  | "focussounds"
+  | "intervals"
   | "rider"
   | "permitpatrol"
   | "subvita"
@@ -210,6 +217,42 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#7ee0c6,#0b3d32)",
     emoji: "🔔",
     Icon: Phone,
+  },
+  {
+    id: "stopwatch",
+    name: "Stopwatch & laps",
+    tag: "Timing · laps · splits",
+    desc: "A precise stopwatch with laps and fastest/slowest splits — for takes, drills and soundcheck turnarounds.",
+    bg: "linear-gradient(135deg,#57f287,#0b3d24)",
+    emoji: "⏱️",
+    Icon: Timer,
+  },
+  {
+    id: "soundmeter",
+    name: "Sound meter",
+    tag: "Room loudness · dB estimate",
+    desc: "Measure how loud the room is with your phone mic — compare rehearsal spaces and check levels before a session.",
+    bg: "linear-gradient(135deg,#f59e0b,#451a03)",
+    emoji: "🔊",
+    Icon: Gauge,
+  },
+  {
+    id: "focussounds",
+    name: "Focus sounds",
+    tag: "Rain · rumble · tones mixer",
+    desc: "Mix generated rain, rumble, wind and hum tones to mask a noisy room while you write or mix. Made on-device.",
+    bg: "linear-gradient(135deg,#38bdf8,#1e3a5f)",
+    emoji: "🌧️",
+    Icon: Waves,
+  },
+  {
+    id: "intervals",
+    name: "Interval timer",
+    tag: "Work / rest rounds · beeps",
+    desc: "Warm-up, work and rest rounds with phase beeps — workouts, studio drills and vocal exercises.",
+    bg: "linear-gradient(135deg,#fb7185,#4c0519)",
+    emoji: "🔁",
+    Icon: TimerReset,
   },
   {
     id: "snap",
@@ -873,6 +916,10 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "planner") return <ReleasePlanner mobile={mobile} onBack={backToGrid} />;
   if (tool === "worldclock") return <WorldClock mobile={mobile} onBack={backToGrid} />;
   if (tool === "phonecheck") return <PhoneCheck mobile={mobile} onBack={backToGrid} />;
+  if (tool === "stopwatch") return <StopwatchApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "soundmeter") return <SoundMeterApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "focussounds") return <FocusSoundsApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "intervals") return <IntervalTimerApp mobile={mobile} onBack={backToGrid} />;
   const pro = tool ? proToolById(tool) : undefined;
   if (pro) return <pro.Component mobile={mobile} onBack={backToGrid} />;
 

@@ -1,16 +1,65 @@
 "use client";
 
 /**
- * Capacitor shells load the live website. After a Vercel deploy, poll /api/version
- * and hard-reload once so users get the new UI without updating the APK/IPA.
+ * Gentle updates (1.42.0). Capacitor shells and the web app load the live
+ * website, so a Vercel deploy changes the code under an open app. Detection
+ * stays fast (poll /api/version + Supabase Realtime release announces), but
+ * applying an update is ALWAYS the user's move:
+ *
+ * - No automatic reloads — not on web, not in native shells, not on focus.
+ * - A new build only raises the "Update available — refresh when ready"
+ *   notice (UpdateReadyPill), or defers silently while the user is busy.
+ * - Busy = in a call (incl. ringing), screen sharing, recording, an upload
+ *   in flight, or unsent messages in the outbox. A deferred update
+ *   surfaces as the notice as soon as the busy state clears.
+ * - The one exception path is chunk-load recovery (a deploy removed the
+ *   JS chunks this page is running): even that reloads only when idle —
+ *   while busy it degrades to the same notice instead of dropping a call.
  */
 
-import { isBumpApp, isNativeApp } from "./useMobile";
+import { isNativeApp } from "./useMobile";
 import { checkCapgoUpdate, notifyCapgoAppReady } from "./capgo";
 import { supabase } from "./supabase";
 import { coalesce, tabHidden } from "./visiblePoll";
 import { connectionHints, effectiveDataSaver, saverPollMs } from "./dataSaver";
 import { useAppearance } from "@/store/appearance";
+import {
+  busyNotice, busyReasons, canApplyNow, decideUpdate, onUpdateBusyChange, registeredBusy,
+  type ActivitySnapshot,
+} from "./updateGate";
+import { useCall } from "./call";
+import { useOutbox } from "./outbox";
+
+/** Merge every busy source into one snapshot (call store + outbox + registry). */
+export function currentActivity(): ActivitySnapshot {
+  let call = { status: "idle", ringing: false, screen: false, recording: false };
+  try {
+    const c = useCall.getState();
+    call = {
+      status: c.status,
+      ringing: !!(c.incoming || c.outgoingRing),
+      screen: !!c.localScreen,
+      recording: !!c.recording,
+    };
+  } catch {
+    /* call store not ready */
+  }
+  let unsent = 0;
+  try {
+    unsent = useOutbox.getState().entries.length;
+  } catch {
+    /* outbox not ready */
+  }
+  const reg = registeredBusy();
+  return {
+    callStatus: call.status,
+    callRinging: call.ringing,
+    screenSharing: call.screen || reg.screenSharing,
+    recording: call.recording || reg.recording,
+    uploadsInFlight: reg.uploadsInFlight,
+    unsentQueued: unsent,
+  };
+}
 
 /** tell every open Nexus (over Supabase Realtime) that this build is live — they re-check /api/version */
 function announce(build: string) {
@@ -21,8 +70,29 @@ function announce(build: string) {
   );
 }
 
-/** web: show the "new version ready" pill (UpdateReadyPill listens) */
+const PENDING_KEY = "nexus.pendingUpdateBuild";
+
+/** The build waiting for the user to refresh, if any (survives soft navigation). */
+export function pendingUpdateBuild(): string | null {
+  try {
+    return sessionStorage.getItem(PENDING_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setPendingUpdate(build: string | null) {
+  try {
+    if (build) sessionStorage.setItem(PENDING_KEY, build);
+    else sessionStorage.removeItem(PENDING_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** web + native: show the "update available" notice (UpdateReadyPill listens) */
 function signalReady(build: string) {
+  setPendingUpdate(build);
   try {
     window.dispatchEvent(new CustomEvent("nexus:update-ready", { detail: { build } }));
   } catch {
@@ -30,13 +100,33 @@ function signalReady(build: string) {
   }
 }
 
-export function reloadToUpdate() {
+function signalDeferred(build: string) {
+  setPendingUpdate(build);
+  const reasons = busyReasons(currentActivity());
   try {
-    sessionStorage.removeItem("nexus.pendingLiveReload");
+    window.dispatchEvent(
+      new CustomEvent("nexus:update-deferred", { detail: { build, message: busyNotice(reasons) } }),
+    );
   } catch {
-    /* ignore */
+    /* old browsers */
   }
+}
+
+/**
+ * The pill's Refresh button (and any other manual apply). Reloads only when
+ * nothing would be interrupted; while busy it keeps the update pending and
+ * tells the user why. Returns true when the reload started.
+ */
+export function reloadToUpdate(): boolean {
+  const gate = canApplyNow(currentActivity());
+  if (!gate.ok) {
+    const build = pendingUpdateBuild();
+    if (build) signalDeferred(build);
+    return false;
+  }
+  setPendingUpdate(null);
   reloadNow();
+  return true;
 }
 
 const KEY = "nexus.liveBuild";
@@ -71,8 +161,13 @@ function reloadNow() {
   }
 }
 
-/** One-shot recovery when a deploy invalidates an in-memory chunk (Arc/Chrome show a blank "couldn't load" page). */
-function armChunkReload() {
+/**
+ * One-shot recovery when a deploy invalidates an in-memory chunk (Arc/Chrome
+ * show a blank "couldn't load" page). Gentle-update rule: while the user is
+ * busy this must NOT reload — it raises the update notice instead, and the
+ * guarded reload happens only when idle.
+ */
+function armChunkReload(getBuild: () => string | null) {
   const FLAG = "nexus.chunkReload";
   const onErr = (ev: ErrorEvent) => {
     const msg = String(ev.message || ev.error || "");
@@ -81,6 +176,11 @@ function armChunkReload() {
         msg,
       );
     if (!isChunk) return;
+    const build = getBuild() ?? pendingUpdateBuild();
+    if (!canApplyNow(currentActivity()).ok) {
+      if (build) signalDeferred(build);
+      return;
+    }
     try {
       const last = Number(sessionStorage.getItem(FLAG) || 0);
       if (Date.now() - last < 20_000) return; // avoid reload loops
@@ -103,8 +203,12 @@ function armChunkReload() {
   };
 }
 
-/** "Check for updates" button: reloads into the newest web build when there is one. */
-export async function checkForUpdateNow(): Promise<"updated" | "latest" | "offline"> {
+/**
+ * "Check for updates" button: a manual check. When a newer build exists it
+ * reloads into it (the user asked) — unless they're busy, in which case the
+ * update is parked behind the notice and reported as "deferred".
+ */
+export async function checkForUpdateNow(): Promise<"updated" | "latest" | "offline" | "deferred"> {
   const v = await fetchVersion();
   if (!v?.build) return "offline";
   let prev: string | null = null;
@@ -115,6 +219,11 @@ export async function checkForUpdateNow(): Promise<"updated" | "latest" | "offli
     /* private mode */
   }
   if (prev && prev !== v.build) {
+    if (!canApplyNow(currentActivity()).ok) {
+      signalDeferred(v.build);
+      return "deferred";
+    }
+    setPendingUpdate(null);
     reloadNow();
     return "updated";
   }
@@ -126,9 +235,18 @@ export function startLiveUpdates() {
 
   let stopped = false;
   let timer: ReturnType<typeof setInterval> | null = null;
-  const disarmChunk = armChunkReload();
+  let lastServerBuild: string | null = null;
+  const disarmChunk = armChunkReload(() => lastServerBuild);
   const native = isNativeApp();
   const pollMs = saverPollMs(native ? POLL_MS_NATIVE : POLL_MS_WEB, effectiveDataSaver(useAppearance.getState().dataSaverChoice, connectionHints()));
+
+  // Retire the pre-1.42 auto-apply flags so an old pending reload can never fire.
+  try {
+    sessionStorage.removeItem("nexus.pendingLiveReload");
+    sessionStorage.removeItem("nexus.forceLiveReload");
+  } catch {
+    /* ignore */
+  }
 
   if (native) {
     void notifyCapgoAppReady();
@@ -137,9 +255,12 @@ export function startLiveUpdates() {
   const check = async () => {
     if (stopped) return;
     if (tabHidden() && !native) return;
-    if (native) void checkCapgoUpdate();
+    const activity = currentActivity();
+    // Capgo OTA pulls are background work too — skip them mid-call.
+    if (native && canApplyNow(activity).ok) void checkCapgoUpdate();
     const v = await fetchVersion();
     if (!v?.build || stopped) return;
+    lastServerBuild = v.build;
     // Storage can be full or blocked (private mode) — never let the
     // version check crash on it (1.31.0 hardening).
     let prev: string | null = null;
@@ -153,28 +274,41 @@ export function startLiveUpdates() {
       announce(v.build);
       return;
     }
-    if (prev !== v.build) {
-      announce(v.build);
-      // Installed apps and the Wump shell reload immediately so the open map matches production.
-      let forceReload = false;
-      try {
-        forceReload = sessionStorage.getItem("nexus.forceLiveReload") === "1";
-      } catch {
-        /* ignore */
-      }
-      if (native || isBumpApp() || forceReload) {
-        reloadNow();
-        return;
-      }
-      // Web: apply on next focus so deploys feel live without interrupting mid-type.
-      try {
-        sessionStorage.setItem("nexus.pendingLiveReload", "1");
-      } catch {
-        /* ignore */
-      }
-      signalReady(v.build);
+    const decision = decideUpdate({ currentBuild: prev, serverBuild: v.build, activity });
+    if (decision.action === "none") return;
+    announce(v.build);
+    if (decision.action === "defer") {
+      // Silent while busy; the busy-change watcher below surfaces the
+      // notice the moment the call / upload / queue clears.
+      setPendingUpdate(decision.build);
+      return;
     }
+    signalReady(decision.build);
   };
+
+  // When a busy period ends and an update was deferred, surface the notice.
+  let wasBusy = busyReasons(currentActivity()).length > 0;
+  const offBusy = onUpdateBusyChange(() => {
+    const busyNow = busyReasons(currentActivity()).length > 0;
+    if (wasBusy && !busyNow) {
+      const pending = pendingUpdateBuild();
+      if (pending && !stopped) signalReady(pending);
+    }
+    wasBusy = busyNow;
+  });
+  let offCall: (() => void) | undefined;
+  try {
+    offCall = useCall.subscribe(() => {
+      const busyNow = busyReasons(currentActivity()).length > 0;
+      if (wasBusy && !busyNow) {
+        const pending = pendingUpdateBuild();
+        if (pending && !stopped) signalReady(pending);
+      }
+      wasBusy = busyNow;
+    });
+  } catch {
+    /* call store optional */
+  }
 
   /** Soft client cache reset every hour — drops link-preview / follower memo and nudges freshness. */
   const clearClientCaches = () => {
@@ -215,15 +349,7 @@ export function startLiveUpdates() {
 
   const onVis = () => {
     if (document.visibilityState === "visible") {
-      try {
-        if (sessionStorage.getItem("nexus.pendingLiveReload") === "1") {
-          sessionStorage.removeItem("nexus.pendingLiveReload");
-          reloadNow();
-          return;
-        }
-      } catch {
-        /* storage blocked — just re-check below */
-      }
+      // Gentle updates: returning to the tab only re-checks — it never reloads.
       void check();
       clearClientCaches();
     }
@@ -244,6 +370,8 @@ export function startLiveUpdates() {
     document.removeEventListener("visibilitychange", onVis);
     window.removeEventListener("focus", onVis);
     document.removeEventListener("resume", onResume);
+    offBusy();
+    if (offCall) offCall();
     disarmChunk();
   };
 }

@@ -450,6 +450,12 @@ export default function AppearanceSection() {
       <Switch label="Compact mode" hint="Tighter spacing between message groups." checked={a.compact} onChange={(v) => setAppearance({ compact: v })} />
       <PerfPicker />
       <Switch label="Reduce motion" hint="Stops animated name colors, avatar decorations and transitions." checked={a.reduceMotion} onChange={(v) => setAppearance({ reduceMotion: v })} />
+      <div className="mt-4 rounded-2xl bg-rail p-3">
+        <div className="mb-1 text-sm font-bold">Accessibility pack</div>
+        <Switch label="Underline links" hint="Links in messages are always underlined, not just coloured." checked={!!a.underlineLinks} onChange={(v) => setAppearance({ underlineLinks: v })} />
+        <Switch label="Strong focus ring" hint="A thick, high-contrast outline on the focused control — easier keyboard and switch navigation." checked={!!a.strongFocus} onChange={(v) => setAppearance({ strongFocus: v })} />
+        <Switch label="Reduce transparency" hint="Solid panels instead of glass blur over wallpapers — text stays readable on busy backgrounds." checked={!!a.reduceTransparency} onChange={(v) => setAppearance({ reduceTransparency: v })} />
+      </div>
 
       <div className="mt-8">
         <Label hint="Import a BetterDiscord / Vencord .theme.css (paste or upload). Maps Discord colors onto Nexus, or keeps @import QuickCSS.">

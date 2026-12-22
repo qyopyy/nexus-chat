@@ -48,7 +48,11 @@ export type GameId =
   | "hangman"
   | "stacker"
   | "flowlink"
-  | "snowball";
+  | "snowball"
+  | "wordgrid"
+  | "picross"
+  | "flood"
+  | "typerush";
 export type Row = { user_id: string; best: number; at: string };
 
 /** Solo arcade titles that track scores via submitScore / GameScreen (not room multiplayer). */
@@ -83,6 +87,10 @@ export const SOLO_SCORE_GAMES = [
   "stacker",
   "flowlink",
   "snowball",
+  "wordgrid",
+  "picross",
+  "flood",
+  "typerush",
 ] as const satisfies readonly GameId[];
 
 export type SoloScoreGame = (typeof SOLO_SCORE_GAMES)[number];
@@ -122,6 +130,10 @@ export const SOLO_GAME_META: Record<SoloScoreGame, { name: string; emoji: string
   stacker: { name: "Stack Tower", emoji: "🏗️", bg: "linear-gradient(135deg,#0e7490,#164e63)" },
   flowlink: { name: "Flow Connect", emoji: "🌈", bg: "linear-gradient(135deg,#be185d,#312e81)" },
   snowball: { name: "Snowball Fight", emoji: "⛄", bg: "linear-gradient(135deg,#38bdf8,#172554)" },
+  wordgrid: { name: "Word Grid", emoji: "🟩", bg: "linear-gradient(135deg,#23a55a,#052e16)" },
+  picross: { name: "Pixel Logic", emoji: "🖼️", bg: "linear-gradient(135deg,#6366f1,#1e1b4b)" },
+  flood: { name: "Color Flood", emoji: "🌊", bg: "linear-gradient(135deg,#06b6d4,#3b0764)" },
+  typerush: { name: "Type Rush", emoji: "⌨️", bg: "linear-gradient(135deg,#f97316,#431407)" },
 };
 
 export async function submitScore(game: GameId, score: number) {

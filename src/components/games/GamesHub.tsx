@@ -44,6 +44,8 @@ import { EchoPadsGame, GemCascadeGame, LunarLanderGame, SudokuGame, WordForgeGam
 import { BubblePopGame, TowerDefenseGame } from "./power/PowerGames2";
 import { CheckersGame, CircuitGame } from "./power/PowerGames3";
 import { FlowLinkGame, HangmanGame, ReversiGame, StackerGame } from "./power/PowerGames4";
+import { ColorFloodGame, PicrossGame, TypeRushGame, WordGridGame } from "./power/PowerGames5";
+import { challengeFor, challengeStreak, markPlayed, playedToday } from "@/lib/dailyChallenge";
 import SnowballFight from "./SnowballFight";
 import { filterGames, pushRecent, sortGames, toggleFavorite, type GameSortMode } from "@/lib/gamesHub";
 import { SIM_GAMES } from "./idle/registry";
@@ -130,6 +132,10 @@ const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; 
   { id: "stacker", name: "Stack Tower", tag: "Arcade · timing", desc: "Drop the sliding block dead-on to keep your tower wide. Overhang is trimmed, perfect drops pay bonus, speed keeps rising.", bg: "linear-gradient(135deg,#0e7490,#164e63)", emoji: "🏗️", C: StackerGame, isNew: true },
   { id: "flowlink", name: "Flow Connect", tag: "Puzzle · connect pairs", desc: "Draw paths between matching colours and fill the whole board. Six levels from 5×5 warm-up to 7×7 brain-bender.", bg: "linear-gradient(135deg,#be185d,#312e81)", emoji: "🌈", C: FlowLinkGame, isNew: true },
   { id: "snowball", name: "Snowball Fight", tag: "Arcade · 45 seconds", desc: "Tap snowmen to pelt them before they melt away — chain hits for combo multipliers, but tapping empty snow breaks the streak.", bg: "linear-gradient(135deg,#38bdf8,#172554)", emoji: "⛄", C: SnowballFight, isNew: true },
+  { id: "wordgrid", name: "Word Grid", tag: "Word game · daily", desc: "One 5-letter word a day, the same for everyone. Six guesses, green/yellow marks — how fast can you crack today's?", bg: "linear-gradient(135deg,#23a55a,#052e16)", emoji: "🟩", C: WordGridGame, isNew: true },
+  { id: "picross", name: "Pixel Logic", tag: "Puzzle · nonogram", desc: "Follow the number clues to reveal the hidden picture. Five pictures, three mistakes allowed — logic only, no guessing needed.", bg: "linear-gradient(135deg,#6366f1,#1e1b4b)", emoji: "🖼️", C: PicrossGame, isNew: true },
+  { id: "flood", name: "Color Flood", tag: "Puzzle · 22 moves", desc: "Flood the board from the corner — every tap spreads your colour through connected cells. One colour in 22 moves or fewer.", bg: "linear-gradient(135deg,#06b6d4,#3b0764)", emoji: "🌊", C: ColorFloodGame, isNew: true },
+  { id: "typerush", name: "Type Rush", tag: "Typing · WPM test", desc: "Type the passage as fast and clean as you can. Live WPM and accuracy while you type — finish to post your score.", bg: "linear-gradient(135deg,#f97316,#431407)", emoji: "⌨️", C: TypeRushGame, isNew: true },
   { id: "orbit", name: "Orbit Strike", tag: "AAA arcade · space", desc: "Pilot a neon interceptor — aim with your finger, hold to unleash a particle cannon across endless waves.", bg: "linear-gradient(135deg,#0ea5e9,#312e81 55%,#020617)", emoji: "🚀", C: OrbitStrike, isNew: true },
   { id: "drift", name: "Drift Rush", tag: "AAA arcade · racing", desc: "Three-lane night freeway. Tap left/right to weave traffic, bank near-misses, chase distance records.", bg: "linear-gradient(135deg,#22c55a,#0f172a)", emoji: "🏎️", C: DriftRush, isNew: true },
   { id: "runner", name: "Neon Runner", tag: "Endless · jump", desc: "Sprint the neon strip — tap to jump the blocks before they hit you.", bg: "linear-gradient(135deg,#ff2bd6,#0b0b2a)", emoji: "🏃", C: Runner, isNew: true },
@@ -174,12 +180,25 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
   const [gameSort, setGameSort] = useState<GameSortMode>("featured");
   const [favorites, setFavorites] = useState<string[]>([]);
   const [recents, setRecents] = useState<string[]>([]);
+  const [challengeDays, setChallengeDays] = useState<string[]>([]);
   useEffect(() => {
     try {
       setFavorites(JSON.parse(localStorage.getItem("nexus:games:favorites") ?? "[]") as string[]);
       setRecents(JSON.parse(localStorage.getItem("nexus:games:recents") ?? "[]") as string[]);
+      setChallengeDays(JSON.parse(localStorage.getItem("nexus:games:challenge-days") ?? "[]") as string[]);
     } catch { /* private mode */ }
   }, []);
+  const todaysChallenge = challengeFor();
+  const challengeGame = GAMES.find((g) => g.id === todaysChallenge.gameId);
+  const playChallenge = () => {
+    if (!challengeGame) return;
+    setChallengeDays((prev) => {
+      const next = markPlayed(prev);
+      try { localStorage.setItem("nexus:games:challenge-days", JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+    openGame(challengeGame.id);
+  };
   const openGame = (id: GameId) => {
     setOpen(id);
     setRecents((prev) => {
@@ -359,6 +378,26 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
               ))}
             </div>
           </section>
+
+          {challengeGame && (
+            <section>
+              <button
+                onClick={playChallenge}
+                className="group relative w-full overflow-hidden rounded-3xl text-left ring-1 ring-[#ffd400]/40 transition hover:-translate-y-0.5"
+                style={{ background: "linear-gradient(135deg,#7c2d12 0%,#451a03 45%,#1c0a00 100%)" }}
+              >
+                <div className="relative flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:p-6">
+                  <span className="text-5xl">{challengeGame.emoji}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-black tracking-widest text-[#ffd400] uppercase">📅 Daily Challenge{playedToday(challengeDays) ? " · played today ✓" : ""}</div>
+                    <div className="truncate text-xl font-black text-white">{challengeGame.name}</div>
+                    <p className="text-sm text-white/70">A different featured game every day — same pick for everyone. {challengeStreak(challengeDays) > 0 ? `🔥 ${challengeStreak(challengeDays)}-day streak` : "Play today to start a streak."}</p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-[#ffd400] px-4 py-2 text-sm font-black text-black">Play today&apos;s →</span>
+                </div>
+              </button>
+            </section>
+          )}
 
           <section>
             <h2 className="mb-3 text-lg font-bold">Nexus games</h2>

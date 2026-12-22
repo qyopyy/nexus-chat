@@ -9,6 +9,7 @@
 import { supabase } from "./supabase";
 import * as tus from "tus-js-client";
 import { friendlyUploadError } from "./storageLimit";
+import { beginUploadBusy } from "./updateGate";
 
 export type StorageUploadOpts = {
   bucket: string;
@@ -27,6 +28,16 @@ function abortError() {
 }
 
 export async function xhrStorageUpload(opts: StorageUploadOpts): Promise<void> {
+  // Gentle updates: an upload in flight blocks any update reload.
+  const endBusy = beginUploadBusy();
+  try {
+    await xhrStorageUploadInner(opts);
+  } finally {
+    endBusy();
+  }
+}
+
+async function xhrStorageUploadInner(opts: StorageUploadOpts): Promise<void> {
   const { data: s } = await supabase.auth.getSession();
   const token = s.session?.access_token;
   if (!token) throw new Error("Sign in again to upload");
@@ -82,6 +93,15 @@ export async function xhrStorageUpload(opts: StorageUploadOpts): Promise<void> {
 
 /** Supabase Storage resumable upload. Chunks are 6 MB, which is what this project accepts. */
 export async function resumableStorageUpload(opts: StorageUploadOpts): Promise<void> {
+  const endBusy = beginUploadBusy();
+  try {
+    await resumableStorageUploadInner(opts);
+  } finally {
+    endBusy();
+  }
+}
+
+async function resumableStorageUploadInner(opts: StorageUploadOpts): Promise<void> {
   const { data: s } = await supabase.auth.getSession();
   const token = s.session?.access_token;
   if (!token) throw new Error("Sign in again to upload");
