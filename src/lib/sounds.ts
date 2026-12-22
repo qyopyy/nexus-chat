@@ -278,6 +278,22 @@ export const sfx = {
     if (pack === "classic") playMessageSound(prefs().messageSound ?? "ping", "recv");
     else if (prefs().messageSounds !== false) playPackSound("recv");
   },
+  /**
+   * Incoming message in a specific conversation. A per-chat sound set in
+   * prefs.chatSounds always wins — even over an active sound pack — because
+   * the user picked it for this exact chat; playMessageSound still respects
+   * the messageSounds switch. Without an override this is exactly sfx.message().
+   */
+  messageFor: (conversationId: string) => {
+    const id = prefs().chatSounds?.[conversationId];
+    if (id && MESSAGE_SOUNDS.some((s) => s.id === id)) {
+      playMessageSound(id, "recv");
+      return;
+    }
+    const pack = currentSoundPack();
+    if (pack === "classic") playMessageSound(prefs().messageSound ?? "ping", "recv");
+    else if (prefs().messageSounds !== false) playPackSound("recv");
+  },
   /** Outgoing send — pack sound, or prefs.sendSound on Classic */
   send: () => {
     const pack = currentSoundPack();

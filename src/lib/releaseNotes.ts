@@ -6,8 +6,52 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.49.0",
+  version: "1.50.0",
   items: [
+    {
+      title: "Genius lyrics: word-by-word karaoke 🎤",
+      body: "Your Genius page learned real karaoke. In the editor (Settings → My Account → Genius) switch on word-sync mode and tap each word as it plays to stamp it — the viewer then lights the song up word by word inside the active line. Enhanced LRC with <mm:ss.xx> word tags imports and exports too; plain LRC keeps working exactly as before. You can also add a second-language line under any lyric — it shows under the main line for everyone.",
+    },
+    {
+      title: "Genius sync tools + a bigger stage 🎚️",
+      body: "Syncing is faster: nudge the whole song with −/+0.1s buttons or a slider, nudge a single line, or “Resync from here” to re-stamp a line and shift everything after it by the same amount. The preview player has a scrub bar, 0.5×/0.75×/1× sync speeds and a loop-current-line practice mode. The viewer scrolls smoothly (and pauses when you grab it), has a font-size control, a fullscreen lyric stage, a Copy LRC button, and a Share button on every line that sends it into the open chat as a styled lyric card. New styles: Sigil Glitch X, Angel / Aetherial and Rage / Distorted — plus a Genius yellow frame, a proper song header, play/lyric-view counts for the owner, and a ❤ button (counts live on this device).",
+    },
+    {
+      title: "Search with filters 🔎",
+      body: "Global search and in-chat search understand filters now: from:@name, has:image / has:video / has:file / has:audio / has:link / has:gif, before:2026-01-01 and after:2026-01-01. Active filters show as chips you can tap away. Try: from:@you has:image after:2026-12-01.",
+    },
+    {
+      title: "Media Gallery + chat export 🖼️",
+      body: "Apps → Media Gallery gathers every photo, video, file and link from all your chats into one place — tap anything to jump to it in its chat. And any conversation can now be exported: chat menu (⋯) → Export chat downloads it as a tidy text file, or pick Export chat (HTML) for a styled page (up to 2,000 messages).",
+    },
+    {
+      title: "Per-chat notification sounds 🔔",
+      body: "Give a chat its own incoming-message sound: open the chat menu (⋯) → Notification sound, pick one, hear a preview. Chats without their own sound keep your usual one. Plus: press Ctrl/Cmd+G in the composer to open the GIF picker.",
+    },
+    {
+      title: "Status rotation + AFK auto-status 🔄",
+      body: "Settings → My Account: list up to 10 statuses and Nexus rotates your custom status through them on a timer (every 5 minutes to 4 hours). Turn on AFK auto-status and stepping away for a few minutes sets your “💤 AFK” status automatically — your previous status comes back when you return (the two never fight: coming back re-applies your rotation).",
+    },
+    {
+      title: "Calls: hand queue ✋",
+      body: "Raised hands in a call are a real queue now: first hand up is #1. The call chip shows the order (“✋ Queue: 1. You · 2. …”) and your video tile badge shows your position, so everyone knows whose turn to speak is next.",
+    },
+    {
+      title: "Select many messages at once ✅",
+      body: "Long-press a message (or hover it) → Select, then tap more messages: copy them all as one tidy transcript, save them all, or delete your own in one go from the selection bar.",
+    },
+    {
+      title: "Friend notes & nicknames 📝",
+      body: "On anyone's profile card you can keep a private nickname and note — the nickname shows everywhere their name appears, the note stays on their card. Only you see them, and they're saved on this device only.",
+    },
+    {
+      title: "Wump: the “publish your location first” loop is fixed 🗺️",
+      body: "Root cause found: the nearby check only accepted a published server pin, the pin expires after 20 minutes, and Wump re-asked on every refresh — while directions and stops never used your plain device location at all. Now: directions, nearby stops and walk times work with plain device location (no publishing); seeing friends still needs Live, and Wump asks once per session with a clear “Not now” instead of looping. Quiet hours no longer pretend you're unpublished.",
+    },
+    {
+      title: "Wump: favourite routes, walk times, alerts, offline stops 🚏",
+      body: "Save a whole from→to journey as a favourite route and re-plan it in one tap. Favourite stops show your walking time (“· 6 min walk”). Share a planned journey straight into a chat with a friend. If the network drops, your last departures stay visible with a “Cached · HH:mm” badge instead of an error. And favourite stops can ring you: tap the bell, pick 5/10/15 minutes, and Wump warns you before your bus or train leaves (while Wump is open).",
+    },
     {
       title: "The chat look is back 🎨",
       body: "You told us the chat list had started blending into everything else — so the 1.46 layout change is reverted: the sidebar and chat header are back to the previous look (original header height and buttons, no extra surface layer over your theme). Everything else from those releases stays: GIFs, badge icons, Nexus AI, Community Creations, the profile-card fit fix. The home widgets didn't disappear either — New Chats and the Founder widget now live in a collapsible “Widgets” section inside the chat list, so they scroll with it and can never overlap your profile bar at the bottom. The Founder widget is tidier too: every label fits, and the fine print is now one line — “Live · refreshes every minute”.",

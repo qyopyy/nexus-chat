@@ -104,6 +104,17 @@ export default function Composer({
     }
   }, []);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Genius "share a lyric line" (1.50.0): GeniusPanel dispatches the token;
+  // the open chat's composer sends it as a card message. Clipboard fallback
+  // already happened in the panel when no chat is open.
+  useEffect(() => {
+    const onGeniusLine = (e: Event) => {
+      const token = (e as CustomEvent<{ token?: string }>).detail?.token;
+      if (token && conversationId) void sendMessage(conversationId, token, null);
+    };
+    window.addEventListener("nexus:genius-line", onGeniusLine);
+    return () => window.removeEventListener("nexus:genius-line", onGeniusLine);
+  }, [conversationId]);
   // @mention autocomplete: candidates from loaded profiles, ranked by the pure helper
   const profiles = useApp((s) => s.profiles);
   const [caret, setCaret] = useState(0);
@@ -586,6 +597,11 @@ export default function Composer({
                     const touchDevice = window.matchMedia("(hover: none)").matches;
                     const enterSends = usePrefs.getState().enterToSend;
                     const mod = e.metaKey || e.ctrlKey;
+                    if (mod && e.key.toLowerCase() === "g") {
+                      e.preventDefault();
+                      setGifOpen((o) => !o);
+                      return;
+                    }
                     if (mod && e.key.toLowerCase() === "b") {
                       e.preventDefault();
                       applyWrap("**", "**");

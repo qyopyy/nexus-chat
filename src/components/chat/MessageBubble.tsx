@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Bookmark, Check, CheckCheck, Clock, Copy, Download, FileText, Flag, Forward, Link2, Lock, Pencil, Pin, Reply, SmilePlus, Sparkles, Trash2 } from "lucide-react";
+import { Bookmark, Check, CheckCheck, CheckSquare, Clock, Copy, Download, FileText, Flag, Forward, Link2, Lock, Pencil, Pin, Reply, SmilePlus, Sparkles, Trash2 } from "lucide-react";
 import { copyFailedMessage } from "@/lib/hundred";
 import { openReport } from "@/lib/adminTools";
 import { usePrefs } from "@/lib/prefs";
@@ -34,6 +34,8 @@ import { parseGifContent } from "@/lib/gifs";
 import { parseCreationToken } from "@/lib/creations";
 import { GifMessageCard } from "./Gif";
 import CreationCard from "./CreationCard";
+import GeniusLineCard from "./GeniusLineCard";
+import { GENIUS_TOKEN_RE } from "@/lib/genius";
 import { useSignedUrl } from "@/lib/storage";
 import { downloadAttachment } from "@/lib/downloadAttachment";
 import { saveResultMessage } from "@/lib/saveFile";
@@ -222,6 +224,8 @@ function MessageBubbleImpl({
   const repliedAuthor = useApp((s) => (replied ? s.profiles[replied.author_id] : undefined));
   const reactions = useChat((s) => s.reactions[m.id] ?? EMPTY_REACTIONS);
   const editing = useChat((s) => s.editingId === m.id);
+  const selectMode = useChat((s) => s.selectMode);
+  const isSelectedMsg = useChat((s) => s.selectedIds.includes(m.id));
   const me = useApp((s) => s.userId);
   const [picker, setPicker] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -281,7 +285,7 @@ function MessageBubbleImpl({
   return (
     <div
       data-mid={m.id}
-      className={cn("group relative flex items-end gap-2 rounded-lg px-1 select-none md:select-text", first ? "msg-gap-first mt-2" : "mt-0.5", mine ? "justify-end" : "justify-start")}
+      className={cn("group relative flex items-end gap-2 rounded-lg px-1 select-none md:select-text", first ? "msg-gap-first mt-2" : "mt-0.5", mine ? "justify-end" : "justify-start", selectMode && isSelectedMsg && "bg-accent/10 ring-2 ring-accent")}
       onPointerDown={(e) => {
         if ((!interactive && !canPurge) || e.pointerType === "mouse") return;
         const ctl = !!(e.target as HTMLElement).closest("button,a,audio,video,textarea,input");
@@ -441,6 +445,8 @@ function MessageBubbleImpl({
                 <BumpPinCard text={displayContent} mine={mine} />
               ) : parseGifContent(displayContent) ? (
                 <GifMessageCard url={parseGifContent(displayContent)!} />
+              ) : GENIUS_TOKEN_RE.test(displayContent) ? (
+                <GeniusLineCard token={displayContent} />
               ) : parseCreationToken(displayContent) ? (
                 <CreationCard encoded={parseCreationToken(displayContent)!} conversationId={m.conversation_id} />
               ) : displayContent ? (
@@ -575,6 +581,9 @@ function MessageBubbleImpl({
           >
             <Bookmark className="size-[18px]" />
           </ToolBtn>
+          <ToolBtn label="Select" onClick={() => useChat.setState({ selectMode: true, selectedIds: [m.id] })}>
+            <CheckSquare className="size-[18px]" />
+          </ToolBtn>
           <ToolBtn
             label="Pin"
             onClick={() => void pinMessage(m.id).then((ok) => ok && refreshPins())}
@@ -642,6 +651,14 @@ function MessageBubbleImpl({
         </div>
         <SheetGroup>
           <SheetItem icon={<Reply className="size-5" />} label="Reply" onClick={() => (setSheet(false), reply())} />
+          <SheetItem
+            icon={<CheckSquare className="size-5" />}
+            label="Select"
+            onClick={() => {
+              setSheet(false);
+              useChat.setState({ selectMode: true, selectedIds: [m.id] });
+            }}
+          />
           <SheetItem icon={<Forward className="size-5" />} label="Forward" onClick={openForward} />
           <SheetItem
             icon={<Bookmark className="size-5" />}

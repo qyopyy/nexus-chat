@@ -20,6 +20,9 @@ export type ChatState = {
   reads: Record<string, string>;
   /** message id to scroll to + flash */
   jumpTo: string | null;
+  /** multi-select mode (1.50.0): selected message ids in this conversation */
+  selectedIds: string[];
+  selectMode: boolean;
 };
 
 export const useChat = create<ChatState>(() => ({
@@ -35,4 +38,6 @@ export const useChat = create<ChatState>(() => ({
   five: null,
   reads: {},
   jumpTo: null,
+  selectedIds: [],
+  selectMode: false,
 }));

@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, X } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { searchMessages } from "@/lib/chatDelight";
+import { hasActiveFilters, messageMatchesFilters, parseSearchQuery } from "@/lib/searchFilters";
 import { useApp } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { formatTime } from "@/lib/utils";
@@ -30,17 +31,25 @@ export default function ChatSearch({
     }
   }, [open]);
 
+  const parsed = useMemo(() => parseSearchQuery(q), [q]);
+  const filtersOn = hasActiveFilters(parsed);
+  const authorIdByUsername = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of Object.values(profiles)) map[p.username.toLowerCase()] = p.id;
+    return map;
+  }, [profiles]);
+
   useEffect(() => {
-    if (!open || q.trim().length < 2) {
+    if (!open || parsed.text.length < 2) {
       setHits([]);
       return;
     }
     let dead = false;
     const t = setTimeout(() => {
       setBusy(true);
-      void searchMessages(conversationId, q.trim()).then((rows) => {
+      void searchMessages(conversationId, parsed.text).then((rows) => {
         if (!dead) {
-          setHits(rows);
+          setHits(filtersOn ? rows.filter((m) => messageMatchesFilters(m, { ...parsed, text: "" }, authorIdByUsername)) : rows);
           setBusy(false);
         }
       });
@@ -49,7 +58,11 @@ export default function ChatSearch({
       dead = true;
       clearTimeout(t);
     };
-  }, [q, conversationId, open]);
+  }, [q, conversationId, open, parsed, filtersOn, authorIdByUsername]);
+
+  function removeToken(match: (token: string) => boolean) {
+    setQ(q.split(/\s+/).filter((t) => t && !match(t)).join(" "));
+  }
 
   return (
     <Modal open={open} onClose={onClose} title="Find in chat" subtitle="Search messages in this conversation" className="max-w-lg">
@@ -68,9 +81,34 @@ export default function ChatSearch({
           </button>
         )}
       </div>
+      {filtersOn && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5">
+          {parsed.from && (
+            <button onClick={() => removeToken((t) => /^from:/i.test(t))} className="rounded-full bg-accent/20 px-3 py-1 text-xs font-semibold text-txt" title="Remove filter">
+              from:@{parsed.from} ✕
+            </button>
+          )}
+          {(parsed.has ?? []).map((h) => (
+            <button key={h} onClick={() => removeToken((t) => t.toLowerCase() === `has:${h}`)} className="rounded-full bg-accent/20 px-3 py-1 text-xs font-semibold text-txt" title="Remove filter">
+              has:{h} ✕
+            </button>
+          ))}
+          {parsed.before && (
+            <button onClick={() => removeToken((t) => /^before:/i.test(t))} className="rounded-full bg-accent/20 px-3 py-1 text-xs font-semibold text-txt" title="Remove filter">
+              before:{parsed.before} ✕
+            </button>
+          )}
+          {parsed.after && (
+            <button onClick={() => removeToken((t) => /^after:/i.test(t))} className="rounded-full bg-accent/20 px-3 py-1 text-xs font-semibold text-txt" title="Remove filter">
+              after:{parsed.after} ✕
+            </button>
+          )}
+        </div>
+      )}
+      <p className="mb-3 px-1 text-xs text-sub">Try from:@name has:image after:2026-01-01</p>
       <div className="max-h-[50dvh] space-y-1 overflow-y-auto">
         {busy && <p className="py-6 text-center text-sm text-sub">Searching…</p>}
-        {!busy && q.trim().length >= 2 && hits.length === 0 && <p className="py-6 text-center text-sm text-sub">No matches</p>}
+        {!busy && parsed.text.length >= 2 && hits.length === 0 && <p className="py-6 text-center text-sm text-sub">No matches</p>}
         {!busy &&
           hits.map((m) => (
             <button
@@ -88,7 +126,7 @@ export default function ChatSearch({
               <div className="line-clamp-2 text-sm">{m.content || m.attachment_name || "Attachment"}</div>
             </button>
           ))}
-        {q.trim().length > 0 && q.trim().length < 2 && <p className="py-4 text-center text-xs text-sub">Type at least 2 characters</p>}
+        {q.trim().length > 0 && parsed.text.length < 2 && <p className="py-4 text-center text-xs text-sub">Type at least 2 characters of text — filters refine the results</p>}
       </div>
     </Modal>
   );

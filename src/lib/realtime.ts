@@ -78,7 +78,7 @@ function notify(m: Message, opts?: { skipSound?: boolean }) {
   const sid = spaceIdForConv(m.conversation_id);
   if (s.myStatus === "dnd" || isMuted(m.conversation_id) || (sid && isSpaceMuted(sid)) || phoneFocusActive() || conversationSnoozed(m.conversation_id)) return;
   if (!opts?.skipSound) {
-    sfx.message();
+    sfx.messageFor(m.conversation_id);
     haptic.light();
   }
   const author = s.profiles[m.author_id]?.display_name ?? "New message";
@@ -144,7 +144,7 @@ async function onMessageInsert(raw: Message) {
     // counter via markRead because only document.hidden was checked.
     const decision = decideIncomingMessage({ ...liveViewingState(m.conversation_id, chat.conversationId), muted: silenced });
     if (decision.playSound) {
-      sfx.message();
+      sfx.messageFor(m.conversation_id);
       haptic.light();
     }
     if (decision.markReadNow) {

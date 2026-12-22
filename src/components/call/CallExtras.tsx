@@ -42,6 +42,7 @@ import {
 } from "@/lib/call";
 import { useApp } from "@/store/app";
 import { describeInput, formatTrackInfo } from "@/lib/inputDetect";
+import { syncSharedQueue } from "@/lib/handQueue";
 import { activePingSim, canUsePingTester, usePingSim } from "@/lib/pingSim";
 import { PingTesterPanel } from "../PingTesterPanel";
 import { VOICE_FX_MODELS, voiceFxModel } from "@/lib/voiceFxModels";
@@ -66,11 +67,16 @@ export function CallStatusChips() {
   const model = useCall((s) => s.voiceModel);
   const micSilent = useCall((s) => s.micSilent);
   const selfMuted = useCall((s) => s.muted);
-  const handName = useCall((s) => {
-    const p = Object.values(s.participants).find((x) => x.hand);
-    return p ? p.id : null;
-  });
-  const handDisplay = useApp((s) => (handName ? (s.profiles[handName]?.display_name ?? "Someone") : null));
+  const myId = useApp((s) => s.userId);
+  const myHand = useCall((s) => s.myHand);
+  const raisedKey = useCall((s) => Object.values(s.participants).filter((x) => x.hand).map((x) => x.id).sort().join(","));
+  const profiles = useApp((s) => s.profiles);
+  const raisedIds = [...(raisedKey ? raisedKey.split(",") : []), ...(myHand && myId ? [myId] : [])].sort();
+  const handQueue = syncSharedQueue(raisedIds);
+  const handNames = handQueue.map((id) => (id === myId ? "You" : (profiles[id]?.display_name ?? "Someone")));
+  const handLabel = handNames.length
+    ? `✋ Queue: ${handNames.slice(0, 3).map((n, i) => `${i + 1}. ${n}`).join(" · ")}${handNames.length > 3 ? ` +${handNames.length - 3}` : ""}`
+    : null;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!recording) return;
@@ -142,9 +148,9 @@ export function CallStatusChips() {
       {whisper && (
         <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white/80">Whisper</span>
       )}
-      {handDisplay && (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f0b232]/25 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#f0b232]" title="A hand is raised in this call">
-          ✋ {handDisplay} raised a hand
+      {handLabel && (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f0b232]/25 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#f0b232]" title="Raised hands, in the order they went up">
+          {handLabel}
         </span>
       )}
       {micSilent && !selfMuted && (

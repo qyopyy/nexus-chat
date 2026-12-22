@@ -1,19 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Music2, Pause, Play } from "lucide-react";
-import { useApp } from "@/store/app";
+import { Copy, Heart, Maximize2, Music2, Pause, Play, Repeat, Share2 } from "lucide-react";
+import { toast, useApp } from "@/store/app";
 import { usePrefs } from "@/lib/prefs";
 import { useAppearance } from "@/store/appearance";
 import { connectionHints, effectiveDataSaver } from "@/lib/dataSaver";
 import {
   activeLineIndex,
+  activeWordIndex,
+  buildGeniusLineToken,
   effectiveGeniusStyle,
   geniusFromAppearance,
   geniusPulse,
   hasGeniusContent,
+  toLrc,
   type GeniusFrameId,
+  type LyricLine,
 } from "@/lib/genius";
+import { bumpPlays, bumpViews, emptyStats, loadGeniusStats, saveGeniusStats, toggleHeart, type GeniusStatsMap } from "@/lib/geniusStats";
 import { cn } from "@/lib/utils";
 
 const FRAME_CLASS: Record<GeniusFrameId, string> = {
@@ -23,17 +28,25 @@ const FRAME_CLASS: Record<GeniusFrameId, string> = {
   blood: "genius-frame-blood",
   ice: "genius-frame-ice",
   lights: "genius-frame-lights",
+  genius: "genius-frame-genius",
 };
 
+const FONT_SIZES = [13, 15, 18];
+const FONT_KEY = "genius.fontSize";
+
 /**
- * The Genius page on a profile (1.48.0): the owner's attached song with a
- * player and SYNCED lyrics — the current line highlights and auto-scrolls,
- * clicking a line seeks. Styles animate with the music (analyser level
+ * The Genius page on a profile (1.48.0, karaoke + extras 1.50.0): the
+ * owner's attached song with a player and SYNCED lyrics — the current line
+ * highlights (word-by-word when word timings exist) and auto-scrolls,
+ * clicking a line seeks. Auto-scroll pauses while the visitor scrolls and
+ * resumes after ~4s idle. Styles animate with the music (analyser level
  * when WebAudio is allowed, timed line-change pulses otherwise);
  * reduced motion / Data Saver collapse to the static Minimal style.
+ * Plays / views / hearts are device-local (geniusStats).
  */
 export default function GeniusPanel({ userId }: { userId: string }) {
   const p = useApp((s) => s.profiles[userId]);
+  const myId = useApp((s) => s.userId);
   const reduceMotion = usePrefs((s) => s.reduceMotion);
   const saver = useAppearance((s) => effectiveDataSaver(s.dataSaverChoice, connectionHints()));
   const genius = geniusFromAppearance(p?.appearance);
@@ -41,22 +54,77 @@ export default function GeniusPanel({ userId }: { userId: string }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const analyserRef = useRef<{ ctx: AudioContext; node: AnalyserNode } | null>(null);
   const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const manualScrollAt = useRef(0);
+  const autoScrollAt = useRef(0);
+  const viewedFor = useRef<string | null>(null);
+  const playedRef = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [level, setLevel] = useState(0);
   const [lineChangedAt, setLineChangedAt] = useState(0);
+  const [loopIdx, setLoopIdx] = useState<number | null>(null);
+  const [fsFallback, setFsFallback] = useState(false);
+  const [stats, setStats] = useState<GeniusStatsMap>(() => loadGeniusStats());
+  const [fontIdx, setFontIdx] = useState(() => {
+    try {
+      const v = Number(localStorage.getItem(FONT_KEY));
+      return FONT_SIZES.includes(v) ? FONT_SIZES.indexOf(v) : 1;
+    } catch {
+      return 1;
+    }
+  });
   const active = activeLineIndex(genius.lines, time);
   const prevActive = useRef(-1);
+  const isOwner = !!myId && myId === userId;
+  const myStats = stats[userId] ?? emptyStats();
+
+  const updateStats = (fn: (m: GeniusStatsMap) => GeniusStatsMap) =>
+    setStats((prev) => {
+      const next = fn(prev);
+      saveGeniusStats(next);
+      return next;
+    });
+
+  // One lyric view per mount (per profile), once content is actually shown.
+  const hasContent = hasGeniusContent(genius);
+  useEffect(() => {
+    if (!hasContent || viewedFor.current === userId) return;
+    viewedFor.current = userId;
+    updateStats((m) => bumpViews(m, userId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, hasContent]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FONT_KEY, String(FONT_SIZES[fontIdx]));
+    } catch { /* best-effort */ }
+  }, [fontIdx]);
 
   useEffect(() => {
     if (active !== prevActive.current) {
       prevActive.current = active;
       setLineChangedAt(performance.now());
-      if (active >= 0) {
+      if (active >= 0 && Date.now() - manualScrollAt.current > 4000) {
+        autoScrollAt.current = Date.now();
         lineRefs.current[active]?.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
       }
     }
   }, [active, reduceMotion]);
+
+  // Loop-current-line: when playback crosses into the next line, jump back.
+  useEffect(() => {
+    if (loopIdx == null) return;
+    const loopLine = genius.lines[loopIdx];
+    if (!loopLine || loopLine.t == null) return;
+    const next = genius.lines.slice(loopIdx + 1).find((l) => l.t != null);
+    if (next && next.t != null && time >= next.t) {
+      const el = audioRef.current;
+      if (el) el.currentTime = loopLine.t;
+      setTime(loopLine.t);
+    }
+  }, [time, loopIdx, genius.lines]);
 
   // Energy meter: analyser level when available, timed pulse otherwise.
   useEffect(() => {
@@ -118,18 +186,100 @@ export default function GeniusPanel({ userId }: { userId: string }) {
     if (el.paused) void el.play().catch(() => {});
   };
 
+  const onPlay = () => {
+    setPlaying(true);
+    if (!playedRef.current) {
+      playedRef.current = true;
+      updateStats((m) => bumpPlays(m, userId));
+    }
+  };
+
+  const copyLrc = async () => {
+    try {
+      await navigator.clipboard.writeText(toLrc(genius.lines));
+      toast("Lyrics copied as LRC", "success");
+    } catch {
+      toast("Couldn't copy the lyrics", "error");
+    }
+  };
+
+  const shareLine = async (l: LyricLine) => {
+    const token = buildGeniusLineToken({ text: l.text, alt: l.alt, songTitle: genius.songTitle, songArtist: genius.songArtist, style: genius.style });
+    try {
+      window.dispatchEvent(new CustomEvent("nexus:genius-line", { detail: { token } }));
+    } catch { /* older engines: clipboard fallback below still runs */ }
+    try {
+      await navigator.clipboard.writeText(token);
+      toast("Lyric line copied — paste it in any chat", "success");
+    } catch {
+      toast("Lyric line shared", "success");
+    }
+  };
+
+  const toggleFullscreen = async () => {
+    if (fsFallback) return setFsFallback(false);
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+      return;
+    }
+    const el = stageRef.current;
+    if (!el) return;
+    try {
+      await el.requestFullscreen();
+    } catch {
+      setFsFallback(true);
+    }
+  };
+
+  const renderLineBody = (l: LyricLine, isActive: boolean) => {
+    if (isActive && l.words && l.words.length) {
+      const aw = activeWordIndex(l, time);
+      return (
+        <>
+          {l.words.map((w, wi) => (
+            <span key={wi} className={cn("genius-word", aw >= 0 && wi > aw && "genius-word-upcoming")}>
+              {w.w}
+              {wi < (l.words?.length ?? 0) - 1 ? " " : ""}
+            </span>
+          ))}
+        </>
+      );
+    }
+    return l.text;
+  };
+
   return (
     <div className="mb-3">
       <div className="mb-1 flex items-center gap-1.5 text-xs font-bold tracking-wide text-sub uppercase">
         <Music2 className="size-3.5" /> Genius
-        {genius.songTitle && (
-          <span className="ml-auto max-w-[60%] truncate font-semibold normal-case">
-            {genius.songTitle}
-            {genius.songArtist ? ` — ${genius.songArtist}` : ""}
-          </span>
-        )}
+        <span className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => updateStats((m) => toggleHeart(m, userId))}
+            aria-pressed={myStats.hearted}
+            aria-label={myStats.hearted ? "Remove your heart" : "Heart this Genius page"}
+            className={cn("flex items-center gap-1 rounded-full px-2 py-1 text-xs font-bold normal-case", myStats.hearted ? "text-red-400" : "text-sub hover:text-txt")}
+          >
+            <Heart className={cn("size-3.5", myStats.hearted && "fill-current")} /> {myStats.hearts}
+          </button>
+          {genius.lines.length > 0 && (
+            <button type="button" onClick={() => void copyLrc()} aria-label="Copy lyrics as LRC" title="Copy LRC" className="rounded-full p-1 text-sub hover:text-txt">
+              <Copy className="size-3.5" />
+            </button>
+          )}
+        </span>
       </div>
-      <div className={cn("genius-stage", style.stageClass, FRAME_CLASS[genius.frame])}>
+      <div ref={stageRef} className={cn("genius-stage", style.stageClass, FRAME_CLASS[genius.frame], fsFallback && "genius-stage-fs-fallback")}>
+        {(genius.songTitle || genius.songArtist) && (
+          <div className="mb-2 px-0.5">
+            {genius.songTitle && (
+              <div className="truncate text-lg leading-tight font-extrabold" style={genius.frame === "genius" ? { color: "#ffff64" } : undefined}>
+                {genius.songTitle}
+              </div>
+            )}
+            {genius.songArtist && <div className="truncate text-xs opacity-75">{genius.songArtist}</div>}
+          </div>
+        )}
         {genius.songUrl && (
           <div className="mb-2 flex items-center gap-2.5">
             <button
@@ -146,20 +296,59 @@ export default function GeniusPanel({ userId }: { userId: string }) {
               </div>
               <div className="mt-1 text-[11px] opacity-75">{style.name} · lyrics sync to the song</div>
             </div>
+            <button
+              type="button"
+              onClick={() => setLoopIdx((cur) => (cur != null ? null : active >= 0 ? active : null))}
+              aria-pressed={loopIdx != null}
+              title="Loop the current line"
+              className={cn("rounded-full p-1.5", loopIdx != null ? "bg-white text-black" : "opacity-70 hover:opacity-100")}
+            >
+              <Repeat className="size-4" />
+            </button>
+            <button type="button" onClick={() => void toggleFullscreen()} aria-label="Fullscreen stage" title="Fullscreen" className="rounded-full p-1.5 opacity-70 hover:opacity-100">
+              <Maximize2 className="size-4" />
+            </button>
             <audio
               ref={audioRef}
               src={genius.songUrl}
               crossOrigin="anonymous"
               preload="metadata"
-              onPlay={() => setPlaying(true)}
+              onPlay={onPlay}
               onPause={() => setPlaying(false)}
               onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-              onEnded={() => setPlaying(false)}
+              onEnded={() => {
+                if (loopIdx != null && genius.lines[loopIdx]?.t != null) seek(genius.lines[loopIdx].t);
+                else setPlaying(false);
+              }}
             />
           </div>
         )}
+        {genius.lines.length > 0 && (
+          <div className="mb-1 flex items-center gap-1 px-0.5" aria-label="Lyric text size">
+            <span className="text-[10px] font-bold tracking-wider uppercase opacity-60">Text</span>
+            {FONT_SIZES.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => setFontIdx(i)}
+                aria-pressed={fontIdx === i}
+                className={cn("rounded px-1 leading-none", fontIdx === i ? "bg-white text-black" : "opacity-60 hover:opacity-100")}
+                style={{ fontSize: 10 + i * 3 }}
+              >
+                A
+              </button>
+            ))}
+          </div>
+        )}
         {genius.lines.length > 0 ? (
-          <div className="max-h-64 overflow-y-auto overscroll-contain pr-1">
+          <div
+            ref={scrollRef}
+            onScroll={() => {
+              if (Date.now() - autoScrollAt.current > 250) manualScrollAt.current = Date.now();
+            }}
+            className="max-h-64 overflow-y-auto overscroll-contain pr-1"
+            style={{ fontSize: FONT_SIZES[fontIdx] }}
+          >
             {genius.lines.map((l, i) => (
               <div
                 key={i}
@@ -167,15 +356,35 @@ export default function GeniusPanel({ userId }: { userId: string }) {
                   lineRefs.current[i] = el;
                 }}
                 onClick={() => seek(l.t)}
-                className={cn("genius-line text-[15px] leading-snug", i === active && style.activeClass, i !== active && "opacity-75")}
+                className={cn("genius-line leading-snug", i === active && style.activeClass, i !== active && "opacity-75")}
                 title={l.t != null ? "Tap to play from here" : undefined}
               >
-                {l.text}
+                <span className="flex items-start gap-1">
+                  <span className="min-w-0 flex-1">{renderLineBody(l, i === active)}</span>
+                  <button
+                    type="button"
+                    aria-label={`Share line ${i + 1}`}
+                    title="Share this line"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void shareLine(l);
+                    }}
+                    className="mt-0.5 shrink-0 rounded p-0.5 opacity-50 hover:opacity-100"
+                  >
+                    <Share2 className="size-3.5" />
+                  </button>
+                </span>
+                {l.alt && <div className="text-[0.82em] italic opacity-70">{l.alt}</div>}
               </div>
             ))}
           </div>
         ) : (
           <p className="text-sm opacity-75">No lyrics yet.</p>
+        )}
+        {isOwner && (
+          <div className="mt-2 px-0.5 text-[11px] opacity-70">
+            ▶ {myStats.plays} plays · 👁 {myStats.views} lyric views · ❤ {myStats.hearts} — on this device
+          </div>
         )}
       </div>
     </div>

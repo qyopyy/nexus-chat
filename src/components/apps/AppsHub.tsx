@@ -107,6 +107,7 @@ import { openBump } from "@/lib/bump";
 import { openBrowser } from "@/lib/browser";
 import PhoneCheck from "@/components/apps/PhoneCheck";
 import LinkShortener from "./LinkShortener";
+import MediaGalleryApp from "./MediaGalleryApp";
 import { FocusSoundsApp, IntervalTimerApp, SoundMeterApp, StopwatchApp } from "./AppsWave2";
 import ChristmasGifts from "./ChristmasGifts";
 import TeamsApp from "./TeamsApp";
@@ -172,6 +173,7 @@ type ToolId =
   | "planner"
   | "worldclock"
   | "phonecheck"
+  | "media"
   | "stopwatch"
   | "soundmeter"
   | "focussounds"
@@ -214,6 +216,15 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#7CFF3A,#071433 60%,#ff3df2)",
     emoji: "▶️",
     Icon: Film,
+  },
+  {
+    id: "media",
+    name: "Media Gallery",
+    tag: "Photos · videos · files · links",
+    desc: "Every photo, video, file and link shared across your chats in one gallery — tap anything to jump to the message.",
+    bg: "linear-gradient(135deg,#38bdf8,#1e3a5f)",
+    emoji: "🖼️",
+    Icon: ImageUpscale,
   },
   {
     id: "phonecheck",
@@ -941,6 +952,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "lyrics") return <LyricLab mobile={mobile} onBack={backToGrid} />;
   if (tool === "planner") return <ReleasePlanner mobile={mobile} onBack={backToGrid} />;
   if (tool === "worldclock") return <WorldClock mobile={mobile} onBack={backToGrid} />;
+  if (tool === "media") return <MediaGalleryApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "phonecheck") return <PhoneCheck mobile={mobile} onBack={backToGrid} />;
   if (tool === "stopwatch") return <StopwatchApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "soundmeter") return <SoundMeterApp mobile={mobile} onBack={backToGrid} />;

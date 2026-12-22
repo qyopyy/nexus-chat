@@ -11,13 +11,23 @@
  * media bucket, like banners/avatars) and only its URL lives here.
  */
 
+export type LyricWord = {
+  /** Start time in seconds; null = not word-synced yet. */
+  t: number | null;
+  w: string;
+};
+
 export type LyricLine = {
   /** Start time in seconds; null = not synced yet (plain lyric line). */
   t: number | null;
   text: string;
+  /** Word-by-word karaoke timings (enhanced LRC), when word-synced. */
+  words?: LyricWord[];
+  /** Translation / alternate line shown under the lyric. */
+  alt?: string;
 };
 
-export type GeniusStyleId = "luci4" | "neon" | "typewriter" | "vhs" | "minimal" | "christmas";
+export type GeniusStyleId = "luci4" | "neon" | "typewriter" | "vhs" | "minimal" | "christmas" | "sigilx" | "angel" | "rage";
 
 export type GeniusStyle = {
   id: GeniusStyleId;
@@ -72,10 +82,31 @@ export const GENIUS_STYLES: GeniusStyle[] = [
     stageClass: "genius-stage-christmas",
     activeClass: "genius-line-christmas",
   },
+  {
+    id: "sigilx",
+    name: "Sigil Glitch X",
+    blurb: "Luci4 turned up: harder glitch tears, deeper red, jagged inverted flashes.",
+    stageClass: "genius-stage-sigilx",
+    activeClass: "genius-line-sigilx",
+  },
+  {
+    id: "angel",
+    name: "Angel / Aetherial",
+    blurb: "Soft white glow on a pale stage; the active line floats gently upward.",
+    stageClass: "genius-stage-angel",
+    activeClass: "genius-line-angel",
+  },
+  {
+    id: "rage",
+    name: "Rage / Distorted",
+    blurb: "Heavy distorted weight that swells with the energy of the track.",
+    stageClass: "genius-stage-rage",
+    activeClass: "genius-line-rage",
+  },
 ];
 
 export function geniusStyle(id: string | null | undefined): GeniusStyle {
-  return GENIUS_STYLES.find((s) => s.id === id) ?? GENIUS_STYLES[4];
+  return GENIUS_STYLES.find((s) => s.id === id) ?? GENIUS_STYLES.find((s) => s.id === "minimal") ?? GENIUS_STYLES[0];
 }
 
 /** Genius page frame (border treatment around the whole Genius panel). */
@@ -86,6 +117,7 @@ export const GENIUS_FRAMES = [
   { id: "blood", name: "Blood drip" },
   { id: "ice", name: "Ice shards" },
   { id: "lights", name: "Christmas lights" },
+  { id: "genius", name: "Genius yellow" },
 ] as const;
 export type GeniusFrameId = (typeof GENIUS_FRAMES)[number]["id"];
 
@@ -130,6 +162,9 @@ export const GENIUS_LIMITS = {
   aboutLabelChars: 24,
   aboutValueChars: 60,
   featuredBadges: 3,
+  wordsPerLine: 40,
+  wordChars: 40,
+  altChars: 200,
   /** Serialized payload ceiling so the appearance JSON stays sane. */
   payloadChars: 30_000,
   /** Song upload ceiling (mp3/wav/m4a). */
@@ -151,24 +186,61 @@ export function isGeniusSongFile(name: string, size: number): { ok: boolean; err
 /* ── LRC ────────────────────────────────────────────────────────────── */
 
 const LRC_TAG = /\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+const LRC_WORD_TAG = /<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>/g;
 
-/** Parse LRC text (one or more [mm:ss.xx] tags per line) into lyric lines. Untagged lines keep t=null. */
+function tagSeconds(m: RegExpMatchArray): number {
+  const mins = Number(m[1]);
+  const secs = Number(m[2]);
+  const frac = m[3] ? Number(m[3].padEnd(3, "0")) / 1000 : 0;
+  return Math.round((mins * 60 + secs + frac) * 100) / 100;
+}
+
+/** Split a line's text into untimed word chips (for word-sync mode). */
+export function splitLineWords(text: string): LyricWord[] {
+  return (text ?? "")
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter(Boolean)
+    .slice(0, GENIUS_LIMITS.wordsPerLine)
+    .map((w) => ({ t: null, w: w.slice(0, GENIUS_LIMITS.wordChars) }));
+}
+
+/** Parse the <mm:ss.xx> word tags of one enhanced-LRC line body. */
+function parseLineWords(body: string): { text: string; words?: LyricWord[] } {
+  const tags = [...body.matchAll(LRC_WORD_TAG)];
+  if (!tags.length) return { text: body.trim() };
+  const words: LyricWord[] = [];
+  const prefix = body.slice(0, tags[0].index).trim();
+  if (prefix) words.push(...splitLineWords(prefix));
+  tags.forEach((m, i) => {
+    const start = (m.index ?? 0) + m[0].length;
+    const end = i + 1 < tags.length ? tags[i + 1].index : body.length;
+    const seg = body.slice(start, end).trim();
+    if (seg) words.push({ t: tagSeconds(m), w: seg.slice(0, GENIUS_LIMITS.wordChars) });
+  });
+  const clamped = words.slice(0, GENIUS_LIMITS.wordsPerLine);
+  return { text: clamped.map((w) => w.w).join(" "), words: clamped.length ? clamped : undefined };
+}
+
+/** Parse LRC text (one or more [mm:ss.xx] tags per line, optional <mm:ss.xx> word tags) into lyric lines. Untagged lines keep t=null. */
 export function parseLrc(text: string): LyricLine[] {
   const out: LyricLine[] = [];
   for (const raw of (text ?? "").split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
     const tags = [...line.matchAll(LRC_TAG)];
-    const lyric = line.replace(LRC_TAG, "").trim();
+    const body = line.replace(LRC_TAG, "");
+    const { text: lyric, words } = parseLineWords(body);
     if (!tags.length) {
-      if (lyric) out.push({ t: null, text: lyric.slice(0, GENIUS_LIMITS.lineChars) });
+      if (lyric) out.push({ t: null, text: lyric.slice(0, GENIUS_LIMITS.lineChars), ...(words ? { words } : {}) });
       continue;
     }
     for (const m of tags) {
-      const mins = Number(m[1]);
-      const secs = Number(m[2]);
-      const frac = m[3] ? Number(m[3].padEnd(3, "0")) / 1000 : 0;
-      out.push({ t: Math.round((mins * 60 + secs + frac) * 100) / 100, text: lyric.slice(0, GENIUS_LIMITS.lineChars) });
+      out.push({
+        t: tagSeconds(m),
+        text: lyric.slice(0, GENIUS_LIMITS.lineChars),
+        ...(words ? { words: words.map((w) => ({ ...w })) } : {}),
+      });
     }
   }
   return sortLyricLines(out).slice(0, GENIUS_LIMITS.lines);
@@ -183,9 +255,23 @@ export function formatLrcTime(t: number): string {
   return `[${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}.${String(cs).padStart(2, "0")}]`;
 }
 
-/** Serialize lines back to LRC text (unsynced lines stay plain). */
+/** Format seconds as an enhanced-LRC <mm:ss.xx> word tag. */
+export function formatWordTime(t: number): string {
+  return `<${formatLrcTime(t).slice(1, -1)}>`;
+}
+
+/** Serialize lines back to LRC text (unsynced lines stay plain; word timings emit <…> tags when present). */
 export function toLrc(lines: LyricLine[]): string {
-  return lines.map((l) => (l.t == null ? l.text : `${formatLrcTime(l.t)}${l.text}`)).join("\n");
+  return lines
+    .map((l) => {
+      const head = l.t == null ? "" : formatLrcTime(l.t);
+      if (l.words && l.words.length) {
+        const body = l.words.map((w) => (w.t == null ? `${w.w} ` : `${formatWordTime(w.t)}${w.w} `)).join("").trimEnd();
+        return `${head}${body}`;
+      }
+      return `${head}${l.text}`;
+    })
+    .join("\n");
 }
 
 /** Parse a hand-typed "mm:ss" (or "m:ss", "ss") editor value; null when invalid. */
@@ -228,6 +314,84 @@ export function stampLine(lines: LyricLine[], index: number, timeSec: number): L
   return sortLyricLines(next);
 }
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const clampTime = (n: number) => Math.max(0, round2(n));
+
+function shiftOneLine(l: LyricLine, delta: number): LyricLine {
+  return {
+    ...l,
+    t: l.t == null ? null : clampTime(l.t + delta),
+    ...(l.words
+      ? { words: l.words.map((w) => ({ ...w, t: w.t == null ? null : clampTime(w.t + delta) })) }
+      : {}),
+  };
+}
+
+/** Shift every synced line (and its word timings) by `delta` seconds, clamped at 0. */
+export function shiftLyrics(lines: LyricLine[], delta: number): LyricLine[] {
+  if (!Number.isFinite(delta) || delta === 0) return lines.map((l) => ({ ...l }));
+  return lines.map((l) => shiftOneLine(l, delta));
+}
+
+/** Nudge a single line (and its words) by `delta` seconds, clamped at 0. */
+export function nudgeLine(lines: LyricLine[], index: number, delta: number): LyricLine[] {
+  return lines.map((l, i) => (i === index ? shiftOneLine(l, delta) : l));
+}
+
+/**
+ * "Resync from here": set line `index` to `timeSec` and shift every
+ * FOLLOWING synced line (and its words) by the same delta, so the rest of
+ * the song keeps its relative spacing. An unsynced line just gets stamped.
+ */
+export function resyncFrom(lines: LyricLine[], index: number, timeSec: number): LyricLine[] {
+  const target = lines[index];
+  if (!target) return lines.map((l) => ({ ...l }));
+  const t = clampTime(timeSec);
+  const delta = target.t == null ? 0 : round2(t - target.t);
+  return lines.map((l, i) => {
+    if (i === index)
+      return {
+        ...l,
+        t,
+        ...(l.words && delta !== 0
+          ? { words: l.words.map((w) => ({ ...w, t: w.t == null ? null : clampTime(w.t + delta) })) }
+          : {}),
+      };
+    if (i > index && delta !== 0) return shiftOneLine(l, delta);
+    return l;
+  });
+}
+
+/**
+ * Stamp word `wordIdx` of line `lineIdx` at `timeSec`. The time is clamped
+ * between the neighbouring stamped words so word timings stay sorted and
+ * the lyric order is never scrambled. Splits the line into words first
+ * when it has none yet.
+ */
+export function stampWord(lines: LyricLine[], lineIdx: number, wordIdx: number, timeSec: number): LyricLine[] {
+  return lines.map((l, i) => {
+    if (i !== lineIdx) return l;
+    const words = (l.words && l.words.length ? l.words : splitLineWords(l.text)).map((w) => ({ ...w }));
+    if (wordIdx < 0 || wordIdx >= words.length) return l;
+    let t = clampTime(timeSec);
+    for (let j = wordIdx - 1; j >= 0; j--) if (words[j].t != null) { t = Math.max(t, words[j].t as number); break; }
+    for (let j = wordIdx + 1; j < words.length; j++) if (words[j].t != null) { t = Math.min(t, words[j].t as number); break; }
+    words[wordIdx] = { ...words[wordIdx], t };
+    return { ...l, words };
+  });
+}
+
+/** Index of the word being sung in `line` at `timeSec` (last stamped word whose start is <= time); -1 when none. */
+export function activeWordIndex(line: LyricLine, timeSec: number): number {
+  if (!line.words) return -1;
+  let idx = -1;
+  for (let i = 0; i < line.words.length; i++) {
+    const t = line.words[i].t;
+    if (t != null && t <= timeSec) idx = i;
+  }
+  return idx;
+}
+
 /** Split pasted plain lyrics into unsynced lines. */
 export function plainLyricsToLines(text: string): LyricLine[] {
   return (text ?? "")
@@ -265,7 +429,27 @@ export function sanitizeGenius(raw: unknown): GeniusPayload {
     const text = cleanStr(l.text, GENIUS_LIMITS.lineChars);
     if (!text) continue;
     const t = typeof l.t === "number" && Number.isFinite(l.t) && l.t >= 0 ? Math.round(l.t * 100) / 100 : null;
-    lines.push({ t, text });
+    const line: LyricLine = { t, text };
+    if (Array.isArray(l.words)) {
+      const words: LyricWord[] = [];
+      let lastT = 0;
+      for (const item of l.words.slice(0, GENIUS_LIMITS.wordsPerLine)) {
+        if (!item || typeof item !== "object") continue;
+        const wi = item as Record<string, unknown>;
+        const w = cleanStr(wi.w, GENIUS_LIMITS.wordChars);
+        if (!w) continue;
+        let wt = typeof wi.t === "number" && Number.isFinite(wi.t) && wi.t >= 0 ? Math.round(wi.t * 100) / 100 : null;
+        if (wt != null) {
+          wt = Math.max(wt, lastT); // keep word timings sorted without reordering the lyric
+          lastT = wt;
+        }
+        words.push({ t: wt, w });
+      }
+      if (words.length) line.words = words;
+    }
+    const alt = cleanStr(l.alt, GENIUS_LIMITS.altChars);
+    if (alt) line.alt = alt;
+    lines.push(line);
   }
   const rawCards = Array.isArray(r.aboutCards) ? r.aboutCards : [];
   const aboutCards: AboutCard[] = [];
@@ -292,6 +476,73 @@ export function sanitizeGenius(raw: unknown): GeniusPayload {
     featuredBadges,
     aboutCards,
   };
+}
+
+/* ── single-line share tokens ───────────────────────────────────────── */
+
+export type GeniusLineShare = {
+  text: string;
+  alt?: string;
+  songTitle: string;
+  songArtist: string;
+  style: GeniusStyleId;
+};
+
+/** Matches a `[[genius:<base64url>]]` share token inside message text. */
+export const GENIUS_TOKEN_RE = /\[\[genius:([A-Za-z0-9_-]+)\]\]/;
+
+function b64urlEncode(s: string): string {
+  const bytes = new TextEncoder().encode(s);
+  let bin = "";
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function b64urlDecode(s: string): string | null {
+  try {
+    const b64 = s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=");
+    const bin = atob(b64);
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeLineShare(raw: unknown): GeniusLineShare | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const text = cleanStr(r.text, GENIUS_LIMITS.lineChars);
+  if (!text) return null;
+  const style = GENIUS_STYLES.some((s) => s.id === r.style) ? (r.style as GeniusStyleId) : "neon";
+  const alt = cleanStr(r.alt, GENIUS_LIMITS.altChars);
+  return {
+    text,
+    ...(alt ? { alt } : {}),
+    songTitle: cleanStr(r.songTitle, GENIUS_LIMITS.titleChars),
+    songArtist: cleanStr(r.songArtist, GENIUS_LIMITS.titleChars),
+    style,
+  };
+}
+
+/** Build a `[[genius:…]]` share token for one lyric line (sanitized). */
+export function buildGeniusLineToken(share: GeniusLineShare): string {
+  const clean = sanitizeLineShare(share) ?? { text: "", songTitle: "", songArtist: "", style: "neon" as GeniusStyleId };
+  return `[[genius:${b64urlEncode(JSON.stringify(clean))}]]`;
+}
+
+/** Parse a share token (or any text containing one) back into a sanitized share; null when invalid. */
+export function parseGeniusLineToken(input: string): GeniusLineShare | null {
+  if (typeof input !== "string") return null;
+  const m = input.match(GENIUS_TOKEN_RE);
+  const raw = m ? m[1] : input.trim();
+  const json = b64urlDecode(raw);
+  if (!json) return null;
+  try {
+    return sanitizeLineShare(JSON.parse(json));
+  } catch {
+    return null;
+  }
 }
 
 /** Read the Genius payload out of a profile's appearance JSON (null-safe). */

@@ -1,29 +1,51 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDownUp, ChevronDown, RefreshCw, Search, Star, TrainFront, Trash2, X } from "lucide-react";
-import { toast } from "@/store/app";
+import { ArrowDownUp, Bell, BellRing, ChevronDown, RefreshCw, Search, Share2, Star, TrainFront, Trash2, X } from "lucide-react";
+import { toast, useApp } from "@/store/app";
 import { bestPlace, type Journey, type Place } from "@/lib/transit/menetrend";
 import { KIND_INFO, MODE_EMOJI, MODE_LABEL } from "@/lib/transit/types";
 import {
+  ALERT_MINUTES,
+  FAV_ROUTES_EVENT,
   FAV_STOPS_EVENT,
   RECENTS_EVENT,
+  STOP_ALERTS_EVENT,
+  boardCacheFresh,
+  cacheBoard,
+  cachedBoardLabel,
+  dueStopAlerts,
   groupBoardRows,
+  isFavRoute,
   journeyMatchesFilter,
   journeyModes,
   legKind,
+  loadCachedBoard,
+  loadFavRoutes,
   loadFavStops,
   loadRecentRoutes,
+  loadStopAlerts,
   nextBoardRow,
   rememberRouteSearch,
   removeRecentRoute,
   rowKind,
+  saveFavRoutes,
   saveFavStops,
+  saveStopAlerts,
+  toggleFavRoute,
+  walkLabel,
+  walkMinutesToStop,
   type BoardRow,
+  type FavRoute,
   type FavStop,
   type JourneyFilter,
   type RecentRoute,
+  type StopAlert,
 } from "@/lib/wumpTransit";
+import { peekWumpFix } from "@/lib/wumpFix";
+import { supabase } from "@/lib/supabase";
+import { sendMessage } from "@/lib/data";
+import { sfx } from "@/lib/sounds";
 import { cn } from "@/lib/utils";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -115,23 +137,47 @@ function PlaceField({
   );
 }
 
-type BoardState = { loading: boolean; failed: boolean; rows: BoardRow[]; source: string };
+type BoardState = { loading: boolean; failed: boolean; rows: BoardRow[]; source: string; cachedAt?: number | null };
 
-function FavStopCard({ stop, onRemove }: { stop: FavStop; onRemove: () => void }) {
+function FavStopCard({
+  stop,
+  walkMin,
+  alert,
+  onRemove,
+  onToggleAlert,
+  onBoard,
+}: {
+  stop: FavStop;
+  walkMin: number | null;
+  alert: StopAlert | undefined;
+  onRemove: () => void;
+  onToggleAlert: (minutesBefore: (5 | 10 | 15) | null) => void;
+  onBoard: (stop: FavStop, rows: BoardRow[]) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [board, setBoard] = useState<BoardState | null>(null);
 
   const load = useCallback(async () => {
-    setBoard((b) => ({ loading: true, failed: false, rows: b?.rows ?? [], source: b?.source ?? "" }));
+    setBoard((b) => ({ loading: true, failed: false, rows: b?.rows ?? [], source: b?.source ?? "", cachedAt: b?.cachedAt ?? null }));
     try {
       const r = await fetch(`/api/transit/board?lat=${stop.lat}&lng=${stop.lng}&name=${encodeURIComponent(stop.name)}&mode=${encodeURIComponent(stop.mode)}`);
       const j = (await r.json()) as { rows?: BoardRow[]; source?: string };
       if (!r.ok) throw new Error("board");
-      setBoard({ loading: false, failed: false, rows: j.rows ?? [], source: j.source ?? "" });
+      const rows = j.rows ?? [];
+      cacheBoard(stop.id, rows, j.source ?? "");
+      onBoard(stop, rows);
+      setBoard({ loading: false, failed: false, rows, source: j.source ?? "", cachedAt: null });
     } catch {
-      setBoard({ loading: false, failed: true, rows: [], source: "" });
+      // Offline / fetch failed: fall back to the last good board for this stop.
+      const cached = loadCachedBoard(stop.id);
+      if (cached && boardCacheFresh(cached, Date.now())) {
+        onBoard(stop, cached.rows);
+        setBoard({ loading: false, failed: false, rows: cached.rows, source: cached.source, cachedAt: cached.at });
+      } else {
+        setBoard({ loading: false, failed: true, rows: [], source: "", cachedAt: null });
+      }
     }
-  }, [stop.lat, stop.lng, stop.name, stop.mode]);
+  }, [stop, onBoard]);
 
   const toggle = () => {
     const next = !open;
@@ -152,7 +198,18 @@ function FavStopCard({ stop, onRemove }: { stop: FavStop; onRemove: () => void }
           <span className="block truncate text-[11px] text-sub">
             {MODE_LABEL[stop.mode]}
             {next ? ` · next ${next.line} in ${next.minutes <= 0 ? "now" : `${next.minutes} min`}` : ""}
+            {walkLabel(walkMin) ?? ""}
           </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onToggleAlert(alert ? null : 10)}
+          aria-pressed={!!alert}
+          aria-label={alert ? `Departure alert on for ${stop.name} — tap to change or turn off below` : `Alert me before departures from ${stop.name}`}
+          title={alert ? `Alert ${alert.minutesBefore} min before` : "Departure alert"}
+          className={cn("grid size-8 shrink-0 place-items-center rounded-full", alert ? "bg-amber-400/20 text-amber-200" : "bg-white/5 text-sub")}
+        >
+          {alert ? <BellRing className="size-3.5" /> : <Bell className="size-3.5" />}
         </button>
         <button type="button" onClick={toggle} aria-label={open ? "Hide departures" : "Show departures"} className="grid size-8 shrink-0 place-items-center rounded-full bg-white/5">
           <ChevronDown className={cn("size-4 transition", open && "rotate-180")} />
@@ -161,6 +218,23 @@ function FavStopCard({ stop, onRemove }: { stop: FavStop; onRemove: () => void }
           <Trash2 className="size-3.5" />
         </button>
       </div>
+      {alert && (
+        <div className="mt-2 flex items-center gap-1.5 text-[11px] text-sub">
+          <BellRing className="size-3 text-amber-200" /> Alert me
+          {ALERT_MINUTES.map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => onToggleAlert(m)}
+              aria-pressed={alert.minutesBefore === m}
+              className={cn("rounded-full px-2 py-0.5 font-bold", alert.minutesBefore === m ? "bg-amber-400 text-amber-950" : "bg-white/5 hover:bg-white/10")}
+            >
+              {m} min
+            </button>
+          ))}
+          before · tap the bell again to turn off
+        </div>
+      )}
       {open && (
         <div className="mt-2 border-t border-white/5 pt-2">
           {board?.loading && !board.rows.length ? (
@@ -206,7 +280,15 @@ function FavStopCard({ stop, onRemove }: { stop: FavStop; onRemove: () => void }
                 </div>
               ))}
               <div className="mt-1.5 flex items-center justify-between text-[10px] text-sub">
-                <span>{board.source ? `Times from ${board.source}.` : ""}</span>
+                <span>
+                  {board.cachedAt ? (
+                    <span className="rounded-full bg-amber-400/15 px-1.5 py-0.5 font-bold text-amber-200">{cachedBoardLabel({ rows: board.rows, source: board.source, at: board.cachedAt })}</span>
+                  ) : board.source ? (
+                    `Times from ${board.source}.`
+                  ) : (
+                    ""
+                  )}
+                </span>
                 <button type="button" onClick={() => void load()} className="inline-flex items-center gap-1 font-bold text-sky-200">
                   <RefreshCw className={cn("size-3", board.loading && "animate-spin")} /> Refresh
                 </button>
@@ -234,22 +316,89 @@ export default function WumpTransitPanel() {
   const [openIdx, setOpenIdx] = useState<number | null>(0);
   const [recents, setRecents] = useState<RecentRoute[]>([]);
   const [favStops, setFavStops] = useState<FavStop[]>([]);
+  const [favRoutes, setFavRoutes] = useState<FavRoute[]>([]);
+  const [stopAlerts, setStopAlerts] = useState<StopAlert[]>([]);
+  const [myFix, setMyFix] = useState<{ lat: number; lng: number } | null>(null);
+  const [shareIdx, setShareIdx] = useState<number | null>(null);
+  const [sharePicked, setSharePicked] = useState<Set<string>>(new Set());
+  const [shareBusy, setShareBusy] = useState(false);
+  const boardsRef = useRef(new Map<string, { stopId: string; stopName: string; rows: BoardRow[] }>());
+  const firedRef = useRef(new Set<string>());
+  const meId = useApp((s) => s.userId);
+  const friendships = useApp((s) => s.friendships);
+  const profiles = useApp((s) => s.profiles);
+  const friendIds = friendships
+    .filter((f) => f.status === "accepted" && meId && (f.requester_id === meId || f.addressee_id === meId))
+    .map((f) => (f.requester_id === meId ? f.addressee_id : f.requester_id));
 
   useEffect(() => {
     const syncRecents = () => setRecents(loadRecentRoutes());
     const syncFavs = () => setFavStops(loadFavStops());
+    const syncRoutes = () => setFavRoutes(loadFavRoutes());
+    const syncAlerts = () => setStopAlerts(loadStopAlerts());
     syncRecents();
     syncFavs();
+    syncRoutes();
+    syncAlerts();
     window.addEventListener(RECENTS_EVENT, syncRecents);
     window.addEventListener(FAV_STOPS_EVENT, syncFavs);
+    window.addEventListener(FAV_ROUTES_EVENT, syncRoutes);
+    window.addEventListener(STOP_ALERTS_EVENT, syncAlerts);
     return () => {
       window.removeEventListener(RECENTS_EVENT, syncRecents);
       window.removeEventListener(FAV_STOPS_EVENT, syncFavs);
+      window.removeEventListener(FAV_ROUTES_EVENT, syncRoutes);
+      window.removeEventListener(STOP_ALERTS_EVENT, syncAlerts);
     };
   }, []);
 
+  // My device fix (device-only — no publish needed) for walk times to stops.
+  useEffect(() => {
+    const tick = () => {
+      const fix = peekWumpFix();
+      setMyFix(fix ? { lat: fix.lat, lng: fix.lng } : null);
+    };
+    tick();
+    const t = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const onBoard = useCallback((stop: FavStop, rows: BoardRow[]) => {
+    boardsRef.current.set(stop.id, { stopId: stop.id, stopName: stop.name, rows });
+  }, []);
+
+  // Departure alerts: while Wump is open, check already-fetched boards every 30 s.
+  useEffect(() => {
+    if (!stopAlerts.length) return;
+    const tick = () => {
+      const due = dueStopAlerts(stopAlerts, [...boardsRef.current.values()], firedRef.current);
+      for (const d of due) {
+        firedRef.current.add(d.key);
+        toast(`🚌 Your ${d.line} from ${d.stopName} leaves in ${d.minutes} min`, "info");
+        try {
+          sfx.notify();
+        } catch {
+          /* sound is a bonus */
+        }
+      }
+      if (firedRef.current.size > 200) firedRef.current = new Set([...firedRef.current].slice(-100));
+    };
+    tick();
+    const t = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(t);
+  }, [stopAlerts]);
+
+  const setAlertFor = useCallback((stopId: string, minutesBefore: (5 | 10 | 15) | null) => {
+    setStopAlerts((cur) => {
+      const rest = cur.filter((a) => a.stopId !== stopId);
+      const next = minutesBefore == null ? rest : [{ stopId, minutesBefore }, ...rest];
+      saveStopAlerts(next);
+      return next;
+    });
+  }, []);
+
   const search = useCallback(
-    async (fromName?: string, toName?: string) => {
+    async (fromName?: string, toName?: string, pair?: { a: Place; b: Place }) => {
       const aText = (fromName ?? fromText).trim();
       const bText = (toName ?? toText).trim();
       if (aText.length < 2 || bText.length < 2) return;
@@ -258,8 +407,8 @@ export default function WumpTransitPanel() {
       setFilter("all");
       setBusy(true);
       try {
-        const a = from && aText === from.name ? from : bestPlace(await lookupPlaces(aText), aText);
-        const b = to && bText === to.name ? to : bestPlace(await lookupPlaces(bText), bText);
+        const a = pair?.a ?? (from && aText === from.name ? from : bestPlace(await lookupPlaces(aText), aText));
+        const b = pair?.b ?? (to && bText === to.name ? to : bestPlace(await lookupPlaces(bText), bText));
         if (!a || !b) {
           setErr("I could not find that place. Pick one from the list.");
           return;
@@ -315,6 +464,66 @@ export default function WumpTransitPanel() {
     void search(r.from, r.to);
   };
 
+  const applyFavRoute = (r: FavRoute) => {
+    const a: Place = { id: r.from.id, net: r.from.net, name: r.from.name, settlement: "", kind: "station", settlementId: r.from.settlementId };
+    const b: Place = { id: r.to.id, net: r.to.net, name: r.to.name, settlement: "", kind: "station", settlementId: r.to.settlementId };
+    setFrom(a);
+    setTo(b);
+    setFromText(a.name);
+    setToText(b.name);
+    void search(a.name, b.name, { a, b });
+  };
+
+  const routeIsFav = from && to ? isFavRoute(favRoutes, from.name, to.name) : false;
+  const toggleCurrentRouteFav = () => {
+    if (!from || !to) return;
+    const next = toggleFavRoute(
+      loadFavRoutes(),
+      { id: from.id, net: from.net, name: from.name, settlementId: from.settlementId },
+      { id: to.id, net: to.net, name: to.name, settlementId: to.settlementId },
+      Date.now(),
+    );
+    saveFavRoutes(next);
+    toast(routeIsFav ? "Route removed from favourites" : "Route saved to favourites", "success");
+  };
+
+  const journeySummary = (j: Journey): string => {
+    const first = j.legs[0];
+    const last = j.legs[j.legs.length - 1];
+    const lines = j.legs
+      .filter((l) => !l.walk && l.line)
+      .map((l) => l.line)
+      .join(", ");
+    return [
+      `🚆 ${first?.from ?? fromText} → ${last?.to ?? toText}`,
+      `${j.dep} → ${j.arr}${j.nextDay ? " (+1 day)" : ""} · ${dur(j.minutes)} · ${j.transfers === 0 ? "direct" : `${j.transfers} change${j.transfers > 1 ? "s" : ""}`}`,
+      lines ? `Lines: ${lines}` : null,
+      j.fare > 0 ? `Fare: ${j.fare.toLocaleString()} Ft` : null,
+      "Planned in Wump · Bus & rail",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  };
+
+  const sendJourney = async (j: Journey) => {
+    setShareBusy(true);
+    let n = 0;
+    for (const id of sharePicked) {
+      const { data: conv, error } = await supabase.rpc("get_or_create_dm", { p_user: id });
+      if (error || !conv) continue;
+      try {
+        await sendMessage(conv as string, journeySummary(j));
+        n += 1;
+      } catch {
+        /* this friend is skipped */
+      }
+    }
+    setShareBusy(false);
+    setShareIdx(null);
+    setSharePicked(new Set());
+    toast(n ? `Journey sent to ${n} chat${n === 1 ? "" : "s"}` : "Couldn't send the journey", n ? "success" : "error");
+  };
+
   const shown = res ? res.filter((j) => journeyMatchesFilter(j, filter)) : null;
 
   return (
@@ -343,14 +552,29 @@ export default function WumpTransitPanel() {
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Day" className="rounded-xl bg-black/30 px-3 py-2 text-sm font-semibold outline-none [color-scheme:dark]" />
           <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Time" className="rounded-xl bg-black/30 px-3 py-2 text-sm font-semibold outline-none [color-scheme:dark]" />
         </div>
-        <button
-          type="button"
-          disabled={busy || fromText.trim().length < 2 || toText.trim().length < 2}
-          onClick={() => void search()}
-          className="flex w-full items-center justify-center gap-2 rounded-full bg-white py-2.5 text-sm font-bold text-black transition active:scale-[.98] disabled:opacity-40"
-        >
-          <Search className="size-4" /> {busy ? "Searching…" : "Check route"}
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={busy || fromText.trim().length < 2 || toText.trim().length < 2}
+            onClick={() => void search()}
+            className="flex flex-1 items-center justify-center gap-2 rounded-full bg-white py-2.5 text-sm font-bold text-black transition active:scale-[.98] disabled:opacity-40"
+          >
+            <Search className="size-4" /> {busy ? "Searching…" : "Check route"}
+          </button>
+          <button
+            type="button"
+            disabled={!from || !to}
+            onClick={toggleCurrentRouteFav}
+            aria-pressed={routeIsFav}
+            title={routeIsFav ? "Remove this route from favourites" : "Save this route as a favourite"}
+            className={cn(
+              "grid size-10 shrink-0 place-items-center rounded-full ring-1 transition disabled:opacity-40",
+              routeIsFav ? "bg-amber-400/20 text-amber-200 ring-amber-300/30" : "bg-white/5 text-sub ring-white/10 hover:bg-white/10",
+            )}
+          >
+            <Star className={cn("size-4", routeIsFav && "fill-amber-200")} />
+          </button>
+        </div>
         {err && (
           <div className="flex items-center justify-between gap-2 rounded-xl bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-200 ring-1 ring-rose-400/20" role="alert">
             <span>{err}</span>
@@ -413,6 +637,54 @@ export default function WumpTransitPanel() {
                       </div>
                       <ChevronDown className={cn("size-4 shrink-0 text-sub transition", open && "rotate-180")} />
                     </button>
+                    <div className="flex items-center gap-2 border-t border-white/5 px-3 py-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShareIdx(shareIdx === i ? null : i);
+                          setSharePicked(new Set());
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-sky-400/10 px-2.5 py-1 text-[11px] font-bold text-sky-200 ring-1 ring-sky-300/20"
+                      >
+                        <Share2 className="size-3" /> Share to chat
+                      </button>
+                      {shareIdx === i && (
+                        <span className="text-[11px] text-sub">{friendIds.length ? "Pick friends, then send:" : "Add Nexus friends first to share."}</span>
+                      )}
+                    </div>
+                    {shareIdx === i && friendIds.length > 0 && (
+                      <div className="border-t border-white/5 px-3 py-2">
+                        <ul className="max-h-28 space-y-1 overflow-y-auto">
+                          {friendIds.map((id) => (
+                            <li key={id}>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSharePicked((cur) => {
+                                    const next = new Set(cur);
+                                    if (next.has(id)) next.delete(id);
+                                    else next.add(id);
+                                    return next;
+                                  })
+                                }
+                                className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-left text-xs font-semibold hover:bg-white/5"
+                              >
+                                <span className="truncate">{profiles[id]?.display_name || profiles[id]?.username || "Friend"}</span>
+                                <span>{sharePicked.has(id) ? "✓" : ""}</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                        <button
+                          type="button"
+                          disabled={shareBusy || !sharePicked.size}
+                          onClick={() => void sendJourney(j)}
+                          className="mt-2 w-full rounded-xl bg-white py-2 text-xs font-bold text-black disabled:opacity-40"
+                        >
+                          {shareBusy ? "Sending…" : "Send journey"}
+                        </button>
+                      </div>
+                    )}
                     {open && (
                       <ol className="space-y-2 border-t border-white/5 px-3 py-2.5">
                         {j.legs.map((l, k) => {
@@ -479,6 +751,31 @@ export default function WumpTransitPanel() {
           </div>
         )}
 
+        {favRoutes.length > 0 && (
+          <div>
+            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-sub uppercase">
+              <Star className="size-3.5 text-amber-300" /> Favourite routes
+            </div>
+            <ul className="space-y-1.5">
+              {favRoutes.map((r) => (
+                <li key={r.id} className="flex items-center gap-2 rounded-xl bg-black/25 py-1 pr-1.5 pl-3">
+                  <button type="button" onClick={() => applyFavRoute(r)} className="min-w-0 flex-1 truncate py-1 text-left text-xs font-semibold" title="Re-plan this route">
+                    {r.from.name} <span className="text-sub">→</span> {r.to.name}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${r.from.name} to ${r.to.name} from favourite routes`}
+                    onClick={() => saveFavRoutes(loadFavRoutes().filter((x) => x.id !== r.id))}
+                    className="grid size-7 shrink-0 place-items-center rounded-full bg-white/5 text-sub transition hover:bg-white/10"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div>
           <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-sub uppercase">
             <Star className="size-3.5 text-amber-300" /> Favourite stops
@@ -493,8 +790,13 @@ export default function WumpTransitPanel() {
                 <FavStopCard
                   key={s.id}
                   stop={s}
+                  walkMin={walkMinutesToStop(myFix, s)}
+                  alert={stopAlerts.find((a) => a.stopId === s.id)}
+                  onToggleAlert={(minutes) => setAlertFor(s.id, minutes)}
+                  onBoard={onBoard}
                   onRemove={() => {
                     saveFavStops(loadFavStops().filter((x) => x.id !== s.id));
+                    setAlertFor(s.id, null);
                     toast("Stop removed", "success");
                   }}
                 />

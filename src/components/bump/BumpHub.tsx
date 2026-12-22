@@ -58,7 +58,8 @@ import {
 } from "@/lib/bump";
 import { startBumpBackground, stopBumpBackground, updateBumpBackgroundOptions, WUMP_REFRESH_MS } from "@/lib/bumpBackground";
 import { appleMapsLink } from "@/lib/appleMaps";
-import { formatMeters, geolocationSupport, getWumpLocation } from "@/lib/location";
+import { formatMeters, geolocationSupport, getDeviceLocation, getWumpLocation } from "@/lib/location";
+import { dismissGatePrompt, loadPublishedPin, shouldShowGatePrompt, wumpAccess } from "@/lib/wumpGate";
 import { peekWumpFix, takeWumpFix } from "@/lib/wumpFix";
 import { CAR_LOCATION_EVENT, carLocationNotice } from "@/lib/carMode";
 import { useCarMode } from "@/lib/useCarMode";
@@ -220,6 +221,8 @@ export default function BumpHub({
   const [mySpeed, setMySpeed] = useState<number | null>(null);
   const [myAccuracy, setMyAccuracy] = useState<number | null>(null);
   const localFixAt = useRef(0);
+  /** Last plain device geolocation fix (device-only level — never published). */
+  const deviceFixAt = useRef(0);
   const [myPlaceName, setMyPlaceName] = useState<string | null>(null);
   const [savedPlaces, setSavedPlaces] = useState<WumpSavedPlace[]>([]);
   const [mapPin, setMapPin] = useState<WumpOpenPin | null>(null);
@@ -357,12 +360,28 @@ export default function BumpHub({
   const refresh = useCallback(async () => {
     if (!me) return;
     const [n, f, mine] = await Promise.all([
-      bumpNearby(radius).catch(() => [] as BumpNearby[]),
+      bumpNearby(radius, { silent: true }).catch(() => [] as BumpNearby[]),
       bumpListFamily(),
       bumpMyPresence().catch(() => null),
     ]);
     setNearby(n);
     setFamily(f);
+    // One gate for every "am I sharing?" question: the server pin the publish
+    // path writes (or its persisted mirror), never a per-feature guess.
+    const persisted = loadPublishedPin();
+    const gate = wumpAccess({
+      hasDeviceFix: deviceFixAt.current > 0 || peekWumpFix() != null,
+      permission: "unknown",
+      publishedPinAt: mine ? Date.parse(mine.updated_at) || persisted?.at || null : (persisted?.at ?? null),
+      pinExpiresAt: mine?.expires_at ? Date.parse(mine.expires_at) : (persisted?.expiresAt ?? null),
+      liveOn: !!mine,
+      quietHours: quietHoursActive(),
+      audienceOk: loadWumpPrivacyLocal().wump_share_enabled && loadShareMode() !== "ghost",
+    });
+    if (gate.level === "needs-publish" && shouldShowGatePrompt("nearby")) {
+      dismissGatePrompt("nearby");
+      toast("Turn on Live below to see friends nearby — directions, stops and walk times work without it", "info");
+    }
     if (mine) {
       setLive(true);
       if (mine.visible) setVisible(mine.visible);
@@ -395,16 +414,51 @@ export default function BumpHub({
       });
     } else {
       setLive(false);
-      setMyLat(null);
-      setMyLng(null);
-      setMyHeading(null);
-      setMySpeed(null);
-      setMyAccuracy(null);
-      setMyPlaceName(null);
-      localFixAt.current = 0;
-      void refreshExplore(null, null);
+      // No server pin ≠ no position: keep a device-only fix so directions,
+      // meet ETAs and walk times keep working without publishing.
+      if (deviceFixAt.current > 0) {
+        const fix = peekWumpFix();
+        if (fix) {
+          setMyLat(fix.lat);
+          setMyLng(fix.lng);
+        }
+        void refreshExplore(peekWumpFix()?.lat ?? null, peekWumpFix()?.lng ?? null);
+      } else {
+        setMyLat(null);
+        setMyLng(null);
+        setMyHeading(null);
+        setMySpeed(null);
+        setMyAccuracy(null);
+        setMyPlaceName(null);
+        localFixAt.current = 0;
+        void refreshExplore(null, null);
+      }
     }
   }, [me, radius, refreshExplore]);
+
+  // Device-only fix on open: granting geolocation is enough for directions,
+  // nearby stops and walk times — no publish (Live) required. Silent on
+  // denial; the gate prompt in refresh() explains Live separately, once.
+  useEffect(() => {
+    if (!me) return;
+    let cancel = false;
+    void getDeviceLocation({ timeoutMs: 10_000, maximumAge: 120_000 })
+      .then((fix) => {
+        if (cancel) return;
+        const accepted = takeWumpFix(fix) ?? peekWumpFix();
+        if (!accepted) return;
+        deviceFixAt.current = Date.now();
+        setMyLat((cur) => cur ?? accepted.lat);
+        setMyLng((cur) => cur ?? accepted.lng);
+        setMyAccuracy((cur) => cur ?? accepted.accuracy);
+      })
+      .catch(() => {
+        /* permission denied or no fix — Live remains the explicit path */
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [me]);
 
   useEffect(() => {
     void refreshPlaces();

@@ -2,6 +2,7 @@
 // "Bus & rail" panel: departure-board grouping (rail vs road vs ferry), journey mode
 // detection, favourite stops and recent route searches. Pure logic first; the small
 // localStorage wrappers at the bottom follow the same pattern as transit/favs.ts.
+import { metersBetween } from "./wumpEdge.ts";
 import { classifyLine, KIND_INFO, type LineKind, type Mode } from "./transit/types.ts";
 import type { StopDTO } from "./transit/osm.ts";
 import type { BoardRow, Journey, Leg } from "./transit/menetrend.ts";
@@ -215,6 +216,160 @@ export function saveRecentRoutes(list: RecentRoute[]): void {
   }
 }
 
+// ---- favourite routes (saved from→to pairs) ------------------------------
+
+export type FavRoutePlace = { id: number; net: number; name: string; settlementId?: number };
+export type FavRoute = { id: string; from: FavRoutePlace; to: FavRoutePlace; at: number };
+
+export const MAX_FAV_ROUTES = 16;
+
+export const favRouteId = (fromName: string, toName: string): string =>
+  `fav:${fromName.trim().toLowerCase()}→${toName.trim().toLowerCase()}`;
+
+function cleanFavPlace(raw: unknown): FavRoutePlace | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Partial<FavRoutePlace>;
+  const name = typeof r.name === "string" ? r.name.trim().slice(0, 90) : "";
+  const id = Number(r.id);
+  const net = Number(r.net);
+  if (!name || !Number.isFinite(id) || !Number.isFinite(net)) return null;
+  const place: FavRoutePlace = { id, net, name };
+  if (Number.isFinite(Number(r.settlementId))) place.settlementId = Number(r.settlementId);
+  return place;
+}
+
+export function cleanFavRoutes(raw: unknown): FavRoute[] {
+  if (!Array.isArray(raw)) return [];
+  const out: FavRoute[] = [];
+  for (const x of raw.slice(0, MAX_FAV_ROUTES)) {
+    if (!x || typeof x !== "object") continue;
+    const r = x as Partial<FavRoute>;
+    const from = cleanFavPlace(r.from);
+    const to = cleanFavPlace(r.to);
+    if (!from || !to || from.name.toLowerCase() === to.name.toLowerCase()) continue;
+    const entry: FavRoute = {
+      id: typeof r.id === "string" && r.id ? r.id : favRouteId(from.name, to.name),
+      from,
+      to,
+      at: Number.isFinite(Number(r.at)) ? Number(r.at) : 0,
+    };
+    if (!out.some((o) => o.id === entry.id)) out.push(entry);
+  }
+  return out;
+}
+
+export const isFavRoute = (list: FavRoute[], fromName: string, toName: string): boolean =>
+  list.some((r) => r.id === favRouteId(fromName, toName));
+
+/** Adds the route when absent, removes it when present. Newest first, capped. */
+export function toggleFavRoute(list: FavRoute[], from: FavRoutePlace, to: FavRoutePlace, now: number): FavRoute[] {
+  const id = favRouteId(from.name, to.name);
+  if (list.some((r) => r.id === id)) return list.filter((r) => r.id !== id);
+  return [{ id, from, to, at: now }, ...list].slice(0, MAX_FAV_ROUTES);
+}
+
+// ---- walking time to a stop ----------------------------------------------
+
+/** Walking minutes from my fix to a stop: haversine at ~5 km/h (83.3 m/min).
+ *  Null when either side has no usable coordinates — callers hide the label. */
+export function walkMinutesToStop(
+  fix: { lat: number; lng: number } | null | undefined,
+  stop: { lat: number; lng: number } | null | undefined,
+): number | null {
+  if (!fix || !stop) return null;
+  if (!Number.isFinite(fix.lat) || !Number.isFinite(fix.lng) || !Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return null;
+  const meters = metersBetween(fix, stop);
+  if (!Number.isFinite(meters) || meters < 0) return null;
+  return Math.max(1, Math.round(meters / (5000 / 60)));
+}
+
+export const walkLabel = (minutes: number | null): string | null =>
+  minutes == null ? null : ` · ${minutes} min walk`;
+
+// ---- offline cache of the last good departure board -----------------------
+
+export type CachedBoard = { rows: BoardRow[]; source: string; at: number };
+
+/** A cached board stays presentable for 30 minutes; after that it is too stale to show as fact. */
+export const BOARD_CACHE_FRESH_MS = 30 * 60_000;
+
+export function cleanCachedBoard(raw: unknown): CachedBoard | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Partial<CachedBoard>;
+  const at = Number(r.at);
+  if (!Number.isFinite(at) || !Array.isArray(r.rows)) return null;
+  const rows = r.rows.filter(
+    (row): row is BoardRow =>
+      !!row && typeof row === "object" && typeof row.line === "string" && typeof row.at === "string" && Number.isFinite(Number(row.minutes)),
+  );
+  if (!rows.length) return null;
+  return { rows, source: typeof r.source === "string" ? r.source : "", at };
+}
+
+export function boardCacheFresh(cache: CachedBoard | null, now: number): boolean {
+  return !!cache && now - cache.at >= 0 && now - cache.at <= BOARD_CACHE_FRESH_MS;
+}
+
+/** "Cached · 14:32" badge label for a board served from the offline cache. */
+export function cachedBoardLabel(cache: CachedBoard): string {
+  const d = new Date(cache.at);
+  return `Cached · ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+// ---- departure alerts for favourite stops ---------------------------------
+
+export type StopAlert = { stopId: string; minutesBefore: 5 | 10 | 15 };
+
+export const ALERT_MINUTES: (5 | 10 | 15)[] = [5, 10, 15];
+export const MAX_STOP_ALERTS = 24;
+
+export function cleanStopAlerts(raw: unknown): StopAlert[] {
+  if (!Array.isArray(raw)) return [];
+  const out: StopAlert[] = [];
+  for (const x of raw.slice(0, MAX_STOP_ALERTS)) {
+    if (!x || typeof x !== "object") continue;
+    const r = x as Partial<StopAlert>;
+    if (typeof r.stopId !== "string" || !r.stopId) continue;
+    const minutesBefore = ALERT_MINUTES.includes(r.minutesBefore as 5) ? (r.minutesBefore as 5 | 10 | 15) : 10;
+    const alert: StopAlert = { stopId: r.stopId.slice(0, 80), minutesBefore };
+    if (!out.some((o) => o.stopId === alert.stopId)) out.push(alert);
+  }
+  return out;
+}
+
+/** Toggle an alert for a stop; turning it on (again) resets it to `minutesBefore`. */
+export function toggleStopAlert(list: StopAlert[], stopId: string, minutesBefore: 5 | 10 | 15 = 10): StopAlert[] {
+  if (list.some((a) => a.stopId === stopId)) return list.filter((a) => a.stopId !== stopId);
+  return [{ stopId, minutesBefore }, ...list].slice(0, MAX_STOP_ALERTS);
+}
+
+export type DueAlert = { stopId: string; stopName: string; line: string; minutes: number; key: string };
+
+/**
+ * Which alerts are due right now: a departure whose minutes-away falls inside
+ * (minutesBefore-2, minutesBefore] fires once per departure — the caller
+ * remembers `key` so the same bus never alerts twice.
+ */
+export function dueStopAlerts(
+  alerts: StopAlert[],
+  boards: { stopId: string; stopName: string; rows: BoardRow[] }[],
+  firedKeys: ReadonlySet<string>,
+): DueAlert[] {
+  const out: DueAlert[] = [];
+  for (const alert of alerts) {
+    const board = boards.find((b) => b.stopId === alert.stopId);
+    if (!board) continue;
+    for (const row of board.rows) {
+      if (row.minutes > alert.minutesBefore || row.minutes <= alert.minutesBefore - 2) continue;
+      const key = `${alert.stopId}|${row.line}|${row.at}|${alert.minutesBefore}`;
+      if (firedKeys.has(key)) continue;
+      out.push({ stopId: alert.stopId, stopName: board.stopName, line: row.line, minutes: Math.max(0, row.minutes), key });
+      break; // one alert per stop per check
+    }
+  }
+  return out;
+}
+
 /** Records a route search so both the journey planner and the Wump panel can offer it again. */
 export function rememberRouteSearch(from: string, to: string): RecentRoute[] {
   const next = addRecentRoute(loadRecentRoutes(), from, to, Date.now());
@@ -226,4 +381,63 @@ export function removeRecentRoute(id: string): RecentRoute[] {
   const next = loadRecentRoutes().filter((r) => r.id !== id);
   saveRecentRoutes(next);
   return next;
+}
+
+// ---- storage: favourite routes / board cache / stop alerts ----------------
+
+const FAV_ROUTE_KEY = "wump.transit.favroutes.v1";
+const BOARD_CACHE_PREFIX = "wump.transit.boardcache.v1:";
+const ALERT_KEY = "wump.transit.stopalerts.v1";
+export const FAV_ROUTES_EVENT = "wump-transit-favroutes";
+export const STOP_ALERTS_EVENT = "wump-transit-stopalerts";
+
+export function loadFavRoutes(): FavRoute[] {
+  try {
+    return cleanFavRoutes(JSON.parse(localStorage.getItem(FAV_ROUTE_KEY) ?? "[]"));
+  } catch {
+    return [];
+  }
+}
+
+export function saveFavRoutes(list: FavRoute[]): void {
+  try {
+    localStorage.setItem(FAV_ROUTE_KEY, JSON.stringify(list.slice(0, MAX_FAV_ROUTES)));
+    window.dispatchEvent(new CustomEvent(FAV_ROUTES_EVENT));
+  } catch {
+    /* private mode */
+  }
+}
+
+export function cacheBoard(stopId: string, rows: BoardRow[], source: string): void {
+  try {
+    const entry: CachedBoard = { rows, source, at: Date.now() };
+    localStorage.setItem(BOARD_CACHE_PREFIX + stopId, JSON.stringify(entry));
+  } catch {
+    /* private mode */
+  }
+}
+
+export function loadCachedBoard(stopId: string): CachedBoard | null {
+  try {
+    return cleanCachedBoard(JSON.parse(localStorage.getItem(BOARD_CACHE_PREFIX + stopId) ?? "null"));
+  } catch {
+    return null;
+  }
+}
+
+export function loadStopAlerts(): StopAlert[] {
+  try {
+    return cleanStopAlerts(JSON.parse(localStorage.getItem(ALERT_KEY) ?? "[]"));
+  } catch {
+    return [];
+  }
+}
+
+export function saveStopAlerts(list: StopAlert[]): void {
+  try {
+    localStorage.setItem(ALERT_KEY, JSON.stringify(list.slice(0, MAX_STOP_ALERTS)));
+    window.dispatchEvent(new CustomEvent(STOP_ALERTS_EVENT));
+  } catch {
+    /* private mode */
+  }
 }

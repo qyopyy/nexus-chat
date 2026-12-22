@@ -7,6 +7,7 @@ import { ROLE_INFO, type SiteRole } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import BadgeIcon from "./BadgeIcon";
 import { isDefaultNameStyle, nameLetters, nameStyleProps, normalizeNameStyle } from "@/lib/profileStyle";
+import { nicknameFor, useFriendNotes } from "@/lib/friendNotes";
 import type { Badge } from "@/lib/types";
 
 const EMPTY: string[] = [];
@@ -115,11 +116,14 @@ export default function NameTag({
   const nameStyle = normalizeNameStyle(p?.name_style);
   const styled = !isDefaultNameStyle(nameStyle);
   const fx = styled ? nameStyleProps(nameStyle) : null;
-  const displayName = p?.display_name ?? "…";
+  // private per-device nickname (friend notes) replaces the display name for you only
+  const nickname = useFriendNotes((s) => nicknameFor(s.byUser, userId));
+  const displayName = nickname ?? p?.display_name ?? "…";
   return (
     <span className={cn(wrap ? "flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5" : "inline-flex min-w-0 items-center gap-1", className)}>
       <span
         data-i18n-skip
+        title={nickname ? (p?.display_name ?? undefined) : undefined}
         className={cn("min-w-0 truncate", wrap && "max-w-full", styled ? fx?.className : info.nameClass)}
         style={styled ? (fx?.style as React.CSSProperties) : !info.nameClass && fallbackColor ? { color: fallbackColor } : undefined}
       >
