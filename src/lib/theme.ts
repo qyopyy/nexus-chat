@@ -280,6 +280,14 @@ export const THEMES: Record<string, ThemeDef> = {
     name: "Winter Christmas 🎄",
     colors: { rail: "#0a1a12", side: "#10241a", chat: "#0d2018", panel: "#0c1e15", hover: "#1a3527", active: "#254a36", input: "#16301f", line: "#2a4a38", txt: "#f2f7ee", sub: "#b9cdb4", faint: "#7f9a80", accent: "#e63946", accent2: "#f4c542", bubbleMe: "#7a1f2b", bubble: "#16301f", menu: "#07130c", wall: "#0a1a12" },
   },
+  pentagon: {
+    name: "Pentagon Black-Red",
+    colors: { rail: "#050505", side: "#0b0b0d", chat: "#08080a", panel: "#0a0a0c", hover: "#171114", active: "#241016", input: "#131013", line: "#2a1218", txt: "#f5ecec", sub: "#b39a9d", faint: "#77616a", accent: "#e10600", accent2: "#ff2a2a", bubbleMe: "#5c0a0a", bubble: "#1a0d10", menu: "#040404", wall: "#050505" },
+  },
+  obsidian: {
+    name: "Obsidian Black-Blue",
+    colors: { rail: "#04060a", side: "#070a12", chat: "#05070d", panel: "#060910", hover: "#0e1624", active: "#12233c", input: "#0b1220", line: "#16283f", txt: "#eaf2ff", sub: "#93a9c4", faint: "#5f748f", accent: "#2f7bff", accent2: "#38bdf8", bubbleMe: "#0c2f5c", bubble: "#0a1526", menu: "#02040a", wall: "#04060a" },
+  },
 };
 
 export type FontDef = { name: string; stack: string; url: string | null };
@@ -371,6 +379,11 @@ export const THEME_GROUPS: { id: string; label: string; themes: string[] }[] = [
     id: "ksubi",
     label: "Ksubi",
     themes: ["ksubi", "ksubiDenim", "ksubiBlood", "ksubiBone", "ksubiAcid", "ksubiPink", "ksubi999"],
+  },
+  {
+    id: "glow",
+    label: "Glow",
+    themes: ["pentagon", "obsidian"],
   },
 ];
 
@@ -549,6 +562,28 @@ export const BG_ANIMS: Record<string, { name: string; css: string }> = {
     name: "Bloom",
     css: `html.bg-anim-bloom body::before{background:radial-gradient(circle at 20% 30%,#ff7aa266,transparent 36%),radial-gradient(circle at 80% 70%,#7dd3fc55,transparent 34%),#140e14!important;background-size:140% 140%!important;animation:nexusBloom 14s ease-in-out infinite alternate!important;filter:brightness(var(--app-bg-dim,.75))!important}
 @keyframes nexusBloom{from{background-position:0% 20%}to{background-position:100% 80%}}`,
+  },
+  pentagon: {
+    name: "Pentagon red glow",
+    css: `html.bg-anim-pentagon body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:
+      radial-gradient(ellipse 85% 50% at 50% -12%,rgba(225,6,0,.34),transparent 58%),
+      radial-gradient(circle at 10% 82%,rgba(255,42,42,.13),transparent 42%),
+      radial-gradient(circle at 90% 24%,rgba(122,12,30,.20),transparent 40%),
+      repeating-linear-gradient(0deg,transparent,transparent 52px,rgba(225,6,0,.035) 52px,rgba(225,6,0,.035) 53px);
+      animation:pentagonGlow 9s ease-in-out infinite alternate}
+      @keyframes pentagonGlow{from{opacity:.72;filter:saturate(1)}to{opacity:1;filter:saturate(1.3)}}
+      @media (prefers-reduced-motion: reduce){html.bg-anim-pentagon body::before{animation:none}}`,
+  },
+  obsidian: {
+    name: "Obsidian blue glow",
+    css: `html.bg-anim-obsidian body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:
+      radial-gradient(ellipse 85% 50% at 50% -12%,rgba(47,123,255,.32),transparent 58%),
+      radial-gradient(circle at 12% 80%,rgba(56,189,248,.13),transparent 42%),
+      radial-gradient(circle at 88% 26%,rgba(12,47,92,.34),transparent 42%),
+      repeating-linear-gradient(0deg,transparent,transparent 52px,rgba(56,189,248,.035) 52px,rgba(56,189,248,.035) 53px);
+      animation:obsidianGlow 10s ease-in-out infinite alternate}
+      @keyframes obsidianGlow{from{opacity:.72;filter:saturate(1)}to{opacity:1;filter:saturate(1.3)}}
+      @media (prefers-reduced-motion: reduce){html.bg-anim-obsidian body::before{animation:none}}`,
   },
 };
 

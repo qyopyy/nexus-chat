@@ -4,20 +4,43 @@
  * lives in Avatar / NameTag, persistence in data.ts / AppearanceSync.
  */
 
-export type NameEffect = "none" | "shine" | "glow" | "rainbow" | "bounce";
+export type NameEffect =
+  | "none" | "shine" | "glow" | "rainbow" | "bounce"
+  | "wave" | "neon" | "shimmer" | "aurora";
 export type NameStyle = {
   color: string | null;
+  /** Gradient preset id (NAME_GRADIENTS) or null — a gradient fill beats the solid color for the name text. */
+  gradient: string | null;
   font: string;
   effect: NameEffect;
 };
 
-export const DEFAULT_NAME_STYLE: NameStyle = { color: null, font: "default", effect: "none" };
+export const DEFAULT_NAME_STYLE: NameStyle = { color: null, gradient: null, font: "default", effect: "none" };
 
 export const NAME_COLORS = [
   "#e63946", "#f4c542", "#2a9d5a", "#4cc9f0", "#ff8fab",
   "#5865f2", "#eb459e", "#faa61a", "#3ba55d", "#9b59b6",
   "#ffffff", "#ffd700",
+  // 1.39.0 additions
+  "#ff2040", "#3b6cff", "#a5f3fc", "#a78bfa",
+  "#39ff14", "#ff7a18", "#f43f5e", "#00e5c7",
 ];
+
+/** Two-stop gradient fills for usernames (stored as a preset id in name_style). */
+export const NAME_GRADIENTS: { id: string; name: string; from: string; to: string }[] = [
+  { id: "blood-moon", name: "Blood Moon", from: "#ff2040", to: "#7a0c1e" },
+  { id: "royal-ice", name: "Royal Ice", from: "#3b6cff", to: "#a5f3fc" },
+  { id: "sunset-drive", name: "Sunset Drive", from: "#ff7a18", to: "#f43f5e" },
+  { id: "toxic-violet", name: "Toxic Violet", from: "#39ff14", to: "#7c3aed" },
+  { id: "rose-gold", name: "Rose Gold", from: "#f43f5e", to: "#ffd700" },
+  { id: "mint-circuit", name: "Mint Circuit", from: "#00e5c7", to: "#3b6cff" },
+];
+
+export function nameGradient(id: string | null | undefined): { from: string; to: string } | null {
+  if (!id) return null;
+  const g = NAME_GRADIENTS.find((x) => x.id === id);
+  return g ? { from: g.from, to: g.to } : null;
+}
 
 /** System stacks only — no extra font downloads for other people's names. */
 export const NAME_FONTS: Record<string, { name: string; stack: string | null }> = {
@@ -36,7 +59,14 @@ export const NAME_EFFECTS: { id: NameEffect; name: string }[] = [
   { id: "glow", name: "Glow pulse" },
   { id: "rainbow", name: "Rainbow" },
   { id: "bounce", name: "Bounce" },
+  { id: "wave", name: "Wave" },
+  { id: "neon", name: "Neon flicker" },
+  { id: "shimmer", name: "Shimmer sweep" },
+  { id: "aurora", name: "Aurora flow" },
 ];
+
+/** Effects that paint their own gradient fill (a stored color/gradient must not override them). */
+const SELF_FILL_EFFECTS: ReadonlySet<NameEffect> = new Set(["rainbow", "shine", "shimmer", "aurora"]);
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -45,14 +75,23 @@ export function normalizeNameStyle(raw: unknown): NameStyle {
   const r = raw as Record<string, unknown>;
   return {
     color: typeof r.color === "string" && HEX.test(r.color) ? r.color.toLowerCase() : null,
+    gradient: typeof r.gradient === "string" && nameGradient(r.gradient) ? r.gradient : null,
     font: typeof r.font === "string" && r.font in NAME_FONTS ? r.font : "default",
     effect: NAME_EFFECTS.some((e) => e.id === r.effect) ? (r.effect as NameEffect) : "none",
   };
 }
 
 export function isDefaultNameStyle(s: NameStyle): boolean {
-  return !s.color && s.font === "default" && s.effect === "none";
+  return !s.color && !s.gradient && s.font === "default" && s.effect === "none";
 }
+
+/** Per-letter split for the Wave effect (index drives the CSS animation delay). */
+export function nameLetters(text: string): { ch: string; index: number }[] {
+  return Array.from(text ?? "").map((ch, index) => ({ ch, index }));
+}
+
+/** Stagger between Wave letters, ms — mirrored by the CSS animation-delay calc. */
+export const NAME_WAVE_STEP_MS = 90;
 
 /** Inline style + effect class for a styled username. */
 export function nameStyleProps(raw: unknown): { className: string; style: Record<string, string> } {
@@ -61,8 +100,24 @@ export function nameStyleProps(raw: unknown): { className: string; style: Record
   const stack = NAME_FONTS[s.font]?.stack;
   if (stack) style.fontFamily = stack;
   if (s.font === "pixel") style.letterSpacing = "0.04em";
-  if (s.color && s.effect !== "rainbow" && s.effect !== "shine") style.color = s.color;
-  if (s.color) style["--name-color"] = s.color;
+  const grad = nameGradient(s.gradient);
+  // --name-color drives the glow/neon shadow colour: gradient start wins, else the solid colour.
+  const glowColor = grad?.from ?? s.color;
+  if (glowColor) style["--name-color"] = glowColor;
+  if (!SELF_FILL_EFFECTS.has(s.effect)) {
+    if (grad) {
+      // Gradient text fill: transparent glyphs over a clipped two-stop gradient.
+      style.backgroundImage = `linear-gradient(90deg, ${grad.from}, ${grad.to})`;
+      style.backgroundClip = "text";
+      style.WebkitBackgroundClip = "text";
+      style.color = "transparent";
+    } else if (s.color) {
+      style.color = s.color;
+    }
+  } else if (s.effect === "shimmer" && glowColor) {
+    // Shimmer sweeps a white band across the chosen colour/gradient.
+    style["--name-color"] = glowColor;
+  }
   const className = s.effect === "none" ? "" : `namefx namefx-${s.effect}`;
   return { className, style };
 }

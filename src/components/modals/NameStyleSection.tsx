@@ -9,11 +9,13 @@ import {
   NAME_COLORS,
   NAME_EFFECTS,
   NAME_FONTS,
+  NAME_GRADIENTS,
   isDefaultNameStyle,
   nameStyleProps,
   normalizeNameStyle,
   type NameStyle,
 } from "@/lib/profileStyle";
+import { FxLetters } from "@/components/ui/NameTag";
 
 /**
  * Colored / font / animated username picker with live preview.
@@ -54,7 +56,7 @@ export default function NameStyleSection() {
       <div className="mb-2 text-xs font-bold tracking-wide text-sub uppercase">Username style</div>
       <div className="mb-3 rounded-xl bg-rail px-4 py-3">
         <span data-i18n-skip className={cn("text-lg font-bold", fx.className)} style={fx.style as React.CSSProperties}>
-          {me.display_name}
+          {style.effect === "wave" ? <FxLetters text={me.display_name} /> : me.display_name}
         </span>
         <span className="ml-2 text-sm text-sub">@{me.username}</span>
       </div>
@@ -63,8 +65,8 @@ export default function NameStyleSection() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => setDraft({ ...style, color: null })}
-          className={cn("h-9 rounded-full px-3 text-xs font-semibold", !style.color ? "bg-accent text-white" : "bg-hover text-sub")}
+          onClick={() => setDraft({ ...style, color: null, gradient: null })}
+          className={cn("h-9 rounded-full px-3 text-xs font-semibold", !style.color && !style.gradient ? "bg-accent text-white" : "bg-hover text-sub")}
         >
           Default
         </button>
@@ -73,8 +75,8 @@ export default function NameStyleSection() {
             key={c}
             type="button"
             aria-label={c}
-            onClick={() => setDraft({ ...style, color: c })}
-            className={cn("size-9 rounded-full transition hover:scale-110", style.color === c && "ring-2 ring-white ring-offset-2 ring-offset-side")}
+            onClick={() => setDraft({ ...style, color: c, gradient: null })}
+            className={cn("size-9 rounded-full transition hover:scale-110", style.color === c && !style.gradient && "ring-2 ring-white ring-offset-2 ring-offset-side")}
             style={{ background: c }}
           />
         ))}
@@ -82,10 +84,26 @@ export default function NameStyleSection() {
           <input
             type="color"
             value={style.color ?? "#e63946"}
-            onChange={(e) => setDraft({ ...style, color: e.target.value })}
+            onChange={(e) => setDraft({ ...style, color: e.target.value, gradient: null })}
             className="absolute inset-0 cursor-pointer opacity-0"
           />
         </label>
+      </div>
+
+      <div className="mb-1 text-sm font-semibold">Name gradient</div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {NAME_GRADIENTS.map((g) => (
+          <button
+            key={g.id}
+            type="button"
+            title={g.name}
+            aria-label={g.name}
+            onClick={() => setDraft({ ...style, gradient: g.id })}
+            className={cn("size-9 rounded-full transition hover:scale-110", style.gradient === g.id && "ring-2 ring-white ring-offset-2 ring-offset-side")}
+            style={{ background: `linear-gradient(90deg, ${g.from}, ${g.to})` }}
+          />
+        ))}
+        <span className="text-xs text-faint">Two-colour fill — Glow and Neon use the first colour.</span>
       </div>
 
       <div className="mb-1 text-sm font-semibold">Name font</div>

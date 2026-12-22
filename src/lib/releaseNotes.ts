@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.38.0",
+  version: "1.39.0",
   items: [
+    {
+      title: "Glow names fixed + 4 new name animations ✨",
+      body: "The Glow pulse username no longer shows a white bar under the name while it pulses — the pulse is now a glyph-shaped drop-shadow glow in your name colour, with no box behind the text on any surface (Me tab, chat, profile card). Four new animations join Gradient shine, Glow pulse, Rainbow and Bounce: Wave (letters ripple one by one), Neon flicker (a real neon-sign flicker), Shimmer sweep (a light band sweeps your colour) and Aurora flow (a slow multi-colour drift). The colour palette grows by 8 (crimson, royal blue, ice blue, violet, toxic green, sunset orange, rose, mint) and there are 6 two-colour gradient fills — Blood Moon, Royal Ice, Sunset Drive, Toxic Violet, Rose Gold, Mint Circuit. Glow and Neon take their colour from your colour or gradient start. Settings → Account → Username style. Animations still respect Reduce motion and Lite mode.",
+    },
+    {
+      title: "Two new dark glow themes: Pentagon Black-Red + Obsidian Black-Blue 🖤",
+      body: "Settings → Appearance → Glow: Pentagon Black-Red is near-black everywhere with deep red accents and a slow animated red glow breathing in the background; Obsidian Black-Blue is the same black base with electric blue accents and an animated blue glow. Picking either theme switches its glow background on with it, and your choice sticks like any other theme. The glow pauses under Data Saver, stops under Reduce motion, and Lite performance mode keeps it still.",
+    },
     {
       title: "Nexus Drive: Email a copy 📧",
       body: "Every file in Nexus Drive now has Email a copy in its ⋯ menu: type an email address and the file is on its way. Files up to 10 MB arrive as a real attachment; bigger files are emailed as a download link that works for 7 days (a normal share link, so it shows in the file's links and can be turned off). Each file keeps a list of the copies you've sent — who, when, and whether it went as an attachment or a link. Only your own files can be emailed, and sending is rate-limited. One honest note: email runs on the same provider as Nexus support mail, so if the server's email key isn't set, Drive says email isn't switched on yet instead of pretending to send.",

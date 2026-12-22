@@ -976,6 +976,8 @@ html[data-perf="lite"] *::after {
   backdrop-filter: none !important;
 }
 html[data-perf="lite"] .auth-orb { filter: none; animation: none; opacity: .22; }
+html[data-perf="lite"] .namefx,
+html[data-perf="lite"] .namefx-letter,
 html[data-perf="lite"] .site-orb,
 html[data-perf="lite"] .site-float,
 html[data-perf="lite"] .site-gradient-text,
@@ -1120,16 +1122,26 @@ html.reduce-motion .christmas-bulb { animation: none; }
 .deco-star::before { background: conic-gradient(#b8860b, #ffd700, #fff6c2, #ffd700, #b8860b); animation: deco-spin 3.5s linear infinite, deco-pulse 1.6s ease-in-out infinite; }
 
 /* ---- animated usernames ---- */
-.namefx { display: inline-block; }
+.namefx { display: inline-block; background-color: transparent; }
 .namefx-shine {
   background-image: linear-gradient(90deg, var(--name-color, #f4c542), #ffffff, var(--name-color, #f4c542));
   background-size: 200% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: name-shine 2.2s linear infinite;
 }
+/* Glow pulse — 1.39.0 fix: the old keyframes animated `text-shadow`
+   between a 1-shadow list and a 2-shadow list. iOS Safari can't
+   interpolate mismatched shadow lists, so it repainted the whole
+   (overflow-clipped, truncated) inline-block layer every frame and
+   filled the layer tile with a pale backing — the white bar visible
+   under glowing names on dark surfaces. The pulse is now a
+   `drop-shadow()` filter: it follows the glyph alpha (no box can ever
+   be painted), both keyframes use the same two-filter list so
+   interpolation is smooth, and the element's background stays
+   explicitly transparent. */
 .namefx-glow { animation: nameGlow 1.8s ease-in-out infinite alternate; }
 @keyframes nameGlow {
-  from { text-shadow: 0 0 2px var(--name-color, #f4c542); }
-  to { text-shadow: 0 0 10px var(--name-color, #f4c542), 0 0 18px var(--name-color, #f4c542); }
+  from { filter: drop-shadow(0 0 1px var(--name-color, #f4c542)) drop-shadow(0 0 3px var(--name-color, #f4c542)); }
+  to { filter: drop-shadow(0 0 4px var(--name-color, #f4c542)) drop-shadow(0 0 12px var(--name-color, #f4c542)); }
 }
 .namefx-rainbow {
   background-image: linear-gradient(90deg, #ff004c, #ff9900, #ffee00, #33ff00, #00ddff, #8a2be2, #ff00c8, #ff004c);
@@ -1138,7 +1150,42 @@ html.reduce-motion .christmas-bulb { animation: none; }
 }
 .namefx-bounce { animation: nameBounce 1.4s ease-in-out infinite; }
 @keyframes nameBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
-@media (prefers-reduced-motion: reduce) {
-  .namefx, .deco::before, .deco::after { animation: none !important; }
+/* Wave — per-letter spans (see nameLetters in profileStyle.ts); the
+   stagger comes from the --i custom property set per letter. */
+.namefx-wave > .namefx-letter {
+  display: inline-block; white-space: pre;
+  animation: nameWave 1.5s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 90ms);
 }
-html.reduce-motion .namefx, html.reduce-motion .deco::before, html.reduce-motion .deco::after { animation: none !important; }
+@keyframes nameWave { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+/* Neon flicker — drop-shadow (glyph-shaped, same fix as glow) with an
+   irregular opacity/filter flicker; filter list length is constant. */
+.namefx-neon { animation: nameNeon 2.6s linear infinite; }
+@keyframes nameNeon {
+  0%, 6.5%, 8%, 100% { opacity: 1; filter: drop-shadow(0 0 2px var(--name-color, #39ff14)) drop-shadow(0 0 7px var(--name-color, #39ff14)); }
+  7% { opacity: 0.55; filter: drop-shadow(0 0 1px var(--name-color, #39ff14)) drop-shadow(0 0 2px var(--name-color, #39ff14)); }
+  42%, 43.5% { opacity: 1; filter: drop-shadow(0 0 2px var(--name-color, #39ff14)) drop-shadow(0 0 7px var(--name-color, #39ff14)); }
+  42.7% { opacity: 0.7; filter: drop-shadow(0 0 1px var(--name-color, #39ff14)) drop-shadow(0 0 3px var(--name-color, #39ff14)); }
+}
+/* Shimmer sweep — a white band sweeps the chosen colour (shine's
+   gradient, faster and tighter). */
+.namefx-shimmer {
+  background-image: linear-gradient(100deg, var(--name-color, #a5f3fc) 35%, #ffffff 50%, var(--name-color, #a5f3fc) 65%);
+  background-size: 220% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: name-shine 1.7s linear infinite;
+}
+/* Aurora flow — a slow multi-colour gradient drift across the glyphs. */
+.namefx-aurora {
+  background-image: linear-gradient(90deg, #ff004c, #ff9900, #33ffcc, #00ddff, #8a2be2, #ff004c);
+  background-size: 300% auto; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: nameAurora 6s linear infinite;
+}
+@keyframes nameAurora { from { background-position: 0% 50%; } to { background-position: 300% 50%; } }
+@media (prefers-reduced-motion: reduce) {
+  .namefx, .namefx-letter, .deco::before, .deco::after { animation: none !important; }
+}
+html.reduce-motion .namefx, html.reduce-motion .namefx-letter, html.reduce-motion .deco::before, html.reduce-motion .deco::after { animation: none !important; }
+/* Data Saver pauses the Pentagon / Obsidian background glow (the
+   data-saver attribute is mirrored onto <html> by ChristmasFx). */
+html[data-saver="on"].bg-anim-pentagon body::before,
+html[data-saver="on"].bg-anim-obsidian body::before { animation-play-state: paused !important; }

@@ -43,6 +43,15 @@ export default function ChristmasFx() {
     return () => mq.removeEventListener("change", read);
   }, []);
 
+  // Mirror Data Saver onto <html> so pure-CSS background FX (the
+  // Pentagon / Obsidian theme glows in globals.css) can pause too,
+  // exactly like the snow and lights above.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (saver) root.dataset.saver = "on";
+    else delete root.dataset.saver;
+  }, [saver]);
+
   useEffect(() => {
     if (!showSnow) return;
     const canvas = canvasRef.current;
