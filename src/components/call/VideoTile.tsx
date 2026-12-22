@@ -53,6 +53,7 @@ export default function VideoTile({
   const avatarOn = useCall((s) => s.avatarOn);
   const mirrorSelf = useCall((s) => s.settings.mirrorSelf !== false);
   const hand = useCall((s) => (tile.kind !== "cam" ? false : tile.isMe ? s.myHand : !!s.participants[tile.userId]?.hand));
+  const remotePingTest = useCall((s) => (tile.isMe ? false : !!s.participants[tile.userId]?.pingTest));
   const mirror = tile.isMe && tile.kind === "cam" && !avatarOn && mirrorSelf; // V-Avatar already moves like a reflection
   const name = tile.isMe ? `${profile?.display_name ?? "You"}` : profile?.display_name ?? "…";
 
@@ -115,6 +116,11 @@ export default function VideoTile({
           </span>
         )}
         {tile.connecting && <span className="rounded bg-black/60 px-2 py-0.5 text-[11px] text-idle">connecting…</span>}
+        {remotePingTest && (
+          <span className="rounded-full bg-[#f0b232]/85 px-2 py-0.5 text-[10px] font-bold text-black" title={`${name} is running the founder High-Ping Tester — the bad connection you see from them is simulated, on purpose.`}>
+            🧪 ping test
+          </span>
+        )}
       </div>
 
       {/* screen-share audio gets its OWN volume slider on the share tile —

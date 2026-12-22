@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.44.0",
+  version: "1.45.0",
   items: [
+    {
+      title: "High-Ping Tester — Founder only 🧪",
+      body: "A QA tool for the Founder seat (rank 5 only — not owners or admins): simulate a bad connection on your OWN client to check that Nexus spots it. Add 0–2000 ms of latency plus up to ±250 ms jitter (presets 150/300/600/1000/1500) from Admin → Ops or the call More menu, and your health/version pings and your call quality readout behave exactly like a real bad connection — the header chip flips to Poor, and everyone else in the call sees a small “ping test” chip on your tile so the test is never a mystery. It is a local simulation only: no extra traffic is sent, nobody else's connection is touched, and every run auto-stops after 2 minutes. The one-tap detection check measures /api/health once and grades the result in a pass/fail list, entirely on your device.",
+    },
+    {
+      title: "Screen-share volume — its own slider 🔊",
+      body: "Watching someone's screen share? The share tile now has a dedicated Stream volume slider (0–200%) with its own mute, and the same control sits in the right-click / volume menu while they share. It drives only the shared audio (game or tab sound) through its own gain — the person's voice volume is completely separate, so a loud game no longer means turning your friend down. Set per call, exactly where you need it.",
+    },
     {
       title: "Screen-share volume — its own slider 🔊",
       body: "Watching someone's screen share? The share tile now has a dedicated Stream volume slider (0–200%) with its own mute, and the same control sits in the right-click / volume menu while they share. It drives only the shared audio (game or tab sound) through its own gain — the person's voice volume is completely separate, so a loud game no longer means turning your friend down. Set per call, exactly where you need it.",

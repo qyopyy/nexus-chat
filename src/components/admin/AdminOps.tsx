@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase";
 import { useApp } from "@/store/app";
 import AdminOpsExtra from "./AdminOpsExtra";
 import AdminNightly from "./AdminNightly";
+import { PingTesterPanel } from "@/components/PingTesterPanel";
 import type { AdminAction, AdminUserRow } from "@/lib/types";
 
 /**
@@ -296,6 +297,14 @@ export default function AdminOps({ rank, onOpen }: { rank: number; onOpen: (tab:
         </ul>
         {usage.missing.length > 0 && <p className="mt-2 text-xs text-sub">Stats not returned by the server: {usage.missing.join(", ")} — those tiles show “—”.</p>}
       </section>
+      {/* 1.45.0 — High-Ping Tester: founder seat ONLY (rank 5). Not
+          rendered at all for owners/admins below the founder. */}
+      {rank >= 5 && (
+        <section className={section}>
+          {head(<Gauge className="size-4 text-sub" />, "High-Ping Tester — Founder", "Simulate a bad connection on YOUR client only and check that Nexus flags it: your ping readouts grow, call quality flips to Poor, and other participants see a “ping test” chip on you. Local simulation — no extra traffic, nobody else is affected, runs auto-stop after 2 minutes.")}
+          <PingTesterPanel rank={rank} />
+        </section>
+      )}
       <AdminOpsExtra rank={rank} stats={stats} days={days} reports={reports} audit={audit} />
         <AdminNightly rank={rank} stats={stats} days={days} reports={reports} audit={audit} />
     </div>
