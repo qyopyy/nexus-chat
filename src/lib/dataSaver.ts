@@ -31,6 +31,16 @@ export function saverPollMs(baseMs: number, saver: boolean): number {
   return saver ? Math.max(baseMs * 4, 5 * 60_000) : baseMs;
 }
 
+/**
+ * Version-check poll (1.43.0 ping pass): the /api/version check is pure
+ * overhead when nothing changed, and realtime release announces already
+ * cover the fast path — so under Data Saver it backs off to at least
+ * 15 minutes (6× the web base), half the chatter of the old 4× rule.
+ */
+export function versionPollMs(baseMs: number, saver: boolean): number {
+  return saver ? Math.max(baseMs * 6, 15 * 60_000) : baseMs;
+}
+
 /** Cap requested image width in Data Saver (avatars/banners/thumbs). */
 export function saverImageWidth(width: number, saver: boolean): number {
   return saver ? Math.min(width, 480) : width;

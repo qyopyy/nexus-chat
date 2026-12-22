@@ -10,6 +10,7 @@ import {
   saverImageWidth,
   saverPollMs,
   saverUploadEdge,
+  versionPollMs,
 } from "./dataSaver.ts";
 
 test("explicit choice wins over hints", () => {
@@ -32,6 +33,13 @@ test("saver caps polling, images and uploads", () => {
   assert.equal(saverImageWidth(1200, true), 480);
   assert.equal(saverImageWidth(320, true), 320);
   assert.equal(saverUploadEdge(2560, true), 1280);
+});
+
+test("version poll backs off harder under Data Saver (1.43.0 ping pass)", () => {
+  assert.equal(versionPollMs(90_000, false), 90_000);
+  assert.equal(versionPollMs(45_000, false), 45_000);
+  assert.equal(versionPollMs(90_000, true), 900_000, "web: 15 minutes");
+  assert.equal(versionPollMs(45_000, true), 900_000, "native: floored at 15 minutes too");
 });
 
 test("usage accumulates and rolls over at midnight", () => {

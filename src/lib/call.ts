@@ -18,7 +18,12 @@ import type { RoomGame } from "@/store/games";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
 import { decideCallAccess, missingDatabaseFunction, type RpcBool } from "./callAccess";
-import { toast } from "@/store/app";
+import { toast, useApp } from "@/store/app";
+import { roleRank } from "./theme";
+import { fxModelForDevice, rememberFxForDevice } from "./voiceFxModels";
+import { detectMicProfile, effectiveMicProfile, resolveVocalChain, type MicProfileChoice, type MicProfileId } from "./vocalPresets";
+import { buildVocalTail, type BuiltVocalTail } from "./voiceChain";
+import { audibleVolume, founderPresentInCall, remoteSpeakingVisible, shouldKeepMutedAudioFlowing } from "./listenIn";
 import { loadJSON, saveJSON } from "./utils";
 import { allowBurst } from "./callFlood";
 import { announceCallLink } from "./callVoice";
@@ -52,6 +57,8 @@ export type RemoteParticipant = {
   connection: RTCPeerConnectionState;
   avatar: boolean;
   hand: boolean;
+  /** site rank broadcast by that client (founder = 5) — drives founder listen-in */
+  rank: number;
 };
 
 export type NoiseMode = "off" | "standard" | "ai";
@@ -91,6 +98,12 @@ export type VoiceSettings = {
   whisper: boolean;
   /** Live voice changer preset */
   voiceFx: VoiceFxId;
+  /** Voice FX model (voiceFxModels.ts) rendered into the mic chain — default "off", remembered per input device */
+  voiceFxModel: string;
+  /** Microphone profile: "auto" follows the detected mic, or a fixed profile (vocalPresets.ts) */
+  micProfile: MicProfileChoice;
+  /** Vocal preset id (vocalPresets.ts) — Grammy Award Master is SM7B-only */
+  vocalPreset: string;
 };
 
 export type IncomingCall = { conversationId: string; callerId: string; at: number };
@@ -159,6 +172,8 @@ type CallState = {
   facingMode: "user" | "environment";
   /** loaded AI voice-model pack (from zip) */
   voiceModel: VoiceModelPack | null;
+  /** a founder (rank 5) is in this call — listen-in is active; shown to everyone, never covert */
+  founderInCall: boolean;
   /** Watch Together session (null = nothing playing) */
   watch: WatchState | null;
   /** Play Together: a multiplayer game room everyone in the call can join */
@@ -187,6 +202,9 @@ export const DEFAULT_SETTINGS: VoiceSettings = {
   stereoStudio: true,
   whisper: false,
   voiceFx: "off",
+  voiceFxModel: "off",
+  micProfile: "auto",
+  vocalPreset: "natural",
 };
 
 export const useCall = create<CallState>(() => ({
@@ -223,6 +241,7 @@ export const useCall = create<CallState>(() => ({
   callPingMs: null,
   facingMode: "user",
   voiceModel: null,
+  founderInCall: false,
   watch: null,
   play: null,
 }));
@@ -272,6 +291,8 @@ type StatePayload = Envelope & {
   screenStreamId: string | null;
   avatar?: boolean;
   hand?: boolean;
+  /** sender's site rank (founder = 5) — founder listen-in gating */
+  rank?: number;
 };
 
 // TURN relay credentials from the `turn` edge function (Cloudflare / Metered / own coturn, when configured)
@@ -539,6 +560,9 @@ async function buildMic() {
 let voiceIn: AudioNode | null = null;
 let clearNode: AudioWorkletNode | null = null;
 let voiceFxNode: AudioWorkletNode | null = null;
+/** Voice FX model + vocal preset tail (1.43.0), built by voiceChain.ts */
+let vocalTail: BuiltVocalTail | null = null;
+let vocalPitchNode: AudioWorkletNode | null = null;
 let clearVad = 1;
 let clearLoad: Promise<boolean> | null = null;
 let wasmBytes: ArrayBuffer | null = null;
@@ -571,6 +595,11 @@ async function buildVoiceChain(a: AudioContext) {
     voiceFxNode?.disconnect();
     voiceFxNode?.port.close();
     voiceFxNode = null;
+    vocalTail?.dispose();
+    vocalTail = null;
+    vocalPitchNode?.disconnect();
+    vocalPitchNode?.port.close();
+    vocalPitchNode = null;
   }
   const hpHz = preset.highpass ?? 75;
   const hp = a.createBiquadFilter();
@@ -637,7 +666,32 @@ async function buildVoiceChain(a: AudioContext) {
     chainTail = lp;
   }
 
-  chainTail.connect(air).connect(ess).connect(lev).connect(inputGain!);
+  // 1.43.0: a Voice FX model and/or vocal preset replaces the fixed
+  // presence/de-ess/leveler tail with its own resolved chain (preset EQ,
+  // gate, dynamics, de-ess, pitch, echo/reverb). With neither active the
+  // legacy tail below runs exactly as before.
+  const vocalSpec = resolveVocalChain(s.voiceFxModel || "off", s.vocalPreset || "natural", activeMicProfileNow());
+  if (vocalSpec.active) {
+    let pitchNode: AudioWorkletNode | null = null;
+    if ((vocalSpec.pitchRatio !== 1 || vocalSpec.robot) && (await ensureVoiceFxWorklet(a))) {
+      try {
+        pitchNode = new AudioWorkletNode(a, "nexus-voice-fx", {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [1],
+          processorOptions: { ratio: vocalSpec.pitchRatio, wet: 1, robot: vocalSpec.robot },
+        });
+        vocalPitchNode = pitchNode;
+      } catch (e) {
+        console.warn("Voice FX model pitch unavailable", e);
+      }
+    }
+    vocalTail = buildVocalTail(a, vocalSpec, pitchNode);
+    chainTail.connect(vocalTail.input);
+    vocalTail.output.connect(inputGain!);
+  } else {
+    chainTail.connect(air).connect(ess).connect(lev).connect(inputGain!);
+  }
   if (inputGain) {
     const base = s.inputVolume * (s.whisper ? 0.28 : 1);
     inputGain.gain.setTargetAtTime(base, a.currentTime, 0.02);
@@ -652,7 +706,13 @@ function micTrack(): MediaStreamTrack | null {
 function applyMuteState() {
   const { muted, deafened } = get();
   const t = micTrack();
-  if (t) t.enabled = !(muted || deafened);
+  if (t) {
+    // Founder listen-in: with a founder in the call, a muted (not deafened)
+    // user's track stays enabled so the founder can hear them; everyone
+    // else still renders them silent (see applyPeerVolume / listenIn.ts).
+    const flowMuted = shouldKeepMutedAudioFlowing({ founderPresent: remoteFounderPresent(), selfMuted: muted, selfDeafened: deafened });
+    t.enabled = flowMuted ? true : !(muted || deafened);
+  }
   applyOutput();
 }
 
@@ -671,11 +731,17 @@ function tick() {
   const voiced = now < vadHangUntil;
   const silenced = st.muted || st.deafened;
   const open = !silenced && (s.mode === "ptt" ? st.pttActive : voiced);
+  // Founder listen-in: while muted with a founder present, the gate follows
+  // VAD like an unmuted mic (the founder hears it; nobody else does). My own
+  // speaking indicator still treats me as muted — `speaking` below is unchanged.
+  const flowMuted = shouldKeepMutedAudioFlowing({ founderPresent: remoteFounderPresent(), selfMuted: st.muted, selfDeafened: st.deafened });
+  const gateSilenced = silenced && !flowMuted;
+  const gateOpen = gateSilenced ? false : flowMuted ? voiced : open;
   if (gate && ctx) {
-    if (silenced) {
+    if (gateSilenced) {
       gate.gain.cancelScheduledValues(ctx.currentTime);
       gate.gain.setValueAtTime(0, ctx.currentTime); // hard zero when muted
-    } else gate.gain.setTargetAtTime(open ? 1 : 0, ctx.currentTime, open ? 0.006 : 0.03);
+    } else gate.gain.setTargetAtTime(gateOpen ? 1 : 0, ctx.currentTime, gateOpen ? 0.006 : 0.03);
   }
   const speaking = open && voiced;
 
@@ -689,7 +755,13 @@ function tick() {
   for (const p of peers.values()) {
     const l = rms(p.analyser);
     if (l > 0.012) p.speakHang = now + 300;
-    const sp = now < p.speakHang && !st.deafened;
+    // a muted participant's ring only lights for a founder viewer (listen-in)
+    const sp = remoteSpeakingVisible({
+      viewerRank: myCallRank(),
+      participantMuted: parts[p.id]?.muted ?? false,
+      rawSpeaking: now < p.speakHang,
+      viewerDeafened: st.deafened,
+    });
     const cur = parts[p.id];
     if (cur && cur.speaking !== sp) {
       parts[p.id] = { ...cur, speaking: sp };
@@ -740,6 +812,34 @@ function send(event: string, payload: Record<string, unknown>) {
   void channel.send({ type: "broadcast", event, payload: { ...payload, from: me, session: mySession } });
 }
 
+/** The mic profile in force right now: manual choice wins, "auto" follows the live mic label. */
+export function activeMicProfileNow(): MicProfileId | null {
+  return effectiveMicProfile(get().settings.micProfile, detectMicProfile(get().micLabel));
+}
+
+/** My site rank from my loaded profile (founder = 5) — listen-in gating. */
+export function myCallRank(): number {
+  const s = useApp.getState();
+  return roleRank(s.userId ? s.profiles[s.userId]?.site_role : null);
+}
+
+/** A founder among the *remote* participants — decides whether my muted audio keeps flowing. */
+function remoteFounderPresent(): boolean {
+  return founderPresentInCall(Object.values(get().participants).map((p) => p.rank));
+}
+
+/**
+ * Recompute the public founderInCall flag (me and/or a remote founder) and
+ * re-apply everything it gates: peer volumes (listen-in audibility) and my
+ * own mute behaviour. Called whenever ranks or membership change.
+ */
+function syncFounderInCall() {
+  const present = myCallRank() >= 5 || remoteFounderPresent();
+  if (present !== get().founderInCall) set({ founderInCall: present });
+  for (const id of peers.keys()) applyPeerVolume(id);
+  applyMuteState();
+}
+
 function broadcastState() {
   const st = get();
   send("state", {
@@ -751,6 +851,7 @@ function broadcastState() {
     screenStreamId: st.localScreen?.id ?? null,
     avatar: st.avatarOn,
     hand: st.myHand,
+    rank: myCallRank(),
   });
 }
 
@@ -763,8 +864,15 @@ function updateParticipant(id: string, patch: Partial<RemoteParticipant>) {
 function applyPeerVolume(id: string) {
   const p = peers.get(id);
   if (!p || !ctx) return;
-  const { userVolumes, localMutes } = get();
-  const v = localMutes[id] ? 0 : userVolumes[id] ?? 1;
+  const { userVolumes, localMutes, participants } = get();
+  // Founder listen-in: a muted participant stays silent for everyone except
+  // a founder viewer (rank 5), who hears them at his normal per-user volume.
+  const v = audibleVolume({
+    viewerRank: myCallRank(),
+    participantMuted: participants[id]?.muted ?? false,
+    localMuted: !!localMutes[id],
+    userVolume: userVolumes[id] ?? 1,
+  });
   p.gain.gain.setTargetAtTime(v, ctx.currentTime, 0.02);
 }
 
@@ -863,6 +971,7 @@ function ensurePeer(id: string, session?: string | null): Peer | null {
         connection: "new",
         avatar: false,
         hand: false,
+        rank: 0,
       },
     },
   });
@@ -1102,7 +1211,9 @@ function onState(msg: StatePayload) {
   const p = ensurePeer(msg.from, msg.session);
   if (!p) return;
   p.meta = { camStreamId: msg.camStreamId, screenStreamId: msg.screenStreamId };
-  updateParticipant(msg.from, { muted: msg.muted, deafened: msg.deafened, video: msg.video, screen: msg.screen, avatar: !!msg.avatar, hand: !!msg.hand });
+  updateParticipant(msg.from, { muted: msg.muted, deafened: msg.deafened, video: msg.video, screen: msg.screen, avatar: !!msg.avatar, hand: !!msg.hand, rank: typeof msg.rank === "number" ? msg.rank : 0 });
+  applyPeerVolume(msg.from); // muted state drives listen-in audibility
+  syncFounderInCall();
   syncPeerStreams(p);
 }
 
@@ -1125,6 +1236,7 @@ function removePeer(id: string, silent = false, markDead = false) {
   delete parts[id];
   const focused = get().focused;
   set({ participants: parts, focused: focused?.startsWith(id + ":") ? null : focused });
+  syncFounderInCall();
   if (!silent) sfx.leave();
   // someone joined → stop outgoing ring
 }
@@ -1448,6 +1560,9 @@ function migrateSettings(saved: Partial<VoiceSettings>): VoiceSettings {
   }
   if (saved.stereoStudio === undefined) s.stereoStudio = true;
   if (!saved.voiceFx) s.voiceFx = loadSavedFxId();
+  if (!saved.voiceFxModel) s.voiceFxModel = "off";
+  if (!saved.micProfile) s.micProfile = "auto";
+  if (!saved.vocalPreset) s.vocalPreset = "natural";
   return s;
 }
 
@@ -1481,7 +1596,7 @@ export function initCallEngine(userId: string) {
     else if (k === "v") (e.preventDefault(), void toggleVideo());
     else if (k === "h") (e.preventDefault(), toggleHand());
     else if (k === "g") (e.preventDefault(), setCallLayout(get().layout === "gallery" ? "speaker" : "gallery"));
-    else if (k === "f") (e.preventDefault(), void cycleVoiceFx());
+    else if (k === "f") (e.preventDefault(), void cycleVoiceFxModel());
     else if (k === "w") (e.preventDefault(), toggleWhisper());
     else if (k === "r" && !e.shiftKey) (e.preventDefault(), sendReaction(REACTIONS[Math.floor(Math.random() * REACTIONS.length)]!));
     else if (k === "r" && e.shiftKey) (e.preventDefault(), toggleCallRecording());
@@ -1495,6 +1610,13 @@ export function initCallEngine(userId: string) {
   window.addEventListener("blur", () => set({ pttActive: false }));
   window.addEventListener("beforeunload", () => {
     if (get().status !== "idle") send("bye", {});
+  });
+  // Calls survive tab switching (1.43.0): a hidden tab NEVER tears a call
+  // down — peers, the realtime channel and the audio graph are module-level
+  // and keep running. Coming back only resumes the AudioContext (browsers
+  // may suspend it in the background). See callPersistence.ts.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && get().status !== "idle") ensureAudio();
   });
 }
 
@@ -1577,6 +1699,7 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
   if (get().conversationId !== conversationId) return false; // left while waiting for permission
   joinBoostUntil = performance.now() + 2000;
   applyMuteState();
+  syncFounderInCall();
   startTick();
 
   const ch = supabase.channel(`call:${conversationId}`, {
@@ -1717,6 +1840,7 @@ export async function leaveCall() {
     status: "idle",
     conversationId: null,
     participants: {},
+    founderInCall: false,
     localCam: null,
     localScreen: null,
     avatarOn: false,
@@ -2066,6 +2190,13 @@ export function toggleLocalMute(id: string) {
 export async function updateSettings(patch: Partial<VoiceSettings>) {
   const prev = get().settings;
   const settings = { ...prev, ...patch };
+  // Voice FX models are remembered per input device: switching mics
+  // restores the model last used on that mic (Natural until chosen).
+  if (patch.inputDeviceId !== undefined && patch.inputDeviceId !== prev.inputDeviceId && patch.voiceFxModel === undefined) {
+    const remembered = fxModelForDevice(patch.inputDeviceId);
+    if (remembered && remembered !== settings.voiceFxModel) settings.voiceFxModel = remembered;
+  }
+  if (settings.voiceFxModel !== prev.voiceFxModel) rememberFxForDevice(settings.inputDeviceId, settings.voiceFxModel);
   set({ settings });
   saveJSON("nexus.voice", settings);
   if (patch.voiceFx) saveFxId(patch.voiceFx);
@@ -2086,8 +2217,12 @@ export async function updateSettings(patch: Partial<VoiceSettings>) {
     (patch.stereoStudio !== undefined && patch.stereoStudio !== prev.stereoStudio) ||
     (patch.voiceFx !== undefined && patch.voiceFx !== prev.voiceFx) ||
     (patch.voiceQuality !== undefined && patch.voiceQuality !== prev.voiceQuality && (patch.voiceQuality >= 320) !== (prev.voiceQuality >= 320));
+  const vocalChainChanged =
+    (patch.voiceFxModel !== undefined && settings.voiceFxModel !== prev.voiceFxModel) ||
+    (patch.vocalPreset !== undefined && patch.vocalPreset !== prev.vocalPreset) ||
+    (patch.micProfile !== undefined && patch.micProfile !== prev.micProfile);
   if (inCall && micChanged) await buildMic(); // outgoing track stays the same → no renegotiation
-  else if (inCall && ctx && patch.voiceFx !== undefined && patch.voiceFx !== prev.voiceFx) {
+  else if (inCall && ctx && ((patch.voiceFx !== undefined && patch.voiceFx !== prev.voiceFx) || vocalChainChanged)) {
     await buildVoiceChain(ctx);
     if (micSource && voiceIn) {
       try {
@@ -2412,6 +2547,32 @@ export async function cycleVoiceFx() {
   const next = order[(Math.max(0, order.indexOf(cur)) + 1) % order.length]!;
   await updateSettings({ voiceFx: next });
   return next;
+}
+
+/** Set the Voice FX model (1.43.0) — applies live, mid-call, no renegotiation. */
+export async function setVoiceFxModel(id: string) {
+  await updateSettings({ voiceFxModel: id });
+  return get().settings.voiceFxModel;
+}
+
+/** Cycle the Voice FX models (call FX button long-press / keyboard). */
+export async function cycleVoiceFxModel() {
+  const { VOICE_FX_MODELS } = await import("./voiceFxModels");
+  const cur = get().settings.voiceFxModel || "off";
+  const idx = Math.max(0, VOICE_FX_MODELS.findIndex((m) => m.id === cur));
+  const next = VOICE_FX_MODELS[(idx + 1) % VOICE_FX_MODELS.length]!;
+  await updateSettings({ voiceFxModel: next.id });
+  return next.id;
+}
+
+export async function setVocalPreset(id: string) {
+  await updateSettings({ vocalPreset: id });
+  return get().settings.vocalPreset;
+}
+
+export async function setMicProfile(choice: MicProfileChoice) {
+  await updateSettings({ micProfile: choice });
+  return get().settings.micProfile;
 }
 
 export function toggleWhisper() {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Accessibility, Bell, Camera, ChevronLeft, ChevronRight, Construction, Crown, Database, Disc3, Keyboard, Languages, Link2, MapPin, MonitorSmartphone, ShieldCheck, LogOut, Mic, Palette, Shield, Smile, Sparkles, Upload, User, Wifi, X } from "lucide-react";
+import { Accessibility, Bell, Camera, ChevronLeft, ChevronRight, Construction, Crown, Database, Disc3, Keyboard, Languages, Link2, Lock, MapPin, MonitorSmartphone, ShieldCheck, LogOut, Mic, Palette, Shield, Smile, Sparkles, Upload, User, Wifi, X } from "lucide-react";
 import { searchSettings } from "@/lib/settingsSearch";
 import { LIVE_STYLES, TYPING_STYLES, setChatFx, useChatFx } from "@/lib/chatFx";
 import { LiveText, TypingAnim } from "@/components/chat/TypingBubbles";
@@ -11,7 +11,11 @@ import { isNativeApp } from "@/lib/useMobile";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { openMicrophone, micFailure, preferredMicDevice, type MicDevice } from "@/lib/microphone";
 import { useAudioInputs } from "@/lib/useAudioInputs";
-import { CAMERA_QUALITY_OPTIONS, effectiveCameraQuality, pickCameraQuality, useCall, leaveCall, micConstraints, updateSettings, type NoiseMode, type ScreenQuality, type VoiceQuality } from "@/lib/call";
+import { CAMERA_QUALITY_OPTIONS, effectiveCameraQuality, pickCameraQuality, useCall, leaveCall, micConstraints, setMicProfile, setVocalPreset, setVoiceFxModel, updateSettings, type NoiseMode, type ScreenQuality, type VoiceQuality } from "@/lib/call";
+import { VOICE_FX_MODELS } from "@/lib/voiceFxModels";
+import { MIC_PROFILES, VOCAL_PRESETS, canUseVocalPreset, detectMicProfile, effectiveMicProfile, micProfileLabel, resolveVocalChain, type MicProfileChoice } from "@/lib/vocalPresets";
+import { buildVocalTail, type BuiltVocalTail } from "@/lib/voiceChain";
+import { ensureVoiceFxWorklet } from "@/lib/voiceChanger";
 import { lazyHub } from "@/components/ui/lazyHub";
 import { updateMyProfile, uploadAvatar } from "@/lib/data";
 import { bannerBackground, normalizeHex } from "@/lib/profileLook";
@@ -586,6 +590,7 @@ function VoiceSection() {
   const [devices, reloadDevices] = useDevices();
   const { inputs: micInputs, notice: micNotice, dismissNotice, reload: reloadMicInputs } = useAudioInputs();
   const [testing, setTesting] = useState(false);
+  const [fxPreview, setFxPreview] = useState(false);
   const [testLevel, setTestLevel] = useState(0);
   const [recordingKey, setRecordingKey] = useState(false);
   const [camPreview, setCamPreview] = useState<MediaStream | null>(null);
@@ -664,6 +669,54 @@ function VoiceSection() {
     };
   }, [testing, inCall, s.inputDeviceId, s.inputVolume, s.stereoStudio, s.voiceQuality, s.noiseMode, s.echoCancellation, s.autoGainControl, reloadDevices, reloadMicInputs]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Voice FX preview (outside calls): mic → resolved FX/preset chain → speakers.
+  // Use headphones — with speakers open this can feed back, like any live monitor.
+  useEffect(() => {
+    if (!fxPreview || inCall) return;
+    let stream: MediaStream | null = null;
+    let ctx: AudioContext | null = null;
+    let tail: BuiltVocalTail | null = null;
+    let active = true;
+    (async () => {
+      try {
+        stream = await openMicrophone(micConstraints(s), s.inputDeviceId);
+        if (!active) { stream.getTracks().forEach((tk) => tk.stop()); return; }
+        const label = stream.getAudioTracks()[0]?.label ?? "";
+        const profile = effectiveMicProfile(s.micProfile, detectMicProfile(label));
+        const spec = resolveVocalChain(s.voiceFxModel, s.vocalPreset, profile);
+        ctx = new AudioContext({ sampleRate: 48000 });
+        const src = ctx.createMediaStreamSource(stream);
+        let pitchNode: AudioWorkletNode | null = null;
+        if ((spec.pitchRatio !== 1 || spec.robot) && (await ensureVoiceFxWorklet(ctx))) {
+          try {
+            pitchNode = new AudioWorkletNode(ctx, "nexus-voice-fx", {
+              numberOfInputs: 1,
+              numberOfOutputs: 1,
+              outputChannelCount: [1],
+              processorOptions: { ratio: spec.pitchRatio, wet: 1, robot: spec.robot },
+            });
+          } catch { /* preview without pitch */ }
+        }
+        if (!active) return;
+        tail = buildVocalTail(ctx, spec, pitchNode);
+        const out = ctx.createGain();
+        out.gain.value = 0.9;
+        src.connect(tail.input);
+        tail.output.connect(out);
+        out.connect(ctx.destination);
+      } catch {
+        if (active) setFxPreview(false);
+      }
+    })();
+    return () => {
+      active = false;
+      tail?.dispose();
+      stream?.getTracks().forEach((tk) => tk.stop());
+      void ctx?.close();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fxPreview, inCall, s.voiceFxModel, s.vocalPreset, s.micProfile, s.inputDeviceId]);
+
   // keybind capture
   useEffect(() => {
     if (!recordingKey) return;
@@ -686,6 +739,7 @@ function VoiceSection() {
   const level = inCall ? callLevel : testLevel;
   const levelPct = Math.min(100, (level / 0.2) * 100);
   const thresholdPct = (s.vadThreshold / 0.2) * 100;
+  const activeMicProfile = effectiveMicProfile(s.micProfile, detectMicProfile(detectedInput?.label ?? (inCall ? callMic : testMic)));
 
   return (
     <>
@@ -739,6 +793,74 @@ function VoiceSection() {
             <div className={cn("h-full rounded-full transition-[width] duration-75", level >= s.vadThreshold ? "bg-ok" : "bg-idle")} style={{ width: `${levelPct}%` }} />
           </div>
         </div>
+      </div>
+
+      <div className="my-8 h-px bg-line" />
+
+      <Label>Voice FX model</Label>
+      <p className="mb-3 text-sm text-sub">
+        A processing model on your outgoing mic in voice calls — EQ, compression, pitch, echo and reverb, applied live (the AudioLines button in a call opens the same list).
+        Off by default; your pick is remembered per microphone.
+      </p>
+      <Select
+        value={s.voiceFxModel || "off"}
+        onChange={(v) => void setVoiceFxModel(v)}
+        options={VOICE_FX_MODELS.map((m) => ({ value: m.id, label: m.label }))}
+      />
+
+      <div className="mt-6">
+        <Label>Microphone profile</Label>
+        <Select
+          value={s.micProfile}
+          onChange={(v) => void setMicProfile(v as MicProfileChoice)}
+          options={[
+            { value: "auto", label: `Auto${activeMicProfile ? ` — detected: ${micProfileLabel(activeMicProfile)}` : ""}` },
+            ...MIC_PROFILES.map((p) => ({ value: p.id, label: p.label })),
+          ]}
+        />
+        <p className="mt-2 text-xs text-sub">
+          {activeMicProfile ? <>Active profile: <span className="font-medium text-txt">{micProfileLabel(activeMicProfile)}</span>. </> : "Connect a mic so Nexus can detect its model, or pick the profile by hand. "}
+          The Grammy Award Master vocal preset unlocks only on the Shure SM7B profile.
+        </p>
+      </div>
+
+      <div className="mt-6">
+        <Label>Vocal preset</Label>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {VOCAL_PRESETS.map((p) => {
+            const gate = canUseVocalPreset(p, activeMicProfile);
+            const selected = (s.vocalPreset || "natural") === p.id;
+            return (
+              <button
+                key={p.id}
+                disabled={!gate.ok}
+                onClick={() => void setVocalPreset(p.id)}
+                title={gate.ok ? p.blurb : gate.reason ?? p.blurb}
+                className={cn(
+                  "rounded-xl p-3 text-left ring-2 transition",
+                  !gate.ok ? "cursor-not-allowed bg-side opacity-55 ring-transparent" : selected ? "bg-accent/15 ring-accent" : "bg-side ring-transparent hover:bg-hover",
+                )}
+              >
+                <span className="flex items-center gap-1.5 text-sm font-semibold">
+                  {p.label}
+                  {!gate.ok && <Lock className="size-3.5 shrink-0" />}
+                  {p.requiresMic && gate.ok && <Crown className="size-3.5 shrink-0 text-[#f0b232]" />}
+                </span>
+                <span className="mt-0.5 block text-xs text-sub">{!gate.ok ? "Shure SM7B only" : p.blurb}</span>
+              </button>
+            );
+          })}
+        </div>
+        {!inCall && (
+          <button
+            onClick={() => setFxPreview((v) => !v)}
+            className={cn("mt-3 rounded-md px-4 py-2 text-sm font-semibold text-white", fxPreview ? "bg-dnd" : "bg-accent hover:bg-accent-2")}
+          >
+            {fxPreview ? "Stop FX preview" : "Preview FX in my headphones"}
+          </button>
+        )}
+        {fxPreview && !inCall && <p className="mt-2 text-xs text-sub">Live monitor: your mic through the selected model + preset. Headphones recommended — open speakers can feed back.</p>}
+        {inCall && <p className="mt-2 text-xs text-sub">In a call, model and preset changes apply to your mic live — no need to rejoin.</p>}
       </div>
 
       <div className="my-8 h-px bg-line" />

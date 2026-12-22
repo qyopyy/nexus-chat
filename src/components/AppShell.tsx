@@ -22,6 +22,7 @@ import QuickSwitcher from "./chat/QuickSwitcher";
 import ShortcutsHub from "./ShortcutsHub";
 import FriendsView from "./chat/FriendsView";
 import IncomingCall from "./call/IncomingCall";
+import PersistentCallBar from "./call/PersistentCallBar";
 import InvitePopup from "./games/InvitePopup";
 import Toasts from "./ui/Toasts";
 import MessageBanner from "./ui/MessageBanner";
@@ -340,6 +341,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
           <Studio />
         </ErrorBoundary>
         <IncomingCall />
+        <PersistentCallBar />
         <InvitePopup />
         <ProfileCard />
         <ReportDialog />
@@ -446,6 +448,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
       <QuickSwitcher />
       <ShortcutsHub />
       <IncomingCall />
+      <PersistentCallBar />
         <InvitePopup />
       <ProfileCard />
       <ReportDialog />

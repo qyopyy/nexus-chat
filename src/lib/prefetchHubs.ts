@@ -14,6 +14,10 @@ export function prefetchPrimaryHubs() {
     void import("@/components/music/MusicHub");
     void import("@/components/modals/SettingsModal");
     void import("@/components/apps/AppsHub");
+    // 1.43.0 ping pass: Games and Studio are the other two one-tap jumps
+    // from chat — warm them on idle too (still never under Data Saver).
+    void import("@/components/games/GamesHub");
+    void import("@/components/studio/Studio");
   };
   const ric = window.requestIdleCallback;
   if (typeof ric === "function") {
