@@ -11,6 +11,7 @@ import { isNativeApp } from "@/lib/useMobile";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { openMicrophone, micFailure, preferredMicDevice, type MicDevice } from "@/lib/microphone";
 import { useAudioInputs } from "@/lib/useAudioInputs";
+import { describeInput, formatTrackInfo, lastGoodMicId } from "@/lib/inputDetect";
 import { CAMERA_QUALITY_OPTIONS, effectiveCameraQuality, pickCameraQuality, useCall, leaveCall, micConstraints, setMicProfile, setVocalPreset, setVoiceFxModel, updateSettings, type NoiseMode, type ScreenQuality, type VoiceQuality } from "@/lib/call";
 import { VOICE_FX_MODELS } from "@/lib/voiceFxModels";
 import { MIC_PROFILES, VOCAL_PRESETS, canUseVocalPreset, detectMicProfile, effectiveMicProfile, micProfileLabel, resolveVocalChain, type MicProfileChoice } from "@/lib/vocalPresets";
@@ -584,7 +585,10 @@ function VoiceSection() {
   const inCall = useCall((st) => st.status !== "idle");
   const callMicError = useCall(st => st.micError);
   const callMic = useCall(st => st.micLabel);
+  const callTrackInfo = useCall(st => st.micTrackInfo);
+  const callMicSilent = useCall(st => st.micSilent);
   const [testMic, setTestMic] = useState("");
+  const [testTrackInfo, setTestTrackInfo] = useState<string | null>(null);
   const [testError, setTestError] = useState("");
   const callLevel = useCall((st) => st.inputLevel);
   const [devices, reloadDevices] = useDevices();
@@ -607,8 +611,14 @@ function VoiceSection() {
   const inputOptions = opts(inputs, "Microphone").map((o) => {
     if (o.value === "default") return { ...o, label: "Default (system)" };
     const cls = micInputs.find((m) => m.deviceId === o.value);
-    return cls ? { ...o, label: cls.displayName } : o;
+    if (!cls) return o;
+    // tag each picker row with what the device actually is (1.44.0 detection)
+    const kind = describeInput(cls.label, cls.deviceId).kind;
+    return kind === "unknown" || kind === "default" ? { ...o, label: cls.displayName } : { ...o, label: `${cls.displayName} · ${describeInput(cls.label, cls.deviceId).kindLabel}` };
   });
+  const savedMicMissing = s.inputDeviceId !== "default" && !inputs.some((d) => d.deviceId === s.inputDeviceId);
+  const lastGoodId = lastGoodMicId();
+  const lastGoodPresent = lastGoodId && lastGoodId !== s.inputDeviceId ? micInputs.find((m) => m.deviceId === lastGoodId) : undefined;
   if (s.inputDeviceId !== "default" && !inputOptions.some(o => o.value === s.inputDeviceId)) {
     inputOptions.push({ value: s.inputDeviceId, label: "Saved microphone (currently unlisted)" });
   }
@@ -634,6 +644,7 @@ function VoiceSection() {
         if (!active) { stream.getTracks().forEach(t => t.stop()); return; }
         const track = stream.getAudioTracks()[0];
         setTestMic(track.label || "Microphone active");
+        setTestTrackInfo(formatTrackInfo(track.getSettings?.()));
         track.onended = () => { if (active) { setTesting(false); setTestError("Microphone disconnected. Reconnect it and test again."); } };
         reloadDevices();
         void reloadMicInputs(); // labels/classification appear once permission is granted
@@ -662,6 +673,7 @@ function VoiceSection() {
     return () => {
       active = false;
       setTestMic("");
+      setTestTrackInfo(null);
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach((t) => t.stop());
       void ctx?.close();
@@ -748,11 +760,35 @@ function VoiceSection() {
         <div>
           <Label>Input device</Label>
           <Select value={s.inputDeviceId} onChange={(v) => void updateSettings({ inputDeviceId: v })} options={inputOptions} />
-          {detectedInput && (
-            <p role="status" className="mt-2 text-sm text-sub">
-              Detected input: <span className="font-medium text-txt">{detectedInput.displayName}</span>
-              {detectedInput.kind !== "unknown" && detectedInput.kind !== "default" && <> · {detectedInput.kind}</>}
-              {s.inputDeviceId === "default" && <> · follows your system default (Bluetooth headset when connected, built-in mic otherwise)</>}
+          {detectedInput &&
+            (() => {
+              const desc = describeInput(detectedInput.label, detectedInput.deviceId);
+              const trackInfo = inCall ? formatTrackInfo(callTrackInfo) : testTrackInfo;
+              return (
+                <p role="status" className="mt-2 text-sm text-sub">
+                  Detected input: <span className="font-medium text-txt">{desc.title ?? detectedInput.displayName}</span>
+                  {desc.kind !== "unknown" && <> · {desc.kindLabel}</>}
+                  {trackInfo && <> · {trackInfo}</>}
+                  {s.inputDeviceId === "default" && <> · follows your system default (Bluetooth headset when connected, built-in mic otherwise)</>}
+                </p>
+              );
+            })()}
+          <div className="mt-2 flex items-center gap-2" title="Live input level">
+            <Mic className="size-3.5 shrink-0 text-sub" />
+            <div className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-rail">
+              <div className={cn("h-full rounded-full transition-[width] duration-75", level >= s.vadThreshold ? "bg-ok" : "bg-idle")} style={{ width: `${levelPct}%` }} />
+            </div>
+            <span className="shrink-0 text-[11px] text-sub">{inCall ? "Live in your call" : testing ? "Testing…" : "Mic test shows your level here"}</span>
+          </div>
+          {savedMicMissing && (
+            <p role="status" className="mt-2 rounded-md bg-hover px-2 py-1 text-sm">
+              Your saved microphone isn&apos;t connected right now — Nexus uses the default input until it returns. If it disappears mid-call, the call switches to the default automatically.
+              {lastGoodPresent && (
+                <>
+                  {" "}
+                  Last good microphone here: <span className="font-medium text-txt">{lastGoodPresent.displayName}</span>.
+                </>
+              )}
             </p>
           )}
           {micNotice && (
@@ -781,6 +817,7 @@ function VoiceSection() {
         <Label>Mic test</Label>
         <p className="mb-3 text-sm text-sub">Connect your headset, start the mic test, then choose its microphone under Input device. Default follows the system input.</p>
         {(inCall ? callMic : testMic) && <p role="status" className="mb-2 text-sm">Active input: {inCall ? callMic : testMic}</p>}
+        {inCall && callMicSilent && <p role="status" className="mb-2 text-sm text-[#b45309]">Your mic is connected but Nexus hears almost nothing from it — check its hardware mute switch, or pick another input above.</p>}
         {(inCall ? callMicError : testError) && <p role="alert" className="mb-2 text-sm text-dnd">{inCall ? callMicError : testError}</p>}
         <div className="flex items-center gap-3">
           {inCall && !callMic && <button type="button" className="rounded-md bg-accent px-3 py-2 text-sm" onClick={() => void updateSettings({ inputDeviceId: s.inputDeviceId })}>Retry microphone</button>}

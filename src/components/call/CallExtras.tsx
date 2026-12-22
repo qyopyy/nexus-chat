@@ -7,8 +7,12 @@ import {
   Circle,
   Ear,
   FlipHorizontal2,
+  Hand,
+  Keyboard,
   LayoutGrid,
+  Mic,
   MicOff,
+  MoreHorizontal,
   PhoneCall,
   Sparkles,
   Square,
@@ -27,11 +31,15 @@ import {
   setVoiceFxModel,
   startCallRecording,
   stopCallRecording,
+  toggleHand,
   toggleMirrorSelf,
   toggleWhisper,
+  updateSettings,
   useCall,
   voiceQualityLabel,
 } from "@/lib/call";
+import { useApp } from "@/store/app";
+import { describeInput, formatTrackInfo } from "@/lib/inputDetect";
 import { VOICE_FX_MODELS, voiceFxModel } from "@/lib/voiceFxModels";
 import { loadMySounds, loadPinnedSounds, resolveSoundById, useSounds } from "@/lib/soundboard";
 import { cn } from "@/lib/utils";
@@ -51,6 +59,13 @@ export function CallStatusChips() {
   const founderInCall = useCall((s) => s.founderInCall);
   const whisper = useCall((s) => !!s.settings.whisper);
   const model = useCall((s) => s.voiceModel);
+  const micSilent = useCall((s) => s.micSilent);
+  const selfMuted = useCall((s) => s.muted);
+  const handName = useCall((s) => {
+    const p = Object.values(s.participants).find((x) => x.hand);
+    return p ? p.id : null;
+  });
+  const handDisplay = useApp((s) => (handName ? (s.profiles[handName]?.display_name ?? "Someone") : null));
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!recording) return;
@@ -62,11 +77,13 @@ export function CallStatusChips() {
   const ss = String(secs % 60).padStart(2, "0");
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    // single row, chips never wrap or shrink — the stage header scrolls
+    // this row horizontally instead of letting it crowd/wrap the header
+    <div className="flex w-max items-center gap-1.5">
       {(quality || ping != null) && (
         <span
           className={cn(
-            "rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide tabular-nums",
+            "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold tracking-wide whitespace-nowrap tabular-nums",
             (quality ?? "good") === "good" ? "bg-ok/20 text-ok" : quality === "ok" ? "bg-idle/20 text-idle" : "bg-dnd/25 text-dnd",
           )}
           title="Voice call ping (round-trip) + link quality"
@@ -75,38 +92,51 @@ export function CallStatusChips() {
           {quality ? ` · ${quality === "good" ? "Good" : quality === "ok" ? "Fair" : "Weak"}` : ""}
         </span>
       )}
-      <span className="rounded-full bg-accent/25 px-2 py-0.5 text-[10px] font-bold text-white/90" title="Opus bitrate">
+      <span className="shrink-0 rounded-full bg-accent/25 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white/90" title="Opus bitrate">
         {voiceQualityLabel(vq)}
         {stereo && vq >= 320 ? " · stereo" : ""}
       </span>
-      <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-white/70" title="Noise processing">
+      <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white/70" title="Noise processing">
         {noiseModeLabel(noise)}
         {noise === "ai" && clearActive === false ? " · fallback" : ""}
       </span>
       {fx && fx !== "off" && (
-        <span className="rounded-full bg-[#a855f7]/30 px-2 py-0.5 text-[10px] font-semibold text-white/90" title="Voice changer">
+        <span className="shrink-0 rounded-full bg-[#a855f7]/30 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white/90" title="Voice changer">
           {currentVoiceFxLabel()}
           {fx === "custom" && model ? "" : ""}
         </span>
       )}
       {fxModel && fxModel !== "off" && (
-        <span className="rounded-full bg-[#a855f7]/30 px-2 py-0.5 text-[10px] font-semibold text-white/90" title="Voice FX model">
+        <span className="shrink-0 rounded-full bg-[#a855f7]/30 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white/90" title="Voice FX model">
           FX · {voiceFxModel(fxModel).label}
         </span>
       )}
       {founderInCall && (
         <span
-          className="inline-flex items-center gap-1 rounded-full bg-[#f0b232]/25 px-2 py-0.5 text-[10px] font-bold text-[#f0b232]"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f0b232]/25 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#f0b232]"
           title="A founder is in this call: they can hear participants even while those participants are muted. Nobody else can."
         >
           <Ear className="size-3" /> Founder listen-in active
         </span>
       )}
       {whisper && (
-        <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white/80">Whisper</span>
+        <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white/80">Whisper</span>
+      )}
+      {handDisplay && (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f0b232]/25 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#f0b232]" title="A hand is raised in this call">
+          ✋ {handDisplay} raised a hand
+        </span>
+      )}
+      {micSilent && !selfMuted && (
+        <span
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f0b232]/25 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#f0b232]"
+          title="Your microphone is connected but Nexus hears (almost) nothing from it. Check the device itself, its hardware mute, or pick another input in Voice settings."
+        >
+          <MicOff className="size-3" /> Mic silent?
+        </span>
       )}
       {recording && (
-        <span className="inline-flex items-center gap-1 rounded-full bg-dnd/30 px-2 py-0.5 text-[10px] font-bold text-white">
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-dnd/30 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white">
           <span className="size-1.5 animate-pulse rounded-full bg-dnd" /> REC {mm}:{ss}
         </span>
       )}
@@ -153,9 +183,6 @@ export function CallExtraControls({ mobile }: { mobile?: boolean }) {
   const video = useCall((s) => !!s.localCam);
   const avatarOn = useCall((s) => s.avatarOn);
   const alone = useCall((s) => Object.keys(s.participants).length === 0);
-  const noise = useCall((s) => s.settings.noiseMode);
-  const mirror = useCall((s) => s.settings.mirrorSelf !== false);
-  const whisper = useCall((s) => !!s.settings.whisper);
 
   if (mobile) {
     return (
@@ -194,6 +221,9 @@ export function CallExtraControls({ mobile }: { mobile?: boolean }) {
     );
   }
 
+  // Desktop: the frequent two stay as buttons (layout, Voice FX); every
+  // secondary action lives in the More menu so the control row stays one
+  // tidy line instead of wrapping into a second row of small buttons.
   return (
     <div className="flex items-center gap-1.5">
       <Icon
@@ -203,39 +233,147 @@ export function CallExtraControls({ mobile }: { mobile?: boolean }) {
       >
         {layout === "gallery" ? <LayoutGrid className="size-5" /> : <UserRound className="size-5" />}
       </Icon>
-      {video && !avatarOn && (
-        <Icon title="Flip camera" onClick={() => void flipCamera()}>
-          <SwitchCamera className="size-5" />
-        </Icon>
-      )}
-      {video && !avatarOn && (
-        <Icon title={mirror ? "Unmirror selfie" : "Mirror selfie"} on={mirror} onClick={() => toggleMirrorSelf()}>
-          <FlipHorizontal2 className="size-5" />
-        </Icon>
-      )}
-      <Icon title={`Noise: ${noiseModeLabel(noise)} (cycle)`} on={noise !== "off"} onClick={() => void cycleNoiseMode()}>
-        <Sparkles className="size-5" />
-      </Icon>
       <VoiceFxPicker />
-      <Icon title={whisper ? "Whisper on (W)" : "Whisper (W)"} on={whisper} onClick={() => toggleWhisper()}>
-        <MicOff className="size-5" />
-      </Icon>
       <PinnedSoundPads />
+      <CallMoreMenu />
+    </div>
+  );
+}
+
+/**
+ * "More" menu for the desktop call bar (1.44.0): the secondary call
+ * actions that used to wrap the control row into a second line —
+ * raise hand, push-to-talk, processing toggles, recording — plus a
+ * live mic check (device name + level meter) and the shortcut list.
+ */
+function CallMoreMenu() {
+  const [open, setOpen] = useState(false);
+  const [showKeys, setShowKeys] = useState(false);
+  const hand = useCall((s) => s.myHand);
+  const mode = useCall((s) => s.settings.mode);
+  const echo = useCall((s) => s.settings.echoCancellation);
+  const agc = useCall((s) => s.settings.autoGainControl);
+  const noise = useCall((s) => s.settings.noiseMode);
+  const mirror = useCall((s) => s.settings.mirrorSelf !== false);
+  const whisper = useCall((s) => !!s.settings.whisper);
+  const video = useCall((s) => !!s.localCam);
+  const avatarOn = useCall((s) => s.avatarOn);
+  const recording = useCall((s) => s.recording);
+  const alone = useCall((s) => Object.keys(s.participants).length === 0);
+  const inputLevel = useCall((s) => s.inputLevel);
+  const micLabel = useCall((s) => s.micLabel);
+  const micSilent = useCall((s) => s.micSilent);
+  const micTrackInfo = useCall((s) => s.micTrackInfo);
+  const micDesc = describeInput(micLabel, null);
+  const micMeta = [micDesc.title, micDesc.kind !== "unknown" ? micDesc.kindLabel : null, formatTrackInfo(micTrackInfo)].filter(Boolean).join(" · ");
+  const ptt = mode === "ptt";
+  const levelPct = Math.min(100, (inputLevel / 0.2) * 100);
+
+  const menu = open && (
+    <div className="absolute bottom-full left-1/2 z-50 mb-2 max-h-[70dvh] w-72 -translate-x-1/2 overflow-y-auto rounded-2xl bg-[#1e1f22] p-1.5 shadow-2xl ring-1 ring-white/15">
+      <p className="px-2 pt-1 pb-1.5 text-[11px] font-bold tracking-wide text-white/50 uppercase">More options</p>
+      <MoreRow icon={<Hand className="size-4" />} label={hand ? "Lower hand" : "Raise hand"} on={hand} onClick={() => toggleHand()} />
+      <MoreRow
+        icon={<Mic className="size-4" />}
+        label="Push to talk"
+        hint={ptt ? "Hold Space to talk" : "Mic opens only while you hold Space"}
+        on={ptt}
+        onClick={() => void updateSettings(ptt ? { mode: "vad" } : { mode: "ptt", pttKey: "Space" })}
+      />
+      <MoreRow icon={<Sparkles className="size-4" />} label="Noise suppression" value={noiseModeLabel(noise)} onClick={() => void cycleNoiseMode()} />
+      <MoreRow icon={<Ear className="size-4" />} label="Echo cancellation" hint="Stops others hearing themselves via your speakers" on={echo} onClick={() => void updateSettings({ echoCancellation: !echo })} />
+      <MoreRow icon={<AudioLines className="size-4" />} label="Auto-gain control" hint="Keeps your volume consistent" on={agc} onClick={() => void updateSettings({ autoGainControl: !agc })} />
+      <MoreRow icon={<MicOff className="size-4" />} label="Whisper" hint="Send quietly without hard-muting (W)" on={whisper} onClick={() => toggleWhisper()} />
+      {video && !avatarOn && <MoreRow icon={<FlipHorizontal2 className="size-4" />} label="Mirror my video" on={mirror} onClick={() => toggleMirrorSelf()} />}
+      {video && !avatarOn && <MoreRow icon={<SwitchCamera className="size-4" />} label="Flip camera" onClick={() => void flipCamera()} />}
       {canRecordCall() && (
-        <Icon
-          title={recording ? "Stop & download recording (Shift+R)" : "Record call audio (Shift+R)"}
-          off={recording}
+        <MoreRow
+          icon={recording ? <Square className="size-4 fill-current" /> : <Circle className="size-4" />}
+          label={recording ? "Stop & download recording" : "Record call audio"}
+          value="Shift+R"
           onClick={() => (recording ? stopCallRecording(true) : startCallRecording())}
-        >
-          {recording ? <Square className="size-5 fill-current" /> : <Circle className="size-5" />}
-        </Icon>
+        />
       )}
-      {alone && (
-        <Icon title="Ring again" onClick={() => void ringAgain()}>
-          <PhoneCall className="size-5" />
-        </Icon>
+      {alone && <MoreRow icon={<PhoneCall className="size-4" />} label="Ring again" onClick={() => void ringAgain()} />}
+      <div className="mt-1 border-t border-white/10 px-2 pt-2 pb-1">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wide text-white/50 uppercase">
+          <Mic className="size-3.5" /> Your microphone
+        </div>
+        <p className="mt-1 truncate text-[12px] text-white/75" title={micLabel || undefined}>
+          {micLabel || "Not connected"}
+        </p>
+        {micLabel && micMeta && <p className="truncate text-[11px] text-white/45">{micMeta}</p>}
+        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/10" role="meter" aria-label="Microphone level">
+          <div className={cn("h-full rounded-full transition-[width] duration-75", micSilent ? "bg-[#f0b232]" : "bg-ok")} style={{ width: `${levelPct}%` }} />
+        </div>
+        {micSilent && <p className="mt-1 text-[11px] text-[#f0b232]">No signal for a while — check the device or its hardware mute switch.</p>}
+      </div>
+      <MoreRow icon={<Keyboard className="size-4" />} label="Keyboard shortcuts" value={showKeys ? "Hide" : "Show"} onClick={() => setShowKeys((v) => !v)} />
+      {showKeys && (
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-2 pt-1 pb-2 text-[11px] text-white/60">
+          {(
+            [
+              ["M", "Mute"],
+              ["D", "Deafen"],
+              ["V", "Camera"],
+              ["H", "Raise hand"],
+              ["G", "Layout"],
+              ["F", "Voice FX"],
+              ["W", "Whisper"],
+              ["R", "Reaction"],
+              ["Shift+R", "Record"],
+              ["Space", "Push to talk"],
+            ] as const
+          ).map(([k, label]) => (
+            <span key={k} className="flex items-center gap-1.5">
+              <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white/85">{k}</kbd>
+              {label}
+            </span>
+          ))}
+        </div>
       )}
     </div>
+  );
+  return (
+    <div className="relative">
+      {menu}
+      <Icon title="More call options" on={open} onClick={() => setOpen((v) => !v)}>
+        <MoreHorizontal className="size-5" />
+      </Icon>
+    </div>
+  );
+}
+
+function MoreRow({
+  icon,
+  label,
+  hint,
+  on,
+  value,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  hint?: string;
+  on?: boolean;
+  value?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button onClick={onClick} className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-white/10" aria-label={label}>
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/10 text-white/85">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-semibold text-white">{label}</span>
+        {hint && <span className="block truncate text-[11px] text-white/50">{hint}</span>}
+      </span>
+      {on !== undefined ? (
+        <span className={cn("flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition", on ? "bg-ok" : "bg-white/20")}>
+          <span className={cn("size-4 rounded-full bg-white transition", on && "translate-x-4")} />
+        </span>
+      ) : value ? (
+        <span className="shrink-0 text-[11px] font-bold text-white/60">{value}</span>
+      ) : null}
+    </button>
   );
 }
 
