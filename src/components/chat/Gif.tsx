@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { ImagePlus, Link2, Play, Search, Star, X } from "lucide-react";
 import {
   GIF_CATEGORIES,
@@ -23,42 +23,56 @@ import { cn } from "@/lib/utils";
 
 /* ── picker (composer) ──────────────────────────────────────────────── */
 
+type GifResponse = { provider: "giphy" | "google" | "none"; results: GifItem[]; savingQuota?: boolean };
+
+/**
+ * Session cache (module-level on purpose): it survives the picker being
+ * closed and reopened, so reopening — or switching tabs and back — never
+ * re-calls /api/gifs for something this session already fetched. The
+ * provider plan allows ~100 calls/hour for ALL users, so the client
+ * treats every route call as precious too (1.48.0).
+ */
+const sessionGifCache = new Map<string, GifResponse>();
+
 export function GifPicker({ onPick, onClose }: { onPick: (gif: GifItem) => void; onClose: () => void }) {
   const [tab, setTab] = useState<GifTab>("trending");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GifItem[]>(STARTER_GIFS);
   const [provider, setProvider] = useState<"giphy" | "google" | "none">("none");
+  const [savingQuota, setSavingQuota] = useState(false);
   const [loading, setLoading] = useState(false);
   const [favs, setFavs] = useState<GifItem[]>(() => loadGifFavorites());
   const [recents] = useState<GifItem[]>(() => loadGifRecents());
   const [broken, setBroken] = useState<Set<string>>(new Set());
   const [paste, setPaste] = useState("");
   const [pasteError, setPasteError] = useState("");
-  const cache = useRef(new Map<string, GifItem[]>());
 
   // debounced live search (server decides the provider; none → starter pack)
   useEffect(() => {
     const q = query.trim();
-    const cached = cache.current.get(q.toLowerCase());
+    const cached = sessionGifCache.get(q.toLowerCase());
     if (cached) {
-      setResults(cached);
+      setResults(cached.provider === "none" && q ? filterGifs(STARTER_GIFS, q) : cached.results);
+      setProvider(cached.provider);
+      setSavingQuota(!!cached.savingQuota);
       return;
     }
     setLoading(true);
     const t = setTimeout(async () => {
       try {
         const r = await fetch(`/api/gifs${q ? `?q=${encodeURIComponent(q)}` : ""}`);
-        const j = (await r.json()) as { provider: "giphy" | "google" | "none"; results: GifItem[] };
+        const j = (await r.json()) as GifResponse;
         setProvider(j.provider);
+        setSavingQuota(!!j.savingQuota);
         const list = j.provider === "none" && q ? filterGifs(STARTER_GIFS, q) : j.results;
-        cache.current.set(q.toLowerCase(), list);
+        sessionGifCache.set(q.toLowerCase(), { ...j, results: list });
         setResults(list);
       } catch {
         setResults(filterGifs(STARTER_GIFS, q));
       } finally {
         setLoading(false);
       }
-    }, 300);
+    }, 400);
     return () => clearTimeout(t);
   }, [query]);
 
@@ -171,6 +185,7 @@ export function GifPicker({ onPick, onClose }: { onPick: (gif: GifItem) => void;
         {pasteError && <p className="pt-1.5 text-xs text-dnd">{pasteError}</p>}
         {provider === "none" && <p className="pt-1.5 text-[11px] text-sub">Showing the built-in starter pack — live search turns on when a GIF provider is connected.</p>}
         {provider !== "none" && <p className="pt-1.5 text-[11px] text-sub">GIFs via {provider === "giphy" ? "GIPHY" : "Google"} · family-friendly results only</p>}
+        {savingQuota && <p className="pt-1 text-[11px] text-sub">Saving GIF quota — showing cached results for a bit.</p>}
       </div>
     </div>
   );

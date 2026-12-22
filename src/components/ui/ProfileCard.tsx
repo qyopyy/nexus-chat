@@ -30,6 +30,9 @@ import { cn } from "@/lib/utils";
 import { BorderRing, EffectCanvas, themeBg } from "@/components/profile/ProfileFx";
 import { NowPlayingCard, liveNow } from "@/components/profile/NowPlaying";
 import ProfileSound from "@/components/profile/ProfileSound";
+import GeniusPanel from "./GeniusPanel";
+import { geniusFromAppearance } from "@/lib/genius";
+import { loadCreations, type Creation } from "@/lib/creations";
 import { usePrefs } from "@/lib/prefs";
 import { aliasSummary, clampCardPosition, collapseList, dedupeBadges, profileCompleteness } from "@/lib/profileClean";
 import { loadAliases, useAliases } from "@/lib/usernames";
@@ -160,6 +163,8 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
   };
   const theme = themeBg(p.profile_theme);
   const bordered = !!p.profile_border && p.profile_border !== "none";
+  const genius = geniusFromAppearance(p.appearance);
+  const featuredBadges = genius.featuredBadges.map((id) => badges.find((b) => b.id === id)).filter(Boolean);
 
   return (
     <div className={cn("relative rounded-2xl shadow-2xl", bordered && "p-[2px]")}>
@@ -223,7 +228,9 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
           </a>
         )}
         {p.custom_status && <div className="mt-1 text-sm">{p.custom_status}</div>}
+        {genius.statusSong && <div className="mt-0.5 truncate text-[13px] text-sub" title={genius.statusSong}>🎧 {genius.statusSong}</div>}
         <TeamBadges userId={userId} />
+        {userId === me && <OwnCreations userId={userId} />}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
           {showStats && (
             <span className="flex items-center gap-1 rounded-full bg-black/25 px-2.5 py-1" title={statsHidden ? "Hidden from others (Settings → Privacy)" : "All-time profile views"}>
@@ -274,6 +281,17 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
           </>
         )}
 
+        {genius.aboutCards.length > 0 && (
+          <div className="mb-3 grid grid-cols-3 gap-1.5">
+            {genius.aboutCards.map((c, i) => (
+              <div key={i} className="min-w-0 rounded-lg bg-black/25 px-2 py-1.5">
+                <div className="truncate text-[10px] font-bold tracking-wide text-sub uppercase">{c.label}</div>
+                <div className="truncate text-[13px] font-semibold" title={c.value}>{c.value}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
         <ReleaseCountdown userId={userId} />
 
         {links.length > 0 && (
@@ -320,10 +338,25 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
 
         <ProfileSound userId={userId} />
 
+        <GeniusPanel userId={userId} />
+
         <ProfileMutuals userId={userId} />
 
         <ProfileVerifiedServers userId={userId} />
 
+        {featuredBadges.length > 0 && (
+          <div className="mb-3">
+            <div className="text-xs font-bold tracking-wide text-sub uppercase">Featured badges</div>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {featuredBadges.map((b) => (
+                <span key={b!.id} className="flex items-center gap-1.5 rounded-lg bg-black/35 px-2.5 py-1.5 text-sm font-semibold" title={b!.description ?? undefined}>
+                  {b!.key === "verified" ? <VerifiedCheck size={16} /> : <BadgeIcon badge={b!} size={17} />}{" "}
+                  <span style={{ color: b!.key === "verified" ? "#fff" : b!.color }}>{b!.name}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
         {(role.rank > 0 || badges.length > 0) && (
           <>
             <div className="text-xs font-bold tracking-wide text-sub uppercase">Roles & badges</div>
@@ -590,6 +623,37 @@ function TeamBadges({ userId }: { userId: string }) {
           {t.name}
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Your newest Community Creations on your own profile (1.48.0).
+ * Creations are device-local by design, so this row only exists on your
+ * own card — visitors see your Teams above instead.
+ */
+function OwnCreations({ userId }: { userId: string }) {
+  const [items, setItems] = useState<Creation[]>([]);
+  useEffect(() => {
+    setItems(loadCreations().filter((c) => c.authorId === userId).sort((a, b) => b.createdAt - a.createdAt).slice(0, 3));
+  }, [userId]);
+  if (!items.length) return null;
+  return (
+    <div className="mt-2">
+      <div className="text-[10px] font-bold tracking-wide text-sub uppercase">My creations</div>
+      <div className="mt-1 flex flex-wrap gap-1.5">
+        {items.map((c) => (
+          <button
+            key={c.id}
+            onClick={() => useApp.setState({ hub: "apps", appsTool: "creations", mobileTab: "apps" })}
+            className="rounded-full bg-black/30 px-2.5 py-1 text-[11px] font-bold text-white/90 transition hover:bg-black/50"
+            title={`${c.name} — Community Creation${c.official ? " · Official" : ""}`}
+          >
+            🧩 {c.name}
+            {c.official ? " · Official" : ""}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

@@ -1226,3 +1226,38 @@ html.reduce-motion .namefx, html.reduce-motion .namefx-letter, html.reduce-motio
    data-saver attribute is mirrored onto <html> by ChristmasFx). */
 html[data-saver="on"].bg-anim-pentagon body::before,
 html[data-saver="on"].bg-anim-obsidian body::before { animation-play-state: paused !important; }
+
+/* ── Genius synced-lyrics stages (1.48.0) ──────────────────────────── */
+.genius-stage { border-radius: 0.75rem; padding: 0.75rem; overflow: hidden; position: relative; }
+.genius-line { transition: color .25s ease, transform .25s ease, text-shadow .25s ease; cursor: pointer; border-radius: .375rem; padding: .15rem .375rem; }
+.genius-frame-neon { box-shadow: 0 0 0 1px rgba(0,229,255,.55), 0 0 22px rgba(139,92,255,.35); }
+.genius-frame-gold { box-shadow: 0 0 0 1px rgba(244,197,66,.7), inset 0 0 0 1px rgba(244,197,66,.25); }
+.genius-frame-blood { box-shadow: 0 0 0 1px rgba(220,38,38,.65), 0 10px 24px -12px rgba(220,38,38,.55); }
+.genius-frame-ice { box-shadow: 0 0 0 1px rgba(165,243,252,.6), 0 0 18px rgba(103,232,249,.25); }
+.genius-frame-lights { box-shadow: 0 0 0 1px rgba(255,255,255,.2), 0 0 14px rgba(244,197,66,.35), 0 0 22px rgba(220,38,38,.25); }
+
+.genius-stage-luci4 { background: #050505; color: #d6d3d1; font-family: "Old English Text MT", "UnifrakturMaguntia", Georgia, serif; letter-spacing: .02em; }
+.genius-line-luci4 { color: #ff1a1a; text-shadow: 0 0 6px rgba(255,0,0,.8), 2px 0 0 rgba(255,255,255,.35), -2px 0 0 rgba(255,0,60,.5); transform: scale(1.04) skewX(-3deg); animation: geniusFlicker .9s steps(2) infinite; }
+@keyframes geniusFlicker { 0%,100% { opacity: 1; } 50% { opacity: .72; } }
+
+.genius-stage-neon { background: rgba(2,6,23,.85); color: #e0f2fe; }
+.genius-line-neon { color: #fff; background-image: linear-gradient(90deg, rgba(34,211,238,.0), rgba(34,211,238,.35), rgba(232,121,249,.35)); text-shadow: 0 0 10px rgba(34,211,238,.9), 0 0 22px rgba(232,121,249,.55); }
+
+.genius-stage-typewriter { background: #020a04; color: #86efac; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.genius-line-typewriter { color: #dcfce7; background: rgba(34,197,94,.14); text-shadow: 0 0 8px rgba(34,197,94,.7); }
+
+.genius-stage-vhs { background: linear-gradient(160deg, #1e1b4b, #4a044e 55%, #111827); color: #f5d0fe; }
+.genius-line-vhs { color: #fff; text-shadow: 2px 0 0 rgba(255,0,128,.65), -2px 0 0 rgba(0,229,255,.65); animation: geniusWobble 2.6s ease-in-out infinite; }
+@keyframes geniusWobble { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
+
+.genius-stage-minimal { background: rgba(0,0,0,.25); color: inherit; }
+.genius-line-minimal { color: #fff; background: rgba(255,255,255,.09); }
+
+.genius-stage-christmas { background: linear-gradient(170deg, #052e16, #111827); color: #fef9c3; }
+.genius-line-christmas { color: #fff; animation: geniusBulbs 1.6s linear infinite; }
+@keyframes geniusBulbs { 0% { text-shadow: 0 0 10px rgba(244,197,66,.95); } 33% { text-shadow: 0 0 10px rgba(220,38,38,.95); } 66% { text-shadow: 0 0 10px rgba(34,197,94,.95); } 100% { text-shadow: 0 0 10px rgba(244,197,66,.95); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .genius-line-luci4, .genius-line-vhs, .genius-line-christmas { animation: none !important; }
+}
+html.reduce-motion .genius-line-luci4, html.reduce-motion .genius-line-vhs, html.reduce-motion .genius-line-christmas { animation: none !important; }

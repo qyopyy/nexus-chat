@@ -13,6 +13,7 @@ import type { ProfileBorder, ProfileEffect, ProfileLink, ProfileTheme } from "@/
 import { cn } from "@/lib/utils";
 import SpotifyConnect from "@/components/music/SpotifyConnect";
 import CustomDomain from "./CustomDomain";
+import GeniusEditor from "./GeniusEditor";
 import { BORDERS, BorderRing, EFFECTS, EffectCanvas, THEMES, themeBg } from "@/components/profile/ProfileFx";
 
 const Label = ({ children }: { children: React.ReactNode }) => <div className="mb-2 text-xs font-bold tracking-wide text-sub uppercase">{children}</div>;
@@ -210,6 +211,9 @@ export default function ProfileExtras() {
         <Label>Spotify account</Label>
         <SpotifyConnect />
       </div>
+
+      {/* Genius page + profile extras (1.48.0) */}
+      <GeniusEditor />
     </div>
   );
 }
