@@ -1,4 +1,4 @@
-# Nexus home-screen widget (1.47.0)
+# Nexus home-screen widget (shell 1.48.0)
 
 What ships in this folder tree:
 
@@ -7,12 +7,19 @@ What ships in this folder tree:
   localStorage and calls `Capacitor.Plugins.NexusWidget.setSnapshot({ json })` when the
   native plugin exists (no-op everywhere else). The in-app New Chats widget in the chat
   sidebar renders the same data.
-- **Native side (next phone-app build):** `native/apple/NexusWidgetPlugin.swift` (App
+- **Native side (phone-app builds from shell 1.48.0):** `native/apple/NexusWidgetPlugin.swift` (App
   target plugin: writes the snapshot into the App Group `group.hu.qyopy.nexus` and calls
   `WidgetCenter.reloadAllTimelines()`), `native/apple/NexusWidget/` (WidgetKit extension:
   renders the snapshot, placeholder otherwise — no network, no sign-in, no invented
-  data), entitlements for both targets, and `scripts/enable-widget.py`, wired into
-  `ipa.yml` as a fail-safe step after `cap sync ios` (exit 1 → build without widget).
+  data), entitlements for both targets, and `scripts/enable-widget.py`. Wiring:
+  `ipa.yml` runs it as a fail-safe step after `cap sync ios` on every build
+  (exit 1 → build without widget); `ipa-appstore.yml` runs it only when the
+  widget's own App Store provisioning profile secret
+  (`APPLE_PROVISION_PROFILE_BASE64_WIDGET`) is set, because manual signing needs
+  one profile per bundle id. Both targets also carry a `PrivacyInfo.xcprivacy`
+  (the widget's ships in `native/apple/NexusWidget/`, the app's in
+  `native/apple/`, installed by `scripts/patch-ios-privacy.py`) declaring the
+  App Group UserDefaults access (reason CA92.1).
 
 Assumptions / risks (this cannot be compiled in the dev environment):
 
@@ -32,4 +39,4 @@ Assumptions / risks (this cannot be compiled in the dev environment):
 5. **Android is a follow-up:** the snapshot + bridge are platform-agnostic, but an
    `AppWidgetProvider` (Kotlin + widget XML + a Capacitor plugin writing
    SharedPreferences) still needs the same generated-project patch treatment in
-   `android.yml`. Not included in 1.47.0.
+   `android.yml`. Not included in 1.48.0.

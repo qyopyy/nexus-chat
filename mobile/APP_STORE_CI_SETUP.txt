@@ -74,6 +74,17 @@ Repo → Settings → Secrets and variables → Actions → New repository secre
   APPLE_PROVISION_PROFILE_BASE64
       base64 -i Nexus_App_Store.mobileprovision | pbcopy
 
+  APPLE_PROVISION_PROFILE_BASE64_WIDGET   (optional — home-screen widget)
+      The widget extension is its own bundle id, so it needs its own App ID +
+      App Store Connect profile (step B, same recipe):
+        App ID:  hu.qyopy.nexus.B44X8B76QR.NexusWidget
+        (enable the App Groups capability on BOTH App IDs and assign
+         group.hu.qyopy.nexus to both, or signing the widget will fail)
+      base64 -i Nexus_Widget_App_Store.mobileprovision | pbcopy
+      Without this secret the signed workflow still builds fine — it just
+      ships the IPA without the widget. The unsigned ipa.yml build always
+      tries to include the widget (no profile needed there).
+
   APPLE_PROVISION_PROFILE_BASE64_WUMP
       base64 -i Wump_App_Store.mobileprovision | pbcopy
 
@@ -113,6 +124,17 @@ E) Run the cloud build
 
 3. Wait ~10–15 minutes. Then App Store Connect → TestFlight should show the build
    (processing can take another few minutes).
+
+
+Privacy manifest (automatic — nothing to do)
+--------------------------------------------
+Since shell 1.48.0 both iOS workflows install PrivacyInfo.xcprivacy into the
+app (and the widget, when wired) from mobile/native/apple/ via
+mobile/scripts/patch-ios-privacy.py — required by Apple (ITMS-91053) because
+the shell uses UserDefaults / the App Group. The "iOS App Store (signed)"
+workflow fails the build if the manifest cannot be wired, so a green run
+always uploads with it. Still complete the App Privacy questionnaire in App
+Store Connect by hand (section F) — the manifest does not replace it.
 
 
 F) Still paste listing text in App Store Connect / Play Console

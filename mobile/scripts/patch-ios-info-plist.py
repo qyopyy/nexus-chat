@@ -27,6 +27,14 @@ STRING_KEYS: dict[str, str] = {
         "so family can keep finding you nearby. Turn Live off anytime to stop sharing."
     ),
     "NSFaceIDUsageDescription": "Unlock Nexus Chat with Face ID on this device.",
+    "NSBluetoothAlwaysUsageDescription": (
+        "Nexus uses Bluetooth to connect your AirPods and headsets for calls "
+        "and to show their battery level in Devices."
+    ),
+    "NSBluetoothPeripheralUsageDescription": (
+        "Nexus uses Bluetooth to connect your AirPods and headsets for calls "
+        "and to show their battery level in Devices."
+    ),
     "NSMicrophoneUsageDescription": "Nexus uses your microphone for voice calls.",
     "NSCameraUsageDescription": "Nexus uses your camera for video calls.",
     "NSPhotoLibraryUsageDescription": "Choose photos and videos to send in chats.",

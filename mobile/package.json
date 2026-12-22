@@ -1,12 +1,13 @@
 {
   "name": "nexus-mobile",
-  "version": "1.47.0",
+  "version": "1.48.0",
   "private": true,
   "description": "Native iOS + Android shells for Nexus (Capacitor). The apps load the live web app, so web deploys update them instantly.",
   "scripts": {
     "sync": "npx cap sync",
-    "sync:ios": "npx cap sync ios && python3 scripts/patch-ios-info-plist.py",
+    "sync:ios": "npx cap sync ios && python3 scripts/patch-ios-info-plist.py && python3 scripts/patch-ios-privacy.py && python3 scripts/enable-widget.py ios",
     "patch:ios-plist": "python3 scripts/patch-ios-info-plist.py",
+    "patch:ios-privacy": "python3 scripts/patch-ios-privacy.py",
     "open:ios": "npx cap open ios",
     "open:android": "npx cap open android"
   },
