@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BellRing, Download, MapPinned, MessageSquare, Moon, Share2, ShieldAlert, Smartphone, Zap } from "lucide-react";
 import PinMap from "@/components/maps/PinMap";
 import { toast } from "@/store/app";
 import { sendCommand, setDeviceFocus } from "@/lib/phoneLink";
-import { setDeviceFlags, startDeviceShare } from "@/lib/locator";
+import { clearDeviceHistory, deviceHistory, setDeviceFlags, startDeviceShare } from "@/lib/locator";
+import { ageLabel, chargeEtaMinutes, drainRatePerHour, healthSnapshot, readingsToCsv, sparkPointsWindow, windowReadings } from "@/lib/deviceReadings";
 import { markItemHere, setItemPlace } from "@/lib/nexusItems";
 import { setDevicePrefs } from "@/lib/devicePrefs";
 import { AIRPODS_MODELS, airpodsModelFor, estimateHoursLeft, hoursText, itemsToCsv, sparkPoints, type Reading } from "@/lib/deviceTools";
@@ -117,6 +118,110 @@ function download(name: string, text: string, type: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/** Battery history from the timestamped readings store (7 days): chart, drain rate, charge ETA, health snapshot, CSV. */
+function BatteryHistoryCard({ d }: { d: DeviceBarData }) {
+  const [range, setRange] = useState<24 | 168>(24);
+  const readings = d.readings;
+  const pts = sparkPointsWindow(readings, range, d.now);
+  const drain = drainRatePerHour(readings);
+  const eta = chargeEtaMinutes(readings, d.phone?.full_in_sec ?? null);
+  const health = healthSnapshot(readings);
+  const inWindow = windowReadings(readings, range, d.now).length;
+  return (
+    <Card title="Battery history & health" hint="From this phone's real timestamped readings (kept 7 days on this device). Nothing here is estimated from a model.">
+      <div className="mb-2 flex gap-1.5">
+        {([24, 168] as const).map((h) => (
+          <Chip key={h} on={range === h} onClick={() => setRange(h)}>
+            {h === 24 ? "24 h" : "7 days"}
+          </Chip>
+        ))}
+      </div>
+      {pts ? (
+        <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="h-20 w-full rounded-lg bg-menu" role="img" aria-label={`Battery over the last ${range === 24 ? "24 hours" : "7 days"}`}>
+          {[10, 20, 30].map((y) => (
+            <line key={y} x1="0" x2="100" y1={y} y2={y} stroke="currentColor" strokeOpacity=".08" strokeWidth=".4" />
+          ))}
+          <polyline points={pts} fill="none" stroke="#63d36a" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+        </svg>
+      ) : (
+        <p className="rounded-lg bg-menu p-3 text-xs text-sub">Not enough readings in this window yet ({inWindow} point{inWindow === 1 ? "" : "s"}). Readings land about every minute while Nexus is open on the phone.</p>
+      )}
+      <dl className="mt-2 grid grid-cols-2 gap-2 text-center">
+        <div className="rounded-lg bg-menu p-2">
+          <dt className="text-[0.65rem] text-sub">Drain rate</dt>
+          <dd className="text-base font-bold">{drain != null ? `${drain}%/h` : "—"}</dd>
+        </div>
+        <div className="rounded-lg bg-menu p-2">
+          <dt className="text-[0.65rem] text-sub">{d.phone?.charging ? "Charge ETA" : "Time left (est.)"}</dt>
+          <dd className="text-base font-bold">{d.phone?.charging ? (eta != null ? `${eta} min` : "—") : hoursText(estimateHoursLeft(d.history))}</dd>
+        </div>
+        <div className="rounded-lg bg-menu p-2">
+          <dt className="text-[0.65rem] text-sub">Observed cycles*</dt>
+          <dd className="text-base font-bold">{health.samples >= 2 ? health.estCycles : "—"}</dd>
+        </div>
+        <div className="rounded-lg bg-menu p-2">
+          <dt className="text-[0.65rem] text-sub">Range seen</dt>
+          <dd className="text-base font-bold">{health.lowest != null ? `${health.lowest}% – ${health.highest}%` : "—"}</dd>
+        </div>
+      </dl>
+      <p className="mt-1 text-[0.65rem] text-sub">*A Nexus-side estimate from your recorded readings ({health.samples} readings over {health.days} d) — not an Apple battery-health diagnostic.</p>
+      <div className="mt-2">
+        <Act disabled={!readings.length} onClick={() => download("nexus-battery-readings.csv", readingsToCsv(readings), "text/csv")}>
+          <Download className="size-4" /> Export readings CSV
+        </Act>
+      </div>
+    </Card>
+  );
+}
+
+/** The phone's recorded location points (nexus_locator_points), with a clear button. */
+function LocationHistoryCard({ d }: { d: DeviceBarData }) {
+  const phoneId = d.phone?.device_id ?? "";
+  const [points, setPoints] = useState<{ id: number; lat: number; lng: number; accuracy_m: number | null; recorded_at: string }[]>([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open || !phoneId) return;
+    void deviceHistory(phoneId).then(setPoints).catch(() => setPoints([]));
+  }, [open, phoneId, d.now]);
+  if (!d.phone) return null;
+  return (
+    <Card title="Location history" hint="Fixes this phone recorded while location sharing was on. Only you can see them.">
+      <Act onClick={() => setOpen((v) => !v)}>{open ? "Hide history" : "Show history"}</Act>
+      {open && (
+        <div className="mt-2">
+          {points.length === 0 ? (
+            <p className="text-xs text-sub">No recorded fixes yet.</p>
+          ) : (
+            <ol className="max-h-48 space-y-1 overflow-y-auto text-xs text-sub">
+              {points.map((p) => (
+                <li key={p.id} className="flex items-baseline justify-between gap-2">
+                  <span className="font-mono">{p.lat.toFixed(5)}, {p.lng.toFixed(5)}{p.accuracy_m != null ? ` · ±${Math.round(p.accuracy_m)} m` : ""}</span>
+                  <span className="shrink-0">{ageLabel(Date.parse(p.recorded_at), d.now)}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          {points.length > 0 && (
+            <div className="mt-2">
+              <Act
+                tone="danger"
+                onClick={() => {
+                  void clearDeviceHistory(phoneId).then(() => {
+                    setPoints([]);
+                    toast("Location history cleared", "success");
+                  });
+                }}
+              >
+                Clear history
+              </Act>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export function ToolsTab({ d }: { d: DeviceBarData }) {
   const { phone, prefs } = d;
   const [busy, setBusy] = useState(false);
@@ -149,7 +254,10 @@ export function ToolsTab({ d }: { d: DeviceBarData }) {
   const air = d.airpods;
 
   const checks = packLines({
-    phones: d.rows.filter((row) => row.kind === "phone").map((row) => ({ id: row.device_id, label: row.label, battery: row.battery, charging: !!row.charging, lastSeen: row.last_seen })),
+    // Only the phone this sheet is showing — merging every phone record on the account
+    // (e.g. an old iPhone11,8 next to the current iPhone16,1) made the checks describe a
+    // phone that isn't this one.
+    phones: phone ? [{ id: phone.device_id, label: phone.label, battery: phone.battery, charging: !!phone.charging, lastSeen: phone.last_seen }] : [],
     items: d.items.map((item) => ({ id: item.id, name: item.name, kind: item.kind, seenAt: item.seen_at, batteryL: item.battery_l, batteryR: item.battery_r, batteryC: item.battery_c, linked: !!item.linked_device_id, hasPlace: item.lat != null })),
     history: d.history,
     threshold: prefs.airpodsLow || 20,
@@ -177,16 +285,46 @@ export function ToolsTab({ d }: { d: DeviceBarData }) {
       </Card>
       <Card title="Alerts" hint="While Nexus is open. Saved on this device.">
         <Row label="AirPods low battery" value={prefs.airpodsLow} options={[0, 10, 20, 30] as const} fmt={(v) => (v ? `${v}%` : "Off")} onPick={(v) => setDevicePrefs({ airpodsLow: v })} />
+        <Row label="AirPods case battery reminder" value={prefs.caseLow} options={[0, 10, 20, 30] as const} fmt={(v) => (v ? `${v}%` : "Off")} onPick={(v) => setDevicePrefs({ caseLow: v })} />
         <Row label="Phone charge limit (tell me to unplug)" value={prefs.chargeLimit} options={[0, 80, 90] as const} fmt={(v) => (v ? `${v}%` : "Off")} onPick={(v) => setDevicePrefs({ chargeLimit: v })} />
         <Row label="Ear-rest reminder while music plays" value={prefs.breakEvery} options={[0, 45, 60, 90] as const} fmt={(v) => (v ? `${v} min` : "Off")} onPick={(v) => setDevicePrefs({ breakEvery: v })} />
         <label className="mt-2 flex items-center gap-2 text-sm">
           <input type="checkbox" checked={prefs.fahrenheit} onChange={(e) => setDevicePrefs({ fahrenheit: e.target.checked })} /> Show temperature in °F
         </label>
+        <div className="mt-2">
+          <Act
+            onClick={() => {
+              const fired: string[] = [];
+              if (prefs.airpodsLow > 0) fired.push(`AirPods low battery (at ${prefs.airpodsLow}%) — test`);
+              if (prefs.caseLow > 0) fired.push(`AirPods case reminder (at ${prefs.caseLow}%) — test`);
+              if (prefs.chargeLimit > 0) fired.push(`Charge limit ${prefs.chargeLimit}% — test: you can unplug`);
+              if (prefs.breakEvery > 0) fired.push(`Ear-rest reminder (${prefs.breakEvery} min) — test`);
+              if (!fired.length) {
+                toast("No alerts are switched on — enable one above, then test.", "info");
+                return;
+              }
+              fired.forEach((body, i) => window.setTimeout(() => toast(body, "info"), i * 350));
+              if ("Notification" in window && Notification.permission === "granted") {
+                try {
+                  new Notification("Nexus alert test", { body: fired[0] });
+                } catch {
+                  /* toasts already cover it */
+                }
+              }
+            }}
+          >
+            <BellRing className="size-4" /> Test my alerts
+          </Act>
+        </div>
       </Card>
 
       <Card title="Phone battery · last 24 h">
         <BatteryGraph history={d.history} now={d.now} />
       </Card>
+
+      <BatteryHistoryCard d={d} />
+
+      <LocationHistoryCard d={d} />
 
       <Card title="AirPods guide">
         <AirpodsGuide defaultName={air?.name ?? "AirPods Pro"} />

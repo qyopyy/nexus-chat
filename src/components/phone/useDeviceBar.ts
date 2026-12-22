@@ -10,6 +10,19 @@ import { distanceM, leftBehind, placeLine } from "@/lib/deviceBar";
 import { addListen, chargeAlert, diffLow, lowParts, pushReading, type Reading } from "@/lib/deviceTools";
 import { getDevicePrefs, loadHistory, saveHistory, useDevicePrefs } from "@/lib/devicePrefs";
 import { useAcetatePlayer } from "@/lib/acetatePlayer";
+import { heartbeatMs } from "@/lib/handset";
+import {
+  airpodsSourceFor,
+  freshestReading,
+  loadReadings,
+  makePart,
+  makeReading,
+  readingState,
+  recordReading,
+  type AirpodsBatteries,
+  type BatteryReading,
+  type BatterySource,
+} from "@/lib/deviceReadings";
 import type { WeatherNow } from "@/app/api/weather/route";
 
 /** Everything the home Device bar and its sheet show: your phone, AirPods, items, place and weather. */
@@ -43,25 +56,44 @@ export function useDeviceBar() {
     );
   }, []);
 
+  const lastReload = useRef(0);
   useEffect(() => {
     if (!userId) return;
     loadDevices();
+    lastReload.current = Date.now();
     const off = subscribeDevices(userId, loadDevices);
+    // One shared timer for the whole bar: a 15 s tick keeps the "updated Xs ago" labels
+    // honest, and device data reloads every 60 s (5 min under Data Saver) or the moment
+    // the tab/app becomes visible again.
     const t = window.setInterval(() => {
-      loadDevices();
       setNow(Date.now());
-    }, 30_000);
+      if (Date.now() - lastReload.current >= heartbeatMs()) {
+        lastReload.current = Date.now();
+        loadDevices();
+      }
+    }, 15_000);
+    const onVis = () => {
+      if (!document.hidden) {
+        setNow(Date.now());
+        lastReload.current = Date.now();
+        loadDevices();
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       off();
       window.clearInterval(t);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, [userId, loadDevices]);
   useItemsFeed(userId, loadItems);
 
+  const phones = useMemo(() => rows.filter((r) => r.kind === "phone"), [rows]);
   const phone = useMemo(() => {
-    const phones = rows.filter((r) => r.kind === "phone");
-    return phones.find((r) => r.device_id === mine) ?? phones[0] ?? null;
-  }, [rows, mine]);
+    // This device's own phone row wins; otherwise the MOST RECENTLY SEEN phone — never an
+    // arbitrary/first row, so an old phone's record can't impersonate the current one.
+    return phones.find((r) => r.device_id === mine) ?? phones.slice().sort((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen))[0] ?? null;
+  }, [phones, mine]);
   const airpods = useMemo(() => items.find((i) => i.kind === "airpods") ?? null, [items]);
 
   const lat = phone?.lat ?? null;
@@ -101,10 +133,61 @@ export function useDeviceBar() {
       setHistory([]);
       return;
     }
-    const next = pushReading(loadHistory(phoneId), pBat, pChg, Date.now());
+    // Points are filed at the reading's OWN time (battery_at), never at "now": re-rendering
+    // an old percent must not mint a fresh point on the graph (that was part of how a stale
+    // 55% kept looking current).
+    const at = Date.parse(phone?.battery_at ?? phone?.bg_seen ?? phone?.last_seen ?? "");
+    const next = pushReading(loadHistory(phoneId), pBat, pChg, Number.isFinite(at) ? at : Date.now());
     saveHistory(phoneId, next);
     setHistory(next);
-  }, [phoneId, pBat, pChg, Math.floor(now / 600_000)]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phoneId, pBat, pChg, phone?.battery_at, phone?.bg_seen]);
+
+  // Timestamped readings (7 days, this device's store): the phone card and Tools read
+  // ONLY from here / from battery_at, so a percent always carries its true age + source.
+  const [readings, setReadings] = useState<BatteryReading[]>([]);
+  const batteryAtIso = phone?.battery_at ?? null;
+  const bgSeenIso = phone?.bg_seen ?? null;
+  useEffect(() => {
+    if (!phoneId) {
+      setReadings([]);
+      return;
+    }
+    setReadings(loadReadings(phoneId));
+    if (pBat == null) return;
+    const at = Date.parse(batteryAtIso ?? bgSeenIso ?? phone?.last_seen ?? "");
+    if (!Number.isFinite(at)) return;
+    const fromBg = !!batteryAtIso && !!bgSeenIso && Date.parse(bgSeenIso) >= Date.parse(batteryAtIso) - 5000;
+    const source: BatterySource = fromBg ? "background" : phoneId === mine ? "native" : "phone-link";
+    const r = makeReading(phoneId, pBat, pChg, at, source);
+    if (r) setReadings(recordReading(r));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phoneId, pBat, pChg, batteryAtIso, bgSeenIso]);
+  const batteryReading = useMemo(() => {
+    const stored = freshestReading(readings, phoneId);
+    if (stored) return stored;
+    // First paint before the recorder effect runs: synthesize from the row itself, at the
+    // reading's own timestamp (never "now"), so the age shown is the true one.
+    if (!phone || phone.battery == null) return null;
+    const at = Date.parse(phone.battery_at ?? phone.bg_seen ?? phone.last_seen ?? "");
+    return Number.isFinite(at) ? makeReading(phone.device_id, phone.battery, !!phone.charging, at, "phone-link") : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readings, phoneId, phone?.battery, phone?.battery_at, phone?.bg_seen, phone?.last_seen]);
+  const batteryState = readingState(batteryReading, now);
+
+  // AirPods parts with per-part source: Nexus Link (a linked phone reports), Bluetooth or
+  // manual — remembered per battery_at on this device, else derived from the link state.
+  const airpodsBatteries = useMemo<AirpodsBatteries | null>(() => {
+    if (!airpods) return null;
+    const at = airpods.battery_at ? Date.parse(airpods.battery_at) : null;
+    const remembered = airpodsSourceFor(airpods.id, airpods.battery_at);
+    const source: BatterySource = remembered ?? (airpods.linked_device_id ? "nexus-link" : "manual");
+    return {
+      l: makePart(airpods.battery_l, at, source),
+      r: makePart(airpods.battery_r, at, source),
+      c: makePart(airpods.battery_c, at, source),
+    };
+  }, [airpods]);
 
   // alerts (while Nexus is open): AirPods low, charge limit
   const lowSeen = useRef<string[]>([]);
@@ -122,6 +205,22 @@ export function useDeviceBar() {
     chargeSent.current = r.sent;
     if (r.alert) toast(`${phone?.label ?? "Phone"} reached ${pBat}% — you can unplug`, "success");
   }, [pBat, pChg, prefs.chargeLimit, phone?.label]);
+
+  // AirPods case reminder (per item, once per low episode)
+  const caseSent = useRef(false);
+  useEffect(() => {
+    const c = airpods?.battery_c ?? null;
+    const limit = prefs.caseLow;
+    if (c == null || !(limit > 0)) {
+      caseSent.current = false;
+      return;
+    }
+    if (c <= limit && !caseSent.current) {
+      caseSent.current = true;
+      toast(`${airpods?.name ?? "AirPods"} case is at ${c}% — charge the case`, "info");
+    }
+    if (c > limit + 5) caseSent.current = false;
+  }, [airpods?.battery_c, airpods?.name, prefs.caseLow]);
 
   // ear-rest reminder: counts minutes while music plays in Nexus
   const listened = useRef(0);
@@ -147,7 +246,7 @@ export function useDeviceBar() {
       if (r.alert) toast(`You left ${it.name}${it.place ? ` at ${it.place}` : ""}`, "info");
     }
   }, [isThisPhone, lat, lng, items]);
-  return { userId, history, prefs, rows, items, itemsError, needSetup, now, phone, airpods, place, weather, isThisPhone, mine, reload: () => { loadDevices(); loadItems(); } };
+  return { userId, history, prefs, rows, items, itemsError, needSetup, now, phone, phones, airpods, airpodsBatteries, readings, batteryReading, batteryState, place, weather, isThisPhone, mine, reload: () => { loadDevices(); loadItems(); } };
 }
 
 export type DeviceBarData = ReturnType<typeof useDeviceBar>;

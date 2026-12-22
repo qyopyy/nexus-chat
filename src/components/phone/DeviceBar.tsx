@@ -29,14 +29,15 @@ export function Ring({ pct, charging, children, className }: { pct: number | nul
   );
 }
 
-function Slot({ pct, charging, icon, label }: { pct: number | null; charging?: boolean; icon: ReactNode; label: string }) {
+function Slot({ pct, charging, icon, label, stale }: { pct: number | null; charging?: boolean; icon: ReactNode; label: string; stale?: boolean }) {
   const v = clampPct(pct);
   return (
-    <div className="flex min-w-0 flex-col items-center gap-1" aria-label={`${label} ${v == null ? "unavailable" : v + " percent"}`}>
+    <div className="flex min-w-0 flex-col items-center gap-1" aria-label={`${label} ${v == null ? "unavailable" : v + " percent"}${stale ? " (stale reading)" : ""}`}>
       <Ring pct={v} charging={charging}>
         {icon}
       </Ring>
-      <span className="text-sm font-semibold tabular-nums">{v == null ? "—" : `${v}%`}</span>
+      <span className={cn("text-sm font-semibold tabular-nums", stale && "text-[#ffb340]")}>{v == null ? "—" : `${v}%`}</span>
+      {stale && v != null && <span className="text-[0.6rem] font-bold tracking-wide text-[#ffb340] uppercase">stale</span>}
     </div>
   );
 }
@@ -74,7 +75,7 @@ export default function DeviceBar() {
           <ChevronRight className="size-3.5 shrink-0" />
         </div>
         <div className="mt-2 grid grid-cols-4 gap-1">
-          <Slot pct={phone?.battery ?? null} charging={phone?.charging} icon={<Smartphone className="size-[1.4rem]" strokeWidth={2.2} />} label="Phone" />
+          <Slot pct={d.batteryReading?.pct ?? null} charging={phone?.charging} stale={d.batteryState === "stale"} icon={<Smartphone className="size-[1.4rem]" strokeWidth={2.2} />} label="Phone" />
           <Slot pct={a?.battery_l ?? null} icon={<Bud side="L" />} label="Left AirPod" />
           <Slot pct={a?.battery_r ?? null} icon={<Bud side="R" />} label="Right AirPod" />
           <Slot pct={a?.battery_c ?? null} icon={<Package className="size-[1.4rem]" strokeWidth={2.2} />} label="AirPods case" />
