@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BellOff, CalendarDays, CheckCheck, ChevronDown, Gauge, Hash, LayoutDashboard, Link2, Lock, Megaphone, Star, Trophy, HeadphoneOff, LogOut, MicOff, MonitorUp, Plus, Trash2, UserPlus, Video, Volume2 } from "lucide-react";
+import { BellOff, CalendarDays, CheckCheck, ChevronDown, Gauge, Hash, LayoutDashboard, Link2, Lock, Megaphone, Settings2, Star, Trophy, HeadphoneOff, LogOut, MicOff, MonitorUp, Plus, Trash2, UserPlus, Video, Volume2 } from "lucide-react";
 import { useApp, openModal, toast } from "@/store/app";
 import { useCall, joinCall, unlockCallAudio } from "@/lib/call";
 import { deleteSpace, leaveSpace, markSpaceRead, openConversation } from "@/lib/data";
@@ -17,6 +17,7 @@ import Avatar from "@/components/ui/Avatar";
 import SpaceMusic from "@/components/music/SpaceMusic";
 import ServerHub, { WelcomeGate } from "@/components/space/ServerHub";
 import { inviteLink } from "@/lib/spaceExtras";
+import { loadSpaceSettings, useSpaceSettings } from "@/lib/spaceSettings";
 import type { Conversation, SpaceMember } from "@/lib/types";
 import VerifiedServerBadge from "@/components/ui/VerifiedServerBadge";
 
@@ -35,12 +36,17 @@ export default function SpaceSidebar({ spaceId }: { spaceId: string }) {
   const participants = useCall((s) => s.participants);
   const mySpeaking = useCall((s) => s.speaking);
   const [menu, setMenu] = useState(false);
-  const [hub, setHub] = useState<null | "home" | "look" | "invites" | "roles" | "events" | "levels" | "members">(null);
+  const [hub, setHub] = useState<null | "home" | "look" | "invites" | "roles" | "events" | "levels" | "members" | "settings">(null);
+  const spacePrefs = useSpaceSettings((s) => s.bySpace[spaceId]);
+  useEffect(() => {
+    void loadSpaceSettings(spaceId);
+  }, [spaceId]);
   const menuRef = useRef<HTMLDivElement>(null);
   // Stable empty fallbacks — `?? []` in a Zustand selector re-renders forever (React #185).
   const members = useApp((s) => s.spaceMembers[spaceId] ?? EMPTY_M);
   const isOwner = space?.owner_id === me;
   const isStaff = isOwner || members.find((m) => m.user_id === me)?.role === "admin";
+  const canInvite = isStaff || !spacePrefs || spacePrefs.membersCanInvite;
   const fav = useSpacePrefs((s) => s.favorites.includes(spaceId));
   const quiet = useSpacePrefs((s) => s.muted.includes(spaceId));
   const collapsedForSpace = useSpacePrefs((s) => s.collapsed[spaceId] ?? EMPTY_SPACE_LIST);
@@ -98,7 +104,7 @@ export default function SpaceSidebar({ spaceId }: { spaceId: string }) {
         </button>
         {menu && (
           <div className="absolute inset-x-2 top-14 z-30 animate-pop rounded-lg bg-menu p-1.5 text-sm shadow-2xl">
-            <MenuItem icon={<UserPlus className="size-4" />} label="Invite People" accent onClick={() => (setMenu(false), openModal("spaceInvite", spaceId))} />
+            {canInvite && <MenuItem icon={<UserPlus className="size-4" />} label="Invite People" accent onClick={() => (setMenu(false), openModal("spaceInvite", spaceId))} />}
             <MenuItem
               icon={<Link2 className="size-4" />}
               label="Copy share link"
@@ -113,6 +119,7 @@ export default function SpaceSidebar({ spaceId }: { spaceId: string }) {
             />
             <MenuItem icon={<LayoutDashboard className="size-4" />} label="Server Hub" onClick={() => (setMenu(false), setHub("home"))} />
             {isStaff && <MenuItem icon={<Plus className="size-4" />} label="Server look & invites" onClick={() => (setMenu(false), setHub("look"))} />}
+            {isStaff && <MenuItem icon={<Settings2 className="size-4" />} label="Server Settings" onClick={() => (setMenu(false), setHub("settings"))} />}
             <MenuItem icon={<CalendarDays className="size-4" />} label="Events" onClick={() => (setMenu(false), setHub("events"))} />
             <MenuItem icon={<Trophy className="size-4" />} label="Levels & Leaderboard" onClick={() => (setMenu(false), setHub("levels"))} />
             {isStaff && (

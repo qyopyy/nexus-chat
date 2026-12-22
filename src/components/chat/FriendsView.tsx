@@ -1,13 +1,14 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, MessageCircle, Phone, UserMinus, UserPlus, Users, X } from "lucide-react";
 import { ActivityText } from "@/components/profile/NowPlaying";
 import EmptyState from "@/components/ui/EmptyState";
 import { useApp } from "@/store/app";
 import { prepareCallCapture, releaseCallCapture, startCall } from "@/lib/call";
-import { openDM, removeFriend, respondFriendRequest, sendFriendRequest } from "@/lib/data";
+import { openDM, removeFriend, respondFriendRequest, searchPeopleByName, sendFriendRequest } from "@/lib/data";
+import type { FriendMatch } from "@/lib/friendFind";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import Avatar, { statusLabel } from "@/components/ui/Avatar";
@@ -221,31 +222,66 @@ function PendingList() {
 
 function AddFriend() {
   const me = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
+  const friendships = useApp((s) => s.friendships);
+  const myId = useApp((s) => s.userId);
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<FriendMatch[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  // Live people search — matches main usernames, aliases and display names.
+  useEffect(() => {
+    const q = name.trim();
+    if (q.replace(/^@/, "").length < 2) {
+      setResults([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    const t = setTimeout(() => {
+      void searchPeopleByName(q).then((r) => {
+        setResults(r);
+        setSearching(false);
+      });
+    }, 220);
+    return () => clearTimeout(t);
+  }, [name]);
+
+  const relation = (userId: string) => {
+    const f = friendships.find((x) => x.requester_id === userId || x.addressee_id === userId);
+    if (!f) return null;
+    if (f.status === "accepted") return "Friends";
+    return f.requester_id === myId ? "Request sent" : "Request received";
+  };
+
+  const send = async (value: string) => {
+    setBusy(true);
+    const error = await sendFriendRequest(value);
+    setBusy(false);
+    setErr(error);
+    if (!error) setName("");
+  };
+
   return (
     <div className="max-w-2xl">
       <h2 className="text-lg font-bold">Add Friend</h2>
       <p className="mb-4 text-sm text-sub">
-        You can add friends with their username. Yours is <b className="text-txt">@{me?.username}</b>.
+        Add friends with <b className="text-txt">any</b> of their usernames — their main one or any extra name they own works the same. Yours is{" "}
+        <b className="text-txt">@{me?.username}</b>.
       </p>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
           if (!name.trim()) return;
-          setBusy(true);
-          const error = await sendFriendRequest(name.replace(/^@/, ""));
-          setBusy(false);
-          setErr(error);
-          if (!error) setName("");
+          await send(name);
         }}
         className={cn("flex items-center gap-2 rounded-lg border bg-rail p-2", err ? "border-dnd" : "border-black/40 focus-within:border-accent")}
       >
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="You can add friends with their username."
+          placeholder="Search by username — any of their names works."
           className="flex-1 bg-transparent px-2 py-1.5 outline-none placeholder:text-sub"
           autoFocus
         />
@@ -254,6 +290,40 @@ function AddFriend() {
         </button>
       </form>
       {err && <p className="mt-2 text-sm text-dnd">{err}</p>}
+      {searching && <p className="mt-3 text-sm text-sub">Searching…</p>}
+      {!searching && name.trim().length >= 2 && results.length === 0 && (
+        <p className="mt-3 text-sm text-sub">No one found for that name yet — you can still send the request with the button above.</p>
+      )}
+      {results.length > 0 && (
+        <div className="mt-3 overflow-hidden rounded-xl border border-line/60">
+          {results.map((m) => {
+            const rel = relation(m.userId);
+            return (
+              <div key={m.userId} className="flex items-center gap-3 border-b border-line/40 px-3 py-2.5 last:border-0 hover:bg-hover">
+                <Avatar userId={m.userId} size={38} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-semibold">{m.displayName}</div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-sub">
+                    <span>@{m.username}</span>
+                    {m.viaAlias && <span className="rounded-full bg-accent/20 px-2 py-0.5 font-semibold text-accent">via @{m.matchedName}</span>}
+                  </div>
+                </div>
+                {rel ? (
+                  <span className="rounded-full bg-side px-3 py-1.5 text-xs font-semibold text-sub">{rel}</span>
+                ) : (
+                  <button
+                    disabled={busy}
+                    onClick={() => void send(m.username)}
+                    className="flex items-center gap-1.5 rounded-full bg-ok px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-ok/85 disabled:opacity-50"
+                  >
+                    <UserPlus className="size-4" /> Add
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

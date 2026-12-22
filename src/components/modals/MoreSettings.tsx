@@ -17,7 +17,8 @@ import { H, Label, Select, Slider, Toggle } from "./settingsUi";
 import { CarModeSetting } from "@/components/car/CarChrome";
 import TeslaConnect from "@/components/tesla/TeslaConnect";
 import EncryptionSection from "./EncryptionSection";
-import { claimUsername, loadAliases, makePrimary, releaseUsername, useAliases } from "@/lib/usernames";
+import { claimUsername, loadAliases, makePrimary, releaseUsername, useAliases, usernameTaken } from "@/lib/usernames";
+import { validateNewUsername } from "@/lib/friendFind";
 import { NexusCredit, copyNexusAppLink } from "@/components/ui/NexusCredit";
 import { shareAppUrl } from "@/lib/seo";
 import { MESSAGE_SOUNDS, sfx } from "@/lib/sounds";
@@ -804,9 +805,24 @@ export function UsernamesField() {
   const list = useAliases((s) => (me ? s.byUser[me] : undefined));
   const [val, setVal] = useState("");
   const [busy, setBusy] = useState(false);
+  const [check, setCheck] = useState<{ state: "idle" | "invalid" | "checking" | "available" | "taken" | "own"; reason?: string }>({ state: "idle" });
   useEffect(() => {
     if (me) void loadAliases(me);
   }, [me]);
+  // Live availability: validate the shape locally, then ask the server
+  // whether the handle is free (covers main names, aliases and artist pages).
+  useEffect(() => {
+    const v = val.trim().toLowerCase().replace(/^@/, "");
+    if (!v) return setCheck({ state: "idle" });
+    if (v === main || (list ?? []).includes(v)) return setCheck({ state: "own" });
+    const verdict = validateNewUsername(v);
+    if (!verdict.ok) return setCheck({ state: "invalid", reason: verdict.reason });
+    setCheck({ state: "checking" });
+    const t = setTimeout(() => {
+      void usernameTaken(v).then((taken) => setCheck(taken ? { state: "taken" } : { state: "available" }));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [val, main, list]);
   /** Up to 10 extra usernames per account (plus your main). */
   const limit = 10;
   const run = async (fn: () => Promise<unknown>, ok: string) => {
@@ -861,10 +877,19 @@ export function UsernamesField() {
           <span className="text-sub">@</span>
           <input value={val} onChange={(e) => setVal(clean(e.target.value))} placeholder="another username" className="w-full bg-transparent px-1 py-2 outline-none" />
         </div>
-        <button disabled={busy || !val || (list?.length ?? 0) >= limit} className="rounded-md bg-accent px-4 font-bold text-white disabled:opacity-50">
+        <button disabled={busy || !val || check.state === "taken" || check.state === "invalid" || check.state === "own" || (list?.length ?? 0) >= limit} className="rounded-md bg-accent px-4 font-bold text-white disabled:opacity-50">
           Save
         </button>
       </form>
+      {val.trim() && (
+        <p className={cn("mt-1.5 text-xs font-semibold", check.state === "available" ? "text-ok" : check.state === "checking" || check.state === "idle" ? "text-sub" : "text-dnd")}>
+          {check.state === "checking" && "Checking availability…"}
+          {check.state === "available" && `✓ @${val.trim().toLowerCase().replace(/^@/, "")} is available — people will be able to add and message you by this name too.`}
+          {check.state === "taken" && "That username is taken by another account."}
+          {check.state === "own" && "That's already one of your usernames."}
+          {check.state === "invalid" && check.reason}
+        </p>
+      )}
       <div className="mt-1 text-right text-xs text-faint">
         {list?.length ?? 0}/{limit} extra usernames
       </div>

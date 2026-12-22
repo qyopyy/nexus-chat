@@ -12,6 +12,8 @@ import { MSG_LIMIT_FREE, NEED, gate, msgLimit, myTier } from "./premium";
 import { chatAttachmentBlock, useResumableUpload } from "./attachmentLimit";
 import { formatStorageSize, friendlyUploadError, overLiveStorageCap } from "./storageLimit";
 import { roleRank } from "./theme";
+import { normalizeHandle, rankFriendMatches, type FriendCandidate, type FriendMatch } from "./friendFind";
+import { userIdFor } from "./usernames";
 import { isScreenCaptureName } from "./contentId";
 import { prefs } from "./prefs";
 import type { ChatListItem, Conversation, Friendship, Message, Profile, Reaction, Space, SpaceMember } from "./types";
@@ -216,18 +218,87 @@ export async function refreshFriends() {
   await loadProfiles(list.flatMap((f) => [f.requester_id, f.addressee_id]));
 }
 
+/**
+ * Resolve a typed/pasted name to the real account behind it. Works for the
+ * main username AND any alias the account owns (user_by_username checks
+ * profiles + username_aliases), so friend requests land on the right person
+ * even when they were found by a non-main name.
+ */
+export async function resolvePersonByName(raw: string): Promise<FriendMatch | null> {
+  const handle = normalizeHandle(raw);
+  if (!handle) return null;
+  const ownerId = await userIdFor(handle).catch(() => null);
+  if (!ownerId) return null;
+  await loadProfiles([ownerId]);
+  const p = get().profiles[ownerId];
+  if (!p) return null;
+  const viaAlias = p.username.toLowerCase() !== handle;
+  return {
+    userId: ownerId,
+    username: p.username,
+    displayName: p.display_name,
+    aliases: [],
+    matchedName: handle,
+    viaAlias,
+    rank: viaAlias ? 1 : 0,
+  };
+}
+
 export async function sendFriendRequest(username: string): Promise<string | null> {
-  const { data, error } = await supabase.rpc("send_friend_request", { p_username: username });
+  // Resolve first: whatever name was typed (main or alias), the request is
+  // sent against the account's MAIN username, so it works with every build
+  // of the send_friend_request RPC and the confirmation names the real
+  // account ("via @alias" when an alias was used).
+  const resolved = await resolvePersonByName(username);
+  if (resolved && resolved.userId === get().userId) return "You cannot add yourself";
+  const target = resolved?.username ?? normalizeHandle(username);
+  const { data, error } = await supabase.rpc("send_friend_request", { p_username: target });
   if (error) return errorText(error);
   await refreshFriends();
+  const who = resolved ? `@${resolved.username}` : target;
+  const via = resolved?.viaAlias ? ` (via @${resolved.matchedName})` : "";
   const msg: Record<string, string> = {
-    sent: `Friend request sent to ${username}!`,
-    accepted: `You and ${username} are now friends!`,
-    already_friends: `You're already friends with ${username}.`,
+    sent: `Friend request sent to ${who}${via}!`,
+    accepted: `You and ${who} are now friends!`,
+    already_friends: `You're already friends with ${who}.`,
     already_pending: "Request already pending.",
   };
   toast(msg[data as string] ?? "Done", "success");
   return null;
+}
+
+/**
+ * People search for the Add Friend tab: matches main usernames, ANY alias,
+ * and display names, ranked by friendFind. Returns real accounts only —
+ * an alias hit is the same account, never a duplicate.
+ */
+export async function searchPeopleByName(rawQuery: string): Promise<FriendMatch[]> {
+  const q = normalizeHandle(rawQuery);
+  if (q.length < 2) return [];
+  const like = `%${q.replace(/[%\\]/g, "")}%`;
+  const me = get().userId;
+  const [{ data: profs }, { data: aliasRows }] = await Promise.all([
+    supabase.from("profiles").select("id,username,display_name").or(`username.ilike.${like},display_name.ilike.${like}`).limit(20),
+    supabase.from("username_aliases").select("username,user_id").ilike("username", like).limit(20),
+  ]);
+  const byId = new Map<string, FriendCandidate>();
+  for (const p of (profs ?? []) as { id: string; username: string; display_name: string }[]) {
+    if (p.id === me) continue;
+    byId.set(p.id, { userId: p.id, username: p.username, displayName: p.display_name, aliases: [] });
+  }
+  const aliasOwnerIds = [...new Set(((aliasRows ?? []) as { user_id: string }[]).map((r) => r.user_id))].filter((id) => id !== me);
+  if (aliasOwnerIds.length) await loadProfiles(aliasOwnerIds);
+  for (const r of (aliasRows ?? []) as { username: string; user_id: string }[]) {
+    if (r.user_id === me) continue;
+    const existing = byId.get(r.user_id);
+    if (existing) {
+      existing.aliases.push(r.username);
+    } else {
+      const p = get().profiles[r.user_id];
+      if (p) byId.set(r.user_id, { userId: r.user_id, username: p.username, displayName: p.display_name, aliases: [r.username] });
+    }
+  }
+  return rankFriendMatches([...byId.values()], q);
 }
 
 export async function respondFriendRequest(id: string, accept: boolean) {
