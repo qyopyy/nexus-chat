@@ -29,6 +29,7 @@ import {
 } from "./updateGate";
 import { useCall } from "./call";
 import { useOutbox } from "./outbox";
+import { sleepPingSimDelay } from "./pingSim";
 
 /** Merge every busy source into one snapshot (call store + outbox + registry). */
 export function currentActivity(): ActivitySnapshot {
@@ -140,6 +141,9 @@ type Version = { build: string; short?: string };
 
 async function fetchVersion(): Promise<Version | null> {
   return coalesce("api-version", async () => {
+    // High-Ping Tester (founder-only): a live run delays this client's
+    // own version poll locally — same poll, same cadence, answered later.
+    await sleepPingSimDelay();
     try {
       const r = await fetch("/api/version", { cache: "no-store" });
       if (!r.ok) return null;

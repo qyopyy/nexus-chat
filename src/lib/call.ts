@@ -25,6 +25,7 @@ import { detectMicProfile, effectiveMicProfile, resolveVocalChain, type MicProfi
 import { buildVocalTail, type BuiltVocalTail } from "./voiceChain";
 import { founderPresentInCall, remoteSpeakingVisible, shouldKeepMutedAudioFlowing } from "./listenIn";
 import { clampScreenVolume, peerAudioGains, MAX_SCREEN_VOLUME } from "./screenVolume";
+import { activePingSim, qualityBandForRtt, simulatedRttMs } from "./pingSim";
 import { nextSilenceState, rememberLastGoodMic, type SilenceState } from "./inputDetect";
 import { loadJSON, saveJSON } from "./utils";
 import { allowBurst } from "./callFlood";
@@ -61,6 +62,8 @@ export type RemoteParticipant = {
   hand: boolean;
   /** site rank broadcast by that client (founder = 5) — drives founder listen-in */
   rank: number;
+  /** that client is running the founder High-Ping Tester (1.45.0) — shown as a chip on their tile */
+  pingTest: boolean;
 };
 
 export type NoiseMode = "off" | "standard" | "ai";
@@ -188,6 +191,10 @@ type CallState = {
   voiceModel: VoiceModelPack | null;
   /** a founder (rank 5) is in this call — listen-in is active; shown to everyone, never covert */
   founderInCall: boolean;
+  /** MY High-Ping Tester run is live (1.45.0) — my own readout shows the simulated RTT */
+  pingTestActive: boolean;
+  /** my simulated self RTT (ms) while the tester runs; null otherwise */
+  selfPingMs: number | null;
   /** Watch Together session (null = nothing playing) */
   watch: WatchState | null;
   /** Play Together: a multiplayer game room everyone in the call can join */
@@ -261,6 +268,8 @@ export const useCall = create<CallState>(() => ({
   facingMode: "user",
   voiceModel: null,
   founderInCall: false,
+  pingTestActive: false,
+  selfPingMs: null,
   watch: null,
   play: null,
 }));
@@ -314,6 +323,8 @@ type StatePayload = Envelope & {
   hand?: boolean;
   /** sender's site rank (founder = 5) — founder listen-in gating */
   rank?: number;
+  /** sender is running the founder High-Ping Tester (1.45.0) */
+  pingTest?: boolean;
 };
 
 // TURN relay credentials from the `turn` edge function (Cloudflare / Metered / own coturn, when configured)
@@ -899,7 +910,25 @@ function broadcastState() {
     avatar: st.avatarOn,
     hand: st.myHand,
     rank: myCallRank(),
+    pingTest: activePingSim() != null,
   });
+}
+
+/**
+ * High-Ping Tester (1.45.0): sync the call store's tester flags with the
+ * pingSim store and re-broadcast my state so other participants' tiles
+ * gain/drop my "ping test" chip. Called by the tester UI on start/stop
+ * and by the quality sampler when a run starts or expires mid-call.
+ * Harmless outside a call (broadcast is a no-op without a channel).
+ */
+let lastBroadcastPingTest = false;
+export function announcePingTest() {
+  const active = activePingSim() != null;
+  if (active !== get().pingTestActive) set({ pingTestActive: active, selfPingMs: active ? get().selfPingMs : null });
+  if (active !== lastBroadcastPingTest) {
+    lastBroadcastPingTest = active;
+    broadcastState();
+  }
 }
 
 function updateParticipant(id: string, patch: Partial<RemoteParticipant>) {
@@ -1055,6 +1084,7 @@ function ensurePeer(id: string, session?: string | null): Peer | null {
         avatar: false,
         hand: false,
         rank: 0,
+        pingTest: false,
       },
     },
   });
@@ -1294,7 +1324,7 @@ function onState(msg: StatePayload) {
   const p = ensurePeer(msg.from, msg.session);
   if (!p) return;
   p.meta = { camStreamId: msg.camStreamId, screenStreamId: msg.screenStreamId };
-  updateParticipant(msg.from, { muted: msg.muted, deafened: msg.deafened, video: msg.video, screen: msg.screen, avatar: !!msg.avatar, hand: !!msg.hand, rank: typeof msg.rank === "number" ? msg.rank : 0 });
+  updateParticipant(msg.from, { muted: msg.muted, deafened: msg.deafened, video: msg.video, screen: msg.screen, avatar: !!msg.avatar, hand: !!msg.hand, rank: typeof msg.rank === "number" ? msg.rank : 0, pingTest: !!msg.pingTest });
   applyPeerVolume(msg.from); // muted state drives listen-in audibility
   syncFounderInCall();
   syncPeerStreams(p);
@@ -1927,6 +1957,7 @@ export async function leaveCall() {
     conversationId: null,
     participants: {},
     founderInCall: false,
+    selfPingMs: null,
     localCam: null,
     localScreen: null,
     avatarOn: false,
@@ -2625,12 +2656,33 @@ async function sampleCallQuality() {
       return !o || o.rttMs !== s.rttMs || o.lossPct !== s.lossPct || o.jitterMs !== s.jitterMs;
     });
   if (statsChanged) set({ peerStats: nextPeerStats });
+  // High-Ping Tester (1.45.0): keep my broadcast chip in sync even when
+  // there are no peer samples to fold in (run started/expired mid-call).
+  announcePingTest();
   if (!samples && !rttSamples) return;
   const avgLoss = samples ? loss / samples : 0;
-  const ping = rttSamples ? Math.round(rtt) : null;
-  const q: CallQuality = avgLoss > 0.08 || (ping ?? 0) > 400 ? "poor" : avgLoss > 0.03 || (ping ?? 0) > 200 ? "ok" : "good";
+  let ping = rttSamples ? Math.round(rtt) : null;
+  let q: CallQuality = avgLoss > 0.08 || (ping ?? 0) > 400 ? "poor" : avgLoss > 0.03 || (ping ?? 0) > 200 ? "ok" : "good";
+  // While MY tester run is live, my own readout shows the simulated RTT
+  // (real max-peer RTT + the sampled delay) — so the header chip flips
+  // to Poor exactly as it would on a real bad connection. Only my
+  // display changes; peers' media and stats are untouched.
+  let selfPing: number | null = null;
+  const simCfg = activePingSim();
+  if (simCfg) {
+    selfPing = simulatedRttMs(ping, simCfg, Date.now());
+    if (selfPing != null && (ping == null || selfPing > ping)) {
+      ping = selfPing;
+      const band = qualityBandForRtt(ping);
+      q = band === "poor" ? "poor" : band === "ok" ? "ok" : "good";
+      if (avgLoss > 0.08) q = "poor";
+      else if (avgLoss > 0.03 && q === "good") q = "ok";
+    }
+  }
   const cur = get();
-  if (q !== cur.callQuality || ping !== cur.callPingMs) set({ callQuality: q, callPingMs: ping });
+  if (q !== cur.callQuality || ping !== cur.callPingMs || selfPing !== cur.selfPingMs) {
+    set({ callQuality: q, callPingMs: ping, selfPingMs: selfPing });
+  }
   // speaker layout: auto-focus whoever is speaking
   if (get().layout === "speaker" && !get().focused?.endsWith(":screen")) {
     const loud = Object.values(get().participants).find((p) => p.speaking);

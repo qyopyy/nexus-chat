@@ -7,6 +7,7 @@ import {
   Circle,
   Ear,
   FlipHorizontal2,
+  Gauge,
   Hand,
   Keyboard,
   LayoutGrid,
@@ -24,6 +25,7 @@ import {
   currentVoiceFxLabel,
   cycleNoiseMode,
   flipCamera,
+  myCallRank,
   noiseModeLabel,
   playSound,
   ringAgain,
@@ -40,6 +42,8 @@ import {
 } from "@/lib/call";
 import { useApp } from "@/store/app";
 import { describeInput, formatTrackInfo } from "@/lib/inputDetect";
+import { activePingSim, canUsePingTester, usePingSim } from "@/lib/pingSim";
+import { PingTesterPanel } from "../PingTesterPanel";
 import { VOICE_FX_MODELS, voiceFxModel } from "@/lib/voiceFxModels";
 import { loadMySounds, loadPinnedSounds, resolveSoundById, useSounds } from "@/lib/soundboard";
 import { cn } from "@/lib/utils";
@@ -57,6 +61,7 @@ export function CallStatusChips() {
   const fx = useCall((s) => s.settings.voiceFx);
   const fxModel = useCall((s) => s.settings.voiceFxModel);
   const founderInCall = useCall((s) => s.founderInCall);
+  const pingCfg = usePingSim((s) => s.config);
   const whisper = useCall((s) => !!s.settings.whisper);
   const model = useCall((s) => s.voiceModel);
   const micSilent = useCall((s) => s.micSilent);
@@ -72,6 +77,13 @@ export function CallStatusChips() {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, [recording]);
+  // re-render as a ping-test run counts down / expires (chip below)
+  useEffect(() => {
+    if (!pingCfg) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [pingCfg]);
+  const myPingTest = activePingSim(now);
   const secs = recording && started ? Math.max(0, Math.floor((now - started) / 1000)) : 0;
   const mm = String(Math.floor(secs / 60)).padStart(2, "0");
   const ss = String(secs % 60).padStart(2, "0");
@@ -117,6 +129,14 @@ export function CallStatusChips() {
           title="A founder is in this call: they can hear participants even while those participants are muted. Nobody else can."
         >
           <Ear className="size-3" /> Founder listen-in active
+        </span>
+      )}
+      {myPingTest && (
+        <span
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f0b232]/25 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#f0b232]"
+          title="Your High-Ping Tester is running: your own readouts show the simulated latency. Only your connection is affected."
+        >
+          <Gauge className="size-3" /> Ping test +{myPingTest.addedMs} ms — only you
         </span>
       )}
       {whisper && (
@@ -308,6 +328,14 @@ function CallMoreMenu() {
         </div>
         {micSilent && <p className="mt-1 text-[11px] text-[#f0b232]">No signal for a while — check the device or its hardware mute switch.</p>}
       </div>
+      {canUsePingTester(myCallRank()) && (
+        <div className="mt-1 border-t border-white/10 pt-1">
+          <div className="flex items-center gap-1.5 px-2 pt-1.5 text-[11px] font-bold tracking-wide text-white/50 uppercase">
+            <Gauge className="size-3.5" /> High-Ping Tester · Founder
+          </div>
+          <PingTesterPanel rank={myCallRank()} compact />
+        </div>
+      )}
       <MoreRow icon={<Keyboard className="size-4" />} label="Keyboard shortcuts" value={showKeys ? "Hide" : "Show"} onClick={() => setShowKeys((v) => !v)} />
       {showKeys && (
         <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-2 pt-1 pb-2 text-[11px] text-white/60">

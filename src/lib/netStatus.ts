@@ -12,6 +12,7 @@ import { create } from "zustand";
 import type { LinkState } from "./reconnect";
 import { connectionQuality, type ConnectionSnapshot } from "./netCore";
 import { connectionHints, effectiveDataSaver } from "./dataSaver";
+import { sleepPingSimDelay } from "./pingSim";
 import { useAppearance } from "@/store/appearance";
 
 export type NetStatusState = ConnectionSnapshot & {
@@ -79,6 +80,11 @@ export function netQuality() {
 export async function pingHealth(): Promise<number | null> {
   if (typeof window === "undefined" || !navigator.onLine) return null;
   const t0 = performance.now();
+  // High-Ping Tester (founder-only, pingSim.ts): while a run is live the
+  // simulated delay lands INSIDE the measured window, so this client's
+  // own ping readout grows exactly like a real bad connection. Same
+  // request, same cadence — nothing extra is sent.
+  await sleepPingSimDelay();
   try {
     const r = await fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(8000) });
     if (!r.ok) return null;
