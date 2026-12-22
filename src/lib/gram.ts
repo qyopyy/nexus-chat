@@ -179,8 +179,8 @@ export type Post = {
   remix_of?: string | null;
   genre?: GramGenre | null;
 };
-export type Story = { id: string; author_id: string; media: Media; caption: string; duration_h: 24 | 48; expires_at: string; like_count: number; view_count: number; created_at: string };
-export type TrayItem = { author_id: string; latest: string; count: number; unseen: number };
+export type Story = { id: string; author_id: string; media: Media; caption: string; duration_h: 24 | 48; expires_at: string; like_count: number; view_count: number; created_at: string; audience?: "public" | "close" };
+export type TrayItem = { author_id: string; latest: string; count: number; unseen: number; close?: boolean };
 export type GramProfile = {
   id: string;
   username: string;
@@ -597,11 +597,21 @@ export async function changeUsername(name: string) {
 }
 
 // ------------------------------------------------------------------ stories
-export async function createStory(media: Media, caption: string, hours: 24 | 48) {
-  const { data, error } = await supabase.from("gram_stories").insert({ author_id: me(), media, caption: caption.trim().slice(0, 200), duration_h: hours }).select().single();
-  if (error) throw new Error(errorText(error));
+export async function createStory(media: Media, caption: string, hours: 24 | 48, audience: "public" | "close" = "public") {
+  const base = { author_id: me(), media, caption: caption.trim().slice(0, 200), duration_h: hours };
+  // The audience column arrives with the 1.52.0 migration; before it lands,
+  // a close-friends story would fail to insert — fall back to a public one
+  // rather than losing the post, and say so.
+  const first = await supabase.from("gram_stories").insert({ ...base, audience }).select().single();
+  if (first.error && audience === "close") {
+    const retry = await supabase.from("gram_stories").insert(base).select().single();
+    if (retry.error) throw new Error(errorText(retry.error));
+    bumpStoryTray();
+    return { ...(retry.data as Story), audience: "public" as const, closeFallback: true };
+  }
+  if (first.error) throw new Error(errorText(first.error));
   bumpStoryTray();
-  return data as Story;
+  return first.data as Story;
 }
 export async function storyTray() {
   const { data } = await supabase.rpc("gram_story_tray");

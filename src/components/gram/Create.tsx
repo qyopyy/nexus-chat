@@ -24,6 +24,7 @@ export default function Create() {
   const [mood, setMood] = useState<GramMood | null>(null);
   const [genre, setGenre] = useState<GramGenre | null>(null);
   const [hours, setHours] = useState<24 | 48>(can.longStories() ? 48 : 24);
+  const [audience, setAudience] = useState<"public" | "close">("public");
   const [busy, setBusy] = useState<string | null>(null);
   const pick = useRef<HTMLInputElement>(null);
 
@@ -75,8 +76,12 @@ export default function Create() {
       if (kind === "short" && media[0].dur && media[0].dur > 185) throw new Error("Shorts can be up to 3 minutes");
       setBusy("Sharing…");
       if (kind === "story") {
-        await createStory(media[0], caption, hours);
-        toast(`Story shared for ${hours} hours`, "success");
+        const posted = await createStory(media[0], caption, hours, audience);
+        if ((posted as { closeFallback?: boolean }).closeFallback) {
+          toast("Close-friends stories need the latest Nexus update on the server — posted publicly this time", "info");
+        } else {
+          toast(audience === "close" ? `Close-friends story shared for ${hours} hours` : `Story shared for ${hours} hours`, "success");
+        }
       } else {
         await createPost(kind, media, caption, { mood, remixOf, alt: alt.trim() || null, genre });
         toast(remixOf ? "Remix posted" : kind === "short" ? "Short posted" : "Posted", "success");
@@ -247,6 +252,16 @@ export default function Create() {
               ) : (
                 <span className="text-[11px] text-sub">48h: VIP, premium & staff</span>
               )}
+              <span className="ml-2 text-sub">Audience</span>
+              {(["public", "close"] as const).map((a) => (
+                <button
+                  key={a}
+                  onClick={() => setAudience(a)}
+                  className={cn("rounded-full px-4 py-1.5 font-bold", audience === a ? (a === "close" ? "bg-emerald-500 text-white" : "bg-accent text-white") : "bg-hover")}
+                >
+                  {a === "public" ? "Everyone" : "💚 Close friends"}
+                </button>
+              ))}
             </div>
           )}
         </div>

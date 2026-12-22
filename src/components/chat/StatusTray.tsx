@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp, toast } from "@/store/app";
 import { supabase } from "@/lib/supabase";
 import { deleteStatus, listStatuses, postPhotoStatus, postTextStatus, statusPhotoUrl, type NexusStatus } from "@/lib/nexusStatus";
+import { listChatCloseFriends, setChatCloseFriend } from "@/lib/gramCircles";
 import Avatar from "@/components/ui/Avatar";
 import { useT } from "@/lib/i18n/store";
 
@@ -32,6 +33,13 @@ export default function StatusTray() {
   const [viewer, setViewer] = useState<string | null>(null);
   const [body, setBody] = useState("");
   const [audience, setAudience] = useState("friends");
+  const [closeList, setCloseList] = useState<string[]>([]);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const friendships = useApp((s) => s.friendships);
+
+  useEffect(() => {
+    if (me) void listChatCloseFriends().then(setCloseList);
+  }, [me]);
 
   const refresh = useCallback(async () => {
     setRows(await listStatuses());
@@ -68,7 +76,7 @@ export default function StatusTray() {
         </button>
         {people.filter((id) => rows.some((row) => row.user_id === id)).map((id) => (
           <button key={id} type="button" onClick={() => setViewer(id)} className="flex w-14 shrink-0 flex-col items-center gap-1">
-            <span className="rounded-full bg-gradient-to-br from-accent to-emerald-300 p-[2px]">
+            <span className={`rounded-full p-[2px] ${rows.some((row) => row.user_id === id && row.audience === "close") ? "bg-gradient-to-br from-emerald-400 to-emerald-600" : "bg-gradient-to-br from-accent to-emerald-300"}`}>
               <span className="block rounded-full bg-side p-[2px]">
                 <Avatar userId={id} size={40} plain />
               </span>
@@ -76,13 +84,17 @@ export default function StatusTray() {
             <span className="w-full truncate text-center text-[11px] text-sub">{id === me ? "You" : profiles[id]?.display_name || "…"}</span>
           </button>
         ))}
+        <button type="button" onClick={() => setCloseOpen((v) => !v)} className="flex w-14 shrink-0 flex-col items-center gap-1 text-[11px] text-sub">
+          <span className="grid size-12 place-items-center rounded-full border border-dashed border-emerald-400/50 text-base">💚</span>
+          {t("Close list")}
+        </button>
       </div>
       {open && (
         <form
           className="mt-2 space-y-2 rounded-2xl bg-side p-3"
           onSubmit={(event) => {
             event.preventDefault();
-            const target = audience === "friends" ? { kind: "friends" as const } : { kind: "space" as const, spaceId: audience };
+            const target = audience === "friends" ? { kind: "friends" as const } : audience === "close" ? { kind: "close" as const } : { kind: "space" as const, spaceId: audience };
             const file = (event.currentTarget.elements.namedItem("photo") as HTMLInputElement).files?.[0];
             const task = file ? postPhotoStatus(file, body, target) : postTextStatus(body, target);
             void task.then(() => {
@@ -98,6 +110,7 @@ export default function StatusTray() {
           <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" className="text-xs text-sub" />
           <select value={audience} onChange={(event) => setAudience(event.target.value)} className="w-full rounded-xl bg-black/30 px-2 py-1.5 text-sm">
             <option value="friends">Friends</option>
+            <option value="close">💚 Close friends only</option>
             {spaces.map((space) => (
               <option key={space.id} value={space.id}>{space.name}</option>
             ))}
@@ -120,7 +133,7 @@ export default function StatusTray() {
               {row.kind === "photo" && row.media_path && <StatusPhoto path={row.media_path} />}
               {row.body && <p className="text-sm">{row.body}</p>}
               <p className="mt-1 text-[11px] text-sub">
-                {row.audience === "friends" ? "Friends" : spaces.find((space) => space.id === row.space_id)?.name || "A space"} · until {new Date(row.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                {row.audience === "friends" ? "Friends" : row.audience === "close" ? "💚 Close friends" : spaces.find((space) => space.id === row.space_id)?.name || "A space"} · until {new Date(row.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
               </p>
               {row.user_id === me ? (
                 <button type="button" className="mt-1 text-xs text-dnd" onClick={() => void deleteStatus(row.id).then(refresh).catch((err: Error) => toast(err.message, "error"))}>Remove</button>
@@ -129,6 +142,33 @@ export default function StatusTray() {
               )}
             </article>
           ))}
+        </div>
+      )}
+      {closeOpen && (
+        <div className="mt-2 rounded-2xl bg-side p-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold">💚 Your close-friends list</span>
+            <button type="button" className="text-xs text-sub" onClick={() => setCloseOpen(false)}>Close</button>
+          </div>
+          <p className="mb-2 text-xs text-sub">Only these friends see statuses you post to "Close friends". Nobody is told when the list changes.</p>
+          {friendships.filter((f) => f.status === "accepted").length === 0 && <p className="text-sm text-sub">No friends yet — add friends first.</p>}
+          {friendships.filter((f) => f.status === "accepted").map((f) => {
+            const other = f.requester_id === me ? f.addressee_id : f.requester_id;
+            const on = closeList.includes(other);
+            return (
+              <div key={f.id} className="flex items-center gap-2 py-1">
+                <Avatar userId={other} size={28} plain />
+                <span className="min-w-0 flex-1 truncate text-sm">{profiles[other]?.display_name || "Friend"}</span>
+                <button
+                  type="button"
+                  className={`rounded-full px-3 py-1 text-xs font-bold ${on ? "bg-emerald-500 text-white" : "bg-black/30"}`}
+                  onClick={() => void setChatCloseFriend(other, !on).then(() => setCloseList((l) => (on ? l.filter((x) => x !== other) : [...l, other]))).catch((err: Error) => toast(err.message, "error"))}
+                >
+                  {on ? "Close friend ✓" : "Add"}
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
