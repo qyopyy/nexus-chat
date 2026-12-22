@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { HeadphoneOff, Maximize, MicOff, Monitor, Volume2, VolumeX } from "lucide-react";
+import { HeadphoneOff, Maximize, MicOff, Monitor, PictureInPicture2, Volume2, VolumeX } from "lucide-react";
 import { useApp } from "@/store/app";
 import { useCall } from "@/lib/call";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
 import VolumeMenu from "./VolumeMenu";
+import ScreenVolumeControl from "./ScreenVolumeControl";
 
 export type Tile = {
   key: string;
@@ -36,7 +37,10 @@ export default function VideoTile({
   const profile = useApp((s) => s.profiles[tile.userId]);
   const localMuted = useCall((s) => !!s.localMutes[tile.userId]);
   const volume = useCall((s) => s.userVolumes[tile.userId] ?? 1);
+  const stat = useCall((s) => s.peerStats[tile.userId]);
+  const screenAdjusted = useCall((s) => (s.screenVolumes[tile.userId] ?? 1) !== 1 || !!s.screenMutes[tile.userId]);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const pipOk = typeof document !== "undefined" && "pictureInPictureEnabled" in document && !!document.pictureInPictureEnabled;
 
   useEffect(() => {
     const el = video.current;
@@ -90,14 +94,42 @@ export default function VideoTile({
         {tile.kind === "cam" && tile.deafened && <HeadphoneOff className="size-3.5 shrink-0 text-dnd" />}
         {tile.kind === "cam" && !tile.deafened && tile.muted && <MicOff className="size-3.5 shrink-0 text-dnd" />}
         {!tile.isMe && localMuted && <VolumeX className="size-3.5 shrink-0 text-dnd" />}
+        {!tile.isMe && tile.kind === "cam" && stat?.rttMs != null && (
+          <span
+            className={cn("shrink-0 tabular-nums", stat.rttMs > 180 || stat.lossPct > 4 ? "font-bold text-[#f0b232]" : "text-white/50")}
+            title={`Connection to ${name}: ${stat.rttMs} ms round-trip${stat.jitterMs != null ? ` · ${stat.jitterMs} ms jitter` : ""} · ${stat.lossPct}% packet loss`}
+          >
+            {stat.rttMs} ms
+          </span>
+        )}
       </div>
 
-      {tile.kind === "screen" && (
-        <span className="absolute top-2 left-2 rounded bg-dnd px-1.5 py-0.5 text-[10px] font-bold text-white">LIVE</span>
-      )}
-      {hand && <span className="absolute top-2 left-2 animate-pop rounded-full bg-[#f0b232] px-2 py-0.5 text-sm shadow-lg" title="Hand raised">✋</span>}
-      {tile.connecting && (
-        <span className="absolute top-2 left-2 rounded bg-black/60 px-2 py-0.5 text-[11px] text-idle">connecting…</span>
+      {/* top-left badges live in ONE stack — they used to be three separate
+          absolute spans all pinned to top-2/left-2, so on a black screen
+          tile they collapsed into a single detached red sliver */}
+      <div className="absolute top-2 left-2 flex flex-col items-start gap-1">
+        {tile.kind === "screen" && <span className="rounded bg-dnd px-1.5 py-0.5 text-[10px] font-bold text-white">LIVE</span>}
+        {hand && (
+          <span className="animate-pop rounded-full bg-[#f0b232] px-2 py-0.5 text-sm shadow-lg" title="Hand raised">
+            ✋
+          </span>
+        )}
+        {tile.connecting && <span className="rounded bg-black/60 px-2 py-0.5 text-[11px] text-idle">connecting…</span>}
+      </div>
+
+      {/* screen-share audio gets its OWN volume slider on the share tile —
+          until now the only slider here was the person's voice volume.
+          Compact filmstrip tiles skip it (too narrow) — the tile menu
+          carries the same Stream Volume section there. */}
+      {!tile.isMe && tile.kind === "screen" && !compact && (
+        <div
+          className={cn(
+            "absolute right-2 bottom-2 z-10 transition-opacity",
+            focused || screenAdjusted ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
+          )}
+        >
+          <ScreenVolumeControl userId={tile.userId} />
+        </div>
       )}
 
       {/* hover actions */}
@@ -114,6 +146,19 @@ export default function VideoTile({
           >
             {localMuted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
             {Math.round(volume * 100)}%
+          </button>
+        )}
+        {hasVideo && pipOk && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              const el = video.current;
+              if (el) void el.requestPictureInPicture?.().catch(() => {});
+            }}
+            className="rounded-md bg-black/60 p-1.5 text-white hover:bg-black/80"
+            title="Picture in picture"
+          >
+            <PictureInPicture2 className="size-4" />
           </button>
         )}
         {hasVideo && (

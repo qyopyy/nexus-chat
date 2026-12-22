@@ -23,7 +23,9 @@ import { roleRank } from "./theme";
 import { fxModelForDevice, rememberFxForDevice } from "./voiceFxModels";
 import { detectMicProfile, effectiveMicProfile, resolveVocalChain, type MicProfileChoice, type MicProfileId } from "./vocalPresets";
 import { buildVocalTail, type BuiltVocalTail } from "./voiceChain";
-import { audibleVolume, founderPresentInCall, remoteSpeakingVisible, shouldKeepMutedAudioFlowing } from "./listenIn";
+import { founderPresentInCall, remoteSpeakingVisible, shouldKeepMutedAudioFlowing } from "./listenIn";
+import { clampScreenVolume, peerAudioGains, MAX_SCREEN_VOLUME } from "./screenVolume";
+import { nextSilenceState, rememberLastGoodMic, type SilenceState } from "./inputDetect";
 import { loadJSON, saveJSON } from "./utils";
 import { allowBurst } from "./callFlood";
 import { announceCallLink } from "./callVoice";
@@ -107,6 +109,8 @@ export type VoiceSettings = {
 };
 
 export type IncomingCall = { conversationId: string; callerId: string; at: number };
+/** One participant's link quality, sampled from RTCPeerConnection.getStats(). */
+export type PeerStat = { rttMs: number | null; lossPct: number; jitterMs: number | null };
 export type CallLayout = "gallery" | "speaker";
 export type CallQuality = "good" | "ok" | "poor" | null;
 /** Play Together: one game room for the call (Global Strike, Neon Streets, GeoGuess …). */
@@ -146,6 +150,16 @@ type CallState = {
   participants: Record<string, RemoteParticipant>;
   userVolumes: Record<string, number>;
   localMutes: Record<string, boolean>;
+  /** screen-share audio volume per user (0–2) — separate from userVolumes; per call session only, never persisted */
+  screenVolumes: Record<string, number>;
+  /** screen-share audio muted per user (locally, for this call session) */
+  screenMutes: Record<string, boolean>;
+  /** per-participant connection quality from RTC stats (1.44.0) */
+  peerStats: Record<string, PeerStat>;
+  /** the selected mic has produced ~no signal for a while while it should be live (1.44.0) */
+  micSilent: boolean;
+  /** live mic track settings (sample rate / channels) for the detected-input display */
+  micTrackInfo: { sampleRate?: number; channelCount?: number } | null;
   settings: VoiceSettings;
   focused: string | null; // `${userId}:cam` | `${userId}:screen`
   incoming: IncomingCall | null;
@@ -225,6 +239,11 @@ export const useCall = create<CallState>(() => ({
   participants: {},
   userVolumes: {},
   localMutes: {},
+  screenVolumes: {},
+  screenMutes: {},
+  peerStats: {},
+  micSilent: false,
+  micTrackInfo: null,
   settings: DEFAULT_SETTINGS,
   focused: null,
   incoming: null,
@@ -260,8 +279,10 @@ type Peer = {
   settingRemoteAnswer: boolean;
   queue: Promise<void>;
   gain: GainNode;
+  /** separate gain for the peer's screen-share audio (1.44.0) — never touches the voice gain */
+  screenGain: GainNode;
   analyser: AnalyserNode;
-  sinks: { el: HTMLAudioElement; src: MediaStreamAudioSourceNode; trackId: string }[];
+  sinks: { el: HTMLAudioElement; src: MediaStreamAudioSourceNode; trackId: string; streamId: string; route: "voice" | "screen" }[];
   streams: Map<string, MediaStream>;
   meta: { camStreamId: string | null; screenStreamId: string | null };
   senders: { mic?: RTCRtpSender; cam?: RTCRtpSender; screen: RTCRtpSender[] };
@@ -449,6 +470,8 @@ function attachMicToPeers() {
 }
 
 let micRequest = 0;
+/** silent-mic watchdog state (inputDetect.nextSilenceState) */
+let silenceState: SilenceState = { silentSince: null, warned: false };
 /** Mic and camera requests started in the tap, before the first await, so iOS still treats them as a gesture. */
 let armedMic: Promise<void> | null = null;
 let armedCam: Promise<MediaStream> | null = null;
@@ -527,10 +550,24 @@ async function buildMic() {
     micRaw?.getTracks().forEach((t) => t.stop());
     micRaw = stream;
     const track = stream.getAudioTracks()[0];
-    set({ micLabel: track.label || "Microphone active", micError: null });
+    const trackSettings = track.getSettings?.() ?? {};
+    set({
+      micLabel: track.label || "Microphone active",
+      micError: null,
+      micTrackInfo: { sampleRate: trackSettings.sampleRate, channelCount: trackSettings.channelCount },
+    });
+    // this device just delivered a live mic — remember it as the last good one
+    rememberLastGoodMic(trackSettings.deviceId ?? settings.inputDeviceId);
     track.onended = () => {
       if (micRaw !== stream) return;
-      set({ micLabel: "", micError: "Microphone disconnected. Reconnect it or select another input in Voice settings." });
+      // Selected mic vanished mid-call: fall back to the default input
+      // (with a notice) instead of leaving the call silently mic-less.
+      if (get().status !== "idle" && get().settings.inputDeviceId !== "default") {
+        set({ micLabel: "", micTrackInfo: null, micError: "Microphone disconnected — switched to your default input." });
+        void updateSettings({ inputDeviceId: "default" });
+        return;
+      }
+      set({ micLabel: "", micTrackInfo: null, micError: "Microphone disconnected. Reconnect it or select another input in Voice settings." });
     };
     micSource = a.createMediaStreamSource(stream);
     await buildVoiceChain(a);
@@ -551,7 +588,7 @@ async function buildMic() {
     micRaw?.getTracks().forEach(t => t.stop());
     micRaw = null;
     micSource = null;
-    set({ micLabel: "", micError: micFailure(e) });
+    set({ micLabel: "", micTrackInfo: null, micError: micFailure(e) });
   }
 }
 
@@ -714,6 +751,8 @@ function applyMuteState() {
     t.enabled = flowMuted ? true : !(muted || deafened);
   }
   applyOutput();
+  // deafen also silences each peer's screen-share gain — re-apply them all
+  for (const id of peers.keys()) applyPeerVolume(id);
 }
 
 function tick() {
@@ -748,6 +787,14 @@ function tick() {
   const patch: Partial<CallState> = {};
   if (speaking !== st.speaking) patch.speaking = speaking;
   if (Math.abs(lvl - st.inputLevel) > 0.004) patch.inputLevel = lvl;
+
+  // silent-mic watchdog: the mic should be live (unmuted; in PTT only
+  // while the key is held) but has produced ~no signal for a while —
+  // usually a disconnected or OS-muted device. Surfaced as a chip.
+  silenceState = nextSilenceState(silenceState, lvl, now, {
+    active: st.status !== "idle" && !st.muted && !st.deafened && (s.mode === "vad" || st.pttActive),
+  });
+  if (silenceState.warned !== st.micSilent) patch.micSilent = silenceState.warned;
 
   // remote speaking + ICE watchdog for peers stuck on "connecting"
   let changed = false;
@@ -864,16 +911,49 @@ function updateParticipant(id: string, patch: Partial<RemoteParticipant>) {
 function applyPeerVolume(id: string) {
   const p = peers.get(id);
   if (!p || !ctx) return;
-  const { userVolumes, localMutes, participants } = get();
-  // Founder listen-in: a muted participant stays silent for everyone except
-  // a founder viewer (rank 5), who hears them at his normal per-user volume.
-  const v = audibleVolume({
+  const { userVolumes, localMutes, participants, screenVolumes, screenMutes, deafened } = get();
+  // Two independent gains (screenVolume.ts): the voice gain keeps the
+  // founder listen-in rule (a muted participant stays silent for everyone
+  // except a founder viewer, at his normal per-user volume); the screen
+  // gain is the share's own audio — its own volume + mute, deafened only
+  // by deafen. Neither slider ever moves the other.
+  const g = peerAudioGains({
     viewerRank: myCallRank(),
     participantMuted: participants[id]?.muted ?? false,
     localMuted: !!localMutes[id],
     userVolume: userVolumes[id] ?? 1,
+    screenVolume: screenVolumes[id] ?? 1,
+    screenMuted: !!screenMutes[id],
+    deafened,
   });
-  p.gain.gain.setTargetAtTime(v, ctx.currentTime, 0.02);
+  p.gain.gain.setTargetAtTime(g.voice, ctx.currentTime, 0.02);
+  p.screenGain.gain.setTargetAtTime(g.screen, ctx.currentTime, 0.02);
+}
+
+/** Which gain an incoming audio track belongs to: the screen stream's audio is share audio, everything else is voice. */
+function sinkRoute(p: Peer, streamId: string): "voice" | "screen" {
+  return p.meta.screenStreamId && streamId === p.meta.screenStreamId ? "screen" : "voice";
+}
+
+function connectSink(p: Peer, s: Peer["sinks"][number]) {
+  s.src.connect(s.route === "screen" ? p.screenGain : p.gain);
+  // only voice feeds the speaking analyser — share audio must not light the ring
+  if (s.route === "voice") s.src.connect(p.analyser);
+}
+
+/** Stream ids arrive via state messages, sometimes after the tracks — re-route sinks when the meta lands. */
+function routePeerSinks(p: Peer) {
+  for (const s of p.sinks) {
+    const want = sinkRoute(p, s.streamId);
+    if (want === s.route) continue;
+    try {
+      s.src.disconnect();
+    } catch {
+      /* not connected */
+    }
+    s.route = want;
+    connectSink(p, s);
+  }
 }
 
 function syncPeerStreams(p: Peer) {
@@ -906,9 +986,9 @@ function onRemoteTrack(p: Peer, ev: RTCTrackEvent) {
     el.srcObject = solo;
     void el.play().catch(() => {});
     const src = ctx.createMediaStreamSource(solo);
-    src.connect(p.gain);
-    src.connect(p.analyser);
-    p.sinks.push({ el, src, trackId: track.id });
+    const sink: Peer["sinks"][number] = { el, src, trackId: track.id, streamId: stream.id, route: sinkRoute(p, stream.id) };
+    connectSink(p, sink);
+    p.sinks.push(sink);
     track.addEventListener("ended", () => removeSink(p, track.id));
   }
   stream.onremovetrack = () => syncPeerStreams(p);
@@ -934,6 +1014,8 @@ function ensurePeer(id: string, session?: string | null): Peer | null {
   const analyser = a.createAnalyser();
   analyser.fftSize = 512;
   gain.connect(master!);
+  const screenGain = a.createGain();
+  screenGain.connect(master!);
 
   const p: Peer = {
     id,
@@ -944,6 +1026,7 @@ function ensurePeer(id: string, session?: string | null): Peer | null {
     settingRemoteAnswer: false,
     queue: Promise.resolve(),
     gain,
+    screenGain,
     analyser,
     sinks: [],
     streams: new Map(),
@@ -1215,6 +1298,7 @@ function onState(msg: StatePayload) {
   applyPeerVolume(msg.from); // muted state drives listen-in audibility
   syncFounderInCall();
   syncPeerStreams(p);
+  routePeerSinks(p); // the screen stream id may have just landed — move share audio to its own gain
 }
 
 function removePeer(id: string, silent = false, markDead = false) {
@@ -1230,6 +1314,7 @@ function removePeer(id: string, silent = false, markDead = false) {
     s.el.srcObject = null;
   });
   p.gain.disconnect();
+  p.screenGain.disconnect();
   if (markDead && p.session) deadSessions.add(p.session);
   peers.delete(id);
   const parts = { ...get().participants };
@@ -1585,6 +1670,7 @@ export function initCallEngine(userId: string) {
   window.addEventListener("keydown", (e) => {
     const s = get().settings;
     if (s.mode === "ptt" && e.code === s.pttKey && !e.repeat && !isTyping(e.target) && get().status !== "idle") {
+      if (e.code === "Space") e.preventDefault(); // holding Space to talk must not scroll or re-click the focused button
       set({ pttActive: true });
       return;
     }
@@ -1860,10 +1946,16 @@ export async function leaveCall() {
     recordingStartedAt: null,
     callQuality: null,
     callPingMs: null,
+    screenVolumes: {},
+    screenMutes: {},
+    peerStats: {},
+    micSilent: false,
+    micTrackInfo: null,
     watch: null,
     play: null,
     layout: get().layout,
   });
+  silenceState = { silentSince: null, warned: false };
   watchRev = 0;
   watchBy = "";
   playRev = 0;
@@ -2187,6 +2279,21 @@ export function toggleLocalMute(id: string) {
   applyPeerVolume(id);
 }
 
+export { MAX_SCREEN_VOLUME };
+/** Screen-share audio volume for one user (0–200%) — independent of their voice volume; kept for this call session only. */
+export function setScreenVolume(id: string, v: number) {
+  const screenVolumes = { ...get().screenVolumes, [id]: clampScreenVolume(Number.isFinite(v) ? v : 1) };
+  set({ screenVolumes });
+  applyPeerVolume(id);
+}
+
+/** Mute/unmute one user's screen-share audio for me (their voice is untouched). */
+export function toggleScreenMute(id: string) {
+  const screenMutes = { ...get().screenMutes, [id]: !get().screenMutes[id] };
+  set({ screenMutes });
+  applyPeerVolume(id);
+}
+
 export async function updateSettings(patch: Partial<VoiceSettings>) {
   const prev = get().settings;
   const settings = { ...prev, ...patch };
@@ -2468,13 +2575,18 @@ export async function ringAgain() {
 async function sampleCallQuality() {
   if (get().status === "idle" || !peers.size) {
     if (get().callQuality !== null || get().callPingMs !== null) set({ callQuality: null, callPingMs: null });
+    if (Object.keys(get().peerStats).length) set({ peerStats: {} });
     return;
   }
   let loss = 0;
   let rtt = 0;
   let samples = 0;
   let rttSamples = 0;
+  const nextPeerStats: Record<string, PeerStat> = {};
   for (const p of peers.values()) {
+    let pRtt: number | null = null;
+    let pLoss = 0;
+    let pJitter: number | null = null;
     try {
       const stats = await p.pc.getStats();
       stats.forEach((r) => {
@@ -2484,20 +2596,35 @@ async function sampleCallQuality() {
           if (packets + lost > 0) {
             loss += lost / (packets + lost);
             samples++;
+            pLoss = Math.max(pLoss, (lost / (packets + lost)) * 100);
           }
+          if (typeof r.jitter === "number") pJitter = Math.max(pJitter ?? 0, Math.round(r.jitter * 1000));
         }
         if (r.type === "candidate-pair" && (r as { state?: string }).state === "succeeded") {
           const ms = (r.currentRoundTripTime as number) || 0;
           if (ms > 0) {
             rtt = Math.max(rtt, ms * 1000);
             rttSamples++;
+            pRtt = Math.round(ms * 1000);
           }
         }
       });
     } catch {
       /* ignore */
     }
+    if (pRtt != null || pLoss > 0 || pJitter != null) {
+      nextPeerStats[p.id] = { rttMs: pRtt, lossPct: Math.round(pLoss * 10) / 10, jitterMs: pJitter };
+    }
   }
+  // per-participant stats for tiles/menus — only write when something moved
+  const prevPeerStats = get().peerStats;
+  const statsChanged =
+    Object.keys(nextPeerStats).length !== Object.keys(prevPeerStats).length ||
+    Object.entries(nextPeerStats).some(([id, s]) => {
+      const o = prevPeerStats[id];
+      return !o || o.rttMs !== s.rttMs || o.lossPct !== s.lossPct || o.jitterMs !== s.jitterMs;
+    });
+  if (statsChanged) set({ peerStats: nextPeerStats });
   if (!samples && !rttSamples) return;
   const avgLoss = samples ? loss / samples : 0;
   const ping = rttSamples ? Math.round(rtt) : null;

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronUp,
+  Expand,
   Headphones,
   HeadphoneOff,
   Maximize2,
@@ -67,6 +68,7 @@ export default function CallStage({
   const ringing = useCall((s) => s.outgoingRing === conversationId);
   const members = useApp((s) => s.convMembers[conversationId]);
   const dmPartner = useApp((s) => s.chatList.find((c) => c.id === conversationId)?.other_user_id ?? null);
+  const stageRef = useRef<HTMLElement>(null);
 
   const tiles: Tile[] = useMemo(() => {
     const list: Tile[] = [
@@ -112,16 +114,25 @@ export default function CallStage({
   const useSpotlight = !!focusedTile && (speakerMode || !!focused);
 
   return (
-    <section className={cn("relative flex shrink-0 flex-col bg-black", expanded ? "min-h-0 flex-1" : "h-[46dvh] min-h-[280px]")}>
+    <section ref={stageRef} className={cn("relative flex shrink-0 flex-col bg-black", expanded ? "min-h-0 flex-1" : "h-[46dvh] min-h-[280px]")}>
       <SoundToast />
       <ReactionsOverlay />
-      {/* top bar */}
-      <div className="flex flex-wrap items-center gap-2 px-4 pt-3 text-sm text-white/80">
-        <span className={cn("size-2 rounded-full", status === "connected" ? "bg-ok" : "bg-idle")} />
+      {/* top bar — the status chips scroll sideways instead of wrapping over the header */}
+      <div className="flex items-center gap-2 px-4 pt-3 text-sm text-white/80">
+        <span className={cn("size-2 shrink-0 rounded-full", status === "connected" ? "bg-ok" : "bg-idle")} />
         <CallTimer />
-        <span className="text-white/50">· {Object.keys(participants).length + 1} in call</span>
-        <CallStatusChips />
-        <button onClick={onToggleExpand} className="ml-auto rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white" title={expanded ? "Collapse" : "Expand"}>
+        <span className="shrink-0 text-white/50">· {Object.keys(participants).length + 1} in call</span>
+        <div className="no-scrollbar min-w-0 flex-1 overflow-x-auto">
+          <CallStatusChips />
+        </div>
+        <button
+          onClick={() => void stageRef.current?.requestFullscreen?.().catch(() => {})}
+          className="shrink-0 rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white"
+          title="Fullscreen stage"
+        >
+          <Expand className="size-4" />
+        </button>
+        <button onClick={onToggleExpand} className="shrink-0 rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white" title={expanded ? "Collapse" : "Expand"}>
           {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
         </button>
       </div>

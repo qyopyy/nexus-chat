@@ -103,7 +103,7 @@ export default function MobileCallScreen({ conversationId }: { conversationId: s
         <div className="min-w-0 flex-1 text-center">
           <div className="truncate text-[17px] font-bold">{title || "Call"}</div>
           <div className="text-[13px] text-white/70 tabular-nums">{statusText}</div>
-          <div className="mt-1 flex justify-center">
+          <div className="no-scrollbar mt-1 flex max-w-[94vw] justify-center overflow-x-auto">
             <CallStatusChips />
           </div>
         </div>

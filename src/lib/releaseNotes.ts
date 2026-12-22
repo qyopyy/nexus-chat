@@ -6,31 +6,23 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.43.0",
+  version: "1.44.0",
   items: [
     {
-      title: "Voice FX models in calls 🎛️",
-      body: "The AudioLines button in any voice call now opens Voice FX models: Studio Clean, Radio / Broadcast, Deep / Bass Boost, Bright Pop, Lo-Fi Phone, Echo Room, Robot, Chipmunk Lite, Arena / Reverb and Podcast Warm. Each is a real processing chain (EQ, compression, pitch, echo, reverb) on your outgoing mic, switchable live mid-call — the call never drops. Off by default, one tap to enable, and your choice is remembered per microphone. Preview the sound in Settings → Voice & Video before you join.",
+      title: "Screen-share volume — its own slider 🔊",
+      body: "Watching someone's screen share? The share tile now has a dedicated Stream volume slider (0–200%) with its own mute, and the same control sits in the right-click / volume menu while they share. It drives only the shared audio (game or tab sound) through its own gain — the person's voice volume is completely separate, so a loud game no longer means turning your friend down. Set per call, exactly where you need it.",
     },
     {
-      title: "Grammy Award Master — Shure SM7B exclusive 🏆",
-      body: "Settings → Voice & Video gains microphone profiles and vocal presets. Nexus detects your mic (or you pick the profile), and presets are tuned per mic: SM58 Live, Blue Yeti Warm, AirPods Call Clear, iPhone Voice Memo, USB Condenser Bright, Headset Game Chat and SM7B Broadcast. The Grammy Award Master vocal chain — mastering-grade EQ, glue compression, gate and de-ess — is exclusive to the Shure SM7B: it stays locked until an SM7B is your active mic, detected from the device name or chosen as your profile.",
+      title: "Screen-share overlay fixed 🛠️",
+      body: "The stray red fragment that could appear at the top-left of a screen-share tile is gone: the tile's LIVE / hand / connecting badges now live in one tidy stack instead of three overlapping pins, and every slider in the call UI renders inside its tile or popover — no orphaned fragments floating over the stage.",
     },
     {
-      title: "Calls survive browsing 📞",
-      body: "Jumping between Chat, Dashboard, Studio, Apps or any other view no longer disconnects your voice or video call — the call engine lives above the views now, and a floating call bar (mute, leave, jump back) follows you on desktop as well as mobile. Switching browser tabs is safe too: a hidden tab keeps the call alive and reconnects the audio the moment you return.",
+      title: "Pro call controls 🎚️",
+      body: "The call bar is decluttered: secondary actions moved into a tidy More menu — raise hand, push-to-talk (hold Space), noise suppression, echo cancellation, auto-gain, whisper, camera flip/mirror, call recording — plus a live mic check (your device, what Nexus detected, and a level meter) and the full keyboard-shortcut list. You also get per-person connection quality (ms, jitter, packet loss on tiles and in the volume menu), picture-in-picture for any video or share, and a fullscreen-stage button. The status chips up top now scroll sideways instead of crowding the header.",
     },
     {
-      title: "Ping & speed pass ⚡",
-      body: "Nexus functions now run in Frankfurt (fra1), closest to most of you and to the database; the app pre-connects to Supabase so the first query and the realtime socket skip a handshake; hub prefetching covers Games and Studio; and under Data Saver the version check backs off to every 15 minutes (realtime announcements still land instantly). Same Nexus, less waiting — in the browser, the desktop app and the phone apps, since they all load this build.",
-    },
-    {
-      title: "Founder listen-in 👂",
-      body: "When the Founder is in a voice call, he can hear participants even while they're muted — listen-in is a founder-only seat power, and it is never hidden: everyone in the call sees a “Founder listen-in active” badge while a founder is present. For everyone else, muted still means silent, exactly as before.",
-    },
-    {
-      title: "New desktop icon 🖥️",
-      body: "The PC app gets the Nexus default logo as its proper Windows .ico and macOS .icns icon (it silently used the stock Electron icon before). It lands with the next desktop build — the web and phone apps already wear the same logo.",
+      title: "Smarter microphone detection 🎙️",
+      body: "Input detection now recognises audio interfaces (Focusrite Scarlett, GoXLR, Apollo, PreSonus…) and brands/models — Shure SM7B/SM58, Blue Yeti, AirPods, Rode, Elgato Wave and more — and shows the live track format (e.g. 48 kHz · stereo) in Settings → Voice & Video and the in-call device menu, with a level meter right in the device picker. If your mic goes silent or is unplugged mid-call, Nexus warns you and automatically falls back to your default input; the last microphone that worked is remembered on this browser.",
     },
   ],
 };
