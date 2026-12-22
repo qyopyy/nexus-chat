@@ -5,8 +5,8 @@ import type { Reading } from "./deviceTools";
 
 // Per-device settings for the Device bar (this browser only) + the phone's battery history.
 
-export type DevicePrefs = { airpodsLow: number; chargeLimit: number; breakEvery: number; fahrenheit: boolean };
-export const DEFAULT_DEVICE_PREFS: DevicePrefs = { airpodsLow: 20, chargeLimit: 0, breakEvery: 0, fahrenheit: false };
+export type DevicePrefs = { airpodsLow: number; chargeLimit: number; breakEvery: number; fahrenheit: boolean; caseLow: number };
+export const DEFAULT_DEVICE_PREFS: DevicePrefs = { airpodsLow: 20, chargeLimit: 0, breakEvery: 0, fahrenheit: false, caseLow: 20 };
 
 const KEY = "nexus.devicePrefs";
 const EVT = "nexus:deviceprefs";
@@ -20,6 +20,7 @@ export function getDevicePrefs(): DevicePrefs {
       chargeLimit: pick(v.chargeLimit, [0, 80, 90], 0),
       breakEvery: pick(v.breakEvery, [0, 45, 60, 90], 0),
       fahrenheit: v.fahrenheit === true,
+      caseLow: pick(v.caseLow, [0, 10, 20, 30], DEFAULT_DEVICE_PREFS.caseLow),
     };
   } catch {
     return DEFAULT_DEVICE_PREFS;

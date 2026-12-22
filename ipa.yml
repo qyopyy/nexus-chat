@@ -56,6 +56,16 @@ jobs:
           npx cap sync ios
           ls ios/App
 
+      - name: Home-screen widget (optional, fail-safe)
+        run: |
+          # WidgetKit extension + NexusWidget plugin from mobile/native/ios. If the patch
+          # doesn't apply cleanly the build simply ships without the widget.
+          if python3 scripts/enable-widget.py ios; then
+            echo "NexusWidget: on"
+          else
+            echo "NexusWidget: off (patch failed — building without the widget)"
+          fi
+
       - name: Read app version
         run: echo "APP_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
 

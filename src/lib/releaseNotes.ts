@@ -6,8 +6,28 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.46.0",
+  version: "1.47.0",
   items: [
+    {
+      title: "Phone battery you can trust 🔋",
+      body: "The phone battery in Devices & Items is fixed: every reading now carries its own time and source (“88% · updated 12s ago · via Nexus app”), readings from an old phone record are never merged into your current phone, and anything older than 10 minutes is labelled Stale instead of posing as current. While Nexus is open on the phone — even with the screen off in the installed app — battery and location refresh about every minute (every 5 minutes on Data Saver); a fully closed app is suspended by iOS/Android, and the age label always tells the truth. There's a “Request fresh reading” button on the phone card.",
+    },
+    {
+      title: "AirPods Left / Right / Case + Nexus Link 🎧",
+      body: "AirPods in Devices & Items now track Left, Right and Case separately, each with its source and age: a Nexus Link report from your phone, a Bluetooth read on desktop Chrome, or typed in — never a made-up number. “Add AirPods Pro with Nexus Link” sends a one-time code to your Nexus phone; confirm it there and that phone becomes the reporter (you enter L/R/Case there, and the item's place follows the phone; links expire in 1–72 h and can be revoked). AirPods also get Locate (last place from the linked phone, with its age) and “Play sound via phone” — the loud find-me sound plays on the linked phone, through the AirPods if they're its output. Nexus still doesn't use Find My or the AirTag network.",
+    },
+    {
+      title: "More device Tools 🛠️",
+      body: "Tools grew up: a 24 h / 7-day battery history chart from your real readings with CSV export, drain rate (%/hour) and charge ETA, a battery health snapshot (observed cycles and range — a Nexus-side estimate from your readings, not an Apple diagnostic), your phone's location history with a clear button, an alert-test button that fires each switched-on alert once, and a separate AirPods case low-battery reminder. The 35 checks now describe only the phone you're actually looking at.",
+    },
+    {
+      title: "Home widgets — New Chats + Founder 🧩",
+      body: "The chat home has a widgets strip: New Chats (your newest conversations with unread counts — tap to open) and, for the Founder seat only, a Founder widget with users, online now, messages today/total, signups and server uptime from Nexus Health, refreshed every minute (requests today has no client-reachable source, so it honestly shows “—”). The phone home-screen widget (Nexus Chats, newest chats + unreads) is built into the next phone-app build (shell 1.47.0) — it arrives with that update, not this web one.",
+    },
+    {
+      title: "GIF library 🎞️",
+      body: "The composer has a GIF button now: trending GIFs, search, categories, ★ favorites and recents — Discord-style. Sending drops the GIF right into the chat, playing; tap it to pause. On Data Saver or Reduce motion it starts as a still poster with a play button. Live search runs through GIPHY or Google when a provider is connected on the server (family-friendly results only); until then you get a built-in starter pack plus paste-any-GIF-link.",
+    },
     {
       title: "GIF library 🎞️",
       body: "The composer has a GIF button now: trending GIFs, search, categories, ★ favorites and recents — Discord-style. Sending drops the GIF right into the chat, playing; tap it to pause. On Data Saver or Reduce motion it starts as a still poster with a play button. Live search runs through GIPHY or Google when a provider is connected on the server (family-friendly results only); until then you get a built-in starter pack plus paste-any-GIF-link.",

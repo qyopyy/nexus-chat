@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { BellRing, BellOff, Copy, Crosshair, ExternalLink, LocateFixed, MapPin, Plus, Search, ShieldAlert, Trash2, X } from "lucide-react";
+import { BatteryCharging, BellRing, BellOff, Bluetooth, Copy, Crosshair, ExternalLink, Link2, LocateFixed, MapPin, Plus, Search, ShieldAlert, Trash2, Volume2, X } from "lucide-react";
 import PinMap from "@/components/maps/PinMap";
 import { toast } from "@/store/app";
 import { sendCommand } from "@/lib/phoneLink";
 import { locatorOptIn, refreshLocationNow, setDeviceFlags, setLocatorOptIn } from "@/lib/locator";
-import { refreshHandset, platformLabel, type Handset } from "@/lib/handset";
+import { refreshHandset, platformLabel, setHandsetLinkUrl, clearHandsetLink, type Handset } from "@/lib/handset";
+import { makePart } from "@/lib/deviceReadings";
 import { addItem, deleteItem, markItemHere, setAirpodsBattery, setItemPlace, setWatched, watchedItems, type NexusItem } from "@/lib/nexusItems";
 import { SOUND_PROFILES, getItemProfile, matchProfile, setItemProfile } from "@/lib/soundProfiles";
 import { useAcetatePlayer } from "@/lib/acetatePlayer";
@@ -17,6 +18,7 @@ import { ToolsTab } from "./DeviceExtras";
 import { directionsLink, fmtBytes, imbalance, iphoneGuess, kindGroup, shareText, staleDays, airpodsModelFor, type KindGroup } from "@/lib/deviceTools";
 import { NOT_FIND_MY, SHARE_HOUR_CHOICES, listenHoursLeft, placeSentence, separatedBuds, tagFreshness } from "@/lib/pack35";
 import { myItemShares, revokeItemShare, shareItemPlace, type ItemShare } from "@/lib/itemShares";
+import { SOURCE_LABEL, ageLabel, clampLinkHours, linkExpiresAt, linkForItem, linkLive, linkOfferUrl, lowerBud, makeLinkCode, parseBatteryServiceValue, parseLinkOffer, rememberAirpodsSource, saveLink } from "@/lib/deviceReadings";
 import { circleFriends } from "@/lib/circle";
 import { useApp } from "@/store/app";
 import { updateItem } from "@/lib/nexusItems";
@@ -187,6 +189,7 @@ function PhoneTab({ d }: { d: DeviceBarData }) {
   const send = (kind: "ring" | "find_stop" | "locate") => sendCommand(phone.device_id, kind);
   return (
     <div className="space-y-3">
+      {d.isThisPhone && <NexusLinkOffer d={d} />}
       <div className="rounded-xl bg-rail p-3">
         <div className="flex items-center gap-2">
           <span className="flex-1 truncate font-semibold">{phone.label}</span>
@@ -194,9 +197,19 @@ function PhoneTab({ d }: { d: DeviceBarData }) {
         </div>
         <div className="mt-0.5 text-xs text-sub">
           {[platformLabel(phone.platform), phone.model].filter(Boolean).join(" · ")}
-          {phone.battery != null ? ` · ${phone.battery}%${phone.charging ? " charging" : ""}` : ""}
           {phone.storage_bytes ? ` · ${fmtBytes(phone.storage_bytes)} used by Nexus` : ""}
         </div>
+        {d.batteryReading ? (
+          <div className="mt-1 text-xs">
+            <span className="font-semibold text-txt">{d.batteryReading.pct}%</span>
+            {d.batteryReading.charging || phone.charging ? <span className="text-sub"> charging</span> : null}
+            <span className="text-sub"> · updated {agoText(new Date(d.batteryReading.at).toISOString(), d.now)} · via {SOURCE_LABEL[d.batteryReading.source]}</span>
+            {d.batteryState === "stale" && <span className="ml-1 rounded-full bg-[#ffb340]/15 px-2 py-0.5 font-bold text-[#ffb340]">Stale — not current</span>}
+          </div>
+        ) : (
+          <div className="mt-1 text-xs text-sub">No battery reading yet — iPhone Safari can't share battery; the Nexus app can.</div>
+        )}
+        {d.phones.length > 1 && <div className="mt-1 text-xs text-sub">Showing your most recently seen phone ({phone.label}); {d.phones.length - 1} older phone record{d.phones.length > 2 ? "s are" : " is"} kept separate, never merged into this card.</div>}
         {d.isThisPhone && guess && <div className="mt-0.5 text-xs text-sub">Looks like: {guess}</div>}
         {(d.place || d.weather) && (
           <div className="mt-2 flex items-center gap-2 text-sm">
@@ -227,12 +240,18 @@ function PhoneTab({ d }: { d: DeviceBarData }) {
           <Btn tone="accent" disabled={busy === "share"} onClick={() => void run("share", async () => { if (!locatorOptIn()) await setLocatorOptIn(true); await refreshLocationNow(); await refreshHandset(); }, "Location updated")}>
             <LocateFixed className="size-4" /> {locatorOptIn() ? "Update my location" : "Share my location"}
           </Btn>
+          <Btn disabled={busy === "bat"} onClick={() => void run("bat", () => refreshHandset(), "Fresh battery reading sent")}>
+            <BatteryCharging className="size-4" /> Request fresh reading
+          </Btn>
         </div>
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
             <Btn tone="accent" disabled={!!busy} onClick={() => void run("ring", () => send("ring"), "Ringing your phone")}>
               <BellRing className="size-4" /> Ring phone
+            </Btn>
+            <Btn disabled={!!busy} onClick={() => void run("bat", () => sendCommand(phone.device_id, "battery_now"), "Asked the phone for a fresh battery reading")}>
+              <BatteryCharging className="size-4" /> Request fresh reading
             </Btn>
             <Btn disabled={!!busy} onClick={() => void run("stop", () => send("find_stop"), "Stopped")}>
               <BellOff className="size-4" /> Stop
@@ -247,7 +266,122 @@ function PhoneTab({ d }: { d: DeviceBarData }) {
           <p className="text-xs text-sub">
             {phone.control_enabled ? "Ring and Locate run while Nexus is open or awake. If the phone is asleep, your command sends it a notification; tapping it runs the command. iPhone can't ring a phone that has fully closed the app." : "Phone Link is off on this phone. Open Nexus there once and it switches on, or enable it under Phone Link."}
           </p>
+          <p className="text-xs text-sub">Battery and location refresh about every minute while Nexus is open on the phone — including with the screen off inside the installed app. A fully closed app is suspended by iOS/Android, so then only the background report (about every 15 min, OS-timed) lands, and the age above always tells the truth.</p>
         </>
+      )}
+    </div>
+  );
+}
+
+/** On the phone itself: a pending Nexus Link offer (written to this phone's link_url by the owner's other device) waits for a tap. */
+function NexusLinkOffer({ d }: { d: DeviceBarData }) {
+  const offer = parseLinkOffer(d.phone?.link_url);
+  const item = offer ? d.items.find((i) => i.id === offer.itemId) : null;
+  const [busy, setBusy] = useState(false);
+  if (!offer || !item) return null;
+  const done = (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    void fn().then(() => { toast(ok, "success"); d.reload(); }).catch(fail).finally(() => setBusy(false));
+  };
+  return (
+    <div className="rounded-xl bg-accent/15 p-3">
+      <div className="flex items-center gap-2 text-sm font-semibold"><Link2 className="size-4" /> Nexus Link request</div>
+      <p className="mt-1 text-xs text-sub">
+        Report for <span className="font-semibold text-txt">{item.name}</span> from this phone? Code <span className="font-mono font-bold text-txt">{offer.code}</span> · expires {new Date(offer.expiresAt).toLocaleString()}. This phone becomes the reporter: you type the Left / Right / Case percentages here (iPhone doesn't let apps read AirPods battery directly), and the item's place follows this phone.
+      </p>
+      <div className="mt-2 flex gap-2">
+        <Btn
+          tone="accent"
+          disabled={busy}
+          onClick={() =>
+            done(async () => {
+              await updateItem(item.id, { linked_device_id: d.mine });
+              saveLink({ itemId: item.id, code: offer.code, phoneDeviceId: d.mine, createdAt: Date.now(), expiresAt: offer.expiresAt, revoked: false });
+              await clearHandsetLink();
+            }, "This phone now reports for " + item.name)
+          }
+        >
+          Confirm link
+        </Btn>
+        <Btn disabled={busy} onClick={() => done(() => clearHandsetLink(), "Link request dismissed")}>Dismiss</Btn>
+      </div>
+    </div>
+  );
+}
+
+/** Desktop side of Nexus Link + the linked-phone actions (Locate / Play sound) for an AirPods item. */
+function AirpodsLinkSection({ item, d }: { item: NexusItem; d: DeviceBarData }) {
+  const [hours, setHours] = useState(24);
+  const [busy, setBusy] = useState(false);
+  const link = linkForItem(item.id);
+  const live = linkLive(link, d.now);
+  const linkedPhone = item.linked_device_id ? d.rows.find((r) => r.device_id === item.linked_device_id) : null;
+  const target = d.phone && d.phone.device_id !== d.mine ? d.phone : d.rows.find((r) => r.kind === "phone" && r.device_id !== d.mine) ?? null;
+  const guard = (fn: () => Promise<unknown>, ok?: string) => {
+    setBusy(true);
+    void fn().then(() => { if (ok) toast(ok, "success"); d.reload(); }).catch(fail).finally(() => setBusy(false));
+  };
+  if (item.linked_device_id === d.mine) {
+    return (
+      <div className="rounded-xl bg-menu p-3">
+        <div className="text-sm font-semibold">Nexus Link · this phone reports</div>
+        <p className="mt-1 text-xs text-sub">Type the Left / Right / Case percentages in the battery box above whenever you check them — they are saved as a Nexus Link report with the time, and this item's place follows this phone. Nexus can't read AirPods battery by itself on iPhone, and it doesn't use Find My.</p>
+        <div className="mt-2">
+          <Btn disabled={busy} onClick={() => guard(() => updateItem(item.id, { linked_device_id: null }), "Unlinked")}>Stop reporting from this phone</Btn>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-xl bg-menu p-3">
+      <div className="text-sm font-semibold">Nexus Link</div>
+      <p className="mt-1 text-xs text-sub">
+        Link a Nexus phone to report these AirPods: the phone confirms a one-time code, then its Nexus shows the Left / Right / Case entry and the item's place follows that phone. Nexus can't ring AirPods directly or use Apple's Find My network — “Play sound” plays a loud find-me sound on the linked phone (through the AirPods if they're its active output).
+      </p>
+      {linkedPhone ? (
+        <p className="mt-2 text-xs text-sub">Reporting phone: <span className="font-semibold text-txt">{linkedPhone.label}</span>{live && link ? ` · code ${link.code} until ${new Date(link.expiresAt).toLocaleString()}` : ""}</p>
+      ) : live && link ? (
+        <p className="mt-2 text-xs text-sub">Waiting for the phone to confirm code <span className="font-mono font-bold text-txt">{link.code}</span> (expires {new Date(link.expiresAt).toLocaleString()}). Open Nexus on the phone and tap Confirm.</p>
+      ) : target ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <select value={hours} onChange={(e) => setHours(Number(e.target.value))} className="rounded-lg bg-input px-2 py-1.5 text-sm" aria-label="Link lasts">
+            {[1, 8, 24, 72].map((h) => (
+              <option key={h} value={h}>{h}h</option>
+            ))}
+          </select>
+          <Btn
+            tone="accent"
+            disabled={busy}
+            onClick={() =>
+              guard(async () => {
+                const fresh = { itemId: item.id, code: makeLinkCode(), phoneDeviceId: target.device_id, createdAt: Date.now(), expiresAt: linkExpiresAt(Date.now(), clampLinkHours(hours)), revoked: false };
+                saveLink(fresh);
+                await setHandsetLinkUrl(target.device_id, linkOfferUrl(fresh));
+              }, `Code sent to ${target.label} — confirm it there`)
+            }
+          >
+            <Link2 className="size-4" /> Add AirPods Pro with Nexus Link
+          </Btn>
+        </div>
+      ) : (
+        <p className="mt-2 text-xs text-sub">No other Nexus phone is linked to this account yet — open Nexus on the phone first.</p>
+      )}
+      {(live || linkedPhone) && (
+        <div className="mt-2">
+          <Btn
+            disabled={busy}
+            onClick={() =>
+              guard(async () => {
+                if (link) saveLink({ ...link, revoked: true });
+                if (target) await setHandsetLinkUrl(target.device_id, null);
+                if (linkedPhone) await setHandsetLinkUrl(linkedPhone.device_id, null);
+                if (item.linked_device_id) await updateItem(item.id, { linked_device_id: null });
+              }, "Nexus Link revoked")
+            }
+          >
+            Revoke link
+          </Btn>
+        </div>
       )}
     </div>
   );
@@ -361,6 +495,49 @@ function AddForm({ d, done }: { d: DeviceBarData; done: () => void }) {
   );
 }
 
+type WebBluetooth = {
+  requestDevice: (opts: unknown) => Promise<{ gatt?: { connect: () => Promise<{ getPrimaryService: (s: string) => Promise<{ getCharacteristic: (c: string) => Promise<{ readValue: () => Promise<DataView> }> }> }> } }>;
+};
+
+/** Desktop Chrome can read the Bluetooth Battery Service (one percent — you pick which part it belongs to). */
+function BluetoothRead({ item, d, bat, setBat }: { item: NexusItem; d: DeviceBarData; bat: { l: string; r: string; c: string }; setBat: (b: { l: string; r: string; c: string }) => void }) {
+  const [part, setPart] = useState<"l" | "r" | "c">("c");
+  const [busy, setBusy] = useState(false);
+  const bt = (navigator as unknown as { bluetooth?: WebBluetooth }).bluetooth;
+  if (!bt) return null;
+  return (
+    <span className="flex items-center gap-1.5">
+      <select value={part} onChange={(e) => setPart(e.target.value as "l" | "r" | "c")} className="rounded-lg bg-input px-2 py-1.5 text-xs" aria-label="Apply Bluetooth reading to">
+        <option value="l">Left</option>
+        <option value="r">Right</option>
+        <option value="c">Case</option>
+      </select>
+      <Btn
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void (async () => {
+            const device = await bt.requestDevice({ filters: [{ services: ["battery_service"] }] });
+            const server = await device.gatt!.connect();
+            const service = await server.getPrimaryService("battery_service");
+            const ch = await service.getCharacteristic("battery_level");
+            const v = parseBatteryServiceValue(await ch.readValue());
+            if (v == null) throw new Error("That device did not report a battery level");
+            const next = { ...bat, [part]: String(v) };
+            setBat(next);
+            await setAirpodsBattery(item.id, { l: next.l === "" ? null : clampPct(Number(next.l)), r: next.r === "" ? null : clampPct(Number(next.r)), c: next.c === "" ? null : clampPct(Number(next.c)) });
+            rememberAirpodsSource(item.id, new Date().toISOString(), "bluetooth");
+            toast(`Bluetooth read: ${v}% saved`, "success");
+            d.reload();
+          })().catch(fail).finally(() => setBusy(false));
+        }}
+      >
+        <Bluetooth className="size-4" /> Read via Bluetooth
+      </Btn>
+    </span>
+  );
+}
+
 function ItemCard({ item, d }: { item: NexusItem; d: DeviceBarData }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -427,22 +604,47 @@ function ItemCard({ item, d }: { item: NexusItem; d: DeviceBarData }) {
               ))}
             </select>
           </label>
-          {item.kind === "airpods" && (
-            <div className="rounded-xl bg-menu p-3">
-              <div className="text-xs text-sub">iPhone doesn't let apps read AirPods battery, so type what the AirPods or the case screen shows{item.battery_at ? ` (updated ${agoText(item.battery_at)})` : ""}.</div>
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                {([["l", "Left"], ["r", "Right"], ["c", "Case"]] as const).map(([k, label]) => (
-                  <label key={k} className="text-xs text-sub">
-                    {label} %
-                    <input inputMode="numeric" value={bat[k]} onChange={(e) => setBat({ ...bat, [k]: e.target.value.replace(/[^0-9]/g, "").slice(0, 3) })} className="mt-1 w-full rounded-lg bg-input px-2 py-1.5 text-sm text-txt outline-none" />
-                  </label>
-                ))}
+          {item.kind === "airpods" && (() => {
+            const atMs = item.battery_at ? Date.parse(item.battery_at) : null;
+            const src = (d.airpods?.id === item.id ? d.airpodsBatteries?.l.source : null) ?? (item.linked_device_id ? "nexus-link" : "manual");
+            const stale = atMs != null && d.now - atMs > 10 * 60_000;
+            const low = lowerBud({ l: makePart(item.battery_l, atMs, src), r: makePart(item.battery_r, atMs, src), c: makePart(item.battery_c, atMs, src) });
+            return (
+              <div className="rounded-xl bg-menu p-3">
+                <div className="text-xs text-sub">
+                  Left / Right / Case, each with its source and age. iPhone doesn't let apps read AirPods battery directly, so values come from a Nexus Link phone report, a Bluetooth read (desktop Chrome), or what you type.
+                  {atMs != null && <> Last report <span className="font-semibold text-txt">{ageLabel(atMs, d.now)}</span> · via {SOURCE_LABEL[src as keyof typeof SOURCE_LABEL] ?? "Manual"}{stale && <span className="ml-1 rounded-full bg-[#ffb340]/15 px-2 py-0.5 font-bold text-[#ffb340]">Stale</span>}</>}
+                  {low != null && <> · lower bud {low}%</>}
+                </div>
+                <div className="mt-2 grid grid-cols-3 gap-2">
+                  {([["l", "Left"], ["r", "Right"], ["c", "Case"]] as const).map(([k, label]) => (
+                    <label key={k} className="text-xs text-sub">
+                      {label} %
+                      <input inputMode="numeric" value={bat[k]} onChange={(e) => setBat({ ...bat, [k]: e.target.value.replace(/[^0-9]/g, "").slice(0, 3) })} className="mt-1 w-full rounded-lg bg-input px-2 py-1.5 text-sm text-txt outline-none" />
+                    </label>
+                  ))}
+                </div>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Btn
+                    disabled={busy}
+                    onClick={() =>
+                      guard(async () => {
+                        await setAirpodsBattery(item.id, { l: pct(bat.l), r: pct(bat.r), c: pct(bat.c) });
+                        rememberAirpodsSource(item.id, new Date().toISOString(), item.linked_device_id === d.mine ? "nexus-link" : "manual");
+                        if (item.linked_device_id === d.mine && d.phone?.lat != null && d.phone?.lng != null) {
+                          await setItemPlace(item.id, { lat: d.phone.lat, lng: d.phone.lng, accuracy: d.phone.accuracy_m ?? null, seenBy: d.phone.label });
+                        }
+                      }, "Battery saved")
+                    }
+                  >
+                    Save battery
+                  </Btn>
+                  <BluetoothRead item={item} d={d} setBat={setBat} bat={bat} />
+                </div>
               </div>
-              <div className="mt-2">
-                <Btn disabled={busy} onClick={() => guard(() => setAirpodsBattery(item.id, { l: pct(bat.l), r: pct(bat.r), c: pct(bat.c) }), "Battery saved")}>Save battery</Btn>
-              </div>
-            </div>
-          )}
+            );
+          })()}
+          {item.kind === "airpods" && <AirpodsLinkSection item={item} d={d} />}
           {isAudioKind(item.kind) && <SoundTools itemId={item.id} />}
           {!linked && spot && <WatchToggle itemId={item.id} />}
           {edit && (
@@ -477,6 +679,16 @@ function ItemCard({ item, d }: { item: NexusItem; d: DeviceBarData }) {
               <Btn disabled={busy} onClick={() => guard(() => sendCommand(linked.device_id, "ring"), "Ringing")}>
                 <BellRing className="size-4" /> Ring
               </Btn>
+            )}
+            {item.kind === "airpods" && linked && linked.kind === "phone" && (
+              <>
+                <Btn disabled={busy} onClick={() => guard(() => sendCommand(linked.device_id, "locate"), "Asked the linked phone for a fresh location")}>
+                  <Crosshair className="size-4" /> Locate
+                </Btn>
+                <Btn disabled={busy} onClick={() => guard(() => sendCommand(linked.device_id, "ring"), "Playing the find-me sound on the linked phone")}>
+                  <Volume2 className="size-4" /> Play sound via phone
+                </Btn>
+              </>
             )}
             {spot && (
               <a href={directionsLink(spot.lat, spot.lng)} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-full bg-hover px-3.5 py-2 text-sm font-semibold">

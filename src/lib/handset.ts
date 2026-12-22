@@ -4,6 +4,9 @@ import { useEffect } from "react";
 import { supabase } from "./supabase";
 import { useApp } from "@/store/app";
 import { detectPlatform, isPhoneDevice, type HandsetPlatform } from "./phoneDevice";
+import { connectionHints, effectiveDataSaver } from "./dataSaver";
+import { useAppearance } from "@/store/appearance";
+import type { BatterySource } from "./deviceReadings";
 
 export { isPhoneDevice, type HandsetPlatform } from "./phoneDevice";
 
@@ -13,6 +16,8 @@ export type Handset = {
   label: string;
   kind: "phone" | "computer";
   battery: number | null;
+  /** When the battery percent was actually read (migration 20261222160000). Older rows / pre-migration: null — the UI then falls back to bg_seen/last_seen and labels the age honestly. */
+  battery_at?: string | null;
   charging: boolean;
   full_in_sec: number | null;
   note: string | null;
@@ -131,6 +136,15 @@ async function armBackground(deviceId: string, secret: string | null) {
 
 let lastWrite = 0;
 
+/** Heartbeat for battery/location writes: 60 s normally, 5 min under Data Saver. */
+export function heartbeatMs() {
+  try {
+    return effectiveDataSaver(useAppearance.getState().dataSaverChoice, connectionHints()) ? 5 * 60_000 : 60_000;
+  } catch {
+    return 60_000;
+  }
+}
+
 async function writeHandset(battery: number | null, charging: boolean, full_in_sec: number | null) {
   const userId = useApp.getState().userId;
   if (!userId) return;
@@ -144,12 +158,14 @@ async function writeHandset(battery: number | null, charging: boolean, full_in_s
   } catch {
     ownerOff = false;
   }
-  const patch = {
+  const patch: Record<string, unknown> = {
     kind: phone ? "phone" as const : "computer" as const,
     ...(phone && !ownerOff ? { control_enabled: true } : {}),
-    battery,
-    charging,
-    full_in_sec,
+    // Battery fields are written ONLY when this session actually read a level. A session
+    // that cannot read battery (iOS Safari web) must never erase a real reading with null,
+    // and every real reading carries its own timestamp (battery_at) so the UI can show
+    // the percent's true age instead of the row heartbeat's.
+    ...(battery != null ? { battery, charging, full_in_sec, battery_at: new Date().toISOString() } : {}),
     platform: facts.platform,
     model: facts.model,
     os_name: facts.os_name,
@@ -158,20 +174,29 @@ async function writeHandset(battery: number | null, charging: boolean, full_in_s
     ...(secret ? { bg_secret: secret } : {}),
   };
   const device_id = thisDeviceId();
-  const updated = await supabase.from("nexus_handsets").update(patch).eq("user_id", userId).eq("device_id", device_id).select("device_id");
+  let updated = await supabase.from("nexus_handsets").update(patch).eq("user_id", userId).eq("device_id", device_id).select("device_id");
+  if (updated.error && "battery_at" in patch) {
+    // Pre-migration database (no battery_at column yet): retry without it.
+    delete patch.battery_at;
+    updated = await supabase.from("nexus_handsets").update(patch).eq("user_id", userId).eq("device_id", device_id).select("device_id");
+  }
   if (updated.error) return;
   if ((updated.data ?? []).length > 0) {
     void armBackground(device_id, secret);
     return;
   }
   const label = facts.model || (patch.kind === "phone" ? "Phone" : "This browser");
-  const inserted = await supabase.from("nexus_handsets").insert({
+  let inserted = await supabase.from("nexus_handsets").insert({
     ...patch,
     user_id: userId,
     device_id,
     label,
     control_enabled: patch.kind === "phone",
   });
+  if (inserted.error && "battery_at" in patch) {
+    const { battery_at: _drop, ...rest } = patch;
+    inserted = await supabase.from("nexus_handsets").insert({ ...rest, user_id: userId, device_id, label, control_enabled: patch.kind === "phone" });
+  }
   if (inserted.error) return;
   void armBackground(device_id, secret);
   // A reinstall gets a new device id. Drop the stale twin of this phone (same kind, platform and
@@ -210,22 +235,26 @@ async function nativeBattery(): Promise<{ battery: number | null; charging: bool
   }
 }
 
-async function readBattery(): Promise<{ battery: number | null; charging: boolean; full_in_sec: number | null; manager: BatteryManager | null }> {
+async function readBattery(): Promise<{ battery: number | null; charging: boolean; full_in_sec: number | null; manager: BatteryManager | null; source: BatterySource | null }> {
   const native = await nativeBattery();
-  if (native) return { ...native, full_in_sec: null, manager: null };
+  if (native) return { ...native, full_in_sec: null, manager: null, source: "native" };
   const nav = navigator as Navigator & { getBattery?: () => Promise<BatteryManager> };
-  if (typeof nav.getBattery !== "function") return { battery: null, charging: false, full_in_sec: null, manager: null };
+  if (typeof nav.getBattery !== "function") return { battery: null, charging: false, full_in_sec: null, manager: null, source: null };
   try {
     const manager = await nav.getBattery();
     const full = Number.isFinite(manager.chargingTime) && manager.chargingTime < 86400 ? Math.round(manager.chargingTime) : null;
-    return { battery: Math.round(Math.max(0, Math.min(1, manager.level)) * 100), charging: !!manager.charging, full_in_sec: full, manager };
+    return { battery: Math.round(Math.max(0, Math.min(1, manager.level)) * 100), charging: !!manager.charging, full_in_sec: full, manager, source: "web" };
   } catch {
-    return { battery: null, charging: false, full_in_sec: null, manager: null };
+    return { battery: null, charging: false, full_in_sec: null, manager: null, source: null };
   }
 }
 
 /** Report this browser to the signed-in account. Battery is pushed the moment it changes
- *  (browser events, or a 5 s read of the OS battery in the native app) plus a 20 s heartbeat. */
+ *  (browser events, or a 5 s read of the OS battery in the native app) plus a heartbeat
+ *  every 60 s (5 min under Data Saver) — so while Nexus is open, even with the phone's
+ *  screen off inside the installed app, readings stay about a minute fresh. A fully
+ *  closed app is suspended by iOS/Android; then only the background runner (~15 min,
+ *  OS-timed) reports, and the UI labels those readings' age honestly. */
 export function useHandsetReporter(userId: string | null) {
   useEffect(() => {
     if (!userId || typeof window === "undefined") return;
@@ -246,7 +275,7 @@ export function useHandsetReporter(userId: string | null) {
       battery = fresh.battery;
       charging = fresh.charging;
       full_in_sec = fresh.full_in_sec;
-      if (changed || force || Date.now() - lastWrite >= 20000) void push();
+      if (changed || force || Date.now() - lastWrite >= heartbeatMs()) void push();
     };
 
     const onBat = () => {
@@ -273,7 +302,7 @@ export function useHandsetReporter(userId: string | null) {
       if (document.hidden && !native) return;
       // Browsers fire battery events; the native app has none, so re-read the OS value.
       if (manager) {
-        if (Date.now() - lastWrite >= 20000) void push();
+        if (Date.now() - lastWrite >= heartbeatMs()) void push();
         return;
       }
       void readBattery().then((fresh) => take(fresh));
@@ -334,6 +363,13 @@ export async function pingOtherComputers() {
   const userId = useApp.getState().userId;
   if (!userId) return;
   await supabase.from("nexus_handsets").update({ ping_at: new Date().toISOString() }).eq("user_id", userId).eq("kind", "computer");
+}
+
+/** Set another of the owner's devices' link_url (e.g. a Nexus Link offer for a phone). Owner-only via RLS, same as renameDevice. */
+export async function setHandsetLinkUrl(deviceId: string, url: string | null) {
+  const userId = useApp.getState().userId;
+  if (!userId) return;
+  await supabase.from("nexus_handsets").update({ link_url: url }).eq("user_id", userId).eq("device_id", deviceId);
 }
 
 export async function clearHandsetLink() {

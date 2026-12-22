@@ -17,6 +17,7 @@ import NameTag from "@/components/ui/NameTag";
 import NotificationPanel, { NotificationBellButton } from "@/components/chat/NotificationPanel";
 import StatusTray from "@/components/chat/StatusTray";
 import DeviceBar from "@/components/phone/DeviceBar";
+import HomeWidgets from "@/components/phone/HomeWidgets";
 import GuideLauncher from "@/components/guide/GuideSheet";
 import type { ChatListItem } from "@/lib/types";
 import { emptySearchCopy, listPreviewAuthor } from "@/lib/hundred";
@@ -195,6 +196,7 @@ export default function HomeSidebar() {
       </div>
       <div className="car-extra">
         <DeviceBar />
+        <HomeWidgets />
         <GuideLauncher />
         <button
           type="button"
