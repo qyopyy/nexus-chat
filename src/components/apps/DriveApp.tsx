@@ -16,7 +16,11 @@ import {
   FolderSync,
   HardDrive,
   Image as ImageIcon,
+  ImagePlus,
+  Info,
+  LayoutGrid,
   Link2,
+  List as ListIcon,
   Mail,
   MoreVertical,
   Star,
@@ -30,6 +34,9 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { CoverEditor, DriveDetailsSheet, DriveMenu, DriveThumb, type DriveMenuItem } from "@/components/drive/DrivePieces";
+import { buildCoverMap, isHiddenDriveFile } from "@/lib/driveCovers";
+import { deleteCoverFor } from "@/lib/driveCoverActions";
 import { toast, useApp } from "@/store/app";
 import { cn } from "@/lib/utils";
 import { fmtBytes, fmtDuration, listShares, listVault, removeVault, updateVault, vaultIsUnlimited, vaultLimitLabel, vaultUsage, type VaultFile, type VaultShare } from "@/lib/protect";
@@ -74,52 +81,6 @@ const KindIcon = ({ f, className }: { f: VaultFile; className?: string }) => {
   const I = k === "video" ? FileVideo : k === "audio" ? FileAudio : k === "image" ? ImageIcon : FileText;
   return <I className={className} />;
 };
-
-// Lazy thumbnails for images (GIFs animate) and videos (first frame), loaded
-// only when a row scrolls near the viewport; signed URLs are cached per file.
-const thumbCache = new Map<string, string>();
-function DriveThumb({ f }: { f: VaultFile }) {
-  const kind = playableKind(f.name, f.mime);
-  const [url, setUrl] = useState<string | null>(() => thumbCache.get(f.id) ?? null);
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (url || (kind !== "image" && kind !== "video")) return;
-    const el = ref.current;
-    if (!el) return;
-    let dead = false;
-    const io = new IntersectionObserver(
-      (es) => {
-        if (!es.some((e) => e.isIntersecting)) return;
-        io.disconnect();
-        void (async () => {
-          const { supabase } = await import("@/lib/supabase");
-          const { data } = await supabase.storage.from("user-vault").createSignedUrl(f.path, 3600);
-          if (!dead && data?.signedUrl) {
-            thumbCache.set(f.id, data.signedUrl);
-            setUrl(data.signedUrl);
-          }
-        })();
-      },
-      { rootMargin: "240px" },
-    );
-    io.observe(el);
-    return () => {
-      dead = true;
-      io.disconnect();
-    };
-  }, [f.id, f.path, kind, url]);
-  return (
-    <span ref={ref} className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-hover">
-      {url && kind === "image" ? (
-        <img src={url} alt="" className="size-full object-cover" loading="lazy" />
-      ) : url && kind === "video" ? (
-        <video src={`${url}#t=0.1`} muted preload="metadata" playsInline className="size-full object-cover" aria-hidden />
-      ) : (
-        <KindIcon f={f} className="size-5 text-sky-300" />
-      )}
-    </span>
-  );
-}
 
 // ------------------------------------------------------------------ dropped folders
 type FsEntry = { isFile: boolean; isDirectory: boolean; name: string; file?: (cb: (f: File) => void, err?: (e: unknown) => void) => void; createReader?: () => { readEntries: (cb: (e: FsEntry[]) => void, err?: (e: unknown) => void) => void } };
@@ -185,9 +146,18 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const landed = useDrive((s) => s.landed);
   const active = transfers.filter((t) => t.state === "uploading" || t.state === "queued").length;
 
+  // Cover art (1.57.0): sidecars in the hidden ".covers" folder (see
+  // lib/driveCovers.ts) — mapped by audio id and kept out of the file lists.
+  const [coverMap, setCoverMap] = useState<Map<string, VaultFile>>(new Map());
+  const [view, setView] = useState<"list" | "grid">(() => {
+    try { return localStorage.getItem("nexus.drive.view.v1") === "grid" ? "grid" : "list"; } catch { return "list"; }
+  });
+  const [detailsFor, setDetailsFor] = useState<VaultFile | null>(null);
+  const [playCover, setPlayCover] = useState<string | null>(null);
   const load = useCallback(async () => {
     const [f, u] = await Promise.all([listVault(), vaultUsage()]);
-    setFiles(f);
+    setCoverMap(buildCoverMap(f));
+    setFiles(f.filter((x) => !isHiddenDriveFile(x)));
     setUsage(u);
   }, []);
   useEffect(() => {
@@ -247,7 +217,57 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   }, [files, path, q, sort, filter, stars]);
   const queue = useMemo(() => here.filter((f) => ["audio", "video"].includes(playableKind(f.name, f.mime))), [here]);
 
-  const openFile = (f: VaultFile) => setPlay({ kind: "file", f });
+  const openFile = (f: VaultFile) => {
+    setPlay({ kind: "file", f });
+    const cover = coverMap.get(f.id);
+    if (cover) void import("@/lib/driveCoverActions").then(({ coverUrl }) => coverUrl(cover)).then((u) => setPlayCover(u));
+    else setPlayCover(null);
+  };
+
+  /** Images the cover editor can pick from — Photos folder first. */
+  const coverImages = useMemo(() => {
+    const imgs = (files ?? []).filter((x) => x.mime?.startsWith("image/"));
+    return [...imgs.filter((x) => sameFolder(x.folder, "Photos")), ...imgs.filter((x) => !sameFolder(x.folder, "Photos"))];
+  }, [files]);
+
+  const toggleStar = (f: VaultFile) =>
+    setStars((prev) => {
+      const next = new Set(prev);
+      if (next.has(f.id)) next.delete(f.id);
+      else next.add(f.id);
+      try {
+        localStorage.setItem("nexus.drive.stars.v1", JSON.stringify([...next]));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+
+  /** Every row action lives in this one ⋯ menu (1.57.0). */
+  const menuItems = (f: VaultFile): DriveMenuItem[] => {
+    const items: DriveMenuItem[] = [
+      { icon: <Play className="size-4" />, label: "Open / play", onClick: () => openFile(f) },
+      { icon: <Info className="size-4" />, label: "Details", onClick: () => setDetailsFor(f) },
+      { icon: <Download className="size-4" />, label: "Download", onClick: () => void dl(f) },
+      { icon: <Mail className="size-4" />, label: "Email a copy", onClick: () => setEmailFor(f) },
+      { icon: <Share2 className="size-4" />, label: "Share link…", onClick: () => void openShare(f) },
+      {
+        icon: <Star className={cn("size-4", stars.has(f.id) && "fill-current text-amber-300")} />,
+        label: stars.has(f.id) ? "Unstar" : "Star",
+        onClick: () => toggleStar(f),
+      },
+      {
+        icon: isOffline(f.id) ? <CloudOff className="size-4" /> : <CloudDownload className="size-4" />,
+        label: isOffline(f.id) ? "Remove offline copy" : "Keep offline",
+        onClick: () => void toggleOfflineCopy(f, () => tick((n) => n + 1)),
+      },
+      { icon: <Pencil className="size-4" />, label: "Rename / move", onClick: () => setEditFor(f) },
+    ];
+    if (playableKind(f.name, f.mime) === "audio")
+      items.push({ icon: <ImagePlus className="size-4" />, label: coverMap.has(f.id) ? "Cover art…" : "Add cover art…", onClick: () => setDetailsFor(f) });
+    items.push({ icon: <Trash2 className="size-4" />, label: "Delete", danger: true, onClick: () => setDelFor(f) });
+    return items;
+  };
 
   return (
     <div
@@ -336,6 +356,27 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                   <option value="name">Name</option>
                   <option value="size">Largest</option>
                 </select>
+                <div className="flex items-center rounded-full bg-menu p-0.5" role="group" aria-label="View">
+                  {(
+                    [
+                      ["list", ListIcon, "List view"],
+                      ["grid", LayoutGrid, "Grid view"],
+                    ] as const
+                  ).map(([v, Icon, label]) => (
+                    <button
+                      key={v}
+                      onClick={() => {
+                        setView(v);
+                        try { localStorage.setItem("nexus.drive.view.v1", v); } catch { /* ignore */ }
+                      }}
+                      className={cn("grid size-8 place-items-center rounded-full", view === v ? "bg-accent text-white" : "text-sub hover:text-txt")}
+                      aria-label={label}
+                      aria-pressed={view === v}
+                    >
+                      <Icon className="size-4" />
+                    </button>
+                  ))}
+                </div>
                 <button onClick={() => setNewFolder("")} className={cn(quiet, "inline-flex items-center gap-1.5 !px-3")} aria-label="New folder">
                   <FolderPlus className="size-4" />
                 </button>
@@ -406,70 +447,41 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
 
               {files === null ? (
                 <p className="py-10 text-center text-sm text-sub">Loading…</p>
-              ) : (
+              ) : view === "list" ? (
                 <ul className="space-y-1.5" data-testid="file-list">
                   {!q && filter === "all" &&
                     folders.map((d) => (
                       <li key={d.path}>
                         <button onClick={() => setPath(d.path)} className="flex w-full items-center gap-3 rounded-2xl bg-menu px-3 py-2.5 text-left hover:bg-hover" data-testid="folder-row">
-                          <Folder className="size-5 text-amber-300" />
-                          <span className="min-w-0 flex-1 truncate font-semibold">{d.name}</span>
-                          <span className="text-xs text-sub">{d.count} file{d.count === 1 ? "" : "s"}</span>
+                          <Folder className="size-5 shrink-0 text-amber-300" />
+                          <span className="min-w-0 flex-1 font-semibold break-words [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">{d.name}</span>
+                          <span className="shrink-0 text-xs text-sub">{d.count} file{d.count === 1 ? "" : "s"}</span>
                         </button>
                       </li>
                     ))}
                   {here.map((f) => (
                     <li key={f.id} className="relative flex items-center gap-2 rounded-2xl bg-menu px-3 py-2" data-testid="file-row">
                       <button onClick={() => openFile(f)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Open ${f.title || f.name}`}>
-                        <DriveThumb f={f} />
+                        <DriveThumb f={f} cover={coverMap.get(f.id)} fallback={<KindIcon f={f} className="size-5 text-sky-300" />} />
                         <span className="min-w-0 flex-1">
-                          <b className="block truncate text-sm">{f.title || f.name}</b>
-                          <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-sub">
+                          <b className="block text-sm break-words [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">{f.title || f.name}</b>
+                          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-sub">
                             <span>{fmtBytes(f.bytes)}</span>
                             {f.duration_ms ? <span>{fmtDuration(f.duration_ms)}</span> : null}
-                            <span>{new Date(f.created_at).toLocaleDateString()}</span>
+                            <span>{new Date(f.created_at).toLocaleDateString([], { dateStyle: "medium" })}</span>
                             {q && f.folder && <span>in {f.folder}</span>}
+                            {stars.has(f.id) && <Star className="size-3 fill-current text-amber-300" />}
                             {isLossless(f.name, f.mime) && <span className="font-semibold text-amber-300">Lossless</span>}
                             {isOffline(f.id) && <span className="font-semibold text-emerald-400">Offline</span>}
                           </span>
                         </span>
                       </button>
-                      <button
-                        onClick={() =>
-                          setStars((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(f.id)) next.delete(f.id);
-                            else next.add(f.id);
-                            try {
-                              localStorage.setItem("nexus.drive.stars.v1", JSON.stringify([...next]));
-                            } catch {
-                              /* ignore */
-                            }
-                            return next;
-                          })
-                        }
-                        className={cn("grid size-9 shrink-0 place-items-center rounded-full", stars.has(f.id) ? "text-amber-300" : "text-sub hover:bg-hover")}
-                        aria-label={stars.has(f.id) ? `Unstar ${f.title || f.name}` : `Star ${f.title || f.name}`}
-                        aria-pressed={stars.has(f.id)}
-                      >
-                        <Star className={cn("size-4", stars.has(f.id) && "fill-current")} />
-                      </button>
-                      <button onClick={() => void openShare(f)} className="grid size-9 shrink-0 place-items-center rounded-full bg-accent/15 text-accent hover:bg-accent/25" aria-label={`Share link for ${f.title || f.name}`}>
-                        <Share2 className="size-4" />
-                      </button>
-                      <button onClick={() => setMenu(menu === f.id ? null : f.id)} className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-hover" aria-label="More actions" aria-expanded={menu === f.id}>
-                        <MoreVertical className="size-4" />
-                      </button>
-                      {menu === f.id && (
-                        <div className="absolute right-2 top-12 z-20 w-48 overflow-hidden rounded-2xl bg-chat py-1 text-sm shadow-xl ring-1 ring-black/30" role="menu">
-                          <MenuBtn icon={<Play className="size-4" />} onClick={() => (setMenu(null), openFile(f))}>Open / play</MenuBtn>
-                          <OfflineToggle f={f} onChange={() => (setMenu(null), tick((n) => n + 1))} />
-                          <MenuBtn icon={<Download className="size-4" />} onClick={() => (setMenu(null), void dl(f))}>Download</MenuBtn>
-                          <MenuBtn icon={<Mail className="size-4" />} onClick={() => (setMenu(null), setEmailFor(f))}>Email a copy</MenuBtn>
-                          <MenuBtn icon={<Pencil className="size-4" />} onClick={() => (setMenu(null), setEditFor(f))}>Rename / move</MenuBtn>
-                          <MenuBtn icon={<Trash2 className="size-4" />} danger onClick={() => (setMenu(null), setDelFor(f))}>Delete</MenuBtn>
-                        </div>
-                      )}
+                      <span className="relative shrink-0">
+                        <button onClick={() => setMenu(menu === f.id ? null : f.id)} className="grid size-9 place-items-center rounded-full hover:bg-hover" aria-label={`Actions for ${f.title || f.name}`} aria-expanded={menu === f.id}>
+                          <MoreVertical className="size-4" />
+                        </button>
+                        {menu === f.id && <DriveMenu items={menuItems(f)} onClose={() => setMenu(null)} />}
+                      </span>
                     </li>
                   ))}
                   {!here.length && !folders.length && (
@@ -478,6 +490,49 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                     </li>
                   )}
                 </ul>
+              ) : (
+                <div data-testid="file-grid">
+                  {!q && filter === "all" && folders.length > 0 && (
+                    <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      {folders.map((d) => (
+                        <button key={d.path} onClick={() => setPath(d.path)} className="flex items-center gap-2.5 rounded-2xl bg-menu px-3 py-3 text-left hover:bg-hover" data-testid="folder-row">
+                          <Folder className="size-6 shrink-0 text-amber-300" />
+                          <span className="min-w-0">
+                            <span className="block text-sm font-semibold break-words [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">{d.name}</span>
+                            <span className="text-[11px] text-sub">{d.count} file{d.count === 1 ? "" : "s"}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {here.map((f) => (
+                      <div key={f.id} className="relative overflow-hidden rounded-2xl bg-menu" data-testid="file-row">
+                        <button onClick={() => openFile(f)} className="block w-full text-left" aria-label={`Open ${f.title || f.name}`}>
+                          <DriveThumb f={f} cover={coverMap.get(f.id)} className="aspect-[4/3] w-full rounded-none" fallback={<KindIcon f={f} className="size-10 text-sky-300" />} />
+                          <span className="block px-3 pt-2.5 pb-3">
+                            <b className="block text-sm break-words [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">{f.title || f.name}</b>
+                            <span className="mt-1 block text-[11px] text-sub">
+                              {fmtBytes(f.bytes)} · {new Date(f.created_at).toLocaleDateString([], { dateStyle: "medium" })}
+                              {f.duration_ms ? ` · ${fmtDuration(f.duration_ms)}` : ""}
+                            </span>
+                          </span>
+                        </button>
+                        <span className="absolute top-1.5 right-1.5">
+                          <button onClick={() => setMenu(menu === f.id ? null : f.id)} className="grid size-9 place-items-center rounded-full bg-black/45 text-white hover:bg-black/65" aria-label={`Actions for ${f.title || f.name}`} aria-expanded={menu === f.id}>
+                            <MoreVertical className="size-4" />
+                          </button>
+                          {menu === f.id && <DriveMenu items={menuItems(f)} onClose={() => setMenu(null)} />}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {!here.length && !folders.length && (
+                    <p className="rounded-2xl bg-menu p-8 text-center text-sm text-sub">
+                      {q ? "Nothing matches that search." : "Nothing here yet. Tap Upload, or drop files and folders anywhere on this page."}
+                    </p>
+                  )}
+                </div>
               )}
             </>
           )}
@@ -491,7 +546,31 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
 
       {drag && <div className="pointer-events-none absolute inset-0 z-50 grid place-items-center border-4 border-dashed border-sky-400 bg-black/60 text-lg font-bold">Drop to upload to {path || "Drive"}</div>}
 
-      {play && <DrivePlayer key={play.kind === "file" ? play.f.id : play.url} onSavedCopy={() => void load()} item={play} list={queue} onPick={openFile} onClose={() => setPlay(null)} onShare={(f) => void openShare(f)} />}
+      {play && <DrivePlayer key={play.kind === "file" ? play.f.id : play.url} onSavedCopy={() => void load()} item={play} list={queue} onPick={openFile} onClose={() => setPlay(null)} onShare={(f) => void openShare(f)} coverUrl={playCover} />}
+      {detailsFor && (
+        <DriveDetailsSheet f={detailsFor} cover={coverMap.get(detailsFor.id)} onClose={() => setDetailsFor(null)}>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button onClick={() => { setDetailsFor(null); openFile(detailsFor); }} className="rounded-full bg-accent px-4 py-2 text-xs font-bold text-white">
+              Open / play
+            </button>
+            <button onClick={() => void dl(detailsFor)} className="rounded-full bg-hover px-4 py-2 text-xs font-bold hover:bg-active">
+              Download
+            </button>
+            <button onClick={() => { setDetailsFor(null); void openShare(detailsFor); }} className="rounded-full bg-hover px-4 py-2 text-xs font-bold hover:bg-active">
+              Share link…
+            </button>
+            <button onClick={() => { setDetailsFor(null); setEditFor(detailsFor); }} className="rounded-full bg-hover px-4 py-2 text-xs font-bold hover:bg-active">
+              Rename / move
+            </button>
+            <button onClick={() => { setDetailsFor(null); setDelFor(detailsFor); }} className="rounded-full bg-dnd/15 px-4 py-2 text-xs font-bold text-dnd">
+              Delete
+            </button>
+          </div>
+          {playableKind(detailsFor.name, detailsFor.mime) === "audio" && (
+            <CoverEditor f={detailsFor} cover={coverMap.get(detailsFor.id)} images={coverImages} onChanged={() => void load()} />
+          )}
+        </DriveDetailsSheet>
+      )}
       {shareFor && (
         <ShareDialog
           f={shareFor}
@@ -526,7 +605,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
             “{delFor.title || delFor.name}” will be deleted for good, and its share links stop working.
           </p>
           <div className="flex gap-2">
-            <button className={cn(btn, "bg-dnd text-white")} onClick={async () => ((await removeVault(delFor)) && (await removeOffline(delFor.id), toast("Deleted", "success"), void load()), setDelFor(null))}>
+            <button className={cn(btn, "bg-dnd text-white")} onClick={async () => ((await removeVault(delFor)) && (await deleteCoverFor(delFor.id, coverMap), await removeOffline(delFor.id), toast("Deleted", "success"), void load()), setDelFor(null))}>
               Delete forever
             </button>
             <button className={quiet} onClick={() => setDelFor(null)}>
@@ -546,46 +625,28 @@ async function dl(f: VaultFile) {
   else toast("Could not start the download", "error");
 }
 
-function MenuBtn({ icon, children, onClick, danger }: { icon: React.ReactNode; children: React.ReactNode; onClick: () => void; danger?: boolean }) {
-  return (
-    <button role="menuitem" onClick={onClick} className={cn("flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-hover", danger && "text-dnd")}>
-      {icon} {children}
-    </button>
-  );
-}
-
 // ------------------------------------------------------------------ keep offline
 const offCtl = new Map<string, AbortController>();
-function OfflineToggle({ f, onChange }: { f: VaultFile; onChange: () => void }) {
-  const on = isOffline(f.id);
-  return (
-    <MenuBtn
-      icon={on ? <CloudOff className="size-4" /> : <CloudDownload className="size-4" />}
-      onClick={async () => {
-        if (on) {
-          await removeOffline(f.id);
-          toast("Offline copy removed", "success");
-          return onChange();
-        }
-        if (!offlineSupported()) return toast("This browser can't keep files offline", "error");
-        const ctl = new AbortController();
-        offCtl.set(f.id, ctl);
-        toast(`Saving “${f.title || f.name}” for offline…`, "info");
-        onChange();
-        try {
-          await saveOffline(f, () => {}, ctl.signal);
-          toast("Ready offline", "success");
-        } catch (e) {
-          if (!ctl.signal.aborted) toast(e instanceof Error ? e.message : "Could not save offline", "error");
-        } finally {
-          offCtl.delete(f.id);
-          onChange();
-        }
-      }}
-    >
-      {on ? "Remove offline copy" : "Keep offline"}
-    </MenuBtn>
-  );
+async function toggleOfflineCopy(f: VaultFile, onChange: () => void) {
+  if (isOffline(f.id)) {
+    await removeOffline(f.id);
+    toast("Offline copy removed", "success");
+    return onChange();
+  }
+  if (!offlineSupported()) return toast("This browser can't keep files offline", "error");
+  const ctl = new AbortController();
+  offCtl.set(f.id, ctl);
+  toast(`Saving “${f.title || f.name}” for offline…`, "info");
+  onChange();
+  try {
+    await saveOffline(f, () => {}, ctl.signal);
+    toast("Ready offline", "success");
+  } catch (e) {
+    if (!ctl.signal.aborted) toast(e instanceof Error ? e.message : "Could not save offline", "error");
+  } finally {
+    offCtl.delete(f.id);
+    onChange();
+  }
 }
 
 function OfflineTab({ files, onOpen, onChange }: { files: VaultFile[]; onOpen: (f: VaultFile) => void; onChange: () => void }) {

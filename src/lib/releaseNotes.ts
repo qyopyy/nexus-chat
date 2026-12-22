@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.56.0",
+  version: "1.57.0",
   items: [
+    {
+      title: "Nexus Drive, redesigned — Proton Drive style 🗄️",
+      body: "Drive gets a whole new panel, modelled on Proton Drive: calm, spacious, and your FULL file names are always visible — names wrap over two lines instead of being cut down to “D…”. A breadcrumb top bar carries search, a List/Grid view switch and sorting; on desktop a sidebar holds My files, Recent, Shared and Starred plus the folder tree and a slim storage meter. Every row action — preview, play, details, download, share, email, rename, move, star, delete — now lives in one tidy ⋯ menu, checkboxes only appear when you hit Select, and tapping Details opens a side sheet with everything about the file. Grid view shows big thumbnails and posters. Everything you rely on is still there: the multi-file upload queue, auto-sort into Music/Stems/Photos/Media/Docs, sort-existing with undo, share links with password/background/expiry/download caps, previews, offline copies, folder sync and email-a-copy.",
+    },
+    {
+      title: "Cover art for your MP3s 🎨",
+      body: "Audio files in Drive can carry a cover: open a track's ⋯ menu → Cover art (or its Details sheet), pick an image or choose one from your Drive Photos, and it becomes the track's thumbnail in Drive lists and grids — and the artwork in the player. Covers are stored as small sidecar files in a hidden “.covers” folder, linked to the track by id, so renaming or moving the track never loses its art; deleting the track removes its cover too. For MP3s there's also “Embed into MP3 copy”: it writes the cover into the file itself (a proper ID3 APIC frame, other tags preserved) and saves it as a new “name (cover).mp3” — the original is never touched.",
+    },
     {
       title: "Drive auto-sort: files file themselves 🗂️",
       body: "With Auto-detect uploads, loose files added at the Drive root now land where they belong — audio in Music, stems in Stems, images in Photos, video in Media, documents and archives in Docs — in both the Drive app and Studio Drive. The upload queue shows each file's destination before it lands and the finished toast groups by folder. Already have a messy root? “Sort root files” files everything loose in one go (folder labels only, nothing re-uploads) with an Undo. Browsing inside a folder — or dropping a whole folder tree — always keeps your structure, and the Auto-sort switch lives in Upload options (Drive app toolbar too).",
