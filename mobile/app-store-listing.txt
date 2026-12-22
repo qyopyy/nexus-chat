@@ -32,7 +32,7 @@ CHAT & COMMUNITIES
 • Instant messaging with friends and servers
 • Voice and video calls
 • Share photos, files, and links
-• Stay in sync across iPhone, Android, and the web
+• Stay in sync across iPhone, iPad, and the web
 
 WUMP — LIVE PLACES
 • Share your Live pin with friends or family when you choose
@@ -50,7 +50,7 @@ BUILT-IN BROWSER
 • Shields and private DNS options for safer browsing
 
 ONE ACCOUNT, EVERYWHERE
-• Same login on web, iPhone, and Android
+• Same login on web, iPhone, and iPad
 • Your chats, friends, and apps travel with you
 
 PRIVACY YOU CONTROL
@@ -209,7 +209,7 @@ Suggested caption order (5–8 frames):
   5. Music — listen inside your social home
   6. Nexus Link — your link-in-bio, your style
   7. Browser & tools — search and create without switching apps
-  8. One account — web, iPhone, Android
+  8. One account — web, iPhone, iPad
 
 App Preview video (optional, 15–30s): open Nexus → open a chat → start a call → toggle Wump Live → open music.
 

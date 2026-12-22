@@ -14,9 +14,12 @@ What it does:
   2. Uses the `xcodeproj` Ruby gem (bundled with CocoaPods on macOS runners) to add
      the plugin file to the App target, create the NexusWidget app-extension target,
      embed it in the app, and point both targets at their App Group entitlements.
+     The widget's PrivacyInfo.xcprivacy is copied with the sources and added to
+     the extension's resources (it reads the App Group UserDefaults suite).
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -46,10 +49,14 @@ end
 # Widget extension target
 widget = project.new_target(:app_extension, 'NexusWidget', :ios, '15.0', nil, :swift)
 wgroup = project.main_group.new_group('NexusWidget', 'NexusWidget')
-%w[NexusWidget.swift Info.plist NexusWidget.entitlements].each do |name|
+%w[NexusWidget.swift Info.plist NexusWidget.entitlements PrivacyInfo.xcprivacy].each do |name|
   wgroup.new_reference(name)
 end
 widget.add_file_references([wgroup.files.find { |f| f.path.to_s.end_with?('.swift') }].compact)
+# The widget reads the App Group UserDefaults suite (required-reason API), so its
+# privacy manifest must land in the extension bundle (ITMS-91053).
+privacy_ref = wgroup.files.find { |f| f.path.to_s.end_with?('PrivacyInfo.xcprivacy') }
+widget.resources_build_phase.add_file_reference(privacy_ref) if privacy_ref
 widget.build_configurations.each do |cfg|
   cfg.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'WIDGET_BUNDLE_ID'
   cfg.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'NexusWidget/NexusWidget.entitlements'
@@ -72,20 +79,27 @@ puts 'widget wired'
 """.replace("WIDGET_BUNDLE_ID", WIDGET_BUNDLE)
 
 
+def _package_version() -> str:
+    try:
+        return str(json.loads((ROOT / "package.json").read_text())["version"])
+    except Exception:  # noqa: BLE001 — fall back to the current shell version
+        return "1.48.0"
+
+
 def ios() -> bool:
     app_dir = ROOT / "ios" / "App"
     proj = app_dir / "App.xcodeproj"
     if not proj.is_dir() or not (app_dir / "App" / "AppDelegate.swift").is_file():
         print("iOS project files not found")
         return False
-    version = os.environ.get("APP_VERSION", "1.47.0")
+    version = os.environ.get("APP_VERSION") or _package_version()
     try:
         # 1) copy sources in
         shutil.copy2(SRC / "NexusWidgetPlugin.swift", app_dir / "App" / "NexusWidgetPlugin.swift")
         shutil.copy2(SRC / "App.entitlements", app_dir / "App" / "App.entitlements")
         wdir = app_dir / "NexusWidget"
         wdir.mkdir(exist_ok=True)
-        for name in ("NexusWidget.swift", "Info.plist", "NexusWidget.entitlements"):
+        for name in ("NexusWidget.swift", "Info.plist", "NexusWidget.entitlements", "PrivacyInfo.xcprivacy"):
             shutil.copy2(SRC / "NexusWidget" / name, wdir / name)
         # 2) patch the project with the xcodeproj gem
         rb = ROOT / "scripts" / ".enable-widget.rb"
