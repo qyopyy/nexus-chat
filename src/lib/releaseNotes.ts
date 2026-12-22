@@ -6,8 +6,20 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.55.0",
+  version: "1.56.0",
   items: [
+    {
+      title: "Drive auto-sort: files file themselves 🗂️",
+      body: "With Auto-detect uploads, loose files added at the Drive root now land where they belong — audio in Music, stems in Stems, images in Photos, video in Media, documents and archives in Docs — in both the Drive app and Studio Drive. The upload queue shows each file's destination before it lands and the finished toast groups by folder. Already have a messy root? “Sort root files” files everything loose in one go (folder labels only, nothing re-uploads) with an Undo. Browsing inside a folder — or dropping a whole folder tree — always keeps your structure, and the Auto-sort switch lives in Upload options (Drive app toolbar too).",
+    },
+    {
+      title: "Studio home: activity, pins, notes & sound 🎛️",
+      body: "The Studio dashboard grows a creator home block: quick actions (upload video, new release, Drive, Acetate, export), a recent-activity feed merging your newest videos, releases and Drive files, Drive storage-by-kind bars, Acetate projects you can pin to the top (kept on your device), session notes that save as you type, and an EQ preset + headphone-profile quick switch wired to the same player settings Acetate uses. Export studio data downloads it all as JSON.",
+    },
+    {
+      title: "Admin: a whole Manage tab 🛡️",
+      body: "Staff get a new Manage tab in the Admin Panel: a searchable user directory (role, status and joined filters) with a detail drawer — profile, stats, devices, reports — rank changes that can never exceed your own rank (the founder is untouchable), timed or permanent suspensions with reasons, unsuspend, forced username resets, profile resets, staff notes, audit-log warnings, a recent-messages quick view, and per-user data exports that are themselves audit-logged. Plus a live online list, signup and message charts, the oldest-open reports, a broadcast announcement composer, a word-filter chip editor, the registrations open/closed switch, a release publisher helper, and a server list manager.",
+    },
     {
       title: "Nexus Snap Pro: 20 camera upgrades 📸",
       body: "The Snap camera gains a Pro toolbox (the wand button): a live RGB histogram with exposure hints, Beauty skin-smoothing and Night boost baked into the photo, a simulated Portrait blur (centre sharp, edges soft), burst mode (3/5/10 frames — the rest save themselves), a photobooth that stitches 4 counted-down frames into one classic strip, and draggable emoji stickers that are burned into the shot exactly where you place them. Selfies get true view — the preview now matches the Natural/Mirrored setting — plus a 5-second timer and the Gram-ready 4:5 ratio.",

@@ -64,6 +64,7 @@ import BulkTakedown from "@/components/music/BulkTakedown";
 import TakedownTracker from "@/components/music/TakedownTracker";
 import ContentId from "@/components/protect/ContentId";
 import Licenses, { LicensesCard } from "./Licenses";
+import StudioHomeExtras from "./StudioHomeExtras";
 import Defender from "@/components/protect/Defender";
 import Checkmark from "@/components/protect/Checkmark";
 import MyVault from "@/components/protect/Vault";
@@ -417,6 +418,9 @@ function Dashboard() {
       </div>
       <div className="mb-5">
         <LicensesCard />
+      </div>
+      <div className="mb-5">
+        <StudioHomeExtras />
       </div>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {videos && videos.length === 0 ? (

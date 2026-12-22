@@ -1,5 +1,28 @@
 # Changelog
 
+## December 22, 2026 — Drive auto-sort, Studio home extras, Admin Manage ×20 (1.56.0)
+
+Martin asked for Drive auto-detect/auto-sort by file type, more Studio updates, and 20 admin panel features including admin user management. No migration (existing admin RPCs/tables only), no new secrets/env, mobile shell stays 1.48.0. New pure libs `src/lib/driveAutoSort.ts` (8 tests), `src/lib/studioHome.ts` (5 tests) and `src/lib/adminManage.ts` (10 tests) carry the logic.
+
+**Part A — Drive auto-sort.**
+- **Classifier.** `classifyUpload({name, mime, kind, relPath})`: explicit stem kind, a `stems` path segment, or a conservative stem marker in the name (audio/archives only) → **Stems**; contract kind → **Docs**; audio → **Music**; image → **Photos** (the one canonical image folder name, matching the existing `PHOTOS_FOLDER`); video → **Media**; documents/archives (pdf/doc/txt/md/csv/xls/ppt/epub/zip/…) → **Docs**; anything else → `null` (stays where it was dropped). Matches the existing filter-chip taxonomy (Music/Stems/Media/Docs + Photos).
+- **Routing.** `routeUploadFolder`: an explicit folder (browsing inside one, or a dropped folder tree's structure) always wins; only loose files at the root are re-routed, and only with Auto-sort on. Wired into BOTH surfaces: Studio Drive (`Vault.tsx` — routes per file inside the multi-upload queue, dedupe is now per destination folder, queue rows show "→ Folder", the settled toast groups by folder via `folderSummaryText`) and the Drive app (`DriveApp.tsx` — routes before the TUS queue, whose transfers list already shows each file's folder). Auto-sort toggle: in Vault's Upload options (enabled with "Upload as: Auto-detect", default ON) and as a toolbar chip in the Drive app; both persist to the shared `nexus.drive.autosort.v1` key.
+- **Sort existing files.** `planRootSort` proposes metadata-only moves for classifiable root files. Studio Drive gets a "Sort N root files" button → grouped confirm dialog → sequential `updateVault` folder moves → undo bar (30 s). The Drive app gets the same action with a confirm + undo strip.
+
+**Part B — Studio home extras** (new `StudioHomeExtras` block on the dashboard, under Licenses):
+1. **Recent activity** — newest videos, releases and Drive files merged into one feed (`recentActivity`).
+2. **Quick actions** — Upload video, New release, Open Drive, Open Acetate, Export studio data.
+3. **Storage-by-kind chart** — Drive bytes/counts grouped by the auto-sort classifier as CSS bars (`storageByKind`).
+4. **Acetate project pinning** — pin projects to the top of the Studio home list (on-device pins, labelled).
+5. **Session notes** — textarea persisted on-device as you type, included in the export.
+6. **EQ/headphone quick switch** — EQ on/off, preset select (incl. Grammy Award Master) and headphone profile, bound to the real Acetate player store.
+7. **Export studio data** — JSON download (pins, note, EQ prefs, activity, storage summary).
+
+**Part C — Admin Manage tab ×20** (new `AdminManage.tsx`, tab "Manage", rank 2+; authority = strictly-below-you, founder untouchable, server re-checks):
+1. User directory (search + role/status/joined filters + sorts, on `admin_list_users`). 2. User detail drawer (profile/stats, devices via `nexus_handsets` fail-soft, report history). 3. Rank change (`admin_set_role`, options strictly below caller). 4. Suspend with duration presets + reason (`admin_ban_until` / `admin_ban`). 5. Unsuspend (`admin_unban`). 6. Force username reset (`admin_set_username`). 7. Clear avatar/banner/status (`admin_reset_profile` — also clears bio/decoration, labelled). 8. Staff notes (log_admin attempt + on-device record, each note marked which). 9. Warn user (audit-log via log_admin, plainly labelled "member not notified — no staff-notice inbox yet"). 10. Content quick view (their recent messages, rank 3+, jump links). 11. Live online list (`user_presence`, 5-min window). 12. Signups chart 7/30d. 13. Message volume chart. 14. Reports SLA — oldest-open list with 24h breach chips (the full SLA board already lives in Ops; not duplicated). 15. Broadcast announcement composer (`site_notices`, rank 3+, distinct from the incident banner). 16. Word-filter chip editor on `site_settings.blocked_words`. 17. Release publisher helper (releaseNotes snippet generator + copy, `announce_release` build recorder; notes still ship in code — labelled). 18. Server list manager (member counts; delete rank 4+ with name-typed double confirm; DB refusals surfaced). 19. Registration open/closed toggle (`signups_open` via `admin_update_site_settings` — a real server-side switch). 20. Per-user data export (rank 4+, JSON; the export itself is audit-logged via log_admin first and the payload records whether that write landed).
+- `log_admin` has no explicit grant in its migration, so notes/warns/exports try it and fall back honestly (on-device + labelled) if the RPC refuses.
+- Tests: driveAutoSort 8, studioHome 5, adminManage 10 (classifier precedence incl. stem-vs-music traps, routing, sort plans, directory filters, rank authority, suspend presets, presence, charts, notes, export, word list). Typecheck, full suite and production build pass (see PR notes for counts).
+
 ## December 22, 2026 — Nexus Snap: 20 camera features (1.55.0)
 
 Martin asked for 20 more features in the Nexus Snap camera. No migration, no new secrets/env, mobile shell stays 1.48.0. New pure lib `src/lib/snapPro.ts` (15 tests) carries the logic; the camera, gallery and settings wire it in.
