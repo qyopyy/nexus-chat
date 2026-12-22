@@ -9,7 +9,7 @@ const manifest = JSON.parse(readFileSync(join(root, "public", "manifest.webmanif
   name: string;
   short_name: string;
   display: string;
-  icons: { src: string; sizes: string; purpose?: string }[];
+  icons: { src: string; sizes: string; purpose?: string; type?: string }[];
 };
 
 test("PWA manifest installs as Nexus - Chat, not the stale PlayGTA name", () => {
@@ -19,10 +19,10 @@ test("PWA manifest installs as Nexus - Chat, not the stale PlayGTA name", () => 
   assert.equal(manifest.display, "standalone");
 });
 
-test("manifest icons are the Nexus set (192/512 + maskable) and exist on disk", () => {
-  const bySize = new Map(manifest.icons.map((i) => [i.sizes, i]));
-  assert.ok(bySize.has("192x192"), "192 icon present");
-  assert.ok(bySize.has("512x512"), "512 icon present");
+test("manifest icons are the Nexus set (large PNG + maskable) and exist on disk", () => {
+  const png = manifest.icons.filter((i) => i.type === "image/png" || i.src.endsWith(".png"));
+  assert.ok(png.length >= 1, "PNG icon present");
+  assert.ok(png.every((i) => i.src === "/icon-1024.png"), "PNG icons use the Nexus artwork");
   assert.ok(manifest.icons.some((i) => i.purpose === "maskable"), "maskable icon present");
   for (const icon of manifest.icons) {
     assert.ok(existsSync(join(root, "public", icon.src.replace(/^\//, ""))), `${icon.src} exists`);
