@@ -114,9 +114,20 @@ jobs:
             exit 1
           fi
 
+          # Diagnostics: the decoded profile must be byte-identical to the
+          # file created in the Apple Developer portal (12,129 bytes,
+          # md5 7bb47da525c11e797a857a69071e1277). If this differs, the
+          # APPLE_PROVISION_PROFILE_BASE64 secret is corrupted.
+          echo "Decoded profile size: $(wc -c < "$PROFILE_PATH") bytes, md5: $(md5 -q "$PROFILE_PATH" 2>/dev/null || md5sum "$PROFILE_PATH" | awk '{print $1}')"
+
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
           cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          # Modern Xcode (16+) reads profiles from the UserData directory;
+          # install in both places so the profile manager finds it either way.
+          mkdir -p "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          cp "$PROFILE_PATH" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
           cp "$PROFILE_PATH" "$RUNNER_TEMP/embedded.mobileprovision"
+          ls -la "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
 
           # Optional NexusWidget profile — installed the same way when provided.
           if [ -n "$WIDGET_PROFILE_B64" ]; then
