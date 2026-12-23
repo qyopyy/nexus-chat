@@ -70,6 +70,7 @@ jobs:
       - name: Import certificate + provisioning profile
         env:
           CERT_B64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          NEW_CERT_B64: ${{ secrets.NEW_APPLE_CERTIFICATE }}
           CERT_PW: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           PROFILE_B64: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64 }}
           PROFILE_URL: ${{ vars.PROFILE_URL }}
@@ -85,7 +86,16 @@ jobs:
           KEYCHAIN="$RUNNER_TEMP/app-signing.keychain-db"
           KEYCHAIN_PW="$(openssl rand -base64 32)"
 
-          echo "$CERT_B64" | base64 -d > "$CERT_PATH"
+          # Prefer NEW_APPLE_CERTIFICATE when present: the profile was built
+          # against the Nov 2026 distribution cert (SHA-1 5C5D…E510), while
+          # APPLE_CERTIFICATE_BASE64 holds a different cert with the same
+          # name (SHA-1 7C12…C297) — Xcode matches by fingerprint, not name.
+          if [ -n "${NEW_CERT_B64:-}" ]; then
+            echo "Using NEW_APPLE_CERTIFICATE for the signing identity"
+            echo "$NEW_CERT_B64" | base64 -d > "$CERT_PATH"
+          else
+            echo "$CERT_B64" | base64 -d > "$CERT_PATH"
+          fi
           # Preferred source: the PROFILE_URL repo variable points at a
           # byte-exact base64 copy of the profile (the secret-edit form has
           # twice corrupted this 16 KB value during paste, same length but
@@ -183,6 +193,19 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PW" "$KEYCHAIN"
 
           security find-identity -v -p codesigning "$KEYCHAIN"
+
+          # Fail fast if the imported identity is not the certificate the
+          # provisioning profile was built for (Xcode matches by SHA-1
+          # fingerprint; a same-named renewed cert fails only at Archive
+          # with a confusing message otherwise).
+          plutil -extract DeveloperCertificates.0 raw -o - "$RUNNER_TEMP/profile.plist" | base64 -d > "$RUNNER_TEMP/profile-cert.cer"
+          PROFILE_CERT_SHA1=$(openssl x509 -inform DER -in "$RUNNER_TEMP/profile-cert.cer" -fingerprint -sha1 -noout | sed 's/^.*=//; s/://g')
+          echo "Provisioning profile certificate SHA-1: $PROFILE_CERT_SHA1"
+          if ! security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "$PROFILE_CERT_SHA1"; then
+            echo "::error::The imported signing certificate does not match the provisioning profile's certificate ($PROFILE_CERT_SHA1). Replace the certificate secret with the .p12 whose certificate is inside the profile."
+            exit 1
+          fi
+          echo "Signing identity matches the provisioning profile's certificate."
 
       - name: Read app version
         run: echo "APP_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
