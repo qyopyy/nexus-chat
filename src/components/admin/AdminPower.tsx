@@ -23,6 +23,8 @@ export default function AdminPower({ rank }: { rank: number }) {
   return (
     <div className="space-y-4">
       <StorageDashboard rank={rank} />
+      <QuotaCleanupAssistant rank={rank} />
+      <FeatureFlagsPanel rank={rank} />
       <IncidentControl rank={rank} />
       <BackupChecker />
       <ReleaseDayChecklist />
@@ -254,6 +256,232 @@ function ReleaseDayChecklist() {
         })}
       </ul>
       <button onClick={() => { setDone({}); try { localStorage.removeItem(RELEASE_KEY); } catch { /* ignore */ } }} className={smallBtn}>Reset for the next release</button>
+    </section>
+  );
+}
+
+// ─────────────────── quota cleanup assistant + orphan reaper (slate 2026-12-23) ───────────────────
+
+import { cleanupPlan, fmtBytes, overLimitUsers, storageVerdict, type StorageUserRow as QUserRow } from "@/lib/quotaCleanup";
+import { Eraser, FileSearch } from "lucide-react";
+
+type BreakdownRow = { kind: string; bytes: number; files: number };
+type OrphanRow = { path: string; bytes: number; created_at: string; reason: string };
+type OrphanPayload = { total_objects: number; total_bytes: number; rows: OrphanRow[] };
+
+function QuotaCleanupAssistant({ rank }: { rank: number }) {
+  const [users, setUsers] = useState<QUserRow[]>([]);
+  const [kinds, setKinds] = useState<BreakdownRow[]>([]);
+  const [overview, setOverviewQ] = useState<{ default_bytes: number; total_bytes: number } | null>(null);
+  const [orphans, setOrphans] = useState<OrphanRow[] | null>(null);
+  const [orphanTotals, setOrphanTotals] = useState<{ objects: number; bytes: number } | null>(null);
+  const [orphanNote, setOrphanNote] = useState("");
+  const [loaded, setLoaded] = useState(false);
+
+  const load = useCallback(async () => {
+    const [o, u, b, orph] = await Promise.all([
+      supabase.rpc("admin_storage_overview"),
+      supabase.rpc("admin_storage_users", { p_search: "", p_limit: 200 }),
+      supabase.rpc("admin_storage_breakdown"),
+      supabase.rpc("admin_storage_orphans", { p_limit: 500 }),
+    ]);
+    if (!o.error && o.data) setOverviewQ(o.data as { default_bytes: number; total_bytes: number });
+    if (!u.error) {
+      const ov = (!o.error && o.data ? o.data : null) as { default_bytes: number } | null;
+      const def = ov && ov.default_bytes > 0 ? ov.default_bytes : null;
+      setUsers(
+        ((u.data ?? []) as { id: string; username: string; used_bytes: number; files?: number; limit_bytes: number | null }[]).map((r) => ({
+          user_id: r.id,
+          username: r.username,
+          bytes: Number(r.used_bytes) || 0,
+          files: Number(r.files) || 0,
+          limit_bytes: r.limit_bytes !== null && r.limit_bytes !== undefined ? (r.limit_bytes > 0 ? r.limit_bytes : null) : def,
+          unlimited: r.limit_bytes === 0,
+        })),
+      );
+    }
+    if (!b.error && b.data) {
+      const bd = b.data as { by_kind?: BreakdownRow[] };
+      setKinds((bd.by_kind ?? []).map((k) => ({ kind: k.kind, bytes: Number(k.bytes) || 0, files: Number(k.files) || 0 })));
+    }
+    if (!orph.error && orph.data) {
+      const payload = orph.data as OrphanPayload;
+      setOrphans(payload.rows ?? []);
+      setOrphanTotals({ objects: Number(payload.total_objects) || 0, bytes: Number(payload.total_bytes) || 0 });
+      setOrphanNote("");
+    } else {
+      setOrphans(null);
+      setOrphanTotals(null);
+      setOrphanNote("The breakdown/orphan RPCs arrive with the Dec 23 slate migration — until it's applied, this assistant works from the overview numbers only.");
+    }
+    setLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (rank >= 3) void load();
+  }, [rank, load]);
+
+  const orphanSummary = useMemo(
+    () => (orphanTotals ? { total_objects: orphanTotals.objects, total_bytes: orphanTotals.bytes } : null),
+    [orphanTotals],
+  );
+  const plan = useMemo(
+    () =>
+      cleanupPlan({
+        totalBytes: overview?.total_bytes ?? 0,
+        orphans: orphanSummary,
+        users,
+        byKind: kinds,
+        defaultBytes: overview && overview.default_bytes > 0 ? overview.default_bytes : null,
+      }),
+    [overview, orphanSummary, users, kinds],
+  );
+  const over = useMemo(() => overLimitUsers(users), [users]);
+
+  if (rank < 3) return null;
+  return (
+    <>
+      <section className={card}>
+        <h3 className="flex items-center gap-2 font-bold">
+          <Eraser className="size-4 text-emerald-300" /> Supabase quota cleanup assistant
+          <button onClick={() => void load()} className={cn(smallBtn, "ml-auto")}>
+            Re-scan
+          </button>
+        </h3>
+        <p className="mt-1 text-sm text-sub">{loaded ? storageVerdict(overview?.total_bytes ?? 0, orphanSummary, over.length) : "Scanning storage…"}</p>
+        {orphanNote && <p className="mt-1 text-xs text-amber-200/90">{orphanNote}</p>}
+        {kinds.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {kinds.map((k) => (
+              <span key={k.kind} className="rounded-full bg-black/25 px-2.5 py-1 text-xs font-semibold">
+                {k.kind}: {fmtBytes(k.bytes)} · {k.files.toLocaleString()} files
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="mt-3 space-y-2">
+          {plan.map((s, i) => (
+            <div key={s.id} className="flex items-start gap-3 rounded-xl bg-black/20 px-3 py-2.5">
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-400/20 text-xs font-black text-emerald-300">{i + 1}</span>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-bold">
+                  {s.title} {s.bytes > 0 && <span className="text-emerald-300">· frees ~{fmtBytes(s.bytes)}</span>}
+                </div>
+                <p className="text-xs text-sub">{s.detail}</p>
+              </div>
+            </div>
+          ))}
+          {loaded && plan.length === 0 && <p className="text-sm text-sub">Nothing to clean — storage is healthy.</p>}
+        </div>
+        <p className="mt-2 text-xs text-sub">
+          Context: Supabase warned the org is over its plan quota (projects restricted from 2027-01-08 if it stays over). This assistant only advises — deletions happen in the Supabase dashboard, never automatically.
+        </p>
+      </section>
+
+      <section className={card}>
+        <h3 className="flex items-center gap-2 font-bold">
+          <FileSearch className="size-4 text-rose-300" /> Orphan storage reaper — report
+        </h3>
+        {orphans === null ? (
+          <p className="mt-1 text-sm text-sub">Waiting on the slate migration RPC (<code>admin_storage_orphans</code>). Nothing is deleted by this panel — ever.</p>
+        ) : orphans.length === 0 ? (
+          <p className="mt-1 text-sm text-sub">No orphaned objects found — every storage object has a Drive row. 🎉</p>
+        ) : (
+          <>
+            <p className="mt-1 text-sm text-sub">
+              {orphanTotals?.objects ?? orphans.length} object{(orphanTotals?.objects ?? orphans.length) === 1 ? "" : "s"} · {fmtBytes(orphanSummary?.total_bytes ?? 0)} reclaimable
+              {orphans.length < (orphanTotals?.objects ?? 0) ? ` (largest ${orphans.length} listed)` : ""}. Delete these paths in Supabase → Storage → user-vault after double-checking.
+            </p>
+            <div className="mt-2 max-h-56 space-y-1 overflow-y-auto pr-1">
+              {orphans.map((r) => (
+                <div key={r.path} className="flex items-center gap-2 rounded-lg bg-black/20 px-2.5 py-1.5 font-mono text-[11px]">
+                  <span className="min-w-0 flex-1 truncate" title={r.path}>
+                    {r.path}
+                  </span>
+                  <span className="shrink-0 font-sans text-sub">{r.reason}</span>
+                  <span className="shrink-0 font-bold">{fmtBytes(Number(r.bytes) || 0)}</span>
+                </div>
+              ))}
+            </div>
+            <button
+              className={cn(smallBtn, "mt-3")}
+              onClick={() => {
+                const text = orphans.map((r) => `${r.path}\t${r.bytes}\t${r.reason}`).join("\n");
+                void navigator.clipboard?.writeText(`Orphaned storage objects (${orphans.length}, ${fmtBytes(orphanSummary?.total_bytes ?? 0)})\n${text}`);
+                toast("Orphan report copied", "success");
+              }}
+            >
+              Copy report
+            </button>
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+// ─────────────────── feature-flag panel (slate 2026-12-23) ───────────────────
+
+import { featureFlags, loadFeatureFlags, type FeatureFlags } from "@/lib/featureFlags";
+import { Flag } from "lucide-react";
+
+const FLAG_META: { key: keyof FeatureFlags; label: string; hint: string }[] = [
+  { key: "phone_link", label: "Phone Link", hint: "Device pairing + handset features" },
+  { key: "locator", label: "Locator", hint: "Friend location sharing surface" },
+  { key: "live_stage", label: "Live stage", hint: "Stage channels and live rooms" },
+  { key: "vault_uploads", label: "Drive uploads", hint: "Turning this off blocks new vault uploads app-wide" },
+  { key: "format_convert", label: "Format converter", hint: "In-app media conversion tools" },
+  { key: "soundcloud_import", label: "SoundCloud import", hint: "Import tracks from SoundCloud links" },
+  { key: "link_import", label: "Link import", hint: "Import media from pasted links" },
+  { key: "distribution_panel", label: "Distribution panel", hint: "The distribution hub in the sidebar" },
+];
+
+function FeatureFlagsPanel({ rank }: { rank: number }) {
+  const [flags, setFlags] = useState<FeatureFlags>(() => featureFlags());
+  const [busy, setBusy] = useState<string>("");
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    void loadFeatureFlags().then((f) => setFlags({ ...f }));
+  }, []);
+  if (rank < 3) return null;
+  const toggle = async (key: keyof FeatureFlags, on: boolean) => {
+    setBusy(key);
+    const { error } = await supabase.rpc("admin_set_feature_flag", { p_key: key, p_on: on });
+    setBusy("");
+    if (error) {
+      setNote("Flag writes arrive with the Dec 23 slate migration (admin_set_feature_flag) — until it's applied, flags are read-only here.");
+      toast("Couldn't save that flag yet", "error");
+      return;
+    }
+    setFlags((f) => ({ ...f, [key]: on }));
+    setNote("");
+    toast(`${key} turned ${on ? "ON" : "OFF"} for everyone`, "success");
+  };
+  return (
+    <section className={card}>
+      <h3 className="flex items-center gap-2 font-bold">
+        <Flag className="size-4 text-violet-300" /> Feature flags
+      </h3>
+      <p className="mt-1 text-xs text-sub">Kill switches for whole surfaces. Changes apply to everyone on their next flag refresh (~15 s) and are written to the audit log.</p>
+      {note && <p className="mt-1 text-xs text-amber-200/90">{note}</p>}
+      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+        {FLAG_META.map(({ key, label, hint }) => (
+          <div key={key} className="flex items-center gap-3 rounded-xl bg-black/20 px-3 py-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-bold">{label}</div>
+              <div className="truncate text-xs text-sub">{hint}</div>
+            </div>
+            <button
+              role="switch"
+              aria-checked={flags[key]}
+              disabled={busy === key}
+              onClick={() => void toggle(key, !flags[key])}
+              className={cn("relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-40", flags[key] ? "bg-emerald-500" : "bg-white/20")}
+            >
+              <span className={cn("absolute top-0.5 size-5 rounded-full bg-white transition-all", flags[key] ? "left-[22px]" : "left-0.5")} />
+            </button>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

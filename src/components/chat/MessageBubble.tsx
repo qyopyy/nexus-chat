@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Bookmark, Check, CheckCheck, Clock, Copy, Download, FileText, Flag, Forward, HardDrive, Link2, Lock, Pencil, Pin, Reply, SmilePlus, Sparkles, Trash2 } from "lucide-react";
+import { Bookmark, Check, CheckCheck, Clock, Copy, Download, FileText, Flag, Forward, HardDrive, Languages, Link2, Lock, Pencil, Pin, Reply, SmilePlus, Sparkles, Trash2 } from "lucide-react";
 import { copyFailedMessage } from "@/lib/hundred";
 import { openReport } from "@/lib/adminTools";
 import { usePrefs } from "@/lib/prefs";
@@ -26,6 +26,7 @@ import Avatar from "@/components/ui/Avatar";
 import { EmojiText } from "@/components/ui/CustomEmoji";
 import Sheet, { SheetGroup, SheetItem } from "@/components/ui/Sheet";
 import VoicePlayer from "./VoicePlayer";
+import { TRANSLATE_CHANGED_EVENT, detectLanguage, myLanguage, translateEnabledFor, translateSupported, translateText } from "@/lib/chatTranslate";
 import { AttachDownloadButton } from "./AttachViewer";
 import MessageVeil from "./MessageVeil";
 import { POLL_RE } from "@/lib/polls";
@@ -75,6 +76,66 @@ export function isVoice(m: Pick<Message, "attachment_type" | "attachment_name">)
 /** Discord-style markup, colors, spoilers, timed vanish spans */
 function Linkified({ text, createdAt }: { text: string; createdAt?: string }) {
   return <FormattedText text={text} createdAt={createdAt} />;
+}
+
+/**
+ * Per-chat translation (slate 2026-12-23): when translation is on for this
+ * conversation, a message in another language is translated on-device
+ * (Chrome's Translator API) with a one-tap show-original. Unsupported
+ * browsers and same-language messages render exactly as before.
+ */
+function TranslatedText({ conversationId, text, mine, createdAt }: { conversationId: string; text: string; mine: boolean; createdAt: string }) {
+  const [enabled, setEnabled] = useState(() => translateEnabledFor(conversationId));
+  const [translated, setTranslated] = useState<string | null>(null);
+  const [sourceLang, setSourceLang] = useState<string | null>(null);
+  const [showOriginal, setShowOriginal] = useState(false);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ conversationId: string; on: boolean }>).detail;
+      if (d?.conversationId === conversationId) setEnabled(d.on);
+    };
+    window.addEventListener(TRANSLATE_CHANGED_EVENT, on);
+    return () => window.removeEventListener(TRANSLATE_CHANGED_EVENT, on);
+  }, [conversationId]);
+  useEffect(() => {
+    let alive = true;
+    setTranslated(null);
+    setShowOriginal(false);
+    if (!enabled || !translateSupported() || text.trim().length < 2) return;
+    void (async () => {
+      const target = myLanguage();
+      const detected = await detectLanguage(text);
+      if (!alive || !detected || detected === target) return;
+      const out = await translateText(text, target, detected);
+      if (!alive || !out || out === text) return;
+      setSourceLang(detected);
+      setTranslated(out);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [enabled, text]);
+  const toggleCls = cn("mt-0.5 flex items-center gap-1 text-[11px] font-semibold", mine ? "text-white/70 hover:text-white" : "text-accent hover:underline");
+  if (!translated || showOriginal) {
+    return (
+      <>
+        <Linkified text={text} createdAt={createdAt} />
+        {translated && (
+          <button onClick={() => setShowOriginal(false)} className={toggleCls}>
+            <Languages className="size-3" /> Show translation
+          </button>
+        )}
+      </>
+    );
+  }
+  return (
+    <>
+      <Linkified text={translated} createdAt={createdAt} />
+      <button onClick={() => setShowOriginal(true)} className={toggleCls}>
+        <Languages className="size-3" /> Translated from {sourceLang ?? "another language"} · Original
+      </button>
+    </>
+  );
 }
 
 function Attachment({ m, mine }: { m: Message; mine: boolean }) {
@@ -457,7 +518,7 @@ function MessageBubbleImpl({
                 <CreationCard encoded={parseCreationToken(displayContent)!} conversationId={m.conversation_id} />
               ) : displayContent ? (
                 <span data-i18n-skip className={cn("wrap-anywhere whitespace-pre-wrap", bigEmoji ? "text-5xl leading-tight" : "msg-text", m.attachment_url && "mt-1 block")}>
-                  <Linkified text={displayContent} createdAt={m.created_at} />
+                  <TranslatedText conversationId={m.conversation_id} text={displayContent} mine={mine} createdAt={m.created_at} />
                 </span>
               ) : null}
               {linkEmbeds &&

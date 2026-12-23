@@ -12,6 +12,7 @@ import {
   type LocalGiftState,
 } from "@/lib/christmasGifts";
 import { claimGift, loadMyGifts } from "@/lib/giftsClient";
+import { FINALE_DAYS, finaleCardText, finaleState, finaleTeased, hoursToFinale, seasonSummary } from "@/lib/adventFinale";
 import { cn } from "@/lib/utils";
 import AppFrame from "./AppFrame";
 
@@ -70,6 +71,8 @@ export default function ChristmasGifts({ onBack, mobile }: { onBack: () => void;
         {setupPending && <p className="mt-2 rounded-lg bg-[#faa61a]/15 px-3 py-2 text-xs font-semibold text-[#faa61a]">Server gifts are being set up — claims are saved on this device for now and sync once the gift tables land.</p>}
       </div>
 
+      <FinalePanel claims={state.claims} tokenCount={state.tokens.length} claimedDays={claimedDays} today={today} onOpenDoor={(d) => void claim(d)} />
+
       <div className="grid grid-cols-4 gap-2 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8">
         {ALL_GIFTS.map((g) => {
           const st = doorState(g.day, today, claimedDays);
@@ -86,6 +89,7 @@ export default function ChristmasGifts({ onBack, mobile }: { onBack: () => void;
                 st === "missed" && "border-[#faa61a]/50 bg-[#faa61a]/10 hover:bg-[#faa61a]/20",
                 st === "locked" && "border-line/50 bg-side opacity-60",
                 st === "past" && "border-line/50 bg-side",
+                FINALE_DAYS.includes(g.day as 24 | 25) && finaleState() !== "before" && st !== "claimed" && "border-[#f59e0b] bg-[#f59e0b]/15 shadow-[0_0_22px_rgba(245,158,11,0.45)]",
                 justClaimed === g.day && "animate-pop",
               )}
             >
@@ -135,5 +139,83 @@ export default function ChristmasGifts({ onBack, mobile }: { onBack: () => void;
         )}
       </section>
     </AppFrame>
+  );
+}
+
+/** Advent Finale (slate 2026-12-23): teaser from Dec 23, golden panel while
+ *  Dec 24–25 are live, and a season keepsake card afterwards. */
+function FinalePanel({
+  claims,
+  tokenCount,
+  claimedDays,
+  today,
+  onOpenDoor,
+}: {
+  claims: { day: number; premiumDays: number }[];
+  tokenCount: number;
+  claimedDays: Set<number>;
+  today: number;
+  onOpenDoor: (day: number) => void;
+}) {
+  const state = finaleState();
+  const summary = seasonSummary(claims, tokenCount);
+  const myName = useApp((s) => s.profiles[s.userId ?? ""]?.display_name ?? "");
+  if (state === "before" && !finaleTeased()) return null;
+  if (state === "before") {
+    return (
+      <div className="rounded-2xl border border-[#f59e0b]/50 bg-gradient-to-br from-[#f59e0b]/15 via-side to-[#e63946]/10 p-4">
+        <div className="text-lg font-black">🌟 The Advent Finale opens in {hoursToFinale()}h</div>
+        <p className="mt-1 text-sm text-sub">
+          Doors 24 and 25 are the big ones — a week of Premium each and the rarest tokens of the season. They unlock at midnight on Christmas Eve and stay open through Christmas Day.
+        </p>
+      </div>
+    );
+  }
+  if (state === "live") {
+    const remaining = FINALE_DAYS.filter((d) => !claimedDays.has(d) && canClaimDay(d, today, claimedDays));
+    return (
+      <div className="rounded-2xl border border-[#f59e0b] bg-gradient-to-br from-[#f59e0b]/25 via-side to-[#e63946]/15 p-4 shadow-[0_0_28px_rgba(245,158,11,0.25)]">
+        <div className="text-lg font-black">🌟 The Advent Finale is LIVE</div>
+        <p className="mt-1 text-sm text-sub">
+          {remaining.length
+            ? `The golden doors are open — ${remaining.map((d) => `Dec ${d}`).join(" and ")} ${remaining.length === 1 ? "is" : "are"} still waiting below, glowing gold.`
+            : summary.finaleDoorsOpened === 2
+              ? "Both golden doors are open and claimed — that's the full finale!"
+              : "Today's golden door is claimed — the next one unlocks tomorrow."}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {remaining.map((d) => (
+            <button key={d} onClick={() => onOpenDoor(d)} className="rounded-xl bg-[#f59e0b] px-3.5 py-2 text-sm font-bold text-black active:opacity-80">
+              Open the Dec {d} door 🎁
+            </button>
+          ))}
+          <button
+            onClick={() => {
+              void navigator.clipboard?.writeText(finaleCardText(summary, myName));
+              toast("Finale card copied — share it anywhere", "success");
+            }}
+            className="rounded-xl bg-black/25 px-3.5 py-2 text-sm font-semibold text-sub hover:text-white active:opacity-80"
+          >
+            Copy my season card
+          </button>
+        </div>
+        <pre className="mt-3 overflow-x-auto rounded-xl bg-black/25 p-3 text-xs leading-relaxed whitespace-pre-wrap">{finaleCardText(summary, myName)}</pre>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-2xl border border-line/70 bg-gradient-to-br from-[#f59e0b]/10 via-side to-side p-4">
+      <div className="text-lg font-black">🎄 Your Advent {new Date().getFullYear()} keepsake</div>
+      <pre className="mt-2 overflow-x-auto rounded-xl bg-black/25 p-3 text-xs leading-relaxed whitespace-pre-wrap">{finaleCardText(summary, myName)}</pre>
+      <button
+        onClick={() => {
+          void navigator.clipboard?.writeText(finaleCardText(summary, myName));
+          toast("Season card copied", "success");
+        }}
+        className="mt-3 rounded-xl bg-black/25 px-3.5 py-2 text-sm font-semibold text-sub hover:text-white active:opacity-80"
+      >
+        Copy my season card
+      </button>
+    </div>
   );
 }

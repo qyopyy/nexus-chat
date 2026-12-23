@@ -45,7 +45,11 @@ import {
   Radio,
   PenLine,
   CalendarDays,
+  CalendarClock,
   Clock,
+  ListMusic,
+  Package,
+  Volume2,
   Gift,
   Trophy,
   GraduationCap,
@@ -111,7 +115,10 @@ import MediaGalleryApp from "./MediaGalleryApp";
 import { FocusSoundsApp, IntervalTimerApp, SoundMeterApp, StopwatchApp } from "./AppsWave2";
 import ChristmasGifts from "./ChristmasGifts";
 import { BeatLeaseApp, CaptionPackApp, EarTrainerApp, FanLinkApp, WaveformPosterApp } from "./CreatorApps";
+import { SamplePackBuilder, SplitSheetPro } from "./CreatorSlate";
+import { BeatTagPlacer, PresaveBuilder, SetlistFlow } from "./CreatorSlate2";
 import { FireworksApp, GiftRoomApp, PhotoFrameApp, ResolutionsApp, WrappedApp } from "./SeasonalApps";
+import { ThankYouCards } from "./SeasonalSlate";
 import { KaraokeApp, WatchPartyApp } from "./PartyApps";
 import { OnboardingApp, RemindersApp } from "./LifeApps";
 import TeamsApp from "./TeamsApp";
@@ -186,11 +193,17 @@ type ToolId =
   | "permitpatrol"
   | "subvita"
   | "lease"
+  | "splitsheet"
+  | "samplepack"
+  | "presave"
+  | "setlistflow"
+  | "beattag"
   | "captionpack"
   | "fanlink"
   | "waveform"
   | "eartrain"
   | "giftroom"
+  | "thanks"
   | "photoframe"
   | "fireworks"
   | "wrapped"
@@ -787,6 +800,51 @@ const TOOLS: {
     Icon: FilePen,
   },
   {
+    id: "splitsheet",
+    name: "Split Sheet Pro",
+    tag: "Who owns what — in writing",
+    desc: "A full split-sheet document: collaborators, roles, shares that must total 100%, legal names, PRO + IPI, payout previews and print-ready exports.",
+    bg: "linear-gradient(135deg,#ffd400,#5c3b0b)",
+    emoji: "📝",
+    Icon: FilePen,
+  },
+  {
+    id: "samplepack",
+    name: "Sample Pack Builder",
+    tag: "Tag it · manifest it · sell it",
+    desc: "Organise sounds with key + BPM, get clean numbered file names, and export a zip-ready manifest + tracklist for your pack.",
+    bg: "linear-gradient(135deg,#00c2ff,#0b3552)",
+    emoji: "📦",
+    Icon: Package,
+  },
+  {
+    id: "presave",
+    name: "Pre-save Page Builder",
+    tag: "Countdown + smart links",
+    desc: "Build a standalone pre-save landing page for your next release — live countdown, platform links — and download it as one HTML file.",
+    bg: "linear-gradient(135deg,#e63946,#4a0b14)",
+    emoji: "⏳",
+    Icon: CalendarClock,
+  },
+  {
+    id: "setlistflow",
+    name: "Setlist Flow",
+    tag: "BPM + key transitions scored",
+    desc: "Build a set that flows: every transition is scored for Camelot compatibility and tempo jumps, with an energy arc and one-tap sort-by-flow.",
+    bg: "linear-gradient(135deg,#ff7a59,#571f0e)",
+    emoji: "🎤",
+    Icon: ListMusic,
+  },
+  {
+    id: "beattag",
+    name: "Beat Tag Placer",
+    tag: "Watermark previews",
+    desc: "Lay your producer tag over a beat on a schedule — with a dip under the tag — and render the tagged WAV right on your device.",
+    bg: "linear-gradient(135deg,#36d39a,#0c3b2a)",
+    emoji: "🏷️",
+    Icon: Volume2,
+  },
+  {
     id: "captionpack",
     name: "Caption + hashtag pack",
     tag: "For your next release",
@@ -830,6 +888,15 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#e63950,#5e0b18)",
     emoji: "🎄",
     Icon: Gift,
+  },
+  {
+    id: "thanks",
+    name: "Thank-You Cards",
+    tag: "For gifts & kind humans",
+    desc: "Turn an advent gift (or any kind moment) into a designed thank-you card — six festive designs, your words, a real PNG to send.",
+    bg: "linear-gradient(135deg,#e63946,#450a0a)",
+    emoji: "💌",
+    Icon: Heart,
   },
   {
     id: "photoframe",
@@ -1040,11 +1107,17 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "teams") return <TeamsApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "gifts") return <ChristmasGifts mobile={mobile} onBack={backToGrid} />;
   if (tool === "lease") return <BeatLeaseApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "splitsheet") return <SplitSheetPro mobile={mobile} onBack={backToGrid} />;
+  if (tool === "samplepack") return <SamplePackBuilder mobile={mobile} onBack={backToGrid} />;
+  if (tool === "presave") return <PresaveBuilder mobile={mobile} onBack={backToGrid} />;
+  if (tool === "setlistflow") return <SetlistFlow mobile={mobile} onBack={backToGrid} />;
+  if (tool === "beattag") return <BeatTagPlacer mobile={mobile} onBack={backToGrid} />;
   if (tool === "captionpack") return <CaptionPackApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "fanlink") return <FanLinkApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "waveform") return <WaveformPosterApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "eartrain") return <EarTrainerApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "giftroom") return <GiftRoomApp mobile={mobile} onBack={backToGrid} />;
+  if (tool === "thanks") return <ThankYouCards mobile={mobile} onBack={backToGrid} />;
   if (tool === "photoframe") return <PhotoFrameApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "fireworks") return <FireworksApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "wrapped") return <WrappedApp mobile={mobile} onBack={backToGrid} />;

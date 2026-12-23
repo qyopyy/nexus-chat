@@ -27,7 +27,7 @@ import Sheet from "./Sheet";
 import { useIsMobile } from "@/lib/useMobile";
 import ProfileBackground from "@/components/profile/ProfileBackground";
 import { cn } from "@/lib/utils";
-import { BorderRing, EffectCanvas, themeBg } from "@/components/profile/ProfileFx";
+import { BorderRing, EffectCanvas, SnowGlobeCanvas, themeBg } from "@/components/profile/ProfileFx";
 import { NowPlayingCard, liveNow } from "@/components/profile/NowPlaying";
 import ProfileSound from "@/components/profile/ProfileSound";
 import GeniusPanel from "./GeniusPanel";
@@ -170,7 +170,12 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
     <div className={cn("relative rounded-2xl shadow-2xl", bordered && "p-[2px]")}>
       <BorderRing border={p.profile_border} />
       <div className={cn("relative overflow-hidden rounded-2xl ring-1 ring-white/5", !theme && "bg-menu")} style={theme ? { background: theme } : undefined}>
-        {(othersFx || userId === me) && <EffectCanvas effect={p.profile_effect} accent={p.avatar_color} seed={userId} />}
+        {(othersFx || userId === me) &&
+          (p.profile_effect === "snowglobe" ? (
+            <SnowGlobeCanvas seed={userId} />
+          ) : (
+            <EffectCanvas effect={p.profile_effect} accent={p.avatar_color} seed={userId} />
+          ))}
     <div className={cn("relative z-10", inSheet ? "" : "max-h-[min(86dvh,720px)] overflow-y-auto overscroll-contain md:max-h-[calc(100dvh-24px)]")}>
       <ProfileBackground url={p.banner_url} color={p.banner_color} fallback={p.avatar_color} className="relative h-28" />
       <div className="-mt-10 px-4">

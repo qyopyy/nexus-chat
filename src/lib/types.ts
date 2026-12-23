@@ -1,7 +1,7 @@
 import type { NameStyle } from "./profileStyle";
 
 export type PremiumTier = "lighting" | "premium" | "dist" | "dist_pro" | "dist_video";
-export type ProfileEffect = "none" | "aurora" | "stars" | "hearts" | "snow" | "matrix" | "confetti" | "fire" | "bubbles" | "neon";
+export type ProfileEffect = "none" | "aurora" | "stars" | "hearts" | "snow" | "matrix" | "confetti" | "fire" | "bubbles" | "neon" | "snowglobe";
 export type ProfileBorder = "none" | "rainbow" | "neon" | "gold" | "fire" | "ice";
 export type ProfileTheme = "none" | "midnight" | "sunset" | "ocean" | "forest" | "candy" | "mono";
 

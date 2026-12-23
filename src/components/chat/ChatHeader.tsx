@@ -5,7 +5,7 @@ import { TypingAnim } from "./TypingBubbles";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, CalendarDays, ChevronLeft, Clock, Download, Folder, Hash, Image as ImageIcon, Mail, Maximize2, MessageSquare, MoonStar, MoreHorizontal, Music, Phone, Pin, PinOff, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, CalendarDays, ChevronLeft, Clock, Download, Folder, Hash, Image as ImageIcon, Languages, Mail, Maximize2, MessageSquare, MoonStar, MoreHorizontal, Music, Phone, Pin, PinOff, ScrollText, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
@@ -66,6 +66,8 @@ import { PinnedMessagesMenu } from "./PinsBar";
 
 import { typingNames } from "@/lib/megaChat";
 import { JumpToDateModal, MemberSearchModal, QuietHoursModal } from "./MegaChatModals";
+import { ThreadSummarySheet } from "./ThreadSummary";
+import { setTranslateEnabledFor, translateEnabledFor, translateSupported } from "@/lib/chatTranslate";
 
 const CallRooms = dynamic(() => import("../call/CallRooms"), { ssr: false });
 const ChatScratch = dynamic(() => import("./ChatScratch"), { ssr: false });
@@ -94,6 +96,8 @@ export default function ChatHeader({
   const [quiet, setQuiet] = useState(false);
   const [memberSearch, setMemberSearch] = useState(false);
   const [search, setSearch] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [translateOn, setTranslateOn] = useState(() => translateEnabledFor(conversationId));
   const [saved, setSaved] = useState(false);
   const [scratch, setScratch] = useState(false);
   const [wallpaperMenu, setWallpaperMenu] = useState(false);
@@ -260,6 +264,26 @@ export default function ChatHeader({
       },
     });
     actions.push({ id: "search", label: "Find in chat", Icon: Search, run: () => setSearch(true) });
+    actions.push({
+      id: "translate",
+      label: translateOn ? "Translation on (this chat)" : "Translate this chat",
+      Icon: Languages,
+      active: translateOn,
+      run: () => {
+        const next = !translateOn;
+        setTranslateEnabledFor(conversationId, next);
+        setTranslateOn(next);
+        toast(
+          next
+            ? translateSupported()
+              ? "Translation on — other languages in this chat are translated on this device"
+              : "Translation on — this browser has no on-device translator, so messages stay as written"
+            : "Translation off for this chat",
+          "success",
+        );
+      },
+    });
+    actions.push({ id: "summary", label: "Summarize thread", Icon: ScrollText, run: () => setSummaryOpen(true) });
     actions.push({ id: "jumpdate", label: "Jump to date", Icon: CalendarDays, run: () => setJumpDate(true) });
     actions.push({ id: "quiet", label: "Quiet hours (this device)", Icon: MoonStar, run: () => setQuiet(true) });
     actions.push({ id: "membersearch", label: "Search members", Icon: Users, run: () => setMemberSearch(true) });
@@ -604,6 +628,7 @@ export default function ChatHeader({
       {jumpDate && <JumpToDateModal open={jumpDate} onClose={() => setJumpDate(false)} />}
       {quiet && <QuietHoursModal conversationId={conversationId} open={quiet} onClose={() => setQuiet(false)} />}
       {memberSearch && <MemberSearchModal conversationId={conversationId} open={memberSearch} onClose={() => setMemberSearch(false)} />}
+      {summaryOpen && <ThreadSummarySheet conversationId={conversationId} title={title} onClose={() => setSummaryOpen(false)} />}
     </header>
   );
 }

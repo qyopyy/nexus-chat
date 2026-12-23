@@ -175,9 +175,20 @@ export async function searchMessages(conversationId: string, q: string) {
     .order("created_at", { ascending: false })
     .limit(200);
   const local = await decryptMessages((recent.data ?? []) as Message[]);
+  // Voice-note transcripts are searchable too (slate 2026-12-23): check the
+  // device cache first, then the server column for the voice notes in scope.
+  const { fetchTranscripts, localTranscriptMap } = await import("./voiceTranscript");
+  const txMap = new Map(Object.entries(localTranscriptMap()));
+  const voiceIds = local.filter((m) => (m.attachment_type ?? "").startsWith("audio/") && !txMap.has(m.id)).map((m) => m.id);
+  if (voiceIds.length) {
+    const serverTx = await fetchTranscripts(voiceIds);
+    for (const [id, text] of serverTx) txMap.set(id, text);
+  }
   const hit = (m: Message) => {
     const text = m.content ?? "";
-    return !isEncryptedText(text) && text.toLowerCase().includes(needle);
+    if (!isEncryptedText(text) && text.toLowerCase().includes(needle)) return true;
+    const tx = txMap.get(m.id);
+    return !!tx && tx.toLowerCase().includes(needle);
   };
   const seen = new Set<string>();
   const msgs: Message[] = [];

@@ -13,6 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { auditLog, banUntil, banUser, listUsers, resetProfile, setRole, unbanUser } from "@/lib/admin";
+import { sendStaffNotice } from "@/lib/staffNotices";
 import {
   activity,
   getSiteSettings,
@@ -654,11 +655,22 @@ function UserDrawer({
   };
 
   const doWarn = async () => {
-    const text = warnText.trim() || "Warned by staff from the Manage tab";
-    if (!confirm(`Record a warning for @${user.username}? It goes to the audit log — the member is NOT notified (there is no staff-notice inbox yet).`)) return;
-    const logged = await tryLog(user.id, "warn_user", text);
+    const text = warnText.trim() || "You have received an official warning from the Nexus staff team. Please review the community guidelines.";
+    if (!confirm(`Warn @${user.username}? The warning is delivered to their Staff Notices inbox and recorded in the audit log.`)) return;
+    // Slate 2026-12-23: warnings are DELIVERED via the staff-notice inbox
+    // (send_staff_notice also writes the audit row server-side); the legacy
+    // audit log call stays as a fallback when the inbox RPC is unavailable.
+    const sent = await sendStaffNotice(user.id, "warn", "Official warning", text);
+    const logged = sent ? true : await tryLog(user.id, "warn_user", text);
     setWarnText("");
-    toast(logged ? "Warning recorded in the audit log (member not notified)" : "Audit RPC refused — warning not recorded anywhere", logged ? "success" : "error");
+    toast(
+      sent
+        ? "Warning delivered to the member's Staff Notices inbox"
+        : logged
+          ? "Notice inbox unavailable — warning recorded in the audit log only"
+          : "Audit RPC refused — warning not recorded anywhere",
+      sent || logged ? "success" : "error",
+    );
   };
 
   const loadMsgs = async () => {
@@ -813,9 +825,9 @@ function UserDrawer({
             {/* 9 — warn */}
             <section className={`${section} space-y-2`}>
               <h4 className="font-semibold">Warn user</h4>
-              <input value={warnText} onChange={(e) => setWarnText(e.target.value.slice(0, 300))} placeholder="Warning note for the audit log…" className={input} />
-              <button onClick={() => void doWarn()} className={btn}>Record warning</button>
-              <p className="text-xs text-sub">Audit-log only: the member is not notified — Nexus has no staff-notice inbox yet.</p>
+              <input value={warnText} onChange={(e) => setWarnText(e.target.value.slice(0, 300))} placeholder="Warning message the member will read…" className={input} />
+              <button onClick={() => void doWarn()} className={btn}>Send warning</button>
+              <p className="text-xs text-sub">Delivered to the member's Staff Notices inbox (user menu) and written to the audit log.</p>
             </section>
 
             {/* 10 — content quick view */}

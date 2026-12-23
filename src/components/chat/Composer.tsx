@@ -19,6 +19,7 @@ import { withCustomEmojis } from "@/lib/customEmoji";
 import Sheet from "@/components/ui/Sheet";
 import { isVoice } from "./MessageBubble";
 import VoiceRecorder from "./VoiceRecorder";
+import { stashPendingTranscript } from "@/lib/voiceTranscript";
 import { ComposerPlus } from "./Extras";
 import { DictateButton, ScheduledBar } from "./ScheduleMessage";
 import { cameraPreset } from "@/lib/cameraPreset";
@@ -327,10 +328,12 @@ export default function Composer({
     }
   }
 
-  function recordingDone(f: File | null) {
+  function recordingDone(f: File | null, transcript?: string) {
     setRecCtx(null);
     if (!f) return;
     haptic.success();
+    // the voice bubble claims this transcript by file name after the send
+    if (transcript) stashPendingTranscript(f.name, transcript);
     void sendMessage(conversationId, "", f, null);
   }
 

@@ -83,7 +83,7 @@ export default function VideoTile({
         setMenu({ x: e.clientX, y: e.clientY });
       }}
       className={cn(
-        "group relative flex h-full w-full cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-[#232428] transition-shadow",
+        "nexus-tile group relative flex h-full w-full cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-[#232428] transition-shadow",
         tile.speaking && tile.kind === "cam" ? "ring-[3px] ring-ok" : "ring-0",
         compact && "rounded-lg",
       )}
