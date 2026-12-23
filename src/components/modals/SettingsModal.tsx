@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Accessibility, Bell, Camera, ChevronLeft, ChevronRight, Construction, Crown, Database, Disc3, Keyboard, Languages, Link2, Lock, MapPin, MonitorSmartphone, ShieldCheck, LogOut, Mic, Palette, Shield, Smile, Sparkles, Upload, User, Wifi, X } from "lucide-react";
 import { searchSettings } from "@/lib/settingsSearch";
+import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import { LIVE_STYLES, TYPING_STYLES, setChatFx, useChatFx } from "@/lib/chatFx";
 import { LiveText, TypingAnim } from "@/components/chat/TypingBubbles";
 import { useApp, closeModal, openModal, toast } from "@/store/app";
@@ -18,6 +19,7 @@ import { MIC_PROFILES, VOCAL_PRESETS, canUseVocalPreset, detectMicProfile, effec
 import { buildVocalTail, type BuiltVocalTail } from "@/lib/voiceChain";
 import { ensureVoiceFxWorklet } from "@/lib/voiceChanger";
 import { lazyHub } from "@/components/ui/lazyHub";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import { updateMyProfile, uploadAvatar } from "@/lib/data";
 import { bannerBackground, normalizeHex } from "@/lib/profileLook";
 import ColorPick from "@/components/ui/ColorPick";
@@ -306,6 +308,10 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
           ))}
         </div>
         <div className={cn("px-4 py-6 pb-safe-2 sm:block sm:px-10 sm:py-14", home && "hidden", section === "vavatar" ? "max-w-[1040px]" : "max-w-[740px]")}>
+          {/* 1.58.0: per-section boundary — one broken section shows a
+              retry card instead of taking Settings (and the app) down;
+              switching section revives it via resetKey. */}
+          <ErrorBoundary label={`Settings · ${SECTION_LABEL[section]}`} resetKey={section}>
           {section === "account" && (
             <>
               <AccountSection />
@@ -376,6 +382,7 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
           {section === "network" && <NetworkSection />}
           {section === "accessibility" && <AccessibilitySection />}
           {section === "advanced" && <AdvancedSection />}
+          </ErrorBoundary>
         </div>
       </div>
       <div className="absolute top-14 right-10 hidden flex-col items-center gap-1 sm:flex">

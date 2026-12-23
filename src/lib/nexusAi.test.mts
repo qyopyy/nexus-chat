@@ -44,3 +44,20 @@ test("gibberish still answers politely with chips", () => {
   assert.ok(typeof r.text === "string" && r.text.length > 0);
   assert.ok(Array.isArray(r.chips));
 });
+
+test("intent: submissions, issues and bots (1.58.0)", () => {
+  assert.equal(parseAiIntent("report a bug").type, "reportBug");
+  assert.equal(parseAiIntent("I want to report an issue with calls").type, "reportBug");
+  assert.equal(parseAiIntent("send an update").type, "sendUpdate");
+  assert.equal(parseAiIntent("suggest a feature").type, "sendUpdate");
+  assert.equal(parseAiIntent("check issues").type, "checkIssues");
+  assert.equal(parseAiIntent("is nexus down?").type, "checkIssues");
+  assert.equal(parseAiIntent("build a bot").type, "openBots");
+  assert.equal(parseAiIntent("open the bot builder").type, "openBots");
+  const bug = answerAi("report a bug");
+  assert.equal(bug.actions[0].type, "panel");
+  const bots = answerAi("build a bot");
+  assert.equal(bots.actions[0].type, "panel");
+  const issues = answerAi("check issues");
+  assert.equal(issues.actions[0].type, "checkIssues");
+});
