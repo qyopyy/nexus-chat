@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.65.1",
+  version: "1.65.2",
   items: [
+    {
+      title: "Wump: white map is back + a tidy full-screen HUD 🗺️",
+      body: "Martin's verdict on the Cyberpunk overhaul: good — but the map was nearly black and the controls were doubled up. Fixed: (1) The map opens on the clean white Daylight streets again by default; Neon Night, Vice Sunset and Satellite Neon are still one tap away in the Wump settings sheet, and if you picked a neon look yourself it stays picked. (2) No more duplicated buttons — in full screen the legacy side rail keeps only your avatar, styles/settings live in the HUD sheet, measure lives in the long-press menu, search is the search bar, and recenter moved to the right-hand stack where it can't sit on the radar. (3) The top of the screen is one clean stack now: EXIT + live/explored/GPS status on row one, search and category chips on row two — the compass is a compact dial, the phone-battery and style chips moved into the settings sheet, the radar has its own clear corner, the left buttons stack above it with even spacing, and the map credit line sits above the tab bar instead of behind it.",
+    },
     {
       title: "GIF picker fixed on iPhone 📱",
       body: "The GIF picker panel slid off the left edge of the screen on iPhones — the search field, the first column of GIFs and the paste-a-link row were clipped, because the panel hung off the GIF button while that button sits in from the screen's edge. On phones the picker now opens as a full-width bottom sheet (the same pattern as the emoji picker): it always fits the screen, respects the safe area, uses 2 columns on the narrowest phones and 3 on wider ones, and the category tabs scroll inside the panel instead of pushing it wider. Desktop keeps the popover exactly as before.",

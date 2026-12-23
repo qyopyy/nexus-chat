@@ -1119,6 +1119,7 @@ export default function BumpHub({
                 explorePercent={explore.percent}
                 savedPlaces={savedPlaces}
                 onOpenPerson={(id) => openPerson(id)}
+                immersive={!!immersive || !!hideChromeTabs}
               />
             )}
             </div>
@@ -1608,7 +1609,7 @@ export default function BumpHub({
           <button
             type="button"
             onClick={() => (onBack ? onBack() : useApp.setState({ hub: null, appsTool: null }))}
-            className="wump-glass absolute top-3 left-3 z-50 flex items-center gap-1.5 rounded-full py-2 pr-3.5 pl-2.5 text-xs font-black tracking-wide text-[#7af6ff] backdrop-blur-xl pt-safe-3"
+            className="wump-glass absolute top-[calc(env(safe-area-inset-top,0px)+0.5rem)] left-3 z-50 flex items-center gap-1.5 rounded-full py-2 pr-3.5 pl-2.5 text-xs font-black tracking-wide text-[#7af6ff] backdrop-blur-xl"
             aria-label="Exit Wump full screen"
           >
             <ArrowLeft className="size-4" /> EXIT

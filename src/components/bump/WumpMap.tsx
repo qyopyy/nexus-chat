@@ -257,17 +257,38 @@ export default function WumpMap({
   }, []);
   const [mapStyle, setMapStyle] = useState<WumpMapStyle>(() => {
     try {
-      const v = localStorage.getItem("wump-map-style") as WumpMapStyle | null;
+      // v1.65.2: back to the white map by default. Two persisted sources can
+      // hold a dark style the user never explicitly picked:
+      //  - a saved cyber-settings record is the current settings system and
+      //    wins (loadCyberSettings migrates untouched v1.65.0 defaults to
+      //    Daylight itself);
+      //  - the legacy "wump-map-style" key was auto-written by the v1.65.0
+      //    cyber bridge on every style application ("dark"/"hybrid"), so a
+      //    one-time reset drops exactly those two values; an explicit legacy
+      //    pick (streets/satellite/outdoors) is respected.
+      if (localStorage.getItem("nexus.wump.cyber.v1") != null) {
+        return cyberToMapStyle(effectiveCyberStyle(loadCyberSettings()));
+      }
+      let v = localStorage.getItem("wump-map-style") as WumpMapStyle | null;
+      if (!localStorage.getItem("nexus.wump.style-reset.v1")) {
+        localStorage.setItem("nexus.wump.style-reset.v1", "1");
+        if (v === "dark" || v === "hybrid") {
+          localStorage.removeItem("wump-map-style");
+          v = null;
+        }
+      }
       if (v && v in WUMP_STYLE_LABEL) return v;
     } catch {
       /* fall through to the cyber default */
     }
-    // Cyberpunk overhaul (v1.65.0): first run opens on the neon dark map.
+    // Default (v1.65.2): the white Daylight streets map. The neon presets
+    // stay one tap away in the Wump settings sheet.
     return cyberToMapStyle(effectiveCyberStyle(loadCyberSettings()));
   });
   const [cyberStyle, setCyberStyle] = useState<CyberStyle>(() => effectiveCyberStyle(loadCyberSettings()));
   const [quickMenu, setQuickMenu] = useState<{ lat: number; lng: number } | null>(null);
   const beaconMark = useRef<MarkerHandle | null>(null);
+  const beaconTimerRef = useRef<number | null>(null);
   const heatMarks = useRef<{ remove: () => void }[]>([]);
   const [styleMenu, setStyleMenu] = useState(false);
   const [layers, setLayers] = useState(() => {
@@ -1030,9 +1051,14 @@ export default function WumpMap({
   // heatmap, fog, trip replay and centering — driven by WumpCyberHud events.
   useEffect(() => {
     if (!ready) return;
+    const appliedCyberRef = { current: null as CyberStyle | null };
     const onStyleEv = (ev: Event) => {
       const next = (ev as CustomEvent).detail as CyberStyle;
-      if (next !== "neon-night" && next !== "vice-sunset" && next !== "satellite-neon") return;
+      if (next !== "daylight" && next !== "neon-night" && next !== "vice-sunset" && next !== "satellite-neon") return;
+      // The HUD re-fires the current style on mount; re-applying the same
+      // basemap makes the GL map reload its tiles for nothing.
+      if (appliedCyberRef.current === next) return;
+      appliedCyberRef.current = next;
       setCyberStyle(next);
       setMapStyle(cyberToMapStyle(next));
     };
@@ -1052,6 +1078,7 @@ export default function WumpMap({
       const L = LRef.current;
       const map = mapRef.current;
       if (!L || !map) return;
+      if (beaconTimerRef.current != null) window.clearTimeout(beaconTimerRef.current);
       beaconMark.current?.remove();
       const marker = L.marker([lat, lng], {
         icon: L.divIcon({
@@ -1063,7 +1090,7 @@ export default function WumpMap({
       }).addTo(map) as unknown as MarkerHandle;
       beaconMark.current = marker;
       const ms = Math.max(0, expiresAt - Date.now());
-      window.setTimeout(() => {
+      beaconTimerRef.current = window.setTimeout(() => {
         if (beaconMark.current === marker) {
           marker.remove();
           beaconMark.current = null;
@@ -1119,6 +1146,20 @@ export default function WumpMap({
       window.removeEventListener("wump-cyber-center", onCenter);
     };
   }, [ready, myLat, myLng]);
+
+  // Unmount-only: drop the beacon expiry timer and the cyber overlay marks
+  // (the bridge effect above re-registers on position changes and must not
+  // tear down a live beacon/heatmap when it does).
+  useEffect(
+    () => () => {
+      if (beaconTimerRef.current != null) window.clearTimeout(beaconTimerRef.current);
+      beaconMark.current?.remove();
+      beaconMark.current = null;
+      heatMarks.current.forEach((m) => m.remove());
+      heatMarks.current = [];
+    },
+    [],
+  );
 
   useEffect(() => {
     const L = LRef.current;
@@ -1342,7 +1383,7 @@ export default function WumpMap({
 
       {/* Compact status HUD */}
       <div className="wump-hud absolute top-3 left-3 right-14 z-10 space-y-1.5">
-        <div className="wump-glass inline-flex max-w-full flex-wrap items-center gap-2 rounded-2xl px-2.5 py-1.5 backdrop-blur-md">
+        <div className="wump-glass wump-status-pill inline-flex max-w-full flex-wrap items-center gap-2 rounded-2xl px-2.5 py-1.5 backdrop-blur-md">
           <span className="text-[10px] font-black tracking-[0.18em] text-[#7af6ff]">WUMP</span>
           {walker && <span className="text-[10px] font-bold text-[#ffe56a]">{rankForXp(walker.xp).name}</span>}
           <span className={cn("size-2 shrink-0 rounded-full", live ? "animate-pulse bg-[#00e5ff] shadow-[0_0_8px_#00e5ff]" : "bg-white/30")} />
@@ -1476,7 +1517,7 @@ export default function WumpMap({
           </div>
         )}
         {visibleNearby.length > 0 && (
-          <div className="wump-glass flex max-w-full items-center gap-2 rounded-2xl px-2.5 py-1.5 text-[11px] font-semibold">
+          <div className="wump-glass wump-drivebar flex max-w-full items-center gap-2 rounded-2xl px-2.5 py-1.5 text-[11px] font-semibold">
             <Car className="size-3.5 shrink-0 text-[#7af6ff]" />
             <span className="min-w-0 flex-1 truncate">
               {teslaOnMap ? teslaOnMap.name : "Nearby"}
@@ -1508,6 +1549,13 @@ export default function WumpMap({
             )}
           </button>
         )}
+        {/* Full-screen (edge) mode keeps exactly one control per function:
+            the cyber HUD rail owns styles/settings, measure lives in the
+            long-press quick menu, chat is a dock tab, and Edit/Quit live in
+            the avatar panel — so this legacy rail shows only the avatar and
+            can never collide with the HUD rail (v1.65.2). */}
+        {!edge && (
+          <>
         <button
           type="button"
           onClick={onScratch}
@@ -1580,10 +1628,12 @@ export default function WumpMap({
             <LogOut className="size-4" />
           </button>
         )}
+          </>
+        )}
       </div>
 
       {teslaOnMap && visibleNearby.length > 0 ? (
-        <div className={car ? "absolute top-20 left-4 z-20" : "absolute top-16 left-3 z-20"}>
+        <div className={cn(car ? "absolute top-20 left-4 z-20" : "absolute top-16 left-3 z-20", !car && "wump-tesla-card")}>
           <WumpTeslaCard
             car={teslaOnMap}
             large={car}
@@ -1661,7 +1711,7 @@ export default function WumpMap({
 
       {/* live friends rail — tap to go "Live with" them */}
       {nearby.length > 0 && !withId && (
-        <div className="absolute top-[8.9rem] left-3 z-10 flex flex-col gap-1.5">
+        <div className="wump-friends-rail absolute top-[8.9rem] left-3 z-10 flex flex-col gap-1.5">
           {[...nearby]
             .sort((a, b) => (a.age_seconds ?? 1e9) - (b.age_seconds ?? 1e9))
             .slice(0, 5)
@@ -1909,7 +1959,12 @@ export default function WumpMap({
         <button
           type="button"
           onClick={() => mapRef.current?.resetNorth?.()}
-          className="absolute bottom-40 left-4 z-10 grid size-11 place-items-center rounded-full bg-white text-slate-700 shadow-lg ring-1 ring-black/5"
+          className={cn(
+            "absolute z-10 grid size-11 place-items-center rounded-full bg-white text-slate-700 shadow-lg ring-1 ring-black/5",
+            // Full-screen: stack it over the recenter button on the right —
+            // bottom-left belongs to the radar there.
+            edge ? "right-4 bottom-[calc(var(--wump-dock,0px)+4.6rem)]" : "bottom-40 left-4",
+          )}
           aria-label="Reset north"
           title="Reset north"
         >
@@ -1979,8 +2034,10 @@ export default function WumpMap({
         type="button"
         onClick={recenter}
         className={cn(
-          "wump-float absolute left-4 z-10 grid place-items-center rounded-full shadow-lg ring-1 transition",
-          car ? "bottom-24 size-16" : edge ? "left-[4.25rem] size-11" : "bottom-[6.85rem] size-11",
+          "wump-float absolute z-10 grid place-items-center rounded-full shadow-lg ring-1 transition",
+          // Full-screen: recenter joins the right-hand stack (bottom corner)
+          // instead of sitting on top of the radar in the left corner.
+          car ? "bottom-24 left-4 size-16" : edge ? "right-4 size-11" : "bottom-[6.85rem] left-4 size-11",
           follow ? "bg-[#00e5ff] text-[#041018] ring-[#7af6ff]" : "wump-glass text-[#7af6ff]",
         )}
         aria-label={follow ? "Following you" : "Recenter / follow"}
@@ -2090,7 +2147,14 @@ export default function WumpMap({
         </div>
       )}
       {(measuring || shownPath) && (
-        <div className="absolute bottom-44 left-4 z-10 max-w-[12rem] rounded-2xl bg-white/95 px-3 py-2 text-[11px] font-semibold text-slate-700 shadow-lg">
+        <div
+          className={cn(
+            "absolute z-10 max-w-[12rem] rounded-2xl bg-white/95 px-3 py-2 text-[11px] font-semibold text-slate-700 shadow-lg",
+            // Full-screen: park the readout right of the float column, above
+            // the radar — its old bottom-left spot sat on the radar disc.
+            edge ? "bottom-[calc(var(--wump-dock,0px)+9.2rem)] left-[4.5rem]" : "bottom-44 left-4",
+          )}
+        >
           {measuring && (
             <div>
               {measurePts.length < 2 ? "Tap the map to measure" : formatMeters(measureMeters)}
@@ -2111,7 +2175,7 @@ export default function WumpMap({
         </div>
       )}
       {meetup && (
-        <div className="absolute inset-x-3 top-36 z-30 rounded-2xl bg-white/97 p-3 text-slate-800 shadow-xl">
+        <div className="wump-meetup-card absolute inset-x-3 top-36 z-30 rounded-2xl bg-white/97 p-3 text-slate-800 shadow-xl">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-bold">{meetup.title}</div>
@@ -2148,15 +2212,19 @@ export default function WumpMap({
           </button>
         </div>
       )}
-      <button
-        type="button"
-        onClick={onSearch}
-        className={cn("wump-glass wump-float wump-search-fab absolute right-4 z-10 grid place-items-center rounded-full text-[#7af6ff]", car ? "bottom-24 size-16" : edge ? "size-11" : "bottom-[6.85rem] size-11")}
-        aria-label="Search people"
-        title="Find friends"
-      >
-        <Search className="size-5" />
-      </button>
+      {/* Full-screen mode hides this FAB: the always-visible search bar
+          (with its People scope) is the one search control there (v1.65.2). */}
+      {!edge && (
+        <button
+          type="button"
+          onClick={onSearch}
+          className={cn("wump-glass wump-float wump-search-fab absolute right-4 z-10 grid place-items-center rounded-full text-[#7af6ff]", car ? "bottom-24 size-16" : "bottom-[6.85rem] size-11")}
+          aria-label="Search people"
+          title="Find friends"
+        >
+          <Search className="size-5" />
+        </button>
+      )}
 
       {!edge && <div className="absolute inset-x-0 bottom-4 z-10 flex items-end justify-center gap-2.5 px-3">
         <button

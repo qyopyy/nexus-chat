@@ -150,6 +150,45 @@ test("auto style by hour + effective style", () => {
   assert.equal(effectiveCyberStyle(s, new Date("2026-12-23T23:00:00")), "satellite-neon");
   assert.equal(cyberToMapStyle("satellite-neon"), "hybrid");
   assert.equal(cyberToMapStyle("neon-night"), "dark");
+  assert.equal(cyberToMapStyle("vice-sunset"), "dark");
+  assert.equal(cyberToMapStyle("daylight"), "streets");
+});
+
+test("defaults: white Daylight map, no auto style, no scanlines (v1.65.2)", () => {
+  assert.equal(CYBER_SETTINGS_DEFAULTS.style, "daylight");
+  assert.equal(CYBER_SETTINGS_DEFAULTS.autoStyle, false);
+  assert.equal(CYBER_SETTINGS_DEFAULTS.scanlines, false);
+  // autoStyle off means the effective style is the picked one at any hour
+  assert.equal(effectiveCyberStyle({ ...CYBER_SETTINGS_DEFAULTS }, new Date("2026-12-23T23:00:00")), "daylight");
+  assert.equal(effectiveCyberStyle({ ...CYBER_SETTINGS_DEFAULTS }, new Date("2026-12-23T12:00:00")), "daylight");
+});
+
+test("settings migration: untouched v1.65.0 style defaults move to Daylight, explicit picks respected", () => {
+  store.clear();
+  // A record persisted by v1.65.0 when the user only toggled an unrelated
+  // switch: style fields are still the old forced defaults.
+  store.set(
+    "nexus.wump.cyber.v1",
+    JSON.stringify({ style: "neon-night", autoStyle: true, scanlines: true, radar: false, sound: true }),
+  );
+  const migrated = loadCyberSettings();
+  assert.equal(migrated.style, "daylight");
+  assert.equal(migrated.autoStyle, false);
+  assert.equal(migrated.scanlines, false);
+  assert.equal(migrated.radar, false); // unrelated user choices survive
+  assert.equal(migrated.sound, true);
+
+  store.clear();
+  // Picking a style in v1.65.0 also turned autoStyle off — that record is an
+  // explicit pick and must be respected.
+  store.set(
+    "nexus.wump.cyber.v1",
+    JSON.stringify({ style: "neon-night", autoStyle: false, scanlines: true }),
+  );
+  const picked = loadCyberSettings();
+  assert.equal(picked.style, "neon-night");
+  assert.equal(picked.autoStyle, false);
+  assert.equal(picked.scanlines, true);
 });
 
 test("collections + snapshots persistence handle empty state", () => {

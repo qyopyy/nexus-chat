@@ -95,6 +95,7 @@ export default function WumpCyberHud({
   explorePercent,
   savedPlaces,
   onOpenPerson,
+  immersive = false,
 }: {
   myLat: number | null;
   myLng: number | null;
@@ -107,6 +108,8 @@ export default function WumpCyberHud({
   explorePercent?: number;
   savedPlaces: WumpSavedPlace[];
   onOpenPerson?: (id: string) => void;
+  /** Full-screen mode: the widgets row must clear the EXIT button (v1.65.2). */
+  immersive?: boolean;
 }) {
   const [settings, setSettings] = useState<WumpCyberSettings>(() => loadCyberSettings());
   const [panel, setPanel] = useState<Panel>(null);
@@ -114,17 +117,28 @@ export default function WumpCyberHud({
   const [chromeHidden, setChromeHidden] = useState(false);
   const idleRef = useRef<number | null>(null);
 
+  // Persist outside the state updater: an updater must stay pure (React may
+  // invoke it twice), and saving inside it double-wrote storage and
+  // double-dispatched the settings event.
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const update = useCallback((patch: Partial<WumpCyberSettings>) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...patch };
-      saveCyberSettings(next);
-      return next;
-    });
+    const next = { ...settingsRef.current, ...patch };
+    settingsRef.current = next;
+    setSettings(next);
+    saveCyberSettings(next);
   }, []);
 
-  // Push style + overlays to the map whenever settings change.
+  // Push style + fog to the map only when they actually change — firing on
+  // every settings change made the map re-apply its basemap for unrelated
+  // toggles (radar, sound, …).
+  const pushedFxRef = useRef<string | null>(null);
   useEffect(() => {
-    fire("wump-cyber-style", effectiveCyberStyle(settings));
+    const style = effectiveCyberStyle(settings);
+    const key = `${style}|${settings.fog ? 1 : 0}`;
+    if (pushedFxRef.current === key) return;
+    pushedFxRef.current = key;
+    fire("wump-cyber-style", style);
     fire("wump-cyber-fog", { on: settings.fog });
   }, [settings]);
 
@@ -154,7 +168,6 @@ export default function WumpCyberHud({
   );
 
   const liveFriends = useMemo(() => nearby.filter((n) => pinIsLive(n)), [nearby]);
-  const styleNow = effectiveCyberStyle(settings);
   const heatPoints = useMemo<[number, number][]>(
     () => [
       ...savedPlaces.map((p) => [p.lat, p.lng] as [number, number]),
@@ -171,29 +184,38 @@ export default function WumpCyberHud({
           type="button"
           aria-label="Show Wump controls"
           onClick={wake}
-          className="pointer-events-auto absolute right-3 bottom-28 grid size-9 place-items-center rounded-full border border-cyan-300/50 bg-black/60 text-cyan-200 shadow-[0_0_14px_rgba(0,229,255,.45)] backdrop-blur"
+          style={{ bottom: "calc(var(--wump-dock, 0px) + 0.85rem)" }}
+          className="pointer-events-auto absolute left-3 grid size-9 place-items-center rounded-full border border-cyan-300/50 bg-black/60 text-cyan-200 shadow-[0_0_14px_rgba(0,229,255,.45)] backdrop-blur"
         >
           <Layers className="size-4" />
         </button>
       )}
 
       <div className={cn("absolute inset-0 transition-opacity duration-300", chromeHidden && "pointer-events-none opacity-0")}>
-        {/* Widgets row */}
-        <div className="absolute top-[4.7rem] left-3 flex max-w-[calc(100%-6rem)] flex-wrap gap-1.5 sm:top-3">
+        {/* Widgets row — one compact status line. In full-screen mode it sits
+            on the EXIT row, to the right of the button and clear of the
+            avatar; it scrolls sideways instead of wrapping onto the search
+            bar. Phone battery + style live in the settings sheet (v1.65.2). */}
+        <div
+          className={cn(
+            "flex gap-1.5 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            immersive
+              ? "absolute top-[calc(env(safe-area-inset-top,0px)+0.5rem)] left-[6.15rem] max-w-[calc(100%-6.15rem-3.4rem)] items-center"
+              : "absolute top-[4.7rem] left-3 max-w-[calc(100%-6rem)] sm:top-3",
+          )}
+        >
           <Widget label="Live" value={String(liveFriends.length)} accent />
           <Widget label="Explored" value={`${Math.round(explorePercent ?? 0)}%`} />
           <Widget label="GPS" value={myAccuracy != null ? `±${Math.round(myAccuracy)} m` : "—"} />
           {mySpeed != null && mySpeed > 0.5 && <Widget label="Speed" value={`${Math.round(mySpeed * 3.6)} km/h`} accent />}
-          {battery != null && <Widget label="Phone" value={`${battery}%`} />}
-          <Widget label="Style" value={CYBER_STYLES.find((s) => s.id === styleNow)?.label ?? ""} />
         </div>
 
         {/* Compass */}
-        {myHeading != null && <Compass heading={myHeading} />}
+        {myHeading != null && <Compass heading={myHeading} immersive={immersive} />}
 
         {/* Radar */}
         {settings.radar && myLat != null && myLng != null && (
-          <Radar me={{ lat: myLat, lng: myLng }} friends={nearby} onTap={(id) => onOpenPerson?.(id)} />
+          <Radar lat={myLat} lng={myLng} friends={nearby} onTap={(id) => onOpenPerson?.(id)} />
         )}
 
         {/* Action rail */}
@@ -223,7 +245,7 @@ export default function WumpCyberHud({
             {panel === "snaps" && <SnapsPanel myLat={myLat} myLng={myLng} savedPlaces={savedPlaces} />}
             {panel === "spots" && <SpotsPanel savedPlaces={savedPlaces} />}
             {panel === "settings" && (
-              <SettingsPanel settings={settings} update={update} onSnaps={() => setPanel("snaps")} heatPoints={heatPoints} me={myLat != null && myLng != null ? { lat: myLat, lng: myLng } : null} />
+              <SettingsPanel settings={settings} update={update} onSnaps={() => setPanel("snaps")} heatPoints={heatPoints} me={myLat != null && myLng != null ? { lat: myLat, lng: myLng } : null} battery={battery} />
             )}
           </div>
         )}
@@ -249,7 +271,7 @@ async function shareView(input: { myLat: number | null; myLng: number | null; my
 
 function Widget({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
-    <span className="wump-glass pointer-events-auto inline-flex items-baseline gap-1.5 rounded-full px-2.5 py-1 backdrop-blur-md">
+    <span className="wump-glass pointer-events-auto inline-flex shrink-0 items-baseline gap-1.5 rounded-full px-2.5 py-1 backdrop-blur-md">
       <span className="text-[9px] font-black tracking-[0.14em] text-white/55 uppercase">{label}</span>
       <span className={cn("text-[11px] font-black tabular-nums", accent ? "text-[#ff5ee7]" : "text-[#7af6ff]")}>{value}</span>
     </span>
@@ -275,31 +297,55 @@ function RailBtn({ children, label, onClick, active }: { children: React.ReactNo
   );
 }
 
-function Compass({ heading }: { heading: number }) {
-  const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-  const pxPerDeg = 0.55;
-  const offset = -(heading * pxPerDeg) + 56;
+/**
+ * Compact circular compass dial (v1.65.2) — the old scrolling letter strip
+ * sat in the search row and collided with the avatar rail. The dial sits
+ * under the avatar, beside the search bar, and rotates as one piece.
+ */
+function Compass({ heading, immersive }: { heading: number; immersive?: boolean }) {
+  const pts = [
+    { d: "N", x: "50%", y: "7%", cls: "text-[#ff5ee7]" },
+    { d: "E", x: "93%", y: "50%", cls: "text-white/70" },
+    { d: "S", x: "50%", y: "93%", cls: "text-white/70" },
+    { d: "W", x: "7%", y: "50%", cls: "text-white/70" },
+  ] as const;
   return (
-    <div className="wump-glass pointer-events-auto absolute top-[4.7rem] right-3 w-28 overflow-hidden rounded-full py-1 backdrop-blur-md sm:top-3" aria-label={`Heading ${Math.round(heading)} degrees`}>
-      <div className="relative h-4">
-        <div className="absolute top-0 flex whitespace-nowrap transition-transform duration-200" style={{ transform: `translateX(${offset}px)` }}>
-          {[...dirs, ...dirs, ...dirs].map((d, i) => (
-            <span key={i} className={cn("inline-block w-[24.75px] text-center text-[10px] font-black", d === "N" ? "text-[#ff5ee7]" : "text-white/70")}>{d}</span>
-          ))}
-        </div>
-        <span className="absolute top-0 left-1/2 h-4 w-px -translate-x-1/2 bg-[#ff2bd6]" />
+    <div
+      className={cn(
+        "wump-glass pointer-events-auto absolute right-3 grid size-11 place-items-center rounded-full backdrop-blur-md",
+        // Full-screen: under the avatar, beside the search bar. Card mode:
+        // keep the old slot (heading rarely exists outside full-screen).
+        immersive ? "top-[calc(env(safe-area-inset-top,0px)+3.35rem)]" : "top-[4.7rem]",
+      )}
+      aria-label={`Heading ${Math.round(heading)} degrees`}
+    >
+      <div className="relative size-full transition-transform duration-200" style={{ transform: `rotate(${-heading}deg)` }}>
+        {pts.map((p) => (
+          <span
+            key={p.d}
+            className={cn("absolute -translate-x-1/2 -translate-y-1/2 text-[9px] font-black", p.cls)}
+            style={{ left: p.x, top: p.y }}
+          >
+            {p.d}
+          </span>
+        ))}
       </div>
+      <span className="absolute top-[3px] left-1/2 h-[7px] w-[2px] -translate-x-1/2 rounded bg-[#ff2bd6]" aria-hidden />
+      <span className="absolute size-1 rounded-full bg-[#7af6ff]" aria-hidden />
     </div>
   );
 }
 
-function Radar({ me, friends, onTap }: { me: { lat: number; lng: number }; friends: BumpNearby[]; onTap: (id: string) => void }) {
+function Radar({ lat, lng, friends, onTap }: { lat: number; lng: number; friends: BumpNearby[]; onTap: (id: string) => void }) {
   const { blips, rangeM } = useMemo(
-    () => radarBlips(me, friends.map((n) => ({ id: n.user_id, lat: n.lat, lng: n.lng, live: pinIsLive(n), label: nameOf(n) }))),
-    [me, friends],
+    () => radarBlips({ lat, lng }, friends.map((n) => ({ id: n.user_id, lat: n.lat, lng: n.lng, live: pinIsLive(n), label: nameOf(n) }))),
+    [lat, lng, friends],
   );
   return (
-    <div className="wump-glass pointer-events-auto absolute bottom-24 left-3 rounded-full p-1.5 backdrop-blur-md">
+    <div
+      className="wump-glass pointer-events-auto absolute left-3 rounded-full p-1.5 backdrop-blur-md"
+      style={{ bottom: "calc(var(--wump-dock, 0px) + 0.85rem)" }}
+    >
       <div className="relative size-24 overflow-hidden rounded-full bg-[#050914]">
         <div className="wump-radar-sweep absolute inset-0 rounded-full" aria-hidden />
         {[0.33, 0.66, 1].map((r) => (
@@ -609,9 +655,15 @@ function SnapsPanel({ myLat, myLng, savedPlaces }: { myLat: number | null; myLng
 /* ---------------- photo spots ---------------- */
 
 function SpotsPanel({ savedPlaces }: { savedPlaces: WumpSavedPlace[] }) {
-  const [photoPins, setPhotoPins] = useState<{ id: string; name: string; lat: number; lng: number }[]>(() => {
+  const [photoPins] = useState<{ id: string; name: string; lat: number; lng: number }[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem("nexus.wump.photopins.v1") || "[]");
+      const raw = JSON.parse(localStorage.getItem("nexus.wump.photopins.v1") || "[]") as unknown;
+      if (!Array.isArray(raw)) return [];
+      // Validate the stored shape — a corrupt entry used to crash the panel.
+      return raw.filter(
+        (p): p is { id: string; name: string; lat: number; lng: number } =>
+          !!p && typeof p === "object" && typeof (p as { id?: unknown }).id === "string" && typeof (p as { name?: unknown }).name === "string" && Number.isFinite((p as { lat?: unknown }).lat) && Number.isFinite((p as { lng?: unknown }).lng),
+      );
     } catch {
       return [];
     }
@@ -640,7 +692,7 @@ function SpotsPanel({ savedPlaces }: { savedPlaces: WumpSavedPlace[] }) {
 
 /* ---------------- settings ---------------- */
 
-function SettingsPanel({ settings, update, onSnaps, heatPoints, me }: { settings: WumpCyberSettings; update: (p: Partial<WumpCyberSettings>) => void; onSnaps: () => void; heatPoints: [number, number][]; me: { lat: number; lng: number } | null }) {
+function SettingsPanel({ settings, update, onSnaps, heatPoints, me, battery }: { settings: WumpCyberSettings; update: (p: Partial<WumpCyberSettings>) => void; onSnaps: () => void; heatPoints: [number, number][]; me: { lat: number; lng: number } | null; battery?: number | null }) {
   const [beacon, setBeacon] = useState<{ lat: number; lng: number; expiresAt: number } | null>(null);
   const toggleHeat = (on: boolean) => {
     update({ heatmap: on });
@@ -648,14 +700,19 @@ function SettingsPanel({ settings, update, onSnaps, heatPoints, me }: { settings
   };
   return (
     <div className="space-y-3 text-sm text-white/85">
+      {battery != null && (
+        <p className="text-[11px] text-white/50">
+          Phone battery <span className="font-bold text-[#ffe56a] tabular-nums">{battery}%</span> · style changes apply from this sheet — the map opens on Daylight (white) unless you pick a neon look.
+        </p>
+      )}
       <div>
         <div className="mb-1.5 text-[10px] font-black tracking-[0.16em] text-white/50 uppercase">Map style</div>
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5">
           {CYBER_STYLES.map((s) => (
             <button
               key={s.id}
               type="button"
-              onClick={() => { update({ style: s.id, autoStyle: false }); fire("wump-cyber-style", s.id); }}
+              onClick={() => update({ style: s.id, autoStyle: false })}
               className={cn("rounded-2xl px-2 py-2 text-left", !settings.autoStyle && settings.style === s.id ? "bg-[#ff2bd6]/25 ring-1 ring-[#ff2bd6]/60" : "bg-white/5 ring-1 ring-white/10")}
             >
               <div className="text-xs font-black">{s.label}</div>

@@ -918,18 +918,44 @@ html.streamer .sensitive:hover { filter: none; }
 .wump-map-shell:not(.wump-edge) .wump-search-fab { bottom: 6.85rem; }
 
 /* Standalone Wump: floating chrome clears the notch and the single bottom dock. */
-.wump-edge .wump-hud { top: calc(env(safe-area-inset-top, 0px) + 0.5rem) !important; }
 .wump-edge .wump-search { top: calc(env(safe-area-inset-top, 0px) + 3.35rem) !important; right: 4.25rem !important; }
 .wump-edge .wump-side {
   top: calc(env(safe-area-inset-top, 0px) + 0.5rem) !important;
   bottom: calc(var(--wump-dock, 0px) + 4.55rem) !important;
 }
 .wump-edge .wump-float { bottom: calc(var(--wump-dock, 0px) + 0.85rem) !important; }
-.wump-edge .wump-float.wump-slot-2 { bottom: calc(var(--wump-dock, 0px) + 4.35rem) !important; }
-.wump-edge .wump-float.wump-slot-3 { bottom: calc(var(--wump-dock, 0px) + 7.85rem) !important; }
-.wump-edge .wump-float.wump-slot-4 { bottom: calc(var(--wump-dock, 0px) + 11.35rem) !important; }
-.wump-edge .wump-float.wump-slot-5 { bottom: calc(var(--wump-dock, 0px) + 14.85rem) !important; }
+/* Left float column starts ABOVE the radar disc (dock + ~8.5rem tall) —
+   the old slots parked privacy/arcade/premium/find on top of it (v1.65.2). */
+.wump-edge .wump-float.wump-slot-2 { bottom: calc(var(--wump-dock, 0px) + 9.2rem) !important; }
+.wump-edge .wump-float.wump-slot-3 { bottom: calc(var(--wump-dock, 0px) + 12.3rem) !important; }
+.wump-edge .wump-float.wump-slot-4 { bottom: calc(var(--wump-dock, 0px) + 15.4rem) !important; }
+.wump-edge .wump-float.wump-slot-5 { bottom: calc(var(--wump-dock, 0px) + 18.5rem) !important; }
 .wump-edge .wump-bottom-card { bottom: calc(var(--wump-dock, 0px) + 0.85rem) !important; }
+
+/* ——— Wump full-screen top stack + dedupe (v1.65.2) ———
+   One clean stack in edge mode: row 1 = EXIT + cyber status widgets,
+   row 2 = search bar + category chips. The legacy status pill duplicates
+   the widgets (live / explored / GPS / battery / speed) and the "nearby
+   driving" bar duplicates the friends rail, so both are hidden here; the
+   rest of the legacy HUD (place line, hangout card) drops below the chips
+   where nothing else lives. Contextual cards (meetup, Tesla) join it. */
+.wump-edge .wump-status-pill,
+.wump-edge .wump-drivebar { display: none !important; }
+.wump-edge .wump-hud { top: calc(env(safe-area-inset-top, 0px) + 8.75rem) !important; }
+.wump-edge .wump-meetup-card,
+.wump-edge .wump-tesla-card { top: calc(env(safe-area-inset-top, 0px) + 8.75rem) !important; }
+/* Friends rail: below the whole top stack + HUD line, capped and scrollable
+   so a long rail can never reach the left float column. */
+.wump-edge .wump-friends-rail {
+  top: calc(env(safe-area-inset-top, 0px) + 15rem) !important;
+  max-height: 6.25rem;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.wump-edge .wump-friends-rail::-webkit-scrollbar { display: none; }
+/* Attribution must sit fully above the floating dock/tab bar, not behind it. */
+.wump-edge .maplibregl-ctrl-bottom-right { bottom: calc(var(--wump-dock, 0px) + 0.3rem); }
+.wump-edge .leaflet-bottom.leaflet-right { bottom: calc(var(--wump-dock, 0px) + 0.3rem); }
 
 /* Night city chrome: deep black, Vice cyan, and a thin magenta edge. The map stays readable. */
 .wump-vice {
