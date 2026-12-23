@@ -422,7 +422,9 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
           ) : hub === "games" ? (
             <GamesHub />
           ) : hub === "bump" ? (
-            <BumpHub />
+            <div className="fixed inset-0 z-40 bg-[#07060f]">
+              <BumpHub immersive onBack={() => useApp.setState({ hub: null, appsTool: null })} />
+            </div>
           ) : hub === "apps" ? (
             <AppsHub />
           ) : hub === "panel" ? (

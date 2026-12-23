@@ -1234,10 +1234,10 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   }
 
   if (tool === "bump") {
-    // Nested open from the Apps grid — still fine; openBump() uses hub:"bump"
+    // Nested open from the Apps grid — Wump takes the full screen (v1.65.0).
     return (
-      <div className="flex h-full min-h-0 flex-col bg-chat">
-        <BumpHub mobile={mobile} onBack={backToGrid} />
+      <div className="fixed inset-0 z-40 bg-[#07060f]">
+        <BumpHub mobile={mobile} immersive onBack={backToGrid} />
       </div>
     );
   }

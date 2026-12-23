@@ -23,6 +23,7 @@ import {
   Search,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { watchBattery, type BumpNearby } from "@/lib/bump";
 import {
@@ -52,7 +53,8 @@ import { wumpGeocode, wumpPlaceShort } from "@/lib/wumpGeocode";
 import type { WumpSavedPlace } from "@/lib/wumpPlaces";
 import { wumpProfileUrl } from "@/lib/wumpPlaces";
 import { NUDGE_EMOJI, NUDGE_LABEL, wumpCreateMeetup, wumpFriendTrail, wumpListMeetups, wumpMyTrail, wumpRoleEmoji, wumpRsvp, wumpShareEta, type WumpMeetup, type WumpNudgeKind } from "@/lib/wumpTogether";
-import { addCheckin, myCheckins, type CheckIn } from "@/lib/wumpLive";
+import { addCheckin, myCheckins, startLiveShare, type CheckIn } from "@/lib/wumpLive";
+import { cyberToMapStyle, effectiveCyberStyle, formatArea, loadCyberSettings, newBeacon, polygonAreaM2, type CyberStyle } from "@/lib/wumpCyber";
 import { getRoute } from "@/lib/wumpMapApi";
 import { freshPin, motionClass, prefersReducedMotion, shortPlace, trailEventName } from "@/lib/hundred";
 import { hangoutGroup, hangoutTitle, knownBatteryPct, metersBetween, type WumpShareMode } from "@/lib/wumpEdge";
@@ -256,11 +258,17 @@ export default function WumpMap({
   const [mapStyle, setMapStyle] = useState<WumpMapStyle>(() => {
     try {
       const v = localStorage.getItem("wump-map-style") as WumpMapStyle | null;
-      return v && v in WUMP_STYLE_LABEL ? v : "streets";
+      if (v && v in WUMP_STYLE_LABEL) return v;
     } catch {
-      return "streets";
+      /* fall through to the cyber default */
     }
+    // Cyberpunk overhaul (v1.65.0): first run opens on the neon dark map.
+    return cyberToMapStyle(effectiveCyberStyle(loadCyberSettings()));
   });
+  const [cyberStyle, setCyberStyle] = useState<CyberStyle>(() => effectiveCyberStyle(loadCyberSettings()));
+  const [quickMenu, setQuickMenu] = useState<{ lat: number; lng: number } | null>(null);
+  const beaconMark = useRef<MarkerHandle | null>(null);
+  const heatMarks = useRef<{ remove: () => void }[]>([]);
   const [styleMenu, setStyleMenu] = useState(false);
   const [layers, setLayers] = useState(() => {
     try {
@@ -572,7 +580,7 @@ export default function WumpMap({
         map.on("dragstart", markPanned);
         map.on("zoomstart", markPanned);
         map.on("click", (e) => placeAt(e.latlng.lat, e.latlng.lng));
-        map.on("longpress", (e) => placeAt(e.latlng.lat, e.latlng.lng));
+        map.on("longpress", (e) => setQuickMenu({ lat: e.latlng.lat, lng: e.latlng.lng }));
         map.on("rotate", () => setBearing(map.getBearing?.() ?? 0));
         setReady(true);
         requestAnimationFrame(() => map.invalidateSize());
@@ -1018,6 +1026,100 @@ export default function WumpMap({
     return () => window.removeEventListener("wump-show-path", onPath);
   }, []);
 
+  // Cyberpunk HUD bridge (v1.65.0): style presets, fit-friends, beacons,
+  // heatmap, fog, trip replay and centering — driven by WumpCyberHud events.
+  useEffect(() => {
+    if (!ready) return;
+    const onStyleEv = (ev: Event) => {
+      const next = (ev as CustomEvent).detail as CyberStyle;
+      if (next !== "neon-night" && next !== "vice-sunset" && next !== "satellite-neon") return;
+      setCyberStyle(next);
+      setMapStyle(cyberToMapStyle(next));
+    };
+    const onFit = () => {
+      const map = mapRef.current;
+      if (!map) return;
+      const pts: [number, number][] = [];
+      for (const m of markersRef.current.values()) {
+        const c = m.getLatLng?.();
+        if (c) pts.push([c.lat, c.lng]);
+      }
+      if (myLat != null && myLng != null) pts.push([myLat, myLng]);
+      if (pts.length > 1) map.fitBounds(pts, { padding: [56, 56], maxZoom: 16 });
+      else if (pts.length === 1) (map.flyTo ?? map.setView)?.call(map, pts[0], 15);
+    };
+    const drawBeacon = (lat: number, lng: number, expiresAt: number) => {
+      const L = LRef.current;
+      const map = mapRef.current;
+      if (!L || !map) return;
+      beaconMark.current?.remove();
+      const marker = L.marker([lat, lng], {
+        icon: L.divIcon({
+          className: "",
+          iconSize: [72, 72],
+          iconAnchor: [36, 36],
+          html: `<div class="wump-beacon"><span></span></div>`,
+        }),
+      }).addTo(map) as unknown as MarkerHandle;
+      beaconMark.current = marker;
+      const ms = Math.max(0, expiresAt - Date.now());
+      window.setTimeout(() => {
+        if (beaconMark.current === marker) {
+          marker.remove();
+          beaconMark.current = null;
+        }
+      }, ms);
+    };
+    const onBeacon = (ev: Event) => {
+      const d = (ev as CustomEvent).detail as { lat: number; lng: number; expiresAt: number } | undefined;
+      if (d && Number.isFinite(d.lat) && Number.isFinite(d.lng)) drawBeacon(d.lat, d.lng, d.expiresAt);
+    };
+    const onHeat = (ev: Event) => {
+      const d = (ev as CustomEvent).detail as { on: boolean; points: [number, number][] } | undefined;
+      heatMarks.current.forEach((m) => m.remove());
+      heatMarks.current = [];
+      if (!d?.on || !Array.isArray(d.points)) return;
+      const L = LRef.current;
+      const map = mapRef.current;
+      if (!L || !map || !L.circle) return;
+      heatMarks.current = d.points.slice(0, 120).map((p) =>
+        L.circle(p, { radius: 260, color: "transparent", weight: 0, fillColor: "#ff2bd6", fillOpacity: 0.16 }).addTo(map) as unknown as { remove: () => void },
+      );
+    };
+    const onFog = (ev: Event) => {
+      const d = (ev as CustomEvent).detail as { on: boolean } | undefined;
+      if (d) setFogOn(!!d.on);
+    };
+    const onReplay = (ev: Event) => {
+      const d = (ev as CustomEvent).detail as { points: [number, number][] } | undefined;
+      if (!d || !Array.isArray(d.points) || d.points.length < 2) return;
+      setShownPath(d.points);
+      mapRef.current?.fitBounds(d.points, { padding: [48, 48], maxZoom: 16 });
+    };
+    const onCenter = (ev: Event) => {
+      const d = (ev as CustomEvent).detail as { lat: number; lng: number; zoom?: number } | undefined;
+      const map = mapRef.current;
+      if (!d || !map || !Number.isFinite(d.lat) || !Number.isFinite(d.lng)) return;
+      (map.flyTo ?? map.setView)?.call(map, [d.lat, d.lng], d.zoom ?? 15);
+    };
+    window.addEventListener("wump-cyber-style", onStyleEv);
+    window.addEventListener("wump-cyber-fit", onFit);
+    window.addEventListener("wump-cyber-beacon", onBeacon);
+    window.addEventListener("wump-cyber-heat", onHeat);
+    window.addEventListener("wump-cyber-fog", onFog);
+    window.addEventListener("wump-cyber-replay", onReplay);
+    window.addEventListener("wump-cyber-center", onCenter);
+    return () => {
+      window.removeEventListener("wump-cyber-style", onStyleEv);
+      window.removeEventListener("wump-cyber-fit", onFit);
+      window.removeEventListener("wump-cyber-beacon", onBeacon);
+      window.removeEventListener("wump-cyber-heat", onHeat);
+      window.removeEventListener("wump-cyber-fog", onFog);
+      window.removeEventListener("wump-cyber-replay", onReplay);
+      window.removeEventListener("wump-cyber-center", onCenter);
+    };
+  }, [ready, myLat, myLng]);
+
   useEffect(() => {
     const L = LRef.current;
     const map = mapRef.current;
@@ -1224,7 +1326,7 @@ export default function WumpMap({
         : "Explore while Live";
 
   return (
-    <div className={cn("wump-map-shell relative w-full overflow-hidden bg-slate-200 shadow-2xl ring-1 ring-black/10", car || edge ? "absolute inset-0 h-full w-full rounded-none shadow-none ring-0" : "mx-auto h-[min(58dvh,32rem)] max-w-md rounded-[2rem] sm:h-[min(68dvh,38rem)]", edge && "wump-edge")}>
+    <div data-cyber={cyberStyle} className={cn("wump-map-shell relative w-full overflow-hidden bg-slate-200 shadow-2xl ring-1 ring-black/10", car || edge ? "absolute inset-0 h-full w-full rounded-none shadow-none ring-0" : "mx-auto h-[min(58dvh,32rem)] max-w-md rounded-[2rem] sm:h-[min(68dvh,38rem)]", edge && "wump-edge")}>
       <div ref={wrapRef} className="z-0 h-full w-full bg-[#e2e8f0] [&_.leaflet-control-attribution]:text-[9px]" style={{ height: "100%", width: "100%" }} />
       {fogOn && <FogScratch mapRef={mapRef} ready={ready} points={live && myLat != null && myLng != null ? [[myLat, myLng] as [number, number], ...trailPts.current] : []} />}
       {!edge && look.tintMap && theme.tint && <div className="pointer-events-none absolute inset-0 z-[1]" style={{ background: theme.tint, mixBlendMode: "multiply" }} />}
@@ -1886,11 +1988,113 @@ export default function WumpMap({
       >
         {follow ? <LocateFixed className={car ? "size-8" : "size-5"} /> : <Crosshair className={car ? "size-8" : "size-5"} />}
       </button>
+      {quickMenu && (
+        <div className="wump-glass absolute bottom-24 left-1/2 z-20 w-[min(92vw,20rem)] -translate-x-1/2 rounded-3xl p-3 backdrop-blur-xl">
+          <div className="mb-2 flex items-center gap-2">
+            <span className="flex-1 text-xs font-black tracking-[0.14em] text-[#7af6ff] uppercase">Quick actions</span>
+            <span className="text-[10px] text-white/50 tabular-nums">{quickMenu.lat.toFixed(4)}, {quickMenu.lng.toFixed(4)}</span>
+            <button type="button" aria-label="Close quick actions" className="grid size-6 place-items-center rounded-full bg-white/10 text-white/80" onClick={() => setQuickMenu(null)}>
+              <X className="size-3.5" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
+            <button
+              type="button"
+              className="rounded-xl bg-white/10 px-2 py-2 text-left"
+              onClick={() => {
+                const { lat, lng } = quickMenu;
+                setQuickMenu(null);
+                setTapPlace("Looking up…");
+                setTapSave(null);
+                void wumpGeocode(lat, lng).then((p) => {
+                  const name = wumpPlaceShort(p) || p?.display || "Unknown place";
+                  setTapPlace(name);
+                  setTapSave({ lat, lng, name, locality: p?.locality || p?.city || null });
+                });
+              }}
+            >
+              📍 Place info
+            </button>
+            <button
+              type="button"
+              className="rounded-xl bg-white/10 px-2 py-2 text-left"
+              onClick={() => {
+                const { lat, lng } = quickMenu;
+                setQuickMenu(null);
+                void wumpGeocode(lat, lng)
+                  .then((p) => addCheckin({ name: wumpPlaceShort(p) || p?.display || "Wump check-in", lat, lng }))
+                  .then(() => toast("Checked in", "success"))
+                  .catch(() => toast("Check-in failed — try again", "error"));
+              }}
+            >
+              🚩 Check in here
+            </button>
+            <button
+              type="button"
+              className="rounded-xl bg-white/10 px-2 py-2 text-left"
+              onClick={() => {
+                const { lat, lng } = quickMenu;
+                setQuickMenu(null);
+                const b = newBeacon(lat, lng);
+                window.dispatchEvent(new CustomEvent("wump-cyber-beacon", { detail: b }));
+                void startLiveShare({ label: "Beacon", minutes: 30, lat, lng })
+                  .then(() => toast("Beacon dropped — glows for 30 min", "success"))
+                  .catch(() => toast("Beacon glowing on your map (live share unavailable)", "info"));
+              }}
+            >
+              📡 Beacon here
+            </button>
+            <button
+              type="button"
+              className="rounded-xl bg-white/10 px-2 py-2 text-left"
+              onClick={() => {
+                const { lat, lng } = quickMenu;
+                setQuickMenu(null);
+                setMeasuring(true);
+                setMeasurePts([[lat, lng]]);
+              }}
+            >
+              📐 Measure from here
+            </button>
+            <button
+              type="button"
+              className="rounded-xl bg-white/10 px-2 py-2 text-left"
+              onClick={() => {
+                const { lat, lng } = quickMenu;
+                setQuickMenu(null);
+                try {
+                  const key = "nexus.wump.photopins.v1";
+                  const list = JSON.parse(localStorage.getItem(key) || "[]") as unknown[];
+                  list.unshift({ id: `photo-${Date.now()}`, name: `Photo pin · ${lat.toFixed(3)}, ${lng.toFixed(3)}`, lat, lng });
+                  localStorage.setItem(key, JSON.stringify(list.slice(0, 40)));
+                  toast("Photo pin saved — find it in Photo spots", "success");
+                } catch {
+                  toast("Could not save the pin", "error");
+                }
+              }}
+            >
+              📸 Save photo pin
+            </button>
+            <button
+              type="button"
+              className="rounded-xl bg-white/10 px-2 py-2 text-left"
+              onClick={() => {
+                const { lat, lng } = quickMenu;
+                setQuickMenu(null);
+                onSavePlace?.({ name: `Pin · ${lat.toFixed(3)}, ${lng.toFixed(3)}`, lat, lng, source: "tap" });
+              }}
+            >
+              🔖 Save place
+            </button>
+          </div>
+        </div>
+      )}
       {(measuring || shownPath) && (
         <div className="absolute bottom-44 left-4 z-10 max-w-[12rem] rounded-2xl bg-white/95 px-3 py-2 text-[11px] font-semibold text-slate-700 shadow-lg">
           {measuring && (
             <div>
               {measurePts.length < 2 ? "Tap the map to measure" : formatMeters(measureMeters)}
+              {measurePts.length >= 3 && <div className="mt-0.5 text-[#ff5ee7]">Area ≈ {formatArea(polygonAreaM2(measurePts))} (closed shape)</div>}
               <button type="button" className="ml-2 text-sky-600" onClick={() => setMeasurePts([])}>
                 Clear
               </button>

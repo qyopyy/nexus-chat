@@ -18,6 +18,7 @@ import { arrivalCharge, arrivalMessage, chargerRadiusMeters } from "@/lib/wumpTe
 import { bumpSearchPeople, bumpSearchSongs, bumpSetSong, type BumpPerson, type BumpSong } from "@/lib/bump";
 import Avatar from "@/components/ui/Avatar";
 import { WumpTrackPlayer } from "./WumpProfileBits";
+import { CyberCatIcon, catMarkerSvg } from "./WumpCyberIcons";
 import { OFF_ROUTE_M, buildPath, pointAt, project, remaining, stepStarts, upcoming, type Path } from "@/lib/navCore";
 
 type Scope = "places" | "people" | "songs";
@@ -37,6 +38,15 @@ const dot = (L: LeafletNS, emoji: string, active = false) =>
     iconSize: [34, 34],
     iconAnchor: [17, 17],
     html: `<div style="width:34px;height:34px;border-radius:999px;display:grid;place-items:center;font-size:16px;background:${active ? "#0ea5e9" : "#fff"};box-shadow:0 4px 14px rgba(0,0,0,.25);border:2px solid ${active ? "#fff" : "rgba(15,23,42,.08)"}">${emoji}</div>`,
+  });
+
+/** Neon SVG category marker (v1.65.0) — designed icons instead of emoji. */
+const catDot = (L: LeafletNS, cat: string) =>
+  L.divIcon({
+    className: "",
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
+    html: catMarkerSvg(cat),
   });
 
 /** Search, nearby places and directions layered on the Wump map. */
@@ -267,9 +277,8 @@ export default function WumpMapTools({
       const map = mapRef.current;
       setPois(list);
       if (L && map) {
-        const emoji = NEARBY_CATS.find((x) => x.id === c)?.emoji ?? "•";
         poiMarkers.current = list.map((p) => {
-          const m = L.marker([p.lat, p.lng], { icon: dot(L, emoji), title: p.name }).addTo(map);
+          const m = L.marker([p.lat, p.lng], { icon: catDot(L, c), title: p.name }).addTo(map);
           m.on("click", () => select({ ...p }, false));
           return m;
         });
@@ -596,7 +605,7 @@ export default function WumpMapTools({
               onClick={() => void showCat(c.id)}
               className={cn("car-chip flex shrink-0 items-center gap-1 rounded-full font-bold shadow ring-1 backdrop-blur transition", car ? "min-h-12 px-4 text-base" : "px-2.5 py-1 text-[11px]", cat === c.id ? "bg-sky-500 text-white ring-sky-400" : "bg-white/92 text-slate-700 ring-black/5")}
             >
-              {catBusy && cat === c.id ? <Loader2 className="size-3 animate-spin" /> : <span>{c.emoji}</span>} {c.label}
+              {catBusy && cat === c.id ? <Loader2 className="size-3 animate-spin" /> : <CyberCatIcon id={c.id} className="size-3.5" />} {c.label}
               {cat === c.id && pois.length > 0 && <span className="opacity-80">· {pois.length}</span>}
             </button>
           ))}
