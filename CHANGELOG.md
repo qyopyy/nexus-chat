@@ -1,5 +1,15 @@
 # Changelog
 
+## December 23, 2026 — GIF picker iPhone responsiveness fix (1.65.1)
+
+Martin's screenshot: with the GIF picker open in a chat on iPhone, the panel overflowed the viewport horizontally — its left edge was off-screen, clipping the search field ("…ch GIFs…"), the first GIF column, the category tab row and the "Paste a GIF link…" row. No migration, no new secrets/env; mobile shell untouched.
+
+**Root cause.** `GifPicker` (`src/components/chat/Gif.tsx`) rendered as an absolutely positioned popover (`absolute right-0 bottom-12`) inside the small `relative` wrapper around just the GIF button in the composer, with width `min(26rem, calc(100vw - 1rem))`. `right-0` anchored the panel's right edge to the *button*, but on mobile the GIF button sits ~100px in from the viewport's right edge (emoji + mic/send buttons and composer padding beside it), so a near-viewport-width panel extended past the LEFT edge of the screen. It only fit on desktop, where the chat column leaves room to the left of the button.
+
+**Fix.** On phones (`useIsMobile`, ≤767px) the picker body now renders inside the shared `Sheet` bottom-sheet component (portal, `fixed inset-0`, safe-area padding, drag-to-dismiss, backdrop tap-to-close) — the same mobile pattern the emoji picker already uses — so it is sized by the viewport and cannot overflow horizontally on any iPhone. The body is a fixed `min(68dvh, 560px)` flex column so the grid keeps its own internal scroll under the sheet chrome. Desktop (≥768px) renders the identical popover markup as before, unchanged. Shared-body hardening that applies to both: the GIF grid is adaptive (`grid-cols-2` up to 360px viewport, 3 columns above — desktop still gets 3), tiles use `aspect-[4/3]` instead of a fixed height (pixel-identical at desktop panel width: 128px tile → 96px), the tab row scrolls horizontally *inside* the panel with `min-w-0` + `no-scrollbar`, and the search/paste rows carry `min-w-0` so inputs shrink instead of overflowing.
+
+**Tests.** Existing GIF lib tests (`gifs.test.mts`, `gifQuota.test.mts`) cover the picker's data layer; no component/layout test harness exists for pickers, so verification is typecheck + full suite + production build, all green.
+
 ## December 23, 2026 — Wump full-screen Cyberpunk × Vice overhaul + 30 features (1.65.0)
 
 Martin's screenshot ask: Wump rendered as a small rounded inset card with light tiles inside the Nexus shell. Now it takes the whole viewport. No migration, no new secrets/env, no new external APIs; mobile shell untouched.

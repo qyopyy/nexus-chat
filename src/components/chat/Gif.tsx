@@ -20,6 +20,8 @@ import { usePrefs } from "@/lib/prefs";
 import { useAppearance } from "@/store/appearance";
 import { connectionHints, effectiveDataSaver } from "@/lib/dataSaver";
 import { cn } from "@/lib/utils";
+import { useIsMobile } from "@/lib/useMobile";
+import Sheet from "../ui/Sheet";
 
 /* ── picker (composer) ──────────────────────────────────────────────── */
 
@@ -35,6 +37,7 @@ type GifResponse = { provider: "giphy" | "google" | "none"; results: GifItem[]; 
 const sessionGifCache = new Map<string, GifResponse>();
 
 export function GifPicker({ onPick, onClose }: { onPick: (gif: GifItem) => void; onClose: () => void }) {
+  const mobile = useIsMobile();
   const [tab, setTab] = useState<GifTab>("trending");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GifItem[]>(STARTER_GIFS);
@@ -87,9 +90,9 @@ export function GifPicker({ onPick, onClose }: { onPick: (gif: GifItem) => void;
     onPick({ id: `paste-${url}`, url, title: "GIF", source: "paste" });
   };
 
-  return (
-    <div className="absolute right-0 bottom-12 z-50 flex max-h-[70dvh] w-[min(26rem,calc(100vw-1rem))] animate-pop flex-col overflow-hidden rounded-2xl bg-menu shadow-2xl ring-1 ring-white/10" role="dialog" aria-label="GIF picker">
-      <div className="flex items-center gap-2 p-2.5 pb-1.5">
+  const body = (
+    <>
+      <div className="flex min-w-0 items-center gap-2 p-2.5 pb-1.5">
         <div className="relative min-w-0 flex-1">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-sub" />
           <input
@@ -108,7 +111,7 @@ export function GifPicker({ onPick, onClose }: { onPick: (gif: GifItem) => void;
         </button>
       </div>
 
-      <div className="flex gap-1 overflow-x-auto px-2.5 pb-1.5" role="tablist" aria-label="GIF lists">
+      <div className="no-scrollbar flex min-w-0 gap-1 overflow-x-auto px-2.5 pb-1.5" role="tablist" aria-label="GIF lists">
         {(["trending", "favorites", "recents"] as GifTab[]).map((t) => (
           <button
             key={t}
@@ -135,7 +138,7 @@ export function GifPicker({ onPick, onClose }: { onPick: (gif: GifItem) => void;
             {tab === "favorites" ? "No favorites yet — star a GIF to keep it here." : tab === "recents" ? "GIFs you send will show up here." : "No GIFs found. Try another word, or paste a GIF link below."}
           </div>
         )}
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5 min-[361px]:grid-cols-3">
           {shown.map((g) => (
             <div key={g.id} className="group relative overflow-hidden rounded-lg bg-rail">
               <button type="button" className="block w-full" onClick={() => onPick(g)} aria-label={`Send GIF: ${g.title}`}>
@@ -143,7 +146,7 @@ export function GifPicker({ onPick, onClose }: { onPick: (gif: GifItem) => void;
                   src={g.preview ?? g.url}
                   alt={g.title}
                   loading="lazy"
-                  className="h-24 w-full object-cover"
+                  className="aspect-[4/3] w-full object-cover"
                   onError={() => setBroken((s) => new Set(s).add(g.id))}
                 />
               </button>
@@ -165,7 +168,7 @@ export function GifPicker({ onPick, onClose }: { onPick: (gif: GifItem) => void;
       </div>
 
       <div className="border-t border-white/5 p-2.5">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
           <Link2 className="size-4 shrink-0 text-sub" />
           <input
             value={paste}
@@ -187,6 +190,29 @@ export function GifPicker({ onPick, onClose }: { onPick: (gif: GifItem) => void;
         {provider !== "none" && <p className="pt-1.5 text-[11px] text-sub">GIFs via {provider === "giphy" ? "GIPHY" : "Google"} · family-friendly results only</p>}
         {savingQuota && <p className="pt-1 text-[11px] text-sub">Saving GIF quota — showing cached results for a bit.</p>}
       </div>
+    </>
+  );
+
+  // Phones: the desktop popover is absolutely anchored to the GIF button,
+  // which on mobile sits well in from the viewport's right edge (emoji and
+  // mic/send buttons beside it). A near-viewport-width panel hung off that
+  // anchor overflowed the LEFT edge of the screen — clipped search field,
+  // first GIF column and paste row. Render the same body as a bottom sheet
+  // instead (the emoji picker's mobile pattern): fixed to the viewport with
+  // safe-area padding, it cannot overflow horizontally on any phone.
+  if (mobile) {
+    return (
+      <Sheet open onClose={onClose} className="bg-menu">
+        <div className="flex h-[min(68dvh,560px)] flex-col" role="dialog" aria-label="GIF picker">
+          {body}
+        </div>
+      </Sheet>
+    );
+  }
+
+  return (
+    <div className="absolute right-0 bottom-12 z-50 flex max-h-[70dvh] w-[min(26rem,calc(100vw-1rem))] animate-pop flex-col overflow-hidden rounded-2xl bg-menu shadow-2xl ring-1 ring-white/10" role="dialog" aria-label="GIF picker">
+      {body}
     </div>
   );
 }

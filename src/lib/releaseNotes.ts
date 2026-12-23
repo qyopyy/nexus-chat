@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.65.0",
+  version: "1.65.1",
   items: [
+    {
+      title: "GIF picker fixed on iPhone 📱",
+      body: "The GIF picker panel slid off the left edge of the screen on iPhones — the search field, the first column of GIFs and the paste-a-link row were clipped, because the panel hung off the GIF button while that button sits in from the screen's edge. On phones the picker now opens as a full-width bottom sheet (the same pattern as the emoji picker): it always fits the screen, respects the safe area, uses 2 columns on the narrowest phones and 3 on wider ones, and the category tabs scroll inside the panel instead of pushing it wider. Desktop keeps the popover exactly as before.",
+    },
     {
       title: "Wump goes FULL SCREEN — Cyberpunk × Vice overhaul 🗺️🌆",
       body: "Wump no longer sits in a little rounded card inside Nexus — it takes the whole screen, edge to edge, with the Nexus bars hidden until you tap EXIT. The map opens on a dark neon night-city style, with three looks (Neon Night, Vice Sunset, Satellite Neon) plus an automatic day/night switch, glowing friend pins, glass HUD panels with neon edges, an optional scanline overlay, and designed SVG markers for coffee, food, bars, parks and more instead of emoji. The Nearby / Friends / Groups / Music / Profile tabs now float over the map in a neon glass bar — everything still works exactly as before, just bigger and louder.",
