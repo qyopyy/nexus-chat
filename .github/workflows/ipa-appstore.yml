@@ -73,7 +73,7 @@ jobs:
       - name: Import certificate + provisioning profile
         env:
           CERT_B64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
-          NEW_CERT_B64: ${{ secrets.NEW_APPLE_CERTIFICATE }}
+          NEW_CERT_B64: ${{ secrets.CERTIFICATE }}
           CERT_PW: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           PROFILE_B64: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64 }}
           PROFILE_URL: ${{ vars.PROFILE_URL }}
