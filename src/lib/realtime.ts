@@ -35,14 +35,14 @@ import { conversationSnoozed } from "./chatReminders";
 import { haptic } from "./haptics";
 import { refreshBadges } from "./admin";
 import { keepDeletedAt } from "./deletedBy";
-import { nativeLocalNotify, usePush } from "./push";
+import { ensureWebPush, nativeLocalNotify, usePush, webPushSubLive } from "./push";
 import { syncAppBadge, totalUnread } from "./badge";
 import { useMessageBanner } from "./messageBanner";
 import { isNativeApp } from "./useMobile";
 import { isPhoneDevice } from "./handset";
 import type { Message, PresenceState, Profile, Reaction } from "./types";
 import { decryptMessage } from "./e2ee";
-import { decideIncomingMessage, liveViewingState } from "./focusedChat";
+import { decideIncomingMessage, liveViewingState, shouldSkipLocalFallback } from "./focusedChat";
 import { prefs as libPrefs } from "./prefs";
 import { notifyModeFor, silencedByMode } from "./notifyModes";
 
@@ -105,8 +105,15 @@ function notify(m: Message, opts?: { skipSound?: boolean }) {
     void syncAppBadge();
     return;
   }
-  // with Web Push on, the service worker shows background notifications (no duplicates)
-  if (usePush.getState().state === "on") return;
+  // With Web Push on AND a verified-live subscription, the service worker
+  // shows background notifications (no duplicates). 1.63.0: the cached "on"
+  // state alone is not proof — iOS kills PWA subscriptions silently and the
+  // server deletes dead endpoints, so trusting the belief suppressed the
+  // local fallback too and some chats simply never notified. When the
+  // belief and reality disagree, heal the subscription in the background
+  // and fall through to the local notification below.
+  if (shouldSkipLocalFallback(usePush.getState().state, webPushSubLive())) return;
+  if (usePush.getState().state === "on") void ensureWebPush();
   if (typeof Notification === "undefined" || Notification.permission !== "granted" || !document.hidden) return;
   try {
     const n = new Notification(author, { body, tag: m.conversation_id });

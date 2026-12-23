@@ -1,5 +1,21 @@
 # Changelog
 
+## December 23, 2026 — Notification hotfix: silent chats on iPhone (1.63.0)
+
+Martin reported incoming notifications on his iPhone only displayed for some conversations. Full-path audit (client prefs → realtime → push subscription → service worker → push edge function → DB triggers). No migration, no new secrets/env, mobile shell stays 1.48.0.
+
+**Suspects cleared with evidence.** Per-chat notify modes (1.62.0): `notifyModeFor` defaults any chat without an explicit mode to "all" and ChatHeader + realtime read the same `lib/prefs` store — locked in by a new `notifyModes.test.mts`. Server side: the `messages_push` trigger fires for every message; the push edge function only filters space channels to @mentions (by design, and Settings says so), server-side mutes, blocks, and the user's own `notification_prefs` (DB defaults all-on); the inbox trigger writes a row for every member. Service worker: data-only/empty push payloads still show a default banner; on iOS it always shows.
+
+**Root cause 1 — dead iPhone push subscription trusted as live.** iOS invalidates PWA push subscriptions silently and the push function deletes endpoints answering 404/410. The client only refreshed its cached `usePush.state` at boot/Settings, and `realtime.notify()` skipped the local `Notification` fallback whenever that cached state said "on" — so backgrounded messages for affected chats showed nothing anywhere. Worse, `startPush` only re-registered when the state was already "on": permission-granted-but-subscription-gone booted as "default" and never self-healed. Fixes (`lib/push.ts`): verified-liveness tracking (`webPushSubLive`/`refreshWebPushSubLive`), `ensureWebPush()` self-heal wired into `startPush` and into the realtime path, and `shouldSkipLocalFallback(state, subLive)` (pure, in `focusedChat.ts`, tested) gating the skip.
+
+**Root cause 2 — stale "currently viewing" suppression.** `focusedChat` suppression trusted `document.hasFocus()`/hidden snapshots; iOS can suspend a backgrounded PWA/WebView without firing blur/visibilitychange, so the last-open chat could be treated as on-screen indefinitely — no counter, no sound, no banner, instant mark-read. Fix: the focus tracker now heartbeats every 5 s while visible+focused, and `isViewingConversation` requires the beat to be fresher than 15 s (`VIEWING_HEARTBEAT_FRESH_MS`); a suspended page's claim expires by itself. Tested in `focusedChat.test.mts`.
+
+**Root cause 3 — iPhone app trusted APNs before the token was saved.** `nativeRegister` set `apnsRegistered = true` on the Capacitor registration event and swallowed `register_push` errors, so `nativeLocalNotify` suppressed the local banner in favour of an APNs push the server had no token for. Fix: the flag now flips only after the token save resolves; on failure local banners stay on and the error is logged.
+
+**Diagnostics.** Settings → Notifications gains a "Notification health on this device" block (`getPushDiagnostics`): supported / permission / subscription-live rows with a plain-English weakest-link note, a Re-check button, and "Send test notification" (`sendTestNotification`) exercising the display path (native local banner or service-worker `showNotification`), honestly labelled as proving the local half — closed-app delivery still needs a real message to prove.
+
+**Tests.** `focusedChat.test.mts` +2 (heartbeat staleness, fallback gate), new `notifyModes.test.mts` (3: default-is-all contract, explicit modes, mention matching).
+
 ## December 23, 2026 — Big day: the Christmas Eve slate, Community contributions, Nexus AI fixes + extras (1.62.0)
 
 Martin's "do everything now" batch: tonight's approved 20-feature slate (built early, in daytime), a Nexus AI audit + fix pass, Community Contributions open to everyone, and 8 extra updates. One migration (`20261223235950_bigday_community_scheduled.sql`) — community_requests + community_votes tables, `community_vote` / `community_set_status` RPCs, and the scheduled_messages table; Martin approved this batch's migration on 2026-12-23. Every client is fail-soft until it lands. No new secrets/env, mobile shell stays 1.48.0.
