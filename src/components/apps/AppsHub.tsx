@@ -646,7 +646,7 @@ const TOOLS: {
     id: "drive",
     name: "Nexus Drive",
     tag: "Cloud drive · stream · share",
-    desc: "Your files in the cloud. Resumable uploads for huge files, folder sync, offline copies, built-in video and lossless audio streaming, and share links with passwords and expiry.",
+    desc: "Your files in the cloud. Resumable uploads for huge files, folder sync, offline copies, built-in video and lossless audio streaming, and share links with passwords and expiry. Also installable as its own app at nexusproject.cc/drive/app, with Drive-only themes in its settings.",
     bg: "linear-gradient(135deg,#38bdf8,#0b3a5c)",
     emoji: "☁️",
     Icon: HardDrive,

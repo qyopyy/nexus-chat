@@ -6,8 +6,28 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.57.0",
+  version: "1.58.0",
   items: [
+    {
+      title: "Nexus Drive is now its own app ☁️",
+      body: "Drive has a standalone home: nexusproject.cc/drive/app boots straight into your files — no chat chrome — and installs on its own as “Nexus Drive” with its own icon. Same account, same files, and changes made anywhere in Nexus show up live. Studio Drive has an “Open Drive app” button, and a mobile-drive shell is ready for the App Store family.",
+    },
+    {
+      title: "The Drive ⋯ menu can't trap your scroll any more",
+      body: "The file menu used to be a see-through strip floating over the list, and while it was open the page behind it stopped scrolling. It is rebuilt: on phones it is a solid bottom sheet you can scroll inside, on desktop a solid popover that stays on screen — and closing it always gives your scroll back.",
+    },
+    {
+      title: "Drive themes: Cyberpunk Vice, Midnight Neon, Proton Clean 🌆",
+      body: "Drive Settings (the gear in Drive) restyles Drive only: Proton Clean (the calm default), Cyberpunk Vice — futuristic neon pink and cyan glow over deep violet glass, GTA-Vice attitude with cyberpunk chrome, file names still perfectly readable — Midnight Neon, or Follow app theme. Data Saver and reduced-motion calm the glow.",
+    },
+    {
+      title: "Drive Settings: view, auto-sort, upload folder, delete confirm ⚙️",
+      body: "One settings panel on every Drive surface: the view Drive opens in (list or grid), the auto-sort toggle, a default upload folder for when you are not browsing one, and confirm-before-delete — turn it off if the prompt slows you down.",
+    },
+    {
+      title: "Founder storage quotas 👑",
+      body: "Founders set Drive storage for everyone in Drive Settings → Storage: a default quota (Unlimited, 5/25/100/500 GB or any custom size) plus per-user overrides — search a member, give them Unlimited or a size, or reset them to the default. Finite quotas show “X of Y used” in Drive, and the upload queue now refuses files that cannot fit (counting what is already queued) with a clear message instead of failing at the end.",
+    },
     {
       title: "Nexus Drive, redesigned — Proton Drive style 🗄️",
       body: "Drive gets a whole new panel, modelled on Proton Drive: calm, spacious, and your FULL file names are always visible — names wrap over two lines instead of being cut down to “D…”. A breadcrumb top bar carries search, a List/Grid view switch and sorting; on desktop a sidebar holds My files, Recent, Shared and Starred plus the folder tree and a slim storage meter. Every row action — preview, play, details, download, share, email, rename, move, star, delete — now lives in one tidy ⋯ menu, checkboxes only appear when you hit Select, and tapping Details opens a side sheet with everything about the file. Grid view shows big thumbnails and posters. Everything you rely on is still there: the multi-file upload queue, auto-sort into Music/Stems/Photos/Media/Docs, sort-existing with undo, share links with password/background/expiry/download caps, previews, offline copies, folder sync and email-a-copy.",

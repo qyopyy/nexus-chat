@@ -29,17 +29,26 @@ import {
   Play,
   RefreshCw,
   Search,
+  Settings2,
   Share2,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
 import { CoverEditor, DriveDetailsSheet, DriveMenu, DriveThumb, type DriveMenuItem } from "@/components/drive/DrivePieces";
+import DriveSettingsPanel from "@/components/drive/DriveSettingsPanel";
 import { buildCoverMap, isHiddenDriveFile } from "@/lib/driveCovers";
 import { deleteCoverFor } from "@/lib/driveCoverActions";
+import { setDriveSettings, useDriveSettings } from "@/lib/driveSettingsStore";
+import { driveCalm, driveThemeAttr } from "@/lib/driveSettings";
+import { blockedSummary, effectiveLimit, planUploads, quotaMeter } from "@/lib/driveQuota";
+import { useVaultRealtime } from "@/lib/driveRealtime";
+import { roleRank } from "@/lib/theme";
+import { effectiveDataSaver, connectionHints } from "@/lib/dataSaver";
+import { useAppearance } from "@/store/appearance";
 import { toast, useApp } from "@/store/app";
 import { cn } from "@/lib/utils";
-import { fmtBytes, fmtDuration, listShares, listVault, removeVault, updateVault, vaultIsUnlimited, vaultLimitLabel, vaultUsage, type VaultFile, type VaultShare } from "@/lib/protect";
+import { fmtBytes, fmtDuration, listShares, listVault, removeVault, updateVault, VAULT_UNLIMITED_BYTES, vaultUsageFull, type VaultFile, type VaultShare } from "@/lib/protect";
 import { baseName, breadcrumbs, childFolders, cleanFolder, filesIn, folderBytes, isLossless, joinPath, matchDriveFile, parseStreamUrl, playableKind, sameFolder, type DriveFilter } from "@/lib/driveFolders";
 import { dedupeName } from "@/lib/uploadQueue";
 import { planRootSort, routeUploadFolder, type SortMove } from "@/lib/driveAutoSort";
@@ -108,9 +117,13 @@ async function readDropped(dt: DataTransfer, base: string): Promise<{ file: File
 // ------------------------------------------------------------------ the app
 export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobile?: boolean }) {
   const userId = useApp((s) => s.userId);
+  const settings = useDriveSettings();
+  const dataSaverChoice = useAppearance((s) => s.dataSaverChoice);
+  const rank = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null));
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("files");
   const [files, setFiles] = useState<VaultFile[] | null>(null);
-  const [usage, setUsage] = useState({ used: 0, limit: 0, files: 0 });
+  const [usage, setUsage] = useState({ used: 0, limit: VAULT_UNLIMITED_BYTES, files: 0, unlimited: true, source: "default" });
   const [path, setPath] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("new");
@@ -125,10 +138,9 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   });
   const [made, setMade] = useState<string[]>([]);
   // Auto-sort (1.56.0): loose files added at the Drive root are filed by
-  // type (Music / Stems / Photos / Media / Docs). Shared with Studio Drive.
-  const [autoSort, setAutoSort] = useState<boolean>(() => {
-    try { return localStorage.getItem("nexus.drive.autosort.v1") !== "0"; } catch { return true; }
-  });
+  // type (Music / Stems / Photos / Media / Docs). Shared with Studio Drive;
+  // since 1.58.0 it lives in the Drive settings store.
+  const autoSort = settings.autoSort;
   const [sortUndo, setSortUndo] = useState<SortMove[] | null>(null);
   const [play, setPlay] = useState<PlayItem | null>(null);
   const [shareFor, setShareFor] = useState<VaultFile | null>(null);
@@ -136,7 +148,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const [editFor, setEditFor] = useState<VaultFile | null>(null);
   const [emailFor, setEmailFor] = useState<VaultFile | null>(null);
   const [delFor, setDelFor] = useState<VaultFile | null>(null);
-  const [menu, setMenu] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ f: VaultFile; anchor: HTMLElement } | null>(null);
   const [newFolder, setNewFolder] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const [, tick] = useState(0);
@@ -149,13 +161,11 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   // Cover art (1.57.0): sidecars in the hidden ".covers" folder (see
   // lib/driveCovers.ts) — mapped by audio id and kept out of the file lists.
   const [coverMap, setCoverMap] = useState<Map<string, VaultFile>>(new Map());
-  const [view, setView] = useState<"list" | "grid">(() => {
-    try { return localStorage.getItem("nexus.drive.view.v1") === "grid" ? "grid" : "list"; } catch { return "list"; }
-  });
+  const view = settings.defaultView;
   const [detailsFor, setDetailsFor] = useState<VaultFile | null>(null);
   const [playCover, setPlayCover] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const [f, u] = await Promise.all([listVault(), vaultUsage()]);
+    const [f, u] = await Promise.all([listVault(), vaultUsageFull()]);
     setCoverMap(buildCoverMap(f));
     setFiles(f.filter((x) => !isHiddenDriveFile(x)));
     setUsage(u);
@@ -163,24 +173,45 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   useEffect(() => {
     if (userId) void load();
   }, [userId, load, landed]);
+  // live updates: changes from other Nexus surfaces (1.58.0)
+  useVaultRealtime(userId, () => void load());
   useEffect(() => guardUnload(), []);
 
   const upload = (list: { file: File; folder: string }[]) => {
     // duplicate names in the target folder (or earlier in this batch) get a (1) suffix
     const takenByFolder = new Map<string, Set<string>>();
     const renamed = list.map(({ file, folder }) => {
-      // auto-sort only re-routes loose files at the root; a chosen folder or
-      // a dropped folder tree always keeps its structure
-      const dest = routeUploadFolder({ name: file.name, mime: file.type }, { targetFolder: folder, autoSort });
+      // at the Drive root with nothing chosen, the settings' default upload
+      // folder applies; auto-sort only re-routes loose files at the root —
+      // a chosen folder or a dropped folder tree always keeps its structure
+      const dest = routeUploadFolder({ name: file.name, mime: file.type }, { targetFolder: folder || settings.defaultFolder, autoSort });
       const f = cleanFolder(dest);
       if (!takenByFolder.has(f)) takenByFolder.set(f, new Set((files ?? []).filter((x) => sameFolder(x.folder, f)).map((x) => x.name)));
       const name = dedupeName(file.name, takenByFolder.get(f)!);
       return { file: name === file.name ? file : new File([file], name, { type: file.type, lastModified: file.lastModified }), folder: dest };
     });
-    const n = addFiles(renamed);
+    // Quota pre-check (1.58.0): refuse what cannot fit — counting bytes
+    // already in the transfer queue — instead of failing mid-upload.
+    const pendingBytes = transfers.filter((t) => t.state === "queued" || t.state === "uploading").reduce((n, t) => n + t.size, 0);
+    const verdicts = planUploads(usage.used, effectiveLimit(usage.limit, usage.unlimited), pendingBytes, renamed.map((r) => ({ name: r.file.name, size: r.file.size })));
+    const accepted = renamed.filter((_, i) => verdicts[i]?.ok);
+    const blockedMsg = blockedSummary(verdicts);
+    if (blockedMsg) toast(blockedMsg, "error");
+    if (!accepted.length) return;
+    const n = addFiles(accepted);
     if (n) {
       toast(`${n} file${n > 1 ? "s" : ""} added to the upload queue`, "success");
       setTab("transfers");
+    }
+  };
+
+  /** Delete for good (cover sidecar + offline copy go too). */
+  const doDelete = async (f: VaultFile) => {
+    if (await removeVault(f)) {
+      await deleteCoverFor(f.id, coverMap);
+      await removeOffline(f.id);
+      toast("Deleted", "success");
+      void load();
     }
   };
 
@@ -265,13 +296,30 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     ];
     if (playableKind(f.name, f.mime) === "audio")
       items.push({ icon: <ImagePlus className="size-4" />, label: coverMap.has(f.id) ? "Cover art…" : "Add cover art…", onClick: () => setDetailsFor(f) });
-    items.push({ icon: <Trash2 className="size-4" />, label: "Delete", danger: true, onClick: () => setDelFor(f) });
+    items.push({
+      icon: <Trash2 className="size-4" />,
+      label: "Delete",
+      danger: true,
+      onClick: () => (settings.confirmDelete ? setDelFor(f) : void doDelete(f)),
+    });
     return items;
   };
 
+  // Drive theme (1.58.0): scoped to this subtree; glow calms with Data
+  // Saver or reduced motion. The meter counts bytes already transferring.
+  const calm = driveCalm({
+    dataSaver: effectiveDataSaver(dataSaverChoice, connectionHints()),
+    reduceMotion: typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+  });
+  const transferPending = transfers.filter((t) => t.state === "queued" || t.state === "uploading").reduce((n, t) => n + t.size, 0);
+  const meter = quotaMeter(usage.used, effectiveLimit(usage.limit, usage.unlimited), transferPending);
+  const allFolders = [...new Set((files ?? []).map((f) => cleanFolder(f.folder)).filter(Boolean))].sort();
+
   return (
     <div
-      className="relative flex h-full min-h-0 flex-col bg-chat"
+      className="drive-scope relative flex h-full min-h-0 flex-col bg-chat"
+      data-drive-theme={driveThemeAttr(settings.theme)}
+      data-drive-calm={calm ? "1" : undefined}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) (e.preventDefault(), setDrag(true));
       }}
@@ -288,6 +336,9 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
         </button>
         <HardDrive className="size-5 text-sky-400" />
         <span className="min-w-0 flex-1 truncate font-bold">Nexus Drive</span>
+        <button onClick={() => setSettingsOpen(true)} className="grid size-9 place-items-center rounded-full hover:bg-hover" aria-label="Drive settings" title="Drive settings">
+          <Settings2 className="size-5" />
+        </button>
         <button onClick={() => pick.current?.click()} className={cn(primary, "inline-flex items-center gap-1.5 !px-3")} aria-label="Upload files">
           <Upload className="size-4" /> <span className="hidden sm:inline">Upload</span>
         </button>
@@ -318,10 +369,10 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
       <div className="shrink-0 space-y-2 px-3 pt-2">
         <div className="flex items-center gap-2 text-[11px] text-sub" data-testid="usage">
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
-            <div className="h-full rounded-full bg-sky-400" style={{ width: vaultIsUnlimited(usage.limit) ? `${Math.min(100, usage.used / 1e10)}%` : `${Math.min(100, (usage.used / Math.max(1, usage.limit)) * 100)}%` }} />
+            <div className="h-full rounded-full bg-accent" style={{ width: meter.unlimited ? `${Math.min(100, usage.used / 1e10)}%` : `${Math.min(100, meter.ratio * 100)}%` }} />
           </div>
           <span>
-            {fmtBytes(usage.used)} of {vaultLimitLabel(usage.limit || 1)} · {usage.files} file{usage.files === 1 ? "" : "s"}
+            {meter.label} · {usage.files} file{usage.files === 1 ? "" : "s"}
             {files ? ` · ${fmtBytes(folderBytes(files, path))} in ${path || "Drive"}` : ""}
           </span>
         </div>
@@ -365,10 +416,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                   ).map(([v, Icon, label]) => (
                     <button
                       key={v}
-                      onClick={() => {
-                        setView(v);
-                        try { localStorage.setItem("nexus.drive.view.v1", v); } catch { /* ignore */ }
-                      }}
+                      onClick={() => setDriveSettings({ defaultView: v })}
                       className={cn("grid size-8 place-items-center rounded-full", view === v ? "bg-accent text-white" : "text-sub hover:text-txt")}
                       aria-label={label}
                       aria-pressed={view === v}
@@ -384,11 +432,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                   <FolderSync className="size-4" />
                 </button>
                 <button
-                  onClick={() => {
-                    const next = !autoSort;
-                    setAutoSort(next);
-                    try { localStorage.setItem("nexus.drive.autosort.v1", next ? "1" : "0"); } catch { /* ignore */ }
-                  }}
+                  onClick={() => setDriveSettings({ autoSort: !autoSort })}
                   className={cn(quiet, "inline-flex items-center gap-1.5 !px-3 text-xs", autoSort && "ring-1 ring-sky-400/60")}
                   aria-pressed={autoSort}
                   title="Auto-sort: loose files added at the Drive root are filed by type — audio → Music, stems → Stems, images → Photos, video → Media, docs → Docs"
@@ -476,11 +520,10 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                           </span>
                         </span>
                       </button>
-                      <span className="relative shrink-0">
-                        <button onClick={() => setMenu(menu === f.id ? null : f.id)} className="grid size-9 place-items-center rounded-full hover:bg-hover" aria-label={`Actions for ${f.title || f.name}`} aria-expanded={menu === f.id}>
+                      <span className="shrink-0">
+                        <button onClick={(e) => setMenu(menu?.f.id === f.id ? null : { f, anchor: e.currentTarget })} className="grid size-9 place-items-center rounded-full hover:bg-hover" aria-label={`Actions for ${f.title || f.name}`} aria-expanded={menu?.f.id === f.id} aria-haspopup="menu">
                           <MoreVertical className="size-4" />
                         </button>
-                        {menu === f.id && <DriveMenu items={menuItems(f)} onClose={() => setMenu(null)} />}
                       </span>
                     </li>
                   ))}
@@ -519,10 +562,9 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                           </span>
                         </button>
                         <span className="absolute top-1.5 right-1.5">
-                          <button onClick={() => setMenu(menu === f.id ? null : f.id)} className="grid size-9 place-items-center rounded-full bg-black/45 text-white hover:bg-black/65" aria-label={`Actions for ${f.title || f.name}`} aria-expanded={menu === f.id}>
+                          <button onClick={(e) => setMenu(menu?.f.id === f.id ? null : { f, anchor: e.currentTarget })} className="grid size-9 place-items-center rounded-full bg-black/45 text-white hover:bg-black/65" aria-label={`Actions for ${f.title || f.name}`} aria-expanded={menu?.f.id === f.id} aria-haspopup="menu">
                             <MoreVertical className="size-4" />
                           </button>
-                          {menu === f.id && <DriveMenu items={menuItems(f)} onClose={() => setMenu(null)} />}
                         </span>
                       </div>
                     ))}
@@ -599,13 +641,22 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
       )}
       {editFor && <EditSheet f={editFor} onClose={() => setEditFor(null)} onSaved={() => (setEditFor(null), void load())} />}
       {emailFor && userId && <EmailSheet f={emailFor} userId={userId} onClose={() => setEmailFor(null)} />}
+      {menu && <DriveMenu anchor={menu.anchor} items={menuItems(menu.f)} onClose={() => setMenu(null)} />}
+      {settingsOpen && <DriveSettingsPanel folders={allFolders} founder={rank >= 5} onClose={() => setSettingsOpen(false)} />}
+
       {delFor && (
         <Sheet title="Delete this file?" onClose={() => setDelFor(null)}>
           <p className="text-sm">
             “{delFor.title || delFor.name}” will be deleted for good, and its share links stop working.
           </p>
           <div className="flex gap-2">
-            <button className={cn(btn, "bg-dnd text-white")} onClick={async () => ((await removeVault(delFor)) && (await deleteCoverFor(delFor.id, coverMap), await removeOffline(delFor.id), toast("Deleted", "success"), void load()), setDelFor(null))}>
+            <button
+              className={cn(btn, "bg-dnd text-white")}
+              onClick={() => {
+                void doDelete(delFor);
+                setDelFor(null);
+              }}
+            >
               Delete forever
             </button>
             <button className={quiet} onClick={() => setDelFor(null)}>

@@ -88,6 +88,53 @@
   }
 }
 
+/* Nexus Drive themes (1.58.0) — scoped to the Drive subtree. The Drive root
+   carries data-drive-theme; these rules only re-point the --color-* tokens,
+   so every Drive component restyles without new classes, and the rest of
+   Nexus is untouched. "Follow app theme" simply sets no attribute. Text
+   colours keep full contrast on every theme — names stay legible. */
+[data-drive-theme="proton"] {
+  --color-chat: #313338; --color-side: #2b2d31; --color-panel: #1e1f22;
+  --color-hover: #35373c; --color-active: #404249; --color-line: rgba(255,255,255,.08);
+  --color-txt: #dbdee1; --color-sub: #b5bac1; --color-faint: #80848e;
+  --color-accent: #2aabee; --color-accent-2: #1f8ac2;
+}
+[data-drive-theme="midnight"] {
+  --color-chat: #0a1128; --color-side: #060b1d; --color-panel: #0d1730;
+  --color-hover: #16224a; --color-active: #1d2f63; --color-line: rgba(125,170,255,.16);
+  --color-txt: #e8efff; --color-sub: #a9bde0; --color-faint: #7186ad;
+  --color-accent: #38bdf8; --color-accent-2: #818cf8;
+}
+[data-drive-theme="vice"] {
+  --color-chat: #1b0533; --color-side: #12021f; --color-panel: #240847;
+  --color-hover: #33105e; --color-active: #43157a; --color-line: rgba(255,120,240,.22);
+  --color-txt: #fdf4ff; --color-sub: #e3c8f5; --color-faint: #a97fc4;
+  --color-accent: #ff2bd6; --color-accent-2: #00e5ff;
+}
+.drive-scope[data-drive-theme="midnight"] {
+  background: radial-gradient(120% 90% at 85% -10%, #16224a 0%, transparent 55%), radial-gradient(100% 80% at 0% 110%, #0b2a4a 0%, transparent 50%), var(--color-side);
+}
+.drive-scope[data-drive-theme="vice"] {
+  background:
+    radial-gradient(110% 80% at 90% -10%, rgba(255,43,214,.28) 0%, transparent 55%),
+    radial-gradient(100% 75% at 0% 110%, rgba(0,229,255,.20) 0%, transparent 52%),
+    linear-gradient(160deg, #2b0a4e 0%, #160330 55%, #0a0118 100%);
+}
+/* the neon glow: primary buttons and the storage bar hum — text never does */
+.drive-scope[data-drive-theme="vice"] .bg-accent,
+[data-drive-theme="vice"] .bg-accent {
+  box-shadow: 0 0 16px rgba(255,43,214,.45), 0 0 4px rgba(0,229,255,.35);
+}
+.drive-scope[data-drive-theme="midnight"] .bg-accent,
+[data-drive-theme="midnight"] .bg-accent {
+  box-shadow: 0 0 14px rgba(56,189,248,.35);
+}
+/* Data Saver / reduced motion: calm mode kills the glow, keeps the colours */
+[data-drive-calm="1"] .bg-accent { box-shadow: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  [data-drive-theme] .bg-accent { box-shadow: none !important; }
+}
+
 html {
   height: 100%;
   background: var(--color-rail, #1e1f22);

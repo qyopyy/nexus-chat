@@ -88,6 +88,13 @@ export default function StorageLimits() {
       <div className="rounded-2xl bg-chat p-3">
         <div className="text-sm font-semibold">Default size for free accounts</div>
         <p className="text-xs text-sub">Admins, moderators, VIPs, Premium and Founders are always unlimited unless you set a custom size for them.</p>
+        <p className="mt-1 text-xs text-sub">
+          Founders can also set this from inside Drive:{" "}
+          <a href="/drive/app" className="font-semibold text-accent underline">
+            open the Nexus Drive app
+          </a>{" "}
+          → Drive settings → Storage.
+        </p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input value={def} onChange={(e) => setDef(e.target.value)} placeholder="e.g. 5 GB" className="min-w-0 flex-1 basis-28 rounded-full bg-side px-4 py-2.5 text-base outline-none" />
           <button type="button" disabled={busy} onClick={() => saveDefault(false)} className="rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Set default</button>
