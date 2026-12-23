@@ -11,6 +11,9 @@ import { cn } from "@/lib/utils";
 /** Same links as the Nexus profile (profiles.links) — edit once, shows everywhere. */
 const QUICK = ["instagram", "tiktok", "snapchat", "x", "youtube", "spotify", "soundcloud", "telegram", "discord", "twitch", "github"];
 
+/** Stable fallback for selectors — a fresh [] per call loops useSyncExternalStore (React #185). */
+const NO_LINKS: ProfileLink[] = [];
+
 function Chip({ l }: { l: ProfileLink }) {
   const p = platformById(l.type);
   return (
@@ -26,7 +29,7 @@ function Chip({ l }: { l: ProfileLink }) {
 
 /** Social links on a Wump profile. */
 export function WumpSocialLinks({ userId, className }: { userId: string; className?: string }) {
-  const links = useApp((s) => s.profiles[userId]?.links ?? []);
+  const links = useApp((s) => s.profiles[userId]?.links ?? NO_LINKS);
   const shown = links.filter((l) => l?.url && /^https:\/\//.test(l.url)).slice(0, 12);
   if (!shown.length) return null;
   return (
