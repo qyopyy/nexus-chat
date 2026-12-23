@@ -59,6 +59,7 @@ import {
   uploadVault,
   VAULT_KINDS,
   VAULT_UNLIMITED_BYTES,
+  downloadVaultFile,
   vaultUrl,
   vaultUsageFull,
   type VaultFile,
@@ -461,10 +462,7 @@ export default function Vault() {
     items.push({
       icon: <Download className="size-4" />,
       label: "Download",
-      onClick: async () => {
-        const url = await vaultUrl(f, true);
-        if (url) window.location.href = url;
-      },
+      onClick: () => void downloadVaultFile(f),
     });
     items.push({ icon: <Link2 className="size-4" />, label: "Share link…", onClick: () => setShareFor(f) });
     items.push({ icon: <Pencil className="size-4" />, label: "Edit details", onClick: () => setEditFor(f) });
@@ -1044,10 +1042,7 @@ export default function Vault() {
         >
           <div className="mt-5 flex flex-wrap gap-2">
             <button
-              onClick={async () => {
-                const url = await vaultUrl(detailsFor, true);
-                if (url) window.location.href = url;
-              }}
+              onClick={() => void downloadVaultFile(detailsFor)}
               className="rounded-full bg-accent px-4 py-2 text-xs font-bold text-white"
             >
               Download
@@ -1112,6 +1107,9 @@ export default function Vault() {
                   </div>
                 )}
               </div>
+              <button onClick={() => void downloadVaultFile(preview.f)} className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-2 text-sm font-semibold" aria-label={`Download ${displayName(preview.f)}`}>
+                <Download className="size-4" /> Download
+              </button>
               <button onClick={() => setPreview(null)} className="grid size-9 place-items-center rounded-full bg-white/10" aria-label="Close">
                 <X className="size-5" />
               </button>

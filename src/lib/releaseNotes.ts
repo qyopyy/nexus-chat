@@ -13,12 +13,24 @@ export const NEXUS_RELEASE: ReleaseNote = {
       body: "Nexus Drive has a new default look, modelled on the Vibely music app: pure black, violet accents, pill filters (All / Folders / Audio / Images / Videos / Documents / Shared / Starred), two-column cards with big rounded covers, and folders that open like projects — big cover, track count + total duration, a white Play pill. The now-playing screen is the same style: huge cover, thin progress bar, big white play button. A floating violet + opens the create sheet (New Folder, Upload Files, Upload Folder, Auto-sort) and a dark circle bottom-right tracks live transfers. Every existing Drive power is still there — auto-sort, share links + expiry, email-a-copy, realtime sync, covers, ⋯ menus — and the other themes (Cyberpunk Vice and friends) stay selectable in Drive Settings.",
     },
     {
+      title: "Drive photos fixed: real downloads, no more bare white image page 🖼️",
+      body: "Downloading a photo from Drive used to open the raw file link in the browser — on iPhone that meant a bare white page with just the picture on it: no filename, no buttons, and nothing actually saved. Every Drive download (file menu, details sheet, player, Studio Vault) now goes through the proper save path: on iPhone you get the share sheet with Save Image / Save to Files, on desktop a real download with the file's real name. Photos in Drive always show as normal file items — thumbnail, filename, size, date and the full ⋯ menu — and the large viewer keeps the filename with Download and Close on the dark background.",
+    },
+    {
       title: "Lyrics in Drive, powered by the Genius engine 🎤",
       body: "Audio tracks in Drive now get a Lyrics section in the player. Nexus finds the words from a .lrc file sitting next to the track, from lyrics embedded in the file itself, from your own Genius profile songs when artist + title match, or from lyrics you paste once (kept on your device). Synced lyrics highlight line by line while the song plays, karaoke-style, and tapping a line jumps to it. No new external service was added — this runs on the same lyrics engine as the Genius pages and karaoke rooms, and playback never waits on a lookup.",
     },
     {
       title: "Unlimited Drive storage + an admin storage manager 🗄️",
       body: "Drive storage is becoming unlimited: the app now shows your real usage ('X GB used · Unlimited') with a segmented by-kind bar, and per-user limits remain available to founders/admins as overrides. The server-side flip (default quota → unlimited) ships as a database migration that is applied with Martin's approval — until then the old default still applies server-side and the Admin → Storage manager says so plainly. That manager is new and complete: platform totals, files by kind, per-user quotas with last-activity, the 50 largest files, and an orphan scan with guarded, audit-logged cleanup.",
+    },
+    {
+      title: "Wump directions fixed: Drive means drive 🚗",
+      body: "The route card's travel mode was silently stuck on Walk — a 20 km trip to Ráckeve came back as a 4½-hour hike. The mode is now a big labelled Drive / Walk / Bike control on the route card, Drive is the default, your choice is remembered, and switching re-plans instantly with the right times. The sheet also behaves now: it collapses to the next turn + ETA while you navigate (drag the handle or tap Steps to expand), and the map's side buttons and radar step aside while it's open instead of painting over your steps.",
+    },
+    {
+      title: "Live navigation: follow, reroute, arrival 🧭",
+      body: "Guidance is live: remaining time and distance tick down with every GPS fix, the current step highlights as you pass it, and the camera follows you (pan to pause it, tap the target button to follow again). Stray off the route for real — more than a few seconds, not one noisy GPS fix — and Wump reroutes from where you are; there's a manual reroute button too. Tap any step to preview that turn on the map, tap the expand icon for the whole-route overview, and when you arrive you get a proper arrival card with your trip summary and Save place / Check in / Done. Recent routes (your last five) sit in search — one tap re-plans. While you navigate, the map declutters: photo spots, find-my pins and check-in dots hide until the trip ends.",
     },
     {
       title: "Wump navigation levels up: voice prompts, alternatives, multi-stop 🧭",

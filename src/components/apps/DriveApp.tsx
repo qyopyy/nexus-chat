@@ -1026,10 +1026,8 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
 }
 
 async function dl(f: VaultFile) {
-  const { supabase } = await import("@/lib/supabase");
-  const { data } = await supabase.storage.from("user-vault").createSignedUrl(f.path, 600, { download: f.name });
-  if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
-  else toast("Could not start the download", "error");
+  const { downloadVaultFile } = await import("@/lib/protect");
+  await downloadVaultFile(f);
 }
 
 // ------------------------------------------------------------------ keep offline

@@ -148,8 +148,8 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
 
   const download = async () => {
     if (!f) return;
-    const { data } = await supabase.storage.from("user-vault").createSignedUrl(f.path, 600, { download: f.name });
-    if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
+    const { downloadVaultFile } = await import("@/lib/protect");
+    await downloadVaultFile(f);
   };
 
   return (
