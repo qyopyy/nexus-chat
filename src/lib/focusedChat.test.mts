@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decideIncomingMessage, isViewingConversation, suppressViewedUnread } from "./focusedChat.ts";
+import { VIEWING_HEARTBEAT_FRESH_MS, decideIncomingMessage, isViewingConversation, shouldSkipLocalFallback, suppressViewedUnread } from "./focusedChat.ts";
 
 const view = { conversationId: "c1", openConversationId: "c1", documentHidden: false, windowFocused: true };
 
@@ -38,6 +38,27 @@ test("muted sources still count unread but stay silent; own messages do nothing"
     notify: false,
     markReadNow: false,
   });
+});
+
+test("a stale viewing heartbeat ends suppression (iOS suspends without blur)", () => {
+  const now = 1_000_000;
+  const fresh = { ...view, focusAliveAt: now - VIEWING_HEARTBEAT_FRESH_MS + 1, now };
+  const stale = { ...view, focusAliveAt: now - VIEWING_HEARTBEAT_FRESH_MS - 1, now };
+  assert.equal(isViewingConversation(fresh), true);
+  assert.equal(isViewingConversation(stale), false);
+  // a stale beat means the message counts, sounds and notifies like any other chat
+  assert.deepEqual(decideIncomingMessage(stale), { countUnread: true, playSound: true, notify: true, markReadNow: false });
+  // no heartbeat supplied → the pre-1.63.0 behaviour is unchanged
+  assert.equal(isViewingConversation({ ...view, focusAliveAt: null, now }), true);
+});
+
+test("local fallback is skipped only for a verified-live push subscription", () => {
+  assert.equal(shouldSkipLocalFallback("on", true), true);
+  // the bug: cached "on" + dead/unknown subscription suppressed the fallback too
+  assert.equal(shouldSkipLocalFallback("on", false), false);
+  assert.equal(shouldSkipLocalFallback("on", null), false);
+  assert.equal(shouldSkipLocalFallback("default", true), false);
+  assert.equal(shouldSkipLocalFallback("native-local", null), false);
 });
 
 test("server refresh cannot resurrect the viewed chat's counter", () => {

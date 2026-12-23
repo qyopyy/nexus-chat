@@ -7,7 +7,7 @@ import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import { LIVE_STYLES, TYPING_STYLES, setChatFx, useChatFx } from "@/lib/chatFx";
 import { LiveText, TypingAnim } from "@/components/chat/TypingBubbles";
 import { useApp, closeModal, openModal, toast } from "@/store/app";
-import { detectPush, disablePush, enablePush, usePush } from "@/lib/push";
+import { detectPush, disablePush, enablePush, getPushDiagnostics, sendTestNotification, usePush, type PushDiagnostics } from "@/lib/push";
 import { isNativeApp } from "@/lib/useMobile";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { openMicrophone, micFailure, preferredMicDevice, type MicDevice } from "@/lib/microphone";
@@ -1088,6 +1088,62 @@ function VoiceSection() {
   );
 }
 
+/** 1.63.0: per-device notification health — support / permission / live subscription, plus a test banner. */
+function PushDiagnosticsBlock() {
+  const [diag, setDiag] = useState<PushDiagnostics | null>(null);
+  const [testing, setTesting] = useState(false);
+  const load = useCallback(() => {
+    void getPushDiagnostics().then(setDiag).catch(() => {});
+  }, []);
+  useEffect(load, [load]);
+  const row = (label: string, value: string, ok: boolean) => (
+    <div className="flex items-center justify-between gap-3 py-1 text-sm">
+      <span className="text-sub">{label}</span>
+      <span className={ok ? "font-semibold text-ok" : "font-semibold text-dnd"}>{value}</span>
+    </div>
+  );
+  return (
+    <div className="mt-4 rounded-xl bg-side p-4">
+      <div className="font-medium">Notification health on this device</div>
+      {diag ? (
+        <div className="mt-2">
+          {row("Supported here", diag.supported ? "Yes" : "No", diag.supported)}
+          {row("Permission", diag.permission === "granted" ? "Granted" : diag.permission === "denied" ? "Blocked" : diag.permission === "n/a" ? "—" : "Not granted yet", diag.permission === "granted")}
+          {row("Subscription live", diag.subscribed ? "Yes" : "No", diag.subscribed)}
+          <p className="mt-2 text-xs text-sub">{diag.detail}</p>
+        </div>
+      ) : (
+        <div className="mt-2 h-16 animate-pulse rounded-lg bg-white/5" />
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          disabled={testing}
+          onClick={async () => {
+            setTesting(true);
+            try {
+              toast(await sendTestNotification(), "info");
+            } catch (e) {
+              toast(`Test failed: ${(e as Error).message}`, "error");
+            } finally {
+              setTesting(false);
+              load();
+            }
+          }}
+          className="rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:bg-accent-2 disabled:opacity-60"
+        >
+          {testing ? "Sending…" : "Send test notification"}
+        </button>
+        <button onClick={load} className="rounded-md bg-white/10 px-3 py-1.5 text-sm font-semibold hover:bg-white/15">
+          Re-check
+        </button>
+      </div>
+      <p className="mt-2 text-xs text-sub">
+        The test proves banners can display on this device. To prove fully-closed delivery, lock the phone and have someone message you.
+      </p>
+    </div>
+  );
+}
+
 function NotificationSection() {
   const t = useT();
   const { state, busy } = usePush();
@@ -1146,6 +1202,7 @@ function NotificationSection() {
         )}
         {status && <div className="mt-3 text-xs text-sub">Devices receiving your notifications: {status.devices}</div>}
       </div>
+      <PushDiagnosticsBlock />
       <NotificationPrefsBlock />
       <ArtistAlertsBlock />
 

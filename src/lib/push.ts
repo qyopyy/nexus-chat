@@ -80,7 +80,39 @@ export async function detectPush(): Promise<PushState> {
   if (Notification.permission !== "granted") return "default";
   const reg = await navigator.serviceWorker.getRegistration("/");
   const sub = await reg?.pushManager.getSubscription();
+  webSubLive = !!sub;
+  webSubCheckedAt = Date.now();
   return sub ? "on" : "default";
+}
+
+/* ── web-push subscription liveness (1.63.0) ──────────────────────────
+ * The zustand push state is only a belief. iOS invalidates PWA push
+ * subscriptions silently and the server deletes endpoints that answer
+ * 404/410, so "state: on" can describe a subscription that no longer
+ * exists anywhere — and every code path that trusted the belief (the
+ * realtime local-notification fallback) showed nothing at all. Track
+ * whether a live subscription was actually verified on this device. */
+let webSubLive: boolean | null = null;
+let webSubCheckedAt = 0;
+
+/** Last verified web-push subscription state: true / false / null = never checked. */
+export function webPushSubLive(): boolean | null {
+  return webSubLive;
+}
+
+/** Re-check for a live subscription (cached 30 s); updates webPushSubLive(). */
+export async function refreshWebPushSubLive(): Promise<boolean | null> {
+  if (isNativeApp() || !webPushSupported()) return webSubLive;
+  if (webSubLive !== null && Date.now() - webSubCheckedAt < 30_000) return webSubLive;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration("/");
+    const sub = await reg?.pushManager.getSubscription();
+    webSubLive = !!sub;
+    webSubCheckedAt = Date.now();
+  } catch {
+    /* keep the last known value */
+  }
+  return webSubLive;
 }
 
 async function webSubscribe() {
@@ -90,6 +122,26 @@ async function webSubscribe() {
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC_KEY) });
   const j = sub.toJSON() as { endpoint: string; keys?: { p256dh: string; auth: string } };
   await save("web", j.endpoint, j.keys?.p256dh ?? null, j.keys?.auth ?? null);
+  webSubLive = true;
+  webSubCheckedAt = Date.now();
+}
+
+/**
+ * Self-heal (1.63.0): permission is granted but the subscription is gone
+ * (iOS dropped it / server cleaned it up) — recreate + re-register it
+ * without making the user re-tap "Turn on notifications".
+ */
+export async function ensureWebPush(): Promise<boolean> {
+  if (isNativeApp() || !webPushSupported()) return false;
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+  if ((await refreshWebPushSubLive()) === true) return true;
+  try {
+    await webSubscribe();
+    usePush.setState({ state: "on" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 let nativeListeners = false;
@@ -111,8 +163,15 @@ async function nativeRegister() {
     if (!nativeListeners) {
       nativeListeners = true;
       await P.addListener("registration", (t: { value: string }) => {
-        if (kind === "apns") apnsRegistered = true;
-        void save(kind, t.value, null, null).catch(() => {});
+        // 1.63.0: only trust APNs delivery once the token is actually saved
+        // server-side. Before, the flag flipped on the registration event
+        // and save errors were swallowed — so on iPhone the local banner
+        // was suppressed in favour of an APNs push that could never send.
+        void save(kind, t.value, null, null)
+          .then(() => {
+            if (kind === "apns") apnsRegistered = true;
+          })
+          .catch((e) => console.warn("push token save failed — local banners stay on", e));
       });
       await P.addListener("registrationError", (e: unknown) => console.warn("push registration failed", e));
       await P.addListener("pushNotificationActionPerformed", (a: { notification?: { data?: { conversation_id?: string; url?: string } } }) => {
@@ -189,6 +248,8 @@ export async function disablePush() {
         await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
         await sub.unsubscribe();
       }
+      webSubLive = false;
+      webSubCheckedAt = Date.now();
     }
   } catch {
     /* ignore */
@@ -222,7 +283,12 @@ export async function startPush() {
   usePush.setState({ state });
   try {
     if (state === "on") await webSubscribe(); // keeps keys + last_seen fresh
-    else if (state === "native-push" || state === "native-local") {
+    else if (state === "default" && !isNativeApp() && (await ensureWebPush())) {
+      // 1.63.0: permission granted but the subscription had silently died
+      // (the classic iPhone PWA failure) — ensureWebPush just recreated it
+      // and flipped the state to "on"; without this, push stayed dead until
+      // the user happened to re-open Settings and re-tap the button.
+    } else if (state === "native-push" || state === "native-local") {
       await nativeRegister();
       const { syncAppBadge } = await import("./badge");
       void syncAppBadge();
@@ -275,4 +341,95 @@ export async function nativeLocalNotify(title: string, body: string, conversatio
 /** keep server-side mutes in sync so muted chats don't buzz your phone */
 export async function syncMute(convId: string, muted: boolean) {
   await supabase.rpc("set_conversation_muted", { p_conv: convId, p_muted: muted });
+}
+
+/* ── Settings → Notifications diagnostics + test (1.63.0) ───────────── */
+
+export type PushDiagnostics = {
+  /** This device can show system notifications at all. */
+  supported: boolean;
+  /** OS/browser permission: granted | denied | default (not asked yet) | n/a. */
+  permission: string;
+  /** A live subscription/token for this device was verified just now. */
+  subscribed: boolean;
+  /** The PushState the Settings card is showing. */
+  state: PushState;
+  /** One-line human summary of the weakest link, if any. */
+  detail: string;
+};
+
+export async function getPushDiagnostics(): Promise<PushDiagnostics> {
+  const state = await detectPush();
+  usePush.setState({ state });
+  if (isNativeApp()) {
+    const plugins = cap()?.Plugins;
+    const api = plugins?.PushNotifications && nativePushCapable() ? plugins.PushNotifications : plugins?.LocalNotifications;
+    if (!api) return { supported: false, permission: "n/a", subscribed: false, state, detail: "This app build has no notification plugin." };
+    const p = await api.checkPermissions().catch(() => null);
+    const permission = String(p?.receive ?? p?.display ?? "default");
+    const subscribed = state === "native-push" || state === "native-local";
+    return {
+      supported: true,
+      permission,
+      subscribed,
+      state,
+      detail:
+        state === "native-push"
+          ? "Closed-app push is registered with the server."
+          : state === "native-local"
+            ? "Banners show while Nexus is open or backgrounded; fully-closed delivery needs the push build."
+            : permission === "denied"
+              ? "Blocked in phone settings — allow notifications for Nexus."
+              : "Tap “Turn on notifications” to register this phone.",
+    };
+  }
+  if (isIOS() && !standalone()) {
+    return { supported: false, permission: "n/a", subscribed: false, state, detail: "On iPhone, web push only works from the Home Screen app (Share → Add to Home Screen)." };
+  }
+  const supported = webPushSupported();
+  const permission = supported ? Notification.permission : "n/a";
+  const subscribed = (await refreshWebPushSubLive()) === true;
+  return {
+    supported,
+    permission,
+    subscribed,
+    state,
+    detail: !supported
+      ? "This browser can't do web push."
+      : permission === "denied"
+        ? "Blocked — allow notifications for Nexus in browser / phone settings."
+        : permission !== "granted"
+          ? "Permission hasn't been granted yet — tap “Turn on notifications”."
+          : subscribed
+            ? "This device has a live push subscription."
+            : "Permission is granted but the subscription is missing — Nexus re-creates it automatically; the test button forces it now.",
+  };
+}
+
+/**
+ * Exercise this device's notification display path end-to-end (the local
+ * half — a closed-app push can only be proven by a real message). Returns
+ * a human sentence describing what happened.
+ */
+export async function sendTestNotification(): Promise<string> {
+  const title = "Nexus test notification";
+  const body = "If you can see this banner, notifications display on this device. 🎉";
+  if (isNativeApp()) {
+    const LN = cap()?.Plugins?.LocalNotifications;
+    if (!LN) return "This app build has no notification plugin, so no banner could be scheduled.";
+    const p = await LN.checkPermissions().catch(() => ({ display: "denied" }));
+    if (p.display !== "granted") return "Notification permission isn't granted on this phone yet — turn notifications on first.";
+    await LN.schedule({ notifications: [{ id: 987_654, title, body, channelId: "messages", sound: "default" }] });
+    return "Test banner scheduled — lock the phone or switch apps for a second if it doesn't pop over this screen.";
+  }
+  if (!webPushSupported()) return "This browser doesn't support notifications.";
+  if (Notification.permission !== "granted") return "Notification permission isn't granted yet — turn notifications on first.";
+  await ensureWebPush(); // heal a dead subscription while we're here
+  const reg = await navigator.serviceWorker.getRegistration("/");
+  if (reg) {
+    await reg.showNotification(title, { body, icon: "/icon-512.png", badge: "/icon-512.png", tag: "nexus-test" });
+    return "Test banner shown by the Nexus service worker. Server push uses this same display path.";
+  }
+  new Notification(title, { body, icon: "/icon-512.png" });
+  return "Test banner shown.";
 }

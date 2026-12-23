@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.62.0",
+  version: "1.63.0",
   items: [
+    {
+      title: "Notifications fixed: chats that went silent on iPhone notify again 🔔",
+      body: "A notification hunt found why some chats never buzzed your phone. (1) iPhone silently kills Home-Screen-app push subscriptions, and Nexus believed its own cached 'notifications on' state — so the server push went to a dead address AND the on-device fallback was suppressed. Nexus now verifies the subscription is actually alive, re-creates it by itself when it has died, and falls back to a local banner whenever push can't prove it's live. (2) A chat you had open could stay 'on screen' in the app's mind after the phone was locked (iOS doesn't always tell the page it was backgrounded), muting that chat's counters and banners — suppression now needs a fresh 5-second heartbeat, so it expires on its own. (3) In the iPhone app, local banners were skipped in favour of server push the moment the phone registered — even if that registration never actually saved; now APNs is only trusted once the token is safely stored server-side.",
+    },
+    {
+      title: "Notification health + test banner in Settings 🩺",
+      body: "Settings → Notifications now shows this device's real status — supported here, permission, and whether a live subscription exists — with a plain-English note about the weakest link, and a 'Send test notification' button that proves banners can display on this device. If notifications ever go quiet again, that panel tells you which link in the chain broke.",
+    },
     {
       title: "Community: request features & propose bug fixes — open to everyone 💡",
       body: "Apps → Community is a public board where any signed-in member can request a feature, vote on other people's requests, and propose bug fixes for the team to review. Staff set the status on each item — New, Planned, In progress, Shipped, Declined — and bug-fix proposals are only visible to you and staff. Nexus AI's Updates & issues tab has the same board built in. Nothing auto-ships: people propose, the team reviews, then it gets built. Five submissions a day for regular accounts (staff are exempt).",
