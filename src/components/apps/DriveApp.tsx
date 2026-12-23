@@ -177,16 +177,38 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   useVaultRealtime(userId, () => void load());
   useEffect(() => guardUnload(), []);
 
-  const upload = (list: { file: File; folder: string }[]) => {
+  // Duplicate warning (v1.66.0): a file with the same name AND size already
+  // in the target folder pauses the batch until you choose.
+  const [dupPrompt, setDupPrompt] = useState<{ list: { file: File; folder: string }[]; dups: { name: string; key: string; existing: VaultFile }[] } | null>(null);
+
+  const upload = (list: { file: File; folder: string }[], dupMode: "ask" | "keep" | "replace" | "skip" = "ask") => {
+    // Resolve destinations first so duplicates can be detected honestly.
+    const routed = list.map(({ file, folder }) => {
+      const dest = routeUploadFolder({ name: file.name, mime: file.type }, { targetFolder: folder || settings.defaultFolder, autoSort });
+      return { file, folder, dest, clean: cleanFolder(dest) };
+    });
+    const dups = routed
+      .map((r) => ({ name: r.file.name, key: `${r.clean}::${r.file.name}`, existing: (files ?? []).find((x) => sameFolder(x.folder, r.clean) && x.name === r.file.name && x.bytes === r.file.size) }))
+      .filter((d): d is { name: string; key: string; existing: VaultFile } => !!d.existing);
+    if (dupMode === "ask" && dups.length) {
+      setDupPrompt({ list, dups });
+      return;
+    }
+    const dupKeys = new Set(dups.map((d) => d.key));
+    const effective = dupMode === "skip" ? routed.filter((r) => !dupKeys.has(`${r.clean}::${r.file.name}`)) : routed;
+    if (dupMode === "replace" && dups.length) {
+      void Promise.all(dups.map((d) => removeVault(d.existing))).then(() => void load());
+    }
     // duplicate names in the target folder (or earlier in this batch) get a (1) suffix
     const takenByFolder = new Map<string, Set<string>>();
-    const renamed = list.map(({ file, folder }) => {
-      // at the Drive root with nothing chosen, the settings' default upload
-      // folder applies; auto-sort only re-routes loose files at the root —
-      // a chosen folder or a dropped folder tree always keeps its structure
-      const dest = routeUploadFolder({ name: file.name, mime: file.type }, { targetFolder: folder || settings.defaultFolder, autoSort });
-      const f = cleanFolder(dest);
-      if (!takenByFolder.has(f)) takenByFolder.set(f, new Set((files ?? []).filter((x) => sameFolder(x.folder, f)).map((x) => x.name)));
+    const renamed = effective.map(({ file, folder, dest, clean }) => {
+      const f = clean;
+      if (!takenByFolder.has(f)) {
+        const names = new Set((files ?? []).filter((x) => sameFolder(x.folder, f)).map((x) => x.name));
+        // replacing frees the old file's name for the new upload
+        if (dupMode === "replace") for (const d of dups) names.delete(d.name);
+        takenByFolder.set(f, names);
+      }
       const name = dedupeName(file.name, takenByFolder.get(f)!);
       return { file: name === file.name ? file : new File([file], name, { type: file.type, lastModified: file.lastModified }), folder: dest };
     });
@@ -643,6 +665,54 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
       {emailFor && userId && <EmailSheet f={emailFor} userId={userId} onClose={() => setEmailFor(null)} />}
       {menu && <DriveMenu anchor={menu.anchor} items={menuItems(menu.f)} onClose={() => setMenu(null)} />}
       {settingsOpen && <DriveSettingsPanel folders={allFolders} founder={rank >= 5} onClose={() => setSettingsOpen(false)} />}
+
+      {dupPrompt && (
+        <Sheet title="Already in Drive?" onClose={() => setDupPrompt(null)}>
+          <p className="text-sm">
+            {dupPrompt.dups.length === 1 ? "A file with the same name and size is already in that folder:" : `${dupPrompt.dups.length} files with the same name and size are already in their folders:`}
+          </p>
+          <ul className="max-h-32 space-y-1 overflow-y-auto text-sm">
+            {dupPrompt.dups.map((d) => (
+              <li key={d.key} className="truncate rounded-lg bg-black/20 px-2.5 py-1.5">
+                {d.name} <span className="text-sub">· {fmtBytes(d.existing.bytes)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className={cn(btn, "bg-accent text-white")}
+              onClick={() => {
+                const l = dupPrompt.list;
+                setDupPrompt(null);
+                upload(l, "replace");
+              }}
+            >
+              Replace
+            </button>
+            <button
+              className={quiet}
+              onClick={() => {
+                const l = dupPrompt.list;
+                setDupPrompt(null);
+                upload(l, "keep");
+              }}
+            >
+              Keep both
+            </button>
+            <button
+              className={quiet}
+              onClick={() => {
+                const l = dupPrompt.list;
+                setDupPrompt(null);
+                upload(l, "skip");
+              }}
+            >
+              Skip duplicates
+            </button>
+          </div>
+          <p className="text-xs text-sub">Replace deletes the old copy first. Keep both uploads with a (1) suffix, as before.</p>
+        </Sheet>
+      )}
 
       {delFor && (
         <Sheet title="Delete this file?" onClose={() => setDelFor(null)}>

@@ -3,6 +3,7 @@
 /** Client side of the Wump map API: place search, directions and nearby places (all via /api/wump/*). */
 import type { WumpPoi, WumpRoute, WumpSearchResult } from "./wumpApi";
 import { handoffUrl, type LatLng } from "./wumpRoutePlan";
+import { formatWumpDistanceCompact, loadWumpUnits } from "./wumpUnits";
 export type { WumpPoi, WumpRoute, WumpSearchResult };
 
 export const NEARBY_CATS = [
@@ -29,9 +30,18 @@ const ll = (c: [number, number]) => `${c[0].toFixed(6)},${c[1].toFixed(6)}`;
 
 export const searchPlaces = (q: string, near?: [number, number] | null) =>
   get<{ results: WumpSearchResult[] }>(`/api/wump/search?q=${encodeURIComponent(q)}${near ? `&near=${ll(near)}` : ""}&lang=${(typeof navigator !== "undefined" ? navigator.language : "en").slice(0, 2)}`).then((j) => j.results);
-export const getRoute = (from: [number, number], to: [number, number], mode: WumpRoute["mode"], via: [number, number][] = []) => {
+export type GetRouteOpts = {
+  via?: [number, number][];
+  /** Ask for up to 3 alternative routes (drive mode, OSRM provider only). */
+  alts?: boolean;
+  /** Drive-mode avoid options; honoured by ORS/Valhalla, noted honestly on OSRM. */
+  avoid?: ("tolls" | "highways")[];
+};
+export const getRoute = (from: [number, number], to: [number, number], mode: WumpRoute["mode"], via: [number, number][] = [], opts: GetRouteOpts = {}) => {
   const stops = via.length ? `&via=${via.map(ll).join("|")}` : "";
-  return get<WumpRoute>(`/api/wump/route?from=${ll(from)}&to=${ll(to)}&mode=${mode}${stops}`);
+  const alts = opts.alts ? "&alts=1" : "";
+  const avoid = opts.avoid?.length ? `&avoid=${opts.avoid.join(",")}` : "";
+  return get<WumpRoute>(`/api/wump/route?from=${ll(from)}&to=${ll(to)}&mode=${mode}${stops}${alts}${avoid}`);
 };
 
 const etaCache = new Map<string, { at: number; min: number }>();
@@ -54,7 +64,11 @@ export const fmtDuration = (s: number) => {
   const m = Math.round(s / 60);
   return m < 60 ? `${Math.max(1, m)} min` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ""}`.trim();
 };
-export const fmtDistance = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`);
+/** Unit-aware since v1.66.0 — follows the Wump km/mi setting. Metric keeps the classic rounding. */
+export const fmtDistance = (m: number) => {
+  if (loadWumpUnits() === "imperial") return formatWumpDistanceCompact(m, "imperial");
+  return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`;
+};
 /** Hand off to Apple Maps or Google Maps. This builds a directions URL; it does not scrape either service. */
 export const externalMapsUrl = (to: LatLng, name: string, mode: WumpRoute["mode"], from?: LatLng | null, via?: LatLng[]) =>
   handoffUrl({

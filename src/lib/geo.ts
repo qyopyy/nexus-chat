@@ -363,6 +363,8 @@ export const wumpAvatarIcon = (
     face?: string | null;
     /** Short live status above the pin: Walking · street, At home. */
     bubble?: string | null;
+    /** High-contrast labels (v1.66.0): solid black label plates with a heavy white edge. */
+    contrast?: boolean;
   },
 ) => {
   if (opts.me && opts.arrow && opts.arrow !== "classic" && opts.arrow !== "ghost") return wumpArrowIcon(L, opts.arrow, opts.color || "#0ea5e9", opts.heading ?? null, !!opts.plus, opts.emoji ?? null);
@@ -393,11 +395,11 @@ export const wumpAvatarIcon = (
   const bubbleRow = bubble
     ? `<span style="position:absolute;left:50%;top:${opts.large ? -18 : -16}px;transform:translate(-50%,-100%);max-width:${opts.large ? 180 : 132}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#fff;color:#0f172a;font:800 ${opts.large ? 13 : 10}px system-ui;padding:${opts.large ? "5px 9px" : "3px 7px"};border-radius:12px;box-shadow:0 6px 16px rgba(0,0,0,.28)">${bubble}</span>`
     : "";
-  const labelPx = opts.large ? 16 : 9;
+  const labelPx = opts.contrast ? (opts.large ? 17 : 11) : opts.large ? 16 : 9;
   const labelWidth = opts.large ? 220 : 148;
   const sub =
     lines.length > 0
-      ? `<span style="position:absolute;left:50%;bottom:-${Math.max(opts.large ? 22 : 14, lines.length * (opts.large ? 20 : 12))}px;transform:translateX(-50%);white-space:nowrap;background:rgba(6,10,16,.94);color:#fff;font:800 ${labelPx}px system-ui;padding:${opts.large ? "5px 10px" : "2px 6px"};border-radius:12px;border:1px solid rgba(255,255,255,.45);text-align:center;line-height:1.25;max-width:${labelWidth}px;overflow:hidden;text-overflow:ellipsis">${lines
+      ? `<span style="position:absolute;left:50%;bottom:-${Math.max(opts.large ? 22 : 14, lines.length * (opts.large ? 20 : 12))}px;transform:translateX(-50%);white-space:nowrap;background:${opts.contrast ? "#000" : "rgba(6,10,16,.94)"};color:#fff;font:800 ${labelPx}px system-ui;padding:${opts.large ? "5px 10px" : "2px 6px"};border-radius:12px;border:${opts.contrast ? "2px solid #fff" : "1px solid rgba(255,255,255,.45)"};text-align:center;line-height:1.25;max-width:${labelWidth}px;overflow:hidden;text-overflow:ellipsis">${lines
           .map((l, i) => `<span style="display:block;${i === 0 && user ? "color:#b9ecff" : "color:#fff"}">${l}</span>`)
           .join("")}</span>`
       : "";

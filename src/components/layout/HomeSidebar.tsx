@@ -34,10 +34,21 @@ const FILTERS = [
   { id: "dm", label: "Personal" },
   { id: "group", label: "Groups" },
   { id: "unread", label: "Unread" },
+  { id: "mentions", label: "Mentions" },
   { id: "pinned", label: "Pinned" },
   { id: "muted", label: "Muted" },
   { id: "archived", label: "Archived" },
 ] as const;
+
+/** Does this text @-mention the given username (or @everyone)? Word-boundary match. */
+export function textMentionsUser(text: string | null | undefined, username: string | null | undefined): boolean {
+  if (!text) return false;
+  const lower = text.toLowerCase();
+  if (/(^|\s)@everyone\b/.test(lower)) return true;
+  if (!username) return false;
+  const u = username.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|\\s)@${u}\\b`).test(lower);
+}
 
 export default function HomeSidebar() {
   const chatList = useApp((s) => s.chatList);
@@ -182,6 +193,12 @@ export default function HomeSidebar() {
     return set;
   }, [presence]);
 
+  // Smart Mentions filter (v1.66.0): unread chats whose latest message
+  // @-mentions me (or @everyone). The chat list only carries the latest
+  // message, so this is a "latest message mentions you" view — honest scope.
+  const myUsername = me ? profiles[me]?.username : null;
+  const mentionsMe = (c: (typeof chatList)[number]) => (unread[c.id] ?? 0) > 0 && textMentionsUser(c.last_message, myUsername);
+
   const counts = useMemo(
     () => {
       const live = chatList.filter((c) => !archived.includes(c.id));
@@ -191,12 +208,13 @@ export default function HomeSidebar() {
         dm: sum(live.filter((c) => c.kind === "dm")),
         group: sum(live.filter((c) => c.kind === "group")),
         unread: sum(live),
+        mentions: sum(live.filter((c) => (unread[c.id] ?? 0) > 0 && textMentionsUser(c.last_message, myUsername))),
         pinned: sum(live.filter((c) => pinned.includes(c.id))),
         muted: sum(live.filter((c) => muted.includes(c.id))),
         archived: chatList.filter((c) => archived.includes(c.id)).reduce((n, c) => n + (unread[c.id] ?? 0), 0),
       } as Record<string, number>;
     },
-    [chatList, unread, archived, pinned, muted],
+    [chatList, unread, archived, pinned, muted, myUsername],
   );
 
   const q = search.trim().toLowerCase();
@@ -219,6 +237,7 @@ export default function HomeSidebar() {
       if (filter === "dm" && c.kind !== "dm") return false;
       if (filter === "group" && c.kind !== "group") return false;
       if (filter === "unread" && !(unread[c.id] > 0)) return false;
+      if (filter === "mentions" && !mentionsMe(c)) return false;
       if (q) {
         const p = c.other_user_id ? profiles[c.other_user_id] : undefined;
         const hay = `${titleOf(c)} ${p?.username ?? ""} ${c.last_message ?? ""}`.toLowerCase();

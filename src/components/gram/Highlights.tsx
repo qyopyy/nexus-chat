@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast, useApp } from "@/store/app";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
@@ -9,13 +9,17 @@ import Avatar from "@/components/ui/Avatar";
 import { followList, mediaUrl, type Story } from "@/lib/gram";
 import {
   addToHighlight,
+  applyHighlightOrder,
   createHighlight,
   deleteHighlight,
   highlightCover,
   listGramCloseFriends,
   listHighlights,
+  loadHighlightOrder,
   myStoriesForArchive,
   removeHighlightItem,
+  renameHighlight,
+  saveHighlightOrder,
   setGramCloseFriend,
   type Highlight,
 } from "@/lib/gramCircles";
@@ -32,7 +36,7 @@ export function HighlightsSection({ userId, mine }: { userId: string; mine: bool
   const [managing, setManaging] = useState(false);
 
   const load = useCallback(() => {
-    void listHighlights(userId).then(setHighlights);
+    void listHighlights(userId).then((h) => setHighlights(applyHighlightOrder(h, loadHighlightOrder())));
   }, [userId]);
   useEffect(load, [load]);
 
@@ -111,12 +115,32 @@ function HighlightManager({ onClose }: { onClose: () => void }) {
   const [target, setTarget] = useState("");
   const load = useCallback(() => {
     if (!meId) return;
-    void listHighlights(meId).then((h) => {
+    void listHighlights(meId).then((raw) => {
+      const h = applyHighlightOrder(raw, loadHighlightOrder());
       setHighlights(h);
       setTarget((cur) => cur || h[0]?.id || "");
     });
     void myStoriesForArchive().then(setStories);
   }, [meId]);
+
+  /** Reorder (v1.66.0): the order is kept on this device (no position column server-side). */
+  const move = (id: string, dir: -1 | 1) => {
+    const i = highlights.findIndex((h) => h.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= highlights.length) return;
+    const next = [...highlights];
+    [next[i], next[j]] = [next[j], next[i]];
+    setHighlights(next);
+    saveHighlightOrder(next.map((h) => h.id));
+  };
+
+  const rename = (h: Highlight) => {
+    const name = window.prompt("Rename highlight", h.title)?.trim();
+    if (!name || name === h.title) return;
+    void renameHighlight(h.id, name)
+      .then(load)
+      .catch((e: Error) => toast(e.message, "error"));
+  };
   useEffect(load, [load]);
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/70 sm:items-center" onClick={onClose}>
@@ -137,14 +161,18 @@ function HighlightManager({ onClose }: { onClose: () => void }) {
         </div>
         {highlights.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
-            {highlights.map((h) => (
+            {highlights.map((h, i) => (
               <span key={h.id} className={cn("flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold", target === h.id ? "bg-accent text-white" : "bg-hover")}>
                 <button onClick={() => setTarget(h.id)}>{h.title} ({h.items.length})</button>
+                <button aria-label={`Rename ${h.title}`} onClick={() => rename(h)}><Pencil className="size-3.5" /></button>
+                <button aria-label={`Move ${h.title} earlier`} disabled={i === 0} onClick={() => move(h.id, -1)} className="disabled:opacity-30"><ArrowUp className="size-3.5" /></button>
+                <button aria-label={`Move ${h.title} later`} disabled={i === highlights.length - 1} onClick={() => move(h.id, 1)} className="disabled:opacity-30"><ArrowDown className="size-3.5" /></button>
                 <button aria-label={`Delete ${h.title}`} onClick={() => void deleteHighlight(h.id).then(load).catch((e: Error) => toast(e.message, "error"))}><Trash2 className="size-3.5" /></button>
               </span>
             ))}
           </div>
         )}
+        {highlights.length > 1 && <p className="mt-1.5 text-[11px] text-sub">Order is kept on this device.</p>}
         <div className="mt-3 grid grid-cols-3 gap-2">
           {stories.map((s) => {
             const filed = highlights.find((h) => h.id === target)?.items.some((i) => i.media.path === s.media.path && i.story_created_at === s.created_at);

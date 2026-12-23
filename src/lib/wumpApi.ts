@@ -38,5 +38,7 @@ export type WumpRoute = {
   steps: { text: string; distance: number; lat?: number; lng?: number }[];
   /** Other routes to the same place (OSRM only, when asked with alts=1), best-known first. */
   alts?: { distance: number; duration: number; coords: [number, number][]; steps: { text: string; distance: number; lat?: number; lng?: number }[] }[];
+  /** Set when avoid options were requested but the active provider can't honour them (v1.66.0). */
+  avoidNote?: string;
 };
 export type WumpPoi = { id: string; name: string; kind: string; lat: number; lng: number; address: string | null; open: string | null; website: string | null };

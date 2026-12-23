@@ -15,6 +15,12 @@ export type NestFolder = {
 export const FOLDER_SWATCHES = ["#5865f2", "#eb459e", "#23a55a", "#f0b232", "#00a8fc", "#ed4245", "#9146ff", "#1DB954"];
 
 /** Per-device server (space) + chat list preferences — favorites, mute, custom order. */
+/** Per-server quiet-hours schedule (v1.66.0): minutes-of-day window, local to this device. */
+export type SpaceQuietSchedule = QuietSchedule;
+export { inQuietWindow } from "./quietHours";
+import type { QuietSchedule } from "./quietHours";
+import { cleanQuietSchedule, inQuietWindow as inQuietWindowImpl } from "./quietHours";
+
 type SpacePrefs = {
   favorites: string[];
   muted: string[];
@@ -24,10 +30,12 @@ type SpacePrefs = {
   /** Custom home sidebar order for DMs / groups. */
   chatOrder: string[];
   nestFolders: NestFolder[];
+  /** spaceId → quiet-hours schedule; inside the window the server counts as muted. */
+  quietSchedules: Record<string, SpaceQuietSchedule>;
 };
 
 const KEY = "nexus.spaceprefs";
-const EMPTY: SpacePrefs = { favorites: [], muted: [], collapsed: {}, order: [], chatOrder: [], nestFolders: [] };
+const EMPTY: SpacePrefs = { favorites: [], muted: [], collapsed: {}, order: [], chatOrder: [], nestFolders: [], quietSchedules: {} };
 /** Shared empty list for selectors — never return a fresh `[]` from a Zustand selector. */
 export const EMPTY_SPACE_LIST: string[] = [];
 
@@ -49,8 +57,35 @@ export const useSpacePrefs = create<SpacePrefs>(() => {
           itemIds: Array.isArray(f.itemIds) ? f.itemIds.filter((id) => typeof id === "string") : [],
         }))
       : [],
+    quietSchedules: cleanQuietSchedules(loaded.quietSchedules),
   };
 });
+
+function cleanQuietSchedules(raw: unknown): Record<string, SpaceQuietSchedule> {
+  if (!raw || typeof raw !== "object") return {};
+  const out: Record<string, SpaceQuietSchedule> = {};
+  for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
+    const clean = cleanQuietSchedule(v);
+    if (clean) out[id] = clean;
+  }
+  return out;
+}
+
+export function setSpaceQuietSchedule(id: string, schedule: SpaceQuietSchedule | null) {
+  useSpacePrefs.setState((s) => {
+    const next = { ...s.quietSchedules };
+    if (schedule) next[id] = schedule;
+    else delete next[id];
+    return { quietSchedules: next };
+  });
+  persist();
+}
+
+/** Muted by hand OR inside its quiet-hours window right now. */
+export function isSpaceEffectivelyMuted(id: string, now = new Date()): boolean {
+  const s = useSpacePrefs.getState();
+  return s.muted.includes(id) || inQuietWindowImpl(s.quietSchedules[id], now);
+}
 
 function persist() {
   saveJSON(KEY, useSpacePrefs.getState());

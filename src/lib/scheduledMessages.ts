@@ -20,6 +20,8 @@
  */
 import { supabase } from "./supabase.ts";
 
+export type ScheduleRepeat = "once" | "daily" | "weekly";
+
 export type ScheduledMessage = {
   id: string;
   conversationId: string;
@@ -29,6 +31,9 @@ export type ScheduledMessage = {
   /** epoch ms when it was actually sent, or null while pending */
   sentAt: number | null;
   createdAt: number;
+  /** Recurrence (v1.66.0). Kept on-device: the server table has no repeat
+   *  column, so the choice is stored in a local side-map keyed by id. */
+  repeat: ScheduleRepeat;
 };
 
 const LS_KEY = "nexus.scheduledMessages.v1";
@@ -51,10 +56,58 @@ function shape(raw: unknown): ScheduledMessage | null {
     sendAt: sendAtRaw,
     sentAt: sentRaw !== null && Number.isFinite(sentRaw) ? sentRaw : null,
     createdAt: Number.isFinite(createdRaw) ? createdRaw : Date.now(),
+    repeat: r.repeat === "daily" || r.repeat === "weekly" ? r.repeat : "once",
   };
 }
 
-function loadLocal(): ScheduledMessage[] {
+/* ---------------- recurrence (v1.66.0) ---------------- */
+
+const REPEAT_KEY = "nexus.scheduledRepeats.v1";
+const DAY_MS = 86_400_000;
+
+function loadRepeatMap(): Record<string, ScheduleRepeat> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(REPEAT_KEY) ?? "{}") as Record<string, unknown>;
+    const out: Record<string, ScheduleRepeat> = {};
+    for (const [id, v] of Object.entries(raw)) if (v === "daily" || v === "weekly") out[id] = v;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveRepeat(id: string, repeat: ScheduleRepeat): void {
+  try {
+    const map = loadRepeatMap();
+    if (repeat === "once") delete map[id];
+    else map[id] = repeat;
+    localStorage.setItem(REPEAT_KEY, JSON.stringify(map));
+  } catch {
+    /* device storage unavailable */
+  }
+}
+
+function withRepeat(m: ScheduledMessage): ScheduledMessage {
+  if (m.repeat !== "once") return m;
+  const stored = loadRepeatMap()[m.id];
+  return stored ? { ...m, repeat: stored } : m;
+}
+
+/** Pure: the next send time strictly after `now` for a recurring message. */
+export function nextOccurrence(sendAt: number, repeat: ScheduleRepeat, now: number): number {
+  if (repeat === "once") return sendAt;
+  const step = repeat === "daily" ? DAY_MS : 7 * DAY_MS;
+  let next = sendAt;
+  if (next <= now) next += Math.floor((now - next) / step + 1) * step;
+  return next;
+}
+
+/** Pure: after a recurring message is sent, its next pending incarnation. */
+export function advanceRecurring(msg: ScheduledMessage, now: number): ScheduledMessage {
+  return { ...msg, sendAt: nextOccurrence(msg.sendAt, msg.repeat, now), sentAt: null };
+}
+
+export function loadLocal(): ScheduledMessage[] {
   try {
     const arr = JSON.parse(localStorage.getItem(LS_KEY) ?? "[]") as unknown[];
     return (Array.isArray(arr) ? arr : []).map(shape).filter((m): m is ScheduledMessage => !!m);
@@ -106,7 +159,7 @@ export async function loadScheduledMessages(userId: string | null): Promise<{ it
         .eq("user_id", userId)
         .order("send_at", { ascending: true });
       if (!error && data) {
-        const items = data.map(shape).filter((m): m is ScheduledMessage => !!m);
+        const items = data.map(shape).filter((m): m is ScheduledMessage => !!m).map(withRepeat);
         saveLocal(items);
         return { items, server: true };
       }
@@ -118,6 +171,7 @@ export async function loadScheduledMessages(userId: string | null): Promise<{ it
 }
 
 export async function upsertScheduledMessage(userId: string | null, msg: ScheduledMessage, server: boolean): Promise<ScheduledMessage> {
+  saveRepeat(msg.id, msg.repeat);
   let out = msg;
   if (server && userId) {
     try {
@@ -138,12 +192,14 @@ export async function upsertScheduledMessage(userId: string | null, msg: Schedul
       /* local copy below still saves */
     }
   }
+  if (out.id !== msg.id) saveRepeat(out.id, msg.repeat);
   const next = [...loadLocal().filter((m) => m.id !== msg.id && m.id !== out.id), out];
   saveLocal(next);
   return out;
 }
 
 export async function deleteScheduledMessage(userId: string | null, msg: ScheduledMessage, server: boolean): Promise<void> {
+  saveRepeat(msg.id, "once");
   saveLocal(loadLocal().filter((m) => m.id !== msg.id));
   if (server && userId) {
     try {

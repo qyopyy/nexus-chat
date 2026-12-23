@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BellOff, CalendarDays, CheckCheck, ChevronDown, Gauge, Hash, LayoutDashboard, Link2, Lock, Megaphone, Settings2, Star, Trophy, HeadphoneOff, LogOut, MicOff, MonitorUp, Plus, Trash2, UserPlus, Video, Volume2 } from "lucide-react";
+import { BellOff, CalendarDays, CheckCheck, ChevronDown, Gauge, Hash, LayoutDashboard, Link2, Lock, Megaphone, MoonStar, Settings2, Star, Trophy, HeadphoneOff, LogOut, MicOff, MonitorUp, Plus, Trash2, UserPlus, Video, Volume2 } from "lucide-react";
 import { useApp, openModal, toast } from "@/store/app";
 import { useCall, joinCall, unlockCallAudio } from "@/lib/call";
 import { deleteSpace, leaveSpace, markSpaceRead, openConversation } from "@/lib/data";
 import { cn } from "@/lib/utils";
 import {
   EMPTY_SPACE_LIST,
+  inQuietWindow,
+  setSpaceQuietSchedule,
   toggleCollapsedCategory,
   toggleFavoriteSpace,
   toggleMuteSpace,
@@ -23,6 +25,18 @@ import VerifiedServerBadge from "@/components/ui/VerifiedServerBadge";
 
 const EMPTY_C: Conversation[] = [];
 const EMPTY_M: SpaceMember[] = [];
+
+/** minutes-of-day → "HH:MM" for time inputs and labels. */
+function minsLabel(mins: number): string {
+  const m = Math.max(0, Math.min(1439, Math.round(mins)));
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+function parseTimeInput(value: string, fallback: number): number {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value);
+  if (!match) return fallback;
+  return Math.max(0, Math.min(1439, Number(match[1]) * 60 + Number(match[2])));
+}
 
 export default function SpaceSidebar({ spaceId }: { spaceId: string }) {
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
@@ -48,7 +62,11 @@ export default function SpaceSidebar({ spaceId }: { spaceId: string }) {
   const isStaff = isOwner || members.find((m) => m.user_id === me)?.role === "admin";
   const canInvite = isStaff || !spacePrefs || spacePrefs.membersCanInvite;
   const fav = useSpacePrefs((s) => s.favorites.includes(spaceId));
-  const quiet = useSpacePrefs((s) => s.muted.includes(spaceId));
+  const mutedByHand = useSpacePrefs((s) => s.muted.includes(spaceId));
+  const quietSchedule = useSpacePrefs((s) => s.quietSchedules[spaceId]);
+  // Quiet hours (v1.66.0): inside the schedule window the server counts as muted too.
+  const quiet = mutedByHand || inQuietWindow(quietSchedule, new Date());
+  const [quietEdit, setQuietEdit] = useState(false);
   const collapsedForSpace = useSpacePrefs((s) => s.collapsed[spaceId] ?? EMPTY_SPACE_LIST);
   const textCollapsed = collapsedForSpace.includes("Text Channels");
   const voiceCollapsed = collapsedForSpace.includes("Voice Channels");
@@ -133,13 +151,49 @@ export default function SpaceSidebar({ spaceId }: { spaceId: string }) {
             />
             <MenuItem
               icon={<BellOff className="size-4" />}
-              label={quiet ? "Unmute server" : "Mute server"}
+              label={mutedByHand ? "Unmute server" : "Mute server"}
               onClick={() => {
                 setMenu(false);
                 toggleMuteSpace(spaceId);
-                toast(quiet ? "Server unmuted" : "Server muted", "info");
+                toast(mutedByHand ? "Server unmuted" : "Server muted", "info");
               }}
             />
+            <MenuItem
+              icon={<MoonStar className="size-4" />}
+              label={quietSchedule?.enabled ? `Quiet hours · ${minsLabel(quietSchedule.startMin)}–${minsLabel(quietSchedule.endMin)}${quiet && !mutedByHand ? " (active)" : ""}` : "Quiet hours…"}
+              onClick={() => setQuietEdit((v) => !v)}
+            />
+            {quietEdit && (
+              <div className="mx-1 mb-1 rounded-xl bg-rail p-2.5 text-xs" onClick={(e) => e.stopPropagation()}>
+                <label className="flex items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={quietSchedule?.enabled ?? false}
+                    onChange={(e) => setSpaceQuietSchedule(spaceId, { enabled: e.target.checked, startMin: quietSchedule?.startMin ?? 22 * 60, endMin: quietSchedule?.endMin ?? 7 * 60 })}
+                    className="accent-[#5865f2]"
+                  />
+                  Mute this server on a schedule (this device)
+                </label>
+                <div className="mt-2 flex items-center gap-2">
+                  <input
+                    type="time"
+                    value={minsLabel(quietSchedule?.startMin ?? 22 * 60)}
+                    onChange={(e) => setSpaceQuietSchedule(spaceId, { enabled: quietSchedule?.enabled ?? true, startMin: parseTimeInput(e.target.value, 22 * 60), endMin: quietSchedule?.endMin ?? 7 * 60 })}
+                    className="rounded-md bg-side px-2 py-1.5 outline-none"
+                    aria-label="Quiet hours start"
+                  />
+                  <span className="text-sub">to</span>
+                  <input
+                    type="time"
+                    value={minsLabel(quietSchedule?.endMin ?? 7 * 60)}
+                    onChange={(e) => setSpaceQuietSchedule(spaceId, { enabled: quietSchedule?.enabled ?? true, startMin: quietSchedule?.startMin ?? 22 * 60, endMin: parseTimeInput(e.target.value, 7 * 60) })}
+                    className="rounded-md bg-side px-2 py-1.5 outline-none"
+                    aria-label="Quiet hours end"
+                  />
+                </div>
+                <p className="mt-1.5 text-[11px] text-sub">Inside the window the server shows as muted and its unread stays quiet — same as muting by hand, just automatic.</p>
+              </div>
+            )}
             {unreadTotal > 0 && (
               <MenuItem
                 icon={<CheckCheck className="size-4" />}

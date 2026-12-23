@@ -19,6 +19,8 @@ import {
   Crosshair,
   Flag,
   Gauge,
+  History,
+  Image as ImageIcon,
   Layers,
   MapPin,
   Play,
@@ -27,6 +29,7 @@ import {
   Route,
   Settings2,
   Share2,
+  Sparkles,
   Square,
   Trash2,
   Users,
@@ -41,7 +44,9 @@ import type { WumpSavedPlace } from "@/lib/wumpPlaces";
 import {
   appendTripPoint,
   beaconActive,
+  buildTimeline,
   checkinStreaks,
+  crossedAchievements,
   cyberBlip,
   cyberBuzz,
   deleteSnapshot,
@@ -52,26 +57,33 @@ import {
   formatDuration,
   groupMidpoint,
   haversineMeters,
+  loadAchievements,
   loadCollections,
   loadCyberSettings,
   loadSnapshots,
   loadTrips,
+  monthKeyOf,
+  nearestByMeters,
   newBeacon,
   radarBlips,
+  saveAchievements,
   saveCollections,
   saveCyberSettings,
   saveSnapshot,
   saveTrip,
   shareViewText,
+  wrappedStats,
+  ACHIEVEMENT_MILESTONES,
   CYBER_STYLES,
   type Trip,
   type WumpCollection,
   type WumpCyberSettings,
   type WumpSnapshot,
 } from "@/lib/wumpCyber";
+import { formatWumpSpeed, loadWumpUnits, saveWumpUnits, type WumpUnits } from "@/lib/wumpUnits";
 import { CyberCatIcon } from "./WumpCyberIcons";
 
-type Panel = null | "trip" | "meet" | "checkins" | "collections" | "snaps" | "spots" | "settings";
+type Panel = null | "trip" | "meet" | "checkins" | "collections" | "snaps" | "spots" | "settings" | "timeline" | "wrapped" | "share";
 
 const fire = (name: string, detail?: unknown) => {
   try {
@@ -161,13 +173,62 @@ export default function WumpCyberHud({
 
   const fx = useCallback(
     (kind: "pin" | "checkin" | "tap") => {
-      if (settings.sound) cyberBlip(kind);
+      if (settings.sound) cyberBlip(kind, settings.soundPack);
       if (settings.haptics) cyberBuzz(kind === "checkin" ? [14, 40, 14] : 10);
     },
-    [settings.sound, settings.haptics],
+    [settings.sound, settings.haptics, settings.soundPack],
   );
 
   const liveFriends = useMemo(() => nearby.filter((n) => pinIsLive(n)), [nearby]);
+
+  // Units (v1.66.0): the km/mi setting, shared with the rest of Wump.
+  const [units, setUnits] = useState<WumpUnits>(() => loadWumpUnits());
+  useEffect(() => {
+    const onUnits = () => setUnits(loadWumpUnits());
+    window.addEventListener("wump-units", onUnits);
+    return () => window.removeEventListener("wump-units", onUnits);
+  }, []);
+  const changeUnits = useCallback((u: WumpUnits) => {
+    saveWumpUnits(u);
+    setUnits(u);
+  }, []);
+
+  // Nearest live friend (v1.66.0) — feeds the widget row.
+  const nearestFriend = useMemo(() => nearestByMeters(liveFriends.map((n) => ({ meters: n.meters, n }))), [liveFriends]);
+
+  // Geofence alerts (v1.66.0): a friend who is ALREADY sharing live enters a
+  // saved place's radius → one in-app alert per entry. Client-side only.
+  const insideRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!settings.friendAlerts || savedPlaces.length === 0) return;
+    const next = new Set<string>();
+    for (const n of liveFriends) {
+      for (const p of savedPlaces) {
+        const key = `${n.user_id}:${p.id}`;
+        if (haversineMeters(n.lat, n.lng, p.lat, p.lng) <= (p.alert_radius_m ?? 200)) {
+          next.add(key);
+          if (!insideRef.current.has(key)) {
+            toast(`📍 ${nameOf(n)} arrived at ${p.name}`, "info");
+            fx("pin");
+          }
+        }
+      }
+    }
+    insideRef.current = next;
+  }, [liveFriends, savedPlaces, settings.friendAlerts, fx]);
+
+  // Exploration achievements (v1.66.0): local badges at explored-% milestones.
+  const [unlocked, setUnlocked] = useState<number[]>(() => loadAchievements());
+  useEffect(() => {
+    if (explorePercent == null) return;
+    const crossed = crossedAchievements(explorePercent, unlocked);
+    if (!crossed.length) return;
+    const next = [...unlocked, ...crossed];
+    setUnlocked(next);
+    saveAchievements(next);
+    for (const m of crossed) toast(`🏆 Explorer badge unlocked — ${m}% of the map explored`, "success");
+    fx("checkin");
+  }, [explorePercent, unlocked, fx]);
   const heatPoints = useMemo<[number, number][]>(
     () => [
       ...savedPlaces.map((p) => [p.lat, p.lng] as [number, number]),
@@ -207,7 +268,8 @@ export default function WumpCyberHud({
           <Widget label="Live" value={String(liveFriends.length)} accent />
           <Widget label="Explored" value={`${Math.round(explorePercent ?? 0)}%`} />
           <Widget label="GPS" value={myAccuracy != null ? `±${Math.round(myAccuracy)} m` : "—"} />
-          {mySpeed != null && mySpeed > 0.5 && <Widget label="Speed" value={`${Math.round(mySpeed * 3.6)} km/h`} accent />}
+          {mySpeed != null && mySpeed > 0.5 && <Widget label="Speed" value={formatWumpSpeed(mySpeed, units) ?? "—"} accent />}
+          {nearestFriend && <Widget label="Nearest" value={`${nameOf(nearestFriend.n).slice(0, 12)} · ${formatDistance(nearestFriend.meters)}`} />}
         </div>
 
         {/* Compass */}
@@ -227,14 +289,16 @@ export default function WumpCyberHud({
           <RailBtn label="Check-ins" active={panel === "checkins"} onClick={() => setPanel(panel === "checkins" ? null : "checkins")}><Flag className="size-4.5" /></RailBtn>
           <RailBtn label="Collections" active={panel === "collections"} onClick={() => setPanel(panel === "collections" ? null : "collections")}><Layers className="size-4.5" /></RailBtn>
           <RailBtn label="Photo spots" active={panel === "spots"} onClick={() => setPanel(panel === "spots" ? null : "spots")}><Camera className="size-4.5" /></RailBtn>
-          <RailBtn label="Share my view" onClick={() => void shareView({ myLat, myLng, myPlaceName, live, fx })}><Share2 className="size-4.5" /></RailBtn>
+          <RailBtn label="Location timeline" active={panel === "timeline"} onClick={() => setPanel(panel === "timeline" ? null : "timeline")}><History className="size-4.5" /></RailBtn>
+          <RailBtn label="Wump Wrapped" active={panel === "wrapped"} onClick={() => setPanel(panel === "wrapped" ? null : "wrapped")}><Sparkles className="size-4.5" /></RailBtn>
+          <RailBtn label="Share my view" active={panel === "share"} onClick={() => setPanel(panel === "share" ? null : "share")}><Share2 className="size-4.5" /></RailBtn>
         </div>
 
         {panel && (
           <div className="wump-glass pointer-events-auto absolute inset-x-3 bottom-24 max-h-[52%] overflow-y-auto overscroll-contain rounded-3xl p-3.5 backdrop-blur-xl sm:inset-x-auto sm:right-16 sm:w-96">
             <div className="mb-2 flex items-center gap-2">
               <span className="flex-1 text-sm font-black tracking-wide text-[#7af6ff] uppercase">
-                {panel === "trip" ? "Trip recorder" : panel === "meet" ? "Meetup mode" : panel === "checkins" ? "Check-ins" : panel === "collections" ? "Saved collections" : panel === "snaps" ? "Offline snapshots" : panel === "spots" ? "Photo spots" : "Wump settings"}
+                {panel === "trip" ? "Trip recorder" : panel === "meet" ? "Meetup mode" : panel === "checkins" ? "Check-ins" : panel === "collections" ? "Saved collections" : panel === "snaps" ? "Offline snapshots" : panel === "spots" ? "Photo spots" : panel === "timeline" ? "Your timeline" : panel === "wrapped" ? "Wump Wrapped" : panel === "share" ? "Share my view" : "Wump settings"}
               </span>
               <button type="button" aria-label="Close panel" onClick={() => setPanel(null)} className="grid size-7 place-items-center rounded-full bg-white/10 text-white/80"><X className="size-4" /></button>
             </div>
@@ -244,8 +308,21 @@ export default function WumpCyberHud({
             {panel === "collections" && <CollectionsPanel savedPlaces={savedPlaces} />}
             {panel === "snaps" && <SnapsPanel myLat={myLat} myLng={myLng} savedPlaces={savedPlaces} />}
             {panel === "spots" && <SpotsPanel savedPlaces={savedPlaces} />}
+            {panel === "timeline" && <TimelinePanel />}
+            {panel === "wrapped" && <WrappedPanel explorePercent={explorePercent} />}
+            {panel === "share" && (
+              <SharePanel
+                myLat={myLat}
+                myLng={myLng}
+                myPlaceName={myPlaceName}
+                live={live}
+                liveCount={liveFriends.length}
+                styleLabel={CYBER_STYLES.find((s) => s.id === effectiveCyberStyle(settings))?.label ?? "Daylight"}
+                fx={fx}
+              />
+            )}
             {panel === "settings" && (
-              <SettingsPanel settings={settings} update={update} onSnaps={() => setPanel("snaps")} heatPoints={heatPoints} me={myLat != null && myLng != null ? { lat: myLat, lng: myLng } : null} battery={battery} />
+              <SettingsPanel settings={settings} update={update} onSnaps={() => setPanel("snaps")} heatPoints={heatPoints} me={myLat != null && myLng != null ? { lat: myLat, lng: myLng } : null} battery={battery} units={units} onUnits={changeUnits} unlocked={unlocked} />
             )}
           </div>
         )}
@@ -267,6 +344,215 @@ async function shareView(input: { myLat: number | null; myLng: number | null; my
     toast(text, "info");
   }
   input.fx("pin");
+}
+
+/* ---------------- shareable image cards (v1.66.0) ---------------- */
+
+/** Render a neon info card (title + label/value rows) to a PNG blob. */
+function renderInfoCard(title: string, rows: [string, string][], footer: string): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    try {
+      const c = document.createElement("canvas");
+      c.width = 1200;
+      c.height = 630;
+      const g = c.getContext("2d");
+      if (!g) return resolve(null);
+      const grad = g.createLinearGradient(0, 0, 1200, 630);
+      grad.addColorStop(0, "#0b0714");
+      grad.addColorStop(0.55, "#170b2e");
+      grad.addColorStop(1, "#041018");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 1200, 630);
+      g.strokeStyle = "rgba(0,229,255,.16)";
+      g.lineWidth = 1;
+      for (let x = 0; x <= 1200; x += 60) {
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.lineTo(x, 630);
+        g.stroke();
+      }
+      for (let y = 0; y <= 630; y += 60) {
+        g.beginPath();
+        g.moveTo(0, y);
+        g.lineTo(1200, y);
+        g.stroke();
+      }
+      g.fillStyle = "#ff2bd6";
+      g.fillRect(0, 0, 1200, 10);
+      g.fillStyle = "#7af6ff";
+      g.font = "900 54px system-ui, sans-serif";
+      g.fillText(title.slice(0, 34), 64, 120);
+      g.font = "700 30px system-ui, sans-serif";
+      let y = 210;
+      for (const [label, value] of rows.slice(0, 6)) {
+        g.fillStyle = "rgba(255,255,255,.55)";
+        g.fillText(label.slice(0, 22), 64, y);
+        g.fillStyle = "#ffffff";
+        const w = g.measureText(label.slice(0, 22)).width;
+        g.fillText(value.slice(0, 40), 64 + w + 28, y);
+        y += 62;
+      }
+      g.fillStyle = "rgba(255,255,255,.45)";
+      g.font = "600 24px system-ui, sans-serif";
+      g.fillText(footer.slice(0, 60), 64, 580);
+      c.toBlob((b) => resolve(b), "image/png");
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+async function shareOrDownloadCard(blob: Blob | null, filename: string) {
+  if (!blob) {
+    toast("Couldn't render the card on this device", "error");
+    return;
+  }
+  const file = new File([blob], filename, { type: "image/png" });
+  const nav = navigator as Navigator & { canShare?: (data: { files: File[] }) => boolean };
+  if (nav.share && nav.canShare?.({ files: [file] })) {
+    try {
+      await nav.share({ files: [file], title: "Wump" });
+      return;
+    } catch {
+      /* cancelled — fall through to download */
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast("Card image saved", "success");
+}
+
+function SharePanel({ myLat, myLng, myPlaceName, live, liveCount, styleLabel, fx }: { myLat: number | null; myLng: number | null; myPlaceName?: string | null; live: boolean; liveCount: number; styleLabel: string; fx: (k: "pin" | "checkin" | "tap") => void }) {
+  const [busy, setBusy] = useState(false);
+  const makeCard = async () => {
+    if (myLat == null || myLng == null) {
+      toast("No location fix yet — go Live first", "info");
+      return;
+    }
+    setBusy(true);
+    const blob = await renderInfoCard("🛰️ My Wump view", [
+      ["Place", myPlaceName || "On the map"],
+      ["Center", `${myLat.toFixed(4)}, ${myLng.toFixed(4)}`],
+      ["Style", styleLabel],
+      ["Live friends", String(liveCount)],
+      ["Sharing", live ? "Live now" : "Not live"],
+    ], "Shared from Wump · Nexus");
+    setBusy(false);
+    fx("pin");
+    await shareOrDownloadCard(blob, "wump-view.png");
+  };
+  return (
+    <div className="space-y-2 text-sm text-white/85">
+      <p className="text-xs text-white/55">Turn your current map view into a neon image card — where you are, the style, and how many friends are live. Only what's already on your screen.</p>
+      <button type="button" disabled={busy} onClick={() => void makeCard()} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#00b8d9] py-2 font-bold text-white disabled:opacity-50">
+        <ImageIcon className="size-4" /> {busy ? "Rendering…" : "Create image card"}
+      </button>
+      <button type="button" onClick={() => void shareView({ myLat, myLng, myPlaceName, live, fx })} className="flex w-full items-center justify-center gap-2 rounded-full bg-white/10 py-2 text-xs font-bold">
+        <Share2 className="size-4" /> Copy view as text link instead
+      </button>
+    </div>
+  );
+}
+
+/* ---------------- location timeline (v1.66.0) ---------------- */
+
+function loadLocalVisits(): { name: string; at: number; lat: number; lng: number }[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem("nx.wump.visits") || "[]") as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((v): v is { name: string; at: number; lat: number; lng: number } => !!v && typeof v === "object" && typeof (v as { name?: unknown }).name === "string" && Number.isFinite((v as { at?: unknown }).at) && Number.isFinite((v as { lat?: unknown }).lat) && Number.isFinite((v as { lng?: unknown }).lng))
+      .map((v) => ({ name: v.name, at: v.at, lat: v.lat, lng: v.lng }));
+  } catch {
+    return [];
+  }
+}
+
+function TimelinePanel() {
+  const [checkins, setCheckins] = useState<CheckIn[] | null>(null);
+  useEffect(() => {
+    void myCheckins().then(setCheckins).catch(() => setCheckins([]));
+  }, []);
+  const entries = useMemo(() => {
+    if (checkins === null) return null;
+    const visits = loadLocalVisits().map((v, i) => ({ id: `visit-${v.at}-${i}`, name: v.name, note: "", day: "", lat: v.lat, lng: v.lng, at: v.at }));
+    return buildTimeline({ trips: loadTrips(), checkins, visits });
+  }, [checkins]);
+  if (entries === null) return <p className="text-sm text-white/60">Loading your timeline…</p>;
+  if (!entries.length) return <p className="text-sm text-white/60">Nothing yet — record a trip, check in somewhere, or drop a beacon and your day shows up here. Everything stays on this device (plus your own check-ins).</p>;
+  let lastDay = "";
+  return (
+    <div className="space-y-1.5 text-sm text-white/85">
+      {entries.map((e) => {
+        const day = new Date(e.at).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+        const head = day !== lastDay ? day : null;
+        lastDay = day;
+        return (
+          <div key={e.id}>
+            {head && <div className="pt-1.5 pb-0.5 text-[10px] font-black tracking-[0.16em] text-white/50 uppercase">{head}</div>}
+            <div className="flex items-center gap-2 rounded-xl bg-white/5 px-2.5 py-2">
+              <span className="text-base">{e.kind === "trip" ? "🛣️" : e.kind === "checkin" ? "📍" : "⭐"}</span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-bold">{e.title}</div>
+                <div className="truncate text-[11px] text-white/55">{e.detail}</div>
+              </div>
+              <span className="shrink-0 text-[11px] text-white/45 tabular-nums">{new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------------- Wump Wrapped (v1.66.0) ---------------- */
+
+function WrappedPanel({ explorePercent }: { explorePercent?: number }) {
+  const [checkins, setCheckins] = useState<CheckIn[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void myCheckins().then(setCheckins).catch(() => setCheckins([]));
+  }, []);
+  const monthLabel = new Date().toLocaleDateString([], { month: "long", year: "numeric" });
+  const stats = useMemo(() => (checkins === null ? null : wrappedStats(loadTrips(), checkins, monthKeyOf(new Date()))), [checkins]);
+  if (stats === null) return <p className="text-sm text-white/60">Loading your month…</p>;
+  const share = async () => {
+    setBusy(true);
+    const blob = await renderInfoCard(
+      `✨ Wump Wrapped · ${monthLabel}`,
+      [
+        ["Explored", `${Math.round(explorePercent ?? 0)}% of the map`],
+        ["Trips", `${stats.trips} · ${formatDistance(stats.tripDistanceM)}`],
+        ["Check-ins", String(stats.checkins)],
+        ["Active days", String(stats.activeDays)],
+        ["Top place", stats.topPlace ? `${stats.topPlace} ×${stats.topPlaceCount}` : "—"],
+      ],
+      "Wump Wrapped · made from your own Wump data",
+    );
+    setBusy(false);
+    await shareOrDownloadCard(blob, "wump-wrapped.png");
+  };
+  return (
+    <div className="space-y-3 text-sm text-white/85">
+      <p className="text-xs text-white/55">Your {monthLabel} on Wump — from your trips and check-ins on this account. Nothing here leaves your device unless you share the card.</p>
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <Stat label="Explored" value={`${Math.round(explorePercent ?? 0)}%`} />
+        <Stat label="Trips" value={String(stats.trips)} />
+        <Stat label="Check-ins" value={String(stats.checkins)} />
+        <Stat label="Trip distance" value={formatDistance(stats.tripDistanceM)} />
+        <Stat label="Active days" value={String(stats.activeDays)} />
+        <Stat label="Top place" value={stats.topPlace ? `×${stats.topPlaceCount}` : "—"} />
+      </div>
+      {stats.topPlace && <p className="text-center text-xs text-white/60">Most visited: <span className="font-bold text-[#7af6ff]">{stats.topPlace}</span></p>}
+      <button type="button" disabled={busy} onClick={() => void share()} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#ff2bd6] py-2 font-bold text-white disabled:opacity-50">
+        <Sparkles className="size-4" /> {busy ? "Rendering…" : "Share my Wrapped card"}
+      </button>
+    </div>
+  );
 }
 
 function Widget({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
@@ -468,6 +754,22 @@ function MeetPanel({ me, nearby, fx }: { me: { lat: number; lng: number } | null
     return pts.length >= 2 ? groupMidpoint(pts) : null;
   }, [picked, nearby, me]);
 
+  // Arrival alerts (v1.66.0): once per participant per meetup session, when
+  // they get within 200 m of the midpoint.
+  const arrivedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!mid) return;
+    for (const id of picked) {
+      const n = nearby.find((x) => x.user_id === id);
+      if (!n || arrivedRef.current.has(id)) continue;
+      if (haversineMeters(n.lat, n.lng, mid.lat, mid.lng) <= 200) {
+        arrivedRef.current.add(id);
+        toast(`🎉 ${nameOf(n)} arrived at the midpoint`, "success");
+        fx("checkin");
+      }
+    }
+  }, [mid, picked, nearby, fx]);
+
   if (!nearby.length) return <p className="text-sm text-white/60">No friends are sharing right now. Meetup mode lights up when friends are on the map.</p>;
   return (
     <div className="space-y-2 text-sm text-white/85">
@@ -644,6 +946,35 @@ function SnapsPanel({ myLat, myLng, savedPlaces }: { myLat: number | null; myLng
             <div className="truncate text-[11px] text-white/55">{s.lat.toFixed(4)}, {s.lng.toFixed(4)} · z{s.zoom}{s.places.length ? ` · ${s.places.slice(0, 3).join(", ")}` : ""}</div>
           </div>
           <button type="button" className="rounded-full bg-cyan-400/20 px-2.5 py-1 text-[11px] font-bold text-cyan-100" onClick={() => fire("wump-cyber-center", { lat: s.lat, lng: s.lng, zoom: s.zoom })}>Open</button>
+          <button
+            type="button"
+            className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white/80"
+            onClick={() => {
+              void (async () => {
+                const blob = await renderInfoCard(
+                  "📸 Wump snapshot",
+                  [
+                    ["Saved", new Date(s.savedAt).toLocaleString()],
+                    ["Center", `${s.lat.toFixed(4)}, ${s.lng.toFixed(4)}`],
+                    ["Zoom", String(s.zoom)],
+                    ["Places", s.places.length ? s.places.slice(0, 4).join(", ") : "none saved nearby"],
+                  ],
+                  "Offline snapshot · Wump",
+                );
+                await shareOrDownloadCard(blob, `wump-snapshot-${s.id}.png`);
+                if (s.places.length) {
+                  try {
+                    await navigator.clipboard.writeText(s.places.join("\n"));
+                    toast("Places list copied too", "info");
+                  } catch {
+                    /* clipboard unavailable */
+                  }
+                }
+              })();
+            }}
+          >
+            Export
+          </button>
           <button type="button" aria-label="Delete snapshot" className="grid size-7 place-items-center rounded-full bg-white/10 text-white/70" onClick={() => setSnaps(deleteSnapshot(s.id))}><Trash2 className="size-3.5" /></button>
         </div>
       ))}
@@ -692,7 +1023,7 @@ function SpotsPanel({ savedPlaces }: { savedPlaces: WumpSavedPlace[] }) {
 
 /* ---------------- settings ---------------- */
 
-function SettingsPanel({ settings, update, onSnaps, heatPoints, me, battery }: { settings: WumpCyberSettings; update: (p: Partial<WumpCyberSettings>) => void; onSnaps: () => void; heatPoints: [number, number][]; me: { lat: number; lng: number } | null; battery?: number | null }) {
+function SettingsPanel({ settings, update, onSnaps, heatPoints, me, battery, units, onUnits, unlocked }: { settings: WumpCyberSettings; update: (p: Partial<WumpCyberSettings>) => void; onSnaps: () => void; heatPoints: [number, number][]; me: { lat: number; lng: number } | null; battery?: number | null; units: WumpUnits; onUnits: (u: WumpUnits) => void; unlocked: number[] }) {
   const [beacon, setBeacon] = useState<{ lat: number; lng: number; expiresAt: number } | null>(null);
   const toggleHeat = (on: boolean) => {
     update({ heatmap: on });
@@ -723,17 +1054,64 @@ function SettingsPanel({ settings, update, onSnaps, heatPoints, me, battery }: {
         <Toggle label="Auto day/night style" hint="Vice Sunset by day, Neon Night after dark" value={settings.autoStyle} onChange={(v) => update({ autoStyle: v })} />
       </div>
       <div>
+        <div className="mb-1 text-[10px] font-black tracking-[0.16em] text-white/50 uppercase">Units</div>
+        <div className="flex gap-1.5">
+          {(["metric", "imperial"] as const).map((u) => (
+            <button
+              key={u}
+              type="button"
+              aria-pressed={units === u}
+              onClick={() => onUnits(u)}
+              className={cn("flex-1 rounded-full py-1.5 text-xs font-bold", units === u ? "bg-[#00e5ff] text-[#041018]" : "bg-white/10 text-white/70")}
+            >
+              {u === "metric" ? "Kilometres" : "Miles"}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] text-white/45">Applies to distances and speeds across Wump.</p>
+      </div>
+      <div>
         <div className="mb-1 text-[10px] font-black tracking-[0.16em] text-white/50 uppercase">Overlays</div>
         <Toggle label="Radar minimap" value={settings.radar} onChange={(v) => update({ radar: v })} />
         <Toggle label="Explored heatmap" hint="Glow where you and your saved places have been" value={settings.heatmap} onChange={toggleHeat} />
         <Toggle label="Fog of war" hint="Unexplored areas stay dark" value={settings.fog} onChange={(v) => update({ fog: v })} />
         <Toggle label="Scanlines / grid" value={settings.scanlines} onChange={(v) => update({ scanlines: v })} />
         <Toggle label="Auto-hide HUD" hint="Chrome fades after 4 s — tap to bring it back" value={settings.autoHideHud} onChange={(v) => update({ autoHideHud: v })} />
+        <Toggle label="Friend arrival alerts" hint="In-app ping when a friend who is sharing live reaches one of your saved places" value={settings.friendAlerts} onChange={(v) => update({ friendAlerts: v })} />
+      </div>
+      <div>
+        <div className="mb-1 text-[10px] font-black tracking-[0.16em] text-white/50 uppercase">Accessibility</div>
+        <Toggle label="Larger pins" hint="Bigger friend pins on the map" value={settings.largePins} onChange={(v) => update({ largePins: v })} />
+        <Toggle label="High-contrast labels" hint="Solid black name plates with a heavy white edge" value={settings.contrastLabels} onChange={(v) => update({ contrastLabels: v })} />
       </div>
       <div>
         <div className="mb-1 text-[10px] font-black tracking-[0.16em] text-white/50 uppercase">Feel</div>
         <Toggle label="UI sounds" hint="Subtle blips on pins and check-ins" value={settings.sound} onChange={(v) => update({ sound: v })} />
+        <div className="flex gap-1.5 pt-1">
+          {(["neon", "vice"] as const).map((p) => (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={settings.soundPack === p}
+              onClick={() => update({ soundPack: p })}
+              className={cn("flex-1 rounded-full py-1.5 text-xs font-bold", settings.soundPack === p ? "bg-[#ff2bd6] text-white" : "bg-white/10 text-white/70")}
+            >
+              {p === "neon" ? "Neon pack" : "Vice pack"}
+            </button>
+          ))}
+        </div>
         <Toggle label="Haptics" hint="Vibrate on key actions (mobile)" value={settings.haptics} onChange={(v) => update({ haptics: v })} />
+      </div>
+      <div>
+        <div className="mb-1 text-[10px] font-black tracking-[0.16em] text-white/50 uppercase">Explorer badges</div>
+        <div className="flex flex-wrap gap-1.5">
+          {ACHIEVEMENT_MILESTONES.map((m) => (
+            <span key={m} className={cn("rounded-full px-2.5 py-1 text-[11px] font-black", unlocked.includes(m) ? "bg-[#ffe56a] text-[#241a00]" : "bg-white/8 text-white/40 ring-1 ring-white/10")}>
+              {unlocked.includes(m) ? "🏆" : "🔒"} {m}%
+            </span>
+          ))}
+        </div>
+        <p className="mt-1 text-[11px] text-white/45">Badges unlock as your explored share of the map grows. Stored on this device.</p>
       </div>
       <div>
         <div className="mb-1 text-[10px] font-black tracking-[0.16em] text-white/50 uppercase">Beacon</div>

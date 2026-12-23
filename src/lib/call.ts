@@ -96,6 +96,9 @@ export type VoiceSettings = {
   cameraQuality: CameraQuality;
   /** off · browser noise suppression · Nexus Clear (RNNoise AI) */
   noiseMode: NoiseMode;
+  /** Noise-suppression strength 0..100 (v1.66.0): how sure Nexus Clear's VAD
+   *  must be before the mic gate opens. 50 ≈ the old fixed threshold. */
+  noiseStrength: number;
   /** Opus bitrate in kbps (Discord: 64 default, 96–384 boosted) */
   voiceQuality: VoiceQuality;
   /** settings schema bump: v3 defaults to 510 kbps studio */
@@ -227,6 +230,7 @@ export const DEFAULT_SETTINGS: VoiceSettings = {
   screenQuality: "1080p30",
   cameraQuality: "auto",
   noiseMode: "ai",
+  noiseStrength: 50,
   voiceQuality: 510,
   qualityV: 3,
   soundboardVolume: 0.7,
@@ -916,7 +920,9 @@ function tick() {
   const soft = now < joinBoostUntil;
   const threshold = s.mode === "vad" ? (soft ? Math.min(s.vadThreshold, 0.01) : s.vadThreshold) : 0.012;
   // only enforce Nexus Clear VAD after the worklet reports ready — otherwise the mic stays closed forever
-  const aiSaysVoice = !(clearNode && clearReady) || clearVad > 0.22;
+  // strength slider (v1.66.0): 0 → gate opens at VAD 0.08 (light touch), 50 → 0.23 (the old fixed point), 100 → 0.38 (aggressive)
+  const clearThreshold = 0.08 + (Math.max(0, Math.min(100, s.noiseStrength ?? 50)) / 100) * 0.3;
+  const aiSaysVoice = !(clearNode && clearReady) || clearVad > clearThreshold;
   if (lvl >= threshold && aiSaysVoice) vadHangUntil = now + (soft ? 500 : 320);
   const voiced = now < vadHangUntil;
   const silenced = st.muted || st.deafened;

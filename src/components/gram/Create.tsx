@@ -28,6 +28,9 @@ export default function Create() {
   const [audience, setAudience] = useState<"public" | "close">("public");
   const [busy, setBusy] = useState<string | null>(null);
   const pick = useRef<HTMLInputElement>(null);
+  // Draft autosave (v1.66.0): the composer text is kept in a dedicated
+  // "autosave" draft slot on this device and offered back next time.
+  const [restoreOffer, setRestoreOffer] = useState<{ caption: string; mood: GramMood | null; genre: GramGenre | null; kind: "post" | "short" } | null>(null);
 
   useEffect(() => {
     if (mode) {
@@ -38,8 +41,27 @@ export default function Create() {
       setMood(null);
       setGenre(null);
       setHours(can.longStories() ? 48 : 24);
+      const auto = !remixOf ? loadDrafts().find((d) => d.id === "autosave") : undefined;
+      setRestoreOffer(auto && auto.caption.trim() ? { caption: auto.caption, mood: (auto.mood as GramMood | null) ?? null, genre: (auto.genre as GramGenre | null) ?? null, kind: auto.kind } : null);
     }
   }, [mode, remixOf]);
+
+  // Debounced autosave of the composer (caption text only — picked files
+  // can't be persisted, and the offer says so).
+  useEffect(() => {
+    if (!mode || remixOf || kind === "story") return;
+    const t = window.setTimeout(() => {
+      const rest = loadDrafts().filter((d) => d.id !== "autosave");
+      if (caption.trim()) {
+        saveDrafts([{ id: "autosave", kind, caption, mood: mood ?? null, genre: genre ?? null, updatedAt: Date.now() }, ...rest]);
+      } else if (rest.length !== loadDrafts().length) {
+        saveDrafts(rest);
+      }
+    }, 800);
+    return () => window.clearTimeout(t);
+  }, [mode, remixOf, kind, caption, mood, genre]);
+
+  const clearAutosave = () => saveDrafts(loadDrafts().filter((d) => d.id !== "autosave"));
   useEffect(() => {
     const u = files.map((f) => URL.createObjectURL(f));
     setUrls(u);
@@ -87,6 +109,7 @@ export default function Create() {
         await createPost(kind, media, caption, { mood, remixOf, alt: alt.trim() || null, genre });
         toast(remixOf ? "Remix posted" : kind === "short" ? "Short posted" : "Posted", "success");
       }
+      clearAutosave();
       useGram.setState({ create: null, remixOf: null });
       gramHome(kind === "short" ? { view: "shorts" } : { view: "home" });
     } catch (e) {
@@ -114,6 +137,34 @@ export default function Create() {
           </div>
         )}
         <p className="-mt-1 px-4 pb-2 text-xs text-sub">{remixOf ? "Add your take on this post" : TABS.find((t) => t[0] === kind)![2]}</p>
+        {restoreOffer && (
+          <div className="mx-4 mb-2 flex items-center gap-2 rounded-xl bg-accent/15 px-3 py-2 text-xs">
+            <span className="min-w-0 flex-1">
+              <span className="font-bold">Unsent draft autosaved</span> — “<span className="line-clamp-1">{restoreOffer.caption}</span>” (caption only; re-pick your media)
+            </span>
+            <button
+              onClick={() => {
+                setKind(restoreOffer.kind);
+                setCaption(restoreOffer.caption);
+                setMood(restoreOffer.mood);
+                setGenre(restoreOffer.genre);
+                setRestoreOffer(null);
+              }}
+              className="shrink-0 rounded-full bg-accent px-2.5 py-1 font-bold text-white"
+            >
+              Restore
+            </button>
+            <button
+              onClick={() => {
+                clearAutosave();
+                setRestoreOffer(null);
+              }}
+              className="shrink-0 rounded-full bg-hover px-2.5 py-1 font-bold"
+            >
+              Discard
+            </button>
+          </div>
+        )}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4">
           <input ref={pick} type="file" accept={accept} multiple={multi} hidden onChange={(e) => (choose(e.target.files), (e.target.value = ""))} />

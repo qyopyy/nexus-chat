@@ -26,7 +26,7 @@ import ColorPick from "@/components/ui/ColorPick";
 import { DECORATIONS, roleRank } from "@/lib/theme";
 import LanguagePicker from "@/components/LanguagePicker";
 import { useT } from "@/lib/i18n/store";
-import { ArtistAlertsBlock, DeleteAccountBlock, NotificationPrefsBlock } from "./ExtraSettings";
+import { ArtistAlertsBlock, DeleteAccountBlock, MyDataBlock, NotificationPrefsBlock } from "./ExtraSettings";
 import ProfileExtras from "./ProfileExtras";
 import ProfileBackground from "@/components/profile/ProfileBackground";
 import NameTag from "@/components/ui/NameTag";
@@ -331,6 +331,7 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
                   Support: <span className="font-mono">owner@qyopy.hu</span> · Nexus web {NEXUS_RELEASE.version}
                 </p>
               </div>
+              <MyDataBlock />
               <DeleteAccountBlock />
             </>
           )}
@@ -497,6 +498,42 @@ function AccountSection() {
                 <option value="week">{t("Clear in a week")}</option>
                 {me.status_until && <option value="never">{t("Don't clear")}</option>}
               </select>
+            </div>
+            {/* Status presets (v1.66.0): one tap, auto-expire built in. */}
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["📞 In a call", 30],
+                  ["🎧 Listening", 60],
+                  ["🔕 Do not disturb", 240],
+                  ["🎯 Focus", 120],
+                ] as [string, number][]
+              ).map(([label, mins]) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => {
+                    setStatus(label);
+                    void updateMyProfile({ custom_status: label, status_until: new Date(Date.now() + mins * 60_000).toISOString() });
+                    toast(`Status set — clears in ${mins >= 60 ? `${mins / 60} h` : `${mins} min`}`, "success");
+                  }}
+                  className="rounded-full bg-rail px-2.5 py-1 text-xs font-semibold text-sub transition hover:text-txt"
+                >
+                  {label} · {mins >= 60 ? `${mins / 60}h` : `${mins}m`}
+                </button>
+              ))}
+              {me.custom_status && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatus("");
+                    void updateMyProfile({ custom_status: null, status_until: null });
+                  }}
+                  className="rounded-full bg-rail px-2.5 py-1 text-xs font-semibold text-sub transition hover:text-txt"
+                >
+                  Clear status
+                </button>
+              )}
             </div>
           </div>
           <div>
@@ -994,6 +1031,22 @@ function VoiceSection() {
         ))}
       </div>
       {s.noiseMode === "ai" && clearActive === false && <p className="mt-2 text-xs text-[#f0b232]">Nexus Clear isn&apos;t supported on this device/browser — using standard filtering instead.</p>}
+      {s.noiseMode === "ai" && (
+        <div className="mt-4">
+          <Label>Noise-suppression strength · {s.noiseStrength ?? 50}%</Label>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={s.noiseStrength ?? 50}
+            onChange={(e) => void updateSettings({ noiseStrength: Number(e.target.value) })}
+            className="w-full accent-[#5865f2]"
+            aria-label="Noise-suppression strength"
+          />
+          <p className="mt-1 text-xs text-sub">How sure Nexus Clear must be that it&apos;s your voice before the mic opens. Lower = catches soft speech but lets more noise through; higher = cleaner, but very quiet speech may clip.</p>
+        </div>
+      )}
 
       <div className="mt-6">
         <Label>Voice quality</Label>

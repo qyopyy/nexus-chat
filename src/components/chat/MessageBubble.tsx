@@ -143,6 +143,8 @@ function Attachment({ m, mine }: { m: Message; mine: boolean }) {
   const [viewer, setViewer] = useState(false);
   const sealPhotos = usePrefs((s) => s.sealPhotos);
   const [sealed, setSealed] = useState(true);
+  // Blur-up (v1.66.0): images fade from a soft blur to sharp once decoded.
+  const [imgLoaded, setImgLoaded] = useState(false);
   if (!m.attachment_url) return null;
   const type = m.attachment_type ?? "";
   const media = type.startsWith("image/") || type.startsWith("video/");
@@ -193,7 +195,11 @@ function Attachment({ m, mine }: { m: Message; mine: boolean }) {
             <img
               src={url}
               alt={name}
-              className={cn("h-auto max-h-[min(52vh,280px)] w-auto max-w-full object-cover min-[400px]:max-h-[min(60vh,360px)]", sealPhotos && sealed && "scale-105 blur-xl")}
+              onLoad={() => setImgLoaded(true)}
+              className={cn(
+                "h-auto max-h-[min(52vh,280px)] w-auto max-w-full object-cover transition duration-500 min-[400px]:max-h-[min(60vh,360px)]",
+                sealPhotos && sealed ? "scale-105 blur-xl" : imgLoaded ? "blur-0" : "scale-[1.02] blur-md",
+              )}
               loading="lazy"
               decoding="async"
               draggable={false}

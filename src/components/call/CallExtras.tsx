@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AudioLines,
+  Captions,
   Check,
   Circle,
   Ear,
@@ -20,6 +21,7 @@ import {
   SwitchCamera,
   UserRound,
 } from "lucide-react";
+import { useCaptions } from "./LiveCaptions";
 import {
   canRecordCall,
   currentVoiceFxLabel,
@@ -312,6 +314,8 @@ export function CallExtraControls({ mobile }: { mobile?: boolean }) {
 function CallMoreMenu() {
   const [open, setOpen] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
+  const captionsOn = useCaptions((s) => s.enabled);
+  const setCaptions = useCaptions((s) => s.setEnabled);
   const hand = useCall((s) => s.myHand);
   const mode = useCall((s) => s.settings.mode);
   const echo = useCall((s) => s.settings.echoCancellation);
@@ -344,6 +348,13 @@ function CallMoreMenu() {
         onClick={() => void updateSettings(ptt ? { mode: "vad" } : { mode: "ptt", pttKey: "Space" })}
       />
       <MoreRow icon={<Sparkles className="size-4" />} label="Noise suppression" value={noiseModeLabel(noise)} onClick={() => void cycleNoiseMode()} />
+      <MoreRow
+        icon={<Captions className="size-4" />}
+        label="Live captions (beta)"
+        hint="Captions YOUR voice only, on this device — nothing is sent or saved"
+        on={captionsOn}
+        onClick={() => setCaptions(!captionsOn)}
+      />
       <MoreRow icon={<Ear className="size-4" />} label="Echo cancellation" hint="Stops others hearing themselves via your speakers" on={echo} onClick={() => void updateSettings({ echoCancellation: !echo })} />
       <MoreRow icon={<AudioLines className="size-4" />} label="Auto-gain control" hint="Keeps your volume consistent" on={agc} onClick={() => void updateSettings({ autoGainControl: !agc })} />
       <MoreRow icon={<MicOff className="size-4" />} label="Whisper" hint="Send quietly without hard-muting (W)" on={whisper} onClick={() => toggleWhisper()} />

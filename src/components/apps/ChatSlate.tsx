@@ -17,6 +17,7 @@ import { saveBlob } from "@/lib/saveFile";
 import { supabase } from "@/lib/supabase";
 import { sendMessage } from "@/lib/data";
 import {
+  advanceRecurring,
   deleteScheduledMessage,
   dueMessages,
   loadScheduledMessages,
@@ -24,6 +25,7 @@ import {
   scheduledId,
   upsertScheduledMessage,
   validateScheduled,
+  type ScheduleRepeat,
   type ScheduledMessage,
 } from "@/lib/scheduledMessages";
 import {
@@ -103,6 +105,7 @@ export function ScheduledMessages({ onBack, mobile }: P) {
   const [server, setServer] = useState(false);
   const [conv, setConv] = useState("");
   const [body, setBody] = useState("");
+  const [repeat, setRepeat] = useState<ScheduleRepeat>("once");
   const [when, setWhen] = useState(() => toLocalInput(Date.now() + 3600_000));
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -127,15 +130,24 @@ export function ScheduledMessages({ onBack, mobile }: P) {
       toast(problem, "error");
       return;
     }
-    const msg: ScheduledMessage = { id: scheduledId(), conversationId: conv.trim(), body: body.trim(), sendAt, sentAt: null, createdAt: Date.now() };
+    const msg: ScheduledMessage = { id: scheduledId(), conversationId: conv.trim(), body: body.trim(), sendAt, sentAt: null, createdAt: Date.now(), repeat };
     const saved = await upsertScheduledMessage(uid, msg, server);
     setItems((prev) => [...prev.filter((m) => m.id !== msg.id && m.id !== saved.id), saved]);
     setBody("");
-    toast("Message scheduled", "success");
+    toast(repeat === "once" ? "Message scheduled" : `Message scheduled — repeats ${repeat}`, "success");
   };
 
   const sendNow = async (m: ScheduledMessage) => {
     await sendMessage(m.conversationId, m.body);
+    if (m.repeat !== "once") {
+      // Recurring (v1.66.0): sending rolls the item to its next occurrence
+      // instead of marking it sent, so the queue keeps the series alive.
+      const next = advanceRecurring(m, Date.now());
+      await upsertScheduledMessage(uid, next, server);
+      setItems((prev) => prev.map((x) => (x.id === m.id ? next : x)));
+      toast(`Sent — next one lands ${new Date(next.sendAt).toLocaleString()}`, "success");
+      return;
+    }
     const sent = { ...m, sentAt: Date.now() };
     await upsertScheduledMessage(uid, sent, server);
     setItems((prev) => prev.map((x) => (x.id === m.id ? sent : x)));
@@ -178,10 +190,16 @@ export function ScheduledMessages({ onBack, mobile }: P) {
             Send at
             <span className="mt-1 flex flex-wrap gap-2">
               <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={cn(field, "w-auto flex-1")} />
+              <select value={repeat} onChange={(e) => setRepeat(e.target.value as ScheduleRepeat)} className={cn(field, "w-auto")} aria-label="Repeat">
+                <option value="once">Once</option>
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+              </select>
               <button className={btn} onClick={() => void add()}>
                 <Plus className="mr-1 inline size-4" /> Schedule
               </button>
             </span>
+            {repeat !== "once" && <span className="mt-1 block text-xs font-normal text-sub">Repeats {repeat} from the send time. The repeat choice is kept on this device; sending a due item rolls it to the next occurrence.</span>}
           </label>
         </div>
       </div>
@@ -197,6 +215,7 @@ export function ScheduledMessages({ onBack, mobile }: P) {
                 <div className="flex flex-wrap items-center gap-2 text-xs text-sub">
                   <span className="font-semibold text-white">{new Date(m.sendAt).toLocaleString()}</span>
                   <span>→ chat {m.conversationId}</span>
+                  {m.repeat !== "once" && <span className="rounded-full bg-white/10 px-2 py-0.5 font-bold text-white/80">↻ {m.repeat}</span>}
                   {isDue && <span className="rounded-full bg-dnd/20 px-2 py-0.5 font-bold text-dnd">DUE</span>}
                 </div>
                 <p className="mt-1 whitespace-pre-wrap text-sm">{m.body}</p>
