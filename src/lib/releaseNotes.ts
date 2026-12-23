@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.66.0",
+  version: "1.67.0",
   items: [
+    {
+      title: "Wump directions fixed: Drive means drive 🚗",
+      body: "The route card's travel mode was silently stuck on Walk — a 20 km trip to Ráckeve came back as a 4½-hour hike. The mode is now a big labelled Drive / Walk / Bike control on the route card, Drive is the default, your choice is remembered, and switching re-plans instantly with the right times. The sheet also behaves now: it collapses to the next turn + ETA while you navigate (drag the handle or tap Steps to expand), and the map's side buttons and radar step aside while it's open instead of painting over your steps.",
+    },
+    {
+      title: "Live navigation: follow, reroute, arrival 🧭",
+      body: "Guidance is live: remaining time and distance tick down with every GPS fix, the current step highlights as you pass it, and the camera follows you (pan to pause it, tap the target button to follow again). Stray off the route for real — more than a few seconds, not one noisy GPS fix — and Wump reroutes from where you are; there's a manual reroute button too. Tap any step to preview that turn on the map, tap the expand icon for the whole-route overview, and when you arrive you get a proper arrival card with your trip summary and Save place / Check in / Done. Recent routes (your last five) sit in search — one tap re-plans. While you navigate, the map declutters: photo spots, find-my pins and check-in dots hide until the trip ends.",
+    },
     {
       title: "Wump navigation levels up: voice prompts, alternatives, multi-stop 🧭",
       body: "Directions in Wump grew up. Turn on voice prompts (speaker button on the route card, off by default) and your phone speaks the turns out loud as you drive. Car routes now offer up to 3 alternatives with time/distance comparison — tap one to swap. Avoid tolls / avoid highways toggles are on the route card (where the routing engine can't exclude roads, Wump says so honestly instead of pretending). Build trips with up to 4 stops — reorder them with the arrows, remove them, and the totals update. Share ETA sends your arrival time and destination into any chat, and Group destination drops a shared meetup pin for a whole Wump group at once.",

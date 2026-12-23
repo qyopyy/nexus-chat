@@ -129,6 +129,20 @@ export default function WumpCyberHud({
   const [chromeHidden, setChromeHidden] = useState(false);
   const idleRef = useRef<number | null>(null);
 
+  // Place/route sheet open (v1.67.0): this HUD is a sibling overlay that
+  // paints ABOVE the map card, so while the directions sheet is open the
+  // rail, radar and panels step aside instead of clipping its content.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  useEffect(() => {
+    const onSheet = (e: Event) => {
+      const open = !!(e as CustomEvent<{ open?: boolean }>).detail?.open;
+      setSheetOpen(open);
+      if (open) setPanel(null);
+    };
+    window.addEventListener("wump-sheet", onSheet);
+    return () => window.removeEventListener("wump-sheet", onSheet);
+  }, []);
+
   // Persist outside the state updater: an updater must stay pure (React may
   // invoke it twice), and saving inside it double-wrote storage and
   // double-dispatched the settings event.
@@ -275,13 +289,13 @@ export default function WumpCyberHud({
         {/* Compass */}
         {myHeading != null && <Compass heading={myHeading} immersive={immersive} />}
 
-        {/* Radar */}
-        {settings.radar && myLat != null && myLng != null && (
+        {/* Radar — hidden while the place/route sheet is open (v1.67.0) */}
+        {settings.radar && !sheetOpen && myLat != null && myLng != null && (
           <Radar lat={myLat} lng={myLng} friends={nearby} onTap={(id) => onOpenPerson?.(id)} />
         )}
 
-        {/* Action rail */}
-        <div className="pointer-events-auto absolute top-1/2 right-3 flex -translate-y-1/2 flex-col gap-2">
+        {/* Action rail — steps aside while the sheet is open (v1.67.0) */}
+        <div className={cn("pointer-events-auto absolute top-1/2 right-3 flex -translate-y-1/2 flex-col gap-2 transition-opacity duration-200", sheetOpen && "pointer-events-none opacity-0")} aria-hidden={sheetOpen}>
           <RailBtn label="Fit friends" onClick={() => { fire("wump-cyber-fit"); fx("tap"); }}><Crosshair className="size-4.5" /></RailBtn>
           <RailBtn label="Styles & layers" active={panel === "settings"} onClick={() => setPanel(panel === "settings" ? null : "settings")}><Settings2 className="size-4.5" /></RailBtn>
           <RailBtn label="Trip recorder" active={panel === "trip"} onClick={() => setPanel(panel === "trip" ? null : "trip")}><Route className="size-4.5" /></RailBtn>
@@ -294,7 +308,7 @@ export default function WumpCyberHud({
           <RailBtn label="Share my view" active={panel === "share"} onClick={() => setPanel(panel === "share" ? null : "share")}><Share2 className="size-4.5" /></RailBtn>
         </div>
 
-        {panel && (
+        {panel && !sheetOpen && (
           <div className="wump-glass pointer-events-auto absolute inset-x-3 bottom-24 max-h-[52%] overflow-y-auto overscroll-contain rounded-3xl p-3.5 backdrop-blur-xl sm:inset-x-auto sm:right-16 sm:w-96">
             <div className="mb-2 flex items-center gap-2">
               <span className="flex-1 text-sm font-black tracking-wide text-[#7af6ff] uppercase">
