@@ -36,9 +36,11 @@ export function isCoverFile(f: Fileish): boolean {
   return cleanFolder(f.folder || "") === COVERS_FOLDER && coverTargetId(f.name) !== null;
 }
 
-/** Files that must never appear in Drive lists (the cover sidecars). */
+/** Files that must never appear in Drive lists (the cover sidecars, and
+ *  the Private Vault's opaque encrypted blobs — folder ".vault", 1.69.0). */
 export function isHiddenDriveFile(f: Fileish): boolean {
-  return cleanFolder(f.folder || "") === COVERS_FOLDER;
+  const folder = cleanFolder(f.folder || "");
+  return folder === COVERS_FOLDER || folder === ".vault";
 }
 
 /** audio file id → its cover sidecar row. */

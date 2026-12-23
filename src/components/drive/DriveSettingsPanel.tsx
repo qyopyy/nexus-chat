@@ -78,6 +78,10 @@ function FounderStorage() {
   }, [q]);
 
   const applyDefault = async (bytes: number | null) => {
+    // Consequence confirm (1.69.0): this changes the cap for EVERY member at once.
+    if (!confirm(bytes == null
+      ? "Make the default quota UNLIMITED for every member? Anyone over a finite default stops being capped. Per-user overrides are not changed."
+      : `Set the default quota to ${sizeText(bytes)} for every member? Members already using more than that become over their limit and can't upload until they clean up or get an override.`)) return;
     setDefBusy(true);
     setDefMsg("");
     try {
@@ -99,6 +103,14 @@ function FounderStorage() {
         setRowMsg((m) => ({ ...m, [u.id]: "Type a size like 20 GB first." }));
         return;
       }
+    }
+    // Consequence confirm (1.69.0), same rule as the admin storage page.
+    if (mode === "custom" && bytes != null && bytes < u.used_bytes) {
+      if (!confirm(`Set @${u.username} to ${sizeText(bytes)}? They already use ${fmtBytes(u.used_bytes)} — they'll be over their limit and blocked from uploading until they clean up.`)) return;
+    } else if (mode === "unlimited") {
+      if (!confirm(`Give @${u.username} UNLIMITED storage? No cap at all until you change it back.`)) return;
+    } else if (mode === "default") {
+      if (!confirm(`Reset @${u.username} to the default quota? Their override is removed.`)) return;
     }
     setRowBusy(u.id);
     setRowMsg((m) => ({ ...m, [u.id]: "" }));
@@ -192,6 +204,34 @@ function FounderStorage() {
   );
 }
 
+/** Standalone-app idle auto-lock (1.69.0): a device-local flag the /drive/app shell reads. */
+export const AUTOLOCK_KEY = "nexus.drive.autolock.v1";
+function AutoLockRow() {
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem(AUTOLOCK_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  return (
+    <Row title="Auto-lock the Drive app" hint="In the standalone Drive app, 5 quiet minutes locks the screen — your account password opens it again. The password is never stored.">
+      <Toggle
+        on={on}
+        onChange={(v) => {
+          setOn(v);
+          try {
+            localStorage.setItem(AUTOLOCK_KEY, v ? "1" : "0");
+          } catch {
+            /* ignore */
+          }
+        }}
+        label="Auto-lock the Drive app"
+      />
+    </Row>
+  );
+}
+
 export default function DriveSettingsPanel({ folders, founder, onClose }: { folders: string[]; founder: boolean; onClose: () => void }) {
   const s = useDriveSettings();
   return (
@@ -256,6 +296,7 @@ export default function DriveSettingsPanel({ folders, founder, onClose }: { fold
           <Row title="Confirm before deleting" hint="Ask before a file is deleted forever.">
             <Toggle on={s.confirmDelete} onChange={(v) => setDriveSettings({ confirmDelete: v })} label="Confirm before deleting" />
           </Row>
+          <AutoLockRow />
         </div>
 
         {founder && <FounderStorage />}

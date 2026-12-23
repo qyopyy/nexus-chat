@@ -1,5 +1,53 @@
 # Changelog
 
+## December 23, 2026 — Drive round 2: search, bulk ops, playlists, Private Vault + security hardening (1.69.0)
+
+Martin asked for a second Drive round: new features, major improvements and security improvements. Client-side + existing APIs/RPCs only; ONE migration file ships UNAPPLIED (see Trash); no new external services/keys; Vibely default theme and every 1.68 feature kept working; security/consent model unchanged.
+
+**Search (1).** The existing global text search gains filter facets — type chips (audio/image/video/PDF/other, from `playableKind`), size buckets (<1 MB / 1–25 MB / 25–200 MB / >200 MB) and date buckets (today/week/month/year) — recent searches (device-local, cap 8, saved on Enter/blur), and results grouped by folder with per-folder counts. Pure helpers in `src/lib/driveRound2.ts` (`searchDriveFiles`, `groupByFolder`, `pushRecentSearch`), all unit-tested.
+
+**Bulk selection (2).** A Select toggle in the toolbar (plus the keyboard paths below) puts checkboxes on list rows, grid cards and search results; a fixed BulkBar offers sequential download (via `downloadVaultFile`), move (tree picker), share (one 7-day link per file via the existing `createShare`, results listed in a copy-all sheet), star, and delete (trash-aware). Entry is the Select button; long-press was not added — the button is the discoverable path on both form factors.
+
+**Move/organize (3).** Every file ⋯ menu gains "Move to…" (folder-tree picker with a new-folder path entry); folder ⋯ menus gain "Move folder…" (subtree prefix rewrite, `made`-folder bookkeeping and current-path fixup included). Breadcrumbs already existed on all folder pages and are unchanged. Desktop drag-and-drop: file rows/cards are draggable onto folder cards (HTML5 drag events alongside the existing drop-to-upload handling), with a ring highlight on the target.
+
+**Activity (4).** New Activity tab assembling uploads (file rows), downloads (existing device-local download history), shares created (existing shares data) and device-local events (restores, trash moves, offline keeps, vault adds — new `src/lib/driveActivity.ts` log). Sources are labelled in the UI; nothing is back-filled or invented.
+
+**Trash (5) — UI shipped, migration pending.** Drive had NO trash: `removeVault` deleted permanently and `vault_files` has no `deleted_at`. This batch writes `supabase/migrations/20261226000000_drive_trash_soft_delete.sql` (nullable `deleted_at` + partial index; quota/RLS deliberately unchanged — trashed files keep counting until purged, and the UI says so) but does NOT apply it. `protect.ts` probes the column once per session (`trashSupported()`); until it exists, deletes keep the old permanent flow and the Trash tab shows an honest "needs the trash update" state naming the migration. Once applied, deletes route to trash automatically: 30-day retention with days-left labels, per-item restore/delete-forever, Restore all, and Empty trash behind a typed-DELETE sheet.
+
+**Starred (6).** Star was already in every file ⋯ menu (verified); Drive Home now pins a Starred section (first 6) above the folder grid.
+
+**Insights (7).** New Insights tab: own usage segmented by kind (Vibely bar), my 20 largest files, and a duplicate finder (same lowercased name + size, zero-byte excluded) with per-group review and delete-extra-copies. The Home storage card keeps its existing by-kind bar.
+
+**Upload queue (8).** Per-file progress + pause/cancel and the folder-upload conflict prompt (replace / keep both / skip, name+size match) already existed in the transfer store and `DriveApp.upload()`; this round adds one automatic retry on transient network failure (TUS resumes from the last confirmed chunk; aborts and 4xx are never retried) with an honest "Connection dropped — retrying once…" state.
+
+**Offline (9).** The existing Cache Storage offline system + Offline tab stay; added the ~100 MB per-file cap with a plain refusal message, and the Offline badge now also shows on grid cards (list rows already had it).
+
+**Gallery (10).** The player's image view gains the folder's other images as a filmstrip with prev/next arrows and a position counter; filename + Download + Share were already in the player chrome.
+
+**Playlists (11).** Folder "Play all" already queued the folder's audio; the player now has shuffle (order re-rolled around the current track), repeat off/all/one (replacing the loop toggle; repeat-one uses the native loop), and a playlist panel listing the queue in play order with tap-to-jump. Because DriveApp remounts the player per track, shuffle/repeat/order live in module state with the two prefs persisted (`src/lib/driveRound2.ts` `nextTrackPos`/`prevTrackPos`/`shuffledOrder`, unit-tested).
+
+**Share center (12).** New "Shared by me" tab: every active link with created/expiry, views AND downloads (the shares table tracks both — verified in `VaultShare`, so counts are shown, not invented), copy, per-link revoke, and revoke-all behind a confirm.
+
+**Sort + view (13).** Sort widened from 3 to 7 options (newest/oldest, name A–Z/Z–A, largest/smallest, type) via the tested `sortDriveFiles`, persisted in the existing Drive settings store (`settings.sort`); the grid/list toggle already persisted the same way.
+
+**Shortcuts (14).** Desktop, files tab only, never while typing or with a sheet/menu open: `/` focuses search, `u` upload, `n` new folder, Delete trashes the bulk selection, Ctrl/Cmd+A selects everything on screen in Select mode, `?` opens the shortcuts sheet.
+
+**Private Vault (15).** The headline security feature. A dedicated hidden `.vault` folder (same hiding pattern as `.covers`) holds opaque `<uuid>.nxv` blobs. Envelope (`src/lib/driveVaultCrypto.ts`, unit-tested incl. a no-plaintext-leak test): magic `NXV1` + header JSON + AES-256-GCM ciphertext; the header carries only the body IV and a separately-encrypted metadata block (name/mime/size are ciphertext too — an early draft kept the name in plaintext header JSON and was rewritten). Keys: PBKDF2-SHA-256, 210,000 rounds, 16-byte salt; the derived key lives in module memory only while unlocked (`src/lib/driveVaultKey.ts`); localStorage stores only the salt + an encrypted known-plaintext verifier. Manual lock + auto-lock after 10 min idle; setup/unlock UI states plainly that a forgotten passphrase is unrecoverable. Open decrypts locally (audio/video play via object URL, images preview in-sheet, everything else saves decrypted); metadata reads use a 64 KB range fetch.
+
+**Share-link hardening (16).** The 7-day expiry was already the ShareDialog default; added the plain "anyone with this link…" warning above the create button and, after creation, the full URL in a copy box (previously it was only auto-copied and the list showed a truncated path). Server token handling unchanged.
+
+**Executable warning (17).** `downloadVaultFile()` now confirms once per session before saving executable/script extensions (.exe/.msi/.bat/.cmd/.sh/.apk/.dmg/.pkg/.js/.jar/…), naming the risk; declining returns a "cancelled" result with no download.
+
+**Type-mismatch note (18).** The details sheet shows a subtle amber "Type check" row when the stored mime's family materially disagrees with the extension family (`mimeMismatchNote`; generic `application/octet-stream` never flags).
+
+**Integrity (19).** SHA-256 is computed at upload, streamed in bounded memory by a pure incremental implementation (`src/lib/sha256.ts`, cross-tested against WebCrypto — `crypto.subtle.digest` is one-shot and can't stream a 2 GB file). `vault_files` has no metadata/jsonb column (verified against the vault migrations), so hashes live in a device-local store keyed by file id (`src/lib/driveHashes.ts`), recorded best-effort after registration for files ≤512 MB; the details sheet shows the short hash labelled "Recorded at upload, on this device". A full streaming verify-on-demand was skipped deliberately: re-downloading the whole file to hash it doubles bandwidth and still needs the same streaming reader — the recorded fingerprint is the honest, cheap half of the feature.
+
+**Sensitive-action confirms (20).** Admin quota changes now name their consequences before applying: the default-quota save and per-user set/unlimited/reset in Admin → Storage limits, and the founder storage controls in Drive settings (including the "already over the new cap" case). The orphan purge already had a two-step confirm and the admin file delete already confirmed — both kept, audit logging untouched.
+
+**Session hygiene (21) — shipped in full.** The standalone `/drive/app` shell locks after 5 minutes without pointer/key activity: a lock screen re-enters via the existing auth (`signInWithPassword` with the session's email; the password is never stored), with a sign-out escape. A toggle lives in Drive settings ("Auto-lock the Drive app", device-local, default on). The Private Vault's own 10-minute auto-lock (15) is independent.
+
+**Tests.** New `sha256.test.mts` (FIPS vectors incl. 1M×'a', chunked-update equivalence, WebCrypto cross-check, Blob streaming), `driveRound2.test.mts` (search facets, grouping, recents, sorting, duplicates, trash days, executable set, mime mismatch, offline cap, playlist stepping/shuffle, activity build) and `driveVaultCrypto.test.mts` (envelope round-trip, no name/mime leakage, wrong-passphrase and tamper rejection, verifier). Full suite 1,588 passing (baseline 1,569 + 19 new), typecheck and production build green.
+
 ## December 23, 2026 — Drive: Vibely restyle, Genius lyrics, unlimited storage + admin storage manager (1.68.0)
 
 Martin sent a screen recording of the Vibely app and asked for Nexus Drive in that style, Genius lyrics inside Drive, unlimited storage, and a full admin storage management system. One migration file ships UNAPPLIED (see Storage); no new external APIs/keys/paid services; security and consent unchanged.

@@ -1343,6 +1343,7 @@ export function ShareDialog({ f, shares, onClose, onChange }: { f: VaultFile; sh
   const [bgTo, setBgTo] = useState("#0b0b0f");
   const [bgUrl, setBgUrl] = useState("");
   const [busy, setBusy] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
   const copy = (t: string) => void navigator.clipboard.writeText(t).then(() => toast("Link copied", "success"));
   const now = Date.now();
   const audio = isAudio(f);
@@ -1432,13 +1433,18 @@ export function ShareDialog({ f, shares, onClose, onChange }: { f: VaultFile; sh
               <div className="mt-2 h-14 rounded-xl ring-1 ring-line" style={{ background: shareBgCss(bg) }} aria-label="Background preview" />
             )}
           </div>
+          <p className="rounded-xl bg-amber-400/10 px-3 py-2 text-xs text-amber-100">
+            Anyone with this link can open the file until it expires or you turn it off — no Nexus account needed. The 7-day expiry is preselected; pick “Never” only if you really mean it.
+          </p>
           <button
             disabled={busy}
             onClick={async () => {
               setBusy(true);
               try {
                 const s = await createShare(f.id, { expiresInHours: exp, maxDownloads: max ? Number(max) : null, password: pw, download: dl, bg });
-                copy(shareLink(s));
+                const url = shareLink(s);
+                setCreated(url);
+                copy(url);
                 setPw("");
                 onChange();
               } catch (e) {
@@ -1450,6 +1456,18 @@ export function ShareDialog({ f, shares, onClose, onChange }: { f: VaultFile; sh
           >
             {busy ? "Creating…" : "Create link & copy"}
           </button>
+          {created && (
+            <div className="rounded-xl border border-accent/50 bg-accent/10 p-3">
+              <div className="mb-1 text-xs font-bold text-sub uppercase">Your new link — copy it now</div>
+              <div className="flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate text-xs select-all">{created}</code>
+                <button onClick={() => copy(created)} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-xs font-bold text-white">
+                  <Copy className="size-3.5" /> Copy
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] text-sub">It&apos;s already on your clipboard. You can always find, copy or turn off this link later under “Links for this file”.</p>
+            </div>
+          )}
         </div>
 
         {shares.length > 0 && (

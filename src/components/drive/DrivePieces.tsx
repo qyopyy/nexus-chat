@@ -12,6 +12,8 @@ import { ImagePlus, Loader2, RefreshCw, Sparkles, Trash2, X } from "lucide-react
 import { toast } from "@/store/app";
 import { cn } from "@/lib/utils";
 import { fmtBytes, uploadVault, vaultUrl, type VaultFile } from "@/lib/protect";
+import { mimeMismatchNote } from "@/lib/driveRound2";
+import { uploadHashFor } from "@/lib/driveHashes";
 import { coverUrl, removeFileCover, setFileCover } from "@/lib/driveCoverActions";
 import { embedMp3Cover, isMp3File } from "@/lib/mp3Cover";
 
@@ -207,6 +209,8 @@ export function DriveDetailsSheet({
   children?: ReactNode;
 }) {
   const name = f.title?.trim() || f.name;
+  const mismatch = mimeMismatchNote(f.name, f.mime);
+  const hash = uploadHashFor(f.id);
   const rows: [string, string][] = [
     ["Name", f.name],
     ["Size", fmtBytes(f.bytes)],
@@ -245,6 +249,21 @@ export function DriveDetailsSheet({
             <div className="flex gap-3">
               <dt className="w-20 shrink-0 text-sub">Notes</dt>
               <dd className="min-w-0 flex-1 break-words whitespace-pre-wrap">{f.note}</dd>
+            </div>
+          )}
+          {mismatch && (
+            <div className="flex gap-3">
+              <dt className="w-20 shrink-0 text-sub">Type check</dt>
+              <dd className="min-w-0 flex-1 break-words text-amber-300">{mismatch}</dd>
+            </div>
+          )}
+          {hash && (
+            <div className="flex gap-3">
+              <dt className="w-20 shrink-0 text-sub">SHA-256</dt>
+              <dd className="min-w-0 flex-1">
+                <span className="font-mono text-[11px] break-all text-sub">{hash}</span>
+                <span className="mt-0.5 block text-[11px] text-faint">Recorded at upload, on this device — the file&apos;s fingerprint.</span>
+              </dd>
             </div>
           )}
         </dl>

@@ -18,6 +18,8 @@ export type DriveSettings = {
   defaultFolder: string;
   /** Ask before deleting a file forever. */
   confirmDelete: boolean;
+  /** File list ordering (1.69.0). One of the driveRound2 DriveSortKey ids. */
+  sort: string;
 };
 
 export const DRIVE_SETTINGS_KEY = "nexus.drive.settings.v1";
@@ -31,7 +33,10 @@ export const DEFAULT_DRIVE_SETTINGS: DriveSettings = {
   autoSort: true,
   defaultFolder: "",
   confirmDelete: true,
+  sort: "new",
 };
+
+const DRIVE_SORT_IDS = new Set(["new", "old", "name", "nameDesc", "size", "sizeAsc", "type"]);
 
 export const DRIVE_THEMES: { id: DriveThemeId; label: string; blurb: string; swatches: [string, string, string] }[] = [
   { id: "vibely", label: "Vibely", blurb: "Pure black, violet accent, big cover cards — the music-app look. The new default.", swatches: ["#000000", "#1c1c1e", "#7c5cff"] },
@@ -64,6 +69,7 @@ export function parseDriveSettings(raw: unknown, legacy?: { view?: string | null
   else if (legacy?.autoSort != null) out.autoSort = legacy.autoSort !== "0";
   if (typeof obj.defaultFolder === "string") out.defaultFolder = obj.defaultFolder.trim().slice(0, 100);
   if (typeof obj.confirmDelete === "boolean") out.confirmDelete = obj.confirmDelete;
+  if (typeof obj.sort === "string" && DRIVE_SORT_IDS.has(obj.sort)) out.sort = obj.sort;
   return out;
 }
 

@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, FileText, Gauge, Maximize2, Pause, Play, Repeat, Share2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileText, Gauge, ListMusic, Maximize2, Pause, Play, Repeat, Repeat1, Share2, Shuffle, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { fmtBytes, type VaultFile } from "@/lib/protect";
 import { isHls, isLossless, playableKind } from "@/lib/driveFolders";
+import { nextTrackPos, prevTrackPos, shuffledOrder, type RepeatMode } from "@/lib/driveRound2";
 import { offlineUrl } from "@/lib/driveOffline";
 import { parseTrackIdentity } from "@/lib/driveLyrics";
 import { DriveLyrics } from "@/components/drive/DriveLyrics";
+import { DriveThumb } from "@/components/drive/DrivePieces";
 
 import DrivePhotoPresets from "./DrivePhotoPresets";
 
@@ -43,6 +45,47 @@ const clock = (s: number) => {
   return `${h ? h + ":" + String(m).padStart(2, "0") : m}:${String(x).padStart(2, "0")}`;
 };
 
+// ------------------------------------------------------------------ playlists (1.69.0)
+// The player remounts for every track (DriveApp keys it by file id), so
+// shuffle / repeat / play-order live in module state, with the two prefs
+// also persisted. The order is rebuilt whenever the queue signature
+// changes; toggling shuffle re-rolls around the current track.
+type PlayPrefs = { shuffle: boolean; repeat: RepeatMode; order: number[]; sig: string };
+const PREFS_KEY = "nexus.drive.playprefs.v1";
+const playPrefs: PlayPrefs = (() => {
+  let shuffle = false;
+  let repeat: RepeatMode = "off";
+  try {
+    const raw = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") as { shuffle?: unknown; repeat?: unknown };
+    shuffle = raw.shuffle === true;
+    if (raw.repeat === "all" || raw.repeat === "one") repeat = raw.repeat;
+  } catch {
+    /* ignore */
+  }
+  return { shuffle, repeat, order: [], sig: "" };
+})();
+function persistPrefs() {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ shuffle: playPrefs.shuffle, repeat: playPrefs.repeat }));
+  } catch {
+    /* ignore */
+  }
+}
+/** The effective play order for `list`, (re)built when the queue or shuffle changes. */
+function ensureOrder(list: VaultFile[], currentIdx: number): number[] {
+  const sig = list.map((f) => f.id).join(",");
+  if (playPrefs.sig !== sig || playPrefs.order.length !== list.length) {
+    playPrefs.sig = sig;
+    if (playPrefs.shuffle && list.length > 1 && currentIdx >= 0) {
+      const rest = shuffledOrder(list.length).filter((i) => i !== currentIdx);
+      playPrefs.order = [currentIdx, ...rest];
+    } else {
+      playPrefs.order = list.map((_, i) => i);
+    }
+  }
+  return playPrefs.order;
+}
+
 /**
  * Streams straight from storage: the browser asks for byte ranges, so playback starts at once and
  * seeking works without downloading the whole file. If the file is kept offline, that copy is played instead.
@@ -56,7 +99,8 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
   const [mode, setMode] = useState<"stream" | "offline">("stream");
   const [err, setErr] = useState("");
   const [speed, setSpeed] = useState(1);
-  const [loop, setLoop] = useState(false);
+  const [, setPrefsTick] = useState(0);
+  const [showList, setShowList] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [t, setT] = useState({ cur: 0, dur: 0, buf: 0 });
   const el = useRef<HTMLVideoElement & HTMLAudioElement>(null);
@@ -119,16 +163,32 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
     }
   };
   const idx = f ? list.findIndex((x) => x.id === f.id) : -1;
+  const order = idx >= 0 ? ensureOrder(list, idx) : [];
+  const pos = idx >= 0 ? order.indexOf(idx) : -1;
   const step = useCallback(
     (d: number) => {
-      const n = list[idx + d];
-      if (n) onPick(n);
+      if (idx < 0 || pos < 0) return;
+      const np = d > 0 ? nextTrackPos(order, pos, playPrefs.repeat, false) : prevTrackPos(order, pos);
+      if (np >= 0 && order[np] !== undefined) onPick(list[order[np]!]!);
     },
-    [idx, list, onPick],
+    [idx, pos, order, list, onPick],
   );
   const onEnded = () => {
     if (id) writePos(id, null);
-    if (!loop && idx >= 0 && list[idx + 1]) step(1);
+    if (playPrefs.repeat === "one" || idx < 0 || pos < 0) return; // native loop handles repeat-one
+    const np = nextTrackPos(order, pos, playPrefs.repeat, true);
+    if (np >= 0 && order[np] !== undefined) onPick(list[order[np]!]!);
+  };
+  const cycleRepeat = () => {
+    playPrefs.repeat = playPrefs.repeat === "off" ? "all" : playPrefs.repeat === "all" ? "one" : "off";
+    persistPrefs();
+    setPrefsTick((n) => n + 1);
+  };
+  const toggleShuffle = () => {
+    playPrefs.shuffle = !playPrefs.shuffle;
+    playPrefs.sig = ""; // force an order rebuild around the current track
+    persistPrefs();
+    setPrefsTick((n) => n + 1);
   };
 
   useEffect(() => {
@@ -150,6 +210,14 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
     if (!f) return;
     const { downloadVaultFile } = await import("@/lib/protect");
     await downloadVaultFile(f);
+  };
+
+  // Image gallery (1.69.0): every image in the same queue/folder, with a filmstrip.
+  const gallery = f && media === "image" ? list.filter((x) => playableKind(x.name, x.mime) === "image") : [];
+  const gIdx = f ? gallery.findIndex((x) => x.id === f.id) : -1;
+  const galleryStep = (d: number) => {
+    const n = gallery[gIdx + d];
+    if (n) onPick(n);
   };
 
   return (
@@ -196,7 +264,7 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
                   controls
                   autoPlay
                   playsInline
-                  loop={loop}
+                  loop={playPrefs.repeat === "one"}
                   preload="metadata"
                   className="max-h-[68dvh] w-full rounded-2xl bg-black"
                   onLoadedMetadata={onLoaded}
@@ -215,7 +283,7 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
                     ref={el}
                     src={src}
                     autoPlay
-                    loop={loop}
+                    loop={playPrefs.repeat === "one"}
                     preload="metadata"
                     className="hidden"
                     onLoadedMetadata={onLoaded}
@@ -266,7 +334,7 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
                     <div className="mt-2 flex items-center justify-center gap-5">
                       <button
                         onClick={() => step(-1)}
-                        disabled={idx <= 0}
+                        disabled={pos <= 0}
                         className="grid size-11 place-items-center rounded-full bg-white/10 disabled:opacity-30"
                         aria-label="Previous"
                       >
@@ -286,7 +354,7 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
                       </button>
                       <button
                         onClick={() => step(1)}
-                        disabled={idx < 0 || idx >= list.length - 1}
+                        disabled={pos < 0 || nextTrackPos(order, pos, playPrefs.repeat, false) < 0}
                         className="grid size-11 place-items-center rounded-full bg-white/10 disabled:opacity-30"
                         aria-label="Next"
                       >
@@ -304,11 +372,46 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
                           ))}
                         </select>
                       </label>
-                      <button onClick={() => setLoop((l) => !l)} aria-pressed={loop} aria-label="Repeat" className={cn("grid size-8 place-items-center rounded-full", loop ? "bg-[#7c5cff]" : "bg-white/10")}>
-                        <Repeat className="size-4" />
+                      <button onClick={toggleShuffle} aria-pressed={playPrefs.shuffle} aria-label="Shuffle" title="Shuffle" className={cn("grid size-8 place-items-center rounded-full", playPrefs.shuffle ? "bg-[#7c5cff]" : "bg-white/10")}>
+                        <Shuffle className="size-4" />
+                      </button>
+                      <button onClick={cycleRepeat} aria-pressed={playPrefs.repeat !== "off"} aria-label={`Repeat: ${playPrefs.repeat}`} title={`Repeat: ${playPrefs.repeat}`} className={cn("grid size-8 place-items-center rounded-full", playPrefs.repeat !== "off" ? "bg-[#7c5cff]" : "bg-white/10")}>
+                        {playPrefs.repeat === "one" ? <Repeat1 className="size-4" /> : <Repeat className="size-4" />}
+                      </button>
+                      <button onClick={() => setShowList((v) => !v)} aria-pressed={showList} aria-label="Playlist" title="Playlist" className={cn("grid size-8 place-items-center rounded-full", showList ? "bg-[#7c5cff]" : "bg-white/10")}>
+                        <ListMusic className="size-4" />
                       </button>
                     </div>
                   </div>
+                  {showList && list.length > 1 && (
+                    <div className="mx-auto mt-4 w-full max-w-[430px]" data-testid="playlist-panel">
+                      <div className="mb-1.5 flex items-center gap-2 text-[11px] font-bold tracking-wide text-white/50 uppercase">
+                        <ListMusic className="size-3.5" /> Playlist · {list.length} tracks
+                        {playPrefs.shuffle && <span className="rounded-full bg-[#7c5cff]/30 px-2 py-0.5 text-[10px] text-violet-200 normal-case">shuffle on</span>}
+                        {playPrefs.repeat !== "off" && <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] normal-case">repeat {playPrefs.repeat}</span>}
+                      </div>
+                      <ul className="max-h-56 space-y-0.5 overflow-y-auto">
+                        {order.map((li, p) => {
+                          const track = list[li]!;
+                          const current = li === idx;
+                          return (
+                            <li key={track.id}>
+                              <button
+                                onClick={() => onPick(track)}
+                                className={cn("flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm", current ? "bg-[#7c5cff]/25 font-bold" : "hover:bg-white/5")}
+                                aria-current={current || undefined}
+                              >
+                                <span className="w-5 shrink-0 text-right text-[11px] tabular-nums text-white/45">{p + 1}</span>
+                                <span className="min-w-0 flex-1 truncate">{track.title?.trim() || track.name}</span>
+                                {track.duration_ms ? <span className="text-[11px] tabular-nums text-white/45">{clock(track.duration_ms / 1000)}</span> : null}
+                                {current && <span className="size-1.5 shrink-0 rounded-full bg-[#7c5cff]" aria-hidden />}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
                   {f && (
                     <DriveLyrics
                       f={f}
@@ -334,10 +437,10 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
               <span className="ml-auto" />
               {idx >= 0 && (
                 <>
-                  <button onClick={() => step(-1)} disabled={idx <= 0} className="grid size-8 place-items-center rounded-full bg-white/10 disabled:opacity-30" aria-label="Previous">
+                  <button onClick={() => step(-1)} disabled={pos <= 0} className="grid size-8 place-items-center rounded-full bg-white/10 disabled:opacity-30" aria-label="Previous">
                     <ChevronLeft className="size-4" />
                   </button>
-                  <button onClick={() => step(1)} disabled={idx >= list.length - 1} className="grid size-8 place-items-center rounded-full bg-white/10 disabled:opacity-30" aria-label="Next">
+                  <button onClick={() => step(1)} disabled={pos < 0 || nextTrackPos(order, pos, playPrefs.repeat, false) < 0} className="grid size-8 place-items-center rounded-full bg-white/10 disabled:opacity-30" aria-label="Next">
                     <ChevronRight className="size-4" />
                   </button>
                 </>
@@ -352,8 +455,11 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
                   ))}
                 </select>
               </label>
-              <button onClick={() => setLoop((l) => !l)} aria-pressed={loop} aria-label="Repeat" className={cn("grid size-8 place-items-center rounded-full", loop ? "bg-accent" : "bg-white/10")}>
-                <Repeat className="size-4" />
+              <button onClick={toggleShuffle} aria-pressed={playPrefs.shuffle} aria-label="Shuffle" title="Shuffle" className={cn("grid size-8 place-items-center rounded-full", playPrefs.shuffle ? "bg-accent" : "bg-white/10")}>
+                <Shuffle className="size-4" />
+              </button>
+              <button onClick={cycleRepeat} aria-pressed={playPrefs.repeat !== "off"} aria-label={`Repeat: ${playPrefs.repeat}`} title={`Repeat: ${playPrefs.repeat}`} className={cn("grid size-8 place-items-center rounded-full", playPrefs.repeat !== "off" ? "bg-accent" : "bg-white/10")}>
+                {playPrefs.repeat === "one" ? <Repeat1 className="size-4" /> : <Repeat className="size-4" />}
               </button>
               {media === "video" && (
                 <button onClick={() => void el.current?.requestFullscreen?.()} className="grid size-8 place-items-center rounded-full bg-white/10" aria-label="Full screen">
@@ -365,15 +471,45 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
             {media === "video" && <p className="hidden text-[11px] text-white/40 sm:block">Space play/pause · ← → seek 5 s · M mute · F full screen</p>}
           </>
         ) : media === "image" && src && f ? (
-          /\.gif$/i.test(f.name) || f.mime === "image/gif" ? (
-            <div className="grid place-items-center">
-              <img src={src} alt={name} className="max-h-[74dvh] w-auto max-w-full rounded-2xl" />
-            </div>
-          ) : (
-            <div className="flex h-[min(74dvh,800px)] min-h-0 flex-col">
-              <DrivePhotoPresets key={f.id} file={f} src={src} onSaved={onSavedCopy} />
-            </div>
-          )
+          <>
+            {/\.gif$/i.test(f.name) || f.mime === "image/gif" ? (
+              <div className="grid place-items-center">
+                <img src={src} alt={name} className="max-h-[74dvh] w-auto max-w-full rounded-2xl" />
+              </div>
+            ) : (
+              <div className="flex h-[min(74dvh,800px)] min-h-0 flex-col">
+                <DrivePhotoPresets key={f.id} file={f} src={src} onSaved={onSavedCopy} />
+              </div>
+            )}
+            {gallery.length > 1 && gIdx >= 0 && (
+              <div data-testid="image-gallery">
+                <div className="flex items-center gap-2">
+                  <button onClick={() => galleryStep(-1)} disabled={gIdx <= 0} className="grid size-9 place-items-center rounded-full bg-white/10 disabled:opacity-30" aria-label="Previous image">
+                    <ChevronLeft className="size-4" />
+                  </button>
+                  <span className="min-w-0 flex-1 truncate text-center text-xs text-white/60">
+                    {gIdx + 1} / {gallery.length} · {f.folder || "Drive"}
+                  </span>
+                  <button onClick={() => galleryStep(1)} disabled={gIdx >= gallery.length - 1} className="grid size-9 place-items-center rounded-full bg-white/10 disabled:opacity-30" aria-label="Next image">
+                    <ChevronRight className="size-4" />
+                  </button>
+                </div>
+                <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
+                  {gallery.map((g) => (
+                    <button
+                      key={g.id}
+                      onClick={() => onPick(g)}
+                      className={cn("shrink-0 overflow-hidden rounded-lg ring-2", g.id === f.id ? "ring-[#7c5cff]" : "ring-transparent opacity-70 hover:opacity-100")}
+                      aria-label={`Show ${g.title || g.name}`}
+                      aria-current={g.id === f.id || undefined}
+                    >
+                      <DriveThumb f={g} className="size-14 rounded-lg" fallback={<span className="text-lg">🖼️</span>} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
         ) : media === "pdf" && src ? (
           <iframe src={src} title={name} className="h-[78dvh] w-full rounded-2xl bg-white" />
         ) : (

@@ -43,6 +43,9 @@ export type VaultFile = {
   title?: string | null;
   created_at: string;
   updated_at?: string | null;
+  /** Soft-delete marker (Drive trash, 1.69.0). The column arrives with the
+   * drive_trash migration; before it is applied the field is simply absent. */
+  deleted_at?: string | null;
 };
 export type VaultShare = { id: string; file_id: string; token: string; expires_at: string | null; max_downloads: number | null; downloads: number; views: number; pass_hash: string | null; allow_download: boolean; revoked: boolean; last_at: string | null; created_at: string; bg?: ShareBg | null };
 
@@ -127,8 +130,46 @@ export function vaultIsUnlimited(limit: number) {
   return limit >= VAULT_UNLIMITED_BYTES * 0.5;
 }
 export async function listVault() {
-  const { data } = await supabase.from("vault_files").select("*").eq("owner_id", me()).order("created_at", { ascending: false }).limit(2000);
+  let q = supabase.from("vault_files").select("*").eq("owner_id", me()).order("created_at", { ascending: false }).limit(2000);
+  // Trash (1.69.0): once the deleted_at column exists, trashed files leave
+  // every Drive list. Before the migration lands the filter is skipped —
+  // PostgREST would error on the unknown column and empty the whole Drive.
+  if (await trashSupported()) q = q.is("deleted_at", null);
+  const { data } = await q;
   return (data ?? []) as VaultFile[];
+}
+
+// ------------------------------------------------------------------ trash
+let trashCol: boolean | null = null;
+let trashProbe: Promise<boolean> | null = null;
+
+/**
+ * Does vault_files have the deleted_at column yet? Probed once per session
+ * (a select of the column errors until the drive_trash migration is
+ * applied). Every trash feature gates on this so the app behaves exactly
+ * as before — permanent deletes, no trash UI promises — until it lands.
+ */
+export function trashSupported(): Promise<boolean> {
+  if (trashCol !== null) return Promise.resolve(trashCol);
+  trashProbe ??= (async () => {
+    const { error } = await supabase.from("vault_files").select("deleted_at").limit(1);
+    trashCol = !error;
+    return trashCol;
+  })();
+  return trashProbe;
+}
+
+export async function listTrashed(): Promise<VaultFile[]> {
+  if (!(await trashSupported())) return [];
+  const { data } = await supabase.from("vault_files").select("*").eq("owner_id", me()).not("deleted_at", "is", null).order("deleted_at", { ascending: false }).limit(2000);
+  return (data ?? []) as VaultFile[];
+}
+
+/** Move a file to the trash (or back out of it). Only call when trashSupported(). */
+export async function setVaultTrashed(f: VaultFile, trashed: boolean): Promise<boolean> {
+  const { error } = await supabase.from("vault_files").update({ deleted_at: trashed ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("id", f.id);
+  if (error) toast(errorText(error), "error");
+  return !error;
 }
 export async function uploadVault(
   file: File,
@@ -248,7 +289,22 @@ export async function vaultUrl(f: VaultFile, download = false) {
  * the raw photo full-screen with no filename and no actions — and saved
  * nothing at all. Toasts the outcome itself.
  */
+let execWarnedThisSession = false;
+
 export async function downloadVaultFile(f: VaultFile): Promise<"saved" | "ready" | "opened" | "cancelled"> {
+  // Executable caution (1.69.0): files that can run code when opened get
+  // one plain warning per session before the download starts. Every Drive
+  // download funnels through here, so this covers every surface.
+  if (!execWarnedThisSession && typeof window !== "undefined") {
+    const { isExecutableName } = await import("./driveRound2");
+    if (isExecutableName(f.name)) {
+      execWarnedThisSession = true;
+      const go = window.confirm(
+        `“${f.name}” is a program or script file. Files like this can run code on your device when opened — only download it if you trust where it came from.\n\nDownload anyway?`,
+      );
+      if (!go) return "cancelled";
+    }
+  }
   const { saveUrl, saveResultMessage } = await import("./saveFile");
   const url = await vaultUrl(f);
   if (!url) {
