@@ -75,6 +75,7 @@ import { NowPlayingCard, liveNow } from "@/components/profile/NowPlaying";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import WumpMap from "./WumpMap";
+const WumpCyberHud = dynamic(() => import("./WumpCyberHud"), { ssr: false });
 import WumpSettings from "./WumpSettings";
 import WumpPlusPanel, { PlusBadge } from "./WumpPlusPanel";
 import WumpShareMusic, { WumpMessageBody } from "./WumpShareMusic";
@@ -152,6 +153,7 @@ export default function BumpHub({
   initialTab,
   hideChromeTabs,
   onTabChange,
+  immersive,
 }: {
   mobile?: boolean;
   onBack?: () => void;
@@ -163,6 +165,8 @@ export default function BumpHub({
   hideChromeTabs?: boolean;
   /** Notify parent shell when tab changes (standalone bottom nav sync) */
   onTabChange?: (tab: Tab) => void;
+  /** Full-screen cyberpunk mode (v1.65.0): edge-to-edge map, floating neon tab bar, exit button. */
+  immersive?: boolean;
 }) {
   const me = useApp((s) => s.userId);
   const friendships = useApp((s) => s.friendships);
@@ -240,7 +244,7 @@ export default function BumpHub({
   const quiet = useQuietHoursActive();
   const myUsername = me ? profiles[me]?.username || null : null;
   const car = useCarMode();
-  const edge = !!hideChromeTabs && !car;
+  const edge = (!!hideChromeTabs || !!immersive) && !car;
   const [carMore, setCarMore] = useState(false);
   const [locHint, setLocHint] = useState<string | null>(null);
   const musicPlaying = useBumpMusic((s) => s.playing);
@@ -963,12 +967,12 @@ export default function BumpHub({
       )}
 
     <div
-      className={cn("wump-look flex h-full flex-col bg-chat text-txt", (mobile || bumpOnly) && !hideChromeTabs && "pb-safe-2")}
+      className={cn("wump-look flex h-full flex-col bg-chat text-txt", (mobile || bumpOnly) && !hideChromeTabs && "pb-safe-2", immersive && "wump-vice")}
       data-wump-bg={look.bg}
       data-wump-theme={look.theme}
-      style={lookVars}
+      style={immersive ? ({ ...lookVars, ["--wump-dock" as string]: "4.75rem" } as React.CSSProperties) : lookVars}
     >
-      {!hideChromeTabs && (
+      {!hideChromeTabs && !immersive && (
         <header
           className={cn(
             "relative shrink-0 overflow-hidden border-b border-line",
@@ -1102,6 +1106,21 @@ export default function BumpHub({
                 if (!live && !quietHoursActive()) void goLive();
               }}
             />
+            {tab === "nearby" && (
+              <WumpCyberHud
+                myLat={myLat}
+                myLng={myLng}
+                myHeading={myHeading}
+                mySpeed={mySpeed}
+                myAccuracy={myAccuracy}
+                myPlaceName={myPlaceName}
+                live={live}
+                nearby={nearby}
+                explorePercent={explore.percent}
+                savedPlaces={savedPlaces}
+                onOpenPerson={(id) => openPerson(id)}
+              />
+            )}
             </div>
             {!car && (edge ? toolsSheet : true) && (
               <div className={cn(edge ? "wump-glass absolute inset-x-0 z-40 max-h-[min(58%,28rem)] overflow-y-auto overscroll-contain rounded-t-3xl p-3 text-txt backdrop-blur-xl sm:max-h-[64%]" : "space-y-4")} style={edge ? { bottom: "var(--wump-dock, 0px)" } : undefined}>
@@ -1583,7 +1602,39 @@ export default function BumpHub({
         </div>
         </div>
       </div>
-      {!hideChromeTabs && <BumpMiniPlayer onOpen={() => setTab("music")} />}
+      {!hideChromeTabs && !immersive && <BumpMiniPlayer onOpen={() => setTab("music")} />}
+      {immersive && (
+        <>
+          <button
+            type="button"
+            onClick={() => (onBack ? onBack() : useApp.setState({ hub: null, appsTool: null }))}
+            className="wump-glass absolute top-3 left-3 z-50 flex items-center gap-1.5 rounded-full py-2 pr-3.5 pl-2.5 text-xs font-black tracking-wide text-[#7af6ff] backdrop-blur-xl pt-safe-3"
+            aria-label="Exit Wump full screen"
+          >
+            <ArrowLeft className="size-4" /> EXIT
+          </button>
+          <nav
+            className="wump-glass absolute inset-x-3 bottom-3 z-50 mx-auto flex max-w-xl gap-1 overflow-x-auto rounded-full p-1.5 backdrop-blur-xl pb-safe-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            aria-label="Wump sections"
+          >
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  "shrink-0 rounded-full px-3.5 py-2 text-xs font-bold whitespace-nowrap transition",
+                  tab === t.id
+                    ? "bg-[#ff2bd6] text-white shadow-[0_0_16px_rgba(255,43,214,.55)]"
+                    : "text-white/65 hover:bg-white/10 hover:text-white",
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+        </>
+      )}
     </div>
     </>
   );

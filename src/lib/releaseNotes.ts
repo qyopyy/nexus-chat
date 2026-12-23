@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.64.0",
+  version: "1.65.0",
   items: [
+    {
+      title: "Wump goes FULL SCREEN — Cyberpunk × Vice overhaul 🗺️🌆",
+      body: "Wump no longer sits in a little rounded card inside Nexus — it takes the whole screen, edge to edge, with the Nexus bars hidden until you tap EXIT. The map opens on a dark neon night-city style, with three looks (Neon Night, Vice Sunset, Satellite Neon) plus an automatic day/night switch, glowing friend pins, glass HUD panels with neon edges, an optional scanline overlay, and designed SVG markers for coffee, food, bars, parks and more instead of emoji. The Nearby / Friends / Groups / Music / Profile tabs now float over the map in a neon glass bar — everything still works exactly as before, just bigger and louder.",
+    },
+    {
+      title: "30 new things inside Wump 🎛️",
+      body: "A floating HUD adds: a live radar minimap with sweeping contacts, a compass strip, speed readout, and widgets for live friends, explored %, GPS accuracy and phone battery. Record trips and replay your route trace on the map; see your explored heatmap and a fog-of-war toggle; check in with a neon stamp and keep day streaks; drop a 30-minute beacon friends can see; Meetup mode finds the midpoint between you and picked friends with honest straight-line ETA estimates; long-press the map for quick actions (place info, check-in, beacon, measure, photo pin, save place); the measure tool now estimates area for closed shapes; save places into your own neon collections, snapshot areas for offline, mark photo spots, share your current view as a link, and tune it all in the new Wump settings sheet (styles, overlays, sounds, haptics, auto-hide HUD). Your location sharing rules did not change — everything new reads only what Wump already shows you.",
+    },
     {
       title: "Hear your call in the background 🔊",
       body: "Martin asked why a voice call goes quiet when Nexus isn't the open app. Nothing in Nexus was tearing calls down — but playback leaned on the browser keeping our audio alive, and browsers suspend it when a page is backgrounded, while iOS interrupts it for Siri, other calls and route changes. Now: a silent keep-alive loop holds the audio session open during calls, the call registers with your OS media controls (with your partner's name, and headset/lock-screen mute & hang-up where the browser supports it), iPhone treats Nexus audio as call audio for the whole call, and when the system does suspend or interrupt the sound, Nexus recovers it by itself instead of waiting for a tap. Honest limit, also in the Guide: a fully closed iPhone Safari page can still be paused by iOS — no website can override that; the installed app keeps background calls audible best. Toggle it in Settings → Voice & Video → Background call audio.",

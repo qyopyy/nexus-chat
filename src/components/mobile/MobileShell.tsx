@@ -79,10 +79,13 @@ export default function MobileShell() {
           {tab === "games" && <GamesHub mobile />}
           {tab === "apps" &&
             (hub === "bump" ? (
-              <BumpHub
-                mobile
-                onBack={() => useApp.setState({ hub: "apps", appsTool: null })}
-              />
+              <div className="fixed inset-0 z-40 bg-[#07060f]">
+                <BumpHub
+                  mobile
+                  immersive
+                  onBack={() => useApp.setState({ hub: "apps", appsTool: null })}
+                />
+              </div>
             ) : hub === "panel" ? (
               <DistributionPanelHub mobile onBack={() => useApp.setState({ hub: "apps", appsTool: null })} />
             ) : (

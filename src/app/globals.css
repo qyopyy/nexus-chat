@@ -977,6 +977,54 @@ html.streamer .sensitive:hover { filter: none; }
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
   outline: 1px solid rgba(0, 229, 255, 0.28);
 }
+/* ——— Wump Cyberpunk overhaul (v1.65.0) ——— */
+/* Vice Sunset washes the dark basemap magenta; Satellite Neon boosts the
+   imagery. Filters sit on the tile canvas only — HUD/markers stay crisp. */
+.wump-map-shell[data-cyber="vice-sunset"] canvas { filter: hue-rotate(-18deg) saturate(1.35) brightness(1.02); }
+.wump-map-shell[data-cyber="satellite-neon"] canvas { filter: saturate(1.45) contrast(1.08); }
+.wump-map-shell[data-cyber] .maplibregl-marker,
+.wump-map-shell[data-cyber] .leaflet-marker-icon { filter: drop-shadow(0 0 6px rgba(0, 229, 255, 0.45)); }
+.wump-scanlines {
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 229, 255, 0.05) 0 1px, transparent 1px 3px),
+    linear-gradient(90deg, rgba(255, 43, 214, 0.05), transparent 30%, transparent 70%, rgba(0, 229, 255, 0.05));
+  mix-blend-mode: screen;
+}
+.wump-radar-sweep {
+  background: conic-gradient(from 0deg, rgba(0, 229, 255, 0.5), transparent 22%);
+  animation: wump-radar-spin 3.6s linear infinite;
+}
+@keyframes wump-radar-spin { to { transform: rotate(360deg); } }
+.wump-beacon { position: relative; width: 72px; height: 72px; }
+.wump-beacon::before,
+.wump-beacon::after {
+  content: ""; position: absolute; inset: 0; border-radius: 999px;
+  border: 2px solid rgba(255, 43, 214, 0.75);
+  animation: wump-beacon-pulse 1.8s ease-out infinite;
+}
+.wump-beacon::after { animation-delay: 0.9s; }
+.wump-beacon span {
+  position: absolute; left: 50%; top: 50%; width: 14px; height: 14px;
+  transform: translate(-50%, -50%); border-radius: 999px;
+  background: #ff2bd6; box-shadow: 0 0 18px #ff2bd6, 0 0 4px #fff inset;
+}
+@keyframes wump-beacon-pulse {
+  from { transform: scale(0.18); opacity: 1; }
+  to { transform: scale(1); opacity: 0; }
+}
+.wump-stamp {
+  text-shadow: 0 0 18px rgba(255, 43, 214, 0.8);
+  animation: wump-stamp-in 0.35s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes wump-stamp-in {
+  from { transform: scale(2.1) rotate(-9deg); opacity: 0; }
+  to { transform: scale(1) rotate(-9deg); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wump-radar-sweep, .wump-beacon::before, .wump-beacon::after, .wump-stamp { animation: none; }
+}
+
 .wump-pin { transition: opacity 0.18s ease, filter 0.18s ease; }
 .wump-cluster { animation: wump-cluster-in 0.18s ease-out; }
 @keyframes wump-cluster-in {
