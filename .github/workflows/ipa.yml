@@ -51,6 +51,19 @@ jobs:
           npx cap sync ios
           ls ios/App
 
+      - name: Privacy manifest + home-screen widget
+        run: |
+          # PrivacyInfo.xcprivacy in the App target (ITMS-91053 — UserDefaults /
+          # App Group is a required-reason API). Fail-safe on this sideload build:
+          # the App Store workflow runs the same step strictly.
+          python3 scripts/patch-ios-privacy.py \
+            || echo "::warning::Privacy manifest wiring failed — building without it"
+          # NexusWidget extension + App Group plugin (group.hu.qyopy.nexus).
+          # Fail-safe by design: exit 1 → build without the widget.
+          APP_VERSION="$(node -p "require('./package.json').version")" \
+            python3 scripts/enable-widget.py ios \
+            || echo "::warning::Widget wiring failed — building without the home-screen widget"
+
       - name: Read app version
         run: echo "APP_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
 

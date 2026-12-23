@@ -72,6 +72,11 @@ jobs:
           CERT_B64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
           CERT_PW: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           PROFILE_B64: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64 }}
+          # Optional: App Store profile for the NexusWidget extension
+          # (bundle id hu.qyopy.nexus.B44X8B76QR.NexusWidget). When set, the
+          # widget is wired into the signed build; when empty, the signed IPA
+          # ships without the widget (the unsigned ipa.yml build always tries).
+          WIDGET_PROFILE_B64: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_WIDGET }}
         run: |
           set -euo pipefail
           CERT_PATH="$RUNNER_TEMP/dist.p12"
@@ -103,6 +108,31 @@ jobs:
           cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
           cp "$PROFILE_PATH" "$RUNNER_TEMP/embedded.mobileprovision"
 
+          # Optional NexusWidget profile — installed the same way when provided.
+          if [ -n "$WIDGET_PROFILE_B64" ]; then
+            WPROFILE_PATH="$RUNNER_TEMP/nexus-widget.mobileprovision"
+            echo "$WIDGET_PROFILE_B64" | base64 -d > "$WPROFILE_PATH"
+            security cms -D -i "$WPROFILE_PATH" > "$RUNNER_TEMP/widget-profile.plist"
+            WPROFILE_UUID=$(plutil -extract UUID raw "$RUNNER_TEMP/widget-profile.plist")
+            WPROFILE_NAME=$(plutil -extract Name raw "$RUNNER_TEMP/widget-profile.plist")
+            WPROFILE_APP_ID=$(plutil -extract Entitlements.application-identifier raw "$RUNNER_TEMP/widget-profile.plist" 2>/dev/null || true)
+            echo "Widget provisioning profile UUID=$WPROFILE_UUID name=$WPROFILE_NAME appId=$WPROFILE_APP_ID"
+            case "$WPROFILE_APP_ID" in
+              *".NexusWidget") ;;
+              *) echo "::error::Widget profile application-identifier ($WPROFILE_APP_ID) does not end in .NexusWidget — create an App Store profile for hu.qyopy.nexus.B44X8B76QR.NexusWidget"; exit 1 ;;
+            esac
+            WGET_TASK=$(plutil -extract Entitlements.get-task-allow raw "$RUNNER_TEMP/widget-profile.plist" 2>/dev/null || echo "false")
+            if [ "$WGET_TASK" = "true" ]; then
+              echo "::error::Widget profile is a Development profile (get-task-allow=true). Create an App Store Connect profile for the widget."
+              exit 1
+            fi
+            cp "$WPROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${WPROFILE_UUID}.mobileprovision"
+            echo "WIDGET_PROFILE_UUID=$WPROFILE_UUID" >> "$GITHUB_ENV"
+            echo "WIDGET_PROFILE_SPECIFIER=$WPROFILE_NAME" >> "$GITHUB_ENV"
+          else
+            echo "No APPLE_PROVISION_PROFILE_BASE64_WIDGET secret — signed build will ship WITHOUT the home-screen widget."
+          fi
+
           echo "PROFILE_UUID=$PROFILE_UUID" >> "$GITHUB_ENV"
           echo "PROVISIONING_PROFILE_SPECIFIER=$PROFILE_NAME" >> "$GITHUB_ENV"
           echo "PROFILE_PATH=$PROFILE_PATH" >> "$GITHUB_ENV"
@@ -118,10 +148,31 @@ jobs:
 
           security find-identity -v -p codesigning "$KEYCHAIN"
 
+      - name: Read app version
+        run: echo "APP_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+
       - name: Create iOS project
         run: |
           npx cap add ios
           npx cap sync ios
+
+      - name: Privacy manifest + home-screen widget
+        run: |
+          # PrivacyInfo.xcprivacy in the App target (ITMS-91053 — UserDefaults /
+          # App Group is a required-reason API). STRICT here: an App Store upload
+          # without it gets rejected, so fail the build instead.
+          python3 scripts/patch-ios-privacy.py
+          # NexusWidget extension + App Group plugin (group.hu.qyopy.nexus).
+          # Only when its own App Store profile was provided: manual signing
+          # needs one profile per bundle id, and stamping the app's profile on
+          # the widget target would fail the archive. Fail-safe by design:
+          # exit 1 → build without the widget.
+          if [ -n "${WIDGET_PROFILE_SPECIFIER:-}" ]; then
+            APP_VERSION="$APP_VERSION" python3 scripts/enable-widget.py ios \
+              || echo "::warning::Widget wiring failed — building without the home-screen widget"
+          else
+            echo "Skipping widget: no widget provisioning profile (APPLE_PROVISION_PROFILE_BASE64_WIDGET not set)."
+          fi
 
       - name: App icons + Info.plist
         run: |
@@ -136,8 +187,8 @@ jobs:
           pb "Add :CFBundleIdentifier string ${BUNDLE_ID}"
           pb "Set :UIUserInterfaceStyle Dark"
           pb "Add :UIUserInterfaceStyle string Dark"
-          pb "Set :CFBundleShortVersionString 1.${GITHUB_RUN_NUMBER}"
-          pb "Add :CFBundleShortVersionString string 1.${GITHUB_RUN_NUMBER}"
+          pb "Set :CFBundleShortVersionString ${APP_VERSION}"
+          pb "Add :CFBundleShortVersionString string ${APP_VERSION}"
           pb "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}"
           pb "Add :CFBundleVersion string ${GITHUB_RUN_NUMBER}"
           pb "Set :NSHumanReadableCopyright © 2026 qyopy"
@@ -167,6 +218,30 @@ jobs:
             --team-id "$TEAM_ID" \
             --profile-uuid "$PROFILE_UUID" \
             --profile-name "$PROVISIONING_PROFILE_SPECIFIER"
+          # If the widget target was wired in, pin ITS signing to the widget
+          # profile (per-target settings; the Archive step then must not force
+          # one profile onto every target from the command line).
+          if [ -n "${WIDGET_PROFILE_SPECIFIER:-}" ] && grep -q "NexusWidget" "$PBX"; then
+            cat > /tmp/pin-widget-signing.rb <<'RUBY'
+          require 'xcodeproj'
+          proj_path, team, uuid, name = ARGV
+          project = Xcodeproj::Project.open(proj_path)
+          widget = project.targets.find { |t| t.name == 'NexusWidget' }
+          raise 'NexusWidget target not found' unless widget
+          widget.build_configurations.each do |cfg|
+            s = cfg.build_settings
+            s['CODE_SIGN_STYLE'] = 'Manual'
+            s['DEVELOPMENT_TEAM'] = team
+            s['CODE_SIGN_IDENTITY'] = 'Apple Distribution'
+            s['CODE_SIGN_IDENTITY[sdk=iphoneos*]'] = 'Apple Distribution'
+            s['PROVISIONING_PROFILE'] = uuid
+            s['PROVISIONING_PROFILE_SPECIFIER'] = name
+          end
+          project.save
+          puts 'widget signing pinned'
+          RUBY
+            ruby /tmp/pin-widget-signing.rb "$PBX" "$TEAM_ID" "$WIDGET_PROFILE_UUID" "$WIDGET_PROFILE_SPECIFIER"
+          fi
           grep -n "CODE_SIGN_STYLE\|PROVISIONING_PROFILE\|DEVELOPMENT_TEAM\|PRODUCT_BUNDLE_IDENTIFIER" "$PBX" | head -40
 
       - name: Archive (signed)
@@ -176,15 +251,21 @@ jobs:
           if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
           # Do NOT pass PRODUCT_BUNDLE_IDENTIFIER — it stamps every framework and can
           # produce an IPA without a valid app provisioning profile embedding.
+          # With a widget target, profiles are pinned per-target in the project
+          # (see Configure manual signing) — forcing one profile from the
+          # command line would stamp the app's profile onto the widget.
+          PROFILE_ARGS=()
+          if [ -z "${WIDGET_PROFILE_SPECIFIER:-}" ]; then
+            PROFILE_ARGS=(PROVISIONING_PROFILE="$PROFILE_UUID" PROVISIONING_PROFILE_SPECIFIER="$PROVISIONING_PROFILE_SPECIFIER")
+          fi
           xcodebuild $TARGET -scheme App -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' \
             -archivePath "$PWD/build/App.xcarchive" archive \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="$CODE_SIGN_IDENTITY" \
-            PROVISIONING_PROFILE="$PROFILE_UUID" \
-            PROVISIONING_PROFILE_SPECIFIER="$PROVISIONING_PROFILE_SPECIFIER" \
-            MARKETING_VERSION="1.${GITHUB_RUN_NUMBER}" \
+            ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} \
+            MARKETING_VERSION="${APP_VERSION}" \
             CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
             | tee /tmp/archive.log | tail -80
           test -d build/App.xcarchive/Products/Applications/App.app
@@ -203,6 +284,11 @@ jobs:
         run: |
           set -euo pipefail
           cd ios/App
+          WIDGET_PROFILE_ENTRY=""
+          if [ -n "${WIDGET_PROFILE_SPECIFIER:-}" ]; then
+            WIDGET_PROFILE_ENTRY="  <key>${BUNDLE_ID}.NexusWidget</key>
+              <string>${WIDGET_PROFILE_SPECIFIER}</string>"
+          fi
           cat > ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -220,6 +306,7 @@ jobs:
             <dict>
               <key>${BUNDLE_ID}</key>
               <string>${PROVISIONING_PROFILE_SPECIFIER}</string>
+          ${WIDGET_PROFILE_ENTRY}
             </dict>
             <key>destination</key>
             <string>export</string>

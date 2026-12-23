@@ -355,6 +355,18 @@ jobs:
           pb "Add :CFBundleShortVersionString string 1.${GITHUB_RUN_NUMBER}"
           pb "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}"
           pb "Add :CFBundleVersion string ${GITHUB_RUN_NUMBER}"
+          # Nexus only (only mobile/ ships these scripts): privacy manifest is
+          # required for App Store upload (ITMS-91053), and Nexus versions come
+          # from mobile/package.json, not the shared 1.<run> scheme.
+          # The home-screen widget is NOT wired here — this workflow has no
+          # per-app widget provisioning profile; use "iOS App Store (signed)".
+          if [ -f scripts/patch-ios-privacy.py ]; then
+            python3 scripts/patch-ios-privacy.py
+            APP_VERSION="$(node -p "require('./package.json').version")"
+            echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+            pb "Set :CFBundleShortVersionString ${APP_VERSION}"
+            pb "Add :CFBundleShortVersionString string ${APP_VERSION}"
+          fi
           pb "Set :NSHumanReadableCopyright © 2026 qyopy"
           pb "Add :NSHumanReadableCopyright string © 2026 qyopy"
           ICONSET=ios/App/App/Assets.xcassets/AppIcon.appiconset
@@ -398,7 +410,7 @@ jobs:
             CODE_SIGN_IDENTITY="$CODE_SIGN_IDENTITY" \
             PROVISIONING_PROFILE="$PROFILE_UUID" \
             PROVISIONING_PROFILE_SPECIFIER="$PROVISIONING_PROFILE_SPECIFIER" \
-            MARKETING_VERSION="1.${GITHUB_RUN_NUMBER}" \
+            MARKETING_VERSION="${APP_VERSION:-1.${GITHUB_RUN_NUMBER}}" \
             CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
             | tee /tmp/archive.log | tail -80
           APP=build/App.xcarchive/Products/Applications/App.app
