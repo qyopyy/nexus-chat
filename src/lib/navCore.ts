@@ -189,6 +189,42 @@ function say(m: number, imperial: boolean): string {
 
 /** Off the route for real (not GPS noise): more than this many metres away. */
 export const OFF_ROUTE_M = { drive: 55, bike: 40, walk: 30 } as const;
+/** How long an off-route excursion must last before a reroute fires (v1.67.0). */
+export const OFF_ROUTE_SUSTAIN_MS = 10_000;
+/** Along-route metres left at (or under) which the trip counts as arrived. */
+export const ARRIVE_WITHIN_M = 30;
+
+/**
+ * Sustained off-route tracking (v1.67.0). Feed every GPS fix: returns the
+ * timestamp the current excursion beyond `limit` metres began, or null while
+ * on/near the line. A single stray fix starts the clock, but drifting back
+ * inside the limit resets it — so GPS noise never triggers a reroute, only a
+ * real, sustained detour does.
+ */
+export function offRouteSince(prev: number | null, off: number, limit: number, now: number): number | null {
+  if (!(off > limit)) return null;
+  return prev ?? now;
+}
+
+/** True when an off-route excursion has lasted at least `sustainMs`. */
+export function offRouteDue(since: number | null, now: number, sustainMs: number = OFF_ROUTE_SUSTAIN_MS): boolean {
+  return since != null && now - since >= sustainMs;
+}
+
+/**
+ * Arrived = almost nothing left along the route AND genuinely under way
+ * (travelled past the threshold), so a route that starts at the destination
+ * doesn't "arrive" before it begins.
+ */
+export function hasArrived(remainM: number, travelledM: number, threshold: number = ARRIVE_WITHIN_M): boolean {
+  return travelledM > threshold && remainM <= threshold;
+}
+
+/** 0..1 progress along the route. */
+export function routeProgress(dist: number, total: number): number {
+  if (!(total > 0)) return 0;
+  return Math.max(0, Math.min(1, dist / total));
+}
 /** Metres out from a manoeuvre at which the voice speaks. */
 export const ANNOUNCE_M = { drive: [600, 200, 50], bike: [200, 60], walk: [80, 25] } as const;
 /** Cruising speed used by the demo drive, m/s. */

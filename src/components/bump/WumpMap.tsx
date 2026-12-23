@@ -247,6 +247,13 @@ export default function WumpMap({
   const [mapEpoch, setMapEpoch] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [follow, setFollow] = useState(true);
+  // A route is live in the tools sheet (v1.67.0): declutter the pins.
+  const [routeActive, setRouteActive] = useState(false);
+  useEffect(() => {
+    const onRoute = (e: Event) => setRouteActive(!!(e as CustomEvent<{ active?: boolean }>).detail?.active);
+    window.addEventListener("wump-route-active", onRoute);
+    return () => window.removeEventListener("wump-route-active", onRoute);
+  }, []);
   useEffect(() => {
     const onStyle = (ev: Event) => {
       const next = (ev as CustomEvent).detail as WumpMapStyle;
@@ -896,9 +903,9 @@ export default function WumpMap({
       }
     }
 
-    // Profile-pinned places (Apple Maps / saved spots)
+    // Profile-pinned places (Apple Maps / saved spots) — hidden while routing
     const wantPlaces = new Set<string>();
-    for (const n of layers.friends ? visibleNearby : []) {
+    for (const n of layers.friends && !routeActive ? visibleNearby : []) {
       if (n.profile_place_lat == null || n.profile_place_lng == null || !n.profile_place_name) continue;
       if (metersBetween({ lat: n.lat, lng: n.lng }, { lat: n.profile_place_lat, lng: n.profile_place_lng }) < 45) continue;
       const id = `place:${n.user_id}`;
@@ -951,7 +958,7 @@ export default function WumpMap({
     }
 
     const wantFind = new Set<string>();
-    for (const pin of layers.find ? findPins : []) {
+    for (const pin of layers.find && !routeActive ? findPins : []) {
       if (live && myLat != null && myLng != null && pin.kind === "device" && metersBetween({ lat: myLat, lng: myLng }, pin) < 35) continue;
       wantFind.add(pin.id);
       const existing = findMarkersRef.current.get(pin.id);
@@ -1024,6 +1031,7 @@ export default function WumpMap({
     layers.saved,
     layers.find,
     findPins,
+    routeActive,
     car,
     myBattery,
     myMoji,
@@ -1194,7 +1202,7 @@ export default function WumpMap({
     const draw = async () => {
       checkinMarks.current.forEach((m) => m.remove());
       checkinMarks.current = [];
-      if (!layers.checkins) {
+      if (!layers.checkins || routeActive) {
         setCheckins([]);
         return;
       }
@@ -1225,7 +1233,7 @@ export default function WumpMap({
       checkinMarks.current.forEach((m) => m.remove());
       checkinMarks.current = [];
     };
-  }, [ready, layers.checkins]);
+  }, [ready, layers.checkins, routeActive]);
 
   useEffect(() => {
     if (!ready || !openPin) return;
