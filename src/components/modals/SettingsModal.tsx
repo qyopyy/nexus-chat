@@ -31,7 +31,6 @@ import ProfileExtras from "./ProfileExtras";
 import ProfileBackground from "@/components/profile/ProfileBackground";
 import NameTag from "@/components/ui/NameTag";
 import { supabase } from "@/lib/supabase";
-import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
 import { H, Label, Select, Slider, Toggle } from "./settingsUi";
