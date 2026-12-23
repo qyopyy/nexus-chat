@@ -446,14 +446,16 @@ export default function Composer({
           </div>
         )}
 
-        {!recording && text.length > limit - 400 && (
+        {!recording && text.length > 0 && (
           <div className={cn("mb-1 flex items-center justify-end gap-2 px-2 text-xs font-semibold tabular-nums", text.trim().length > limit ? "text-dnd" : "text-sub")}>
             {text.trim().length > limit && tier < NEED.longMessages && text.trim().length <= MSG_LIMIT_PREMIUM && (
               <button onClick={() => gate(NEED.longMessages, `Messages over ${MSG_LIMIT_FREE.toLocaleString()} characters`)} className="rounded-full bg-[#ffd400]/15 px-2 py-0.5 font-bold text-[#ffd400] hover:bg-[#ffd400]/25">
                 ⚡ Send up to {MSG_LIMIT_PREMIUM.toLocaleString()} with Lighting
               </button>
             )}
-            <span>
+            {/* Character count (v1.66.0): always visible while composing; the
+                per-chat draft itself is restored automatically on switch. */}
+            <span className={cn(text.length <= limit - 400 && "text-[10px] font-medium opacity-60")}>
               {text.trim().length.toLocaleString()} / {limit.toLocaleString()}
             </span>
           </div>

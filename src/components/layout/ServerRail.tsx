@@ -37,7 +37,7 @@ import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { can, openStaffDesk } from "@/lib/privileges";
 import { cn, initials } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
-import { createNestFolder, moveSpaceInList, sortSpaces, useSpacePrefs } from "@/lib/spacePrefs";
+import { createNestFolder, inQuietWindow, moveSpaceInList, sortSpaces, useSpacePrefs } from "@/lib/spacePrefs";
 import NestFolderEditor from "./NestFolderEditor";
 import { useRailLayout, type RailHubId } from "@/lib/railLayout";
 import RailCustomize, { HUB_META, applyRailTemplateFromHash } from "./RailCustomize";
@@ -207,6 +207,9 @@ export default function ServerRail() {
   const hub = useApp((s) => s.hub);
   const favorites = useSpacePrefs((s) => s.favorites);
   const muted = useSpacePrefs((s) => s.muted);
+  const quietSchedules = useSpacePrefs((s) => s.quietSchedules);
+  // Quiet hours (v1.66.0): a server inside its schedule window reads as muted.
+  const quietOf = (id: string) => muted.includes(id) || inQuietWindow(quietSchedules[id], new Date());
   const spaceOrder = useSpacePrefs((s) => s.order);
   const nestFolders = useSpacePrefs((s) => s.nestFolders);
   const serverFolders = useMemo(() => nestFolders.filter((f) => f.kind === "server"), [nestFolders]);
@@ -408,7 +411,7 @@ export default function ServerRail() {
                   </button>
                   {members.length === 0 && <span className="px-1 text-center text-[10px] text-sub">Empty</span>}
                   {members.map((sp) => {
-                    const quiet = muted.includes(sp.id);
+                    const quiet = quietOf(sp.id);
                     const spaceUnread = !quiet && (channels[sp.id] ?? []).some((c) => (unread[c.id] ?? 0) > 0);
                     return (
                       <RailItem
@@ -437,7 +440,7 @@ export default function ServerRail() {
           );
         })}
         {ordered.filter((sp) => !serverFolders.some((f) => f.itemIds.includes(sp.id))).map((sp, idx, loose) => {
-          const quiet = muted.includes(sp.id);
+          const quiet = quietOf(sp.id);
           const spaceUnread = !quiet && (channels[sp.id] ?? []).some((c) => (unread[c.id] ?? 0) > 0);
           const fav = favorites.includes(sp.id);
           return (

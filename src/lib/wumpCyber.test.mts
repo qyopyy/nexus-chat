@@ -209,3 +209,86 @@ test("share view text + duration format", () => {
   assert.equal(formatDuration(65_000), "1:05");
   assert.equal(formatDuration(3_725_000), "1:02:05");
 });
+
+/* ── v1.66.0 additions ── */
+import {
+  ACHIEVEMENT_MILESTONES,
+  buildTimeline,
+  crossedAchievements,
+  monthKeyOf,
+  nearestByMeters,
+  placeBusyHint,
+  wrappedStats,
+} from "./wumpCyber.ts";
+import { parseAvoid, orsAvoidFeatures, valhallaAvoidOptions } from "./wumpRoutePlan.ts";
+
+test("nearestByMeters picks the smallest distance and survives empty lists", () => {
+  assert.equal(nearestByMeters([]), null);
+  const best = nearestByMeters([
+    { meters: 900, tag: "far" },
+    { meters: 120, tag: "near" },
+    { meters: 450, tag: "mid" },
+  ]);
+  assert.equal(best?.tag, "near");
+});
+
+test("placeBusyHint reads my own check-in history only", () => {
+  const mine = [
+    { name: "A", lat: 47.5, lng: 19.05, created_at: "2026-12-20T10:15:00" },
+    { name: "A", lat: 47.5005, lng: 19.0504, created_at: "2026-12-21T10:45:00" },
+    { name: "B", lat: 48.2, lng: 20.1, created_at: "2026-12-21T18:00:00" },
+  ];
+  const hint = placeBusyHint(mine, 47.5, 19.05);
+  assert.equal(hint?.visits, 2);
+  assert.equal(hint?.peakHour, 10);
+  assert.equal(placeBusyHint(mine, 40.0, 10.0), null);
+  assert.equal(placeBusyHint([], 47.5, 19.05), null);
+});
+
+test("crossedAchievements reports only newly crossed milestones", () => {
+  assert.deepEqual(ACHIEVEMENT_MILESTONES, [1, 5, 10, 25, 50]);
+  assert.deepEqual(crossedAchievements(0.4, []), []);
+  assert.deepEqual(crossedAchievements(6, []), [1, 5]);
+  assert.deepEqual(crossedAchievements(6, [1, 5]), []);
+  assert.deepEqual(crossedAchievements(52, [1, 5, 10]), [25, 50]);
+});
+
+test("wrappedStats aggregates a month of trips and check-ins", () => {
+  const trips: Trip[] = [
+    { id: "t1", startedAt: new Date("2026-12-03T10:00:00").getTime(), endedAt: new Date("2026-12-03T10:30:00").getTime(), points: [[47.5, 19.05]], distanceM: 1200 },
+    { id: "t2", startedAt: new Date("2026-11-03T10:00:00").getTime(), endedAt: null, points: [], distanceM: 900 },
+  ];
+  const checkins = [
+    { name: "Studio", lat: 47.5, lng: 19.05, created_at: "2026-12-05T12:00:00" },
+    { name: "Studio", lat: 47.5, lng: 19.05, created_at: "2026-12-06T12:00:00" },
+    { name: "Gym", lat: 47.6, lng: 19.1, created_at: "2026-12-06T18:00:00" },
+    { name: "Old", lat: 47.6, lng: 19.1, created_at: "2026-11-06T18:00:00" },
+  ];
+  const s = wrappedStats(trips, checkins, "2026-12");
+  assert.equal(s.trips, 1);
+  assert.equal(s.tripDistanceM, 1200);
+  assert.equal(s.checkins, 3);
+  assert.equal(s.activeDays, 3); // Dec 3 (trip), Dec 5, Dec 6
+  assert.equal(s.topPlace, "Studio");
+  assert.equal(s.topPlaceCount, 2);
+  assert.equal(monthKeyOf(new Date("2026-12-23T10:00:00")), "2026-12");
+});
+
+test("buildTimeline merges trips, check-ins and visits newest-first", () => {
+  const entries = buildTimeline({
+    trips: [{ id: "t1", startedAt: 1000, endedAt: 2000, points: [], distanceM: 500 }],
+    checkins: [{ name: "Cafe", lat: 1, lng: 2, created_at: new Date(3000).toISOString() }],
+    visits: [{ id: "v1", name: "Park", note: "", day: "", lat: 1, lng: 2, at: 500 }],
+  });
+  assert.deepEqual(entries.map((e) => e.kind), ["checkin", "trip", "visit"]);
+});
+
+test("route avoid helpers map to provider options", () => {
+  assert.deepEqual(parseAvoid("tolls,highways"), ["tolls", "highways"]);
+  assert.deepEqual(parseAvoid("bogus"), []);
+  assert.deepEqual(parseAvoid(null), []);
+  assert.deepEqual(orsAvoidFeatures(["tolls"]), ["tollways"]);
+  assert.deepEqual(orsAvoidFeatures(["highways"]), ["highways"]);
+  assert.deepEqual(valhallaAvoidOptions(["tolls", "highways"]), { use_tolls: 0, use_highways: 0 });
+  assert.deepEqual(valhallaAvoidOptions([]), {});
+});

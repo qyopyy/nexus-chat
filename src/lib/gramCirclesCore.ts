@@ -28,3 +28,10 @@ export function cleanHighlightTitle(raw: string): string {
 export function highlightCover(h: Highlight): Media | null {
   return h.items.length ? h.items[h.items.length - 1].media : null;
 }
+
+/** Apply a device-local highlight order: listed ids first (in order), the rest keep their relative order. */
+export function applyHighlightOrder<T extends { id: string }>(list: T[], order: string[]): T[] {
+  if (!order.length) return list;
+  const rank = new Map(order.map((id, i) => [id, i]));
+  return [...list].sort((a, b) => (rank.get(a.id) ?? 9999) - (rank.get(b.id) ?? 9999));
+}

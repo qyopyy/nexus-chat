@@ -6,6 +6,7 @@ import { useApp, conversationTitle } from "@/store/app";
 import { SoundboardButton, SoundToast } from "./Soundboard";
 import { ReactButton, ReactionsOverlay } from "./Reactions";
 import { CallExtraControls, CallStatusChips } from "./CallExtras";
+import { LiveCaptionsOverlay } from "./LiveCaptions";
 import { WatchButton, WatchStage } from "./WatchTogether";
 import { PlayBanner, PlayButton } from "./PlayTogether";
 import { PeopleVolumeButton } from "./PeopleVolume";
@@ -192,6 +193,7 @@ export default function MobileCallScreen({ conversationId }: { conversationId: s
 
       {/* controls */}
       <div className="mx-3 mb-safe-3 rounded-[30px] bg-white/[.08] p-3 backdrop-blur-2xl">
+        <LiveCaptionsOverlay />
         <CallExtraControls mobile />
         <div className="call-extras mb-3 grid grid-cols-6 justify-items-center gap-1">
           <AvatarButton mobile />

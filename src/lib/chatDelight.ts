@@ -202,6 +202,52 @@ export async function searchMessages(conversationId: string, q: string) {
   return msgs;
 }
 
+export type MediaRow = {
+  id: string;
+  author_id: string;
+  created_at: string;
+  content: string | null;
+  attachment_url: string | null;
+  attachment_name: string | null;
+  attachment_type: string | null;
+  link: string | null;
+};
+
+/**
+ * Media gallery data (v1.66.0): the conversation's photos, files and links,
+ * newest first, from the messages table the client already reads. Links are
+ * extracted from message text client-side; encrypted content is decrypted
+ * first (same helper as in-chat search), so sealed chats still work.
+ */
+export async function listConversationMedia(conversationId: string): Promise<{ photos: MediaRow[]; files: MediaRow[]; links: MediaRow[] }> {
+  const { data, error } = await supabase
+    .from("messages")
+    .select("id,author_id,created_at,content,attachment_url,attachment_name,attachment_type")
+    .eq("conversation_id", conversationId)
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(400);
+  if (error) {
+    toast(errorText(error), "error");
+    return { photos: [], files: [], links: [] };
+  }
+  const { decryptMessages } = await import("./e2ee");
+  const rows = (await decryptMessages((data ?? []) as Message[])) as unknown as MediaRow[];
+  const photos: MediaRow[] = [];
+  const files: MediaRow[] = [];
+  const links: MediaRow[] = [];
+  const urlRe = /https?:\/\/[^\s<>"')]+/i;
+  for (const r of rows) {
+    if (r.attachment_url) {
+      if ((r.attachment_type ?? "").startsWith("image/")) photos.push(r);
+      else files.push(r);
+    }
+    const m = r.content?.match(urlRe);
+    if (m) links.push({ ...r, link: m[0] });
+  }
+  return { photos, files, links };
+}
+
 export type GlobalSearchKind = "all" | "links" | "files";
 
 /**

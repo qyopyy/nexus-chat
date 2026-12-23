@@ -6,8 +6,40 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.65.2",
+  version: "1.66.0",
   items: [
+    {
+      title: "Wump navigation levels up: voice prompts, alternatives, multi-stop 🧭",
+      body: "Directions in Wump grew up. Turn on voice prompts (speaker button on the route card, off by default) and your phone speaks the turns out loud as you drive. Car routes now offer up to 3 alternatives with time/distance comparison — tap one to swap. Avoid tolls / avoid highways toggles are on the route card (where the routing engine can't exclude roads, Wump says so honestly instead of pretending). Build trips with up to 4 stops — reorder them with the arrows, remove them, and the totals update. Share ETA sends your arrival time and destination into any chat, and Group destination drops a shared meetup pin for a whole Wump group at once.",
+    },
+    {
+      title: "Home, Work, commute chips and place smarts 🏠",
+      body: "Set any saved place as Home, Work or School right from its place card (it was already in Saved Places — now it's one tap where you're looking). Home and Work become one-tap directions chips above the map with a '~min est.' commute readout from where you stand, next to a row of your recent places. Places also remember you: a private note per place (gate codes, parking tips — stored only on your device, shown in the details sheet), and a busy hint from YOUR OWN check-in history ('you usually go around 10:00') — no crowd data, no made-up busy meters.",
+    },
+    {
+      title: "Your Wump story: timeline, Wrapped, badges 🏆",
+      body: "The HUD gains a Location timeline — your trips, check-ins and saved visits in one day-by-day feed (all local data). Wump Wrapped builds your month in review — explored %, trips, check-ins, active days, top place — as a shareable neon card. Explorer badges unlock at 1/5/10/25/50% explored with a toast. And the HUD widget row now shows your nearest live friend with their distance.",
+    },
+    {
+      title: "Arrival alerts, share cards and snapshot exports 📍",
+      body: "When a friend who is ALREADY sharing live with you walks into one of your saved places, you get an in-app ping (toggle in Wump settings — no new data is collected; it reads the live pins you already see). In Meetup mode you're alerted when a participant reaches the midpoint. Share-my-view now renders a real image card (place, style, live friends) via the share sheet, snapshots export as image cards with their places list, and long-pressing the map can copy the coordinates. New settings: km/mi units across Wump, Neon/Vice sound packs, larger pins and high-contrast labels for accessibility.",
+    },
+    {
+      title: "Chat: recurring schedules, smart Mentions, media gallery 💬",
+      body: "Scheduled messages can now repeat daily or weekly — sending a due one rolls it to the next occurrence. The chat list gains a smart Mentions filter (unread chats whose latest message @-mentions you or @everyone) next to Unread/Muted. Every conversation gets a Media, files & links gallery (in the chat ⋯ menu) with Photos / Files / Links tabs — tap anything to jump to the message. The composer shows a live character count (your per-chat drafts already restored on switch — now you can see them counted too), and photos in chat blur-up softly as they load.",
+    },
+    {
+      title: "Calls: live captions (beta) + noise strength 🎙️",
+      body: "A new Live captions toggle in the call More menu captions YOUR voice on your own device with the browser's speech recognition — labelled beta, off by default, and honest about scope: it can't caption other people, nothing is recorded or sent anywhere. Nexus Clear noise suppression gets a strength slider in Settings → Voice & Video, so you can trade noise rejection against catching soft speech. Quick status presets (In a call · 30m, Listening · 1h, Do not disturb · 4h, Focus · 2h) sit under the custom status box and set + auto-expire in one tap.",
+    },
+    {
+      title: "Servers get quiet hours 🌙",
+      body: "Right-click a server → Quiet hours: pick a window (22:00–07:00, say) and that server counts as muted inside it — rail dims, unread stays quiet — then unmutes itself in the morning. It's a per-device schedule on top of the normal mute, and it wraps past midnight properly. Also in this batch: per-chat pin notes, in-chat search and voice-note speeds were already yours (checked and confirmed working), and the Drive/Gram/Games corners below.",
+    },
+    {
+      title: "Photo markup, Drive duplicates, Gram + Games 🎨",
+      body: "The photo editor gains a Draw & text tab — sketch freehand in seven colours or tap to stamp text on a photo before sending; marks are baked into the image when you attach. Drive now warns when an upload matches an existing file's name AND size, with Replace / Keep both / Skip instead of silently renaming. Gram's composer autosaves your caption as you type and offers it back next time (media needs re-picking — files can't be autosaved), and highlights can be renamed and reordered. Games leaderboards gain a Friends · this week view next to the global board. Settings → My data exports your profile, settings, folders, scheduled queue, saved messages and Wump places as one JSON file, and lists the devices Nexus has seen signed in as you (with an honest note: it's a device list, not a session list — Forget removes the record, it doesn't sign the device out).",
+    },
     {
       title: "Wump: white map is back + a tidy full-screen HUD 🗺️",
       body: "Martin's verdict on the Cyberpunk overhaul: good — but the map was nearly black and the controls were doubled up. Fixed: (1) The map opens on the clean white Daylight streets again by default; Neon Night, Vice Sunset and Satellite Neon are still one tap away in the Wump settings sheet, and if you picked a neon look yourself it stays picked. (2) No more duplicated buttons — in full screen the legacy side rail keeps only your avatar, styles/settings live in the HUD sheet, measure lives in the long-press menu, search is the search bar, and recenter moved to the right-hand stack where it can't sit on the radar. (3) The top of the screen is one clean stack now: EXIT + live/explored/GPS status on row one, search and category chips on row two — the compass is a compact dial, the phone-battery and style chips moved into the settings sheet, the radar has its own clear corner, the left buttons stack above it with even spacing, and the map credit line sits above the tab bar instead of behind it.",

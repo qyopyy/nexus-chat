@@ -78,6 +78,39 @@ export async function deleteHighlight(id: string): Promise<void> {
   if (error) throw new Error(errorText(error));
 }
 
+/** Rename a highlight (v1.66.0) — the title column already exists. */
+export async function renameHighlight(id: string, title: string): Promise<void> {
+  const clean = cleanHighlightTitle(title);
+  if (!clean) throw new Error("Give the highlight a name");
+  const { error } = await supabase.from("gram_highlights").update({ title: clean }).eq("id", id);
+  if (error) throw new Error(errorText(error));
+}
+
+/**
+ * Highlight order (v1.66.0): gram_highlights has no position column, so the
+ * order is kept on this device and applied over the created_at order.
+ */
+const ORDER_KEY = "nexus.gram.highlightOrder.v1";
+
+export function loadHighlightOrder(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ORDER_KEY) || "[]") as unknown;
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveHighlightOrder(ids: string[]): void {
+  try {
+    localStorage.setItem(ORDER_KEY, JSON.stringify(ids.slice(0, 100)));
+  } catch {
+    /* ignore */
+  }
+}
+
+export { applyHighlightOrder } from "./gramCirclesCore";
+
 export async function addToHighlight(highlightId: string, story: Story): Promise<void> {
   const { error } = await supabase.from("gram_highlight_items").insert({
     highlight_id: highlightId,

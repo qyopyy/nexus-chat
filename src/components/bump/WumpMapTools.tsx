@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Bike, Bookmark, Car, ChevronDown, Footprints, Loader2, MapPin, Music2, Navigation, Search, User, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, Bike, Bookmark, Car, ChevronDown, Footprints, Loader2, MapPin, Music2, Navigation, Search, User, Volume2, VolumeX, X } from "lucide-react";
 import type { LMap, LeafletNS } from "@/lib/geo";
 import { NEARBY_CATS, externalMapsUrl, fmtDistance, fmtDuration, getRoute, nearbyPlaces, searchPlaces, type NearbyCat, type WumpPoi, type WumpRoute, type WumpSearchResult } from "@/lib/wumpMapApi";
 import { wumpGeocode, wumpPlaceShort } from "@/lib/wumpGeocode";
@@ -9,13 +9,16 @@ import { loadRecents, rememberSearch, type RecentSearch } from "@/lib/wumpRecent
 import { wumpCardMessage, type WumpCard } from "@/lib/wumpCard";
 import { sendMessage } from "@/lib/data";
 import { supabase } from "@/lib/supabase";
-import { startHeading, pingHeading, addCheckin } from "@/lib/wumpLive";
-import { wumpCreateMeetup, wumpRsvp } from "@/lib/wumpTogether";
+import { startHeading, pingHeading, addCheckin, myCheckins, type CheckIn } from "@/lib/wumpLive";
+import { wumpCreateMeetup, wumpRsvp, wumpSetPlaceWatch } from "@/lib/wumpTogether";
 import { useApp, toast } from "@/store/app";
 import { cn } from "@/lib/utils";
 import { useCarMode } from "@/lib/useCarMode";
 import { arrivalCharge, arrivalMessage, chargerRadiusMeters } from "@/lib/wumpTesla";
-import { bumpSearchPeople, bumpSearchSongs, bumpSetSong, type BumpPerson, type BumpSong } from "@/lib/bump";
+import { bumpGroupMembers, bumpListGroups, bumpSearchPeople, bumpSearchSongs, bumpSetSong, type BumpPerson, type BumpSong, type WumpGroup } from "@/lib/bump";
+import type { WumpSavedPlace } from "@/lib/wumpPlaces";
+import { etaMinutes, haversineMeters, placeBusyHint } from "@/lib/wumpCyber";
+import { loadPlaceNote, placeNoteKey, savePlaceNote } from "@/lib/wumpPlaceNotes";
 import Avatar from "@/components/ui/Avatar";
 import { WumpTrackPlayer } from "./WumpProfileBits";
 import { CyberCatIcon, catMarkerSvg } from "./WumpCyberIcons";
@@ -62,6 +65,7 @@ export default function WumpMapTools({
   onOpenPerson,
   onFocusFriend,
   liveIds = "",
+  savedPlaces = [],
 }: {
   mapRef: React.RefObject<LMap | null>;
   LRef: React.RefObject<LeafletNS | null>;
@@ -76,6 +80,8 @@ export default function WumpMapTools({
   onFocusFriend?: (id: string) => void;
   /** comma-joined ids of people whose pin is on the map */
   liveIds?: string;
+  /** My saved places (for Home/Work chips, place notes and busy hints). */
+  savedPlaces?: WumpSavedPlace[];
 }) {
   const [scope, setScope] = useState<Scope>("places");
   const [people, setPeople] = useState<BumpPerson[]>([]);
@@ -103,9 +109,30 @@ export default function WumpMapTools({
   const [saving, setSaving] = useState(false);
   const [stops, setStops] = useState<MapPlace[]>([]);
   const [recent, setRecent] = useState<RecentSearch[]>([]);
-  const [shareOpen, setShareOpen] = useState<"chat" | "meetup" | null>(null);
+  const [shareOpen, setShareOpen] = useState<"chat" | "meetup" | "eta" | "group" | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [shareBusy, setShareBusy] = useState(false);
+  // v1.66.0: voice prompts, avoid options, place notes, busy hint, groups
+  const [voiceOn, setVoiceOn] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("nexus.wump.voiceprompts") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [avoid, setAvoid] = useState<("tolls" | "highways")[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("nexus.wump.avoid") || "[]") as ("tolls" | "highways")[];
+    } catch {
+      return [];
+    }
+  });
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
+  const [noteTick, setNoteTick] = useState(0);
+  const [myCheckinRows, setMyCheckinRows] = useState<CheckIn[]>([]);
+  const [groups, setGroups] = useState<WumpGroup[] | null>(null);
+  const spokenStep = useRef(-1);
+  const spokenArrival = useRef(false);
   const meId = useApp((s) => s.userId);
   const friendships = useApp((s) => s.friendships);
   const profiles = useApp((s) => s.profiles);
@@ -299,35 +326,159 @@ export default function WumpMapTools({
   }, []);
 
   const carOrigin = (): [number, number] | null => (fromCar && tesla ? [tesla.lat, tesla.lng] : null);
-  const directions = async (m: Mode = mode, origin = carOrigin() ?? me ?? center()) => {
-    if (!sel) return;
+
+  /** Voice prompts (v1.66.0): spoken turn cues via speechSynthesis, off by default. */
+  const speak = (text: string) => {
+    try {
+      if (!voiceOn || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = 1.02;
+      window.speechSynthesis.speak(u);
+    } catch {
+      /* speech unavailable — stay silent */
+    }
+  };
+
+  /** Paint a route + reset the guide. Shared by directions() and alternative-route picks. */
+  const applyRoute = (r: WumpRoute, m: Mode) => {
+    hintRef.current = 0;
+    navDrag.current = false;
+    rerouteAt.current = Date.now();
+    spokenStep.current = -1;
+    spokenArrival.current = false;
+    paintRoute(r.coords, m, r.steps);
+    const path = pathRef.current;
+    if (path) {
+      const starts = stepStarts(r.steps, path.total);
+      const next = upcoming(r.steps, starts, 0, path.total);
+      const left = remaining(r.distance, r.duration, 0);
+      setGuide({ text: next.text, distance: next.distance, remainM: left.meters, remainS: left.seconds, index: next.index });
+    }
+    setRoute(r);
+  };
+
+  const directions = async (m: Mode = mode, origin = carOrigin() ?? me ?? center(), viaOverride?: MapPlace[], targetOverride?: MapPlace) => {
+    const target = targetOverride ?? sel;
+    if (!target) return;
     const from = origin;
     if (!from) return setErr(tesla ? "Choose From car, or allow location for directions" : "Allow location for directions — no need to go Live");
     setMode(m);
     setRouteBusy(true);
     setErr(null);
     try {
-      const via = stops.map((s) => [s.lat, s.lng] as [number, number]);
-      const r = await getRoute(from, [sel.lat, sel.lng], m, via);
+      const viaPlaces = viaOverride ?? stops;
+      const via = viaPlaces.map((s) => [s.lat, s.lng] as [number, number]);
+      const r = await getRoute(from, [target.lat, target.lng], m, via, {
+        alts: m === "drive" && via.length === 0,
+        avoid: m === "drive" ? avoid : [],
+      });
       const map = mapRef.current;
-      hintRef.current = 0;
-      navDrag.current = false;
-      rerouteAt.current = Date.now();
-      paintRoute(r.coords, m, r.steps);
-      const path = pathRef.current;
-      if (path) {
-        const starts = stepStarts(r.steps, path.total);
-        const next = upcoming(r.steps, starts, 0, path.total);
-        const left = remaining(r.distance, r.duration, 0);
-        setGuide({ text: next.text, distance: next.distance, remainM: left.meters, remainS: left.seconds, index: next.index });
-      }
+      applyRoute(r, m);
       if (map) map.fitBounds(r.coords, { padding: { top: 88, bottom: 300, left: 36, right: 56 }, maxZoom: 16 });
       window.dispatchEvent(new CustomEvent("wump-route-camera", { detail: { follow: false } }));
-      setRoute(r);
+      speak(`Route to ${target.name}. ${fmtDuration(r.duration)}, ${fmtDistance(r.distance)}.`);
     } catch (e) {
       setErr((e as Error).message);
     }
     setRouteBusy(false);
+  };
+
+  /** Swap the active route for one of its alternatives (v1.66.0). */
+  const pickAlt = (i: number) => {
+    if (!route?.alts?.length) return;
+    const alt = route.alts[i];
+    if (!alt) return;
+    const mainAsAlt = { distance: route.distance, duration: route.duration, coords: route.coords, steps: route.steps };
+    applyRoute(
+      { ...route, distance: alt.distance, duration: alt.duration, coords: alt.coords, steps: alt.steps, alts: [mainAsAlt, ...route.alts.filter((_, j) => j !== i)] },
+      route.mode,
+    );
+  };
+
+  const toggleAvoid = (a: "tolls" | "highways") => {
+    const next = avoid.includes(a) ? avoid.filter((x) => x !== a) : [...avoid, a];
+    setAvoid(next);
+    try {
+      localStorage.setItem("nexus.wump.avoid", JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+    if (route?.mode === "drive") void directions("drive", carOrigin() ?? me ?? center(), stops);
+  };
+
+  /** Reorder a multi-stop plan and re-route (v1.66.0). */
+  const moveStop = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= stops.length) return;
+    const next = [...stops];
+    [next[i], next[j]] = [next[j], next[i]];
+    setStops(next);
+    if (route) void directions(mode, carOrigin() ?? me ?? center(), next);
+  };
+
+  const toggleVoice = () => {
+    const next = !voiceOn;
+    setVoiceOn(next);
+    try {
+      localStorage.setItem("nexus.wump.voiceprompts", next ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+    if (!next) {
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {
+        /* ignore */
+      }
+    }
+  };
+
+  // Spoken turn cues while navigating (v1.66.0).
+  useEffect(() => {
+    if (!voiceOn || !route || !guide) return;
+    if (guide.index !== spokenStep.current) {
+      spokenStep.current = guide.index;
+      speak(`In ${fmtDistance(guide.distance)}, ${guide.text.charAt(0).toLowerCase()}${guide.text.slice(1)}`);
+    }
+    if (guide.remainM < 20 && !spokenArrival.current) {
+      spokenArrival.current = true;
+      speak("You have arrived");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guide, voiceOn, route]);
+
+  // My check-ins, loaded once, for the place busy hint (v1.66.0).
+  const checkinsLoaded = useRef(false);
+  useEffect(() => {
+    if (!sel || checkinsLoaded.current) return;
+    checkinsLoaded.current = true;
+    void myCheckins().then(setMyCheckinRows).catch(() => setMyCheckinRows([]));
+  }, [sel]);
+
+  const matchedSaved = sel ? (savedPlaces.find((p) => p.id === sel.id) ?? savedPlaces.find((p) => haversineMeters(p.lat, p.lng, sel.lat, sel.lng) < 40) ?? null) : null;
+  const noteKey = sel ? placeNoteKey(matchedSaved ?? { id: sel.id, lat: sel.lat, lng: sel.lng }) : "";
+  const placeNote = noteKey ? loadPlaceNote(noteKey) : "";
+  void noteTick; // re-read the note after a save bumps the tick
+  const busyHint = sel && myCheckinRows.length ? placeBusyHint(myCheckinRows, sel.lat, sel.lng) : null;
+  const [roleState, setRoleState] = useState<{ id: string; role: "home" | "work" | "school" | null } | null>(null);
+  const matchedRole = matchedSaved ? (roleState?.id === matchedSaved.id ? roleState.role : (matchedSaved.role ?? null)) : null;
+  const setMatchedRole = async (role: "home" | "work" | "school" | null) => {
+    if (!matchedSaved) return;
+    const row = await wumpSetPlaceWatch({
+      placeId: matchedSaved.id,
+      role,
+      arrive: matchedSaved.alert_arrive ?? false,
+      leave: matchedSaved.alert_leave ?? false,
+      share: matchedSaved.share_moves ?? false,
+      radiusM: matchedSaved.alert_radius_m ?? 150,
+    });
+    if (row) {
+      setRoleState({ id: matchedSaved.id, role });
+      toast(role ? `Saved as your ${role} place` : "Place role cleared", "success");
+    } else {
+      toast("Couldn't update that place", "error");
+    }
   };
 
   useEffect(() => {
@@ -456,6 +607,52 @@ export default function WumpMapTools({
     setShareBusy(false);
     setShareOpen(null);
   }
+
+  /** ETA share card (v1.66.0): a plain ETA text into the picked chats, via the normal send path. */
+  async function sendEta() {
+    if (!sel || !route) return;
+    const etaClock = new Date(Date.now() + route.duration * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const text = `🚗 Heading to ${sel.name} — ETA ${etaClock} (${fmtDuration(route.duration)} · ${fmtDistance(route.distance)}${stops.length ? ` · via ${stops.length} stop${stops.length > 1 ? "s" : ""}` : ""})`;
+    setShareBusy(true);
+    let n = 0;
+    for (const id of picked) {
+      const { data: conv, error } = await supabase.rpc("get_or_create_dm", { p_user: id });
+      if (error || !conv) continue;
+      try {
+        await sendMessage(conv as string, text);
+        n += 1;
+      } catch {
+        /* this friend is skipped */
+      }
+    }
+    setShareBusy(false);
+    setShareOpen(null);
+    toast(n ? `ETA sent to ${n} chat${n === 1 ? "" : "s"}` : "Couldn't send", n ? "success" : "error");
+  }
+
+  /** Group destination pin (v1.66.0): a meetup at this place, inviting a whole Wump group. */
+  async function makeGroupDestination(g: WumpGroup) {
+    if (!sel) return;
+    setShareBusy(true);
+    const members = await bumpGroupMembers(g.id).catch(() => [] as { user_id: string }[]);
+    const invite = members.map((m) => m.user_id).filter((id) => id !== meId);
+    const row = await wumpCreateMeetup({
+      title: sel.name,
+      lat: sel.lat,
+      lng: sel.lng,
+      placeName: sel.address || sel.name,
+      invite,
+    });
+    setShareBusy(false);
+    setShareOpen(null);
+    toast(row ? `Destination shared with ${g.name} — it lands as a meetup pin for the group` : "Couldn't share the destination", row ? "success" : "error");
+  }
+
+  useEffect(() => {
+    if (shareOpen === "group" && groups === null) {
+      void bumpListGroups().then(setGroups).catch(() => setGroups([]));
+    }
+  }, [shareOpen, groups]);
 
   if (!ready) return null;
   return (
@@ -611,6 +808,44 @@ export default function WumpMapTools({
           ))}
         </div>
         {err && <div className="mt-1 inline-block rounded-xl bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold text-white">{err}</div>}
+        {/* Home / Work one-tap directions + recent places (v1.66.0) */}
+        {(savedPlaces.some((p) => p.role === "home" || p.role === "work") || recent.some((r) => r.lat != null && r.lng != null)) && (
+          <div className="mt-1.5 flex gap-1.5 overflow-x-auto pr-1 pb-1 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent_100%)]">
+            {savedPlaces
+              .filter((p) => p.role === "home" || p.role === "work")
+              .map((p) => {
+                const d = me ? haversineMeters(me[0], me[1], p.lat, p.lng) : null;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      const target: MapPlace = { id: p.id, name: p.name, address: p.locality, kind: null, lat: p.lat, lng: p.lng };
+                      select(target);
+                      void directions(mode, carOrigin() ?? me ?? center(), stops, target);
+                    }}
+                    className="flex shrink-0 items-center gap-1 rounded-full bg-[#100c18]/90 px-2.5 py-1 text-[11px] font-bold text-white shadow ring-1 ring-white/15 backdrop-blur"
+                  >
+                    {p.role === "home" ? "🏠" : "💼"} {p.role === "home" ? "Home" : "Work"}
+                    {d != null && <span className="font-semibold text-[#7af6ff]">~{etaMinutes(d)} min est.</span>}
+                  </button>
+                );
+              })}
+            {recent
+              .filter((r) => r.lat != null && r.lng != null)
+              .slice(0, 6)
+              .map((r) => (
+                <button
+                  key={`recent-${r.at}`}
+                  type="button"
+                  onClick={() => select({ id: `recent-${r.at}`, name: r.name || r.query, address: null, kind: null, lat: r.lat as number, lng: r.lng as number })}
+                  className="flex shrink-0 items-center gap-1 rounded-full bg-white/85 px-2.5 py-1 text-[11px] font-bold text-slate-700 shadow ring-1 ring-black/5 backdrop-blur"
+                >
+                  🕘 <span className="max-w-28 truncate">{r.name || r.query}</span>
+                </button>
+              ))}
+          </div>
+        )}
       </div>
 
       {/* selected place / route card */}
@@ -628,6 +863,62 @@ export default function WumpMapTools({
             </button>
           </div>
 
+          {/* Place details: busy hint, private note, Home/Work role (v1.66.0) */}
+          {(busyHint || matchedSaved || placeNote || noteDraft !== null) && (
+            <div className="space-y-1.5 px-3.5 pb-2">
+              {busyHint && (
+                <p className="rounded-lg bg-violet-400/15 px-2 py-1 text-[11px] font-semibold text-violet-200 ring-1 ring-violet-300/20">
+                  🕐 From your check-ins: {busyHint.visits} visit{busyHint.visits === 1 ? "" : "s"} here
+                  {busyHint.peakHour != null ? ` · you usually go around ${String(busyHint.peakHour).padStart(2, "0")}:00` : ""}
+                </p>
+              )}
+              {noteDraft === null ? (
+                <button type="button" onClick={() => setNoteDraft(placeNote)} className="block w-full rounded-lg bg-white/5 px-2 py-1 text-left text-[11px] font-semibold text-white/75 ring-1 ring-white/10">
+                  {placeNote ? `📝 ${placeNote}` : "📝 Add a private note (only on this device)"}
+                </button>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    autoFocus
+                    value={noteDraft}
+                    onChange={(e) => setNoteDraft(e.target.value.slice(0, 280))}
+                    placeholder="Gate code, best table, parking tip…"
+                    className="min-w-0 flex-1 rounded-lg bg-white/10 px-2 py-1.5 text-[11px] font-semibold text-white outline-none ring-1 ring-white/20 placeholder:text-white/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      savePlaceNote(noteKey, noteDraft);
+                      setNoteDraft(null);
+                      setNoteTick((t) => t + 1);
+                    }}
+                    className="rounded-lg bg-[#00e5ff] px-2.5 py-1.5 text-[11px] font-black text-[#041018]"
+                  >
+                    Save
+                  </button>
+                  <button type="button" onClick={() => setNoteDraft(null)} className="rounded-lg bg-white/10 px-2 py-1.5 text-[11px] font-bold text-white/70">
+                    Cancel
+                  </button>
+                </div>
+              )}
+              {matchedSaved && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold tracking-wide text-white/45 uppercase">This place is my</span>
+                  {(["home", "work", "school"] as const).map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => void setMatchedRole(matchedRole === r ? null : r)}
+                      className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold", matchedRole === r ? "bg-[#00e5ff] text-[#041018]" : "bg-white/10 text-white/70")}
+                    >
+                      {r === "home" ? "🏠 Home" : r === "work" ? "💼 Work" : "🎓 School"}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {route && (
             <div className="border-t border-white/10 px-3.5 py-2.5">
               {guide && (
@@ -644,7 +935,50 @@ export default function WumpMapTools({
                 <button onClick={() => setSteps((s) => !s)} className="ml-auto flex items-center gap-0.5 text-[11px] font-bold text-[#7af6ff]">
                   Steps <ChevronDown className={cn("size-3.5 transition", steps && "rotate-180")} />
                 </button>
+                <button
+                  type="button"
+                  onClick={toggleVoice}
+                  aria-pressed={voiceOn}
+                  title={voiceOn ? "Voice prompts on — tap to mute" : "Voice prompts (spoken turn cues)"}
+                  className={cn("grid size-6 shrink-0 place-items-center rounded-full", voiceOn ? "bg-[#00e5ff] text-[#041018]" : "bg-white/10 text-white/70")}
+                >
+                  {voiceOn ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5" />}
+                </button>
               </div>
+              {/* alternative routes (v1.66.0) */}
+              {route.alts && route.alts.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white">This route · {fmtDuration(route.duration)}</span>
+                  {route.alts.map((alt, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => pickAlt(i)}
+                      className="rounded-full bg-white/5 px-2.5 py-1 text-[11px] font-bold text-[#7af6ff] ring-1 ring-white/15 transition hover:bg-white/10"
+                    >
+                      Alt {i + 1} · {fmtDuration(alt.duration)} · {fmtDistance(alt.distance)}
+                      {alt.duration < route.duration ? " · faster" : alt.duration > route.duration ? " · slower" : ""}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {/* avoid options, drive only (v1.66.0) */}
+              {route.mode === "drive" && (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {(["tolls", "highways"] as const).map((a) => (
+                    <button
+                      key={a}
+                      type="button"
+                      aria-pressed={avoid.includes(a)}
+                      onClick={() => toggleAvoid(a)}
+                      className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 transition", avoid.includes(a) ? "bg-[#ff2bd6]/25 text-[#ffd7f6] ring-[#ff2bd6]/50" : "bg-white/5 text-white/60 ring-white/15")}
+                    >
+                      Avoid {a}
+                    </button>
+                  ))}
+                  {route.avoidNote && <span className="text-[10px] leading-snug text-amber-200/90">{route.avoidNote}</span>}
+                </div>
+              )}
               {fromCar && tesla ? <p className={cn("mt-1 font-bold text-white/80", car ? "text-base" : "text-xs")}>{arrivalMessage(arrivalCharge(tesla.rangeKm, tesla.battery, route.distance))}</p> : null}
               {!steps && (
                 <ol className="mt-2 space-y-1 text-[12px] text-white/85">
@@ -715,16 +1049,51 @@ export default function WumpMapTools({
               <ArrowUpRight className="size-4" />
             </a>
           </div>
+          {stops.length > 0 && (
+            <ul className="space-y-1 border-t border-slate-100 px-3 py-2">
+              {stops.map((s, i) => (
+                <li key={`${s.id}-${i}`} className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                  <span className="grid size-4 shrink-0 place-items-center rounded-full bg-sky-100 text-[9px] font-black text-sky-700">{i + 1}</span>
+                  <span className="min-w-0 flex-1 truncate">{s.name}</span>
+                  <button type="button" aria-label="Move stop up" disabled={i === 0} onClick={() => moveStop(i, -1)} className="p-0.5 text-slate-400 disabled:opacity-25">
+                    <ArrowUp className="size-3.5" />
+                  </button>
+                  <button type="button" aria-label="Move stop down" disabled={i === stops.length - 1} onClick={() => moveStop(i, 1)} className="p-0.5 text-slate-400 disabled:opacity-25">
+                    <ArrowDown className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Remove stop"
+                    onClick={() => {
+                      const next = stops.filter((_, j) => j !== i);
+                      setStops(next);
+                      if (route) void directions(mode, carOrigin() ?? me ?? center(), next);
+                    }}
+                    className="p-0.5 text-slate-400"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="flex flex-wrap gap-1.5 border-t border-slate-100 px-3 py-2">
             <button
               type="button"
-              onClick={() => setStops((cur) => (cur.some((s) => s.id === sel.id) ? cur : [...cur, sel].slice(0, 6)))}
+              onClick={() => setStops((cur) => (cur.some((s) => s.id === sel.id) || cur.length >= 4 ? cur : [...cur, sel]))}
               className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-700"
             >
-              Add stop{stops.length ? ` · ${stops.length}` : ""}
+              Add stop{stops.length ? ` · ${stops.length}/4` : ""}
             </button>
             {stops.length > 0 && (
-              <button type="button" onClick={() => setStops([])} className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-500">
+              <button
+                type="button"
+                onClick={() => {
+                  setStops([]);
+                  if (route) void directions(mode, carOrigin() ?? me ?? center(), []);
+                }}
+                className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-500"
+              >
                 Clear stops
               </button>
             )}
@@ -736,6 +1105,12 @@ export default function WumpMapTools({
             </button>
             <button type="button" onClick={() => setShareOpen(shareOpen === "meetup" ? null : "meetup")} className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700">
               Meetup
+            </button>
+            <button type="button" disabled={!route} onClick={() => setShareOpen(shareOpen === "eta" ? null : "eta")} className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 disabled:opacity-40">
+              Share ETA
+            </button>
+            <button type="button" onClick={() => setShareOpen(shareOpen === "group" ? null : "group")} className="rounded-full bg-fuchsia-50 px-2.5 py-1 text-[11px] font-bold text-fuchsia-700">
+              Group destination
             </button>
             <button
               type="button"
@@ -752,9 +1127,33 @@ export default function WumpMapTools({
               Check in
             </button>
           </div>
-          {shareOpen && (
+          {shareOpen === "group" && (
             <div className="border-t border-slate-100 px-3 py-2">
-              <div className="mb-1 text-[10px] font-bold tracking-wide text-slate-400 uppercase">{shareOpen === "chat" ? "Send this card to a friend" : "Invite friends to this meetup"}</div>
+              <div className="mb-1 text-[10px] font-bold tracking-wide text-slate-400 uppercase">Share this destination with a group</div>
+              {groups === null ? (
+                <p className="text-[11px] text-slate-500">Loading groups…</p>
+              ) : !groups.length ? (
+                <p className="text-[11px] text-slate-500">No Wump groups yet — create one from the Groups tab first.</p>
+              ) : (
+                <ul className="max-h-28 space-y-1 overflow-y-auto">
+                  {groups.map((g) => (
+                    <li key={g.id}>
+                      <button type="button" disabled={shareBusy} onClick={() => void makeGroupDestination(g)} className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                        <span className="truncate">{g.name}</span>
+                        <span className="text-slate-400">pin it →</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-1 text-[10px] text-slate-400">The destination lands as a meetup pin for everyone in the group.</p>
+            </div>
+          )}
+          {shareOpen && shareOpen !== "group" && (
+            <div className="border-t border-slate-100 px-3 py-2">
+              <div className="mb-1 text-[10px] font-bold tracking-wide text-slate-400 uppercase">
+                {shareOpen === "chat" ? "Send this card to a friend" : shareOpen === "eta" ? "Send your ETA to a friend" : "Invite friends to this meetup"}
+              </div>
               {!friends.length ? (
                 <p className="text-[11px] text-slate-500">Add friends first. Only people you already share with can be invited.</p>
               ) : (
@@ -780,8 +1179,13 @@ export default function WumpMapTools({
                   ))}
                 </ul>
               )}
-              <button type="button" disabled={shareBusy || !picked.size} onClick={() => void (shareOpen === "chat" ? sendCard() : makeMeetup())} className="mt-2 w-full rounded-xl bg-slate-900 py-2 text-xs font-bold text-white disabled:opacity-40">
-                {shareBusy ? "Sending…" : shareOpen === "chat" ? "Send card" : "Create meetup"}
+              <button
+                type="button"
+                disabled={shareBusy || !picked.size}
+                onClick={() => void (shareOpen === "chat" ? sendCard() : shareOpen === "eta" ? sendEta() : makeMeetup())}
+                className="mt-2 w-full rounded-xl bg-slate-900 py-2 text-xs font-bold text-white disabled:opacity-40"
+              >
+                {shareBusy ? "Sending…" : shareOpen === "chat" ? "Send card" : shareOpen === "eta" ? "Send ETA" : "Create meetup"}
               </button>
             </div>
           )}

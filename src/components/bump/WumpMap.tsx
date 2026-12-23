@@ -286,6 +286,19 @@ export default function WumpMap({
     return cyberToMapStyle(effectiveCyberStyle(loadCyberSettings()));
   });
   const [cyberStyle, setCyberStyle] = useState<CyberStyle>(() => effectiveCyberStyle(loadCyberSettings()));
+  // Accessibility (v1.66.0): larger pins + high-contrast labels from the cyber settings sheet.
+  const [cyberA11y, setCyberA11y] = useState(() => {
+    const s = loadCyberSettings();
+    return { large: !!s.largePins, contrast: !!s.contrastLabels };
+  });
+  useEffect(() => {
+    const onSettings = () => {
+      const s = loadCyberSettings();
+      setCyberA11y({ large: !!s.largePins, contrast: !!s.contrastLabels });
+    };
+    window.addEventListener("wump-cyber-settings", onSettings);
+    return () => window.removeEventListener("wump-cyber-settings", onSettings);
+  }, []);
   const [quickMenu, setQuickMenu] = useState<{ lat: number; lng: number } | null>(null);
   const beaconMark = useRef<MarkerHandle | null>(null);
   const beaconTimerRef = useRef<number | null>(null);
@@ -693,7 +706,7 @@ export default function WumpMap({
       want.add(id);
       // Heading jitter → only re-render the icon when it turns ≥ 6°
       const heading = opts.heading != null && Number.isFinite(opts.heading) ? Math.round(opts.heading / 6) * 6 : null;
-      const o = { ...opts, heading };
+      const o = { ...opts, heading, large: opts.large || cyberA11y.large, contrast: cyberA11y.contrast };
       const key = JSON.stringify(o);
       const existing = markersRef.current.get(id);
       if (existing?.setLatLng) {
@@ -1006,6 +1019,7 @@ export default function WumpMap({
     withId,
     look.arrow,
     theme.pin,
+    cyberA11y,
     layers.friends,
     layers.saved,
     layers.find,
@@ -1707,6 +1721,7 @@ export default function WumpMap({
         onOpenPerson={onOpenPerson}
         onFocusFriend={(id) => focusFriend(id)}
         liveIds={nearbyKey}
+        savedPlaces={savedPlaces}
       />
 
       {/* live friends rail — tap to go "Live with" them */}
@@ -2071,6 +2086,20 @@ export default function WumpMap({
               }}
             >
               📍 Place info
+            </button>
+            <button
+              type="button"
+              className="rounded-xl bg-white/10 px-2 py-2 text-left"
+              onClick={() => {
+                const text = `${quickMenu.lat.toFixed(6)}, ${quickMenu.lng.toFixed(6)}`;
+                setQuickMenu(null);
+                void navigator.clipboard
+                  ?.writeText(text)
+                  .then(() => toast(`Coordinates copied: ${text}`, "success"))
+                  .catch(() => toast(text, "info"));
+              }}
+            >
+              📋 Copy coordinates
             </button>
             <button
               type="button"

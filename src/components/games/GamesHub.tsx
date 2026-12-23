@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ExternalLink, Gamepad2, Maximize, Minimize, Play, Search, Star, Swords, Trophy } from "lucide-react";
 import { useApp } from "@/store/app";
-import { isSoloScoreGame, leaderboard, localBest, saveLocalBest, submitScore, type GameId, type Row, type SoloScoreGame } from "@/lib/games";
+import { friendsWeeklyLeaderboard, isSoloScoreGame, leaderboard, localBest, saveLocalBest, submitScore, type GameId, type Row, type SoloScoreGame } from "@/lib/games";
 import { resolveScoreChallenge } from "@/lib/scoreChallenges";
 import { cn } from "@/lib/utils";
 import LanguagePicker from "@/components/LanguagePicker";
@@ -547,6 +547,15 @@ function GameScreen({ id, onBack, mobile }: { id: GameId; onBack: () => void; mo
   const loadBoard = useCallback(() => void leaderboard(id).then(setRows), [id]);
   useEffect(loadBoard, [loadBoard]);
 
+  // Friends · this week board (v1.66.0)
+  const [boardScope, setBoardScope] = useState<"global" | "friends">("global");
+  const [friendRows, setFriendRows] = useState<Row[]>([]);
+  useEffect(() => {
+    if (boardScope !== "friends") return;
+    void friendsWeeklyLeaderboard(id).then(setFriendRows);
+  }, [boardScope, id, rows]);
+  const shownRows = boardScope === "friends" ? friendRows : rows;
+
   const onScore = useCallback((s: number) => {
     live.current = s;
   }, []);
@@ -664,11 +673,28 @@ function GameScreen({ id, onBack, mobile }: { id: GameId; onBack: () => void; mo
         <aside className={cn("shrink-0 border-white/10 bg-[#0d0d16] lg:w-72 lg:border-l", session > 0 && result === null ? "hidden lg:block" : "block")}>
           <div className="flex items-center gap-2 p-3 font-bold">
             <Trophy className="size-4 text-[#ffd400]" /> Leaderboard
-            {myRank >= 0 && <span className="ml-auto text-xs font-normal text-white/60">you're #{myRank + 1}</span>}
+            {myRank >= 0 && boardScope === "global" && <span className="ml-auto text-xs font-normal text-white/60">you're #{myRank + 1}</span>}
+          </div>
+          <div className="flex gap-1 px-3 pb-2">
+            {(
+              [
+                ["global", "Global · all time"],
+                ["friends", "Friends · this week"],
+              ] as const
+            ).map(([scope, label]) => (
+              <button
+                key={scope}
+                type="button"
+                onClick={() => setBoardScope(scope)}
+                className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold", boardScope === scope ? "bg-white text-black" : "bg-white/10 text-white/70")}
+              >
+                {label}
+              </button>
+            ))}
           </div>
           <div className="max-h-64 overflow-y-auto px-2 pb-3 lg:max-h-none">
-            {rows.length === 0 && <p className="px-2 text-sm text-white/50">No scores yet — be the first.</p>}
-            {rows.map((r, i) => (
+            {shownRows.length === 0 && <p className="px-2 text-sm text-white/50">{boardScope === "friends" ? "No scores from you or your friends yet this week — set one!" : "No scores yet — be the first."}</p>}
+            {shownRows.map((r, i) => (
               <div key={r.user_id} className={cn("flex items-center gap-2 rounded-lg px-2 py-1.5", r.user_id === me && "bg-white/10")}>
                 <span className={cn("w-6 text-center text-sm font-bold", i === 0 ? "text-[#ffd400]" : i === 1 ? "text-[#c0c0c0]" : i === 2 ? "text-[#cd7f32]" : "text-white/50")}>{i + 1}</span>
                 <Avatar userId={r.user_id} size={24} plain />

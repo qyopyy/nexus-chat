@@ -5,15 +5,19 @@ import { getJson, wumpJson, type WumpRoute } from "@/lib/wumpApi";
 import {
   decodePolyline,
   maneuverText,
+  orsAvoidFeatures,
   orsProfile,
   osrmUrl,
+  parseAvoid,
   parseLatLngPair,
   parseVia,
   pickRouteProvider,
   routeStops,
+  valhallaAvoidOptions,
   valhallaCosting,
   valhallaEndpoint,
   type LatLng,
+  type RouteAvoid,
   type RouteMode,
   type RouteProvider,
 } from "@/lib/wumpRoutePlan";
@@ -74,7 +78,7 @@ async function fromOsrm(stops: LatLng[], mode: RouteMode, alternatives = false):
   return alternatives && all.length > 1 ? { ...main, alts: all.slice(1, 4).map(build) } : main;
 }
 
-async function fromOrs(stops: LatLng[], mode: RouteMode): Promise<{ distance: number; duration: number; coords: LatLng[]; steps: Step[] }> {
+async function fromOrs(stops: LatLng[], mode: RouteMode, avoid: RouteAvoid[] = []): Promise<{ distance: number; duration: number; coords: LatLng[]; steps: Step[] }> {
   const key = process.env.OPENROUTESERVICE_API_KEY || "";
   type Ors = {
     features?: {
@@ -82,12 +86,16 @@ async function fromOrs(stops: LatLng[], mode: RouteMode): Promise<{ distance: nu
       geometry?: { coordinates: [number, number][] };
     }[];
   };
+  const avoidFeatures = orsAvoidFeatures(avoid);
   const j = await getJson<Ors>(
     `https://api.openrouteservice.org/v2/directions/${orsProfile(mode)}/geojson`,
     {
       method: "POST",
       headers: { Authorization: key, "Content-Type": "application/json" },
-      body: JSON.stringify({ coordinates: stops.map(([lat, lng]) => [lng, lat]) }),
+      body: JSON.stringify({
+        coordinates: stops.map(([lat, lng]) => [lng, lat]),
+        ...(avoidFeatures.length ? { options: { avoid_features: avoidFeatures } } : {}),
+      }),
     },
     14_000,
   );
@@ -114,7 +122,7 @@ async function fromOrs(stops: LatLng[], mode: RouteMode): Promise<{ distance: nu
   };
 }
 
-async function fromValhalla(stops: LatLng[], mode: RouteMode): Promise<{ distance: number; duration: number; coords: LatLng[]; steps: Step[] }> {
+async function fromValhalla(stops: LatLng[], mode: RouteMode, avoid: RouteAvoid[] = []): Promise<{ distance: number; duration: number; coords: LatLng[]; steps: Step[] }> {
   const base = process.env.VALHALLA_URL || "";
   const key = process.env.VALHALLA_API_KEY || "";
   type Val = {
@@ -134,6 +142,7 @@ async function fromValhalla(stops: LatLng[], mode: RouteMode): Promise<{ distanc
         locations: stops.map(([lat, lng]) => ({ lat, lon: lng })),
         costing: valhallaCosting(mode),
         units: "kilometers",
+        ...(avoid.length && mode === "drive" ? { costing_options: { auto: valhallaAvoidOptions(avoid) } } : {}),
       }),
     },
     14_000,
@@ -170,12 +179,21 @@ export async function GET(req: NextRequest) {
   if (stops.length < 2) return wumpJson({ error: "Pick two different points" }, 400);
   const provider = envProvider();
   const alts = req.nextUrl.searchParams.get("alts") === "1" && provider === "osrm" && mode === "drive";
-  const key = `${provider}|${mode}|${alts ? "alts|" : ""}${stops.map((p) => p.map((n) => n.toFixed(4)).join(",")).join(";")}`;
+  // Avoid options (v1.66.0): ORS + Valhalla honour them; the public OSRM
+  // routers can't exclude roads, so the response says so honestly instead
+  // of pretending the route avoids anything.
+  const avoid = mode === "drive" ? parseAvoid(req.nextUrl.searchParams.get("avoid")) : [];
+  const key = `${provider}|${mode}|${alts ? "alts|" : ""}${avoid.length ? `avoid=${avoid.join("+")}|` : ""}${stops.map((p) => p.map((n) => n.toFixed(4)).join(",")).join(";")}`;
   const hit = cacheGet<WumpRoute>("wump-route", key, 10 * 60_000);
   if (hit) return wumpJson(hit, 200, 120);
   try {
-    const built = provider === "ors" ? await fromOrs(stops, mode) : provider === "valhalla" ? await fromValhalla(stops, mode) : await fromOsrm(stops, mode, alts);
-    const out: WumpRoute = { mode, provider, ...built };
+    const built = provider === "ors" ? await fromOrs(stops, mode, avoid) : provider === "valhalla" ? await fromValhalla(stops, mode, avoid) : await fromOsrm(stops, mode, alts);
+    const out: WumpRoute = {
+      mode,
+      provider,
+      ...built,
+      ...(avoid.length && provider === "osrm" ? { avoidNote: "Avoid tolls/highways isn't available with the current routing provider — this route may still use them." } : {}),
+    };
     cacheSet("wump-route", key, out);
     return wumpJson(out, 200, 120);
   } catch (err) {

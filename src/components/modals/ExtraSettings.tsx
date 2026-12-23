@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Ban, BellOff, BellRing, Moon, Music, Trash2 } from "lucide-react";
+import { Ban, BellOff, BellRing, Download, MonitorSmartphone, Moon, Music, Trash2 } from "lucide-react";
 import { loadWatchlist, setWatch, setWatchNotify, sp, type SpArtist, type Watch } from "@/lib/music";
 import { toast, useApp } from "@/store/app";
 import { CONNECTION_GROUPS, normalizeLink, platformById } from "@/lib/links";
@@ -427,6 +427,103 @@ export function ArtistAlertsBlock() {
           ))
         )}
       </div>
+    </div>
+  );
+}
+
+/* ───────────── My data: export + devices (v1.66.0) ───────────── */
+
+export function MyDataBlock() {
+  const userId = useApp((s) => s.userId);
+  const [busy, setBusy] = useState(false);
+  const [devices, setDevices] = useState<{ device_id: string; label: string | null; kind: string; platform: string | null; model: string | null; os_name: string | null; last_seen: string | null; battery: number | null; battery_at: string | null }[] | null>(null);
+  const [showDevices, setShowDevices] = useState(false);
+
+  const loadDevices = async () => {
+    if (!userId) return;
+    const { supabase } = await import("@/lib/supabase");
+    const { data } = await supabase
+      .from("nexus_handsets")
+      .select("device_id, label, kind, platform, model, os_name, last_seen, battery, battery_at")
+      .eq("user_id", userId)
+      .order("last_seen", { ascending: false });
+    setDevices((data ?? []) as typeof devices);
+  };
+
+  return (
+    <div className="mt-6 rounded-xl border border-line p-4">
+      <div className="flex items-center gap-2 font-semibold">
+        <Download className="size-4" /> My data
+      </div>
+      <p className="mt-1 text-sm text-sub">
+        Download a JSON file with your profile, settings, folders, scheduled queue, saved messages and Wump places — assembled on this device from your own data.
+      </p>
+      <button
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void import("@/lib/exportMyData")
+            .then(({ exportMyData }) => exportMyData())
+            .then((r) => toast(`Exported: ${r.sections.join(", ")}`, "success"))
+            .catch(() => toast("Export failed — try again", "error"))
+            .finally(() => setBusy(false));
+        }}
+        className="mt-3 rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent/85 disabled:opacity-40"
+      >
+        {busy ? "Preparing…" : "Export my data (JSON)"}
+      </button>
+
+      <div className="mt-5 flex items-center gap-2 font-semibold">
+        <MonitorSmartphone className="size-4" /> My devices
+      </div>
+      <p className="mt-1 text-sm text-sub">
+        Devices Nexus has seen signed in as you (from the handset check-ins Nexus already keeps). This is a device list, not a login-session list — forgetting a device removes its record here; it doesn&apos;t sign that device out.
+      </p>
+      {!showDevices ? (
+        <button
+          onClick={() => {
+            setShowDevices(true);
+            void loadDevices();
+          }}
+          className="mt-3 rounded-md bg-rail px-4 py-2 text-sm font-semibold hover:bg-hover"
+        >
+          Show my devices
+        </button>
+      ) : devices === null ? (
+        <p className="mt-3 text-sm text-sub">Loading…</p>
+      ) : devices.length === 0 ? (
+        <p className="mt-3 text-sm text-sub">No device records yet — they appear after a device checks in.</p>
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {devices.map((d) => (
+            <li key={d.device_id} className="flex items-center gap-3 rounded-xl bg-rail px-3 py-2.5">
+              <span className="text-lg">{d.kind === "phone" ? "📱" : "💻"}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{d.label || d.model || (d.kind === "phone" ? "Phone" : "Computer")}</span>
+                <span className="block truncate text-xs text-sub">
+                  {[d.platform, d.os_name].filter(Boolean).join(" · ")}
+                  {d.last_seen ? ` · last active ${new Date(d.last_seen).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
+                  {typeof d.battery === "number" ? ` · battery ${Math.round(d.battery)}%` : ""}
+                </span>
+              </span>
+              <button
+                onClick={() => {
+                  void import("@/lib/handset")
+                    .then(({ forgetHandset }) => forgetHandset(d.device_id))
+                    .then(() => {
+                      toast("Device record removed", "success");
+                      void loadDevices();
+                    })
+                    .catch(() => toast("Couldn't remove that record", "error"));
+                }}
+                className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-sub hover:bg-hover hover:text-dnd"
+              >
+                Forget
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

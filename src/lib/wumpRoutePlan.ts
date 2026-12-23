@@ -60,6 +60,33 @@ export function osrmUrl(mode: RouteMode, stops: LatLng[], alternatives = false):
   return `${host}/${path}?overview=full&geometries=geojson&steps=true${alternatives ? "&alternatives=3" : ""}`;
 }
 
+/* ---------------- avoid options (v1.66.0) ---------------- */
+
+export type RouteAvoid = "tolls" | "highways";
+
+export function parseAvoid(v: string | null | undefined): RouteAvoid[] {
+  if (!v) return [];
+  const out: RouteAvoid[] = [];
+  for (const bit of v.split(",")) {
+    const b = bit.trim().toLowerCase();
+    if ((b === "tolls" || b === "highways") && !out.includes(b)) out.push(b);
+  }
+  return out.slice(0, 2);
+}
+
+/** OpenRouteService avoid_features values. */
+export function orsAvoidFeatures(avoid: readonly RouteAvoid[]): string[] {
+  return avoid.map((a) => (a === "tolls" ? "tollways" : "highways"));
+}
+
+/** Valhalla auto costing options for the avoid set (0 = avoid as much as possible). */
+export function valhallaAvoidOptions(avoid: readonly RouteAvoid[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (avoid.includes("tolls")) out.use_tolls = 0;
+  if (avoid.includes("highways")) out.use_highways = 0;
+  return out;
+}
+
 export function orsProfile(mode: RouteMode): string {
   if (mode === "walk") return "foot-walking";
   if (mode === "bike") return "cycling-regular";

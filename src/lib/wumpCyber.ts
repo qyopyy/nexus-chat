@@ -15,6 +15,8 @@
  *   wump-cyber-center    detail: { lat, lng, zoom? }
  */
 
+import { formatWumpDistanceCompact, loadWumpUnits } from "./wumpUnits.ts";
+
 export type CyberStyle = "daylight" | "neon-night" | "vice-sunset" | "satellite-neon";
 
 export const CYBER_STYLES: { id: CyberStyle; label: string; blurb: string }[] = [
@@ -30,6 +32,8 @@ export function cyberToMapStyle(style: CyberStyle): "streets" | "dark" | "hybrid
   return style === "satellite-neon" ? "hybrid" : "dark";
 }
 
+export type CyberSoundPack = "neon" | "vice";
+
 export type WumpCyberSettings = {
   style: CyberStyle;
   autoStyle: boolean;
@@ -40,6 +44,14 @@ export type WumpCyberSettings = {
   sound: boolean;
   haptics: boolean;
   autoHideHud: boolean;
+  /** UI sound pack (v1.66.0): Neon = bright sine blips, Vice = warm triangle tones. */
+  soundPack: CyberSoundPack;
+  /** Toast when a friend who is already sharing Live enters a saved place's radius (v1.66.0). */
+  friendAlerts: boolean;
+  /** Accessibility: render map pins at the large size (v1.66.0). */
+  largePins: boolean;
+  /** Accessibility: pin labels get a solid black plate + heavier border (v1.66.0). */
+  contrastLabels: boolean;
 };
 
 export const CYBER_SETTINGS_DEFAULTS: WumpCyberSettings = {
@@ -52,6 +64,10 @@ export const CYBER_SETTINGS_DEFAULTS: WumpCyberSettings = {
   sound: false,
   haptics: true,
   autoHideHud: false,
+  soundPack: "neon",
+  friendAlerts: true,
+  largePins: false,
+  contrastLabels: false,
 };
 
 const SETTINGS_KEY = "nexus.wump.cyber.v1";
@@ -188,8 +204,8 @@ export function formatArea(m2: number): string {
 }
 
 export function formatDistance(m: number): string {
-  if (m >= 1000) return `${(m / 1000).toFixed(m >= 10_000 ? 0 : 1)} km`;
-  return `${Math.round(m)} m`;
+  // Unit-aware since v1.66.0: follows the Wump km/mi setting (default metric).
+  return formatWumpDistanceCompact(m, loadWumpUnits());
 }
 
 export function formatDuration(ms: number): string {
@@ -395,7 +411,7 @@ export function shareViewText(input: { lat: number; lng: number; place?: string 
 
 let audioCtx: AudioContext | null = null;
 
-export function cyberBlip(kind: "pin" | "checkin" | "tap" = "tap"): void {
+export function cyberBlip(kind: "pin" | "checkin" | "tap" = "tap", pack: CyberSoundPack = "neon"): void {
   try {
     if (typeof window === "undefined") return;
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -405,19 +421,185 @@ export function cyberBlip(kind: "pin" | "checkin" | "tap" = "tap"): void {
     if (ctx.state === "suspended") void ctx.resume();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    const freq = kind === "checkin" ? 880 : kind === "pin" ? 620 : 520;
-    osc.type = "sine";
+    // Two packs (v1.66.0): Neon keeps the original bright sine sweep; Vice is
+    // a warmer triangle tone a third lower with a slower glide.
+    const base = kind === "checkin" ? 880 : kind === "pin" ? 620 : 520;
+    const freq = pack === "vice" ? Math.round(base * 0.75) : base;
+    osc.type = pack === "vice" ? "triangle" : "sine";
     osc.frequency.setValueAtTime(freq, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(freq * 1.5, ctx.currentTime + 0.09);
+    osc.frequency.exponentialRampToValueAtTime(freq * (pack === "vice" ? 1.25 : 1.5), ctx.currentTime + (pack === "vice" ? 0.13 : 0.09));
     gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.06, ctx.currentTime + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.14);
+    gain.gain.exponentialRampToValueAtTime(pack === "vice" ? 0.075 : 0.06, ctx.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + (pack === "vice" ? 0.2 : 0.14));
     osc.connect(gain).connect(ctx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + 0.16);
+    osc.stop(ctx.currentTime + (pack === "vice" ? 0.22 : 0.16));
   } catch {
     /* audio unavailable — silent */
   }
+}
+
+/* ---------------- v1.66.0 additions ---------------- */
+
+/** Nearest entry by its `meters` field (live friends arrive pre-distanced from the hub). */
+export function nearestByMeters<T extends { meters: number }>(list: readonly T[]): T | null {
+  let best: T | null = null;
+  for (const item of list) {
+    if (!Number.isFinite(item.meters) || item.meters < 0) continue;
+    if (!best || item.meters < best.meters) best = item;
+  }
+  return best;
+}
+
+export type BusyHint = { visits: number; peakHour: number | null };
+
+/**
+ * "Busy-ness" for a place, derived ONLY from your own check-in history:
+ * how many of your check-ins landed within `radiusM` of the point, and the
+ * hour of day you most often check in there. Labelled as such in the UI —
+ * it is not live crowdedness data.
+ */
+export function placeBusyHint(
+  checkins: readonly { lat: number; lng: number; created_at: string }[],
+  lat: number,
+  lng: number,
+  radiusM = 120,
+): BusyHint | null {
+  const near = checkins.filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng) && haversineMeters(c.lat, c.lng, lat, lng) <= radiusM);
+  if (!near.length) return null;
+  const hours = new Array<number>(24).fill(0);
+  for (const c of near) {
+    const d = new Date(c.created_at);
+    if (Number.isFinite(d.getTime())) hours[d.getHours()] += 1;
+  }
+  let peakHour: number | null = null;
+  let peak = 0;
+  hours.forEach((n, h) => {
+    if (n > peak) {
+      peak = n;
+      peakHour = h;
+    }
+  });
+  return { visits: near.length, peakHour };
+}
+
+/* ---------------- exploration achievements ---------------- */
+
+export const ACHIEVEMENT_MILESTONES = [1, 5, 10, 25, 50] as const;
+const ACHIEVEMENTS_KEY = "nexus.wump.achievements.v1";
+
+export function loadAchievements(): number[] {
+  try {
+    const arr = JSON.parse(localStorage.getItem(ACHIEVEMENTS_KEY) || "[]") as unknown;
+    return Array.isArray(arr) ? arr.filter((n): n is number => typeof n === "number" && (ACHIEVEMENT_MILESTONES as readonly number[]).includes(n)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Milestones at or below `percent` that are not unlocked yet. Pure. */
+export function crossedAchievements(percent: number, unlocked: readonly number[]): number[] {
+  return ACHIEVEMENT_MILESTONES.filter((m) => percent >= m && !unlocked.includes(m));
+}
+
+export function saveAchievements(list: number[]): void {
+  try {
+    localStorage.setItem(ACHIEVEMENTS_KEY, JSON.stringify([...new Set(list)].slice(0, 12)));
+  } catch {
+    /* ignore */
+  }
+}
+
+/* ---------------- Wump Wrapped (monthly, local data only) ---------------- */
+
+export type WrappedStats = {
+  monthKey: string;
+  trips: number;
+  tripDistanceM: number;
+  checkins: number;
+  activeDays: number;
+  topPlace: string | null;
+  topPlaceCount: number;
+};
+
+export function monthKeyOf(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Monthly recap from on-device trips + your check-ins. Pure. */
+export function wrappedStats(
+  trips: readonly Trip[],
+  checkins: readonly { name: string; created_at: string }[],
+  monthKey: string,
+): WrappedStats {
+  const inMonth = (iso: string) => iso.slice(0, 7) === monthKey;
+  const mTrips = trips.filter((t) => monthKeyOf(new Date(t.startedAt)) === monthKey);
+  const mCheckins = checkins.filter((c) => inMonth(c.created_at));
+  const days = new Set<string>();
+  for (const t of mTrips) days.add(new Date(t.startedAt).toISOString().slice(0, 10));
+  for (const c of mCheckins) days.add(c.created_at.slice(0, 10));
+  const counts = new Map<string, number>();
+  for (const c of mCheckins) counts.set(c.name, (counts.get(c.name) ?? 0) + 1);
+  let topPlace: string | null = null;
+  let topPlaceCount = 0;
+  for (const [name, n] of counts) {
+    if (n > topPlaceCount) {
+      topPlace = name;
+      topPlaceCount = n;
+    }
+  }
+  return {
+    monthKey,
+    trips: mTrips.length,
+    tripDistanceM: Math.round(mTrips.reduce((sum, t) => sum + (t.distanceM || 0), 0)),
+    checkins: mCheckins.length,
+    activeDays: days.size,
+    topPlace,
+    topPlaceCount,
+  };
+}
+
+/* ---------------- location timeline ---------------- */
+
+export type TimelineEntry = {
+  id: string;
+  kind: "trip" | "checkin" | "visit";
+  at: number;
+  title: string;
+  detail: string;
+  lat: number | null;
+  lng: number | null;
+  tripPoints?: [number, number][];
+};
+
+/** Merge trips + check-ins + self-written visits into one day-grouped feed. Pure. */
+export function buildTimeline(input: {
+  trips: readonly Trip[];
+  checkins: readonly { id: string; name: string; lat: number; lng: number; created_at: string }[];
+  visits: readonly { id: string; name: string; note: string; day: string; lat: number | null; lng: number | null; at: number }[];
+}): TimelineEntry[] {
+  const out: TimelineEntry[] = [];
+  for (const t of input.trips) {
+    out.push({
+      id: `trip-${t.id}`,
+      kind: "trip",
+      at: t.startedAt,
+      title: "Trip",
+      detail: `${formatDistance(t.distanceM)} · ${formatDuration((t.endedAt ?? t.startedAt) - t.startedAt)}`,
+      lat: t.points[0]?.[0] ?? null,
+      lng: t.points[0]?.[1] ?? null,
+      tripPoints: t.points,
+    });
+  }
+  for (const c of input.checkins) {
+    const at = new Date(c.created_at).getTime();
+    if (!Number.isFinite(at)) continue;
+    out.push({ id: `checkin-${c.id}`, kind: "checkin", at, title: c.name, detail: "Check-in", lat: c.lat, lng: c.lng });
+  }
+  for (const v of input.visits) {
+    out.push({ id: `visit-${v.id}`, kind: "visit", at: v.at, title: v.name, detail: v.note ? `Visit · ${v.note}` : "Visit", lat: v.lat, lng: v.lng });
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, 120);
 }
 
 export function cyberBuzz(pattern: number | number[] = 12): void {

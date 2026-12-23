@@ -150,6 +150,43 @@ export async function leaderboard(game: GameId): Promise<Row[]> {
   return rows;
 }
 
+/** Monday 00:00 local of the current week, as epoch ms. */
+export function startOfWeekMs(now = Date.now()): number {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  const dow = (d.getDay() + 6) % 7; // Monday = 0
+  return d.getTime() - dow * 86_400_000;
+}
+
+/**
+ * Friends weekly leaderboard (v1.66.0): best score per person THIS week,
+ * for me + my accepted friends only, read straight from game_scores (the
+ * global board stays the all-time RPC above). Fails soft to an empty list.
+ */
+export async function friendsWeeklyLeaderboard(game: GameId): Promise<Row[]> {
+  const { friendIds } = await import("./data");
+  const meId = useApp.getState().userId;
+  const ids = [...new Set([meId, ...friendIds()].filter((x): x is string => !!x))];
+  if (!ids.length) return [];
+  const since = new Date(startOfWeekMs()).toISOString();
+  const { data, error } = await supabase
+    .from("game_scores")
+    .select("user_id, score, created_at")
+    .eq("game", game)
+    .in("user_id", ids)
+    .gte("created_at", since)
+    .order("score", { ascending: false })
+    .limit(200);
+  if (error || !data) return [];
+  const best = new Map<string, Row>();
+  for (const r of data as { user_id: string; score: number; created_at: string }[]) {
+    if (!best.has(r.user_id)) best.set(r.user_id, { user_id: r.user_id, best: r.score, at: r.created_at });
+  }
+  const rows = [...best.values()].sort((a, b) => b.best - a.best).slice(0, 20);
+  void loadProfiles(rows.map((r) => r.user_id));
+  return rows;
+}
+
 const KEY = (g: GameId) => `nexus:best:${g}`;
 export function localBest(g: GameId) {
   try {

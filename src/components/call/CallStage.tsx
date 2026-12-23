@@ -41,6 +41,7 @@ import VideoTile, { type Tile } from "./VideoTile";
 import { SoundboardButton, SoundToast } from "./Soundboard";
 import { ReactButton, ReactionsOverlay } from "./Reactions";
 import { CallExtraControls, CallStatusChips } from "./CallExtras";
+import { LiveCaptionsOverlay } from "./LiveCaptions";
 import { WatchButton, WatchStage } from "./WatchTogether";
 import { PlayBanner, PlayButton } from "./PlayTogether";
 import { PeopleVolumeButton } from "./PeopleVolume";
@@ -411,6 +412,7 @@ function CallControls() {
       <PlayButton />
       <PeopleVolumeButton />
       <CallExtraControls />
+      <LiveCaptionsOverlay />
       <CtlBtn label={muted ? "Unmute" : "Mute"} off={muted || deafened} onClick={toggleMute}>
         {muted || deafened ? <MicOff className="size-6" /> : <Mic className="size-6" />}
       </CtlBtn>

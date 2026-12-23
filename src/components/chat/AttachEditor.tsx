@@ -8,9 +8,12 @@ import {
   FlipHorizontal2,
   Minimize2,
   Move,
+  PenLine,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  Type,
+  Undo2,
   X,
   ZoomIn,
 } from "lucide-react";
@@ -167,8 +170,19 @@ function ImageAttachEditor({ file, onClose, onApply }: { file: File; onClose: ()
   const [flipH, setFlipH] = useState(false);
   const [quality, setQuality] = useState(0.88);
   const [compress, setCompress] = useState(true);
-  const [tab, setTab] = useState<"frame" | "effects">("frame");
+  const [tab, setTab] = useState<"frame" | "effects" | "draw">("frame");
   const [busy, setBusy] = useState(false);
+  // Markup (v1.66.0): freehand strokes + text marks, kept in frame units
+  // (the crop frame's own coordinate space) so they composite 1:1 onto the
+  // output canvas in apply().
+  type Stroke = { color: string; width: number; points: { x: number; y: number }[] };
+  type TextMark = { x: number; y: number; text: string; color: string; size: number };
+  const [strokes, setStrokes] = useState<Stroke[]>([]);
+  const [textMarks, setTextMarks] = useState<TextMark[]>([]);
+  const [drawColor, setDrawColor] = useState("#ff2bd6");
+  const [drawTool, setDrawTool] = useState<"pen" | "text">("pen");
+  const drawing = useRef<Stroke | null>(null);
+  const markCanvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
   const budget = useStageBudget();
@@ -235,6 +249,69 @@ function ImageAttachEditor({ file, onClose, onApply }: { file: File; onClose: ()
     setOffset((o) => clampOffset(o.x, o.y));
   }, [scale, aspectId, clampOffset]);
 
+  // Redraw the markup overlay (frame units → canvas pixels are 1:1).
+  useEffect(() => {
+    const c = markCanvasRef.current;
+    if (!c) return;
+    c.width = Math.max(1, Math.round(frame.srcW));
+    c.height = Math.max(1, Math.round(frame.srcH));
+    const g = c.getContext("2d");
+    if (!g) return;
+    g.clearRect(0, 0, c.width, c.height);
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    for (const s of strokes) {
+      if (s.points.length < 2) continue;
+      g.strokeStyle = s.color;
+      g.lineWidth = s.width;
+      g.beginPath();
+      g.moveTo(s.points[0].x, s.points[0].y);
+      for (const p of s.points.slice(1)) g.lineTo(p.x, p.y);
+      g.stroke();
+    }
+    for (const t of textMarks) {
+      g.font = `800 ${t.size}px system-ui, sans-serif`;
+      g.lineWidth = Math.max(2, t.size / 9);
+      g.strokeStyle = "rgba(0,0,0,.55)";
+      g.strokeText(t.text, t.x, t.y);
+      g.fillStyle = t.color;
+      g.fillText(t.text, t.x, t.y);
+    }
+  }, [strokes, textMarks, frame.srcW, frame.srcH]);
+
+  const markPoint = (e: React.PointerEvent) => {
+    const rect = (markCanvasRef.current ?? stageRef.current)?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return { x: 0, y: 0 };
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * frame.srcW,
+      y: ((e.clientY - rect.top) / rect.height) * frame.srcH,
+    };
+  };
+
+  const onMarkDown = (e: React.PointerEvent) => {
+    if (tab !== "draw") return;
+    const p = markPoint(e);
+    if (drawTool === "text") {
+      const text = window.prompt("Text to add to the photo")?.trim();
+      if (text) setTextMarks((cur) => [...cur, { x: p.x, y: p.y, text: text.slice(0, 60), color: drawColor, size: Math.max(18, frame.srcW / 13) }]);
+      return;
+    }
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    drawing.current = { color: drawColor, width: Math.max(3, frame.srcW / 110), points: [p] };
+    setStrokes((cur) => [...cur, drawing.current!]);
+  };
+  const onMarkMove = (e: React.PointerEvent) => {
+    if (!drawing.current) return;
+    const p = markPoint(e);
+    const last = drawing.current.points[drawing.current.points.length - 1];
+    if (last && Math.hypot(p.x - last.x, p.y - last.y) < frame.srcW / 220) return;
+    drawing.current.points.push(p);
+    setStrokes((cur) => [...cur]); // same stroke objects, new array → overlay redraws
+  };
+  const onMarkUp = () => {
+    drawing.current = null;
+  };
+
   async function apply() {
     if (!img) return;
     setBusy(true);
@@ -261,6 +338,34 @@ function ImageAttachEditor({ file, onClose, onApply }: { file: File; onClose: ()
         jpegFill: true,
         fillColor: "#000000",
       });
+
+      // Composite markup (v1.66.0): the output canvas is exactly the frame's
+      // coordinate space, so strokes/text land 1:1. Note: markup follows the
+      // crop frame, not the flip — drawn after the (possibly flipped) image.
+      if (strokes.length || textMarks.length) {
+        const g = canvas.getContext("2d");
+        if (g) {
+          g.lineCap = "round";
+          g.lineJoin = "round";
+          for (const s of strokes) {
+            if (s.points.length < 2) continue;
+            g.strokeStyle = s.color;
+            g.lineWidth = s.width;
+            g.beginPath();
+            g.moveTo(s.points[0].x, s.points[0].y);
+            for (const p of s.points.slice(1)) g.lineTo(p.x, p.y);
+            g.stroke();
+          }
+          for (const t of textMarks) {
+            g.font = `800 ${t.size}px system-ui, sans-serif`;
+            g.lineWidth = Math.max(2, t.size / 9);
+            g.strokeStyle = "rgba(0,0,0,.55)";
+            g.strokeText(t.text, t.x, t.y);
+            g.fillStyle = t.color;
+            g.fillText(t.text, t.x, t.y);
+          }
+        }
+      }
 
       // Cap long edge for chat (Discord-like)
       const maxEdge = compress ? 1600 : 2400;
@@ -315,6 +420,7 @@ function ImageAttachEditor({ file, onClose, onApply }: { file: File; onClose: ()
               [
                 ["frame", "Resize", "Resize & move", Move],
                 ["effects", "Effects", "Effects", Sparkles],
+                ["draw", "Draw", "Draw & text", PenLine],
               ] as const
             ).map(([id, short, label, Icon]) => (
               <button
@@ -331,7 +437,57 @@ function ImageAttachEditor({ file, onClose, onApply }: { file: File; onClose: ()
               </button>
             ))}
           </div>
-          {tab === "frame" ? (
+          {tab === "draw" ? (
+            <div className="max-h-[38dvh] space-y-2 overflow-y-auto overscroll-contain pb-1 min-[400px]:space-y-3 min-[400px]:pb-2 sm:max-h-none">
+              <div className="flex items-center gap-1.5 min-[400px]:gap-2">
+                <button
+                  onClick={() => setDrawTool("pen")}
+                  className={cn("inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold", drawTool === "pen" ? "bg-accent text-white" : "bg-white/[.06] text-sub")}
+                >
+                  <PenLine className="size-3.5" /> Draw
+                </button>
+                <button
+                  onClick={() => setDrawTool("text")}
+                  className={cn("inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold", drawTool === "text" ? "bg-accent text-white" : "bg-white/[.06] text-sub")}
+                >
+                  <Type className="size-3.5" /> Text
+                </button>
+                <span className="flex-1" />
+                <button
+                  onClick={() => {
+                    if (textMarks.length) setTextMarks((cur) => cur.slice(0, -1));
+                    else setStrokes((cur) => cur.slice(0, -1));
+                  }}
+                  disabled={!strokes.length && !textMarks.length}
+                  className="inline-flex items-center gap-1 rounded-full bg-white/[.06] px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
+                >
+                  <Undo2 className="size-3.5" /> Undo
+                </button>
+                <button
+                  onClick={() => {
+                    setStrokes([]);
+                    setTextMarks([]);
+                  }}
+                  disabled={!strokes.length && !textMarks.length}
+                  className="rounded-full bg-white/[.06] px-3 py-1.5 text-xs font-semibold disabled:opacity-40"
+                >
+                  Clear
+                </button>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {["#ff2bd6", "#00e5ff", "#ffe56a", "#ffffff", "#22c55e", "#f97316", "#000000"].map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => setDrawColor(c)}
+                    aria-label={`Colour ${c}`}
+                    className={cn("size-7 rounded-full ring-2 ring-offset-2 ring-offset-[#0b0d12]", drawColor === c ? "ring-white" : "ring-transparent")}
+                    style={{ background: c }}
+                  />
+                ))}
+                <span className="ml-1 text-[11px] text-sub">{drawTool === "text" ? "Pick a colour, then tap the photo to place text." : "Draw with your finger or mouse — marks are baked in when you attach."}</span>
+              </div>
+            </div>
+          ) : tab === "frame" ? (
             <div className="max-h-[38dvh] space-y-2 overflow-y-auto overscroll-contain pb-1 min-[400px]:space-y-3 min-[400px]:pb-2 sm:max-h-none">
               <div className="flex gap-1 overflow-x-auto pb-0.5 min-[400px]:flex-wrap min-[400px]:gap-1.5">
                 {ASPECTS.map((a) => (
@@ -445,6 +601,7 @@ function ImageAttachEditor({ file, onClose, onApply }: { file: File; onClose: ()
           className="relative touch-none overflow-hidden rounded-xl bg-black/50 ring-1 ring-white/10 min-[400px]:rounded-2xl"
           style={{ width: frame.w, height: frame.h, maxWidth: "100%" }}
           onPointerDown={(e) => {
+            if (tab === "draw") return; // the markup canvas owns the pointer in Draw mode
             (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
             drag.current = { x: e.clientX, y: e.clientY, ox: offset.x, oy: offset.y };
           }}
@@ -472,9 +629,22 @@ function ImageAttachEditor({ file, onClose, onApply }: { file: File; onClose: ()
               style={previewStyle}
             />
           )}
+          {/* Markup overlay (v1.66.0): marks live in frame space (the visible
+              crop rect), so the canvas simply covers the stage; its bitmap is
+              sized to the frame's pixel space and CSS scales it down. */}
+          <canvas ref={markCanvasRef} className="pointer-events-none absolute inset-0 size-full" />
+          {tab === "draw" && (
+            <div
+              className="absolute inset-0 cursor-crosshair touch-none"
+              onPointerDown={onMarkDown}
+              onPointerMove={onMarkMove}
+              onPointerUp={onMarkUp}
+              onPointerCancel={onMarkUp}
+            />
+          )}
           <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0_0_1px_rgba(255,255,255,.12)]" />
           <div className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded-full bg-black/55 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-white/80 uppercase min-[400px]:bottom-2 min-[400px]:px-2.5 min-[400px]:py-1 min-[400px]:text-[10px]">
-            Drag to move
+            {tab === "draw" ? (drawTool === "text" ? "Tap to place text" : "Draw on the photo") : "Drag to move"}
           </div>
         </div>
       </div>

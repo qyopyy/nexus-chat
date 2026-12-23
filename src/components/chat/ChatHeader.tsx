@@ -5,7 +5,7 @@ import { TypingAnim } from "./TypingBubbles";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, CalendarDays, ChevronLeft, Clock, Download, Folder, Hash, Image as ImageIcon, Languages, Mail, Maximize2, MessageSquare, MoonStar, MoreHorizontal, Music, Phone, Pin, PinOff, ScrollText, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, CalendarDays, ChevronLeft, Clock, Download, Folder, Hash, Image as ImageIcon, Images, Languages, Mail, Maximize2, MessageSquare, MoonStar, MoreHorizontal, Music, Phone, Pin, PinOff, ScrollText, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
@@ -74,6 +74,7 @@ const CallRooms = dynamic(() => import("../call/CallRooms"), { ssr: false });
 const ChatScratch = dynamic(() => import("./ChatScratch"), { ssr: false });
 const BotsPanel = dynamic(() => import("./BotsPanel"), { ssr: false });
 const ChatSearch = dynamic(() => import("./ChatSearch"), { ssr: false });
+const MediaGallery = dynamic(() => import("./MediaGallery"), { ssr: false });
 const SavedMessages = dynamic(() => import("./SavedMessages"), { ssr: false });
 const ChatWallpaperAi = dynamic(() => import("./ChatWallpaperAi"), { ssr: false });
 
@@ -97,6 +98,7 @@ export default function ChatHeader({
   const [quiet, setQuiet] = useState(false);
   const [memberSearch, setMemberSearch] = useState(false);
   const [search, setSearch] = useState(false);
+  const [gallery, setGallery] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [translateOn, setTranslateOn] = useState(() => translateEnabledFor(conversationId));
   const [saved, setSaved] = useState(false);
@@ -266,6 +268,7 @@ export default function ChatHeader({
       },
     });
     actions.push({ id: "search", label: "Find in chat", Icon: Search, run: () => setSearch(true) });
+    actions.push({ id: "gallery", label: "Media, files & links", Icon: Images, run: () => setGallery(true) });
     actions.push({
       id: "translate",
       label: translateOn ? "Translation on (this chat)" : "Translate this chat",
@@ -650,6 +653,7 @@ export default function ChatHeader({
       {rooms && <CallRooms key={conversationId} source={conversationId} onClose={() => setRooms(false)} />}
       {bots && <BotsPanel conversationId={conversationId} spaceId={channel?.space_id} open onClose={() => setBots(false)} />}
       {search && <ChatSearch conversationId={conversationId} open={search} onClose={() => setSearch(false)} />}
+      {gallery && <MediaGallery conversationId={conversationId} open={gallery} onClose={() => setGallery(false)} />}
       {saved && <SavedMessages open={saved} onClose={() => setSaved(false)} />}
       {scratch && <ChatScratch conversationId={conversationId} open={scratch} onClose={() => setScratch(false)} />}
       {jumpDate && <JumpToDateModal open={jumpDate} onClose={() => setJumpDate(false)} />}

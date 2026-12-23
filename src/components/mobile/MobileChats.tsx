@@ -22,12 +22,14 @@ import { useT } from "@/lib/i18n/store";
 import NotificationPanel, { NotificationBellButton } from "@/components/chat/NotificationPanel";
 import type { ChatListItem } from "@/lib/types";
 import EmptyState from "@/components/ui/EmptyState";
+import { textMentionsUser } from "@/components/layout/HomeSidebar";
 
 const FILTERS = [
   { id: "all", label: "All" },
   { id: "dm", label: "Personal" },
   { id: "group", label: "Groups" },
   { id: "unread", label: "Unread" },
+  { id: "mentions", label: "Mentions" },
   { id: "pinned", label: "Pinned" },
   { id: "muted", label: "Muted" },
   { id: "archived", label: "Archived" },
@@ -90,6 +92,7 @@ export default function MobileChats() {
       if (filter === "dm" && c.kind !== "dm") return false;
       if (filter === "group" && c.kind !== "group") return false;
       if (filter === "unread" && !(unread[c.id] > 0)) return false;
+      if (filter === "mentions" && !((unread[c.id] ?? 0) > 0 && textMentionsUser(c.last_message, me ? profiles[me]?.username : null))) return false;
       if (query) {
         const p = c.other_user_id ? profiles[c.other_user_id] : undefined;
         return `${titleOf(c)} ${p?.username ?? ""} ${c.last_message ?? ""}`.toLowerCase().includes(query);

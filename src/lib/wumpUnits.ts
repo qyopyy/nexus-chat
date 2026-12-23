@@ -39,6 +39,18 @@ export function formatWumpSpeed(mps: number | null | undefined, units: WumpUnits
   return `${Math.round(mps * 3.6)} km/h`;
 }
 
+/** Compact single-value distance for HUD chips and route cards (v1.66.0). Metric matches the historical Wump format; imperial switches to ft / mi. */
+export function formatWumpDistanceCompact(meters: number, units: WumpUnits = "metric"): string {
+  const m = Math.max(0, meters);
+  if (units === "imperial") {
+    if (m < 160.934) return `${Math.round(m * 3.28084)} ft`;
+    const mi = m / 1609.344;
+    return `${mi >= 10 ? mi.toFixed(0) : mi.toFixed(1)} mi`;
+  }
+  if (m >= 1000) return `${(m / 1000).toFixed(m >= 10_000 ? 0 : 1)} km`;
+  return `${Math.round(m)} m`;
+}
+
 export function formatWumpDistance(meters: number, units: WumpUnits = "metric") {
   const m = Math.max(0, Math.round(meters));
   if (units === "imperial") {
