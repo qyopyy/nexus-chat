@@ -22,6 +22,10 @@ import {
   type QuietHours,
 } from "@/lib/megaChat";
 import { cn } from "@/lib/utils";
+import type { Reaction } from "@/lib/types";
+
+/** Stable fallback for selectors — a fresh [] per call loops useSyncExternalStore (React #185). */
+const NO_REACTIONS: Reaction[] = [];
 
 /* ── edit history: tracker + viewer ────────────────────────────────── */
 
@@ -138,7 +142,7 @@ function EditHistoryModal({ messageId, onClose }: { messageId: string; onClose: 
 }
 
 function ReactionsModal({ messageId, onClose }: { messageId: string; onClose: () => void }) {
-  const reactions = useChat((s) => s.reactions[messageId] ?? []);
+  const reactions = useChat((s) => s.reactions[messageId] ?? NO_REACTIONS);
   const profiles = useApp((s) => s.profiles);
   const summary = useMemo(() => summariseReactions(reactions), [reactions]);
   return (

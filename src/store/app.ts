@@ -107,6 +107,23 @@ export const useApp = create<AppState>(() => ({
   callMinimized: false,
 }));
 
+/**
+ * Shared empty list for store selectors. Zustand v5 binds hooks through
+ * React's useSyncExternalStore, whose snapshot comparison is Object.is —
+ * a selector that fabricates a fresh [] on every call (e.g. `?? []` for a
+ * record that doesn't exist yet) looks "changed" on every snapshot check,
+ * so React re-renders forever and dies with error #185 ("Maximum update
+ * depth exceeded"). That is exactly what happened to brand-new accounts
+ * opening Settings → My Account: they have no badges, so the Genius
+ * editor's `userBadges[me] ?? []` selector never returned a stable value.
+ * Always fall back to this module-level constant instead.
+ */
+export const NO_STRING_LIST: readonly string[] = [];
+
+/** Own badge ids — identity-stable even before the user earns any badge. */
+export const selectMyBadgeIds = (s: AppState): readonly string[] =>
+  s.userId ? (s.userBadges[s.userId] ?? NO_STRING_LIST) : NO_STRING_LIST;
+
 export function openProfileCard(userId: string, e: { clientX: number; clientY: number }) {
   useApp.setState({ profileCard: { userId, x: e.clientX, y: e.clientY } });
 }

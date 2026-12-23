@@ -222,7 +222,7 @@ export default function AppearanceSection() {
       <div className="mb-8">
         <Switch
           label="Welcome screen"
-          hint="Discord-style splash with a soft chime. Off by default — turn on if you want it."
+          hint="Discord-style splash with a soft chime when Nexus opens. On by default — turn it off here if you don't want it."
           checked={welcomeSplash}
           onChange={(v) => setPref("welcomeSplash", v)}
         />
