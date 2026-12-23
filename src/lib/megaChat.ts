@@ -432,3 +432,44 @@ export function typingNames(names: readonly string[]): string {
   if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]} are typing`;
   return `${names[0]}, ${names[1]} and ${names.length - 2} others are typing`;
 }
+
+/* ── member search ids ─────────────────────────────────────────────── */
+
+export type MemberIdsSource = {
+  channels: Record<string, readonly { id: string; space_id?: string | null }[]>;
+  spaceMembers: Record<string, readonly { user_id: string }[]>;
+  chatList: readonly { id: string; other_user_id?: string | null }[];
+};
+
+/**
+ * Who belongs to the conversation the member-search modal shows.
+ *
+ * Extracted from MemberSearchModal (1.64.0): the modal used to compute
+ * this inside a zustand selector, and both return paths fabricated a
+ * fresh array — `.map(...)` for server channels, `[...ids]` for chats.
+ * Zustand v5 reads hooks through useSyncExternalStore with an Object.is
+ * snapshot check, so a selector that mints a new array per call loops
+ * React until error #185 ("Maximum update depth exceeded") — the same
+ * crash family as the 1.58.1 Settings fix. The component now subscribes
+ * to the stable slices and memoizes this pure function instead.
+ *
+ * Semantics (unchanged): a server channel lists its space members; any
+ * other conversation lists the DM partner plus everyone in the read
+ * receipts map.
+ */
+export function memberIdsForConversation(src: MemberIdsSource, conversationId: string, readUserIds: readonly string[]): string[] {
+  let channelSpaceId: string | null | undefined;
+  for (const list of Object.values(src.channels)) {
+    const ch = list.find((c) => c.id === conversationId);
+    if (ch) {
+      channelSpaceId = ch.space_id;
+      break;
+    }
+  }
+  if (channelSpaceId) return (src.spaceMembers[channelSpaceId] ?? []).map((m) => m.user_id);
+  const chat = src.chatList.find((c) => c.id === conversationId);
+  const ids = new Set<string>();
+  if (chat?.other_user_id) ids.add(chat.other_user_id);
+  for (const id of readUserIds) ids.add(id);
+  return [...ids];
+}

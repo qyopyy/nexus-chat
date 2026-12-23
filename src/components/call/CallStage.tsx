@@ -25,6 +25,7 @@ import {
   clearCallError,
   leaveCall,
   retryMicrophone,
+  setCallPartnerLabel,
   setFocused,
   toggleDeafen,
   toggleMute,
@@ -74,6 +75,12 @@ export default function CallStage({
   const ringing = useCall((s) => s.outgoingRing === conversationId);
   const members = useApp((s) => s.convMembers[conversationId]);
   const dmPartner = useApp((s) => s.chatList.find((c) => c.id === conversationId)?.other_user_id ?? null);
+  // OS media controls label (1.64.0): "Call with <first partner>".
+  const firstPartnerId = Object.keys(participants)[0] ?? null;
+  const partnerName = useApp((s) => (firstPartnerId ? (s.profiles[firstPartnerId]?.display_name ?? null) : null));
+  useEffect(() => {
+    setCallPartnerLabel(partnerName);
+  }, [partnerName]);
   const stageRef = useRef<HTMLElement>(null);
   // Holiday call themes (slate 2026-12-23): device-local stage dressing.
   const [themeId, setThemeId] = useState<string>(() => loadCallThemeId());

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Mic, MicOff, PhoneOff } from "lucide-react";
 import { useApp, conversationTitle, findChannel } from "@/store/app";
-import { useCall, leaveCall, toggleMute } from "@/lib/call";
+import { useCall, leaveCall, setCallPartnerLabel, toggleMute } from "@/lib/call";
 import { openConversation } from "@/lib/data";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
@@ -26,6 +26,13 @@ export default function MobileCallBar({ className }: { className?: string }) {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
+  // OS media controls label (1.64.0): "Call with <first partner>".
+  const profiles = useApp((s) => s.profiles);
+  const firstPartnerId = Object.keys(participants)[0] ?? null;
+  const partnerName = firstPartnerId ? (profiles[firstPartnerId]?.display_name ?? null) : null;
+  useEffect(() => {
+    setCallPartnerLabel(partnerName);
+  }, [partnerName]);
 
   if (status === "idle" || !convId) return null;
   const secs = startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0;

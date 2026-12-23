@@ -8,6 +8,7 @@ import {
   frequentEmojis,
   isQuietAt,
   jumpTargetForDate,
+  memberIdsForConversation,
   messageDays,
   minutesUntilWeekday,
   parseBookmarkFolders,
@@ -158,4 +159,43 @@ test("typingNames reads naturally for 0-4+ names", () => {
   assert.equal(typingNames(["Ada", "Bo"]), "Ada and Bo are typing");
   assert.equal(typingNames(["Ada", "Bo", "Cy"]), "Ada, Bo and Cy are typing");
   assert.equal(typingNames(["Ada", "Bo", "Cy", "Di", "Ed"]), "Ada, Bo and 3 others are typing");
+});
+
+/* ── memberIdsForConversation (1.64.0 #185 fix) ─────────────────────── */
+
+const memberSrc = {
+  channels: {
+    space1: [
+      { id: "chan-general", space_id: "space1" },
+      { id: "chan-dm-like", space_id: null },
+    ],
+    space2: [{ id: "chan-other", space_id: "space2" }],
+  },
+  spaceMembers: {
+    space1: [{ user_id: "u1" }, { user_id: "u2" }],
+    space2: [{ user_id: "u9" }],
+  },
+  chatList: [
+    { id: "dm1", other_user_id: "u7" },
+    { id: "chan-dm-like", other_user_id: "u8" },
+    { id: "group1", other_user_id: null },
+  ],
+};
+
+test("memberIdsForConversation: server channel lists its space members", () => {
+  assert.deepEqual(memberIdsForConversation(memberSrc, "chan-general", ["u1", "u3"]), ["u1", "u2"]);
+  assert.deepEqual(memberIdsForConversation(memberSrc, "chan-other", []), ["u9"]);
+});
+
+test("memberIdsForConversation: DM lists the partner plus read-receipt users, deduped", () => {
+  assert.deepEqual(memberIdsForConversation(memberSrc, "dm1", ["u7", "u3"]), ["u7", "u3"]);
+});
+
+test("memberIdsForConversation: a channel without a space falls back to the chat branch", () => {
+  assert.deepEqual(memberIdsForConversation(memberSrc, "chan-dm-like", ["u3"]), ["u8", "u3"]);
+});
+
+test("memberIdsForConversation: unknown conversation yields just the read-receipt users", () => {
+  assert.deepEqual(memberIdsForConversation(memberSrc, "nope", ["u3"]), ["u3"]);
+  assert.deepEqual(memberIdsForConversation(memberSrc, "group1", []), []);
 });

@@ -32,6 +32,15 @@ import { announceCallLink } from "./callVoice";
 import { readCallLink } from "./callLink";
 import { sfx, startRing, stopRing } from "./sounds";
 import { builtinMeta, isSoundUrl, renderBuiltin, type Sound } from "./soundboard";
+import {
+  callMediaSessionText,
+  keepAliveWanted,
+  nudgeCallKeepAlive,
+  startCallKeepAlive,
+  stopCallKeepAlive,
+  syncCallMediaSession,
+} from "./callBackground";
+import { setCallAudioSession } from "./mediaAudio";
 import { cleanTts, speakTts, stopTts } from "./soundTts";
 import { isMobileDevice, startAvatar, type AvatarEngine, type VAvatar } from "./vavatar";
 import {
@@ -106,6 +115,13 @@ export type VoiceSettings = {
   micProfile: MicProfileChoice;
   /** Vocal preset id (vocalPresets.ts) — Grammy Award Master is SM7B-only */
   vocalPreset: string;
+  /**
+   * Background call audio (1.64.0): keep the call audible while the app
+   * is backgrounded — silent keep-alive loop + Media Session + iOS
+   * play-and-record session. Off = none of the aids run. See
+   * callBackground.ts for what each platform can and cannot do.
+   */
+  backgroundAudio: boolean;
 };
 
 export type IncomingCall = { conversationId: string; callerId: string; at: number };
@@ -221,6 +237,7 @@ export const DEFAULT_SETTINGS: VoiceSettings = {
   voiceFxModel: "off",
   micProfile: "auto",
   vocalPreset: "natural",
+  backgroundAudio: true,
 };
 
 export const useCall = create<CallState>(() => ({
@@ -396,6 +413,85 @@ function rms(an: AnalyserNode) {
   return Math.sqrt(sum / buf.length);
 }
 
+/** Re-play every peer's hidden sink element (Chrome unlock + background recovery). */
+function replaySinks() {
+  // Chrome only unlocks remote WebRTC→WebAudio after a media element has played under a gesture.
+  for (const p of peers.values()) {
+    for (const s of p.sinks) if (s.el.paused) void s.el.play().catch(() => {});
+  }
+}
+
+/**
+ * Background recovery (1.64.0): the platform dropped our audio — the
+ * AudioContext was suspended/interrupted (tab backgrounded, Siri,
+ * another call, route change) or a sink element got paused. Resume and
+ * re-play without waiting for a tap; where the platform refuses a
+ * gesture-less resume, the next statechange / tick retries.
+ */
+let lastRecoverAt = 0;
+function recoverCallAudio() {
+  if (!ctx || get().status === "idle") return;
+  const now = Date.now();
+  if (now - lastRecoverAt < 1000) return; // statechange + tick both land here — 1 attempt/s is plenty
+  lastRecoverAt = now;
+  if (ctx.state !== "running") void ctx.resume().catch(() => {});
+  replaySinks();
+  if (keepAliveWanted({ inCall: true, settingOn: get().settings.backgroundAudio })) nudgeCallKeepAlive();
+}
+
+/* ── background aids (1.64.0, callBackground.ts) ───────────────────── */
+
+let mediaPartnerLabel: string | null = null;
+let mediaTextKey = "";
+const mediaHandlers = {
+  onToggleMicrophone: () => toggleMute(),
+  onToggleCamera: () => void toggleVideo(),
+  onHangup: () => void leaveCall(),
+};
+
+/**
+ * Components know display names; the engine doesn't. CallStage /
+ * PersistentCallBar report the first partner's name so the OS media
+ * controls can say "Call with …" instead of a generic label.
+ */
+export function setCallPartnerLabel(label: string | null) {
+  const next = label?.trim() ? label.trim() : null;
+  if (next === mediaPartnerLabel) return;
+  mediaPartnerLabel = next;
+  syncBackgroundAudio();
+}
+
+/** Start/refresh the background aids for the live call (idempotent). */
+function syncBackgroundAudio() {
+  const st = get();
+  if (st.status === "idle" || !st.conversationId) return;
+  if (keepAliveWanted({ inCall: true, settingOn: st.settings.backgroundAudio })) startCallKeepAlive();
+  else stopCallKeepAlive();
+  const count = Object.keys(st.participants).length;
+  const text = callMediaSessionText({
+    partner: mediaPartnerLabel,
+    others: mediaPartnerLabel ? Math.max(0, count - 1) : count,
+  });
+  const key = `${text.title}|${text.artist}`;
+  if (key !== mediaTextKey) {
+    mediaTextKey = key;
+    syncCallMediaSession(text, mediaHandlers);
+  }
+}
+
+function startBackgroundAudio() {
+  setCallAudioSession(true);
+  syncBackgroundAudio();
+}
+
+function stopBackgroundAudio() {
+  stopCallKeepAlive();
+  syncCallMediaSession(null);
+  mediaTextKey = "";
+  mediaPartnerLabel = null;
+  setCallAudioSession(false);
+}
+
 function ensureAudio(): AudioContext {
   if (!ctx) {
     try {
@@ -413,13 +509,16 @@ function ensureAudio(): AudioContext {
     limiter.release.value = 0.12;
     master.connect(limiter);
     limiter.connect(ctx.destination);
+    // iOS fires 'interrupted' for Siri / other calls / route changes and
+    // browsers suspend hidden pages — recover on the transition itself,
+    // not only when the user comes back and taps something (1.64.0).
+    ctx.onstatechange = () => {
+      if (ctx && ctx.state !== "running") recoverCallAudio();
+    };
   }
   if (ctx.state === "suspended") void ctx.resume().catch(() => {});
   applyOutput();
-  // Chrome only unlocks remote WebRTC→WebAudio after a media element has played under a gesture.
-  for (const p of peers.values()) {
-    for (const s of p.sinks) void s.el.play().catch(() => {});
-  }
+  replaySinks();
   return ctx;
 }
 
@@ -806,6 +905,12 @@ function tick() {
   const now = performance.now();
   const s = st.settings;
 
+  // Background recovery (1.64.0): if the platform suspended/interrupted
+  // the context while we were hidden, keep trying to bring playback back
+  // (throttled inside recoverCallAudio) instead of staying silent until
+  // the user returns and taps.
+  if (ctx && ctx.state !== "running") recoverCallAudio();
+
   // local mic gate
   const lvl = localAnalyser ? rms(localAnalyser) : 0;
   const soft = now < joinBoostUntil;
@@ -1104,6 +1209,7 @@ function ensurePeer(id: string, session?: string | null): Peer | null {
       },
     },
   });
+  syncBackgroundAudio(); // participant set changed — refresh the OS media-session label
   // callee presence means the ring was answered — clear the caller's "connecting" ring UI
   if (get().outgoingRing) {
     set({ outgoingRing: null });
@@ -1366,6 +1472,7 @@ function removePeer(id: string, silent = false, markDead = false) {
   delete parts[id];
   const focused = get().focused;
   set({ participants: parts, focused: focused?.startsWith(id + ":") ? null : focused });
+  syncBackgroundAudio(); // participant set changed — refresh the OS media-session label
   if (!silent) sfx.leave();
   // someone joined → stop outgoing ring
 }
@@ -1824,6 +1931,7 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
     muted: opts.listenOnly ? true : loadJSON("nexus.selfmute", { muted: false }).muted,
   });
 
+  startBackgroundAudio();
   ensureAudio();
   await Promise.all([micPromise ?? buildMic(), loadTurn()]);
   if (get().conversationId !== conversationId) return false; // left while waiting for permission
@@ -1905,6 +2013,7 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
       await ch.track({ user_id: me, session: mySession, at: Date.now() });
       if (get().conversationId === conversationId) {
         set({ status: "connected" });
+        syncBackgroundAudio();
         attachMicToPeers();
         broadcastState();
         // announce ourselves so the other side can recover any offer lost while we were connecting
@@ -1959,6 +2068,7 @@ export async function leaveCall() {
   }
   stopTick();
   stopRing();
+  stopBackgroundAudio();
   joinBoostUntil = 0;
   clearReady = false;
   clearVad = 1;
@@ -2350,6 +2460,9 @@ export async function updateSettings(patch: Partial<VoiceSettings>) {
   set({ settings });
   saveJSON("nexus.voice", settings);
   if (patch.voiceFx) saveFxId(patch.voiceFx);
+  // Background-audio toggle takes effect mid-call (1.64.0): turning it
+  // off stops the keep-alive loop right away; on restarts it.
+  if (patch.backgroundAudio !== undefined && patch.backgroundAudio !== prev.backgroundAudio) syncBackgroundAudio();
 
   if (inputGain && ctx && (patch.inputVolume !== undefined || patch.whisper !== undefined)) {
     const base = settings.inputVolume * (settings.whisper ? 0.28 : 1);

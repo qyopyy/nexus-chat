@@ -11,7 +11,16 @@ const session = (): AudioSession | null =>
 
 const playing = new Set<HTMLMediaElement>();
 
-function set(type: "playback" | "auto") {
+/**
+ * While a voice/video call is live the session belongs to the call
+ * (1.64.0): type "play-and-record" is what tells iOS this page is call
+ * audio — routed like a call, not muted by the silent switch, and the
+ * last thing the OS freezes in the background. Media elements playing
+ * or pausing mid-call must not steal it back to "playback"/"auto".
+ */
+let callSession = false;
+
+function set(type: "playback" | "auto" | "play-and-record") {
   const s = session();
   if (!s || s.type === type) return;
   try {
@@ -25,7 +34,15 @@ function update(el: HTMLMediaElement) {
   if (!el.paused && !el.ended && !el.muted && el.volume > 0) playing.add(el);
   else playing.delete(el);
   for (const m of playing) if (!m.isConnected) playing.delete(m);
+  if (callSession) return; // the call owns the session until it ends
   set(playing.size ? "playback" : "auto");
+}
+
+/** Claim the iOS audio session for a call on join; hand it back on leave. */
+export function setCallAudioSession(on: boolean) {
+  callSession = on;
+  if (on) set("play-and-record");
+  else set(playing.size ? "playback" : "auto");
 }
 
 let started = false;
@@ -42,5 +59,6 @@ export function startMediaAudio() {
 
 /** call right before el.play() inside a tap handler so the very first frame already has sound */
 export function preparePlayback() {
+  if (callSession) return; // a live call owns the session (play-and-record)
   set("playback");
 }

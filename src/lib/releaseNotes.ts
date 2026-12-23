@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.63.0",
+  version: "1.64.0",
   items: [
+    {
+      title: "Hear your call in the background 🔊",
+      body: "Martin asked why a voice call goes quiet when Nexus isn't the open app. Nothing in Nexus was tearing calls down — but playback leaned on the browser keeping our audio alive, and browsers suspend it when a page is backgrounded, while iOS interrupts it for Siri, other calls and route changes. Now: a silent keep-alive loop holds the audio session open during calls, the call registers with your OS media controls (with your partner's name, and headset/lock-screen mute & hang-up where the browser supports it), iPhone treats Nexus audio as call audio for the whole call, and when the system does suspend or interrupt the sound, Nexus recovers it by itself instead of waiting for a tap. Honest limit, also in the Guide: a fully closed iPhone Safari page can still be paused by iOS — no website can override that; the installed app keeps background calls audible best. Toggle it in Settings → Voice & Video → Background call audio.",
+    },
+    {
+      title: "Two crash-loop bugs fixed 🪲",
+      body: "A sweep for the React #185 crash family (a store selector that invents a new list on every read makes React re-render forever) found two live ones: the member-search dialog in group and server chats, and the team detail view in Teams. Both now read stable data and compute their lists the safe way, with regression tests. The rest of the audit came back clean: no leftover TODO/FIXME markers, notification and JSON storage reads are all guarded, and every major surface already sits behind an error boundary.",
+    },
     {
       title: "Notifications fixed: chats that went silent on iPhone notify again 🔔",
       body: "A notification hunt found why some chats never buzzed your phone. (1) iPhone silently kills Home-Screen-app push subscriptions, and Nexus believed its own cached 'notifications on' state — so the server push went to a dead address AND the on-device fallback was suppressed. Nexus now verifies the subscription is actually alive, re-creates it by itself when it has died, and falls back to a local banner whenever push can't prove it's live. (2) A chat you had open could stay 'on screen' in the app's mind after the phone was locked (iOS doesn't always tell the page it was backgrounded), muting that chat's counters and banners — suppression now needs a fresh 5-second heartbeat, so it expires on its own. (3) In the iPhone app, local banners were skipped in favour of server push the moment the phone registered — even if that registration never actually saved; now APNs is only trusted once the token is safely stored server-side.",

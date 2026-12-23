@@ -1,5 +1,25 @@
 # Changelog
 
+## December 23, 2026 — Background call audio + bug sweep (1.64.0)
+
+Martin asked to hear his friend when Nexus is not the open app — in the background, also in Safari — plus more bug fixes. No migration, no new secrets/env. Mobile shell 1.48.0 → 1.49.0 (CI patcher hardening only; takes effect on the next IPA build).
+
+**Part A — background call audio.** Audit of the call path first: nothing in the repo tears a call down on lifecycle events — the only `visibilitychange` handler resumes audio on return, nothing calls `AudioContext.suspend()` or pauses remote audio (the two `.suspend()` hits are a game's own private context). The silence came from the platform: playback runs through one WebAudio graph (remote track → hidden muted sink element → per-peer gain → master), and browsers suspend that context when a page is backgrounded while iOS *interrupts* it for Siri / other calls / route changes — with no recovery hook anywhere, it stayed suspended until the user returned and tapped. Fixes:
+
+- **Self-recovery (`lib/call.ts`):** the context now has an `onstatechange` hook and the 60 ms call tick retries recovery (throttled to 1/s): resume the context, re-play any paused sink elements, nudge the keep-alive — no tap needed where the platform allows a gesture-less resume.
+- **Silent keep-alive (`lib/callBackground.ts`):** a call-scoped looping `<audio>` element playing a generated 1 s silent WAV (unmuted — a muted element holds no session), started on join, stopped on leave, gated by the new `backgroundAudio` VoiceSettings toggle (default on; Settings → Voice & Video → "Background call audio").
+- **Media Session (`lib/callBackground.ts` + `call.ts`):** calls register metadata ("Call with <partner>" — CallStage/MobileCallBar report the first partner's display name via `setCallPartnerLabel`) and Chromium's WebRTC call action handlers (togglemicrophone / togglecamera / hangup) where offered.
+- **iOS audio session (`lib/mediaAudio.ts`):** during a call the WebKit audio session is claimed as `play-and-record` and media elements can no longer steal it back to playback/auto mid-call; handed back on leave.
+- **iOS native shell:** verified `mobile/scripts/patch-ios-info-plist.py` already puts `audio` + `voip` into UIBackgroundModes and both main IPA workflows run it without overwriting the modes; the patcher now *verifies* both modes at the end and fails CI if they ever go missing. No native AVAudioSession override exists in the shell, and none was added: WebKit manages the session for WebRTC during calls, and forcing playAndRecord at app launch would misroute ordinary media playback. This part takes effect on the next IPA build.
+- **Platform limits, stated plainly (Guide + Settings hint + What's New):** the aids cover backgrounded-but-alive pages on most browsers and the installed app; a fully closed/swiped-away iPhone Safari page can still be paused by iOS — web content has no background-audio entitlement there.
+
+**Part B — bug sweep.** Verified findings only:
+
+- **React #185 crash family, 2 live instances.** `MemberSearchModal` (chat/MegaChatModals.tsx) computed its member list inside a zustand selector whose return paths fabricated a fresh array (`.map()` / `[...ids]`) on every snapshot read — the exact pattern behind the 1.58.1 Settings crash. Fixed by extracting the pure `memberIdsForConversation` into `lib/megaChat.ts` (semantics unchanged, 4 new tests) and memoizing over stable store slices in the component. `TeamDetail` (apps/TeamsApp.tsx) filtered `useTeams` members inside its selector the same way — now subscribes to the stable array and filters in `useMemo`.
+- **Audited clean (no changes):** zero real TODO/FIXME/HACK markers in `src/` (only ISRC format strings match "XXX"); every other block-body/array selector returns primitives or stable references; all `localStorage` JSON.parse reads in components are try/catch-guarded; error boundaries already cover AppShell main view/Studio/Server, mobile tabs, modals, Settings sections and sidebar widgets; no no-op `onClick` handlers or dead buttons found.
+
+**Tests.** New `callBackground.test.mts` (4: keep-alive gating, media-session text) and `megaChat.test.mts` +4 (member ids) — 1,523 total, all passing. Typecheck and production build pass.
+
 ## December 23, 2026 — Notification hotfix: silent chats on iPhone (1.63.0)
 
 Martin reported incoming notifications on his iPhone only displayed for some conversations. Full-path audit (client prefs → realtime → push subscription → service worker → push edge function → DB triggers). No migration, no new secrets/env, mobile shell stays 1.48.0.
