@@ -6,8 +6,28 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.68.0",
+  version: "1.69.0",
   items: [
+    {
+      title: "Private Vault: files only you can open 🔐",
+      body: "Drive now has a Private Vault (card on the Drive home). Set a passphrase and files are encrypted on your device with AES-256 before they upload — names included — and decrypted only on your device while the vault is unlocked. The passphrase never leaves your device and is never stored; the key lives in memory only and the vault locks itself after 10 quiet minutes. Nexus cannot read these files, and a forgotten passphrase means the files are unrecoverable — the setup screen says so plainly before you start.",
+    },
+    {
+      title: "Search everything, select everything 🔎",
+      body: "Drive search now narrows by type, size and date with filter chips, remembers your recent searches on this device, and groups results by folder. A new Select mode (Select button) lets you tick many files and download, move, share (one 7-day link per file), star or delete them together. Files also move with a folder-tree picker (⋯ → Move to…), folders can move too, and on desktop you can drag a file onto a folder card. Keyboard shortcuts: / search, u upload, n new folder, ? for the full list.",
+    },
+    {
+      title: "Trash, Activity, Shared by me, Insights 🗑️",
+      body: "Four new Drive tabs. Trash keeps deleted files for 30 days with a days-left label, Restore all, and an Empty trash that makes you type DELETE (it turns on with a small database update — until Martin applies it, the tab says so and deletes stay permanent). Activity is your Drive timeline — uploads, downloads, shares, restores — with device-only entries labelled. Shared by me lists every live share link with views/downloads, copy and revoke (including revoke-all). Insights shows your usage by type, your 20 largest files, and a duplicate finder (same name + size) with a review-and-delete flow.",
+    },
+    {
+      title: "Playlists and a photo gallery in the player 🎵",
+      body: "Playing a folder is now a real playlist: shuffle, repeat (off / all / one) and a playlist panel showing the queue in play order — tap any track to jump. Opening a photo shows the whole folder as a gallery with arrows and a filmstrip, with the filename, Download and Share right there. Uploads got tougher too: a dropped connection retries once on its own (resuming where it left off), and every upload's SHA-256 fingerprint is recorded on your device and shown in the file's details.",
+    },
+    {
+      title: "Security pass: warnings where they matter ⚠️",
+      body: "Downloading a program or script file (.exe, .apk, .sh, …) now asks once per session whether you really want it. File details flag a stored-type vs extension mismatch and show the upload fingerprint. Creating a share link warns plainly that anyone with the link can open the file, and shows the full new link once with a copy button. Admin storage changes (default quota, per-user sizes, orphan purge) now name their consequences before they apply. And the standalone Drive app locks itself after 5 quiet minutes — your account password opens it again (turn it off in Drive settings if you prefer).",
+    },
     {
       title: "Drive goes Vibely: black, violet, big covers 🎧",
       body: "Nexus Drive has a new default look, modelled on the Vibely music app: pure black, violet accents, pill filters (All / Folders / Audio / Images / Videos / Documents / Shared / Starred), two-column cards with big rounded covers, and folders that open like projects — big cover, track count + total duration, a white Play pill. The now-playing screen is the same style: huge cover, thin progress bar, big white play button. A floating violet + opens the create sheet (New Folder, Upload Files, Upload Folder, Auto-sort) and a dark circle bottom-right tracks live transfers. Every existing Drive power is still there — auto-sort, share links + expiry, email-a-copy, realtime sync, covers, ⋯ menus — and the other themes (Cyberpunk Vice and friends) stay selectable in Drive Settings.",

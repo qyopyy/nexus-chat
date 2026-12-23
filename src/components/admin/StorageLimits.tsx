@@ -80,6 +80,12 @@ export default function StorageLimits() {
   const saveDefault = (unlimited: boolean) => {
     const bytes = unlimited ? null : parseSize(def);
     if (!unlimited && bytes == null) return toast("Type a size like 5 GB (1 MB – 100 TB).", "error");
+    // Consequence confirm (1.69.0): the default applies to every free
+    // account at once, and a smaller default can put people over their cap.
+    const over = ov ? Number(ov.over_limit) : 0;
+    if (!confirm(unlimited
+      ? "Make the default storage UNLIMITED for every free account? Anyone currently over a finite default stops being capped. Per-user custom sizes are not changed."
+      : `Set the default storage to ${sizeText(bytes)} for every free account? Accounts already using more than that become over their limit (uploads blocked) until they clean up or you raise them. ${over ? `${over} account(s) are over the CURRENT default already.` : ""}`)) return;
     void run(() => supabase.rpc("admin_set_default_storage", { p_bytes: bytes }), unlimited ? "Default is now unlimited" : `Default is now ${sizeText(bytes)}`);
     setDef("");
   };
@@ -128,12 +134,22 @@ export default function StorageLimits() {
 
       <ul className="divide-y divide-line">
         {sortedRows.map((r) => (
-          <UserRow key={r.id} r={r} open={open === r.id} busy={busy} onToggle={() => setOpen(open === r.id ? null : r.id)} onSet={(mode, bytes, note) => void run(() => supabase.rpc("admin_set_user_storage", { p_user: r.id, p_mode: mode, p_bytes: bytes, p_note: note || null }), `@${r.username}: saved`)} />
+          <UserRow key={r.id} r={r} open={open === r.id} busy={busy} onToggle={() => setOpen(open === r.id ? null : r.id)} onSet={(mode, bytes, note) => { if (confirmUserSet(r, mode, bytes)) void run(() => supabase.rpc("admin_set_user_storage", { p_user: r.id, p_mode: mode, p_bytes: bytes, p_note: note || null }), `@${r.username}: saved`); }} />
         ))}
         {!rows.length && <li className="py-3 text-sm text-sub">No users found.</li>}
       </ul>
     </div>
   );
+}
+
+/** Wrap a per-user quota change in a consequence-naming confirm (1.69.0). */
+function confirmUserSet(r: Row, mode: "default" | "unlimited" | "custom", bytes: number | null): boolean {
+  const used = Number(r.used_bytes);
+  if (mode === "custom" && bytes != null && bytes < used)
+    return confirm(`Set @${r.username}'s storage to ${sizeText(bytes)}? They are already using ${sizeText(used)} — they will be OVER their limit and blocked from uploading until they delete files or you raise the cap.`);
+  if (mode === "unlimited") return confirm(`Give @${r.username} UNLIMITED storage? They will have no cap at all until you change it back.`);
+  if (mode === "default") return confirm(`Reset @${r.username} to the default storage size? Any custom size or unlimited grant for them is removed.`);
+  return confirm(`Set @${r.username}'s storage to ${sizeText(bytes)}? They are currently using ${sizeText(used)}.`);
 }
 
 function Stat({ label, value }: { label: string; value: string }) {

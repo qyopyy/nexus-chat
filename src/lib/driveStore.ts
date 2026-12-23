@@ -88,6 +88,16 @@ export const useDrive = create<S>(() => ({ items: [], landed: 0 }));
 const files = new Map<string, File>();
 const ctls = new Map<string, AbortController>();
 const meters = new Map<string, ReturnType<typeof makeMeter>>();
+/** Keys that already used their one automatic retry (1.69.0). */
+const retried = new Set<string>();
+
+/** A failure worth one silent retry: dropped network, timeouts, 5xx/429s. */
+function transientFailure(e: unknown): boolean {
+  if (e instanceof TusAbort || (e as Error)?.name === "AbortError") return false;
+  const status = (e as { status?: number })?.status;
+  if (typeof status === "number") return status === 0 || status === 408 || status === 429 || status >= 500;
+  return /network|fetch|timeout|timed out|connection|offline|socket/i.test(e instanceof Error ? e.message : String(e));
+}
 
 const patch = (key: string, p: Partial<Transfer>) => {
   useDrive.setState((s) => ({ items: s.items.map((t) => (t.key === key ? { ...t, ...p } : t)) }));
@@ -114,6 +124,7 @@ export function addFiles(list: { file: File; folder: string }[]) {
     const key = fingerprint(file, f);
     const existing = useDrive.getState().items.find((t) => t.key === key);
     if (existing && existing.state !== "done" && existing.state !== "error") continue; // already in the queue
+    retried.delete(key);
     files.set(key, file);
     if (!saved[key]) saved[key] = { id: crypto.randomUUID(), path: "", name: file.name, size: file.size, folder: f, mime: file.type || "application/octet-stream", ts: Date.now() };
     const s = saved[key]!;
@@ -137,6 +148,7 @@ export function resume(key: string) {
   const t = useDrive.getState().items.find((x) => x.key === key);
   if (!t || (t.state !== "paused" && t.state !== "error")) return;
   if (!files.has(key)) return toast("Add this file again to continue", "info");
+  retried.delete(key); // a manual resume earns a fresh auto-retry budget
   patch(key, { state: "queued", error: undefined });
   pump();
 }
@@ -247,15 +259,41 @@ async function run(key: string) {
       await supabase.storage.from(BUCKET).remove([saved.path]);
       throw new Error(errorText(lastError));
     }
+    // Integrity (1.69.0): record a SHA-256 of exactly what was uploaded,
+    // streamed so memory stays flat. Best-effort — a hash failure must
+    // never fail the upload itself. Files over ~512 MB skip the pass.
+    if (file.size <= 512 * 1024 * 1024) {
+      try {
+        const { sha256HexOfBlob } = await import("./sha256");
+        const { recordUploadHash } = await import("./driveHashes");
+        recordUploadHash(saved.id, await sha256HexOfBlob(file));
+      } catch {
+        /* the file is stored either way */
+      }
+    }
     const m = readSaved();
     delete m[key];
     writeSaved(m);
     files.delete(key);
+    retried.delete(key);
     patch(key, { state: "done", fileId: saved.id });
     useDrive.setState((s) => ({ landed: s.landed + 1 }));
   } catch (e) {
     if (e instanceof TusAbort || (e as Error)?.name === "AbortError") patch(key, { state: "paused", rate: 0 });
-    else patch(key, { state: "error", rate: 0, error: e instanceof Error ? e.message : "Upload failed" });
+    else if (transientFailure(e) && !retried.has(key) && files.has(key)) {
+      // One automatic retry for a dropped connection (1.69.0): TUS resumes
+      // from the last confirmed piece, so the retry only sends what's left.
+      // A second failure lands in the honest error state below.
+      retried.add(key);
+      patch(key, { state: "error", rate: 0, error: "Connection dropped — retrying once…" });
+      setTimeout(() => {
+        const t = useDrive.getState().items.find((x) => x.key === key);
+        if (t?.state === "error" && files.has(key)) {
+          patch(key, { state: "queued", error: undefined });
+          pump();
+        }
+      }, 3500);
+    } else patch(key, { state: "error", rate: 0, error: e instanceof Error ? e.message : "Upload failed" });
   } finally {
     ctls.delete(key);
     meters.delete(key);
