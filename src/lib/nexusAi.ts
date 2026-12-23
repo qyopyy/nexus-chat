@@ -53,12 +53,30 @@ const APP_OPENS: { re: RegExp; tool: string; label: string }[] = [
   { re: /\bnexus ai\b/, tool: "nexusai", label: "Open Nexus AI" },
 ];
 
+/** Bare search phrases with no actual query ("search", "search messages for"). */
+const BARE_SEARCH = /^(search|find|look up)( messages?)?( for)?$/;
+
 export function parseAiIntent(raw: string): AiIntent {
-  const q = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  // Fold curly apostrophes/quotes (what phone keyboards actually type:
+  // "what’s new") to ASCII — the intent regexes only know the straight
+  // forms, so curly-typed commands silently fell through to the guide.
+  const q = raw.trim().toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ");
   if (!q) return { type: "question" };
   if (WHATS_NEW.test(q)) return { type: "whatsNew" };
   const sm = q.match(SEARCH_MESSAGES);
-  if (sm && sm[1] && !/^(games|music|teams|apps|settings)\b/.test(sm[1])) return { type: "searchMessages", query: sm[1].trim() };
+  if (sm && sm[1]) {
+    const query = sm[1].trim().replace(/[?.!]+$/, "").trim();
+    // "search messages for" used to extract the literal query "for", and
+    // "search for" the same — a bare search with no query is a question,
+    // not a search for the word "for".
+    if (query && !BARE_SEARCH.test(q)) {
+      // The app-name guard ("search games" → open Games via the guide)
+      // only applies when the user did NOT explicitly say "messages":
+      // "search messages for games" is a real message search for "games".
+      const explicitMessages = /\bmessages?\b/.test(q);
+      if (explicitMessages || !/^(games|music|teams|apps|settings)\b/.test(query)) return { type: "searchMessages", query };
+    }
+  }
   if (CREATE_POLL.test(q)) return { type: "createPoll" };
   if (FOCUS_TIMER.test(q)) return { type: "focusTimer" };
   if (REPORT_BUG.test(q)) return { type: "reportBug" };
@@ -151,12 +169,20 @@ export function answerAi(raw: string, ctx: { staff?: boolean } = {}): AiReply {
         chips: AI_STARTER_CHIPS,
       };
     default: {
+      // A bare "search" / "search messages for" has no query to run — ask
+      // for one instead of letting the guide brain guess at the word
+      // "search" and offer an unrelated feature.
+      if (BARE_SEARCH.test(raw.trim().toLowerCase().replace(/\s+/g, " "))) {
+        return { kind: "chat", text: "What should I search your messages for? Type it like: search messages for <words>.", actions: [], chips: AI_STARTER_CHIPS };
+      }
       const reply = askGuide(raw, { staff: ctx.staff });
       return {
         kind: reply.kind === "do" ? "command" : reply.kind === "answer" ? "answer" : "chat",
         text: reply.text,
         actions: reply.actions.map((a) => ({ type: "guide" as const, action: a, label: a.label })),
-        chips: reply.choices?.length ? reply.choices : starter(ctx.staff),
+        // Dedupe chips: the guide index can return the same title twice
+        // (duplicate entries), which rendered as two identical chip buttons.
+        chips: reply.choices?.length ? [...new Set(reply.choices)] : starter(ctx.staff),
       };
     }
   }

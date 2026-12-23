@@ -56,6 +56,7 @@ import { snoozeConversation } from "@/lib/chatReminders";
 import { downloadChatExport } from "@/lib/chatExport";
 import { MESSAGE_SOUNDS, sfx } from "@/lib/sounds";
 import { setPref as setLibPref, usePrefs as useLibPrefs, type MessageSoundId } from "@/lib/prefs";
+import { CHAT_NOTIFY_MODES, notifyModeFor } from "@/lib/notifyModes";
 import { cn } from "@/lib/utils";
 import Avatar, { statusLabel } from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
@@ -105,6 +106,7 @@ export default function ChatHeader({
   const [folderMenu, setFolderMenu] = useState(false);
   const [soundMenu, setSoundMenu] = useState(false);
   const chatSounds = useLibPrefs((s) => s.chatSounds);
+  const chatNotifyModes = useLibPrefs((s) => s.chatNotifyModes);
   const fileRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
@@ -529,6 +531,31 @@ export default function ChatHeader({
                 <span className="flex-1">
                   {s.label}
                   <span className="block text-xs font-normal text-sub">{s.hint}</span>
+                </span>
+                {on && <span className="text-accent">✓</span>}
+              </button>
+            );
+          })}
+          <div className="px-3 pt-3 pb-1 text-[11px] font-bold tracking-wide text-sub uppercase">Notify me</div>
+          {CHAT_NOTIFY_MODES.map((mode) => {
+            const on = notifyModeFor(chatNotifyModes, conversationId) === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-hover"
+                onClick={() => {
+                  const next = { ...(chatNotifyModes ?? {}) };
+                  if (mode.id === "all") delete next[conversationId];
+                  else next[conversationId] = mode.id;
+                  setLibPref("chatNotifyModes", next);
+                  setSoundMenu(false);
+                  toast(`${mode.label} for this chat`, "success");
+                }}
+              >
+                <span className="flex-1">
+                  {mode.label}
+                  <span className="block text-xs font-normal text-sub">{mode.hint}</span>
                 </span>
                 {on && <span className="text-accent">✓</span>}
               </button>

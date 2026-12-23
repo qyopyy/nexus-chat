@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bug, CheckCircle2, ClipboardList, Lightbulb, RefreshCw, Send } from "lucide-react";
+import { Bug, CheckCircle2, ClipboardList, Lightbulb, RefreshCw, Send, Users } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import {
@@ -16,8 +16,10 @@ import {
   type SubmissionKind,
 } from "@/lib/aiSubmissions";
 import { cn } from "@/lib/utils";
+import CommunityBoard from "./CommunityBoard";
 
 type Health = { ok: boolean; db: string; build: string; latencyMs?: number } | null;
+export type AiHelpTab = "bug" | "update" | "check" | "community";
 
 /**
  * Nexus AI → Updates & issues (1.58.0). Bug reports and update ideas go
@@ -27,8 +29,8 @@ type Health = { ok: boolean; db: string; build: string; latencyMs?: number } | n
  * or "Saved on this device" — there is no per-user staff-status API, so
  * none is invented.
  */
-export default function AiHelpPanel({ myName, initialKind }: { myName: string; initialKind?: SubmissionKind }) {
-  const [tab, setTab] = useState<"bug" | "update" | "check">("check");
+export default function AiHelpPanel({ myName, initialKind, initialTab }: { myName: string; initialKind?: SubmissionKind; initialTab?: AiHelpTab }) {
+  const [tab, setTab] = useState<AiHelpTab>(initialTab ?? initialKind ?? "check");
   const [kind, setKind] = useState<SubmissionKind>(initialKind ?? "bug");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -42,8 +44,17 @@ export default function AiHelpPanel({ myName, initialKind }: { myName: string; i
 
   useEffect(() => {
     setSubs(loadSubmissions());
-    if (initialKind) setTab(initialKind);
-  }, [initialKind]);
+    // An explicit initialTab wins: "Check issues" from the AI chat used to
+    // land on the bug form because the parent always passed a default
+    // initialKind of "bug" and this effect forced the tab to it.
+    if (initialTab) {
+      setTab(initialTab);
+      if (initialTab === "bug" || initialTab === "update") setKind(initialTab);
+    } else if (initialKind) {
+      setTab(initialKind);
+      setKind(initialKind);
+    }
+  }, [initialKind, initialTab]);
 
   const loadHealth = async () => {
     try {
@@ -107,11 +118,17 @@ export default function AiHelpPanel({ myName, initialKind }: { myName: string; i
     setTab("check");
   };
 
-  const tabBtn = (id: typeof tab, label: string, icon: React.ReactNode) => (
+  const tabBtn = (id: AiHelpTab, label: string, icon: React.ReactNode) => (
     <button
       key={id}
       type="button"
-      onClick={() => setTab(id)}
+      onClick={() => {
+        setTab(id);
+        // Tab and form kind are the same choice: switching to "Report
+        // issue" via this row used to leave `kind` on "update", so the
+        // form below (and the ticket it sent) stayed an update.
+        if (id === "bug" || id === "update") setKind(id);
+      }}
       className={cn("flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold transition", tab === id ? "bg-accent text-white" : "bg-black/20 text-sub hover:text-txt")}
     >
       {icon}
@@ -125,7 +142,10 @@ export default function AiHelpPanel({ myName, initialKind }: { myName: string; i
         {tabBtn("bug", "Report issue", <Bug className="size-3.5" />)}
         {tabBtn("update", "Send update", <Lightbulb className="size-3.5" />)}
         {tabBtn("check", "Check issues", <ClipboardList className="size-3.5" />)}
+        {tabBtn("community", "Community", <Users className="size-3.5" />)}
       </div>
+
+      {tab === "community" && <CommunityBoard />}
 
       {(tab === "bug" || tab === "update") && (
         <div className="flex flex-col gap-3 rounded-3xl bg-side p-4">
@@ -200,6 +220,10 @@ export default function AiHelpPanel({ myName, initialKind }: { myName: string; i
 
       {tab === "check" && (
         <div className="flex flex-col gap-4">
+          {/* The submit success/failure note is set right before switching
+              to this tab — it used to render only inside the form tab, so
+              the confirmation was never actually seen. */}
+          {note && <p className="rounded-xl bg-black/25 px-3 py-2 text-xs">{note}</p>}
           <div className="rounded-3xl bg-side p-4">
             <div className="flex items-center gap-2">
               <span className={cn("size-2.5 rounded-full", health == null ? "bg-sub" : health.ok ? "bg-online" : "bg-dnd")} />

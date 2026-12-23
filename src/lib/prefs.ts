@@ -93,6 +93,8 @@ export type Prefs = {
   messageSound: MessageSoundId;
   /** Per-conversation incoming sound overrides, keyed by conversation id */
   chatSounds: Record<string, MessageSoundId>;
+  /** Per-conversation notification mode: all | mentions | muted (1.61.0) */
+  chatNotifyModes: Record<string, "all" | "mentions" | "muted">;
   /** Outgoing send sound pack */
   sendSound: MessageSoundId;
   // advanced
@@ -141,6 +143,7 @@ export const PREF_DEFAULTS: Prefs = {
   sendSounds: true,
   messageSound: "ping",
   chatSounds: {},
+  chatNotifyModes: {},
   sendSound: "pop",
   contentId: true,
   devMode: false,
@@ -149,7 +152,7 @@ export const PREF_DEFAULTS: Prefs = {
 export const usePrefs = create<Prefs>()(
   persist(() => ({ ...PREF_DEFAULTS }), {
     name: "nexus.prefs",
-    version: 9,
+    version: 10,
     migrate: (persisted, from) => {
       const p = { ...PREF_DEFAULTS, ...((persisted as object) ?? {}) };
       // v5: welcome splash off by default (Settings → Appearance / Chat)
@@ -161,6 +164,8 @@ export const usePrefs = create<Prefs>()(
       if (from != null && from < 8 && typeof (persisted as { welcomeVolume?: unknown })?.welcomeVolume !== "number") p.welcomeVolume = 0.5;
       // v9: per-chat notification sounds arrive as an empty map for existing devices
       if (from != null && from < 9 && (typeof p.chatSounds !== "object" || p.chatSounds === null || Array.isArray(p.chatSounds))) p.chatSounds = {};
+      // v10: per-chat notification modes arrive as an empty map for existing devices
+      if (from != null && from < 10 && (typeof p.chatNotifyModes !== "object" || p.chatNotifyModes === null || Array.isArray(p.chatNotifyModes))) p.chatNotifyModes = {};
       return p;
     },
   }),

@@ -135,6 +135,57 @@ test("sharing: token round-trip revalidates and imports disabled + sandboxed", (
   assert.equal(decodeBot(""), null);
 });
 
+test("template renderer: inserted values are never re-expanded or $-corrupted (regression)", () => {
+  // $& / $' in a replacement STRING used to be interpreted as patterns.
+  assert.equal(renderTemplate("{user}", { user: "$&", message: "" }), "$&");
+  assert.equal(renderTemplate("cost: {message}", { user: "", message: "$5 and $'" }), "cost: $5 and $'");
+  // A message echoing {time}/{user} via {message} must stay literal —
+  // chained replaces used to expand tokens inside inserted values.
+  const out = renderTemplate("{message}", { user: "Zoe", message: "it is {time} and I am {user}" });
+  assert.equal(out, "it is {time} and I am {user}");
+  assert.equal(renderTemplate("{user}", { user: "{message}", message: "secret" }), "{message}");
+});
+
+test("trigger matching: empty keyword never fires, whitespace is normalised (regression)", () => {
+  assert.equal(matchTrigger({ kind: "keyword", text: "", match: "contains" }, "anything at all"), false);
+  assert.equal(matchTrigger({ kind: "keyword", text: "", match: "starts" }, "anything"), false);
+  assert.equal(matchTrigger({ kind: "keyword", text: "", match: "exact" }, ""), false);
+  assert.equal(matchTrigger({ kind: "keyword", text: "good morning", match: "contains" }, "say  good\t morning  all"), true);
+  assert.equal(matchTrigger({ kind: "keyword", text: "good morning", match: "exact" }, "good   morning"), true);
+});
+
+test("engine: templates render the message time, and empty replies stay silent (regression)", () => {
+  const b = bot([{ trigger: { kind: "keyword", text: "time", match: "exact" }, action: { kind: "reply", template: "at {time}" } }]);
+  const at = new Date(2026, 5, 15, 9, 30).getTime();
+  const out = evaluateBot(b, { text: "time", authorName: "Zoe", authorIsBot: false, fromSelf: false, now: at }, { lastAt: 0 });
+  assert.equal(out?.kind, "say");
+  if (out?.kind === "say") assert.equal(out.text, `at ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`);
+  // A builder DRAFT (unsanitised, held in component state) can hold a
+  // whitespace template even though makeBot would drop it — build one raw.
+  const base = bot([{ trigger: { kind: "keyword", text: "hi", match: "contains" }, action: { kind: "reply", template: "x" } }]);
+  const draft: BotDef = { ...base, rules: [{ id: "r-0", trigger: { kind: "keyword", text: "hi", match: "contains" }, action: { kind: "reply", template: "   " } }] };
+  assert.equal(evaluateBot(draft, { text: "hi", authorName: "Zoe", authorIsBot: false, fromSelf: false, now: 50_000 }, { lastAt: 0 }), null);
+});
+
+test("script validator: real line numbers, quoted words allowed, disguised code rejected (regression)", () => {
+  // Line numbers used to be bi*3+li+1 approximations — with several blank
+  // lines the reported line pointed at the wrong place.
+  const src = ['when keyword "a" contains', 'reply "ok"', "", "", "", 'when keyword "b" contains', 'dance "now"'].join("\n");
+  const r = scriptToBot(src, { name: "T", authorName: "M" });
+  assert.equal(r.bot, null);
+  assert.ok(r.errors.some((e) => e.startsWith("Line 7:")), r.errors.join(" | "));
+  // Ordinary words inside quoted literals are NOT code.
+  const legit = scriptToBot('when keyword "http" contains\nreply "fetch it while you can"', { name: "T", authorName: "M" });
+  assert.deepEqual(legit.errors, []);
+  assert.equal(legit.bot?.rules.length, 1);
+  // …but ${…} is rejected even inside quotes, and zero-width-disguised
+  // code outside quotes is still caught after invisible chars are stripped.
+  assert.equal(scriptToBot('when keyword "x" contains\nreply "${7*7}"', { name: "T", authorName: "M" }).bot, null);
+  assert.equal(scriptToBot('when keyword "x" contains\nev​al("hi")', { name: "T", authorName: "M" }).bot, null);
+  // A lone-\r separated second statement can't hide on one line.
+  assert.equal(scriptToBot('when keyword "x" contains\rreply "hi"; coin', { name: "T", authorName: "M" }).bot, null);
+});
+
 test("sanitiser: limits enforced, junk dropped", () => {
   const b = makeBot({
     name: "X".repeat(100),

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Captions, Pause, Play } from "lucide-react";
+import { Captions, Copy, Pause, Play, Share2 } from "lucide-react";
+import { toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { isFlat, parseVoiceName } from "@/lib/voiceWave";
@@ -208,7 +209,40 @@ export default function VoicePlayer({ url, mine, seed, name }: { url: string; mi
         >
           <Captions className="size-3" /> Transcript {txOpen ? "▴" : "▾"}
         </button>
-        {txOpen && <p className={cn("mt-1 text-xs leading-relaxed", mine ? "text-white/85" : "text-txt/85")}>{tx}</p>}
+        {txOpen && (
+          <>
+            <p className={cn("mt-1 text-xs leading-relaxed", mine ? "text-white/85" : "text-txt/85")}>{tx}</p>
+            <span className="mt-1 flex gap-1.5">
+              <button
+                type="button"
+                className={cn("inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold", mine ? "bg-white/20 text-white" : "bg-white/10 text-sub hover:text-txt")}
+                onClick={() => {
+                  void navigator.clipboard?.writeText(tx).then(
+                    () => toast("Transcript copied", "success"),
+                    () => toast("Could not copy the transcript", "error"),
+                  );
+                }}
+              >
+                <Copy className="size-3" /> Copy
+              </button>
+              <button
+                type="button"
+                className={cn("inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold", mine ? "bg-white/20 text-white" : "bg-white/10 text-sub hover:text-txt")}
+                onClick={() => {
+                  const share = navigator.share?.({ text: tx }).catch(() => undefined);
+                  if (!share) {
+                    void navigator.clipboard?.writeText(tx).then(
+                      () => toast("Transcript copied — sharing is not available here", "success"),
+                      () => toast("Could not share the transcript", "error"),
+                    );
+                  }
+                }}
+              >
+                <Share2 className="size-3" /> Share
+              </button>
+            </span>
+          </>
+        )}
       </div>
     )}
     </div>

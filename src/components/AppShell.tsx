@@ -120,6 +120,19 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
 
   useRealtime(bootstrapped ? userId : null);
   useHandsetReporter(bootstrapped ? userId : null);
+  // Emoji frequents/recents sync across devices (1.61.0), fail-soft.
+  useEffect(() => {
+    if (!bootstrapped) return;
+    let stop = () => {};
+    let gone = false;
+    void import("@/lib/emojiSync").then((m) => {
+      if (!gone) stop = m.startEmojiUsageSync(userId);
+    });
+    return () => {
+      gone = true;
+      stop();
+    };
+  }, [bootstrapped, userId]);
   useEffect(() => {
     if (!bootstrapped) return;
     return prefetchPrimaryHubs();

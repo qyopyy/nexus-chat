@@ -45,6 +45,34 @@ test("gibberish still answers politely with chips", () => {
   assert.ok(Array.isArray(r.chips));
 });
 
+test("intent: curly apostrophes from phone keyboards still parse (regression)", () => {
+  assert.equal(parseAiIntent("What’s new?").type, "whatsNew");
+  assert.equal(parseAiIntent("what’s the latest version").type, "whatsNew");
+});
+
+test("intent: bare search has no query; explicit 'messages' beats the app guard (regression)", () => {
+  assert.equal(parseAiIntent("search messages for").type, "question");
+  assert.equal(parseAiIntent("search for").type, "question");
+  assert.equal(parseAiIntent("search").type, "question");
+  const bare = answerAi("search messages for");
+  assert.ok(bare.text.includes("search your messages for"), bare.text);
+  assert.equal(bare.actions.length, 0);
+  // "search games" still falls through to the guide (open Games)…
+  assert.equal(parseAiIntent("search games").type, "question");
+  // …but explicitly searching MESSAGES for games is a message search.
+  assert.deepEqual(parseAiIntent("search messages for games"), { type: "searchMessages", query: "games" });
+  // Trailing punctuation is not part of the query.
+  assert.deepEqual(parseAiIntent("search messages for release date?"), { type: "searchMessages", query: "release date" });
+});
+
+test("guide chips are deduped (regression)", () => {
+  // Any guide reply must never hand the UI two identical chip labels.
+  for (const q of ["where is my phone?", "open music", "hi", "zxqw blorp fnord"]) {
+    const r = answerAi(q);
+    assert.equal(new Set(r.chips).size, r.chips.length, `${q}: ${r.chips.join(", ")}`);
+  }
+});
+
 test("intent: submissions, issues and bots (1.58.0)", () => {
   assert.equal(parseAiIntent("report a bug").type, "reportBug");
   assert.equal(parseAiIntent("I want to report an issue with calls").type, "reportBug");
