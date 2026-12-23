@@ -19,6 +19,9 @@ permissions:
 
 jobs:
   appstore:
+    # NEW_APPLE_CERTIFICATE lives in this environment's secrets, not the
+    # repo-level list — without this line the job cannot see it.
+    environment: Issuer ID
     runs-on: xcode-27
     defaults:
       run:
