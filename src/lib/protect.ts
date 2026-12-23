@@ -103,6 +103,21 @@ export async function vaultUsage() {
   return (data ?? { used: 0, limit: VAULT_UNLIMITED_BYTES, files: 0 }) as { used: number; limit: number; files: number };
 }
 
+export type VaultUsageFull = { used: number; limit: number; files: number; unlimited: boolean; source: string };
+
+/** vault_usage() with the unlimited flag + where the limit comes from (1.58.0). */
+export async function vaultUsageFull(): Promise<VaultUsageFull> {
+  const { data } = await supabase.rpc("vault_usage");
+  const d = (data ?? {}) as Partial<VaultUsageFull>;
+  return {
+    used: d.used ?? 0,
+    limit: d.limit ?? VAULT_UNLIMITED_BYTES,
+    files: d.files ?? 0,
+    unlimited: d.unlimited ?? vaultIsUnlimited(d.limit ?? VAULT_UNLIMITED_BYTES),
+    source: d.source ?? "default",
+  };
+}
+
 export function vaultLimitLabel(limit: number) {
   if (limit >= VAULT_UNLIMITED_BYTES * 0.5) return "Unlimited";
   return fmtBytes(limit);

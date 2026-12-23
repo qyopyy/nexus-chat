@@ -1,0 +1,48 @@
+NEXUS DRIVE — App Store multi-app workflow note (1.58.0)
+=========================================================
+
+Finding: the per-app definitions in .github/workflows/ipa-appstore-apps.yml
+are HARD-CODED in the workflow YAML (a bash `case` on the `app` dispatch
+input) — they are NOT data-driven from a repo config file. This repo change
+therefore ships everything except the workflow edit itself: the complete
+mobile-drive/ Capacitor shell (this folder), the /drive/app web app it
+loads, and the exact YAML change below. Workflow files can only be pushed
+with the workflow scope, so Martin applies this edit.
+
+EXACT CHANGE — .github/workflows/ipa-appstore-apps.yml
+------------------------------------------------------
+1) Add `drive` to the dispatch options:
+
+    on.workflow_dispatch.inputs.app.options — add one line:
+        - drive
+
+2) In the "Resolve app" step, add a case branch next to the snap one:
+
+        drive)
+          echo "dir=mobile-drive" >> "$GITHUB_OUTPUT"
+          echo "bundle=hu.qyopy.drive.B44X8B76QR" >> "$GITHUB_OUTPUT"
+          echo "display=Nexus Drive" >> "$GITHUB_OUTPUT"
+          echo "suffix=drive" >> "$GITHUB_OUTPUT"
+          ;;
+
+3) In the "Locate provisioning profile secret" step, BOTH case blocks
+   (the names list and the values list) need the Drive bundle:
+
+   names list — add:
+        hu.qyopy.drive.B44X8B76QR) echo "APPLE_PROVISION_PROFILE_BASE64_DRIVE" ;;
+   values list — add the matching line:
+        hu.qyopy.drive.B44X8B76QR) echo "${{ secrets.APPLE_PROVISION_PROFILE_BASE64_DRIVE }}" ;;
+
+4) One-time account setup (same as the other apps): register the bundle id
+   hu.qyopy.drive.B44X8B76QR in the Apple Developer portal, create the
+   "Nexus Drive" app in App Store Connect, generate an App Store
+   provisioning profile for it, base64 it and save it as the GitHub secret
+   APPLE_PROVISION_PROFILE_BASE64_DRIVE. The workflow's generic
+   PrivacyInfo.xcprivacy copy step already covers this shell (it looks for
+   mobile-drive/PrivacyInfo.xcprivacy — add one next to
+   mobile-drive/capacitor.config.ts if the signed build asks for it; the
+   web app itself ships its manifest from src/app/drive).
+
+Unsigned builds: the shell works with the plain Capacitor flow like its
+siblings (npm install in mobile-drive/, npx cap add ios, build) — no
+workflow change needed for sideload IPAs.

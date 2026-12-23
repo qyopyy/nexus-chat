@@ -23,6 +23,7 @@ import {
   Pencil,
   Play,
   RotateCcw,
+  Settings2,
   Square,
   Star,
   Trash2,
@@ -30,9 +31,17 @@ import {
   X,
 } from "lucide-react";
 import { CoverEditor, DriveDetailsSheet, DriveMenu, DriveThumb, type DriveMenuItem } from "@/components/drive/DrivePieces";
+import DriveSettingsPanel from "@/components/drive/DriveSettingsPanel";
 import { buildCoverMap, isHiddenDriveFile } from "@/lib/driveCovers";
 import { deleteCoverFor } from "@/lib/driveCoverActions";
-import { toast, openModal } from "@/store/app";
+import { setDriveSettings, useDriveSettings } from "@/lib/driveSettingsStore";
+import { driveCalm, driveThemeAttr } from "@/lib/driveSettings";
+import { blockedSummary, effectiveLimit, planUploads, quotaMeter } from "@/lib/driveQuota";
+import { useVaultRealtime } from "@/lib/driveRealtime";
+import { roleRank } from "@/lib/theme";
+import { effectiveDataSaver, connectionHints } from "@/lib/dataSaver";
+import { useAppearance } from "@/store/appearance";
+import { toast, openModal, useApp } from "@/store/app";
 import { useMyTier, needPlan } from "@/lib/premium";
 import { cn } from "@/lib/utils";
 import {
@@ -49,10 +58,9 @@ import {
   updateVault,
   uploadVault,
   VAULT_KINDS,
-  vaultIsUnlimited,
-  vaultLimitLabel,
+  VAULT_UNLIMITED_BYTES,
   vaultUrl,
-  vaultUsage,
+  vaultUsageFull,
   type VaultFile,
   type VaultKind,
   type VaultShare,
@@ -110,9 +118,14 @@ function sortFiles(a: VaultFile, b: VaultFile, sort: Sort) {
 /** My Vault — private storage for music masters, stems, artwork & share links */
 export default function Vault() {
   const tier = useMyTier();
+  const settings = useDriveSettings();
+  const myId = useApp((s) => s.userId);
+  const dataSaverChoice = useAppearance((s) => s.dataSaverChoice);
+  const rank = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null));
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [files, setFiles] = useState<VaultFile[] | null>(null);
   const [shares, setShares] = useState<VaultShare[]>([]);
-  const [usage, setUsage] = useState({ used: 0, limit: 1073741824, files: 0 });
+  const [usage, setUsage] = useState({ used: 0, limit: VAULT_UNLIMITED_BYTES, files: 0, unlimited: true, source: "default" });
   const [folder, setFolder] = useState("");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -133,10 +146,9 @@ export default function Vault() {
   const [uploadArtist, setUploadArtist] = useState("");
   // Auto-sort (1.56.0): with "Upload as: Auto-detect", files dropped at the
   // Drive root are routed by type — audio → Music, stems → Stems, images →
-  // Photos, video → Media, docs → Docs. Shared with the Drive app.
-  const [autoSort, setAutoSort] = useState<boolean>(() => {
-    try { return localStorage.getItem("nexus.drive.autosort.v1") !== "0"; } catch { return true; }
-  });
+  // Photos, video → Media, docs → Docs. Shared with the Drive app; since
+  // 1.58.0 it lives in the Drive settings store (lib/driveSettingsStore).
+  const autoSort = settings.autoSort;
   const destRef = useRef(new Map<string, string>());
   const [sortOpen, setSortOpen] = useState(false);
   const [sortUndo, setSortUndo] = useState<{ moves: SortMove[]; at: number } | null>(null);
@@ -148,13 +160,15 @@ export default function Vault() {
   // by audio file id — resolved into a map and kept out of every list.
   const [coverMap, setCoverMap] = useState<Map<string, VaultFile>>(new Map());
   const load = useCallback(async () => {
-    const [f, s, u] = await Promise.all([listVault(), listShares(), vaultUsage()]);
+    const [f, s, u] = await Promise.all([listVault(), listShares(), vaultUsageFull()]);
     setCoverMap(buildCoverMap(f));
     setFiles(f.filter((x) => !isHiddenDriveFile(x)));
     setShares(s);
     setUsage(u);
   }, []);
   useEffect(() => void load(), [load]);
+  // live updates: uploads/shares/deletes from other Nexus surfaces (1.58.0)
+  useVaultRealtime(myId, () => void load());
 
   useEffect(() => {
     const a = audioRef.current;
@@ -176,13 +190,12 @@ export default function Vault() {
   const musicBytes = useMemo(() => (files ?? []).filter(isAudio).reduce((n, f) => n + f.bytes, 0), [files]);
   const musicCount = useMemo(() => (files ?? []).filter(isAudio).length, [files]);
   // Proton-style browser state (1.57.0): list/grid, sidebar sections, stars
-  // (the stars key is shared with the Drive app), one ⋯ menu per row.
-  const [view, setView] = useState<"list" | "grid">(() => {
-    try { return localStorage.getItem("nexus.drive.view.v1") === "grid" ? "grid" : "list"; } catch { return "list"; }
-  });
+  // (the stars key is shared with the Drive app), one ⋯ menu per row. The
+  // view itself is the Drive settings' default view (1.58.0).
+  const view = settings.defaultView;
   const [section, setSection] = useState<"files" | "recent" | "shared" | "starred">("files");
   const [selectMode, setSelectMode] = useState(false);
-  const [menuId, setMenuId] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ f: VaultFile; anchor: HTMLElement } | null>(null);
   const [detailsFor, setDetailsFor] = useState<VaultFile | null>(null);
   const [stars, setStars] = useState<Set<string>>(() => {
     try {
@@ -246,7 +259,8 @@ export default function Vault() {
   const add = (list: FileList | File[]) => {
     const batch = [...list];
     if (!batch.length) return;
-    const targetFolder = cleanFolder(folder);
+    // Not browsing a folder → the Drive settings' default upload folder.
+    const targetFolder = folder ? cleanFolder(folder) : cleanFolder(settings.defaultFolder);
     // Duplicate names in the destination folder (or earlier in this batch)
     // get a (1) suffix — tracked per folder, since auto-sort can split one
     // batch across Music / Stems / Photos / Media / Docs.
@@ -256,13 +270,21 @@ export default function Vault() {
       return takenByFolder.get(dest)!;
     };
     const q = ensureQueue();
-    const entries = batch.map((f) => {
+    const routed = batch.map((f) => {
       const kind = uploadKind === "auto" ? guessVaultKind(f) : uploadKind;
       const folderName = routeUploadFolder({ name: f.name, mime: f.type, kind }, { targetFolder, autoSort: autoSortOn });
       const name = dedupeName(f.name, takenFor(folderName));
       const file = name === f.name ? f : new File([f], name, { type: f.type, lastModified: f.lastModified });
       return { name, size: f.size, folderName, payload: { file, kind, artist: uploadArtist.trim() || undefined, folderName } };
     });
+    // Quota pre-check (1.58.0): refuse what cannot fit — counting bytes
+    // already queued — instead of letting the upload fail at the end.
+    const pendingBytes = q.snapshot().filter((i) => i.state === "queued" || i.state === "uploading").reduce((n, i) => n + i.size, 0);
+    const verdicts = planUploads(usage.used, effectiveLimit(usage.limit, usage.unlimited), pendingBytes, routed);
+    const entries = routed.filter((_, i) => verdicts[i]?.ok);
+    const blockedMsg = blockedSummary(verdicts);
+    if (blockedMsg) toast(blockedMsg, "error");
+    if (!entries.length) return;
     const added = q.add(entries);
     // remember each item's destination for the queue rows + summary toast
     added.forEach((item, i) => {
@@ -341,7 +363,7 @@ export default function Vault() {
   const bulkDelete = async () => {
     const list = (files ?? []).filter((f) => selected.has(f.id));
     if (!list.length) return;
-    if (!confirm(`Delete ${list.length} file${list.length > 1 ? "s" : ""} forever? Share links will stop working.`)) return;
+    if (settings.confirmDelete && !confirm(`Delete ${list.length} file${list.length > 1 ? "s" : ""} forever? Share links will stop working.`)) return;
     if (playing && selected.has(playing.id)) {
       audioRef.current?.pause();
       setPlaying(null);
@@ -364,8 +386,12 @@ export default function Vault() {
     void load();
   };
 
-  const unlimited = vaultIsUnlimited(usage.limit);
-  const pct = unlimited ? Math.min(12, usage.used > 0 ? 8 : 0) : Math.min(100, (usage.used / Math.max(1, usage.limit)) * 100);
+  // Quota meter (1.58.0): finite quotas read "X of Y used" and the bar
+  // counts bytes already sitting in the upload queue.
+  const qPendingBytes = qItems.filter((i) => i.state === "queued" || i.state === "uploading").reduce((n, i) => n + i.size, 0);
+  const meter = quotaMeter(usage.used, effectiveLimit(usage.limit, usage.unlimited), qPendingBytes);
+  const unlimited = meter.unlimited;
+  const pct = unlimited ? Math.min(12, usage.used > 0 ? 8 : 0) : Math.min(100, meter.ratio * 100);
   const FILTERS: { id: Filter; label: string }[] = [
     { id: "all", label: "All" },
     { id: "music", label: "Music" },
@@ -400,7 +426,7 @@ export default function Vault() {
   };
 
   const deleteOne = async (f: VaultFile) => {
-    if (!confirm(`Delete “${displayName(f)}” forever? Its share links stop working.`)) return;
+    if (settings.confirmDelete && !confirm(`Delete “${displayName(f)}” forever? Its share links stop working.`)) return;
     if (await removeVault(f)) {
       await deleteCoverFor(f.id, coverMap);
       if (playing?.id === f.id) {
@@ -459,10 +485,18 @@ export default function Vault() {
   const visibleQ = qItems.filter((i) => !hiddenQ.has(i.id));
   const qDone = qItems.filter((i) => i.state === "done").length;
   const qActive = qItems.some((i) => i.state === "queued" || i.state === "uploading");
+  // Drive theme (1.58.0): scoped to this subtree; glow calms with Data
+  // Saver or reduced motion.
+  const calm = driveCalm({
+    dataSaver: effectiveDataSaver(dataSaverChoice, connectionHints()),
+    reduceMotion: typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
+  });
 
   return (
     <div
-      className="relative space-y-4"
+      className="drive-scope relative space-y-4"
+      data-drive-theme={driveThemeAttr(settings.theme)}
+      data-drive-calm={calm ? "1" : undefined}
       onDragOver={(e) => {
         e.preventDefault();
         setDrag(true);
@@ -477,6 +511,9 @@ export default function Vault() {
       }}
     >
       <audio ref={audioRef} preload="none" className="hidden" />
+
+      {menu && <DriveMenu anchor={menu.anchor} items={menuItems(menu.f)} onClose={() => setMenu(null)} />}
+      {settingsOpen && <DriveSettingsPanel folders={folders} founder={rank >= 5} onClose={() => setSettingsOpen(false)} />}
 
       {drag && (
         <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-2xl border-2 border-dashed border-accent bg-accent/10 text-sm font-bold text-accent">
@@ -546,8 +583,7 @@ export default function Vault() {
               <div className={cn("h-full rounded-full", pct > 90 ? "bg-[#ff6b6b]" : "bg-accent")} style={{ width: `${unlimited ? Math.min(12, usage.used > 0 ? 8 : 0) : pct}%` }} />
             </div>
             <p className="mt-2 text-xs text-sub">
-              {fmtBytes(usage.used)}
-              {unlimited ? " · Unlimited" : ` of ${vaultLimitLabel(usage.limit)}`} · {usage.files} files
+              {meter.label} · {usage.files} files
             </p>
             {!unlimited && tier < 4 && (
               <button onClick={() => openModal("premium", needPlan(tier + 1).id)} className="mt-1 text-xs font-semibold text-accent underline">
@@ -591,10 +627,7 @@ export default function Vault() {
               ).map(([v, Icon, label]) => (
                 <button
                   key={v}
-                  onClick={() => {
-                    setView(v);
-                    try { localStorage.setItem("nexus.drive.view.v1", v); } catch { /* ignore */ }
-                  }}
+                  onClick={() => setDriveSettings({ defaultView: v })}
                   className={cn("grid size-8 place-items-center rounded-full", view === v ? "bg-accent text-white" : "text-sub hover:text-txt")}
                   aria-label={label}
                   aria-pressed={view === v}
@@ -610,6 +643,12 @@ export default function Vault() {
               <option value="duration">Duration</option>
               <option value="kind">Kind</option>
             </select>
+            <a href="/drive/app" className="rounded-full border border-line bg-side px-3 py-2 text-sm font-semibold text-sub hover:text-txt" title="Open the standalone Nexus Drive app">
+              Open Drive app
+            </a>
+            <button onClick={() => setSettingsOpen(true)} aria-label="Drive settings" title="Drive settings" className="grid size-9 place-items-center rounded-full border border-line bg-side text-sub hover:text-txt">
+              <Settings2 className="size-4" />
+            </button>
           </div>
 
           {/* slim identity line */}
@@ -618,8 +657,7 @@ export default function Vault() {
               <Lock className="size-3.5 text-accent" /> Nexus Drive
             </span>
             <span>
-              {fmtBytes(usage.used)}
-              {unlimited ? " · Unlimited storage" : ` of ${vaultLimitLabel(usage.limit)}`} · {usage.files} files
+              {meter.label} · {usage.files} files
               {musicCount > 0 && <> · {musicCount} audio · {fmtBytes(musicBytes)}</>}
             </span>
             {!unlimited && tier < 4 && (
@@ -712,10 +750,7 @@ export default function Vault() {
                       type="checkbox"
                       checked={autoSort}
                       disabled={uploadKind !== "auto"}
-                      onChange={(e) => {
-                        setAutoSort(e.target.checked);
-                        try { localStorage.setItem("nexus.drive.autosort.v1", e.target.checked ? "1" : "0"); } catch { /* ignore */ }
-                      }}
+                      onChange={(e) => setDriveSettings({ autoSort: e.target.checked })}
                       className="mt-0.5 size-4 shrink-0"
                     />
                     <span>
@@ -929,16 +964,16 @@ export default function Vault() {
                     </div>
                     <span className="hidden w-24 shrink-0 text-right text-xs text-sub tabular-nums md:block">{fmtBytes(f.bytes)}</span>
                     <span className="hidden w-28 shrink-0 text-right text-xs text-sub lg:block">{new Date(f.created_at).toLocaleDateString([], { dateStyle: "medium" })}</span>
-                    <span className="relative w-9 shrink-0">
+                    <span className="w-9 shrink-0">
                       <button
-                        onClick={() => setMenuId(menuId === f.id ? null : f.id)}
+                        onClick={(e) => setMenu(menu?.f.id === f.id ? null : { f, anchor: e.currentTarget })}
                         className="grid size-9 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt"
                         aria-label={`Actions for ${displayName(f)}`}
-                        aria-expanded={menuId === f.id}
+                        aria-expanded={menu?.f.id === f.id}
+                        aria-haspopup="menu"
                       >
                         <MoreVertical className="size-4.5" />
                       </button>
-                      {menuId === f.id && <DriveMenu items={menuItems(f)} onClose={() => setMenuId(null)} />}
                     </span>
                   </div>
                 );
@@ -983,14 +1018,14 @@ export default function Vault() {
                     )}
                     <span className="absolute top-1.5 right-1.5">
                       <button
-                        onClick={() => setMenuId(menuId === f.id ? null : f.id)}
+                        onClick={(e) => setMenu(menu?.f.id === f.id ? null : { f, anchor: e.currentTarget })}
                         className="grid size-9 place-items-center rounded-full bg-black/40 text-white hover:bg-black/60"
                         aria-label={`Actions for ${displayName(f)}`}
-                        aria-expanded={menuId === f.id}
+                        aria-expanded={menu?.f.id === f.id}
+                        aria-haspopup="menu"
                       >
                         <MoreVertical className="size-4.5" />
                       </button>
-                      {menuId === f.id && <DriveMenu items={menuItems(f)} onClose={() => setMenuId(null)} />}
                     </span>
                   </div>
                 );

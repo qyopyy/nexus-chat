@@ -6,7 +6,8 @@
  * FULL file names, thumbnails (cover art first), and every row action in a
  * single ⋯ overflow menu. Details live in a side sheet, not in the row.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ImagePlus, Loader2, RefreshCw, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "@/store/app";
 import { cn } from "@/lib/utils";
@@ -78,11 +79,99 @@ export function DriveThumb({
 // ---------------------------------------------------------------- overflow menu
 export type DriveMenuItem = { icon: ReactNode; label: string; danger?: boolean; onClick: () => void };
 
-export function DriveMenu({ items, onClose }: { items: DriveMenuItem[]; onClose: () => void }) {
-  return (
-    <>
-      <button aria-hidden tabIndex={-1} className="fixed inset-0 z-30 cursor-default" onClick={onClose} />
-      <div className="absolute right-0 top-full z-40 mt-1 w-56 overflow-hidden rounded-2xl bg-chat py-1 text-sm shadow-2xl ring-1 ring-black/30" role="menu">
+/**
+ * The one ⋯ menu (rewritten 1.58.0). The old version rendered `absolute`
+ * inside the row: ancestors clipped it, its panel could land off-screen,
+ * and on mobile it painted as a see-through strip over the list while its
+ * full-screen backdrop button swallowed every scroll gesture — the page
+ * looked stuck. Now it portals to <body>:
+ *  - phones get a solid bottom sheet (own internal scroll, safe-area
+ *    padding, dim backdrop, body scroll locked only while open and always
+ *    restored);
+ *  - larger screens get a solid popover anchored to the button, clamped to
+ *    the viewport, flipping above the button when space below runs out.
+ * The panel carries an explicit solid background so no theme or wallpaper
+ * can ever show through it.
+ */
+export function DriveMenu({ anchor, items, onClose }: { anchor: HTMLElement | null; items: DriveMenuItem[]; onClose: () => void }) {
+  const [place, setPlace] = useState<{ sheet: boolean; left: number; top: number; maxH: number; theme?: string; calm?: string } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!anchor) return;
+    const r = anchor.getBoundingClientRect();
+    const scope = anchor.closest<HTMLElement>("[data-drive-theme],[data-drive-calm]");
+    const theme = scope?.dataset.driveTheme;
+    const calm = scope?.dataset.driveCalm;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if (vw < 640) {
+      setPlace({ sheet: true, left: 0, top: 0, maxH: Math.round(vh * 0.78), theme, calm });
+      return;
+    }
+    const W = 224;
+    const estH = Math.min(items.length * 44 + 10, Math.round(vh * 0.7));
+    const left = Math.max(8, Math.min(r.right - W, vw - W - 8));
+    let top = r.bottom + 4;
+    if (top + estH > vh - 8) top = Math.max(8, r.top - 4 - estH);
+    setPlace({ sheet: false, left, top, maxH: Math.round(vh * 0.7), theme, calm });
+  }, [anchor, items.length]);
+
+  // sheet mode: lock body scroll while open, restore it exactly on close
+  useEffect(() => {
+    if (!place?.sheet) return;
+    const body = document.body;
+    const prevOverflow = body.style.overflow;
+    const prevTouch = body.style.touchAction;
+    body.style.overflow = "hidden";
+    body.style.touchAction = "none";
+    return () => {
+      body.style.overflow = prevOverflow;
+      body.style.touchAction = prevTouch;
+    };
+  }, [place?.sheet]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  // desktop popover: close if the page scrolls or resizes (the anchor moved)
+  useEffect(() => {
+    if (!place || place.sheet) return;
+    const onScroll = (e: Event) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return;
+      onClose();
+    };
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onClose);
+    return () => {
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [place, onClose]);
+
+  if (!place) return null;
+  const panel = (
+    <div data-drive-theme={place.theme} data-drive-calm={place.calm} className="fixed inset-0 z-[95]">
+      <button aria-hidden tabIndex={-1} className={cn("absolute inset-0 cursor-default", place.sheet ? "bg-black/60" : "bg-transparent")} onClick={onClose} />
+      <div
+        ref={menuRef}
+        role="menu"
+        aria-label="File actions"
+        className={cn(
+          "absolute overflow-y-auto overscroll-contain py-1.5 text-sm shadow-2xl ring-1 ring-line",
+          place.sheet ? "inset-x-0 bottom-0 animate-sheet rounded-t-3xl pb-safe-2" : "animate-pop rounded-2xl",
+        )}
+        style={{
+          backgroundColor: "var(--color-panel)",
+          ...(place.sheet ? { maxHeight: place.maxH } : { left: place.left, top: place.top, width: 224, maxHeight: place.maxH }),
+        }}
+      >
+        {place.sheet && <div className="mx-auto mb-1 h-1 w-10 rounded-full bg-white/25" aria-hidden />}
         {items.map((it) => (
           <button
             key={it.label}
@@ -91,15 +180,16 @@ export function DriveMenu({ items, onClose }: { items: DriveMenuItem[]; onClose:
               onClose();
               it.onClick();
             }}
-            className={cn("flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-hover", it.danger && "text-dnd")}
+            className={cn("flex w-full items-center gap-2.5 px-4 text-left hover:bg-hover", place.sheet ? "py-3" : "py-2.5", it.danger && "text-dnd")}
           >
             <span className="grid size-4 shrink-0 place-items-center">{it.icon}</span>
             <span className="min-w-0 flex-1 truncate">{it.label}</span>
           </button>
         ))}
       </div>
-    </>
+    </div>
   );
+  return createPortal(panel, document.body);
 }
 
 // ---------------------------------------------------------------- details sheet

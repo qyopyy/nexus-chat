@@ -147,6 +147,19 @@ Also complete Age Ratings + App Privacy (iOS) and Data safety (Android) using th
 guidance in those files before Submit for Review / Production.
 
 
+Nexus Drive shell (added 1.58.0)
+---------------------------------
+The standalone Drive app has its own shell in mobile-drive/ (loads
+/drive/app, bundle hu.qyopy.drive.B44X8B76QR, display "Nexus Drive"). The
+multi-app workflow definitions are hard-coded in
+.github/workflows/ipa-appstore-apps.yml, so adding Drive there is a manual
+workflow edit — the exact diff (dispatch option, `drive)` resolve branch,
+and the APPLE_PROVISION_PROFILE_BASE64_DRIVE entries in both profile-secret
+case blocks) is written out in mobile-drive/APP_STORE_NOTE.txt. Create the
+App Store Connect app + provisioning profile for the bundle id and save the
+profile as that secret, like the other apps above.
+
+
 Troubleshooting
 ---------------
 • "No Apple Distribution identity" → you made a Development cert; redo step A as Apple Distribution
