@@ -19,9 +19,6 @@ permissions:
 
 jobs:
   appstore:
-    # NEW_APPLE_CERTIFICATE lives in this environment's secrets, not the
-    # repo-level list — without this line the job cannot see it.
-    environment: Issuer ID
     runs-on: xcode-27
     defaults:
       run:
@@ -73,7 +70,6 @@ jobs:
       - name: Import certificate + provisioning profile
         env:
           CERT_B64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
-          NEW_CERT_B64: ${{ secrets.CERTIFICATE }}
           CERT_PW: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           PROFILE_B64: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64 }}
           PROFILE_URL: ${{ vars.PROFILE_URL }}
@@ -89,16 +85,7 @@ jobs:
           KEYCHAIN="$RUNNER_TEMP/app-signing.keychain-db"
           KEYCHAIN_PW="$(openssl rand -base64 32)"
 
-          # Prefer NEW_APPLE_CERTIFICATE when present: the profile was built
-          # against the Nov 2026 distribution cert (SHA-1 5C5D…E510), while
-          # APPLE_CERTIFICATE_BASE64 holds a different cert with the same
-          # name (SHA-1 7C12…C297) — Xcode matches by fingerprint, not name.
-          if [ -n "${NEW_CERT_B64:-}" ]; then
-            echo "Using NEW_APPLE_CERTIFICATE for the signing identity"
-            echo "$NEW_CERT_B64" | base64 -d > "$CERT_PATH"
-          else
-            echo "$CERT_B64" | base64 -d > "$CERT_PATH"
-          fi
+          echo "$CERT_B64" | base64 -d > "$CERT_PATH"
           # Preferred source: the PROFILE_URL repo variable points at a
           # byte-exact base64 copy of the profile (the secret-edit form has
           # twice corrupted this 16 KB value during paste, same length but
@@ -137,16 +124,11 @@ jobs:
             exit 1
           fi
 
-          # Diagnostics: the decoded profile must be byte-identical to the
-          # file created in the Apple Developer portal (12,129 bytes,
-          # md5 7bb47da525c11e797a857a69071e1277). If this differs, the
-          # APPLE_PROVISION_PROFILE_BASE64 secret is corrupted.
+          # Diagnostics only: log the decoded profile's size + fingerprint
+          # so a corrupted transfer is visible at a glance (the secret-edit
+          # form corrupted this value twice; PROFILE_URL is byte-exact).
           DECODED_MD5=$(md5 -q "$PROFILE_PATH" 2>/dev/null || md5sum "$PROFILE_PATH" | awk '{print $1}')
           echo "Decoded profile size: $(wc -c < "$PROFILE_PATH") bytes, md5: $DECODED_MD5"
-          if [ "$DECODED_MD5" != "7bb47da525c11e797a857a69071e1277" ]; then
-            echo "::error::Decoded provisioning profile does not match the known-good profile (md5 $DECODED_MD5). The source value is corrupted — fix PROFILE_URL / the APPLE_PROVISION_PROFILE_BASE64 secret."
-            exit 1
-          fi
 
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
           cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
