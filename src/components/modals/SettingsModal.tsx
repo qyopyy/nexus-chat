@@ -29,6 +29,7 @@ import ProfileExtras from "./ProfileExtras";
 import ProfileBackground from "@/components/profile/ProfileBackground";
 import NameTag from "@/components/ui/NameTag";
 import { supabase } from "@/lib/supabase";
+import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
 import { H, Label, Select, Slider, Toggle } from "./settingsUi";
@@ -322,7 +323,7 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
                   </a>
                 </div>
                 <p className="mt-2 text-xs text-sub">
-                  Support: <span className="font-mono">owner@qyopy.hu</span> · Nexus web 1.51.0
+                  Support: <span className="font-mono">owner@qyopy.hu</span> · Nexus web {NEXUS_RELEASE.version}
                 </p>
               </div>
               <DeleteAccountBlock />

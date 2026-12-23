@@ -1,5 +1,19 @@
 # Changelog
 
+## December 22, 2026 — Hotfix: Account Settings crash on new accounts (1.57.1)
+
+**Symptom.** A brand-new account opening Settings → My Account crashed the whole app to the error boundary: "Minified React error #185" (Maximum update depth exceeded) with a Try again button. Existing accounts (Martin's included) were unaffected.
+
+**Root cause.** `GeniusEditor` (rendered inside Settings → My Account via ProfileExtras) subscribed to the app store with an inline selector: `useApp((s) => (s.userId ? (s.userBadges[s.userId] ?? []) : []))`. Zustand v5 binds hooks through React's `useSyncExternalStore`, whose snapshot comparison is `Object.is`. The badge loader (`src/lib/admin.ts`) only creates a `userBadges` entry for users who own at least one badge, so for a new account the selector's `?? []` fabricated a **brand-new array on every snapshot check**. React saw a "changed" snapshot every time, force-re-rendered forever, and threw #185. Users with ≥1 badge got the stored array (stable identity) and never looped.
+
+**Fix.** New exported selector `selectMyBadgeIds` + shared `NO_STRING_LIST` constant in `src/store/app.ts`; `GeniusEditor` now uses `useApp(selectMyBadgeIds)`. A full sweep for the same selector anti-pattern found three more latent instances, fixed the same way with module-level constants (the pattern `NameTag` already used): `WumpSocial` (profile links), `MegaServerPanels` (server channels), `MegaChatModals` (message reactions). A `ChatHeader` hit was checked and is safe (its selector returns a boolean).
+
+**Regression test.** `src/lib/selectorStability.test.mts` (4 tests) pins the contract React relies on: repeated selector calls on unchanged state must return the identical reference — for a badge-less user, a signed-out user, and a user with badges.
+
+**Full Settings audit (same release).** Every Settings tab was audited under new-user (empty/null) and existing-user states. Also fixed: (1) the Welcome screen hints in Appearance and Chat & Typing claimed "Off by default" while the setting is on by default (`welcomeSplash !== false`) — copy corrected in both places; (2) Settings → My Account → About & legal showed a hard-coded "Nexus web 1.51.0" — it now renders the live `NEXUS_RELEASE.version`; (3) the Genius lyric line-editor control row could crush/overflow on narrow phones — it now wraps. Confirmed clean after review: TwoFactorSection/passkeys (both factor loaders fail-soft, loading always resolves), DeleteAccountBlock (guarded effect), PrivacySection (optimistic save with rollback), NotificationPrefsBlock, AppearanceSection pickers/sliders, Network/DNS/Data Saver, SoundSettings, Voice & Video, Connections/Spotify, NameStyleSection, CustomDomain, ChatLockSettings, EncryptionSection, DeveloperSettings, AdminPanel — no other fresh-identity selectors, render-phase setState, or unguarded effects remain in the settings tree.
+
+No migration, no new secrets/env, mobile shell stays 1.48.0.
+
 ## December 22, 2026 — Nexus Drive redesign (Proton Drive style) + MP3 cover art (1.57.0)
 
 Martin's screenshot showed Studio Drive rows truncating every name to "D…"/"E…" — checkbox + play + title + kind chip + six action icons crowded one line, chips overlapping icons. He asked for a whole new panel in a "1:1 Proton Drive type design", full file names, and cover support for MP3s. No migration, no new secrets/env, mobile shell stays 1.48.0.

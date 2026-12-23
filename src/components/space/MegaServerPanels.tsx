@@ -21,13 +21,16 @@ import {
   type JoinQuestion,
   type ServerTemplate,
 } from "@/lib/megaServer";
-import type { SpaceInvite } from "@/lib/types";
+import type { Conversation, SpaceInvite } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /* ── server templates (device-local) ───────────────────────────────── */
 
+/** Stable fallback for selectors — a fresh [] per call loops useSyncExternalStore (React #185). */
+const NO_CHANNELS: Conversation[] = [];
+
 export function ServerTemplatesPanel({ spaceId, staff }: { spaceId: string; staff: boolean }) {
-  const channels = useApp((s) => s.channels[spaceId] ?? []);
+  const channels = useApp((s) => s.channels[spaceId] ?? NO_CHANNELS);
   const space = useApp((s) => s.spaces.find((x) => x.id === spaceId));
   const [templates, setTemplates] = useState<ServerTemplate[]>(() => loadTemplates());
   const [importCode, setImportCode] = useState("");

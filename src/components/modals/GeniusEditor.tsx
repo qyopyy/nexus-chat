@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { FileUp, Music2, Pause, Play, Repeat, Sparkles, Timer, Trash2 } from "lucide-react";
-import { useApp, toast } from "@/store/app";
+import { selectMyBadgeIds, useApp, toast } from "@/store/app";
 import { supabase } from "@/lib/supabase";
 import { mergeProfiles } from "@/lib/data";
 import { useAppearance } from "@/store/appearance";
@@ -46,7 +46,9 @@ const Label = ({ children }: { children: React.ReactNode }) => (
  */
 export default function GeniusEditor() {
   const me = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
-  const myBadgeIds = useApp((s) => (s.userId ? (s.userBadges[s.userId] ?? []) : []));
+  // Identity-stable selector (see selectMyBadgeIds): a fresh [] here made
+  // useSyncExternalStore loop forever for users with no badges — React #185.
+  const myBadgeIds = useApp(selectMyBadgeIds);
   const catalog = useApp((s) => s.badges);
   const initial = useMemo(() => {
     const fromProfile = geniusFromAppearance(me?.appearance);
@@ -346,7 +348,7 @@ export default function GeniusEditor() {
           <div className="mt-2 max-h-56 space-y-1 overflow-y-auto pr-1">
             {draft.lines.map((l, i) => (
               <div key={i} className={cn("rounded-lg p-1", wordMode && wordLineIdx === i && "bg-accent/10")}>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <input
                     defaultValue={l.t == null ? "" : formatLrcTime(l.t).slice(1, -1)}
                     key={String(l.t)}

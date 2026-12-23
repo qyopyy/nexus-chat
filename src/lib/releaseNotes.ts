@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.57.0",
+  version: "1.57.1",
   items: [
+    {
+      title: "Hotfix: Account Settings crash on new accounts fixed 🛠️",
+      body: "Opening Settings → My Account on a brand-new account could crash the app with a React error (#185). The Genius editor read your badge list through a store selector that invented a brand-new empty list on every check for anyone who hasn't earned a badge yet — the app read that as “something changed” over and over and spun until it gave up. The selector now returns one shared, stable empty list (the same fix was applied to three other spots with the same pattern: Wump profile links, server templates and the Who-reacted panel). Every Settings tab was also audited end to end: the Welcome screen hints no longer claim it's off by default (it's on), the version shown under About & legal is the real one again, and the Genius lyric editor's buttons wrap properly on small phones. If you hit the “Something went wrong” screen, this update is the cure — no action needed on your side.",
+    },
     {
       title: "Nexus Drive, redesigned — Proton Drive style 🗄️",
       body: "Drive gets a whole new panel, modelled on Proton Drive: calm, spacious, and your FULL file names are always visible — names wrap over two lines instead of being cut down to “D…”. A breadcrumb top bar carries search, a List/Grid view switch and sorting; on desktop a sidebar holds My files, Recent, Shared and Starred plus the folder tree and a slim storage meter. Every row action — preview, play, details, download, share, email, rename, move, star, delete — now lives in one tidy ⋯ menu, checkboxes only appear when you hit Select, and tapping Details opens a side sheet with everything about the file. Grid view shows big thumbnails and posters. Everything you rely on is still there: the multi-file upload queue, auto-sort into Music/Stems/Photos/Media/Docs, sort-existing with undo, share links with password/background/expiry/download caps, previews, offline copies, folder sync and email-a-copy.",
