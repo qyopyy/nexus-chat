@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.58.0",
+  version: "1.58.1",
   items: [
+    {
+      title: "Hotfix: Account Settings crash on new accounts fixed 🛠️",
+      body: "Opening Settings → My Account on a brand-new account could crash the app with a React error (#185). The Genius editor read your badge list through a store selector that invented a brand-new empty list on every check for anyone who hasn't earned a badge yet — the app read that as “something changed” over and over and spun until it gave up. The selector now returns one shared, stable empty list (the same fix was applied to three other spots with the same pattern: Wump profile links, server templates and the Who-reacted panel). Every Settings tab was also audited end to end: the Welcome screen hints no longer claim it's off by default (it's on), the version shown under About & legal is the real one again, and the Genius lyric editor's buttons wrap properly on small phones. If you hit the “Something went wrong” screen, this update is the cure — no action needed on your side.",
+    },
     {
       title: "Nexus Drive is now its own app ☁️",
       body: "Drive has a standalone home: nexusproject.cc/drive/app boots straight into your files — no chat chrome — and installs on its own as “Nexus Drive” with its own icon. Same account, same files, and changes made anywhere in Nexus show up live. Studio Drive has an “Open Drive app” button, and a mobile-drive shell is ready for the App Store family.",
