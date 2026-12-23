@@ -17,7 +17,11 @@ type Row = {
   custom_bytes: number | null;
   custom_unlimited: boolean;
   note: string | null;
+  /** newest file upload; arrives with the 1.68 storage migration */
+  last_file_at?: string | null;
 };
+
+type SortMode = "usage" | "name" | "files" | "active";
 type Overview = { default_bytes: number | null; total_bytes: number; files: number; over_limit: number };
 
 const PRESETS = ["1 GB", "5 GB", "20 GB", "100 GB", "1 TB"];
@@ -27,6 +31,13 @@ export default function StorageLimits() {
   const [rows, setRows] = useState<Row[]>([]);
   const [ov, setOv] = useState<Overview | null>(null);
   const [q, setQ] = useState("");
+  const [sortMode, setSortMode] = useState<SortMode>("usage");
+  const sortedRows = [...rows].sort((a, b) => {
+    if (sortMode === "name") return a.username.localeCompare(b.username);
+    if (sortMode === "files") return Number(b.files) - Number(a.files);
+    if (sortMode === "active") return String(b.last_file_at ?? "").localeCompare(String(a.last_file_at ?? ""));
+    return Number(b.used_bytes) - Number(a.used_bytes);
+  });
   const [def, setDef] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -102,10 +113,21 @@ export default function StorageLimits() {
         </div>
       </div>
 
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a user…" className="w-full rounded-full bg-chat px-4 py-3 text-base outline-none" />
+      <div className="flex items-center gap-2">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a user…" className="min-w-0 flex-1 rounded-full bg-chat px-4 py-3 text-base outline-none" />
+        <label className="flex shrink-0 items-center gap-1.5 text-xs text-sub">
+          Sort
+          <select value={sortMode} onChange={(e) => setSortMode(e.target.value as SortMode)} className="rounded-full bg-chat px-3 py-2.5 text-xs font-semibold text-txt outline-none" aria-label="Sort users">
+            <option value="usage">Most storage</option>
+            <option value="files">Most files</option>
+            <option value="active">Recently active</option>
+            <option value="name">Name</option>
+          </select>
+        </label>
+      </div>
 
       <ul className="divide-y divide-line">
-        {rows.map((r) => (
+        {sortedRows.map((r) => (
           <UserRow key={r.id} r={r} open={open === r.id} busy={busy} onToggle={() => setOpen(open === r.id ? null : r.id)} onSet={(mode, bytes, note) => void run(() => supabase.rpc("admin_set_user_storage", { p_user: r.id, p_mode: mode, p_bytes: bytes, p_note: note || null }), `@${r.username}: saved`)} />
         ))}
         {!rows.length && <li className="py-3 text-sm text-sub">No users found.</li>}
@@ -138,7 +160,10 @@ function UserRow({ r, open, busy, onToggle, onSet }: { r: Row; open: boolean; bu
       <button type="button" onClick={onToggle} className="flex w-full items-center gap-3 text-left">
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold">@{r.username} <span className="font-normal text-sub">· {r.site_role}</span></span>
-          <span className="block text-xs text-sub">{sizeText(used)} of {sizeText(r.limit_bytes)} · {r.files} files · {sourceText(r.source)}</span>
+          <span className="block text-xs text-sub">
+            {sizeText(used)} of {sizeText(r.limit_bytes)} · {r.files} files · {sourceText(r.source)}
+            {r.last_file_at ? ` · last file ${new Date(r.last_file_at).toLocaleDateString([], { dateStyle: "medium" })}` : ""}
+          </span>
           {r.limit_bytes != null && (
             <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-black/20">
               <span className="block h-full" style={{ width: `${Math.max(2, ratio * 100)}%`, background: ratio >= 1 ? "#ed4245" : ratio > 0.85 ? "#faa61a" : "#3ba55d" }} />

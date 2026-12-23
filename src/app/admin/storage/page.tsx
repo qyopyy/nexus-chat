@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import StorageLimits from "@/components/admin/StorageLimits";
+import StorageManager from "@/components/admin/StorageManager";
 import { supabase } from "@/lib/supabase";
 
 /** Admin storage desk on its own page (also reachable from Admin → Storage and from Snap → Settings → Storage). */
@@ -30,7 +30,7 @@ export default function AdminStoragePage() {
           <Link href="/admin" className="text-sm text-accent">Admin desk</Link>
         </div>
         <div className="rounded-3xl bg-side p-4">
-          <StorageLimits />
+          <StorageManager />
         </div>
       </div>
     </main>

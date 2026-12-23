@@ -239,6 +239,26 @@ export async function vaultUrl(f: VaultFile, download = false) {
   const { data } = await supabase.storage.from("user-vault").createSignedUrl(f.path, 600, download ? { download: f.name } : undefined);
   return data?.signedUrl ?? null;
 }
+
+/**
+ * Save a Drive file to the device (1.68.0) — through the central saveFile
+ * path (fetch the bytes → iOS share sheet / desktop anchor download),
+ * NEVER by opening the raw signed URL. The old window.open /
+ * location.href downloads landed iOS users on a bare white image page —
+ * the raw photo full-screen with no filename and no actions — and saved
+ * nothing at all. Toasts the outcome itself.
+ */
+export async function downloadVaultFile(f: VaultFile): Promise<"saved" | "ready" | "opened" | "cancelled"> {
+  const { saveUrl, saveResultMessage } = await import("./saveFile");
+  const url = await vaultUrl(f);
+  if (!url) {
+    toast("Could not start the download", "error");
+    return "cancelled";
+  }
+  const result = await saveUrl(url, f.name);
+  toast(saveResultMessage(result, (f.mime ?? "").startsWith("image/")), result === "cancelled" ? "info" : "success");
+  return result;
+}
 export async function updateVault(
   id: string,
   patch: Partial<Pick<VaultFile, "name" | "folder" | "note" | "kind" | "artist" | "title" | "duration_ms">>,

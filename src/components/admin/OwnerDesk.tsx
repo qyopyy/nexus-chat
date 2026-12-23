@@ -1,7 +1,7 @@
 "use client";
 
 import LiveControl from "./LiveControl";
-import StorageLimits from "./StorageLimits";
+import StorageManager from "./StorageManager";
 import LiveModeration from "./LiveModeration";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -263,8 +263,8 @@ export default function OwnerDesk({ userId }: { userId?: string }) {
 
         {tab === "Storage" && (
           <section className="mt-4 space-y-4">
-            <Panel title="Storage limits (Nexus Drive & Snap)">
-              <StorageLimits />
+            <Panel title="Storage manager (Nexus Drive & Snap)">
+              <StorageManager />
             </Panel>
             <Panel title="Largest Acetate files">
               {files.map((file) => (

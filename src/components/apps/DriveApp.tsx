@@ -27,6 +27,7 @@ import {
   Pause,
   Pencil,
   Play,
+  Plus,
   RefreshCw,
   Search,
   Settings2,
@@ -68,6 +69,11 @@ const quiet = `${btn} bg-hover`;
 
 type Tab = "files" | "transfers" | "offline" | "stream" | "sync";
 type Sort = "new" | "name" | "size";
+/** Vibely filter pills (1.68.0): the DriveFilter kinds plus two global views. */
+type Pill = DriveFilter | "folders" | "shared" | "docs";
+
+/** Everything a Vibely folder card needs, computed over the folder's subtree. */
+type FolderInfo = { name: string; path: string; count: number; bytes: number; durationMs: number; coverFile: VaultFile | null; audios: VaultFile[] };
 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
@@ -114,6 +120,60 @@ async function readDropped(dt: DataTransfer, base: string): Promise<{ file: File
   return out;
 }
 
+// ------------------------------------------------------------------ Vibely folder card
+/**
+ * A folder as a big rounded cover card (1.68.0): cover art from inside the
+ * folder, bold name, item count + size, a ⋯ menu, and — for folders holding
+ * audio — the violet play button overlaid on the cover's bottom-right,
+ * which plays the folder's tracks through the Drive player.
+ */
+function FolderCard({ info, coverSidecar, onOpen, onPlay, onMenu }: { info: FolderInfo; coverSidecar?: VaultFile | null; onOpen: () => void; onPlay: () => void; onMenu: (anchor: HTMLElement) => void }) {
+  const cover = info.coverFile;
+  const gradient = (
+    <span className="grid size-full place-items-center bg-gradient-to-br from-[#7c5cff]/45 via-[#241447]/70 to-black">
+      <Folder className="size-12 text-white/70" />
+    </span>
+  );
+  return (
+    <div className="relative overflow-hidden rounded-3xl bg-panel" data-testid="folder-row">
+      <span className="relative block aspect-[4/3] w-full cursor-pointer" onClick={onOpen} role="button" tabIndex={0} aria-label={`Open folder ${info.name}`} onKeyDown={(e) => e.key === "Enter" && onOpen()}>
+        {cover ? (
+          <DriveThumb f={cover} cover={coverSidecar} className="absolute inset-0 size-full rounded-none" fallback={gradient} />
+        ) : (
+          gradient
+        )}
+        <span className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-black/45 to-transparent" aria-hidden />
+        {info.audios.length > 0 && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlay();
+            }}
+            className="absolute right-2.5 bottom-2.5 grid size-10 place-items-center rounded-full bg-accent text-white shadow-xl transition-transform hover:scale-105"
+            aria-label={`Play ${info.name}`}
+          >
+            <Play className="ml-0.5 size-4 fill-current" />
+          </button>
+        )}
+      </span>
+      <button
+        onClick={(e) => onMenu(e.currentTarget)}
+        className="absolute top-2 right-2 z-10 grid size-9 place-items-center rounded-full bg-black/45 text-white hover:bg-black/65"
+        aria-label={`Actions for folder ${info.name}`}
+        aria-haspopup="menu"
+      >
+        <MoreVertical className="size-4" />
+      </button>
+      <button onClick={onOpen} className="block w-full px-3.5 pt-2.5 pb-3.5 text-left" aria-label={`Open folder ${info.name}`}>
+        <b className="block truncate text-[15px] font-bold">{info.name}</b>
+        <span className="mt-0.5 block text-xs text-sub">
+          {info.count} item{info.count === 1 ? "" : "s"} · {fmtBytes(info.bytes)}
+        </span>
+      </button>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ the app
 export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobile?: boolean }) {
   const userId = useApp((s) => s.userId);
@@ -127,7 +187,12 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const [path, setPath] = useState("");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("new");
-  const [filter, setFilter] = useState<DriveFilter>("all");
+  const [pill, setPill] = useState<Pill>("all");
+  /** The DriveFilter the file matcher sees; docs/folders/shared are handled in the list memo. */
+  const filter: DriveFilter = pill === "audio" || pill === "video" || pill === "image" || pill === "starred" ? pill : "all";
+  const [sharedIds, setSharedIds] = useState<ReadonlySet<string>>(new Set());
+  const [createOpen, setCreateOpen] = useState(false);
+  const [playQueue, setPlayQueue] = useState<VaultFile[]>([]);
   const [stars, setStars] = useState<Set<string>>(() => {
     try {
       const raw = JSON.parse(localStorage.getItem("nexus.drive.stars.v1") ?? "[]") as unknown;
@@ -173,6 +238,14 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   useEffect(() => {
     if (userId) void load();
   }, [userId, load, landed]);
+  /** Files with a live share link — feeds the "Shared" pill. */
+  const loadSharedIds = useCallback(async () => {
+    const sh = await listShares();
+    setSharedIds(new Set(sh.filter((x) => !x.revoked).map((x) => x.file_id)));
+  }, []);
+  useEffect(() => {
+    if (userId) void loadSharedIds();
+  }, [userId, loadSharedIds, landed]);
   // live updates: changes from other Nexus surfaces (1.58.0)
   useVaultRealtime(userId, () => void load());
   useEffect(() => guardUnload(), []);
@@ -265,16 +338,39 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const folders = useMemo(() => childFolders(files ?? [], path, made), [files, path, made]);
   const here = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const base = s || filter === "starred" ? (files ?? []).filter((f) => `${f.name} ${f.title ?? ""} ${f.folder}`.toLowerCase().includes(s)) : filesIn(files ?? [], path);
-    return [...base].filter((f) => matchDriveFile(f, filter, stars)).sort((a, b) => (sort === "name" ? (a.title || a.name).localeCompare(b.title || b.name, undefined, { numeric: true }) : sort === "size" ? b.bytes - a.bytes : +new Date(b.created_at) - +new Date(a.created_at)));
-  }, [files, path, q, sort, filter, stars]);
+    const globalScope = !!s || pill === "starred" || pill === "shared" || pill === "folders";
+    let base = globalScope ? (files ?? []).filter((f) => `${f.name} ${f.title ?? ""} ${f.folder}`.toLowerCase().includes(s)) : filesIn(files ?? [], path);
+    if (pill === "shared") base = base.filter((f) => sharedIds.has(f.id));
+    const matched = base.filter((f) => {
+      if (pill === "folders") return false;
+      if (pill === "docs") {
+        const k = playableKind(f.name, f.mime);
+        return k === "pdf" || k === "other";
+      }
+      return matchDriveFile(f, filter, stars);
+    });
+    return [...matched].sort((a, b) => (sort === "name" ? (a.title || a.name).localeCompare(b.title || b.name, undefined, { numeric: true }) : sort === "size" ? b.bytes - a.bytes : +new Date(b.created_at) - +new Date(a.created_at)));
+  }, [files, path, q, sort, filter, pill, sharedIds, stars]);
   const queue = useMemo(() => here.filter((f) => ["audio", "video"].includes(playableKind(f.name, f.mime))), [here]);
 
-  const openFile = (f: VaultFile) => {
+  /** Start playing a file (cover resolution shared by every entry point). */
+  const startPlay = (f: VaultFile) => {
     setPlay({ kind: "file", f });
     const cover = coverMap.get(f.id);
     if (cover) void import("@/lib/driveCoverActions").then(({ coverUrl }) => coverUrl(cover)).then((u) => setPlayCover(u));
     else setPlayCover(null);
+  };
+  const openFile = (f: VaultFile) => {
+    setPlayQueue(queue);
+    startPlay(f);
+  };
+  /** Player prev/next: switch inside the queue the user started from. */
+  const pickFromPlayer = (f: VaultFile) => startPlay(f);
+  /** Play a whole folder's audio (Vibely card play button). */
+  const playAudios = (audios: VaultFile[]) => {
+    if (!audios.length) return;
+    setPlayQueue(audios);
+    startPlay(audios[0]!);
   };
 
   /** Images the cover editor can pick from — Photos folder first. */
@@ -337,6 +433,70 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const meter = quotaMeter(usage.used, effectiveLimit(usage.limit, usage.unlimited), transferPending);
   const allFolders = [...new Set((files ?? []).map((f) => cleanFolder(f.folder)).filter(Boolean))].sort();
 
+  // Vibely folder cards (1.68.0): the cover is the first media inside the
+  // folder's whole subtree; stats cover the subtree too.
+  const infoFor = useCallback(
+    (d: { name: string; path: string; count: number }): FolderInfo => {
+      const sub = (files ?? []).filter((f) => {
+        const fo = cleanFolder(f.folder);
+        return fo === d.path || fo.startsWith(`${d.path}/`);
+      });
+      const audios = sub.filter((f) => playableKind(f.name, f.mime) === "audio").sort((a, b) => (a.title || a.name).localeCompare(b.title || b.name, undefined, { numeric: true }));
+      const coverFile = sub.find((f) => playableKind(f.name, f.mime) === "image") ?? audios[0] ?? sub[0] ?? null;
+      return {
+        name: d.name,
+        path: d.path,
+        count: d.count,
+        bytes: sub.reduce((n, f) => n + f.bytes, 0),
+        durationMs: sub.reduce((n, f) => n + (f.duration_ms ?? 0), 0),
+        coverFile,
+        audios,
+      };
+    },
+    [files],
+  );
+  const folderInfos = useMemo(() => folders.map(infoFor), [folders, infoFor]);
+  const allFolderInfos = useMemo(() => childFolders(files ?? [], "", made).map(infoFor), [files, made, infoFor]);
+  const visibleFolderInfos = pill === "folders" ? allFolderInfos : folderInfos;
+  const showFolders = files !== null && !q.trim() && (pill === "all" || pill === "folders") && visibleFolderInfos.length > 0;
+  const [folderMenu, setFolderMenu] = useState<{ info: FolderInfo; anchor: HTMLElement } | null>(null);
+  const folderMenuItems = (info: FolderInfo): DriveMenuItem[] => {
+    const items: DriveMenuItem[] = [{ icon: <Folder className="size-4" />, label: "Open", onClick: () => (setPath(info.path), setPill("all")) }];
+    if (info.audios.length)
+      items.push({ icon: <Play className="size-4" />, label: `Play ${info.audios.length} track${info.audios.length === 1 ? "" : "s"}`, onClick: () => playAudios(info.audios) });
+    items.push({
+      icon: <Upload className="size-4" />,
+      label: "Upload here",
+      onClick: () => {
+        setPath(info.path);
+        setPill("all");
+        pick.current?.click();
+      },
+    });
+    return items;
+  };
+  const currentFolderInfo = useMemo(() => {
+    if (!path) return null;
+    const count = (files ?? []).filter((f) => {
+      const fo = cleanFolder(f.folder);
+      return fo === path || fo.startsWith(`${path}/`);
+    }).length;
+    return infoFor({ name: baseName(path), path, count });
+  }, [path, files, infoFor]);
+
+  // Vibely storage card: my own usage split by kind, from the real file list.
+  const kindBytes = useMemo(() => {
+    const kinds = { audio: 0, image: 0, video: 0, other: 0 };
+    for (const f of files ?? []) {
+      const k = playableKind(f.name, f.mime);
+      if (k === "audio") kinds.audio += f.bytes;
+      else if (k === "image") kinds.image += f.bytes;
+      else if (k === "video") kinds.video += f.bytes;
+      else kinds.other += f.bytes;
+    }
+    return kinds;
+  }, [files]);
+
   return (
     <div
       className="drive-scope relative flex h-full min-h-0 flex-col bg-chat"
@@ -352,17 +512,18 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
         upload(await readDropped(e.dataTransfer, path));
       }}
     >
-      <header className={cn("flex shrink-0 items-center gap-2 border-b border-black/20 px-3", mobile ? "pt-safe-3 pb-2" : "h-12")}>
-        <button onClick={onBack} className="grid size-9 place-items-center rounded-full hover:bg-hover" aria-label="Back to apps">
+      <header className={cn("flex shrink-0 items-center gap-2.5 px-3", mobile ? "pt-safe-3 pb-2" : "h-14")}>
+        <button onClick={onBack} className="grid size-10 shrink-0 place-items-center rounded-full bg-panel hover:bg-hover" aria-label="Back to apps">
           <ChevronLeft className="size-5" />
         </button>
-        <HardDrive className="size-5 text-sky-400" />
-        <span className="min-w-0 flex-1 truncate font-bold">Nexus Drive</span>
-        <button onClick={() => setSettingsOpen(true)} className="grid size-9 place-items-center rounded-full hover:bg-hover" aria-label="Drive settings" title="Drive settings">
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-accent text-white shadow-lg" aria-hidden>
+          <HardDrive className="size-5" />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-xl font-extrabold lowercase tracking-tight">
+          drive<span className="ml-1.5 align-middle text-[10px] font-bold uppercase tracking-widest text-faint">nexus</span>
+        </span>
+        <button onClick={() => setSettingsOpen(true)} className="grid size-10 shrink-0 place-items-center rounded-full bg-panel hover:bg-hover" aria-label="Drive settings" title="Drive settings">
           <Settings2 className="size-5" />
-        </button>
-        <button onClick={() => pick.current?.click()} className={cn(primary, "inline-flex items-center gap-1.5 !px-3")} aria-label="Upload files">
-          <Upload className="size-4" /> <span className="hidden sm:inline">Upload</span>
         </button>
         <input
           ref={pick}
@@ -389,15 +550,49 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
       </header>
 
       <div className="shrink-0 space-y-2 px-3 pt-2">
-        <div className="flex items-center gap-2 text-[11px] text-sub" data-testid="usage">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
-            <div className="h-full rounded-full bg-accent" style={{ width: meter.unlimited ? `${Math.min(100, usage.used / 1e10)}%` : `${Math.min(100, meter.ratio * 100)}%` }} />
+        {tab === "files" && (
+          <div className="rounded-3xl bg-panel p-3.5" data-testid="usage">
+            <div className="flex items-baseline gap-2">
+              <span className="text-lg font-extrabold tracking-tight">{fmtBytes(usage.used)}</span>
+              <span className="text-xs text-sub">used</span>
+              <span className="ml-auto text-xs font-bold">{meter.unlimited ? <span className="text-accent">Unlimited storage</span> : <>of {meter.limit != null ? fmtBytes(meter.limit) : "—"}</>}</span>
+            </div>
+            {(() => {
+              const total = kindBytes.audio + kindBytes.image + kindBytes.video + kindBytes.other;
+              const segs = [
+                { key: "audio", label: "Audio", bytes: kindBytes.audio, color: "#7c5cff" },
+                { key: "image", label: "Images", bytes: kindBytes.image, color: "#a78bfa" },
+                { key: "video", label: "Video", bytes: kindBytes.video, color: "#5a3ee0" },
+                { key: "other", label: "Other", bytes: kindBytes.other, color: "#52525b" },
+              ].filter((s) => s.bytes > 0);
+              return (
+                <>
+                  <div className="mt-2.5 flex h-2 gap-0.5 overflow-hidden rounded-full bg-hover" role="img" aria-label={meter.label}>
+                    {total > 0 ? (
+                      segs.map((s) => <span key={s.key} className="h-full rounded-full" style={{ width: `${Math.max(1.5, (s.bytes / total) * 100)}%`, backgroundColor: s.color }} />)
+                    ) : (
+                      <span className="h-full rounded-full bg-accent" style={{ width: meter.unlimited ? "2%" : `${Math.min(100, meter.ratio * 100)}%` }} />
+                    )}
+                  </div>
+                  {total > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-sub">
+                      {segs.map((s) => (
+                        <span key={s.key} className="inline-flex items-center gap-1.5">
+                          <span className="size-2 rounded-full" style={{ backgroundColor: s.color }} />
+                          {s.label} · {fmtBytes(s.bytes)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+            <div className="mt-1.5 text-[11px] text-faint">
+              {usage.files} file{usage.files === 1 ? "" : "s"}
+              {files ? ` · ${fmtBytes(folderBytes(files, path))} in ${path || "Drive"}` : ""}
+            </div>
           </div>
-          <span>
-            {meter.label} · {usage.files} file{usage.files === 1 ? "" : "s"}
-            {files ? ` · ${fmtBytes(folderBytes(files, path))} in ${path || "Drive"}` : ""}
-          </span>
-        </div>
+        )}
         <nav className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Drive sections">
           {(
             [
@@ -416,7 +611,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
-        <div className="mx-auto max-w-3xl space-y-3">
+        <div className={cn("mx-auto max-w-3xl space-y-3", tab === "files" && "pb-20")}>
           {tab === "files" && (
             <>
               <div className="flex flex-wrap items-center gap-2">
@@ -447,20 +642,6 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                     </button>
                   ))}
                 </div>
-                <button onClick={() => setNewFolder("")} className={cn(quiet, "inline-flex items-center gap-1.5 !px-3")} aria-label="New folder">
-                  <FolderPlus className="size-4" />
-                </button>
-                <button onClick={() => pickDir.current?.click()} className={cn(quiet, "inline-flex items-center gap-1.5 !px-3")} aria-label="Upload a folder">
-                  <FolderSync className="size-4" />
-                </button>
-                <button
-                  onClick={() => setDriveSettings({ autoSort: !autoSort })}
-                  className={cn(quiet, "inline-flex items-center gap-1.5 !px-3 text-xs", autoSort && "ring-1 ring-sky-400/60")}
-                  aria-pressed={autoSort}
-                  title="Auto-sort: loose files added at the Drive root are filed by type — audio → Music, stems → Stems, images → Photos, video → Media, docs → Docs"
-                >
-                  🗂️ Auto-sort {autoSort ? "on" : "off"}
-                </button>
                 {!path && sortPlan.length > 0 && (
                   <button
                     onClick={() => void applyRootSort()}
@@ -489,10 +670,21 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                 </div>
               )}
 
-              <div className="flex gap-1.5 overflow-x-auto" role="tablist" aria-label="File type">
-                {(["all", "starred", "audio", "video", "image", "pdf"] as DriveFilter[]).map((id) => (
-                  <button key={id} role="tab" aria-selected={filter === id} onClick={() => setFilter(id)} className={cn("shrink-0 rounded-full px-3 py-1 text-[11px] font-bold capitalize", filter === id ? "bg-sky-500 text-white" : "bg-hover")}>
-                    {id === "pdf" ? "PDF" : id}
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="Filter files">
+                {(
+                  [
+                    ["all", "All"],
+                    ["folders", "Folders"],
+                    ["audio", "Audio"],
+                    ["image", "Images"],
+                    ["video", "Videos"],
+                    ["docs", "Documents"],
+                    ["shared", "Shared"],
+                    ["starred", "Starred"],
+                  ] as [Pill, string][]
+                ).map(([id, label]) => (
+                  <button key={id} role="tab" aria-selected={pill === id} onClick={() => setPill(id)} className={cn("shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors", pill === id ? "bg-accent text-white" : "bg-panel text-sub hover:text-txt")}>
+                    {label}
                   </button>
                 ))}
               </div>
@@ -511,20 +703,59 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                 ))}
               </div>
 
+              {path && currentFolderInfo && files !== null && (
+                <div className="overflow-hidden rounded-3xl bg-panel" data-testid="folder-header">
+                  <div className="relative h-32 sm:h-40">
+                    {currentFolderInfo.coverFile ? (
+                      <DriveThumb f={currentFolderInfo.coverFile} cover={coverMap.get(currentFolderInfo.coverFile.id)} className="absolute inset-0 size-full rounded-none" fallback={<span className="grid size-full place-items-center bg-gradient-to-br from-[#7c5cff]/50 via-[#2c1a5e]/60 to-black text-5xl">📁</span>} />
+                    ) : (
+                      <span className="grid size-full place-items-center bg-gradient-to-br from-[#7c5cff]/50 via-[#2c1a5e]/60 to-black text-5xl">📁</span>
+                    )}
+                    <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" aria-hidden />
+                  </div>
+                  <div className="p-4">
+                    <div className="truncate text-xl font-extrabold tracking-tight">{currentFolderInfo.name}</div>
+                    <div className="mt-0.5 text-xs text-sub">
+                      {currentFolderInfo.count} item{currentFolderInfo.count === 1 ? "" : "s"} · {fmtBytes(currentFolderInfo.bytes)}
+                      {currentFolderInfo.durationMs > 0 ? ` · ${fmtDuration(currentFolderInfo.durationMs)} of media` : ""}
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {currentFolderInfo.audios.length > 0 ? (
+                        <button onClick={() => playAudios(currentFolderInfo.audios)} className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-bold text-black">
+                          <Play className="size-4 fill-current" /> Play all
+                        </button>
+                      ) : (
+                        <button onClick={() => pick.current?.click()} className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-bold text-black">
+                          <Upload className="size-4" /> Upload here
+                        </button>
+                      )}
+                      <button onClick={() => setNewFolder("")} className="inline-flex items-center gap-1.5 rounded-full bg-hover px-4 py-2 text-sm font-bold">
+                        <FolderPlus className="size-4" /> New subfolder
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {showFolders && (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="folder-grid">
+                  {visibleFolderInfos.map((info) => (
+                    <FolderCard
+                      key={info.path}
+                      info={info}
+                      coverSidecar={info.coverFile ? coverMap.get(info.coverFile.id) : undefined}
+                      onOpen={() => (setPath(info.path), setPill("all"))}
+                      onPlay={() => playAudios(info.audios)}
+                      onMenu={(anchor) => setFolderMenu({ info, anchor })}
+                    />
+                  ))}
+                </div>
+              )}
+
               {files === null ? (
                 <p className="py-10 text-center text-sm text-sub">Loading…</p>
               ) : view === "list" ? (
                 <ul className="space-y-1.5" data-testid="file-list">
-                  {!q && filter === "all" &&
-                    folders.map((d) => (
-                      <li key={d.path}>
-                        <button onClick={() => setPath(d.path)} className="flex w-full items-center gap-3 rounded-2xl bg-menu px-3 py-2.5 text-left hover:bg-hover" data-testid="folder-row">
-                          <Folder className="size-5 shrink-0 text-amber-300" />
-                          <span className="min-w-0 flex-1 font-semibold break-words [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">{d.name}</span>
-                          <span className="shrink-0 text-xs text-sub">{d.count} file{d.count === 1 ? "" : "s"}</span>
-                        </button>
-                      </li>
-                    ))}
                   {here.map((f) => (
                     <li key={f.id} className="relative flex items-center gap-2 rounded-2xl bg-menu px-3 py-2" data-testid="file-row">
                       <button onClick={() => openFile(f)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`Open ${f.title || f.name}`}>
@@ -549,30 +780,17 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                       </span>
                     </li>
                   ))}
-                  {!here.length && !folders.length && (
-                    <li className="rounded-2xl bg-menu p-8 text-center text-sm text-sub">
-                      {q ? "Nothing matches that search." : "Nothing here yet. Tap Upload, or drop files and folders anywhere on this page."}
+                  {!here.length && !showFolders && (
+                    <li className="rounded-3xl bg-panel p-8 text-center text-sm text-sub">
+                      {q ? "Nothing matches that search." : pill === "folders" ? "No folders yet — create one with the + button." : pill === "shared" ? "Nothing shared yet. Open a file's ⋯ menu and choose “Share link…”." : "Nothing here yet. Tap the + button, or drop files and folders anywhere on this page."}
                     </li>
                   )}
                 </ul>
               ) : (
                 <div data-testid="file-grid">
-                  {!q && filter === "all" && folders.length > 0 && (
-                    <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                      {folders.map((d) => (
-                        <button key={d.path} onClick={() => setPath(d.path)} className="flex items-center gap-2.5 rounded-2xl bg-menu px-3 py-3 text-left hover:bg-hover" data-testid="folder-row">
-                          <Folder className="size-6 shrink-0 text-amber-300" />
-                          <span className="min-w-0">
-                            <span className="block text-sm font-semibold break-words [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">{d.name}</span>
-                            <span className="text-[11px] text-sub">{d.count} file{d.count === 1 ? "" : "s"}</span>
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     {here.map((f) => (
-                      <div key={f.id} className="relative overflow-hidden rounded-2xl bg-menu" data-testid="file-row">
+                      <div key={f.id} className="relative overflow-hidden rounded-3xl bg-panel" data-testid="file-row">
                         <button onClick={() => openFile(f)} className="block w-full text-left" aria-label={`Open ${f.title || f.name}`}>
                           <DriveThumb f={f} cover={coverMap.get(f.id)} className="aspect-[4/3] w-full rounded-none" fallback={<KindIcon f={f} className="size-10 text-sky-300" />} />
                           <span className="block px-3 pt-2.5 pb-3">
@@ -591,9 +809,9 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                       </div>
                     ))}
                   </div>
-                  {!here.length && !folders.length && (
-                    <p className="rounded-2xl bg-menu p-8 text-center text-sm text-sub">
-                      {q ? "Nothing matches that search." : "Nothing here yet. Tap Upload, or drop files and folders anywhere on this page."}
+                  {!here.length && !showFolders && (
+                    <p className="rounded-3xl bg-panel p-8 text-center text-sm text-sub">
+                      {q ? "Nothing matches that search." : pill === "folders" ? "No folders yet — create one with the + button." : pill === "shared" ? "Nothing shared yet. Open a file's ⋯ menu and choose “Share link…”." : "Nothing here yet. Tap the + button, or drop files and folders anywhere on this page."}
                     </p>
                   )}
                 </div>
@@ -608,9 +826,73 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
         </div>
       </div>
 
-      {drag && <div className="pointer-events-none absolute inset-0 z-50 grid place-items-center border-4 border-dashed border-sky-400 bg-black/60 text-lg font-bold">Drop to upload to {path || "Drive"}</div>}
+      {tab === "files" && (
+        <>
+          <button
+            onClick={() => setCreateOpen(true)}
+            className="absolute bottom-5 left-5 z-40 grid size-14 place-items-center rounded-full bg-accent text-white shadow-2xl transition-transform hover:scale-105"
+            aria-label="Create or upload"
+          >
+            <Plus className="size-7" />
+          </button>
+          <button
+            onClick={() => setTab("transfers")}
+            className="absolute right-5 bottom-5 z-40 grid size-12 place-items-center rounded-full bg-panel text-txt shadow-2xl ring-1 ring-line"
+            aria-label={active ? `Transfers, ${active} active` : "Transfers"}
+          >
+            <RefreshCw className={cn("size-5", active > 0 && "animate-spin")} />
+            {active > 0 && <span className="absolute -top-1 -right-1 grid size-5 place-items-center rounded-full bg-accent text-[10px] font-bold text-white">{active}</span>}
+          </button>
+        </>
+      )}
 
-      {play && <DrivePlayer key={play.kind === "file" ? play.f.id : play.url} onSavedCopy={() => void load()} item={play} list={queue} onPick={openFile} onClose={() => setPlay(null)} onShare={(f) => void openShare(f)} coverUrl={playCover} />}
+      {createOpen && (
+        <Sheet title="Add to Drive" onClose={() => setCreateOpen(false)}>
+          {(
+            [
+              { icon: <FolderPlus className="size-5" />, label: "New Folder", sub: path ? `Inside ${path}` : "At the Drive root", run: () => setNewFolder("") },
+              { icon: <Upload className="size-5" />, label: "Upload Files", sub: "Photos, music, documents — anything", run: () => pick.current?.click() },
+              { icon: <FolderSync className="size-5" />, label: "Upload Folder", sub: "Keep its folder structure", run: () => pickDir.current?.click() },
+              { icon: <Link2 className="size-5" />, label: "Stream a Link", sub: "Play a direct media URL", run: () => setTab("stream") },
+            ] as { icon: React.ReactNode; label: string; sub: string; run: () => void }[]
+          ).map((row) => (
+            <button
+              key={row.label}
+              onClick={() => {
+                setCreateOpen(false);
+                row.run();
+              }}
+              className="flex w-full items-center gap-3 rounded-2xl bg-panel px-3.5 py-3 text-left hover:bg-hover"
+            >
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/20 text-accent">{row.icon}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold">{row.label}</span>
+                <span className="block truncate text-xs text-sub">{row.sub}</span>
+              </span>
+            </button>
+          ))}
+          <div className="flex items-center gap-3 rounded-2xl bg-panel px-3.5 py-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/20 text-accent">🗂️</span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold">Auto-sort uploads</span>
+              <span className="block text-xs text-sub">Loose root uploads are filed by type — audio → Music, images → Photos, video → Media, docs → Docs.</span>
+            </span>
+            <button
+              role="switch"
+              aria-checked={autoSort}
+              aria-label="Auto-sort uploads"
+              onClick={() => setDriveSettings({ autoSort: !autoSort })}
+              className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", autoSort ? "bg-accent" : "bg-white/20")}
+            >
+              <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", autoSort ? "left-[22px]" : "left-0.5")} />
+            </button>
+          </div>
+        </Sheet>
+      )}
+
+      {drag && <div className="pointer-events-none absolute inset-0 z-50 grid place-items-center border-4 border-dashed border-accent bg-black/60 text-lg font-bold">Drop to upload to {path || "Drive"}</div>}
+
+      {play && <DrivePlayer key={play.kind === "file" ? play.f.id : play.url} onSavedCopy={() => void load()} item={play} list={playQueue.length ? playQueue : queue} onPick={pickFromPlayer} onClose={() => setPlay(null)} onShare={(f) => void openShare(f)} coverUrl={playCover} allFiles={files ?? []} />}
       {detailsFor && (
         <DriveDetailsSheet f={detailsFor} cover={coverMap.get(detailsFor.id)} onClose={() => setDetailsFor(null)}>
           <div className="mt-5 flex flex-wrap gap-2">
@@ -640,7 +922,10 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
           f={shareFor}
           shares={shares.filter((s) => s.file_id === shareFor.id)}
           onClose={() => setShareFor(null)}
-          onChange={async () => setShares(await listShares([shareFor.id]))}
+          onChange={async () => {
+            setShares(await listShares([shareFor.id]));
+            void loadSharedIds();
+          }}
         />
       )}
       {newFolder !== null && (
@@ -664,6 +949,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
       {editFor && <EditSheet f={editFor} onClose={() => setEditFor(null)} onSaved={() => (setEditFor(null), void load())} />}
       {emailFor && userId && <EmailSheet f={emailFor} userId={userId} onClose={() => setEmailFor(null)} />}
       {menu && <DriveMenu anchor={menu.anchor} items={menuItems(menu.f)} onClose={() => setMenu(null)} />}
+      {folderMenu && <DriveMenu anchor={folderMenu.anchor} items={folderMenuItems(folderMenu.info)} onClose={() => setFolderMenu(null)} />}
       {settingsOpen && <DriveSettingsPanel folders={allFolders} founder={rank >= 5} onClose={() => setSettingsOpen(false)} />}
 
       {dupPrompt && (
@@ -740,10 +1026,8 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
 }
 
 async function dl(f: VaultFile) {
-  const { supabase } = await import("@/lib/supabase");
-  const { data } = await supabase.storage.from("user-vault").createSignedUrl(f.path, 600, { download: f.name });
-  if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
-  else toast("Could not start the download", "error");
+  const { downloadVaultFile } = await import("@/lib/protect");
+  await downloadVaultFile(f);
 }
 
 // ------------------------------------------------------------------ keep offline
