@@ -598,7 +598,7 @@ export default function WumpMapTools({
           </>
           )}
         </div>
-        <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]">
+        <div className="mt-2 flex gap-1.5 overflow-x-auto pr-1 pb-1 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent_100%)]">
           {NEARBY_CATS.map((c) => (
             <button
               key={c.id}

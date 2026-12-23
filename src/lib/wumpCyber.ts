@@ -15,16 +15,18 @@
  *   wump-cyber-center    detail: { lat, lng, zoom? }
  */
 
-export type CyberStyle = "neon-night" | "vice-sunset" | "satellite-neon";
+export type CyberStyle = "daylight" | "neon-night" | "vice-sunset" | "satellite-neon";
 
 export const CYBER_STYLES: { id: CyberStyle; label: string; blurb: string }[] = [
+  { id: "daylight", label: "Daylight", blurb: "Clean white streets — the classic Wump look" },
   { id: "neon-night", label: "Neon Night", blurb: "Cyberpunk 2077 night city — dark streets, cyan glow" },
   { id: "vice-sunset", label: "Vice Sunset", blurb: "GTA Vice — magenta dusk wash over the dark map" },
   { id: "satellite-neon", label: "Satellite Neon", blurb: "Orbital imagery with neon HUD chrome" },
 ];
 
 /** Map a cyber preset onto the existing WumpMapStyle keys. */
-export function cyberToMapStyle(style: CyberStyle): "dark" | "hybrid" {
+export function cyberToMapStyle(style: CyberStyle): "streets" | "dark" | "hybrid" {
+  if (style === "daylight") return "streets";
   return style === "satellite-neon" ? "hybrid" : "dark";
 }
 
@@ -41,12 +43,12 @@ export type WumpCyberSettings = {
 };
 
 export const CYBER_SETTINGS_DEFAULTS: WumpCyberSettings = {
-  style: "neon-night",
-  autoStyle: true,
+  style: "daylight",
+  autoStyle: false,
   radar: true,
   heatmap: false,
   fog: false,
-  scanlines: true,
+  scanlines: false,
   sound: false,
   haptics: true,
   autoHideHud: false,
@@ -54,16 +56,47 @@ export const CYBER_SETTINGS_DEFAULTS: WumpCyberSettings = {
 
 const SETTINGS_KEY = "nexus.wump.cyber.v1";
 
+/**
+ * v1.65.0 shipped with a forced dark default (style neon-night, autoStyle on,
+ * scanlines on). A stored record whose style fields are exactly those old
+ * defaults was never an explicit style pick — the user may have toggled
+ * something unrelated, which persisted the whole record. v1.65.2 moves the
+ * default back to the white Daylight map: one time only, records still
+ * carrying the untouched v1.65.0 style defaults get the new defaults for
+ * those three fields; every other field — and any record where the user
+ * actually picked a style (picking one also turns autoStyle off) — is
+ * respected exactly as saved.
+ */
+const DEFAULTS_MIGRATION_KEY = "nexus.wump.cyber-defaults.v2";
+const V1650_STYLE_DEFAULTS = { style: "neon-night", autoStyle: true, scanlines: true } as const;
+
 export function loadCyberSettings(): WumpCyberSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...CYBER_SETTINGS_DEFAULTS };
     const parsed = JSON.parse(raw) as Partial<WumpCyberSettings>;
-    return {
+    const merged: WumpCyberSettings = {
       ...CYBER_SETTINGS_DEFAULTS,
       ...parsed,
       style: CYBER_STYLES.some((s) => s.id === parsed.style) ? (parsed.style as CyberStyle) : CYBER_SETTINGS_DEFAULTS.style,
     };
+    try {
+      if (!localStorage.getItem(DEFAULTS_MIGRATION_KEY)) {
+        localStorage.setItem(DEFAULTS_MIGRATION_KEY, "1");
+        if (
+          parsed.style === V1650_STYLE_DEFAULTS.style &&
+          parsed.autoStyle === V1650_STYLE_DEFAULTS.autoStyle &&
+          parsed.scanlines === V1650_STYLE_DEFAULTS.scanlines
+        ) {
+          merged.style = CYBER_SETTINGS_DEFAULTS.style;
+          merged.autoStyle = CYBER_SETTINGS_DEFAULTS.autoStyle;
+          merged.scanlines = CYBER_SETTINGS_DEFAULTS.scanlines;
+        }
+      }
+    } catch {
+      /* migration is best-effort */
+    }
+    return merged;
   } catch {
     return { ...CYBER_SETTINGS_DEFAULTS };
   }
