@@ -790,3 +790,10 @@ export const ROLE_INFO: Record<SiteRole, { label: string; icon: string; color: s
 export function roleRank(r: string | null | undefined) {
   return ROLE_INFO[(r ?? "member") as SiteRole]?.rank ?? 0;
 }
+
+/** Site rank of the founder seat (ROLE_INFO: founder = 5). Gates founder-only tools (High-Ping Tester, founder widget). */
+export const FOUNDER_RANK = 5;
+
+export function isFounderRank(rank: number | null | undefined): boolean {
+  return (rank ?? 0) >= FOUNDER_RANK;
+}

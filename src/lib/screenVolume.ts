@@ -7,8 +7,9 @@
  * share down was to turn the *person* down. Now every peer has two
  * independent gains:
  *
- *   voice  — the mic, via listenIn.audibleVolume (user volume 0–400%,
- *            local mute, founder listen-in rules)
+ *   voice  — the mic (user volume 0–400%, local mute, and the
+ *            participant's own mute — which is ABSOLUTE: a muted
+ *            participant is silent for everyone, no exceptions)
  *   screen — the share's audio, via screenShareGain (0–200%, its own
  *            mute, silenced by deafen like everything else)
  *
@@ -16,14 +17,24 @@
  * session setting: it is kept in the call store only, never persisted.
  */
 
-import { audibleVolume } from "./listenIn.ts";
-
 /** Screen-share volume ceiling: 200%. */
 export const MAX_SCREEN_VOLUME = 2;
 
 export function clampScreenVolume(v: number): number {
   if (!Number.isFinite(v)) return 1;
   return Math.max(0, Math.min(MAX_SCREEN_VOLUME, v));
+}
+
+/**
+ * The gain a viewer actually hears for one participant's microphone.
+ * Mute is absolute: if the participant muted themselves, or the viewer
+ * locally muted them, the gain is 0 — for every viewer, founder
+ * included. (Founder listen-in was removed in 1.61.0.)
+ */
+export function voiceGain(opts: { participantMuted: boolean; localMuted: boolean; userVolume: number }): number {
+  if (opts.localMuted) return 0;
+  if (opts.participantMuted) return 0;
+  return opts.userVolume;
 }
 
 /** The gain a viewer actually hears for one participant's screen-share audio. */
@@ -44,7 +55,6 @@ export type PeerAudioGains = { voice: number; screen: number };
  * node consistent on its own).
  */
 export function peerAudioGains(opts: {
-  viewerRank: number | null | undefined;
   participantMuted: boolean;
   localMuted: boolean;
   userVolume: number;
@@ -53,8 +63,7 @@ export function peerAudioGains(opts: {
   deafened: boolean;
 }): PeerAudioGains {
   return {
-    voice: audibleVolume({
-      viewerRank: opts.viewerRank,
+    voice: voiceGain({
       participantMuted: opts.participantMuted,
       localMuted: opts.localMuted,
       userVolume: opts.userVolume,

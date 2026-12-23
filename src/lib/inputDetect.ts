@@ -115,16 +115,20 @@ export function formatTrackInfo(settings: { sampleRate?: number; channelCount?: 
 
 // ------------------------------------------------------------------ silence
 
-export type SilenceState = { silentSince: number | null; warned: boolean };
+export type SilenceState = { silentSince: number | null; warned: boolean; recovered: boolean };
 
 export const SILENCE_RMS = 0.0009;
 export const SILENCE_AFTER_MS = 15_000;
+
+const FRESH_SILENCE: SilenceState = { silentSince: null, warned: false, recovered: false };
 
 /**
  * Track a mic that should be live but produces (almost) no signal.
  * `active` is false whenever silence is expected (muted, deafened,
  * push-to-talk idle, not in a call) — those reset the tracker. Once
- * warned, it stays warned until real signal returns.
+ * warned, it stays warned until real signal returns. `recovered`
+ * records that the one automatic recovery attempt for this silence
+ * episode has been spent (see silenceRecoveryDue).
  */
 export function nextSilenceState(
   state: SilenceState,
@@ -132,12 +136,27 @@ export function nextSilenceState(
   now: number,
   opts: { active: boolean; threshold?: number; afterMs?: number },
 ): SilenceState {
-  if (!opts.active) return state.silentSince === null && !state.warned ? state : { silentSince: null, warned: false };
+  if (!opts.active) return state.silentSince === null && !state.warned && !state.recovered ? state : FRESH_SILENCE;
   const threshold = opts.threshold ?? SILENCE_RMS;
-  if (level >= threshold) return state.silentSince === null && !state.warned ? state : { silentSince: null, warned: false };
-  if (state.silentSince === null) return { silentSince: now, warned: false };
+  if (level >= threshold) return state.silentSince === null && !state.warned && !state.recovered ? state : FRESH_SILENCE;
+  if (state.silentSince === null) return { silentSince: now, warned: false, recovered: state.recovered };
   const warned = state.warned || now - state.silentSince >= (opts.afterMs ?? SILENCE_AFTER_MS);
-  return warned === state.warned ? state : { silentSince: state.silentSince, warned };
+  return warned === state.warned ? state : { silentSince: state.silentSince, warned, recovered: state.recovered };
+}
+
+/**
+ * Watchdog recovery (1.61.0): the mic has been silent long enough to
+ * warn and no recovery has been attempted yet for this episode — the
+ * caller should re-acquire the microphone once (default input). One
+ * attempt per episode, so a genuinely silent room never loops.
+ */
+export function silenceRecoveryDue(state: SilenceState): boolean {
+  return state.warned && !state.recovered;
+}
+
+/** Mark the recovery attempt as spent, whatever its outcome. */
+export function silenceRecoveryDone(state: SilenceState): SilenceState {
+  return state.recovered ? state : { ...state, recovered: true };
 }
 
 // ------------------------------------------------------------------ fallback

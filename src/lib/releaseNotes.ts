@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.60.0",
+  version: "1.61.0",
   items: [
+    {
+      title: "Voice hotfix: calls and iPhone microphones fixed 🎙️",
+      body: "Voice calls had a real mic bug: Nexus demanded the saved microphone with an exact device id and studio-exact capture settings (48 kHz, 16-bit, 10 ms). iPhone Safari rotates its hashed device ids and the built-in mic can't promise those exact numbers, so a working microphone was refused or thrown away — it looked like your mic 'wasn't picked up'. Now the saved mic is a strong preference instead of a hard demand, capture settings are ideals the browser can bend, a mic that reports back under a different id is accepted instead of killed, and if your selected mic is genuinely gone Nexus falls back to your default input and tells you (and remembers the working route). The silent-mic watchdog also acts now: 15 seconds of silence from a live mic re-acquires it on the default input once, instead of only showing a chip. And if the mic fails outright you still join the call, with a clear banner and a Retry microphone button.",
+    },
+    {
+      title: "Mute is absolute again — founder listen-in removed 🔇",
+      body: "At the founder's own request, the founder listen-in feature (1.43.0) is gone completely. While muted, your microphone track is now disabled and the call gate hard-closes: your audio is not sent to anyone, whatever their rank, and a muted participant is silent for every listener with no speaking ring. The 'Founder listen-in active' badge is removed too. Muted means muted.",
+    },
     {
       title: "Staff notices: warnings actually reach you now 📬",
       body: "Until now, when staff warned a member it only went into a private log — the member never saw it. There's now a Staff Notices inbox (your avatar menu, with an unread badge): official warnings and staff messages arrive there, marked by kind, and staff warnings from the admin desk are delivered straight into it. Only real staff can send them, and the inbox itself reminds you staff will never ask for your password.",

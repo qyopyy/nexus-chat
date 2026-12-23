@@ -10,7 +10,7 @@
  */
 
 import { create } from "zustand";
-import { openMicrophone, micFailure } from "./microphone";
+import { openMicrophoneDetailed, micFailure } from "./microphone";
 import { loadNetPrefs } from "./netPrefs";
 import { newRoomCode } from "./room";
 import { NEED, gate as premiumGate, myTier } from "./premium";
@@ -23,10 +23,9 @@ import { roleRank } from "./theme";
 import { fxModelForDevice, rememberFxForDevice } from "./voiceFxModels";
 import { detectMicProfile, effectiveMicProfile, resolveVocalChain, type MicProfileChoice, type MicProfileId } from "./vocalPresets";
 import { buildVocalTail, type BuiltVocalTail } from "./voiceChain";
-import { founderPresentInCall, remoteSpeakingVisible, shouldKeepMutedAudioFlowing } from "./listenIn";
 import { clampScreenVolume, peerAudioGains, MAX_SCREEN_VOLUME } from "./screenVolume";
 import { activePingSim, qualityBandForRtt, simulatedRttMs } from "./pingSim";
-import { nextSilenceState, rememberLastGoodMic, type SilenceState } from "./inputDetect";
+import { nextSilenceState, rememberLastGoodMic, silenceRecoveryDone, silenceRecoveryDue, type SilenceState } from "./inputDetect";
 import { loadJSON, saveJSON } from "./utils";
 import { allowBurst } from "./callFlood";
 import { announceCallLink } from "./callVoice";
@@ -60,8 +59,6 @@ export type RemoteParticipant = {
   connection: RTCPeerConnectionState;
   avatar: boolean;
   hand: boolean;
-  /** site rank broadcast by that client (founder = 5) — drives founder listen-in */
-  rank: number;
   /** that client is running the founder High-Ping Tester (1.45.0) — shown as a chip on their tile */
   pingTest: boolean;
 };
@@ -189,8 +186,6 @@ type CallState = {
   facingMode: "user" | "environment";
   /** loaded AI voice-model pack (from zip) */
   voiceModel: VoiceModelPack | null;
-  /** a founder (rank 5) is in this call — listen-in is active; shown to everyone, never covert */
-  founderInCall: boolean;
   /** MY High-Ping Tester run is live (1.45.0) — my own readout shows the simulated RTT */
   pingTestActive: boolean;
   /** my simulated self RTT (ms) while the tester runs; null otherwise */
@@ -267,7 +262,6 @@ export const useCall = create<CallState>(() => ({
   callPingMs: null,
   facingMode: "user",
   voiceModel: null,
-  founderInCall: false,
   pingTestActive: false,
   selfPingMs: null,
   watch: null,
@@ -321,8 +315,6 @@ type StatePayload = Envelope & {
   screenStreamId: string | null;
   avatar?: boolean;
   hand?: boolean;
-  /** sender's site rank (founder = 5) — founder listen-in gating */
-  rank?: number;
   /** sender is running the founder High-Ping Tester (1.45.0) */
   pingTest?: boolean;
 };
@@ -441,17 +433,26 @@ function applyOutput() {
   }
 }
 
-/** high-quality capture: 48 kHz, no browser resampling; browser NS only in "standard" mode (Nexus Clear replaces it) */
+/**
+ * High-quality capture: 48 kHz preferred, no browser resampling; browser
+ * NS only in "standard" mode (Nexus Clear replaces it).
+ *
+ * Every numeric ask is an IDEAL, never a bare (exact) value (1.61.0):
+ * bare values are hard requirements in getUserMedia, and the iPhone
+ * built-in mic — 44.1 kHz in some audio sessions, 16/24 kHz on a
+ * Bluetooth HFP route, no 10 ms latency guarantee — failed them with
+ * OverconstrainedError, so the mic "wasn't picked up" at all.
+ */
 export function micConstraints(s: VoiceSettings): MediaTrackConstraints {
   const stereo = !!s.stereoStudio && s.voiceQuality >= 320;
-  const c: MediaTrackConstraints & { voiceIsolation?: boolean; latency?: number } = {
+  const c: MediaTrackConstraints & { voiceIsolation?: boolean; latency?: ConstrainDouble } = {
     noiseSuppression: s.noiseMode === "standard",
     echoCancellation: s.echoCancellation,
     autoGainControl: s.autoGainControl,
-    channelCount: stereo ? 2 : 1,
-    sampleRate: 48000,
-    sampleSize: 16,
-    latency: 0.01,
+    channelCount: { ideal: stereo ? 2 : 1 },
+    sampleRate: { ideal: 48000 },
+    sampleSize: { ideal: 16 },
+    latency: { ideal: 0.01 },
   };
   if (s.noiseMode !== "off") c.voiceIsolation = true; // Chrome/Safari on supported hardware (Apple voice isolation etc.)
   return c;
@@ -482,7 +483,7 @@ function attachMicToPeers() {
 
 let micRequest = 0;
 /** silent-mic watchdog state (inputDetect.nextSilenceState) */
-let silenceState: SilenceState = { silentSince: null, warned: false };
+let silenceState: SilenceState = { silentSince: null, warned: false, recovered: false };
 /** Mic and camera requests started in the tap, before the first await, so iOS still treats them as a gesture. */
 let armedMic: Promise<void> | null = null;
 let armedCam: Promise<MediaStream> | null = null;
@@ -555,7 +556,8 @@ async function buildMic() {
   inputGain.gain.value = get().settings.inputVolume;
   try {
     const settings = get().settings;
-    const stream = await openMicrophone(micConstraints(settings), settings.inputDeviceId);
+    const opened = await openMicrophoneDetailed(micConstraints(settings), settings.inputDeviceId);
+    const stream = opened.stream;
     if (request !== micRequest) { stream.getTracks().forEach(t => t.stop()); return; }
     micSource?.disconnect();
     micRaw?.getTracks().forEach((t) => t.stop());
@@ -564,9 +566,20 @@ async function buildMic() {
     const trackSettings = track.getSettings?.() ?? {};
     set({
       micLabel: track.label || "Microphone active",
-      micError: null,
+      // a fallback is surfaced, never silent: the selected mic could not
+      // be opened, so the call is running on the default input instead
+      micError: opened.fellBack ? "Your selected microphone wasn't available — using your default input instead." : null,
       micTrackInfo: { sampleRate: trackSettings.sampleRate, channelCount: trackSettings.channelCount },
     });
+    if (opened.fellBack && settings.inputDeviceId !== "default") {
+      // Persist the working route so the next join doesn't retry the dead
+      // device first. Written directly (not via updateSettings): the mic
+      // that just opened IS the default route, so no rebuild is needed —
+      // and updateSettings would race this in-flight build.
+      const next = { ...get().settings, inputDeviceId: "default" };
+      set({ settings: next });
+      saveJSON("nexus.voice", next);
+    }
     // this device just delivered a live mic — remember it as the last good one
     rememberLastGoodMic(trackSettings.deviceId ?? settings.inputDeviceId);
     track.onended = () => {
@@ -751,15 +764,37 @@ function micTrack(): MediaStreamTrack | null {
   return micDest?.stream.getAudioTracks()[0] ?? null;
 }
 
+/**
+ * Silent-mic recovery (1.61.0), fired once per silence episode by the
+ * watchdog in tick(): a non-default selection is switched to the
+ * default input (updateSettings rebuilds the mic in-call); on the
+ * default route the capture is simply restarted.
+ */
+function recoverSilentMic() {
+  if (get().status === "idle") return;
+  if (get().settings.inputDeviceId !== "default") {
+    toast("Your microphone went silent — switched to your default input.", "info");
+    void updateSettings({ inputDeviceId: "default" });
+  } else {
+    toast("Your microphone went silent — restarting it.", "info");
+    void buildMic();
+  }
+}
+
+/** Manual retry from the call's microphone banner: clear the error and re-acquire the mic. */
+export function retryMicrophone() {
+  set({ micError: null });
+  void buildMic();
+}
+
 function applyMuteState() {
   const { muted, deafened } = get();
   const t = micTrack();
   if (t) {
-    // Founder listen-in: with a founder in the call, a muted (not deafened)
-    // user's track stays enabled so the founder can hear them; everyone
-    // else still renders them silent (see applyPeerVolume / listenIn.ts).
-    const flowMuted = shouldKeepMutedAudioFlowing({ founderPresent: remoteFounderPresent(), selfMuted: muted, selfDeafened: deafened });
-    t.enabled = flowMuted ? true : !(muted || deafened);
+    // Mute is absolute (founder listen-in was removed in 1.61.0): a muted
+    // or deafened user's track is disabled, so their audio is not sent
+    // to anyone at all.
+    t.enabled = !(muted || deafened);
   }
   applyOutput();
   // deafen also silences each peer's screen-share gain — re-apply them all
@@ -781,12 +816,10 @@ function tick() {
   const voiced = now < vadHangUntil;
   const silenced = st.muted || st.deafened;
   const open = !silenced && (s.mode === "ptt" ? st.pttActive : voiced);
-  // Founder listen-in: while muted with a founder present, the gate follows
-  // VAD like an unmuted mic (the founder hears it; nobody else does). My own
-  // speaking indicator still treats me as muted — `speaking` below is unchanged.
-  const flowMuted = shouldKeepMutedAudioFlowing({ founderPresent: remoteFounderPresent(), selfMuted: st.muted, selfDeafened: st.deafened });
-  const gateSilenced = silenced && !flowMuted;
-  const gateOpen = gateSilenced ? false : flowMuted ? voiced : open;
+  // Mute is absolute: while muted/deafened the gate is hard-closed, so
+  // nothing leaves this client even before the track disable lands.
+  const gateSilenced = silenced;
+  const gateOpen = gateSilenced ? false : open;
   if (gate && ctx) {
     if (gateSilenced) {
       gate.gain.cancelScheduledValues(ctx.currentTime);
@@ -806,6 +839,14 @@ function tick() {
     active: st.status !== "idle" && !st.muted && !st.deafened && (s.mode === "vad" || st.pttActive),
   });
   if (silenceState.warned !== st.micSilent) patch.micSilent = silenceState.warned;
+  // Watchdog recovery (1.61.0): the mic should be live but has produced
+  // ~no signal for 15 s — don't just warn, re-acquire it once (default
+  // input). silenceRecoveryDone is spent up front so a mic that stays
+  // silent can't loop the recovery.
+  if (silenceRecoveryDue(silenceState) && st.status === "connected") {
+    silenceState = silenceRecoveryDone(silenceState);
+    recoverSilentMic();
+  }
 
   // remote speaking + ICE watchdog for peers stuck on "connecting"
   let changed = false;
@@ -813,13 +854,8 @@ function tick() {
   for (const p of peers.values()) {
     const l = rms(p.analyser);
     if (l > 0.012) p.speakHang = now + 300;
-    // a muted participant's ring only lights for a founder viewer (listen-in)
-    const sp = remoteSpeakingVisible({
-      viewerRank: myCallRank(),
-      participantMuted: parts[p.id]?.muted ?? false,
-      rawSpeaking: now < p.speakHang,
-      viewerDeafened: st.deafened,
-    });
+    // a muted participant never lights the speaking ring — mute is absolute
+    const sp = now < p.speakHang && !st.deafened && !(parts[p.id]?.muted ?? false);
     const cur = parts[p.id];
     if (cur && cur.speaking !== sp) {
       parts[p.id] = { ...cur, speaking: sp };
@@ -875,27 +911,10 @@ export function activeMicProfileNow(): MicProfileId | null {
   return effectiveMicProfile(get().settings.micProfile, detectMicProfile(get().micLabel));
 }
 
-/** My site rank from my loaded profile (founder = 5) — listen-in gating. */
+/** My site rank from my loaded profile — gates founder-only tools (High-Ping Tester). */
 export function myCallRank(): number {
   const s = useApp.getState();
   return roleRank(s.userId ? s.profiles[s.userId]?.site_role : null);
-}
-
-/** A founder among the *remote* participants — decides whether my muted audio keeps flowing. */
-function remoteFounderPresent(): boolean {
-  return founderPresentInCall(Object.values(get().participants).map((p) => p.rank));
-}
-
-/**
- * Recompute the public founderInCall flag (me and/or a remote founder) and
- * re-apply everything it gates: peer volumes (listen-in audibility) and my
- * own mute behaviour. Called whenever ranks or membership change.
- */
-function syncFounderInCall() {
-  const present = myCallRank() >= 5 || remoteFounderPresent();
-  if (present !== get().founderInCall) set({ founderInCall: present });
-  for (const id of peers.keys()) applyPeerVolume(id);
-  applyMuteState();
 }
 
 function broadcastState() {
@@ -909,7 +928,6 @@ function broadcastState() {
     screenStreamId: st.localScreen?.id ?? null,
     avatar: st.avatarOn,
     hand: st.myHand,
-    rank: myCallRank(),
     pingTest: activePingSim() != null,
   });
 }
@@ -941,13 +959,12 @@ function applyPeerVolume(id: string) {
   const p = peers.get(id);
   if (!p || !ctx) return;
   const { userVolumes, localMutes, participants, screenVolumes, screenMutes, deafened } = get();
-  // Two independent gains (screenVolume.ts): the voice gain keeps the
-  // founder listen-in rule (a muted participant stays silent for everyone
-  // except a founder viewer, at his normal per-user volume); the screen
-  // gain is the share's own audio — its own volume + mute, deafened only
-  // by deafen. Neither slider ever moves the other.
+  // Two independent gains (screenVolume.ts): the voice gain applies the
+  // absolute-mute rule (a muted participant is silent for everyone, at
+  // the viewer's normal per-user volume otherwise); the screen gain is
+  // the share's own audio — its own volume + mute, deafened only by
+  // deafen. Neither slider ever moves the other.
   const g = peerAudioGains({
-    viewerRank: myCallRank(),
     participantMuted: participants[id]?.muted ?? false,
     localMuted: !!localMutes[id],
     userVolume: userVolumes[id] ?? 1,
@@ -1083,7 +1100,6 @@ function ensurePeer(id: string, session?: string | null): Peer | null {
         connection: "new",
         avatar: false,
         hand: false,
-        rank: 0,
         pingTest: false,
       },
     },
@@ -1324,9 +1340,8 @@ function onState(msg: StatePayload) {
   const p = ensurePeer(msg.from, msg.session);
   if (!p) return;
   p.meta = { camStreamId: msg.camStreamId, screenStreamId: msg.screenStreamId };
-  updateParticipant(msg.from, { muted: msg.muted, deafened: msg.deafened, video: msg.video, screen: msg.screen, avatar: !!msg.avatar, hand: !!msg.hand, rank: typeof msg.rank === "number" ? msg.rank : 0, pingTest: !!msg.pingTest });
-  applyPeerVolume(msg.from); // muted state drives listen-in audibility
-  syncFounderInCall();
+  updateParticipant(msg.from, { muted: msg.muted, deafened: msg.deafened, video: msg.video, screen: msg.screen, avatar: !!msg.avatar, hand: !!msg.hand, pingTest: !!msg.pingTest });
+  applyPeerVolume(msg.from); // muted state drives voice audibility (absolute mute)
   syncPeerStreams(p);
   routePeerSinks(p); // the screen stream id may have just landed — move share audio to its own gain
 }
@@ -1351,7 +1366,6 @@ function removePeer(id: string, silent = false, markDead = false) {
   delete parts[id];
   const focused = get().focused;
   set({ participants: parts, focused: focused?.startsWith(id + ":") ? null : focused });
-  syncFounderInCall();
   if (!silent) sfx.leave();
   // someone joined → stop outgoing ring
 }
@@ -1815,7 +1829,6 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
   if (get().conversationId !== conversationId) return false; // left while waiting for permission
   joinBoostUntil = performance.now() + 2000;
   applyMuteState();
-  syncFounderInCall();
   startTick();
 
   const ch = supabase.channel(`call:${conversationId}`, {
@@ -1956,7 +1969,6 @@ export async function leaveCall() {
     status: "idle",
     conversationId: null,
     participants: {},
-    founderInCall: false,
     selfPingMs: null,
     localCam: null,
     localScreen: null,
@@ -1986,7 +1998,7 @@ export async function leaveCall() {
     play: null,
     layout: get().layout,
   });
-  silenceState = { silentSince: null, warned: false };
+  silenceState = { silentSince: null, warned: false, recovered: false };
   watchRev = 0;
   watchBy = "";
   playRev = 0;
@@ -2442,7 +2454,7 @@ export function setCallLayout(layout: CallLayout) {
 }
 
 export function clearCallError() {
-  set({ error: null });
+  set({ error: null, micError: null });
 }
 
 /** Cycle Nexus Clear → browser NS → off */
