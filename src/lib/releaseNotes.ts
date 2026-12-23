@@ -6,8 +6,44 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.59.0",
+  version: "1.60.0",
   items: [
+    {
+      title: "Staff notices: warnings actually reach you now 📬",
+      body: "Until now, when staff warned a member it only went into a private log — the member never saw it. There's now a Staff Notices inbox (your avatar menu, with an unread badge): official warnings and staff messages arrive there, marked by kind, and staff warnings from the admin desk are delivered straight into it. Only real staff can send them, and the inbox itself reminds you staff will never ask for your password.",
+    },
+    {
+      title: "Voice notes get transcripts 🎙️→📝",
+      body: "Record a voice note in a browser with speech recognition and Nexus transcribes it live, on your device, while you talk (watch for the CC chip). The text is attached to the message: anyone can tap “Transcript” under the note to read instead of listen, and in-chat search now finds voice notes by what was said in them. No audio ever leaves your device for this — it's your browser's own speech recognition.",
+    },
+    {
+      title: "Chat folders sync across your devices 🗂️",
+      body: "Your Telegram-style chat folders (the tabs above the chat list) used to live on one device only. They now sync to your account: create or edit a folder on your phone and it's there on desktop, deletes included. Offline or signed out, folders keep working locally exactly as before.",
+    },
+    {
+      title: "Translate this chat 🌍",
+      body: "Chat header → ⋯ → “Translate this chat” turns on per-chat translation: messages in another language are translated on-device into yours (Chrome's built-in translator), each with a “show original” tap. It's per chat and per device — turn it on for the group that speaks Hungarian, leave it off everywhere else. Browsers without an on-device translator simply keep messages as written, and the toggle tells you so.",
+    },
+    {
+      title: "Thread summaries, pinned to the chat 📌",
+      body: "“Summarize thread” in the chat menu builds a digest from the loaded messages — who talked most, the most-reacted messages, key points, decisions and plans, questions that look still open, and links shared. It's extractive and runs entirely on your device (no AI service, nothing uploaded), and the card says exactly that. Pin it and it lives at the top of the chat as a catch-up card.",
+    },
+    {
+      title: "Creator tools, levelled up 🎚️",
+      body: "Five full builders join the Apps hub. Split Sheet Pro: a real split-sheet document — collaborators, roles, shares that must total 100%, legal names, PRO + IPI numbers, payout previews and print-ready text/CSV exports. Sample Pack Builder: tag sounds with key + BPM, get clean numbered file names and a zip-ready manifest. Pre-save Page Builder: a standalone countdown + smart-links page you download as one HTML file. Setlist Flow: every transition scored for Camelot key + tempo, an energy arc, and one-tap sort-by-flow. Beat Tag Placer: schedule your producer tag over a beat (with a dip under the tag) and render the tagged WAV on-device.",
+    },
+    {
+      title: "Christmas Eve set 🎄",
+      body: "Thank-You Cards (Apps): turn an advent gift into a designed 1080×1080 card — six festive designs, templates, your words — and download the real PNG. The Advent Finale: doors 24–25 glow gold while they're live (Dec 24–25), with a season keepsake card (doors opened, Premium earned, rarest token) you can copy and share. Holiday call themes dress your video-call stage — Christmas Eve, Winter Wonderland, Golden Finale, Candy Cane, Aurora Night — plus a group-photo button that snaps the stage into a framed PNG. The Snow Globe profile effect settles snow into a drift at the bottom of your profile card — click the card to shake the globe. And Nexus Radio gets a Holiday Room: live Christmas stations plus the community's holiday picks in the shared queue.",
+    },
+    {
+      title: "Report public shares without an account 🚩",
+      body: "The Report button on public share pages (Acetate listens, Drive shares) no longer turns signed-out visitors away: there's a real form — reason, details, optional email — that files straight into the safety team's queue with the share reference attached. Signed-in reporting works exactly as before.",
+    },
+    {
+      title: "Admin: quota cleanup, orphan reaper, audit viewer, feature flags 🛠️",
+      body: "Staff get four new power tools. The quota cleanup assistant reads live storage numbers and returns a ranked plan (orphans first, then over-limit users, then the dominant file kind) aimed at the Supabase quota warning. The orphan reaper lists storage objects no Drive row points at — report-only, with a copyable report; nothing is ever auto-deleted. The audit log is now a viewer: filter by action, staff member, target and date, expand raw details, export CSV. And the feature-flag panel puts kill switches for Phone Link, Locator, Live stage, Drive uploads, converters, imports and the distribution panel behind rank-checked toggles, each change audit-logged.",
+    },
     {
       title: "Build your own bots in Nexus AI 🤖",
       body: "Apps → Nexus AI → Bots is a Bot Builder: name a bot, pick an emoji, and give it rules made of blocks — a trigger (a keyword, a !command, an every-N-minutes schedule, or a member joining) plus an action (a template reply using {user}, {message}, {time} and {random:a|b}, a poll, a reminder, a dice roll, a coin flip, or app info). A Script mode shows the exact same rules as editable text with a strict validator and line-by-line errors. Bots are declarative automations, NOT executable code — there is no JavaScript, no eval and no network access for bots, ever, which is what makes them safe to share. Test everything in the built-in playground (with the real 3-second rate limit and loop guard: bots never answer other bots or themselves), let enabled bots answer in your Nexus AI chat with the BOT badge, and share bots with a [bot:…] code — imports arrive switched off in the sandbox and are re-validated from scratch. Bots are kept on your device; server scope can be configured for servers you admin, and the builder says plainly that automatic in-channel replies aren't live yet.",

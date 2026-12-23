@@ -11,6 +11,7 @@ import MessageList from "./MessageList";
 import SelectionBar from "./SelectionBar";
 import Composer from "./Composer";
 import PinsBar from "./PinsBar";
+import { PinnedDigestCard } from "./ThreadSummary";
 import OutboxBar from "./OutboxBar";
 import CallStage from "@/components/call/CallStage";
 import Avatar from "@/components/ui/Avatar";
@@ -92,6 +93,7 @@ export default function ChatView({ conversationId }: { conversationId: string })
       {showChat && (
         <>
           <PinsBar conversationId={conversationId} />
+          <PinnedDigestCard conversationId={conversationId} />
           <MessageList conversationId={conversationId} initialUnread={initialUnread} />
           <OutboxBar conversationId={conversationId} />
           <SelectionBar conversationId={conversationId} />

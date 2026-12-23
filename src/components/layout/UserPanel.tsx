@@ -17,6 +17,7 @@ import Avatar, { statusLabel } from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import { NexusCredit, copyNexusAppLink } from "@/components/ui/NexusCredit";
 import MenuMusic from "./MenuMusic";
+import { StaffNoticesHost, StaffNoticesMenuItem } from "./StaffNotices";
 import PhoneLink from "./PhoneLink";
 import type { UserStatus } from "@/lib/types";
 
@@ -151,6 +152,7 @@ function MeRow() {
             >
               <UserPen className="size-4" /> Edit Profile
             </button>
+            <StaffNoticesMenuItem onNavigate={() => setMenu(false)} />
             {can.staffDesk() && (
               <button
                 onClick={() => {
@@ -233,6 +235,7 @@ function MeRow() {
       <IconBtn label="User Settings" onClick={() => openModal("settings")}>
         <Settings className="size-5" />
       </IconBtn>
+      <StaffNoticesHost />
     </div>
   );
 }

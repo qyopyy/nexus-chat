@@ -5,6 +5,7 @@ import { Mic, Pause, SendHorizontal, Trash2 } from "lucide-react";
 import { openMicrophone, micErrorInfo, currentMicBlocker, classifyMicKind } from "@/lib/microphone";
 import { cn } from "@/lib/utils";
 import { clock, downsamplePeaks, elapsedMs, levelFromBytes, voiceName } from "@/lib/voiceWave";
+import { speechRecognitionSupported, startLiveTranscript } from "@/lib/voiceTranscript";
 
 const BARS = 44;
 
@@ -49,7 +50,7 @@ export default function VoiceRecorder({
   studio: boolean;
   badge: "" | "HD" | "Studio";
   maxSec: number;
-  onDone: (file: File | null) => void;
+  onDone: (file: File | null, transcript?: string) => void;
   onError: (message: string) => void;
 }) {
   const S = useRef<Session | null>(null);
@@ -59,6 +60,8 @@ export default function VoiceRecorder({
   const [paused, setPaused] = useState(false);
   const [ms, setMs] = useState(0);
   const [levels, setLevels] = useState<number[]>(() => Array(BARS).fill(0.08));
+  const [ccOn, setCcOn] = useState(false);
+  const liveTx = useRef<{ stop: () => string } | null>(null);
   const cb = useRef({ onDone, onError, maxSec });
   cb.current = { onDone, onError, maxSec };
 
@@ -136,6 +139,13 @@ export default function VoiceRecorder({
         });
         rec.start(250);
         S.current = s;
+        // Live transcription (slate 2026-12-23): on-device speech recognition
+        // runs alongside the recording where the browser offers it; the
+        // final text rides along with the sent file. Fail-soft by design.
+        if (speechRecognitionSupported()) {
+          liveTx.current = startLiveTranscript(navigator.language || "en-US");
+          setCcOn(true);
+        }
         loose = null; // the session owns the stream now; release() stops it
         const trackLabel = stream.getAudioTracks()[0]?.label ?? "";
         const kind = classifyMicKind(trackLabel, stream.getAudioTracks()[0]?.getSettings?.().deviceId);
@@ -218,6 +228,8 @@ export default function VoiceRecorder({
   function discard() {
     if (done.current) return;
     done.current = true;
+    liveTx.current?.stop();
+    liveTx.current = null;
     const s = S.current;
     try {
       if (s && s.rec.state !== "inactive") {
@@ -272,8 +284,10 @@ export default function VoiceRecorder({
       cb.current.onDone(null);
       return;
     }
+    const transcript = liveTx.current?.stop() ?? "";
+    liveTx.current = null;
     // the waveform and length travel in the file name, so the sent bubble draws instantly (see voiceWave.ts)
-    cb.current.onDone(new File([blob], voiceName(Date.now(), secs, downsamplePeaks(s.peaks), ext), { type }));
+    cb.current.onDone(new File([blob], voiceName(Date.now(), secs, downsamplePeaks(s.peaks), ext), { type }), transcript || undefined);
   }
 
   const btn = "grid size-11 shrink-0 touch-manipulation place-items-center rounded-full active:scale-90";
@@ -295,6 +309,11 @@ export default function VoiceRecorder({
         {badge && (
           <span className="shrink-0 rounded-md bg-[#ffd400]/15 px-1.5 py-0.5 text-[10px] font-black tracking-wide text-[#ffd400] max-[420px]:hidden" title={studio ? "Studio voice · raw stereo, no noise filter · up to 510 kbps" : "HD voice · up to 510 kbps"}>
             ⚡ {badge}
+          </span>
+        )}
+        {ccOn && (
+          <span className="shrink-0 rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-black tracking-wide text-white/80 max-[420px]:hidden" title="Live transcription is on — the text is attached to this voice note so it's readable and searchable">
+            CC · transcribing
           </span>
         )}
         <div className="flex h-7 min-w-0 flex-1 items-center justify-end gap-[2px] overflow-hidden" aria-hidden>

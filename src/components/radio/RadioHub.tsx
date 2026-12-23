@@ -58,7 +58,7 @@ export default function RadioHub({ mobile }: { mobile?: boolean }) {
   const [urlOpen, setUrlOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [urlTitle, setUrlTitle] = useState("");
-  const [tab, setTab] = useState<"queue" | "jam">("queue");
+  const [tab, setTab] = useState<"queue" | "jam" | "holiday">("queue");
   const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [, tick] = useState(0);
@@ -294,6 +294,7 @@ export default function RadioHub({ mobile }: { mobile?: boolean }) {
               [
                 ["queue", "Queue"],
                 ["jam", "Live jam"],
+                ["holiday", "🎄 Holiday room"],
               ] as const
             ).map(([id, label]) => (
               <button key={id} onClick={() => setTab(id)} className={cn("px-3 py-2 text-xs font-semibold", tab === id ? "border-b-2 border-[#ff2bd6] text-[#ff2bd6]" : "text-white/45")}>
@@ -338,6 +339,8 @@ export default function RadioHub({ mobile }: { mobile?: boolean }) {
           )}
 
           {tab === "jam" && jam && <RadioJamPanel jam={jam} />}
+
+          {tab === "holiday" && <HolidayRoomPanel />}
         </div>
       </div>
     </div>
@@ -468,6 +471,115 @@ function RadioJamPanel({ jam }: { jam: RadioJam }) {
         ))}
       </div>
       <p className="mt-3 text-[11px] text-white/40">Jam plays on your device while the radio song stays synced for everyone.</p>
+    </div>
+  );
+}
+
+/**
+ * Holiday Radio Room (slate 2026-12-23) — live Christmas stations everyone
+ * hears in sync by nature of live radio, plus the community's holiday picks
+ * from the shared Nexus Radio queue (marked 🎄).
+ */
+import { HOLIDAY_STATIONS, holidayTitle, isHolidayTitle } from "@/lib/holidayRadio";
+
+function HolidayRoomPanel() {
+  const tracks = useRadio((s) => s.tracks);
+  const player = useRadio((s) => s.player);
+  const profiles = useApp((s) => s.profiles);
+  const [stationId, setStationId] = useState<string | null>(null);
+  const [url, setUrl] = useState("");
+  const [title, setTitle] = useState("");
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const picks = tracks.filter((t) => isHolidayTitle(t.title));
+  const playing = !!player?.is_playing;
+
+  const toggleStation = (id: string, src: string) => {
+    const a = audioRef.current;
+    if (!a) return;
+    if (stationId === id) {
+      a.pause();
+      setStationId(null);
+      return;
+    }
+    if (playing) void radioTogglePlay();
+    a.src = src;
+    void a.play().catch(() => toast("That station didn't answer — try another", "error"));
+    setStationId(id);
+  };
+
+  return (
+    <div className="space-y-4">
+      <audio ref={audioRef} preload="none" onEnded={() => setStationId(null)} />
+      <div className="rounded-2xl border border-[#e63946]/30 bg-gradient-to-br from-[#e63946]/15 via-transparent to-[#1db954]/10 p-4">
+        <div className="font-bold">🎄 Holiday Radio Room</div>
+        <p className="mt-1 text-xs leading-relaxed text-white/55">
+          Live Christmas stations — live radio is in sync for everyone by nature. Or queue a holiday pick below and it plays for the whole room on the Nexus Radio clock.
+        </p>
+      </div>
+      <div className="space-y-1">
+        {HOLIDAY_STATIONS.map((s) => (
+          <div key={s.id} className={cn("flex items-center gap-2 rounded-xl px-2 py-2", stationId === s.id ? "bg-[#e63946]/15" : "hover:bg-white/[0.04]")}>
+            <button onClick={() => toggleStation(s.id, s.url)} className="grid size-9 shrink-0 place-items-center rounded-full bg-white/5 text-[#e63946]" aria-label={stationId === s.id ? "Stop station" : "Play station"}>
+              {stationId === s.id ? <Square className="size-3.5 fill-current" /> : <Play className="size-3.5 fill-current" />}
+            </button>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold">
+                {s.emoji} {s.name} {stationId === s.id && <span className="ml-1 text-[11px] font-bold text-[#e63946]">● LIVE</span>}
+              </div>
+              <div className="truncate text-[11px] text-white/45">{s.desc}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div>
+        <div className="mb-1.5 text-xs font-bold tracking-wide text-white/60 uppercase">Community holiday picks · {picks.length}</div>
+        {picks.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-white/45">No holiday picks yet — add the first below.</div>
+        ) : (
+          <div className="space-y-1">
+            {picks.map((t) => {
+              const on = t.id === player?.track_id;
+              return (
+                <div key={t.id} className={cn("group flex items-center gap-2 rounded-xl px-2 py-2", on ? "bg-[#ff2bd6]/15" : "hover:bg-white/[0.04]")}>
+                  <button onClick={() => radioPlayTrack(t.id)} className="grid size-9 place-items-center rounded-full bg-white/5 text-[#ff2bd6]">
+                    {on && playing ? <Pause className="size-3.5 fill-current" /> : <Play className="size-3.5 fill-current" />}
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold">{t.title}</div>
+                    <div className="truncate text-[11px] text-white/45">
+                      {t.artist || "—"} · @{profiles[t.added_by]?.username ?? "…"}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => {
+                      if (confirm("Remove from the radio queue?")) void radioRemove(t.id);
+                    }}
+                    className="opacity-0 group-hover:opacity-100"
+                    aria-label="Remove"
+                  >
+                    <Trash2 className="size-4 text-white/40" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div className="mt-3 space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Pick title — e.g. Last Christmas (cover)" className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none" />
+          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…direct audio link" className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none" />
+          <button
+            onClick={async () => {
+              await radioAddUrl(url, holidayTitle(title || "Holiday pick"));
+              setUrl("");
+              setTitle("");
+            }}
+            className="w-full rounded-full bg-white py-2 text-sm font-bold text-black"
+          >
+            Add holiday pick to the shared queue
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

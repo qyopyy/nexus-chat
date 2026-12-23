@@ -24,7 +24,6 @@ import AdminPresents from "@/components/admin/AdminPresents";
 import { useApp } from "@/store/app";
 import {
   adminStats,
-  auditLog,
   createBadge,
   deleteBadge,
   grantBadge,
@@ -38,6 +37,7 @@ import { loadProfiles } from "@/lib/data";
 import { ROLE_INFO, roleRank, type SiteRole } from "@/lib/theme";
 import { openStaffDesk } from "@/lib/privileges";
 import { cn } from "@/lib/utils";
+import { saveBlob } from "@/lib/saveFile";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import type { AdminAction, AdminUserRow, Profile } from "@/lib/types";
@@ -542,31 +542,111 @@ const ACTION_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
   approve_claim: (d) => `approved the ${String(d.artist)} artist claim by`,
   reject_claim: (d) => `rejected the ${String(d.artist)} artist claim by`,
   delete_post: () => "removed an artist post by",
+  staff_notice: (d) => `sent a ${String(d.kind ?? "notice")} staff notice to`,
+  feature_flag: (d) => `turned the ${String(d.key)} feature flag ${d.on ? "ON" : "OFF"}`,
+  warn_user: () => "recorded a warning for",
+  staff_note: () => "left a staff note on",
 };
 
+/**
+ * Audit log viewer (slate 2026-12-23): the plain list became a real viewer —
+ * filter by action, staff member, target and date range, expand any row's
+ * raw detail, and export the filtered view as CSV.
+ */
 function Audit() {
   const [rows, setRows] = useState<AdminAction[] | null>(null);
+  const [action, setAction] = useState("all");
+  const [actor, setActor] = useState("all");
+  const [targetQ, setTargetQ] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [openId, setOpenId] = useState<number | null>(null);
   const profiles = useApp((s) => s.profiles);
   useEffect(() => {
-    void auditLog().then((r) => {
+    void (async () => {
+      const { data } = await supabase.from("admin_actions").select("*").order("id", { ascending: false }).limit(300);
+      const r = (data ?? []) as AdminAction[];
       setRows(r);
       void loadProfiles(r.flatMap((x) => [x.actor_id, x.target_id]));
-    });
+    })();
   }, []);
+  const nameOf = (id: string | null) => (id ? (profiles[id]?.display_name ?? `@${profiles[id]?.username ?? "…"}`) : "System");
+  const filtered = useMemo(() => {
+    if (!rows) return [];
+    const tq = targetQ.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (action !== "all" && r.action !== action) return false;
+      if (actor !== "all" && (r.actor_id ?? "system") !== actor) return false;
+      if (from && new Date(r.created_at) < new Date(`${from}T00:00:00`)) return false;
+      if (to && new Date(r.created_at) > new Date(`${to}T23:59:59`)) return false;
+      if (tq) {
+        const hay = `${nameOf(r.target_id)} ${nameOf(r.actor_id)} ${JSON.stringify(r.detail)}`.toLowerCase();
+        if (!hay.includes(tq)) return false;
+      }
+      return true;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, action, actor, targetQ, from, to, profiles]);
   if (!rows) return <p className="text-sub">Loading…</p>;
-  if (rows.length === 0) return <p className="text-sub">No moderation activity yet.</p>;
+  const actions = [...new Set(rows.map((r) => r.action))].sort();
+  const actors = [...new Set(rows.map((r) => r.actor_id ?? "system"))];
+  const sel = "rounded-lg bg-black/25 px-2 py-1.5 text-sm outline-none focus:ring-2 focus:ring-accent/60";
   return (
-    <div className="space-y-1">
-      {rows.map((r) => (
-        <div key={r.id} className="flex items-start gap-3 rounded-lg px-2 py-2 text-sm hover:bg-side">
-          <Avatar userId={r.actor_id} size={28} plain />
-          <div className="min-w-0 flex-1">
-            <b>{profiles[r.actor_id ?? ""]?.display_name ?? "System"}</b> {(ACTION_TEXT[r.action] ?? (() => r.action))(r.detail)}{" "}
-            {r.target_id && <b>{profiles[r.target_id]?.display_name ?? "someone"}</b>}
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <select value={action} onChange={(e) => setAction(e.target.value)} className={sel} aria-label="Filter by action">
+          <option value="all">All actions ({rows.length})</option>
+          {actions.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </select>
+        <select value={actor} onChange={(e) => setActor(e.target.value)} className={sel} aria-label="Filter by staff member">
+          <option value="all">All staff</option>
+          {actors.map((a) => (
+            <option key={a} value={a}>
+              {a === "system" ? "System" : nameOf(a)}
+            </option>
+          ))}
+        </select>
+        <input value={targetQ} onChange={(e) => setTargetQ(e.target.value)} placeholder="Search target / detail…" className={cn(sel, "min-w-36 flex-1")} />
+        <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={sel} aria-label="From date" />
+        <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={sel} aria-label="To date" />
+        <button
+          className="rounded-lg bg-black/25 px-3 py-1.5 text-sm font-semibold text-sub hover:text-white disabled:opacity-40"
+          disabled={filtered.length === 0}
+          onClick={() => {
+            const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+            const csv = [
+              "id,created_at,actor,action,target,detail",
+              ...filtered.map((r) => [r.id, r.created_at, nameOf(r.actor_id), r.action, nameOf(r.target_id), esc(JSON.stringify(r.detail))].join(",")),
+            ].join("\n");
+            void saveBlob(new Blob([csv], { type: "text/csv" }), "nexus-audit-log.csv");
+          }}
+        >
+          Export CSV ({filtered.length})
+        </button>
+      </div>
+      {filtered.length === 0 && <p className="text-sub">No entries match those filters.</p>}
+      <div className="space-y-1">
+        {filtered.map((r) => (
+          <div key={r.id} className="rounded-lg px-2 py-2 text-sm hover:bg-side">
+            <button className="flex w-full items-start gap-3 text-left" onClick={() => setOpenId(openId === r.id ? null : r.id)} aria-expanded={openId === r.id}>
+              <Avatar userId={r.actor_id} size={28} plain />
+              <div className="min-w-0 flex-1">
+                <b>{nameOf(r.actor_id)}</b> {(ACTION_TEXT[r.action] ?? (() => r.action))(r.detail ?? {})}{" "}
+                {r.target_id && <b>{nameOf(r.target_id)}</b>}
+                <span className="ml-2 rounded bg-black/25 px-1.5 py-0.5 font-mono text-[10px] text-sub">{r.action}</span>
+              </div>
+              <span className="shrink-0 text-xs text-sub">{new Date(r.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+            </button>
+            {openId === r.id && (
+              <pre className="mt-2 ml-10 overflow-x-auto rounded-lg bg-black/30 p-2 font-mono text-[11px] whitespace-pre-wrap">{JSON.stringify(r.detail, null, 2)}</pre>
+            )}
           </div>
-          <span className="shrink-0 text-xs text-sub">{new Date(r.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Pause, Play } from "lucide-react";
+import { Captions, Pause, Play } from "lucide-react";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { isFlat, parseVoiceName } from "@/lib/voiceWave";
+import { fetchTranscripts, localTranscript, saveLocalTranscript, setServerTranscript, takePendingTranscript } from "@/lib/voiceTranscript";
 
 const BARS = 36;
 const cache = new Map<string, { peaks: number[]; duration: number }>();
@@ -57,6 +58,35 @@ export default function VoicePlayer({ url, mine, seed, name }: { url: string; mi
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1);
   const bar = useRef<HTMLDivElement>(null);
+  // Voice-note transcript (slate 2026-12-23): captured live on the sender's
+  // device at record time, stored on the message, readable + searchable.
+  const [tx, setTx] = useState<string | null>(() => localTranscript(seed));
+  const [txOpen, setTxOpen] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    // my own just-sent note: claim the transcript the recorder stashed
+    if (mine && name) {
+      const pending = takePendingTranscript(name);
+      if (pending) {
+        saveLocalTranscript(seed, pending);
+        setTx(pending);
+        void setServerTranscript(seed, pending);
+        return;
+      }
+    }
+    if (localTranscript(seed)) return;
+    void fetchTranscripts([seed]).then((map) => {
+      const found = map.get(seed);
+      if (alive && found) {
+        saveLocalTranscript(seed, found);
+        setTx(found);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seed]);
 
   useEffect(() => {
     // new voice messages already carry their waveform, so there is nothing to wait for
@@ -127,7 +157,8 @@ export default function VoicePlayer({ url, mine, seed, name }: { url: string; mi
   const off = mine ? "bg-white/35" : "bg-sub/45";
 
   return (
-    <div className="flex w-[min(260px,78vw)] max-w-full items-center gap-2 py-0.5 min-[400px]:w-[min(260px,62vw)] min-[400px]:gap-2.5">
+    <div className="w-[min(260px,78vw)] max-w-full min-[400px]:w-[min(260px,62vw)]">
+    <div className="flex w-full items-center gap-2 py-0.5 min-[400px]:gap-2.5">
       <button
         onClick={toggle}
         className={cn(
@@ -167,6 +198,19 @@ export default function VoicePlayer({ url, mine, seed, name }: { url: string; mi
           </button>
         </div>
       </div>
+    </div>
+    {tx && (
+      <div className="mt-1">
+        <button
+          onClick={() => setTxOpen((o) => !o)}
+          className={cn("inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold", mine ? "bg-white/20 text-white" : "bg-white/10 text-sub hover:text-txt")}
+          aria-expanded={txOpen}
+        >
+          <Captions className="size-3" /> Transcript {txOpen ? "▴" : "▾"}
+        </button>
+        {txOpen && <p className={cn("mt-1 text-xs leading-relaxed", mine ? "text-white/85" : "text-txt/85")}>{tx}</p>}
+      </div>
+    )}
     </div>
   );
 }

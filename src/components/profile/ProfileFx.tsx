@@ -12,6 +12,7 @@ export const EFFECTS: { id: ProfileEffect; label: string; emoji: string }[] = [
   { id: "stars", label: "Starfield", emoji: "✨" },
   { id: "hearts", label: "Hearts", emoji: "💖" },
   { id: "snow", label: "Snow", emoji: "❄️" },
+  { id: "snowglobe", label: "Snow Globe", emoji: "🔮" },
   { id: "matrix", label: "Matrix", emoji: "🟩" },
   { id: "confetti", label: "Confetti", emoji: "🎉" },
   { id: "fire", label: "Embers", emoji: "🔥" },
@@ -89,7 +90,7 @@ export function EffectCanvas({ effect, accent = "#5865F2", seed }: { effect?: Pr
       }
     };
     // intro burst
-    const burstN = { hearts: 26, snow: 60, confetti: 90, fire: 50, bubbles: 22, stars: 90, matrix: 40, aurora: 0, neon: 0, none: 0 }[effect];
+    const burstN = { hearts: 26, snow: 60, confetti: 90, fire: 50, bubbles: 22, stars: 90, matrix: 40, aurora: 0, neon: 0, none: 0, snowglobe: 0 }[effect];
     for (let i = 0; i < burstN; i++) spawn(true);
 
     let raf = 0;
@@ -220,3 +221,87 @@ export function BorderRing({ border }: { border?: ProfileBorder | null }) {
 }
 
 export const themeBg = (t?: ProfileTheme | null) => THEMES.find((x) => x.id === t)?.bg || "";
+
+import { makeFlakes, stepFlakes, type Flake } from "@/lib/snowGlobe";
+
+/**
+ * Snow Globe (slate 2026-12-23) — unlike the plain Snow effect, flakes here
+ * SETTLE into a drift at the bottom of the card, and clicking/tapping the
+ * card shakes the globe so it all swirls up again. The shake is hooked on
+ * the card itself via a listener on the canvas's parent; the canvas itself
+ * stays pointer-events-none so it never blocks the card's own buttons.
+ */
+export function SnowGlobeCanvas({ seed }: { seed?: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    const ctx = cv.getContext("2d");
+    if (!ctx) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.perf === "lite";
+    let seedNum = 7;
+    for (let i = 0; i < (seed ?? "").length; i++) seedNum = (seedNum * 31 + (seed ?? "").charCodeAt(i)) % 100000;
+    let W = 0;
+    let H = 0;
+    let flakes: Flake[] = [];
+    const fit = () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      W = cv.clientWidth;
+      H = cv.clientHeight;
+      cv.width = W * dpr;
+      cv.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!flakes.length && W > 0) flakes = makeFlakes(110, W, H, seedNum);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(cv);
+    let energy = 0.6;
+    const host = cv.parentElement;
+    const shake = () => {
+      energy = 1;
+    };
+    host?.addEventListener("pointerdown", shake);
+    let raf = 0;
+    let last = performance.now();
+    const draw = () => {
+      ctx.clearRect(0, 0, W, H);
+      const settled = flakes.filter((f) => f.y >= H - f.r - 1).length;
+      const pileH = Math.min(26, 4 + settled * 0.18);
+      const g = ctx.createLinearGradient(0, H - pileH - 8, 0, H);
+      g.addColorStop(0, "rgba(255,255,255,0)");
+      g.addColorStop(1, "rgba(255,255,255,0.28)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, H - pileH - 8, W, pileH + 8);
+      ctx.fillStyle = "rgba(255,255,255,0.9)";
+      for (const f of flakes) {
+        ctx.globalAlpha = f.y >= H - f.r - 1 ? 0.95 : 0.75;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      energy = Math.max(0, energy - dt * 0.25);
+      flakes = stepFlakes(flakes, W, H, energy, now);
+      draw();
+      raf = requestAnimationFrame(loop);
+    };
+    if (reduce) {
+      // static globe: run the model forward so half the snow is settled
+      for (let i = 0; i < 240; i++) flakes = stepFlakes(flakes, W || 300, H || 400, 0, i * 100);
+      draw();
+    } else {
+      raf = requestAnimationFrame(loop);
+    }
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      host?.removeEventListener("pointerdown", shake);
+    };
+  }, [seed]);
+  return <canvas ref={ref} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden />;
+}

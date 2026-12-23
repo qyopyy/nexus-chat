@@ -1,7 +1,7 @@
 "use client";
 
 import { emojiPlain } from "@/lib/customEmoji";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Bot, ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, Phone, Pin, Radio, Search, ShieldCheck, SquarePen, Users, Zap } from "lucide-react";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -13,6 +13,7 @@ import { cn, formatListTime } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
 import { createNestFolder, moveChatInList, sortChats, useSpacePrefs } from "@/lib/spacePrefs";
 import NestFolderEditor from "./NestFolderEditor";
+import { deleteChatFolder, loadChatFolders, upsertChatFolder } from "@/lib/chatFolders";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import NotificationPanel, { NotificationBellButton } from "@/components/chat/NotificationPanel";
@@ -84,6 +85,81 @@ export default function HomeSidebar() {
 
   const titleOf = (c: ChatListItem) =>
     c.kind === "dm" ? profiles[c.other_user_id ?? ""]?.display_name ?? "Direct message" : c.name ?? "Group";
+
+  // Chat-folder cloud sync (slate 2026-12-23): folders used to live only in
+  // this device's space prefs. Now they also sync through the chat_folders
+  // table — pull on sign-in, debounced push on change, deletes propagate.
+  // Fully fail-soft: pre-migration the server calls no-op and folders stay
+  // local exactly as before.
+  const folderSync = useRef<{ known: Set<string>; busy: boolean; server: boolean }>({ known: new Set(), busy: false, server: false });
+  useEffect(() => {
+    if (!me) return;
+    let live = true;
+    void loadChatFolders(me).then(({ folders, server }) => {
+      if (!live) return;
+      // Only a real server read is authoritative; the local fallback mirrors
+      // this device and must not duplicate what's already in the sidebar.
+      if (!server) return;
+      folderSync.current.server = true;
+      folderSync.current.known = new Set(folders.map((f) => f.id));
+      folderSync.current.busy = true;
+      useSpacePrefs.setState((s) => {
+        const merged = [...s.nestFolders];
+        folders.forEach((sf, i) => {
+          const ix = merged.findIndex((f) => f.id === sf.id);
+          if (ix >= 0) merged[ix] = { ...merged[ix], name: sf.name, itemIds: sf.conversationIds };
+          else if (!merged.some((f) => f.kind === "chat" && f.name === sf.name))
+            merged.push({ id: sf.id, name: sf.name, color: ["#5865f2", "#eb459e", "#23a55a", "#f0b232"][i % 4], kind: "chat" as const, itemIds: sf.conversationIds });
+        });
+        return { nestFolders: merged };
+      });
+      folderSync.current.busy = false;
+    });
+    return () => {
+      live = false;
+    };
+  }, [me]);
+  useEffect(() => {
+    if (!me) return;
+    let timer: number | undefined;
+    const push = async () => {
+      if (folderSync.current.busy) return;
+      folderSync.current.busy = true;
+      try {
+        const local = useSpacePrefs.getState().nestFolders.filter((f) => f.kind === "chat");
+        const remaps = new Map<string, string>();
+        for (const [i, f] of local.entries()) {
+          const saved = await upsertChatFolder(me, { id: f.id, name: f.name, emoji: "📁", position: i, conversationIds: f.itemIds }, folderSync.current.server);
+          if (saved.id !== f.id) remaps.set(f.id, saved.id);
+          folderSync.current.known.add(saved.id);
+        }
+        for (const id of [...folderSync.current.known]) {
+          if (!local.some((f) => f.id === id || remaps.get(f.id) === id)) {
+            await deleteChatFolder(me, { id, name: "", emoji: "", position: 0, conversationIds: [] }, folderSync.current.server);
+            folderSync.current.known.delete(id);
+          }
+        }
+        if (remaps.size) {
+          useSpacePrefs.setState((s) => ({
+            nestFolders: s.nestFolders.map((f) => (remaps.has(f.id) ? { ...f, id: remaps.get(f.id)! } : f)),
+          }));
+          if (chatFolderId && remaps.has(chatFolderId)) useApp.setState({ chatFolderId: remaps.get(chatFolderId)! });
+        }
+      } finally {
+        folderSync.current.busy = false;
+      }
+    };
+    const unsub = useSpacePrefs.subscribe((s, prev) => {
+      if (s.nestFolders === prev.nestFolders || folderSync.current.busy) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void push(), 900);
+    });
+    return () => {
+      unsub();
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me]);
 
   const activeCalls = useMemo(() => {
     const set = new Set<string>();

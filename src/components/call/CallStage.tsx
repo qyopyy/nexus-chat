@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Camera,
   ChevronUp,
   Expand,
   Headphones,
@@ -43,6 +44,9 @@ import { PlayBanner, PlayButton } from "./PlayTogether";
 import { PeopleVolumeButton } from "./PeopleVolume";
 import AvatarButton from "@/components/vavatar/AvatarButton";
 import CallLinkBar from "./CallLinkBar";
+import { CALL_THEMES, callThemeById, loadCallThemeId, saveCallThemeId } from "@/lib/callThemes";
+import { saveBlob } from "@/lib/saveFile";
+import { toast } from "@/store/app";
 
 export default function CallStage({
   conversationId,
@@ -69,6 +73,70 @@ export default function CallStage({
   const members = useApp((s) => s.convMembers[conversationId]);
   const dmPartner = useApp((s) => s.chatList.find((c) => c.id === conversationId)?.other_user_id ?? null);
   const stageRef = useRef<HTMLElement>(null);
+  // Holiday call themes (slate 2026-12-23): device-local stage dressing.
+  const [themeId, setThemeId] = useState<string>(() => loadCallThemeId());
+  const [themeOpen, setThemeOpen] = useState(false);
+  const theme = callThemeById(themeId);
+
+  const captureGroupPhoto = () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const videos = [...stage.querySelectorAll("video")].filter((v) => v.videoWidth > 0);
+    if (!videos.length) {
+      toast("No video to capture yet — turn a camera on first", "error");
+      return;
+    }
+    const W = 1280;
+    const H = 720;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = theme.chip || "#111";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#0b0b10";
+    ctx.fillRect(0, 0, W, H);
+    const cols = videos.length === 1 ? 1 : videos.length <= 4 ? 2 : 3;
+    const rows = Math.ceil(videos.length / cols);
+    const cw = W / cols;
+    const ch = H / rows;
+    videos.forEach((v, i) => {
+      const x = (i % cols) * cw;
+      const y = Math.floor(i / cols) * ch;
+      const scale = Math.max(cw / v.videoWidth, ch / v.videoHeight);
+      const dw = v.videoWidth * scale;
+      const dh = v.videoHeight * scale;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x + 4, y + 4, cw - 8, ch - 8);
+      ctx.clip();
+      try {
+        ctx.drawImage(v, x + (cw - dw) / 2, y + (ch - dh) / 2, dw, dh);
+      } catch {
+        /* a stream that refuses capture is skipped, the rest still land */
+      }
+      ctx.restore();
+      if (theme.ring) {
+        ctx.strokeStyle = theme.ring;
+        ctx.lineWidth = 5;
+        ctx.strokeRect(x + 4, y + 4, cw - 8, ch - 8);
+      }
+    });
+    if (theme.frame) {
+      ctx.font = "44px serif";
+      ctx.textAlign = "center";
+      ctx.fillText(theme.frame, W / 2, 58);
+    }
+    ctx.font = "600 24px system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.fillText(`Nexus · ${new Date().toLocaleDateString()}`, W - 18, H - 16);
+    canvas.toBlob((blob) => {
+      if (blob) void saveBlob(blob, "nexus-group-photo.png");
+    }, "image/png");
+    toast("Group photo saved", "success");
+  };
 
   const tiles: Tile[] = useMemo(() => {
     const list: Tile[] = [
@@ -114,7 +182,19 @@ export default function CallStage({
   const useSpotlight = !!focusedTile && (speakerMode || !!focused);
 
   return (
-    <section ref={stageRef} className={cn("relative flex shrink-0 flex-col bg-black", expanded ? "min-h-0 flex-1" : "h-[46dvh] min-h-[280px]")}>
+    <section
+      ref={stageRef}
+      data-call-stage
+      className={cn("relative flex shrink-0 flex-col bg-black", expanded ? "min-h-0 flex-1" : "h-[46dvh] min-h-[280px]")}
+      style={theme.stage ? { background: theme.stage } : undefined}
+    >
+      {theme.ring && <style>{`[data-call-stage] .nexus-tile { outline: 2px solid ${theme.ring}59; outline-offset: -2px; }`}</style>}
+      {theme.frame && (
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-between px-3 pt-1 text-sm opacity-80 select-none">
+          <span>{theme.frame}</span>
+          <span>{theme.frame}</span>
+        </div>
+      )}
       <SoundToast />
       <ReactionsOverlay />
       {/* top bar — the status chips scroll sideways instead of wrapping over the header */}
@@ -125,6 +205,36 @@ export default function CallStage({
         <div className="no-scrollbar min-w-0 flex-1 overflow-x-auto">
           <CallStatusChips />
         </div>
+        <div className="relative shrink-0">
+          <button
+            onClick={() => setThemeOpen((o) => !o)}
+            className="rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white"
+            title="Call theme (holiday looks, this device)"
+          >
+            <span className="text-sm leading-none">{theme.emoji}</span>
+          </button>
+          {themeOpen && (
+            <div className="absolute top-9 right-0 z-30 w-52 rounded-xl border border-white/15 bg-[#1e1f22] p-1.5 shadow-2xl">
+              {CALL_THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => {
+                    setThemeId(t.id);
+                    saveCallThemeId(t.id);
+                    setThemeOpen(false);
+                  }}
+                  className={cn("flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-white/85 hover:bg-white/10", t.id === themeId && "bg-white/10 font-bold text-white")}
+                >
+                  <span>{t.emoji}</span> {t.name}
+                </button>
+              ))}
+              <p className="px-2 pt-1.5 pb-1 text-[11px] leading-snug text-white/45">Themes dress this device's stage only — everyone picks their own.</p>
+            </div>
+          )}
+        </div>
+        <button onClick={captureGroupPhoto} className="shrink-0 rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white" title="Group photo (saves the stage as a PNG)">
+          <Camera className="size-4" />
+        </button>
         <button
           onClick={() => void stageRef.current?.requestFullscreen?.().catch(() => {})}
           className="shrink-0 rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white"
