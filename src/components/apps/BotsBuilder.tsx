@@ -45,6 +45,7 @@ export default function BotsBuilder({ myName, myId }: { myName: string; myId: st
   const [selId, setSelId] = useState<string | null>(null);
   const [mode, setMode] = useState<"blocks" | "script">("blocks");
   const [script, setScript] = useState("");
+  const [scriptDirty, setScriptDirty] = useState(false);
   const [scriptErrors, setScriptErrors] = useState<string[]>([]);
   const [importText, setImportText] = useState("");
   const [note, setNote] = useState<string | null>(null);
@@ -57,7 +58,10 @@ export default function BotsBuilder({ myName, myId }: { myName: string; myId: st
   useEffect(() => {
     const list = loadBots();
     setBots(list);
-    if (list[0]) setSelId(list[0].id);
+    if (list[0]) {
+      setSelId(list[0].id);
+      setScript(botToScript(list[0]));
+    }
   }, []);
 
   const bot = useMemo(() => bots.find((b) => b.id === selId) ?? null, [bots, selId]);
@@ -78,6 +82,18 @@ export default function BotsBuilder({ myName, myId }: { myName: string; myId: st
   };
   const patch = (id: string, p: Partial<BotDef>) => persist(bots.map((b) => (b.id === id ? { ...b, ...p } : b)));
 
+  /** Switch the selected bot AND reset every per-bot surface. The script
+   *  textarea used to keep the PREVIOUS bot's script after switching, so
+   *  "Apply script" wrote one bot's rules into another bot. */
+  const selectBot = (b: BotDef | null) => {
+    setSelId(b?.id ?? null);
+    setPlay([]);
+    engineState.current = { lastAt: 0 };
+    setScript(b ? botToScript(b) : "");
+    setScriptDirty(false);
+    setScriptErrors([]);
+  };
+
   const create = () => {
     const n = bots.length + 1;
     const fresh: BotDef = {
@@ -91,9 +107,7 @@ export default function BotsBuilder({ myName, myId }: { myName: string; myId: st
       authorName: myName || "Someone",
     };
     persist([fresh, ...bots]);
-    setSelId(fresh.id);
-    setPlay([]);
-    engineState.current = { lastAt: 0 };
+    selectBot(fresh);
   };
 
   const pushPlay = (m: Omit<PlayMsg, "id">) => setPlay((p) => [...p.slice(-40), { ...m, id: seq.current++ }]);
@@ -131,6 +145,7 @@ export default function BotsBuilder({ myName, myId }: { myName: string; myId: st
       return;
     }
     setScriptErrors([]);
+    setScriptDirty(false);
     patch(bot.id, { rules: r.bot.rules });
     setNote("Script applied — it's the same blocks underneath, nothing executable was created.");
   };
@@ -143,7 +158,7 @@ export default function BotsBuilder({ myName, myId }: { myName: string; myId: st
       return;
     }
     persist([b, ...bots]);
-    setSelId(b.id);
+    selectBot(b);
     setImportText("");
     setNote(`Imported “${b.name}” — it arrives switched OFF in the sandbox. Review its rules, then enable it.`);
   };
@@ -181,11 +196,7 @@ export default function BotsBuilder({ myName, myId }: { myName: string; myId: st
             <button
               key={b.id}
               type="button"
-              onClick={() => {
-                setSelId(b.id);
-                setPlay([]);
-                engineState.current = { lastAt: 0 };
-              }}
+              onClick={() => selectBot(b)}
               className={cn("rounded-full px-3 py-2 text-xs font-bold transition", b.id === selId ? "bg-white/15 text-txt ring-1 ring-white/25" : "bg-black/20 text-sub hover:text-txt")}
             >
               {b.emoji} {b.name} {b.enabled ? "" : "· off"}
@@ -235,7 +246,7 @@ export default function BotsBuilder({ myName, myId }: { myName: string; myId: st
                 type="button"
                 onClick={() => {
                   persist(bots.filter((b) => b.id !== bot.id));
-                  setSelId(null);
+                  selectBot(null);
                 }}
                 className="flex items-center gap-1.5 rounded-full bg-black/25 px-3 py-2 text-xs font-bold text-dnd transition hover:bg-black/35"
               >
@@ -300,7 +311,10 @@ export default function BotsBuilder({ myName, myId }: { myName: string; myId: st
                   type="button"
                   onClick={() => {
                     setMode(m);
-                    if (m === "script") setScript(botToScript(bot));
+                    // Regenerate from the blocks only when the script has
+                    // no unapplied edits — switching tabs used to silently
+                    // discard a half-edited script.
+                    if (m === "script" && !scriptDirty) setScript(botToScript(bot));
                   }}
                   className={cn("rounded-full px-3 py-1 text-xs font-bold", mode === m ? "bg-accent text-white" : "text-sub")}
                 >
@@ -315,7 +329,10 @@ export default function BotsBuilder({ myName, myId }: { myName: string; myId: st
               <div className="flex flex-col gap-2">
                 <textarea
                   value={script}
-                  onChange={(e) => setScript(e.target.value)}
+                  onChange={(e) => {
+                    setScript(e.target.value);
+                    setScriptDirty(true);
+                  }}
                   rows={10}
                   spellCheck={false}
                   aria-label="Bot script"
@@ -407,13 +424,40 @@ export default function BotsBuilder({ myName, myId }: { myName: string; myId: st
   );
 }
 
+/**
+ * Poll options are edited as one "A | B | C" string, but the field keeps
+ * its own raw text while mounted: deriving the value from the parsed
+ * options on every keystroke ate the "|" character itself (the parsed
+ * options no longer contained it), so a second option could never be
+ * typed. Raw text lives here; the parsed options go to the rule.
+ */
+function PollOptionsInput({ options, onOptions, className }: { options: string[]; onOptions: (options: string[]) => void; className?: string }) {
+  const [raw, setRaw] = useState(() => options.join(" | "));
+  return (
+    <input
+      value={raw}
+      onChange={(e) => {
+        setRaw(e.target.value);
+        onOptions(e.target.value.split("|").map((s) => s.trim()).filter(Boolean).slice(0, BOT_LIMITS.pollOptionsMax));
+      }}
+      placeholder="Options, split with |"
+      className={className}
+      aria-label="Poll options"
+    />
+  );
+}
+
 /* ── block rule editor ──────────────────────────────────────────────── */
 
 function RuleEditor({ bot, onChange }: { bot: BotDef; onChange: (rules: BotDef["rules"]) => void }) {
   const setRule = (id: string, p: Partial<BotDef["rules"][number]>) => onChange(bot.rules.map((r) => (r.id === id ? { ...r, ...p } : r)));
   const add = () => {
     if (bot.rules.length >= BOT_LIMITS.rulesMax) return;
-    onChange([...bot.rules, { id: `r-${Date.now().toString(36)}`, trigger: { kind: "keyword", text: "", match: "contains" }, action: { kind: "reply", template: "" } }]);
+    // Start from a VALID rule the user edits in place: an empty keyword +
+    // empty template draft could never survive a reload (the sanitiser
+    // drops it) and an empty "contains" keyword is a match-everything trap
+    // in any unsanitised draft state.
+    onChange([...bot.rules, { id: `r-${Date.now().toString(36)}`, trigger: { kind: "keyword", text: "hello", match: "contains" }, action: { kind: "reply", template: "Hi {user}!" } }]);
   };
   const input = "rounded-lg bg-chat px-2.5 py-1.5 text-xs outline-none ring-accent/60 focus:ring-2 min-w-0";
   return (
@@ -479,12 +523,11 @@ function RuleEditor({ bot, onChange }: { bot: BotDef; onChange: (rules: BotDef["
           {r.action.kind === "poll" && (
             <>
               <input value={r.action.question} onChange={(e) => setRule(r.id, { action: { ...r.action, question: e.target.value } as BotAction })} placeholder="Poll question" className={cn(input, "w-36")} aria-label="Poll question" />
-              <input
-                value={r.action.options.join(" | ")}
-                onChange={(e) => setRule(r.id, { action: { ...r.action, options: e.target.value.split("|").map((s) => s.trim()).filter(Boolean).slice(0, BOT_LIMITS.pollOptionsMax) } as BotAction })}
-                placeholder="Options, split with |"
+              <PollOptionsInput
+                key={r.id}
+                options={r.action.options}
+                onOptions={(options) => setRule(r.id, { action: { ...r.action, options } as BotAction })}
                 className={cn(input, "flex-1")}
-                aria-label="Poll options"
               />
             </>
           )}

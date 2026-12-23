@@ -14,7 +14,7 @@ import { myDevices } from "@/lib/locator";
 import { newestHandset } from "@/lib/phonePlugins";
 import { cn } from "@/lib/utils";
 import BotsBuilder from "./BotsBuilder";
-import AiHelpPanel from "./AiHelpPanel";
+import AiHelpPanel, { type AiHelpTab } from "./AiHelpPanel";
 
 type Msg = { id: number; from: "me" | "ai" | "bot"; text: string; reply?: AiReply; botName?: string; botEmoji?: string; poll?: { question: string; options: string[] } };
 
@@ -29,6 +29,7 @@ export default function NexusAiApp({ onBack, onOpenTool }: { onBack: () => void;
   const conversationId = useApp((s) => s.conversationId);
   const [tab, setTab] = useState<"chat" | "bots" | "help">("chat");
   const [helpKind, setHelpKind] = useState<SubmissionKind>("bug");
+  const [helpTab, setHelpTab] = useState<AiHelpTab>("check");
   const [msgs, setMsgs] = useState<Msg[]>([{ id: 0, from: "ai", text: GREETING, reply: { kind: "chat", text: "", actions: [], chips: AI_STARTER_CHIPS } }]);
   const [text, setText] = useState("");
   const [typing, setTyping] = useState(false);
@@ -103,9 +104,16 @@ export default function NexusAiApp({ onBack, onOpenTool }: { onBack: () => void;
       useApp.setState({ hub: null, mobileTab: "chats", mobileSidebar: true });
       window.setTimeout(() => window.dispatchEvent(new CustomEvent("nexus:global-search", { detail: { query: a.query } })), 60);
     } else if (a.type === "panel") {
-      if (a.panel === "help") setHelpKind(a.label.includes("update") ? "update" : "bug");
+      if (a.panel === "help") {
+        const kind = a.label.toLowerCase().includes("update") ? "update" : "bug";
+        setHelpKind(kind);
+        setHelpTab(kind);
+      }
       setTab(a.panel);
     } else if (a.type === "checkIssues") {
+      // Must open the panel ON the Check tab — it used to inherit the
+      // default helpKind ("bug"), so "Check issues" opened the bug form.
+      setHelpTab("check");
       setTab("help");
     } else if (a.type === "createPoll") {
       if (!conversationId) {
@@ -183,7 +191,7 @@ export default function NexusAiApp({ onBack, onOpenTool }: { onBack: () => void;
       )}
       {tab === "help" && (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <AiHelpPanel myName={myName} initialKind={helpKind} />
+          <AiHelpPanel myName={myName} initialKind={helpKind} initialTab={helpTab} />
         </div>
       )}
 

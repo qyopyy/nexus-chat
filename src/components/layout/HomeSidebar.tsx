@@ -2,13 +2,13 @@
 
 import { emojiPlain } from "@/lib/customEmoji";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bot, ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, Phone, Pin, Radio, Search, ShieldCheck, SquarePen, Users, Zap } from "lucide-react";
+import { Bot, CheckCheck, ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, Phone, Pin, Radio, Search, ShieldCheck, SquarePen, Users, Zap } from "lucide-react";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
-import { useApp, openModal } from "@/store/app";
+import { useApp, openModal, toast } from "@/store/app";
 import { usePrefs } from "@/store/prefs";
-import { friendIds, openConversation, openDM } from "@/lib/data";
+import { friendIds, markRead, openConversation, openDM } from "@/lib/data";
 import { cn, formatListTime } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
 import { createNestFolder, moveChatInList, sortChats, useSpacePrefs } from "@/lib/spacePrefs";
@@ -70,6 +70,21 @@ export default function HomeSidebar() {
     };
     window.addEventListener("nexus:global-search", on);
     return () => window.removeEventListener("nexus:global-search", on);
+  }, []);
+  // Mark all chats as read (1.61.0): button above + the quick switcher /
+  // command palette dispatch "nexus:mark-all-read".
+  const markAllRead = async () => {
+    const ids = Object.entries(useApp.getState().unread).filter(([, n]) => n > 0).map(([id]) => id);
+    if (!ids.length) return;
+    await Promise.all(ids.map((id) => markRead(id).catch(() => undefined)));
+    useApp.setState((s) => ({ unread: Object.fromEntries(Object.keys(s.unread).map((k) => [k, 0])) }));
+    toast(`Marked ${ids.length} chat${ids.length === 1 ? "" : "s"} as read`, "success");
+  };
+  useEffect(() => {
+    const on = () => void markAllRead();
+    window.addEventListener("nexus:mark-all-read", on);
+    return () => window.removeEventListener("nexus:mark-all-read", on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const panelOn = useDistributionPanelEnabled();
   const [menuQuery, setMenuQuery] = useState("");
@@ -251,6 +266,17 @@ export default function HomeSidebar() {
           <Search className="size-[18px]" />
         </button>
         <NotificationBellButton className="size-9 text-sub hover:text-txt" />
+        {Object.values(unread).some((n) => n > 0) && (
+          <button
+            type="button"
+            onClick={() => void markAllRead()}
+            title="Mark all chats as read"
+            aria-label="Mark all chats as read"
+            className="grid size-9 place-items-center rounded-full text-sub hover:bg-hover hover:text-txt"
+          >
+            <CheckCheck className="size-[18px]" />
+          </button>
+        )}
         {visible.length > 1 && (
           <button
             type="button"

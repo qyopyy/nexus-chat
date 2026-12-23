@@ -56,7 +56,20 @@ async function shrinkPhoto(file: File) {
   }
 }
 
-export async function postTextStatus(body: string, audience: { kind: "friends" } | { kind: "close" } | { kind: "space"; spaceId: string }) {
+/** Status lifetimes (1.61.0): previously every status was hard-coded to 24h. */
+export const STATUS_DURATIONS = [
+  { hours: 1, label: "1 hour" },
+  { hours: 8, label: "8 hours" },
+  { hours: 24, label: "24 hours" },
+  { hours: 168, label: "1 week" },
+] as const;
+
+export function statusExpiry(hours: number, now = Date.now()): string {
+  const allowed = STATUS_DURATIONS.some((d) => d.hours === hours) ? hours : 24;
+  return new Date(now + allowed * 60 * 60 * 1000).toISOString();
+}
+
+export async function postTextStatus(body: string, audience: { kind: "friends" } | { kind: "close" } | { kind: "space"; spaceId: string }, hours = 24) {
   const me = useApp.getState().userId;
   if (!me) throw new Error("Sign in required");
   const text = body.trim().slice(0, 280);
@@ -67,12 +80,12 @@ export async function postTextStatus(body: string, audience: { kind: "friends" }
     body: text,
     audience: audience.kind,
     space_id: audience.kind === "space" ? audience.spaceId : null,
-    expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    expires_at: statusExpiry(hours),
   });
   if (error) throw new Error(errorText(error));
 }
 
-export async function postPhotoStatus(file: File, caption: string, audience: { kind: "friends" } | { kind: "close" } | { kind: "space"; spaceId: string }) {
+export async function postPhotoStatus(file: File, caption: string, audience: { kind: "friends" } | { kind: "close" } | { kind: "space"; spaceId: string }, hours = 24) {
   const me = useApp.getState().userId;
   if (!me) throw new Error("Sign in required");
   if (!/^image\/(jpeg|png|webp)$/.test(file.type) && !/\.(jpe?g|png|webp)$/i.test(file.name)) {
@@ -91,7 +104,7 @@ export async function postPhotoStatus(file: File, caption: string, audience: { k
     media_path: path,
     audience: audience.kind,
     space_id: audience.kind === "space" ? audience.spaceId : null,
-    expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    expires_at: statusExpiry(hours),
   });
   if (error) {
     await supabase.storage.from("nexus-status").remove([path]);

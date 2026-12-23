@@ -6,8 +6,40 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.61.0",
+  version: "1.62.0",
   items: [
+    {
+      title: "Community: request features & propose bug fixes — open to everyone 💡",
+      body: "Apps → Community is a public board where any signed-in member can request a feature, vote on other people's requests, and propose bug fixes for the team to review. Staff set the status on each item — New, Planned, In progress, Shipped, Declined — and bug-fix proposals are only visible to you and staff. Nexus AI's Updates & issues tab has the same board built in. Nothing auto-ships: people propose, the team reviews, then it gets built. Five submissions a day for regular accounts (staff are exempt).",
+    },
+    {
+      title: "Nexus AI, fixed up 🤖",
+      body: "A bug hunt through Nexus AI and the Bot Builder: bot reply templates can no longer be corrupted by $ patterns or re-expand placeholders inside your own text, empty keywords can't make a bot answer everything, {time} and {date} use the real message time, script error messages point at the right line, and the script safety scan no longer rejects ordinary words like 'fetch' inside a quoted reply (while still blocking disguised code). The 'Check issues' button now actually opens Check issues, tab switches can't send the wrong ticket type, curly apostrophes from phone keyboards are understood, and 'search messages for…' no longer searches for the word 'for'.",
+    },
+    {
+      title: "Creator analysers: BPM + key, loudness, cover safe-zones 🎚️",
+      body: "Three new on-device analysers in Apps. BPM + Key Detector estimates a track's tempo (with tap-tempo correction) and musical key from the audio itself. Loudness Checker measures LUFS-style loudness and true peak and compares them with the Spotify, Apple, YouTube and podcast targets, with the exact gain change each wants. Cover-Art Safe Zones previews your artwork against Spotify, Instagram and YouTube crops with the text-safe area marked. Plus a Metadata / ISRC Sheet with validated ISRC + UPC codes and distributor-ready CSV export, and a Collab Brief Board for collecting verses against one brief.",
+    },
+    {
+      title: "Christmas Day & New Year rooms 🎄🎆",
+      body: "A Christmas Day family photo wall (frames, captions, one PNG export), a Secret Santa reveal room — draw on-device so nobody draws themselves, hand out reveal codes, unlock at the time you pick — a New Year countdown party room with a confetti moment at midnight, a 2027 vision board (goals as a board, no streaks), and a winter sticker pack maker that turns photos into framed sticker PNGs.",
+    },
+    {
+      title: "Scheduled messages, bookmarks, ranked polls 💬",
+      body: "Scheduled Messages: queue a message and send it when it's due, through the real send path (synced to your account once the server table lands; on-device until then, and labelled so). Message Bookmarks: save messages into named collections from their message links. Voice Note Bookmarks: drop named markers on a voice note's waveform and tap to jump back. Ranked Polls: voters rank the options and the winner is decided by instant runoff, rounds shown. Channel Q&A + Slow-mode gives hosts a question queue and per-channel slow-mode settings.",
+    },
+    {
+      title: "Per-chat notification modes 🔔",
+      body: "Every chat now has a Notify me mode — All messages, Mentions only, or Muted — in the chat's sound menu, next to the per-chat sound. Mentions only means the chat still counts unread, it just stays quiet unless someone @-mentions you. The quick switcher (Ctrl/⌘ K) also grew places and actions: jump to Drive, Nexus AI, Community or Settings, or run Mark all chats as read — which also has its own button above the chat list now.",
+    },
+    {
+      title: "Staff panels: sync, SLA, cohorts, storage forecast 🛠️",
+      body: "Drive Sync Status shows whether Drive realtime is actually live (subscription state + last event). Report SLA reads the real moderation queue — open count, oldest waiting, % resolved within 24 hours. New-user Cohorts charts weekly signups from admin activity data (first-message conversion isn't attributable from the aggregates, so it shows as unavailable rather than a made-up number). Version Adoption shows the live build and release timeline and says plainly that per-user adoption isn't tracked. Storage Forecast projects growth toward the January 8 quota deadline from real totals — you enter the plan quota; it's never guessed.",
+    },
+    {
+      title: "Small things that add up ✨",
+      body: "Your emoji frequents and recents now sync across your devices through your profile. Statuses can run for 1 hour, 8 hours, 24 hours or a week — no longer always 24. Voice-note transcripts get Copy and Share buttons. A Games widget joins the home sidebar with your daily-challenge streak and today's challenge status. And Apps → Downloads keeps a history of everything you saved through Nexus on this device, with totals and re-downloads.",
+    },
     {
       title: "Voice hotfix: calls and iPhone microphones fixed 🎙️",
       body: "Voice calls had a real mic bug: Nexus demanded the saved microphone with an exact device id and studio-exact capture settings (48 kHz, 16-bit, 10 ms). iPhone Safari rotates its hashed device ids and the built-in mic can't promise those exact numbers, so a working microphone was refused or thrown away — it looked like your mic 'wasn't picked up'. Now the saved mic is a strong preference instead of a hard demand, capture settings are ideals the browser can bend, a mic that reports back under a different id is accepted instead of killed, and if your selected mic is genuinely gone Nexus falls back to your default input and tells you (and remembers the working route). The silent-mic watchdog also acts now: 15 seconds of silence from a live mic re-acquires it on the default input once, instead of only showing a chip. And if the mic fails outright you still join the call, with a clear banner and a Retry microphone button.",

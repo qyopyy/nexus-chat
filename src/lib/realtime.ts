@@ -43,6 +43,15 @@ import { isPhoneDevice } from "./handset";
 import type { Message, PresenceState, Profile, Reaction } from "./types";
 import { decryptMessage } from "./e2ee";
 import { decideIncomingMessage, liveViewingState } from "./focusedChat";
+import { prefs as libPrefs } from "./prefs";
+import { notifyModeFor, silencedByMode } from "./notifyModes";
+
+/** 1.61.0: per-chat notification mode (all / mentions / muted) as a silence source. */
+function silencedByChatMode(m: Message): boolean {
+  const s = useApp.getState();
+  const myUsername = s.userId ? s.profiles[s.userId]?.username : null;
+  return silencedByMode(notifyModeFor(libPrefs().chatNotifyModes, m.conversation_id), m.content, myUsername);
+}
 import {
   channelStillOpen,
   connectionLabel,
@@ -76,7 +85,7 @@ function spaceIdForConv(convId: string): string | null {
 function notify(m: Message, opts?: { skipSound?: boolean }) {
   const s = useApp.getState();
   const sid = spaceIdForConv(m.conversation_id);
-  if (s.myStatus === "dnd" || isMuted(m.conversation_id) || (sid && isSpaceMuted(sid)) || phoneFocusActive() || conversationSnoozed(m.conversation_id)) return;
+  if (s.myStatus === "dnd" || isMuted(m.conversation_id) || (sid && isSpaceMuted(sid)) || phoneFocusActive() || conversationSnoozed(m.conversation_id) || silencedByChatMode(m)) return;
   if (!opts?.skipSound) {
     sfx.messageFor(m.conversation_id);
     haptic.light();
@@ -136,6 +145,7 @@ async function onMessageInsert(raw: Message) {
       isMuted(m.conversation_id) ||
       (!!sid && isSpaceMuted(sid)) ||
       phoneFocusActive() ||
+      silencedByChatMode(m) ||
       conversationSnoozed(m.conversation_id);
     // 1.48.0: a message landing in the conversation the user is actively
     // viewing (open + window focused + visible) is already seen — no SFX,

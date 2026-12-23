@@ -9,6 +9,9 @@ import { myRank } from "@/lib/admin";
 import { isFounderRank } from "@/lib/theme";
 import { founderStatRows, type AdminHealth } from "@/lib/homeWidgets";
 import { publishWidgetSnapshot } from "@/lib/widgetBridge";
+import { challengeFor, challengeStreak, playedToday } from "@/lib/dailyChallenge";
+import { loadPlayStreaks, type PlayStreakMap } from "@/lib/megaTools";
+import { Flame, Gamepad2 } from "lucide-react";
 
 /**
  * Home widgets strip (chat home, under the Device bar):
@@ -25,6 +28,15 @@ export default function HomeWidgets() {
   const unread = useApp((s) => s.unread);
   const founder = isFounderRank(myRank());
   const [health, setHealth] = useState<AdminHealth | null>(null);
+  // Games streak widget (1.61.0): daily-challenge days + per-game play streaks, both device-local.
+  const [gameDays, setGameDays] = useState<string[]>([]);
+  const [playStreaks, setPlayStreaks] = useState<PlayStreakMap>({});
+  useEffect(() => {
+    try {
+      setGameDays(JSON.parse(localStorage.getItem("nexus:games:challenge-days") ?? "[]") as string[]);
+    } catch { /* private mode */ }
+    setPlayStreaks(loadPlayStreaks());
+  }, []);
 
   const titleOf = (c: (typeof chatList)[number]) => (c.kind === "dm" ? profiles[c.other_user_id ?? ""]?.display_name ?? "Direct message" : c.name ?? "Group");
 
@@ -85,6 +97,31 @@ export default function HomeWidgets() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="rounded-2xl bg-rail px-3 py-2.5" aria-label="Games streaks">
+        <div className="flex items-center gap-2 text-xs font-bold tracking-wide text-sub uppercase">
+          <Gamepad2 className="size-3.5" /> Games
+          <button type="button" onClick={() => useApp.setState({ hub: "games" })} className="ml-auto font-semibold normal-case text-accent">
+            Open Games
+          </button>
+        </div>
+        {(() => {
+          const streak = challengeStreak(gameDays);
+          const done = playedToday(gameDays);
+          const best = Object.values(playStreaks).reduce((m, s) => Math.max(m, s.longest), 0);
+          const today = challengeFor();
+          return (
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-txt">
+              <span className="flex items-center gap-1.5">
+                <Flame className="size-4 text-orange-400" />
+                {streak > 0 ? `${streak}-day challenge streak` : "No challenge streak yet"}
+              </span>
+              <span className="text-sub">{done ? "Today's challenge played ✓" : `Today's challenge: ${today.gameId} — not played yet`}</span>
+              {best > 0 && <span className="text-sub">Best game streak: {best} days</span>}
+            </div>
+          );
+        })()}
       </section>
 
       {founder && (

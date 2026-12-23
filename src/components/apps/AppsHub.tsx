@@ -39,18 +39,31 @@ import {
   ShieldAlert,
   Timer,
   TimerReset,
+  CalendarClock,
+  Bookmark,
+  MessagesSquare,
+  ShieldCheck,
+  History,
+  TrendingUp,
+  UserPlus,
+  Sparkles,
+  Gift,
+  PartyPopper,
+  Target,
+  Sticker,
+  Download,
+  Users,
+  FileText,
   Waves,
   Film,
   Gauge,
   Radio,
   PenLine,
   CalendarDays,
-  CalendarClock,
   Clock,
   ListMusic,
   Package,
   Volume2,
-  Gift,
   Trophy,
   GraduationCap,
   Cloud,
@@ -117,6 +130,13 @@ import ChristmasGifts from "./ChristmasGifts";
 import { BeatLeaseApp, CaptionPackApp, EarTrainerApp, FanLinkApp, WaveformPosterApp } from "./CreatorApps";
 import { SamplePackBuilder, SplitSheetPro } from "./CreatorSlate";
 import { BeatTagPlacer, PresaveBuilder, SetlistFlow } from "./CreatorSlate2";
+import { BpmKeyDetector, CollabBriefBoard, CoverSafeZone, LoudnessChecker, MetadataSheet } from "./CreatorSlate3";
+import { NewYearPartyRoom, PhotoWall, SecretSantaRoom, StickerPackMaker, VisionBoard } from "./SeasonalSlate2";
+import { ChannelQaPanel, MessageBookmarks, RankedPolls, ScheduledMessages, VoiceBookmarks } from "./ChatSlate";
+import { CohortChart, DriveSyncStatus, ReportSlaDashboard, StorageForecast, VersionAdoptionPanel } from "./AdminSlate";
+import CommunityBoard from "./CommunityBoard";
+import DownloadsPanel from "./DownloadsPanel";
+import AppFrame from "./AppFrame";
 import { FireworksApp, GiftRoomApp, PhotoFrameApp, ResolutionsApp, WrappedApp } from "./SeasonalApps";
 import { ThankYouCards } from "./SeasonalSlate";
 import { KaraokeApp, WatchPartyApp } from "./PartyApps";
@@ -212,6 +232,28 @@ type ToolId =
   | "watchparty"
   | "reminders"
   | "onboarding"
+  | "bpmkey"
+  | "loudness"
+  | "safezone"
+  | "metasheet"
+  | "collabbrief"
+  | "photowall"
+  | "secretsanta"
+  | "nyparty"
+  | "visionboard"
+  | "stickerpack"
+  | "schedmsg"
+  | "msgbookmarks"
+  | "voicebookmarks"
+  | "rankedpolls"
+  | "channelqa"
+  | "drivesync"
+  | "reportsla"
+  | "adoption"
+  | "cohorts"
+  | "storageforecast"
+  | "community"
+  | "downloads"
   | ProToolId;
 
 const TOOLS: {
@@ -970,6 +1012,204 @@ const TOOLS: {
     emoji: "🧭",
     Icon: Clipboard,
   },
+  {
+    id: "bpmkey",
+    name: "BPM + Key Detector",
+    tag: "Tempo and key, on-device",
+    desc: "Drop in a track: Nexus estimates its BPM (with a tap-tempo correction) and musical key from the audio itself. Estimates, labelled as such.",
+    bg: "linear-gradient(135deg,#22d3ee,#134e4a)",
+    emoji: "🎚️",
+    Icon: AudioLines,
+  },
+  {
+    id: "loudness",
+    name: "Loudness Checker",
+    tag: "LUFS and true-peak estimate",
+    desc: "Measures a track's loudness, RMS and true peak on your device and compares it with Spotify, Apple, YouTube and podcast targets, with the gain change each one wants.",
+    bg: "linear-gradient(135deg,#a3e635,#1a2e05)",
+    emoji: "🔊",
+    Icon: Gauge,
+  },
+  {
+    id: "safezone",
+    name: "Cover-Art Safe Zones",
+    tag: "Crop previews that protect your art",
+    desc: "Preview a cover against Spotify, Instagram and YouTube crops with text-safe zones marked, so nothing important gets cut.",
+    bg: "linear-gradient(135deg,#f472b6,#500724)",
+    emoji: "🖼️",
+    Icon: Camera,
+  },
+  {
+    id: "metasheet",
+    name: "Metadata / ISRC Sheet",
+    tag: "Distributor-ready track data",
+    desc: "Track metadata with validated ISRC and UPC codes, exported as a distributor-ready CSV or a copyable sheet.",
+    bg: "linear-gradient(135deg,#facc15,#451a03)",
+    emoji: "🏷️",
+    Icon: FileDigit,
+  },
+  {
+    id: "collabbrief",
+    name: "Collab Brief Board",
+    tag: "One brief, every verse in one place",
+    desc: "Write a beat brief (BPM, key, vibe, references, deadline) and collect verse offers and notes against it. Kept on this device.",
+    bg: "linear-gradient(135deg,#818cf8,#1e1b4b)",
+    emoji: "🤝",
+    Icon: Users,
+  },
+  {
+    id: "photowall",
+    name: "Christmas Photo Wall",
+    tag: "Dec 25, framed",
+    desc: "A shared-feel photo wall for Christmas Day pictures: frames, captions and a one-tap PNG export of the whole wall. Kept on this device.",
+    bg: "linear-gradient(135deg,#ef4444,#450a0a)",
+    emoji: "🎄",
+    Icon: Camera,
+  },
+  {
+    id: "secretsanta",
+    name: "Secret Santa Reveal Room",
+    tag: "Draw, codes, timed reveal",
+    desc: "Draw Secret Santa assignments on this device (nobody draws themselves), hand out reveal codes, and unlock the reveal at the time you pick.",
+    bg: "linear-gradient(135deg,#dc2626,#052e16)",
+    emoji: "🎅",
+    Icon: Gift,
+  },
+  {
+    id: "nyparty",
+    name: "New Year Party Room",
+    tag: "Countdown to midnight",
+    desc: "A party room with a live countdown to Jan 1, a shared playlist of song titles and a confetti moment at midnight. Local room — the party code is a label, not a sync key.",
+    bg: "linear-gradient(135deg,#f59e0b,#1c1005)",
+    emoji: "🎆",
+    Icon: PartyPopper,
+  },
+  {
+    id: "visionboard",
+    name: "2027 Vision Board",
+    tag: "Goals as a board, not a streak",
+    desc: "Pin 2027 goals as cards with images and target dates, arrange the board, export it as a picture. No streaks, no scores — just the vision.",
+    bg: "linear-gradient(135deg,#38bdf8,#082f49)",
+    emoji: "🌅",
+    Icon: Target,
+  },
+  {
+    id: "stickerpack",
+    name: "Winter Sticker Pack Maker",
+    tag: "Photos into stickers",
+    desc: "Turn photos and drawings into winter-framed sticker PNGs, export the pack, and share the pack's sticker creation into chats.",
+    bg: "linear-gradient(135deg,#7dd3fc,#0c2436)",
+    emoji: "❄️",
+    Icon: Sticker,
+  },
+  {
+    id: "schedmsg",
+    name: "Scheduled Messages",
+    tag: "Write now, send later",
+    desc: "Queue a message for a conversation and send it when it's due — from this panel, through the real send path. Synced to your account when the server table is live, on-device until then.",
+    bg: "linear-gradient(135deg,#60a5fa,#172554)",
+    emoji: "⏰",
+    Icon: CalendarClock,
+  },
+  {
+    id: "msgbookmarks",
+    name: "Message Bookmarks",
+    tag: "Collections for saved messages",
+    desc: "Save messages into named collections from their message links, rename and tidy collections, and export them as text. Kept on this device.",
+    bg: "linear-gradient(135deg,#fbbf24,#451a03)",
+    emoji: "🔖",
+    Icon: Bookmark,
+  },
+  {
+    id: "voicebookmarks",
+    name: "Voice Note Bookmarks",
+    tag: "Mark the moment",
+    desc: "Load a voice note, see its waveform, and drop named bookmarks on the moments that matter — tap one to jump straight back.",
+    bg: "linear-gradient(135deg,#34d399,#022c22)",
+    emoji: "🎙️",
+    Icon: AudioLines,
+  },
+  {
+    id: "rankedpolls",
+    name: "Ranked Polls",
+    tag: "Rank, don't just pick",
+    desc: "Create a poll where everyone ranks the options; the winner is decided by instant runoff, with the round-by-round count shown. Share polls into chats with a code.",
+    bg: "linear-gradient(135deg,#c084fc,#3b0764)",
+    emoji: "🗳️",
+    Icon: ChartPie,
+  },
+  {
+    id: "channelqa",
+    name: "Channel Q&A + Slow-mode",
+    tag: "Host tools for busy channels",
+    desc: "Per-channel slow-mode settings and a Q&A queue (questions, upvotes, answered marks). Slow-mode here is host guidance on this device, not server enforcement.",
+    bg: "linear-gradient(135deg,#fb923c,#431407)",
+    emoji: "🎤",
+    Icon: MessagesSquare,
+  },
+  {
+    id: "drivesync",
+    name: "Drive Sync Status",
+    tag: "Is realtime actually live?",
+    desc: "Shows the live state of Drive realtime sync — subscription status, events seen this visit, and when the last change arrived.",
+    bg: "linear-gradient(135deg,#2dd4bf,#042f2e)",
+    emoji: "🔄",
+    Icon: Activity,
+  },
+  {
+    id: "reportsla",
+    name: "Report SLA",
+    tag: "Moderation queue health",
+    desc: "Staff: open report counts, oldest waiting, and how many were resolved within 24 hours — read from the real reports queue.",
+    bg: "linear-gradient(135deg,#f87171,#450a0a)",
+    emoji: "🚩",
+    Icon: ShieldCheck,
+  },
+  {
+    id: "adoption",
+    name: "Version Adoption",
+    tag: "Which build is live",
+    desc: "The live production build and the release timeline. Per-user version adoption isn't tracked, and this panel says so instead of inventing numbers.",
+    bg: "linear-gradient(135deg,#94a3b8,#0f172a)",
+    emoji: "📈",
+    Icon: History,
+  },
+  {
+    id: "cohorts",
+    name: "New-user Cohorts",
+    tag: "Signups by week",
+    desc: "Staff: weekly signup cohorts from real admin activity data, charted. First-message conversion isn't attributable from the aggregates and shows as unavailable.",
+    bg: "linear-gradient(135deg,#4ade80,#052e16)",
+    emoji: "👥",
+    Icon: UserPlus,
+  },
+  {
+    id: "storageforecast",
+    name: "Storage Forecast",
+    tag: "Quota, projected",
+    desc: "Staff: storage growth projected toward the January 8 quota deadline, from the real storage totals and your own snapshots. Enter the plan quota — it is never guessed.",
+    bg: "linear-gradient(135deg,#fbbf24,#27272a)",
+    emoji: "🗄️",
+    Icon: TrendingUp,
+  },
+  {
+    id: "community",
+    name: "Community",
+    tag: "Requests & fixes, by everyone",
+    desc: "Request features, vote on what others asked for, and propose bug fixes for staff review. Open to every signed-in member — nothing auto-ships; the team reviews everything.",
+    bg: "linear-gradient(135deg,#a78bfa,#2e1065)",
+    emoji: "💡",
+    Icon: Sparkles,
+  },
+  {
+    id: "downloads",
+    name: "Downloads",
+    tag: "What you saved, on this device",
+    desc: "Every file you saved through Nexus on this device, with sizes and totals — and one-tap re-downloads for link-backed files.",
+    bg: "linear-gradient(135deg,#38bdf8,#0c1a2e)",
+    emoji: "⬇️",
+    Icon: Download,
+  },
   ...PRO_TOOLS.map((t) => ({ id: t.id as ToolId, name: t.name, tag: t.tag, desc: t.desc, bg: t.bg, emoji: t.emoji, Icon: t.Icon })),
 ];
 
@@ -1112,6 +1352,36 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "presave") return <PresaveBuilder mobile={mobile} onBack={backToGrid} />;
   if (tool === "setlistflow") return <SetlistFlow mobile={mobile} onBack={backToGrid} />;
   if (tool === "beattag") return <BeatTagPlacer mobile={mobile} onBack={backToGrid} />;
+  if (tool === "bpmkey") return <BpmKeyDetector mobile={mobile} onBack={backToGrid} />;
+  if (tool === "loudness") return <LoudnessChecker mobile={mobile} onBack={backToGrid} />;
+  if (tool === "safezone") return <CoverSafeZone mobile={mobile} onBack={backToGrid} />;
+  if (tool === "metasheet") return <MetadataSheet mobile={mobile} onBack={backToGrid} />;
+  if (tool === "collabbrief") return <CollabBriefBoard mobile={mobile} onBack={backToGrid} />;
+  if (tool === "photowall") return <PhotoWall mobile={mobile} onBack={backToGrid} />;
+  if (tool === "secretsanta") return <SecretSantaRoom mobile={mobile} onBack={backToGrid} />;
+  if (tool === "nyparty") return <NewYearPartyRoom mobile={mobile} onBack={backToGrid} />;
+  if (tool === "visionboard") return <VisionBoard mobile={mobile} onBack={backToGrid} />;
+  if (tool === "stickerpack") return <StickerPackMaker mobile={mobile} onBack={backToGrid} />;
+  if (tool === "schedmsg") return <ScheduledMessages mobile={mobile} onBack={backToGrid} />;
+  if (tool === "msgbookmarks") return <MessageBookmarks mobile={mobile} onBack={backToGrid} />;
+  if (tool === "voicebookmarks") return <VoiceBookmarks mobile={mobile} onBack={backToGrid} />;
+  if (tool === "rankedpolls") return <RankedPolls mobile={mobile} onBack={backToGrid} />;
+  if (tool === "channelqa") return <ChannelQaPanel mobile={mobile} onBack={backToGrid} />;
+  if (tool === "drivesync") return <DriveSyncStatus mobile={mobile} onBack={backToGrid} />;
+  if (tool === "reportsla") return <ReportSlaDashboard mobile={mobile} onBack={backToGrid} />;
+  if (tool === "adoption") return <VersionAdoptionPanel mobile={mobile} onBack={backToGrid} />;
+  if (tool === "cohorts") return <CohortChart mobile={mobile} onBack={backToGrid} />;
+  if (tool === "storageforecast") return <StorageForecast mobile={mobile} onBack={backToGrid} />;
+  if (tool === "community") return (
+    <AppFrame title="Community" Icon={Sparkles} iconClass="text-[#a78bfa]" mobile={mobile} onBack={backToGrid} wide>
+      <CommunityBoard />
+    </AppFrame>
+  );
+  if (tool === "downloads") return (
+    <AppFrame title="Downloads" Icon={Download} iconClass="text-[#38bdf8]" mobile={mobile} onBack={backToGrid}>
+      <DownloadsPanel />
+    </AppFrame>
+  );
   if (tool === "captionpack") return <CaptionPackApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "fanlink") return <FanLinkApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "waveform") return <WaveformPosterApp mobile={mobile} onBack={backToGrid} />;

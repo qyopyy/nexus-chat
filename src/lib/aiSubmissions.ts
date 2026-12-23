@@ -44,10 +44,14 @@ export function buildTicketPayload(
 ): { name: string; email: string; category: string; subject: string; message: string; website: string } {
   const title = cleanText(sub.title, SUBMISSION_LIMITS.titleMax);
   if (sub.kind === "bug") {
+    // Clean FIRST, then decide: a whitespace/markup-only "expected" used to
+    // survive the truthiness check and ship an empty "Expected:" section.
+    const expected = cleanText(sub.expected, SUBMISSION_LIMITS.expectedMax);
+    const surface = cleanText(sub.surface, 40);
     const parts = [
       `What happened:\n${cleanText(sub.body, SUBMISSION_LIMITS.bodyMax)}`,
-      sub.expected ? `Expected:\n${cleanText(sub.expected, SUBMISSION_LIMITS.expectedMax)}` : null,
-      sub.surface ? `Surface: ${cleanText(sub.surface, 40)}` : null,
+      expected ? `Expected:\n${expected}` : null,
+      surface ? `Surface: ${surface}` : null,
       "Sent from Nexus AI (on-device assistant).",
     ].filter(Boolean);
     return { name: who.name, email: who.email, category: "bug", subject: `[Nexus AI · Bug] ${title}`.slice(0, 120), message: parts.join("\n\n"), website: "" };
@@ -76,9 +80,30 @@ export function loadSubmissions(): Submission[] {
   try {
     const arr = JSON.parse(localStorage.getItem(STORE_KEY) ?? "[]") as Submission[];
     if (!Array.isArray(arr)) return [];
+    const seen = new Set<string>();
     return arr
       .filter((s) => s && (s.kind === "update" || s.kind === "bug") && typeof s.title === "string")
-      .map((s) => ({ ...s, title: cleanText(s.title, SUBMISSION_LIMITS.titleMax), body: cleanText(s.body, SUBMISSION_LIMITS.bodyMax) }))
+      .map((s, i) => {
+        // Harden every field the UI trusts: an entry with a missing or
+        // DUPLICATE id breaks React list keys (and can make two entries
+        // render/edit as one), a bogus status silently labelled itself
+        // "saved on device", and a non-numeric ticketNo/createdAt rendered
+        // as "ticket #…" garbage / "Invalid Date".
+        let id = typeof s.id === "string" && s.id ? s.id : `sub-restored-${i}`;
+        while (seen.has(id)) id = `${id}x`;
+        seen.add(id);
+        return {
+          ...s,
+          id,
+          title: cleanText(s.title, SUBMISSION_LIMITS.titleMax),
+          body: cleanText(s.body, SUBMISSION_LIMITS.bodyMax),
+          surface: typeof s.surface === "string" ? cleanText(s.surface, 40) || undefined : undefined,
+          expected: typeof s.expected === "string" ? cleanText(s.expected, SUBMISSION_LIMITS.expectedMax) || undefined : undefined,
+          status: s.status === "sent" ? ("sent" as const) : ("device" as const),
+          ticketNo: typeof s.ticketNo === "number" && Number.isFinite(s.ticketNo) ? s.ticketNo : undefined,
+          createdAt: typeof s.createdAt === "number" && Number.isFinite(s.createdAt) && s.createdAt > 0 ? s.createdAt : 0,
+        };
+      })
       .slice(0, 100);
   } catch {
     return [];

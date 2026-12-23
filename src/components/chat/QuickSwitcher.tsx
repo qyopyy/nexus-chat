@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Hash, MessageCircle, Search, Users } from "lucide-react";
 import Modal from "@/components/ui/Modal";
-import { filterSwitchItems, type SwitchItem } from "@/lib/quickSwitch";
+import { filterSwitchItems, SWITCH_PLACES, type SwitchItem } from "@/lib/quickSwitch";
 import { openConversation, openDM } from "@/lib/data";
-import { useApp } from "@/store/app";
+import { openModal, useApp } from "@/store/app";
 
 export default function QuickSwitcher() {
   const [open, setOpen] = useState(false);
@@ -78,6 +78,7 @@ export default function QuickSwitcher() {
     rows.push(
       { id: "hub:bump", kind: "hub", title: "Wump", subtitle: "Live map", hub: "bump" },
       { id: "hub:music", kind: "hub", title: "Music", subtitle: "Listen and radio", hub: "music" },
+      ...SWITCH_PLACES,
     );
     return rows;
   }, [chatList, profiles, spaces, channels, friendships, me]);
@@ -86,6 +87,16 @@ export default function QuickSwitcher() {
 
   function go(item: SwitchItem) {
     setOpen(false);
+    if (item.kind === "action") {
+      if (item.action === "settings") openModal("settings");
+      else if (item.action === "mark-all-read") window.dispatchEvent(new CustomEvent("nexus:mark-all-read"));
+      else if (item.action === "shortcuts") window.dispatchEvent(new KeyboardEvent("keydown", { key: "?" }));
+      return;
+    }
+    if (item.kind === "tool" && item.tool) {
+      useApp.setState({ hub: "apps", appsTool: item.tool, conversationId: null });
+      return;
+    }
     if (item.kind === "hub" && item.hub) {
       useApp.setState({ hub: item.hub as "bump" | "music", conversationId: null, mobileTab: item.hub === "music" ? "music" : "apps" });
       return;
@@ -98,7 +109,7 @@ export default function QuickSwitcher() {
   }
 
   return (
-    <Modal open={open} onClose={() => setOpen(false)} title="Jump to" subtitle="Chats, channels, friends, and hubs" className="max-w-lg">
+    <Modal open={open} onClose={() => setOpen(false)} title="Jump to" subtitle="Chats, channels, friends, places and actions" className="max-w-lg">
       <div className="relative mb-3">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-sub" />
         <input

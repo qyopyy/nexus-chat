@@ -76,7 +76,9 @@ const COMMAND_RE = /^[a-z0-9][a-z0-9_-]{0,23}$/;
 
 function cleanEmoji(v: unknown): string {
   if (typeof v !== "string") return "🤖";
-  const e = v.replace(/[<>\\s]/g, "").slice(0, 8);
+  // Slice by code point, not UTF-16 unit — slicing raw could split a
+  // surrogate pair / ZWJ sequence and store a broken replacement glyph.
+  const e = Array.from(v.replace(/[<>\\s]/g, "")).slice(0, 8).join("");
   return e || "🤖";
 }
 
@@ -142,11 +144,18 @@ export function sanitizeBot(raw: unknown): BotDef | null {
   if (!name) return null;
   const rulesRaw = Array.isArray(b.rules) ? b.rules.slice(0, BOT_LIMITS.rulesMax) : [];
   const rules: BotRule[] = [];
+  const usedIds = new Set<string>();
   for (const r of rulesRaw) {
     const x = (r ?? {}) as Record<string, unknown>;
     const trigger = sanitizeTrigger(x.trigger);
     const action = sanitizeAction(x.action);
-    if (trigger && action) rules.push({ id: typeof x.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(x.id) ? x.id : `r-${rules.length}`, trigger, action });
+    if (!trigger || !action) continue;
+    // Rule ids must be unique — the block editor keys/edits rules by id, so
+    // a duplicated id in stored/imported data would edit two rules at once.
+    let id = typeof x.id === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(x.id) ? x.id : `r-${rules.length}`;
+    while (usedIds.has(id)) id = `${id}x`.slice(0, 40);
+    usedIds.add(id);
+    rules.push({ id, trigger, action });
   }
   if (!rules.length) return null;
   const createdAt = Number(b.createdAt);
@@ -187,15 +196,23 @@ export function makeBot(input: { name: string; emoji?: string; authorName: strin
 export function renderTemplate(template: string, ctx: { user: string; message: string; now?: Date; pick?: (n: number) => number }): string {
   const now = ctx.now ?? new Date();
   const pick = ctx.pick ?? ((n: number) => Math.floor(Math.random() * n));
-  return template
-    .replace(/\{random:([^}]*)\}/gi, (_m, inner: string) => {
-      const opts = inner.split("|").map((s) => s.trim()).filter(Boolean);
+  // Single pass with a replacer FUNCTION, for two reasons:
+  //  1. String replacements interpret $-patterns ($&, $', $$…) in the
+  //     inserted value, so a user/message containing "$&" corrupted output.
+  //  2. Chained replaces re-scanned inserted values, so a message or user
+  //     name containing "{time}" / "{user}" got expanded a second time
+  //     (template injection through the echoed {message}).
+  return template.replace(/\{random:([^}]*)\}|\{user\}|\{message\}|\{time\}|\{date\}/gi, (m, inner?: string) => {
+    const token = m.toLowerCase();
+    if (token.startsWith("{random:")) {
+      const opts = (inner ?? "").split("|").map((s) => s.trim()).filter(Boolean);
       return opts.length ? opts[Math.min(opts.length - 1, Math.max(0, pick(opts.length)))] : "";
-    })
-    .replace(/\{user\}/gi, ctx.user)
-    .replace(/\{message\}/gi, ctx.message)
-    .replace(/\{time\}/gi, now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))
-    .replace(/\{date\}/gi, now.toLocaleDateString());
+    }
+    if (token === "{user}") return ctx.user;
+    if (token === "{message}") return ctx.message;
+    if (token === "{time}") return now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return now.toLocaleDateString();
+  });
 }
 
 /* ── trigger matching + engine ──────────────────────────────────────── */
@@ -219,8 +236,15 @@ export function matchTrigger(trigger: BotTrigger, text: string): boolean {
   const t = text.trim();
   switch (trigger.kind) {
     case "keyword": {
-      const hay = t.toLowerCase();
-      const needle = trigger.text.toLowerCase();
+      // Collapse runs of whitespace on BOTH sides: the builder cleans the
+      // keyword to single spaces, but a real message can carry double
+      // spaces / tabs / newlines and would silently never match.
+      const hay = t.toLowerCase().replace(/\s+/g, " ");
+      const needle = trigger.text.toLowerCase().replace(/\s+/g, " ").trim();
+      // An empty needle matches EVERYTHING via includes("")/startsWith("")
+      // (and "" === "" for exact) — an incomplete in-editor rule must never
+      // fire, so an empty keyword is a non-match.
+      if (!needle) return false;
       if (trigger.match === "exact") return hay === needle;
       if (trigger.match === "starts") return hay.startsWith(needle);
       return hay.includes(needle);
@@ -237,6 +261,10 @@ export function matchTrigger(trigger: BotTrigger, text: string): boolean {
 export function runAction(action: BotAction, ctx: { user: string; message: string; now?: Date; roll?: (sides: number) => number; flip?: () => boolean; appVersion?: string }): BotOutput | null {
   switch (action.kind) {
     case "reply":
+      // An empty/whitespace template (e.g. a rule still being edited in the
+      // builder, which holds unsanitised drafts) must not emit an empty
+      // bubble — sanitised bots can never hold one, drafts could.
+      if (!action.template.trim()) return null;
       return { kind: "say", text: renderTemplate(action.template, { user: ctx.user, message: ctx.message, now: ctx.now }) };
     case "poll":
       return { kind: "poll", question: renderTemplate(action.question, { user: ctx.user, message: ctx.message, now: ctx.now }), options: action.options };
@@ -269,7 +297,9 @@ export function evaluateBot(bot: BotDef, msg: BotIncoming, state: { lastAt: numb
   if (now - state.lastAt < BOT_LIMITS.rateLimitMs) return null; // rate limit
   for (const rule of bot.rules) {
     if (!matchTrigger(rule.trigger, msg.text)) continue;
-    const out = runAction(rule.action, { user: msg.authorName, message: msg.text, appVersion: ctx.appVersion });
+    // Pass the message's own time through — {time}/{date} in templates used
+    // to render the wall-clock moment of evaluation, ignoring msg.now.
+    const out = runAction(rule.action, { user: msg.authorName, message: msg.text, now: new Date(now), appVersion: ctx.appVersion });
     if (out) state.lastAt = now;
     return out;
   }
@@ -284,7 +314,7 @@ export function evaluateEvent(bot: BotDef, event: "schedule" | "join", state: { 
   for (const rule of bot.rules) {
     const hit = event === "schedule" ? rule.trigger.kind === "schedule" : rule.trigger.kind === "join";
     if (!hit) continue;
-    const out = runAction(rule.action, { user: ctx.user ?? "everyone", message: "", appVersion: ctx.appVersion });
+    const out = runAction(rule.action, { user: ctx.user ?? "everyone", message: "", now: new Date(now), appVersion: ctx.appVersion });
     if (out) state.lastAt = now;
     return out;
   }
@@ -327,7 +357,12 @@ export function botToScript(bot: BotDef): string {
   return lines.join("\n").trimEnd();
 }
 
-const FORBIDDEN_SCRIPT = /\b(eval|function|fetch|http|import|require|while|for\s*\(|=>|;|&&|\|\||`|\$\{)/i;
+const FORBIDDEN_SCRIPT = /\b(eval|function|fetch|http|import|require|while|for\s*\(|=>|;|&&|\|\|)/i;
+/** Dangerous anywhere in a line, even inside a quoted string. */
+const FORBIDDEN_ANYWHERE = /(`|\$\{)/;
+/** Zero-width / bidi-control characters — used to disguise forbidden words
+ *  from a naive scan ("ev<zero-width>al") and invisible in the editor. */
+const INVISIBLE_CHARS = /[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g;
 
 export type ScriptParse = { bot: BotDef | null; errors: string[] };
 
@@ -340,39 +375,48 @@ function quoted(s: string): string | null {
 export function scriptToBot(text: string, meta: { name: string; emoji?: string; authorName: string; now?: number }): ScriptParse {
   const errors: string[] = [];
   const rules: { trigger: unknown; action: unknown }[] = [];
-  const blocks = text.replace(/\r\n/g, "\n").split(/\n\s*\n/);
+  // Normalise line endings (incl. lone \r) and strip invisible characters
+  // BEFORE any check, so disguised words can't slip past the scan and a
+  // \r-separated script can't hide a second statement on one "line".
+  const lines = text.replace(/\r\n?/g, "\n").replace(INVISIBLE_CHARS, "").split("\n");
   let pending: { trigger: unknown; line: number } | null = null;
 
-  const flush = (lineNo: number) => {
+  const flush = () => {
     if (pending) {
       errors.push(`Line ${pending.line}: trigger has no action — add a reply/dice/coin/poll/remind/appinfo line after it`);
       pending = null;
     }
-    void lineNo;
   };
 
-  blocks.forEach((block, bi) => {
-    const blines = block.split("\n").map((l) => l.trim()).filter(Boolean);
-    blines.forEach((line, li) => {
-      const lineNo = bi * 3 + li + 1; // approximate (blank-line separated) — good enough for humans
-      if (FORBIDDEN_SCRIPT.test(line) || line.includes("${")) {
+  lines.forEach((rawLine, idx) => {
+    const line = rawLine.trim();
+    if (!line) return;
+    {
+      const lineNo = idx + 1; // the real 1-based line in the textarea
+      // Forbidden scan runs on the line with QUOTED literals removed: the
+      // old whole-line scan rejected legitimate bots whose reply/keyword
+      // text merely contained an ordinary word like "http", "fetch" or
+      // "while". Code-shaped tokens OUTSIDE quotes are still rejected, and
+      // backticks / ${ are rejected even inside quotes (template safety).
+      const outsideQuotes = line.replace(/"[^"]*"/g, '""');
+      if (FORBIDDEN_ANYWHERE.test(line) || FORBIDDEN_SCRIPT.test(outsideQuotes)) {
         errors.push(`Line ${lineNo}: "${line.slice(0, 40)}" — scripts are declarative automations only: no code, functions, network or expressions are allowed`);
         return;
       }
       let m: RegExpMatchArray | null;
       if ((m = line.match(/^when\s+keyword\s+("(?:[^"]*)")\s*(contains|exact|starts)?$/i))) {
-        flush(lineNo);
+        flush();
         const q = quoted(m[1]);
         if (q == null) errors.push(`Line ${lineNo}: keyword text must be "quoted"`);
         else pending = { trigger: { kind: "keyword", text: q, match: (m[2] ?? "contains").toLowerCase() }, line: lineNo };
       } else if ((m = line.match(/^when\s+command\s+!([a-z0-9][a-z0-9_-]*)$/i))) {
-        flush(lineNo);
+        flush();
         pending = { trigger: { kind: "command", name: m[1].toLowerCase() }, line: lineNo };
       } else if ((m = line.match(/^when\s+every\s+(\d+)\s*m$/i))) {
-        flush(lineNo);
+        flush();
         pending = { trigger: { kind: "schedule", minutes: Number(m[1]) }, line: lineNo };
       } else if (/^when\s+on\s+join$/i.test(line)) {
-        flush(lineNo);
+        flush();
         pending = { trigger: { kind: "join" }, line: lineNo };
       } else if (/^when\b/i.test(line)) {
         errors.push(`Line ${lineNo}: unknown trigger — use: when keyword "…" [contains|exact|starts], when command !name, when every <n>m, when on join`);
@@ -416,9 +460,9 @@ export function scriptToBot(text: string, meta: { name: string; emoji?: string; 
       } else {
         errors.push(`Line ${lineNo}: can't parse "${line.slice(0, 40)}" — allowed actions: reply "…", poll "Q" | "A" | "B", remind <n>m "…", dice [n], coin, appinfo`);
       }
-    });
+    }
   });
-  flush(0);
+  flush();
   if (errors.length) return { bot: null, errors };
   if (!rules.length) return { bot: null, errors: ["The script has no rules — add at least one when… + action pair"] };
   const bot = makeBot({ name: meta.name, emoji: meta.emoji, authorName: meta.authorName, rules, now: meta.now });

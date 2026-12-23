@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp, toast } from "@/store/app";
 import { supabase } from "@/lib/supabase";
-import { deleteStatus, listStatuses, postPhotoStatus, postTextStatus, statusPhotoUrl, type NexusStatus } from "@/lib/nexusStatus";
+import { deleteStatus, listStatuses, postPhotoStatus, postTextStatus, statusPhotoUrl, STATUS_DURATIONS, type NexusStatus } from "@/lib/nexusStatus";
 import { listChatCloseFriends, setChatCloseFriend } from "@/lib/gramCircles";
 import { dueScheduledStatuses, loadScheduledStatuses, saveScheduledStatuses, type ScheduledStatus } from "@/lib/megaChat";
 import Avatar from "@/components/ui/Avatar";
@@ -34,6 +34,7 @@ export default function StatusTray() {
   const [viewer, setViewer] = useState<string | null>(null);
   const [body, setBody] = useState("");
   const [audience, setAudience] = useState("friends");
+  const [durationHours, setDurationHours] = useState(24);
   const [closeList, setCloseList] = useState<string[]>([]);
   const [closeOpen, setCloseOpen] = useState(false);
   const friendships = useApp((s) => s.friendships);
@@ -118,16 +119,16 @@ export default function StatusTray() {
             event.preventDefault();
             const target = audience === "friends" ? { kind: "friends" as const } : audience === "close" ? { kind: "close" as const } : { kind: "space" as const, spaceId: audience };
             const file = (event.currentTarget.elements.namedItem("photo") as HTMLInputElement).files?.[0];
-            const task = file ? postPhotoStatus(file, body, target) : postTextStatus(body, target);
+            const task = file ? postPhotoStatus(file, body, target, durationHours) : postTextStatus(body, target, durationHours);
             void task.then(() => {
               setBody("");
               setOpen(false);
-              toast("Status is up for 24 hours", "success");
+              toast(`Status is up for ${STATUS_DURATIONS.find((d) => d.hours === durationHours)?.label ?? "24 hours"}`, "success");
               return refresh();
             }).catch((err: Error) => toast(err.message, "error"));
           }}
         >
-          <p className="text-xs text-sub">Friends or one space can see this for 24 hours. Then it expires.</p>
+          <p className="text-xs text-sub">Friends or one space can see this until it expires — you pick how long below.</p>
           <textarea value={body} onChange={(event) => setBody(event.target.value)} maxLength={280} placeholder="What's happening?" className="min-h-16 w-full rounded-xl bg-black/30 px-3 py-2 text-sm outline-none" />
           <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" className="text-xs text-sub" />
           <select value={audience} onChange={(event) => setAudience(event.target.value)} className="w-full rounded-xl bg-black/30 px-2 py-1.5 text-sm">
@@ -135,6 +136,11 @@ export default function StatusTray() {
             <option value="close">💚 Close friends only</option>
             {spaces.map((space) => (
               <option key={space.id} value={space.id}>{space.name}</option>
+            ))}
+          </select>
+          <select value={durationHours} onChange={(event) => setDurationHours(Number(event.target.value))} className="w-full rounded-xl bg-black/30 px-2 py-1.5 text-sm" aria-label="Status duration">
+            {STATUS_DURATIONS.map((d) => (
+              <option key={d.hours} value={d.hours}>Expires after {d.label}</option>
             ))}
           </select>
           <div className="flex gap-2">

@@ -110,26 +110,34 @@ function anchorDownload(url: string, name: string, revokeAfter = false) {
 export async function saveBlob(blob: Blob, filename: string): Promise<SaveResult> {
   const mime = blob.type || mimeForName(filename);
   const name = ensureExtension(filename, mime);
+  const record = (result: SaveResult) => {
+    if (result === "saved" || result === "ready") {
+      void import("./downloadHistory").then(({ recordDownload }) =>
+        recordDownload({ name, bytes: blob.size, url: null, result }),
+      ).catch(() => {});
+    }
+    return result;
+  };
   const typed = blob.type ? blob : new Blob([blob], { type: mime });
   if (deviceIos()) {
     const file = new File([typed], name, { type: mime });
     if (canShareFile(file)) {
       try {
         await navigator.share({ files: [file], title: name });
-        return "saved";
+        return record("saved");
       } catch (error) {
         const errName = (error as Error)?.name;
         if (errName === "AbortError") return "cancelled";
         if (errName === "NotAllowedError") {
           cache.set(name, { blob: typed, name, at: Date.now() });
-          return "ready";
+          return record("ready");
         }
         // fall through to anchor attempt
       }
     }
   }
   anchorDownload(URL.createObjectURL(typed), name, true);
-  return "saved";
+  return record("saved");
 }
 
 /**
@@ -155,6 +163,9 @@ export async function saveUrl(url: string, filename: string): Promise<SaveResult
     });
     if (strategy === "open") {
       window.open(url, "_blank", "noopener");
+      void import("./downloadHistory").then(({ recordDownload }) =>
+        recordDownload({ name, bytes: blob.size, url, result: "opened" }),
+      ).catch(() => {});
       return "opened";
     }
     const result = await saveBlob(blob, name);
