@@ -24,6 +24,7 @@ import {
   useCall,
   clearCallError,
   leaveCall,
+  retryMicrophone,
   setFocused,
   toggleDeafen,
   toggleMute,
@@ -68,6 +69,7 @@ export default function CallStage({
   const layout = useCall((s) => s.layout);
   const watching = useCall((s) => !!s.watch);
   const status = useCall((s) => s.status);
+  const micError = useCall((s) => s.micError);
   const error = useCall((s) => s.error || s.micError);
   const ringing = useCall((s) => s.outgoingRing === conversationId);
   const members = useApp((s) => s.convMembers[conversationId]);
@@ -255,7 +257,12 @@ export default function CallStage({
       {error && (
         <div className="mx-4 mt-2 flex items-center gap-2 rounded-md bg-dnd/20 px-3 py-1.5 text-sm text-white">
           {error}
-          <button onClick={clearCallError} className="ml-auto" aria-label="Dismiss">
+          {micError && (
+            <button onClick={retryMicrophone} className="ml-auto shrink-0 rounded-md bg-white/15 px-2.5 py-1 text-xs font-semibold whitespace-nowrap hover:bg-white/25">
+              Retry microphone
+            </button>
+          )}
+          <button onClick={clearCallError} className={micError ? "" : "ml-auto"} aria-label="Dismiss">
             <X className="size-4" />
           </button>
         </div>

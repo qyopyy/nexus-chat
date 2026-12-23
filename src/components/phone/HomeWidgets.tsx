@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { useApp } from "@/store/app";
 import { openConversation } from "@/lib/data";
 import { myRank } from "@/lib/admin";
-import { isFounderRank } from "@/lib/listenIn";
+import { isFounderRank } from "@/lib/theme";
 import { founderStatRows, type AdminHealth } from "@/lib/homeWidgets";
 import { publishWidgetSnapshot } from "@/lib/widgetBridge";
 

@@ -9,6 +9,8 @@ import {
   lastGoodMicId,
   nextSilenceState,
   pickFallbackInput,
+  silenceRecoveryDone,
+  silenceRecoveryDue,
   rememberLastGoodMic,
 } from "./inputDetect.ts";
 import type { MicDevice } from "./microphone.ts";
@@ -58,20 +60,41 @@ test("track info formats sample rate and channels", () => {
 
 test("silence tracker warns only after sustained silence while the mic should be live", () => {
   const opts = { active: true, afterMs: 15_000 };
-  let s = nextSilenceState({ silentSince: null, warned: false }, 0.0002, 1_000, opts);
-  assert.deepEqual(s, { silentSince: 1_000, warned: false });
+  let s = nextSilenceState({ silentSince: null, warned: false, recovered: false }, 0.0002, 1_000, opts);
+  assert.deepEqual(s, { silentSince: 1_000, warned: false, recovered: false });
   s = nextSilenceState(s, 0.0001, 10_000, opts);
   assert.equal(s.warned, false);
   s = nextSilenceState(s, 0.0001, 16_500, opts);
   assert.equal(s.warned, true);
   // real signal clears the warning
   s = nextSilenceState(s, 0.05, 17_000, opts);
-  assert.deepEqual(s, { silentSince: null, warned: false });
+  assert.deepEqual(s, { silentSince: null, warned: false, recovered: false });
   // silence while muted (inactive) never warns and resets the tracker
-  let m = nextSilenceState({ silentSince: null, warned: false }, 0, 2_000, { active: false });
-  assert.deepEqual(m, { silentSince: null, warned: false });
-  m = nextSilenceState({ silentSince: 2_000, warned: true }, 0, 99_000, { active: false });
-  assert.deepEqual(m, { silentSince: null, warned: false });
+  let m = nextSilenceState({ silentSince: null, warned: false, recovered: false }, 0, 2_000, { active: false });
+  assert.deepEqual(m, { silentSince: null, warned: false, recovered: false });
+  m = nextSilenceState({ silentSince: 2_000, warned: true, recovered: true }, 0, 99_000, { active: false });
+  assert.deepEqual(m, { silentSince: null, warned: false, recovered: false });
+});
+
+test("silence recovery is due exactly once per silence episode", () => {
+  const opts = { active: true, afterMs: 15_000 };
+  let s = nextSilenceState({ silentSince: null, warned: false, recovered: false }, 0, 1_000, opts);
+  assert.equal(silenceRecoveryDue(s), false);
+  s = nextSilenceState(s, 0, 20_000, opts);
+  assert.equal(s.warned, true);
+  assert.equal(silenceRecoveryDue(s), true);
+  // spending the attempt stops further recovery for this episode
+  s = silenceRecoveryDone(s);
+  assert.equal(silenceRecoveryDue(s), false);
+  s = nextSilenceState(s, 0, 60_000, opts);
+  assert.equal(s.warned, true);
+  assert.equal(silenceRecoveryDue(s), false);
+  // a fresh episode (real signal, then silence again) re-arms recovery
+  s = nextSilenceState(s, 0.05, 61_000, opts);
+  assert.deepEqual(s, { silentSince: null, warned: false, recovered: false });
+  s = nextSilenceState(s, 0, 62_000, opts);
+  s = nextSilenceState(s, 0, 90_000, opts);
+  assert.equal(silenceRecoveryDue(s), true);
 });
 
 const dev = (deviceId: string, kind: MicDevice["kind"]): MicDevice => ({ deviceId, label: deviceId, kind, displayName: deviceId });

@@ -4,8 +4,7 @@
  * High-Ping Tester (1.45.0) — founder-only QA tool, pure logic + store.
  *
  * What it is: a LOCAL simulation. The founder (site rank 5 only — the
- * owner at rank 4 and every admin below do NOT qualify, same gate as
- * founder listen-in) can add artificial latency + jitter to his OWN
+ * owner at rank 4 and every admin below do NOT qualify) can add artificial latency + jitter to his OWN
  * client to check that Nexus detects a bad connection and surfaces it:
  * the call quality readout flips to Poor, the net-status ping grows,
  * and other participants see a "ping test" chip on him.
@@ -17,7 +16,7 @@
  */
 
 import { create } from "zustand";
-import { isFounderRank } from "./listenIn.ts";
+import { isFounderRank } from "./theme.ts";
 
 /** Most added latency the tester may simulate: 2 s. */
 export const PING_SIM_MAX_ADDED_MS = 2000;
@@ -41,7 +40,7 @@ export type PingSimConfig = {
 /** Same quality bands the call sampler uses (call.ts sampleCallQuality). */
 export type PingQualityBand = "good" | "ok" | "poor";
 
-/** Founder gate — rank 5 only, exactly like listen-in. */
+/** Founder gate — rank 5 only. */
 export function canUsePingTester(rank: number | null | undefined): boolean {
   return isFounderRank(rank);
 }

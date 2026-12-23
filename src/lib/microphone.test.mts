@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openMicrophone, micBlocker, micErrorInfo, micFailure, classifyMicKind, classifyMicDevices, preferredMicDevice, diffMicDevices, micRouteNotice } from "./microphone.ts";
+import { openMicrophone, openMicrophoneDetailed, micAttemptPlan, micErrorAllowsFallback, micBlocker, micErrorInfo, micFailure, classifyMicKind, classifyMicDevices, preferredMicDevice, diffMicDevices, micRouteNotice } from "./microphone.ts";
 
 function capture(actual: string, failures: Error[] = []) {
   const calls: MediaStreamConstraints[] = [];
@@ -20,20 +20,64 @@ test("a mono Bluetooth mic stays selected when studio constraints are relaxed", 
   const mock = capture("headset", [Object.assign(new DOMException("Mono only", "OverconstrainedError"), {constraint: "channelCount"})]);
   await openMicrophone({ channelCount: 2 }, "headset", mock.devices);
   assert.deepEqual(mock.calls.map(c => c.audio), [
-    {channelCount: 2, deviceId: {exact: "headset"}}, {deviceId: {exact: "headset"}},
+    {channelCount: 2, deviceId: {ideal: "headset"}}, {deviceId: {ideal: "headset"}},
   ]);
 });
 
-test("disconnection and denied permission never open the built-in mic", async () => {
-  for (const error of [new DOMException("", "NotFoundError"), new DOMException("", "NotAllowedError"),
-    Object.assign(new DOMException("", "OverconstrainedError"), {constraint: "deviceId"})]) {
-    const mock = capture("phone", [error]);
-    await assert.rejects(openMicrophone({echoCancellation: true}, "wired", mock.devices), e => e === error);
-    assert.equal(mock.calls.length, 1);
-  }
-  const ignored = capture("phone");
-  await assert.rejects(openMicrophone({}, "wired", ignored.devices), { name: "NotFoundError" });
-  assert.equal(ignored.stopped(), true);
+test("attempt plan: ideal device first, quality dropped before the device, default last", () => {
+  // explicit device + quality asks
+  assert.deepEqual(micAttemptPlan({ sampleRate: 48000 }, "bt-1"), [
+    { audio: { sampleRate: 48000, deviceId: { ideal: "bt-1" } }, via: "selected" },
+    { audio: { deviceId: { ideal: "bt-1" } }, via: "selected-relaxed" },
+    { audio: { sampleRate: 48000 }, via: "default" },
+    { audio: true, via: "default-plain" },
+  ]);
+  // explicit device, no quality asks: no relaxed duplicate
+  assert.deepEqual(micAttemptPlan({}, "bt-1").map((a) => a.via), ["selected", "default", "default-plain"]);
+  // default route: quality, then plain audio
+  assert.deepEqual(micAttemptPlan({ sampleRate: 48000 }, "default"), [
+    { audio: { sampleRate: 48000 }, via: "selected" },
+    { audio: true, via: "default-plain" },
+  ]);
+  assert.deepEqual(micAttemptPlan({}, "default"), [{ audio: {}, via: "selected" }]);
+  // only device/constraint failures may fall back; permission and busy are final
+  assert.equal(micErrorAllowsFallback(new DOMException("", "OverconstrainedError")), true);
+  assert.equal(micErrorAllowsFallback(new DOMException("", "NotFoundError")), true);
+  assert.equal(micErrorAllowsFallback(new DOMException("", "NotAllowedError")), false);
+  assert.equal(micErrorAllowsFallback(new DOMException("", "NotReadableError")), false);
+  assert.equal(micErrorAllowsFallback(new DOMException("", "SecurityError")), false);
+});
+
+test("a gone selected device falls back to the default input instead of failing", async () => {
+  const mock = capture("phone", [new DOMException("", "NotFoundError"), new DOMException("", "NotFoundError")]);
+  const opened = await openMicrophoneDetailed({ echoCancellation: true }, "wired", mock.devices);
+  assert.equal(opened.via, "default");
+  assert.equal(opened.fellBack, true);
+  assert.equal(opened.deviceId, "phone");
+  assert.deepEqual(mock.calls.map((c) => c.audio), [
+    { echoCancellation: true, deviceId: { ideal: "wired" } },
+    { deviceId: { ideal: "wired" } },
+    { echoCancellation: true },
+  ]);
+});
+
+test("denied permission is final — no fallback attempts", async () => {
+  const error = new DOMException("", "NotAllowedError");
+  const mock = capture("phone", [error]);
+  await assert.rejects(openMicrophone({ echoCancellation: true }, "wired", mock.devices), (e) => e === error);
+  assert.equal(mock.calls.length, 1);
+});
+
+test("a track reporting a different device id is accepted as a fallback, not killed (the iPhone case)", async () => {
+  // iOS Safari routinely reports the opened mic under a different hashed
+  // id than the one requested; pre-1.61.0 stopped this live track and
+  // errored, so the built-in mic looked 'not picked up'.
+  const mock = capture("phone");
+  const opened = await openMicrophoneDetailed({}, "wired", mock.devices);
+  assert.equal(opened.fellBack, true);
+  assert.equal(opened.deviceId, "phone");
+  assert.equal(mock.stopped(), false);
+  assert.equal(mock.calls.length, 1);
 });
 
 test("default input falls back to plain audio when quality constraints fail", async () => {
@@ -133,9 +177,11 @@ test("device diffs drive bluetooth connect/disconnect notices", () => {
   assert.deepEqual(diffMicDevices(withBt, base).removed.map((d) => d.deviceId), ["bt1"]);
 });
 
-test("default follows the system while an explicit wired mic requests its ID", async () => {
+test("default follows the system while an explicit wired mic requests its ID (as an ideal)", async () => {
   const mock = capture("wired");
   await openMicrophone({}, "default", mock.devices);
-  await openMicrophone({}, "wired", mock.devices);
-  assert.deepEqual(mock.calls, [{audio: {}}, {audio: {deviceId: {exact: "wired"}}}]);
+  const opened = await openMicrophoneDetailed({}, "wired", mock.devices);
+  assert.deepEqual(mock.calls, [{audio: {}}, {audio: {deviceId: {ideal: "wired"}}}]);
+  assert.equal(opened.fellBack, false);
+  assert.equal(opened.via, "selected");
 });

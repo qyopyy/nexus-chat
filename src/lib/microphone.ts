@@ -181,36 +181,93 @@ export function currentMicBlocker(): { code: MicErrorCode; message: string } | n
   return micBlocker(has, secure);
 }
 
-export async function openMicrophone(quality: MediaTrackConstraints, id = savedMicId(), devices = navigator.mediaDevices) {
+export type MicAttemptVia = "selected" | "selected-relaxed" | "default" | "default-plain";
+
+export type MicAttempt = { audio: MediaTrackConstraints | true; via: MicAttemptVia };
+
+/**
+ * The getUserMedia attempts for one mic open, in order (1.61.0).
+ *
+ * The pre-1.61.0 version requested the saved device with an EXACT
+ * deviceId and treated any deviceId failure — or a returned track
+ * whose reported deviceId differed — as fatal. On iPhone that is
+ * exactly how the built-in mic got rejected: Safari rotates hashed
+ * deviceIds, reports the default route under a different id, and
+ * refuses exact ids for devices that are merely asleep (AirPods in
+ * their case), so a perfectly good microphone was opened and then
+ * thrown away, or never opened at all.
+ *
+ * Now: the saved device is requested with an IDEAL deviceId (a strong
+ * preference, not a hard demand), quality asks are dropped before the
+ * device is, and if the selected device genuinely can't be opened the
+ * plan falls back to the default input and finally to plain
+ * `{ audio: true }`. Callers learn about a fallback from
+ * openMicrophoneDetailed and surface it — the fallback is never silent.
+ */
+export function micAttemptPlan(quality: MediaTrackConstraints, id: string | null | undefined): MicAttempt[] {
+  const explicit = Boolean(id && id !== "default");
+  const hasQuality = Object.keys(quality).length > 0;
+  const plan: MicAttempt[] = [];
+  plan.push({ audio: explicit ? { ...quality, deviceId: { ideal: id as string } } : { ...quality }, via: "selected" });
+  if (hasQuality) {
+    plan.push(explicit ? { audio: { deviceId: { ideal: id as string } }, via: "selected-relaxed" } : { audio: true, via: "default-plain" });
+  }
+  if (explicit) {
+    plan.push({ audio: { ...quality }, via: "default" });
+    plan.push({ audio: true, via: "default-plain" });
+  }
+  return plan;
+}
+
+/** Errors after which trying the next attempt in the plan can help. Permission, busy and security failures are final. */
+export function micErrorAllowsFallback(error: unknown): boolean {
+  const name = (error as { name?: string } | null)?.name ?? "";
+  return name === "OverconstrainedError" || name === "ConstraintNotSatisfiedError" || name === "NotFoundError" || name === "DevicesNotFoundError";
+}
+
+export type OpenedMicrophone = {
+  stream: MediaStream;
+  /** the device the track actually came from, when the browser reports it */
+  deviceId: string | null;
+  /** a specific device was requested but the track came from a different one (or a default attempt won) */
+  fellBack: boolean;
+  via: MicAttemptVia;
+};
+
+export async function openMicrophoneDetailed(quality: MediaTrackConstraints, id = savedMicId(), devices = navigator.mediaDevices): Promise<OpenedMicrophone> {
   if (!devices || typeof devices.getUserMedia !== "function") {
     throw new DOMException("getUserMedia is not available in this browser.", "NotSupportedError");
   }
   const explicit = Boolean(id && id !== "default");
-  const source: MediaTrackConstraints = explicit ? { deviceId: { exact: id } } : {};
-  const request = (audio: MediaTrackConstraints | true) => devices.getUserMedia({ audio });
-  let stream: MediaStream;
-  try {
-    stream = await request(explicit ? { ...quality, ...source } : { ...quality });
-  } catch (error) {
-    const e = error as DOMException & { constraint?: string };
-    // Only constraint failures are worth a retry, and only by dropping the
-    // fancy quality asks — never the caller's chosen source. With an explicit
-    // device, a deviceId failure (or a permission/device error) is final:
-    // silently falling back to the built-in mic would record from the wrong
-    // input. With the default input, plain { audio: true } is the last try.
-    if (e?.name !== "OverconstrainedError" || e.constraint === "deviceId" || !Object.keys(quality).length) throw error;
+  const plan = micAttemptPlan(quality, id);
+  let lastError: unknown = null;
+  for (const attempt of plan) {
+    let stream: MediaStream;
     try {
-      stream = await request(explicit ? source : true);
-    } catch {
-      throw error;
+      stream = await devices.getUserMedia({ audio: attempt.audio });
+    } catch (error) {
+      lastError = error;
+      if (!micErrorAllowsFallback(error)) throw error;
+      continue;
     }
+    const track = stream.getAudioTracks()[0];
+    if (!track) {
+      // a stream with no audio track is a failed open, not a microphone
+      stream.getTracks().forEach((t) => t.stop());
+      lastError = new DOMException("The microphone returned no audio track.", "NotFoundError");
+      continue;
+    }
+    const actual = track.getSettings?.().deviceId || null;
+    // A track reporting a DIFFERENT concrete device than the selected one
+    // means the browser routed us elsewhere (the selected device is gone
+    // or asleep): accept the working mic and report the fallback instead
+    // of killing a live track, which is what pre-1.61.0 did on iPhone.
+    const fellBack = attempt.via === "default" || attempt.via === "default-plain" ? explicit : explicit && !!actual && actual !== id;
+    return { stream, deviceId: actual, fellBack, via: attempt.via };
   }
-  const track = stream.getAudioTracks()[0];
-  const actual = track?.getSettings?.().deviceId;
-  // Some webviews ignore exact deviceId. The "communications" alias may resolve to a physical ID.
-  if (!track || (source.deviceId && id !== "communications" && actual && actual !== id)) {
-    stream.getTracks().forEach(t => t.stop());
-    throw new DOMException("The selected microphone is unavailable.", "NotFoundError");
-  }
-  return stream;
+  throw lastError ?? new DOMException("The selected microphone is unavailable.", "NotFoundError");
+}
+
+export async function openMicrophone(quality: MediaTrackConstraints, id = savedMicId(), devices = navigator.mediaDevices) {
+  return (await openMicrophoneDetailed(quality, id, devices)).stream;
 }

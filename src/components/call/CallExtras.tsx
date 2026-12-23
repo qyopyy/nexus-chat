@@ -107,7 +107,6 @@ export function CallStatusChips() {
   const stereo = useCall((s) => s.settings.stereoStudio);
   const fx = useCall((s) => s.settings.voiceFx);
   const fxModel = useCall((s) => s.settings.voiceFxModel);
-  const founderInCall = useCall((s) => s.founderInCall);
   const pingCfg = usePingSim((s) => s.config);
   const whisper = useCall((s) => !!s.settings.whisper);
   const model = useCall((s) => s.voiceModel);
@@ -173,14 +172,6 @@ export function CallStatusChips() {
       {fxModel && fxModel !== "off" && (
         <span className="shrink-0 rounded-full bg-[#a855f7]/30 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-white/90" title="Voice FX model">
           FX · {voiceFxModel(fxModel).label}
-        </span>
-      )}
-      {founderInCall && (
-        <span
-          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f0b232]/25 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[#f0b232]"
-          title="A founder is in this call: they can hear participants even while those participants are muted. Nobody else can."
-        >
-          <Ear className="size-3" /> Founder listen-in active
         </span>
       )}
       {myPingTest && (

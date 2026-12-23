@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { MAX_SCREEN_VOLUME, clampScreenVolume, peerAudioGains, screenShareGain } from "./screenVolume.ts";
 
 const base = {
-  viewerRank: 0,
   participantMuted: false,
   localMuted: false,
   userVolume: 1,
@@ -57,11 +56,13 @@ test("voice gain is independent of the screen volume and screen mute", () => {
   assert.equal(c.screen, 1);
 });
 
-test("deafen silences the share; founder listen-in does not leak into the share gain", () => {
+test("deafen silences the share; a participant's own mute is absolute for everyone", () => {
   const a = peerAudioGains({ ...base, deafened: true });
   assert.equal(a.screen, 0);
-  // founder hearing a muted participant's mic (listen-in) is a voice-only rule
-  const b = peerAudioGains({ ...base, viewerRank: 5, participantMuted: true });
-  assert.equal(b.voice, 1);
+  // mute is absolute (founder listen-in removed in 1.61.0): a muted
+  // participant's mic gain is 0 no matter who is listening, while their
+  // screen-share audio keeps its own independent gain
+  const b = peerAudioGains({ ...base, participantMuted: true });
+  assert.equal(b.voice, 0);
   assert.equal(b.screen, 1);
 });
