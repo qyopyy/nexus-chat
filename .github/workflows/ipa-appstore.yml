@@ -92,6 +92,16 @@ jobs:
           PROFILE_NAME=$(plutil -extract Name raw "$RUNNER_TEMP/profile.plist")
           PROFILE_APP_ID=$(plutil -extract Entitlements.application-identifier raw "$RUNNER_TEMP/profile.plist" 2>/dev/null || true)
           echo "Provisioning profile UUID=$PROFILE_UUID name=$PROFILE_NAME appId=$PROFILE_APP_ID"
+          # The profile is the source of truth for the team: Xcode matches
+          # profiles by (team, name), and a stale APPLE_TEAM_ID secret that
+          # names a different team makes Archive fail with "No profile for
+          # team ... matching ... found" even though the profile is installed.
+          PROFILE_TEAM=$(plutil -extract TeamIdentifier.0 raw "$RUNNER_TEMP/profile.plist" 2>/dev/null || true)
+          echo "Provisioning profile team=$PROFILE_TEAM (APPLE_TEAM_ID secret: $TEAM_ID)"
+          if [ -n "$PROFILE_TEAM" ] && [ "$PROFILE_TEAM" != "$TEAM_ID" ]; then
+            echo "::warning::APPLE_TEAM_ID secret does not match the provisioning profile's team — using the profile's team ($PROFILE_TEAM) for the rest of this job."
+            echo "TEAM_ID=$PROFILE_TEAM" >> "$GITHUB_ENV"
+          fi
           case "$PROFILE_APP_ID" in
             *"$BUNDLE_ID"|*"$BUNDLE_ID") ;;
             *)
