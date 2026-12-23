@@ -6,8 +6,20 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.66.0",
+  version: "1.68.0",
   items: [
+    {
+      title: "Drive goes Vibely: black, violet, big covers 🎧",
+      body: "Nexus Drive has a new default look, modelled on the Vibely music app: pure black, violet accents, pill filters (All / Folders / Audio / Images / Videos / Documents / Shared / Starred), two-column cards with big rounded covers, and folders that open like projects — big cover, track count + total duration, a white Play pill. The now-playing screen is the same style: huge cover, thin progress bar, big white play button. A floating violet + opens the create sheet (New Folder, Upload Files, Upload Folder, Auto-sort) and a dark circle bottom-right tracks live transfers. Every existing Drive power is still there — auto-sort, share links + expiry, email-a-copy, realtime sync, covers, ⋯ menus — and the other themes (Cyberpunk Vice and friends) stay selectable in Drive Settings.",
+    },
+    {
+      title: "Lyrics in Drive, powered by the Genius engine 🎤",
+      body: "Audio tracks in Drive now get a Lyrics section in the player. Nexus finds the words from a .lrc file sitting next to the track, from lyrics embedded in the file itself, from your own Genius profile songs when artist + title match, or from lyrics you paste once (kept on your device). Synced lyrics highlight line by line while the song plays, karaoke-style, and tapping a line jumps to it. No new external service was added — this runs on the same lyrics engine as the Genius pages and karaoke rooms, and playback never waits on a lookup.",
+    },
+    {
+      title: "Unlimited Drive storage + an admin storage manager 🗄️",
+      body: "Drive storage is becoming unlimited: the app now shows your real usage ('X GB used · Unlimited') with a segmented by-kind bar, and per-user limits remain available to founders/admins as overrides. The server-side flip (default quota → unlimited) ships as a database migration that is applied with Martin's approval — until then the old default still applies server-side and the Admin → Storage manager says so plainly. That manager is new and complete: platform totals, files by kind, per-user quotas with last-activity, the 50 largest files, and an orphan scan with guarded, audit-logged cleanup.",
+    },
     {
       title: "Wump navigation levels up: voice prompts, alternatives, multi-stop 🧭",
       body: "Directions in Wump grew up. Turn on voice prompts (speaker button on the route card, off by default) and your phone speaks the turns out loud as you drive. Car routes now offer up to 3 alternatives with time/distance comparison — tap one to swap. Avoid tolls / avoid highways toggles are on the route card (where the routing engine can't exclude roads, Wump says so honestly instead of pretending). Build trips with up to 4 stops — reorder them with the arrows, remove them, and the totals update. Share ETA sends your arrival time and destination into any chat, and Group destination drops a shared meetup pin for a whole Wump group at once.",

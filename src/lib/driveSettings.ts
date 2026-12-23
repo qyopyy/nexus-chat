@@ -4,7 +4,7 @@
 // CSS-variable overrides (see globals.css `[data-drive-theme=...]`), never
 // the rest of Nexus.
 
-export type DriveThemeId = "proton" | "vice" | "midnight" | "app";
+export type DriveThemeId = "vibely" | "proton" | "vice" | "midnight" | "app";
 export type DriveView = "list" | "grid";
 
 export type DriveSettings = {
@@ -26,7 +26,7 @@ export const DRIVE_VIEW_KEY = "nexus.drive.view.v1";
 export const DRIVE_AUTOSORT_KEY = "nexus.drive.autosort.v1";
 
 export const DEFAULT_DRIVE_SETTINGS: DriveSettings = {
-  theme: "proton",
+  theme: "vibely",
   defaultView: "list",
   autoSort: true,
   defaultFolder: "",
@@ -34,7 +34,8 @@ export const DEFAULT_DRIVE_SETTINGS: DriveSettings = {
 };
 
 export const DRIVE_THEMES: { id: DriveThemeId; label: string; blurb: string; swatches: [string, string, string] }[] = [
-  { id: "proton", label: "Proton Clean", blurb: "The calm default — neutral dark, sky-blue accent.", swatches: ["#313338", "#2b2d31", "#2aabee"] },
+  { id: "vibely", label: "Vibely", blurb: "Pure black, violet accent, big cover cards — the music-app look. The new default.", swatches: ["#000000", "#1c1c1e", "#7c5cff"] },
+  { id: "proton", label: "Proton Clean", blurb: "Calm and neutral — dark grey, sky-blue accent.", swatches: ["#313338", "#2b2d31", "#2aabee"] },
   { id: "vice", label: "Cyberpunk Vice", blurb: "Futuristic neon — hot pink and cyan glow over deep violet glass.", swatches: ["#160330", "#ff2bd6", "#00e5ff"] },
   { id: "midnight", label: "Midnight Neon", blurb: "Deep space blue with an electric indigo-cyan accent.", swatches: ["#040b1f", "#38bdf8", "#818cf8"] },
   { id: "app", label: "Follow app theme", blurb: "Use whatever theme Nexus itself is wearing.", swatches: ["#5865f2", "#949ba4", "#dbdee1"] },
@@ -73,3 +74,19 @@ export const driveThemeAttr = (theme: DriveThemeId): string | undefined => (them
 
 /** Glow effects calm down when the user prefers reduced motion or Data Saver is on. */
 export const driveCalm = (opts: { reduceMotion?: boolean; dataSaver?: boolean }): boolean => !!(opts.reduceMotion || opts.dataSaver);
+
+/** localStorage flag for the one-time Vibely-default migration below. */
+export const DRIVE_VIBELY_MIGRATION_KEY = "nexus.drive.vibely-default.v1";
+
+/**
+ * Vibely became the Drive default in 1.68.0. A stored record whose theme is
+ * still "proton" (the pre-1.68 default) was in almost every case never an
+ * explicit pick — any unrelated settings write persisted the whole record,
+ * default included. Move exactly those records to "vibely", once, and leave
+ * every deliberate pick (vice / midnight / app, and proton chosen after the
+ * migration ran) untouched. Pure: the store owns the flag + persistence.
+ */
+export function migrateDriveDefaultTheme(s: DriveSettings, alreadyMigrated: boolean): { settings: DriveSettings; changed: boolean } {
+  if (alreadyMigrated || s.theme !== "proton") return { settings: s, changed: false };
+  return { settings: { ...s, theme: "vibely" }, changed: true };
+}

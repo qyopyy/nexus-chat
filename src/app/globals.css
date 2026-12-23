@@ -111,6 +111,22 @@
   --color-txt: #fdf4ff; --color-sub: #e3c8f5; --color-faint: #a97fc4;
   --color-accent: #ff2bd6; --color-accent-2: #00e5ff;
 }
+/* Vibely (1.68.0) — pure black, one violet accent, dark-grey surfaces.
+   Menu/input tokens are re-pointed too: Drive rows and fields sit on them. */
+[data-drive-theme="vibely"] {
+  --color-chat: #000000; --color-side: #000000; --color-panel: #1c1c1e;
+  --color-menu: #131315; --color-input: #1c1c1e;
+  --color-hover: #2c2c2e; --color-active: #3a3a3c; --color-line: rgba(255,255,255,.09);
+  --color-txt: #ffffff; --color-sub: #a7a7ad; --color-faint: #6e6e73;
+  --color-accent: #7c5cff; --color-accent-2: #5a3ee0;
+}
+.drive-scope[data-drive-theme="vibely"] {
+  background: #000000;
+}
+.drive-scope[data-drive-theme="vibely"] .bg-accent,
+[data-drive-theme="vibely"] .bg-accent {
+  box-shadow: 0 6px 22px rgba(124,92,255,.38);
+}
 .drive-scope[data-drive-theme="midnight"] {
   background: radial-gradient(120% 90% at 85% -10%, #16224a 0%, transparent 55%), radial-gradient(100% 80% at 0% 110%, #0b2a4a 0%, transparent 50%), var(--color-side);
 }

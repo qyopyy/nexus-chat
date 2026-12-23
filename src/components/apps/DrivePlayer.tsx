@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, FileText, Gauge, Maximize2, Repeat, Share2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileText, Gauge, Maximize2, Pause, Play, Repeat, Share2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { fmtBytes, type VaultFile } from "@/lib/protect";
 import { isHls, isLossless, playableKind } from "@/lib/driveFolders";
 import { offlineUrl } from "@/lib/driveOffline";
+import { parseTrackIdentity } from "@/lib/driveLyrics";
+import { DriveLyrics } from "@/components/drive/DriveLyrics";
 
 import DrivePhotoPresets from "./DrivePhotoPresets";
 
@@ -45,7 +47,7 @@ const clock = (s: number) => {
  * Streams straight from storage: the browser asks for byte ranges, so playback starts at once and
  * seeking works without downloading the whole file. If the file is kept offline, that copy is played instead.
  */
-export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy, coverUrl }: { item: PlayItem; list: VaultFile[]; onPick: (f: VaultFile) => void; onClose: () => void; onShare?: (f: VaultFile) => void; onSavedCopy: (f: VaultFile) => void; /** cover art for audio files (Drive cover sidecar, 1.57.0) */ coverUrl?: string | null }) {
+export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy, coverUrl, allFiles }: { item: PlayItem; list: VaultFile[]; onPick: (f: VaultFile) => void; onClose: () => void; onShare?: (f: VaultFile) => void; onSavedCopy: (f: VaultFile) => void; /** cover art for audio files (Drive cover sidecar, 1.57.0) */ coverUrl?: string | null; /** every Drive file (lyrics sidecar lookup); defaults to the play queue */ allFiles?: VaultFile[] }) {
   const f = item.kind === "file" ? item.f : null;
   const name = item.kind === "file" ? item.f.title?.trim() || item.f.name : item.name;
   const media = item.kind === "file" ? playableKind(item.f.name, item.f.mime) : item.media;
@@ -55,6 +57,7 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
   const [err, setErr] = useState("");
   const [speed, setSpeed] = useState(1);
   const [loop, setLoop] = useState(false);
+  const [playing, setPlaying] = useState(false);
   const [t, setT] = useState({ cur: 0, dur: 0, buf: 0 });
   const el = useRef<HTMLVideoElement & HTMLAudioElement>(null);
   const lastSave = useRef(0);
@@ -151,7 +154,7 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
 
   return (
     <div className="fixed inset-0 z-[75] flex items-center justify-center bg-black/85 p-2 sm:p-6" onClick={onClose} role="dialog" aria-label={`Playing ${name}`}>
-      <div className="flex max-h-full w-full max-w-4xl flex-col gap-2 text-white" onClick={(e) => e.stopPropagation()}>
+      <div className="flex max-h-full w-full max-w-4xl flex-col gap-2 overflow-y-auto text-white" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <div className="truncate font-semibold" data-testid="player-title">{name}</div>
@@ -203,33 +206,126 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
                   onError={() => setErr(`Your browser can't play this file as is${f ? " (" + (f.mime || f.name.split(".").pop()) + ")" : ""}. Download it to open in another player.`)}
                 />
               ) : (
-                <div className="rounded-2xl bg-white/5 p-4">
-                  {coverUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={coverUrl} alt={`Cover art for ${name}`} className="mx-auto mb-3 aspect-square max-h-64 rounded-xl object-cover" />
-                  ) : (
-                    <div className="mb-3 grid h-28 place-items-center rounded-xl bg-gradient-to-br from-fuchsia-600/40 to-indigo-700/40 text-5xl">🎧</div>
-                  )}
+                <div className="rounded-3xl bg-white/5 p-4 sm:p-5">
+                  {/* Vibely now-playing (1.68.0): huge cover, thin progress, big
+                      white play circle — the <audio> element stays mounted
+                      (hidden) and every control drives it directly. */}
                   <audio
                     key={src}
                     ref={el}
                     src={src}
-                    controls
                     autoPlay
                     loop={loop}
                     preload="metadata"
-                    className="w-full"
+                    className="hidden"
                     onLoadedMetadata={onLoaded}
                     onTimeUpdate={onTime}
                     onProgress={onTime}
-                    onEnded={onEnded}
+                    onEnded={() => {
+                      setPlaying(false);
+                      onEnded();
+                    }}
+                    onPlay={() => setPlaying(true)}
+                    onPause={() => setPlaying(false)}
                     onError={() => setErr(`Your browser can't play this file as is${f ? " (" + (f.mime || f.name.split(".").pop()) + ")" : ""}. Download it to open in another player.`)}
                   />
+                  {coverUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={coverUrl} alt={`Cover art for ${name}`} className="mx-auto aspect-square w-full max-w-[300px] rounded-3xl object-cover shadow-2xl" />
+                  ) : (
+                    <div className="mx-auto grid aspect-square w-full max-w-[300px] place-items-center rounded-3xl bg-gradient-to-br from-[#7c5cff]/70 via-[#3a2a7a]/60 to-black text-7xl shadow-2xl">🎧</div>
+                  )}
+                  <div className="mx-auto mt-5 w-full max-w-[430px]">
+                    <div className="truncate text-lg font-bold" data-testid="player-track-title">
+                      {f ? parseTrackIdentity(f).title || name : name}
+                    </div>
+                    <div className="truncate text-sm text-white/55">{f ? parseTrackIdentity(f).artist || "Nexus Drive" : "Streaming link"}</div>
+                    <div
+                      className="group relative mt-4 h-4 cursor-pointer"
+                      role="slider"
+                      aria-label="Seek"
+                      aria-valuemin={0}
+                      aria-valuemax={Math.round(t.dur)}
+                      aria-valuenow={Math.round(t.cur)}
+                      onClick={(e) => {
+                        const m = el.current;
+                        if (!m || !t.dur) return;
+                        const r = e.currentTarget.getBoundingClientRect();
+                        m.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * t.dur;
+                      }}
+                    >
+                      <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-white/15">
+                        <div className="absolute inset-y-0 left-0 rounded-full bg-white/25" style={{ width: `${t.dur ? Math.min(100, (t.buf / t.dur) * 100) : 0}%` }} />
+                        <div className="absolute inset-y-0 left-0 rounded-full bg-[#7c5cff]" style={{ width: `${t.dur ? Math.min(100, (t.cur / t.dur) * 100) : 0}%` }} />
+                      </div>
+                    </div>
+                    <div className="flex justify-between text-[11px] tabular-nums text-white/50">
+                      <span data-testid="player-time">{clock(t.cur)}</span>
+                      <span>{clock(t.dur)}</span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-center gap-5">
+                      <button
+                        onClick={() => step(-1)}
+                        disabled={idx <= 0}
+                        className="grid size-11 place-items-center rounded-full bg-white/10 disabled:opacity-30"
+                        aria-label="Previous"
+                      >
+                        <ChevronLeft className="size-5" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          const m = el.current;
+                          if (!m) return;
+                          if (m.paused) void m.play().catch(() => undefined);
+                          else m.pause();
+                        }}
+                        className="grid size-16 place-items-center rounded-full bg-white text-black shadow-xl transition-transform hover:scale-105"
+                        aria-label={playing ? "Pause" : "Play"}
+                      >
+                        {playing ? <Pause className="size-7 fill-current" /> : <Play className="ml-1 size-7 fill-current" />}
+                      </button>
+                      <button
+                        onClick={() => step(1)}
+                        disabled={idx < 0 || idx >= list.length - 1}
+                        className="grid size-11 place-items-center rounded-full bg-white/10 disabled:opacity-30"
+                        aria-label="Next"
+                      >
+                        <ChevronRight className="size-5" />
+                      </button>
+                    </div>
+                    <div className="mt-3 flex items-center justify-center gap-2 text-xs">
+                      <label className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1.5">
+                        <Gauge className="size-3.5" />
+                        <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="bg-transparent text-xs font-semibold outline-none" aria-label="Speed">
+                          {SPEEDS.map((s) => (
+                            <option key={s} value={s} className="text-black">
+                              {s}×
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button onClick={() => setLoop((l) => !l)} aria-pressed={loop} aria-label="Repeat" className={cn("grid size-8 place-items-center rounded-full", loop ? "bg-[#7c5cff]" : "bg-white/10")}>
+                        <Repeat className="size-4" />
+                      </button>
+                    </div>
+                  </div>
+                  {f && (
+                    <DriveLyrics
+                      f={f}
+                      allFiles={allFiles ?? list}
+                      currentTime={t.cur}
+                      onSeek={(sec) => {
+                        const m = el.current;
+                        if (m) m.currentTime = sec;
+                      }}
+                    />
+                  )}
                 </div>
               )
             ) : (
               <div className="grid h-40 place-items-center rounded-2xl bg-white/5 text-sm text-white/70">Opening…</div>
             )}
+            {media === "video" && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="tabular-nums text-white/70" data-testid="player-time">
                 {clock(t.cur)} / {clock(t.dur)}
@@ -265,7 +361,8 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
                 </button>
               )}
             </div>
-            <p className="hidden text-[11px] text-white/40 sm:block">Space play/pause · ← → seek 5 s · M mute · F full screen</p>
+            )}
+            {media === "video" && <p className="hidden text-[11px] text-white/40 sm:block">Space play/pause · ← → seek 5 s · M mute · F full screen</p>}
           </>
         ) : media === "image" && src && f ? (
           /\.gif$/i.test(f.name) || f.mime === "image/gif" ? (

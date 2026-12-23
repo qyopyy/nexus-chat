@@ -11,6 +11,8 @@ import {
   DRIVE_AUTOSORT_KEY,
   DRIVE_SETTINGS_KEY,
   DRIVE_VIEW_KEY,
+  DRIVE_VIBELY_MIGRATION_KEY,
+  migrateDriveDefaultTheme,
   parseDriveSettings,
   serializeDriveSettings,
   type DriveSettings,
@@ -18,10 +20,20 @@ import {
 
 function load(): DriveSettings {
   try {
-    return parseDriveSettings(localStorage.getItem(DRIVE_SETTINGS_KEY), {
+    const parsed = parseDriveSettings(localStorage.getItem(DRIVE_SETTINGS_KEY), {
       view: localStorage.getItem(DRIVE_VIEW_KEY),
       autoSort: localStorage.getItem(DRIVE_AUTOSORT_KEY),
     });
+    // One-time: records still on the pre-1.68 default theme ("proton") move
+    // to Vibely, the new default — deliberate picks are never touched.
+    const { settings, changed } = migrateDriveDefaultTheme(parsed, localStorage.getItem(DRIVE_VIBELY_MIGRATION_KEY) === "1");
+    try {
+      localStorage.setItem(DRIVE_VIBELY_MIGRATION_KEY, "1");
+      if (changed) localStorage.setItem(DRIVE_SETTINGS_KEY, serializeDriveSettings(settings));
+    } catch {
+      /* private mode: the migration simply re-runs next launch */
+    }
+    return settings;
   } catch {
     return DEFAULT_DRIVE_SETTINGS;
   }
