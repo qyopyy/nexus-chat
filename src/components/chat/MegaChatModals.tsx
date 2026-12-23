@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, MoonStar, Search, Users } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import Avatar from "@/components/ui/Avatar";
-import { useApp, openProfileCard, findChannel, toast } from "@/store/app";
+import { useApp, openProfileCard, toast } from "@/store/app";
 import { useChat } from "@/store/chat";
 import {
   diffCounts,
@@ -13,6 +13,7 @@ import {
   jumpTargetForDate,
   loadEditHistory,
   loadQuietHours,
+  memberIdsForConversation,
   messageDays,
   recordEditVersion,
   saveEditHistory,
@@ -274,15 +275,17 @@ export function QuietHoursChip({ conversationId }: { conversationId: string }) {
 export function MemberSearchModal({ conversationId, open, onClose }: { conversationId: string; open: boolean; onClose: () => void }) {
   const profiles = useApp((s) => s.profiles);
   const [query, setQuery] = useState("");
-  const memberIds = useApp((s) => {
-    const channel = findChannel(s, conversationId);
-    if (channel?.space_id) return (s.spaceMembers[channel.space_id] ?? []).map((m) => m.user_id);
-    const chat = s.chatList.find((c) => c.id === conversationId);
-    const ids = new Set<string>();
-    if (chat?.other_user_id) ids.add(chat.other_user_id);
-    for (const id of Object.keys(useChat.getState().reads)) ids.add(id);
-    return [...ids];
-  });
+  // Stable slices + useMemo (1.64.0): the old selector fabricated a fresh
+  // array on every snapshot read (`.map()` / `[...ids]`), which loops
+  // useSyncExternalStore into React error #185 — see memberIdsForConversation.
+  const channels = useApp((s) => s.channels);
+  const spaceMembers = useApp((s) => s.spaceMembers);
+  const chatList = useApp((s) => s.chatList);
+  const reads = useChat((s) => s.reads);
+  const memberIds = useMemo(
+    () => memberIdsForConversation({ channels, spaceMembers, chatList }, conversationId, Object.keys(reads)),
+    [channels, spaceMembers, chatList, reads, conversationId],
+  );
   if (!open) return null;
   const needle = query.trim().toLowerCase();
   const visible = memberIds.filter((id) => {

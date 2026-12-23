@@ -113,6 +113,15 @@ def main() -> int:
             print(f"ERROR: missing {key}", file=sys.stderr)
             return 1
         print(f"OK {key}")
+    # Background audio is what keeps voice calls audible when the app is
+    # backgrounded (1.64.0) — fail the build loudly if the modes ever go
+    # missing instead of shipping an IPA whose calls go silent.
+    modes = list(data.get("UIBackgroundModes") or [])
+    for mode in ("audio", "voip"):
+        if mode not in modes:
+            print(f"ERROR: UIBackgroundModes missing {mode}", file=sys.stderr)
+            return 1
+        print(f"OK UIBackgroundModes:{mode}")
     return 0
 
 

@@ -232,7 +232,11 @@ export default function TeamsApp({ onBack, mobile }: { onBack: () => void; mobil
 function TeamDetail({ team, onSelect }: { team: Team; onSelect: (id: string | null) => void }) {
   const me = useApp((s) => s.userId);
   const profiles = useApp((s) => s.profiles);
-  const members = useTeams((s) => s.members.filter((m) => m.teamId === team.id));
+  // Stable slice + useMemo (1.64.0): filtering inside the selector minted
+  // a fresh array per snapshot read, which loops useSyncExternalStore
+  // into React error #185 (same family as the 1.58.1 Settings crash).
+  const allMembers = useTeams((s) => s.members);
+  const members = useMemo(() => allMembers.filter((m) => m.teamId === team.id), [allMembers, team.id]);
   const myRole = teamRoleOf(useTeams.getState().members, team.id, me);
   const staff = canTeam(myRole, "invite");
   const [ann, setAnn] = useState(team.announcement ?? "");
