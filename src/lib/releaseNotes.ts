@@ -6,8 +6,20 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.58.1",
+  version: "1.59.0",
   items: [
+    {
+      title: "Build your own bots in Nexus AI 🤖",
+      body: "Apps → Nexus AI → Bots is a Bot Builder: name a bot, pick an emoji, and give it rules made of blocks — a trigger (a keyword, a !command, an every-N-minutes schedule, or a member joining) plus an action (a template reply using {user}, {message}, {time} and {random:a|b}, a poll, a reminder, a dice roll, a coin flip, or app info). A Script mode shows the exact same rules as editable text with a strict validator and line-by-line errors. Bots are declarative automations, NOT executable code — there is no JavaScript, no eval and no network access for bots, ever, which is what makes them safe to share. Test everything in the built-in playground (with the real 3-second rate limit and loop guard: bots never answer other bots or themselves), let enabled bots answer in your Nexus AI chat with the BOT badge, and share bots with a [bot:…] code — imports arrive switched off in the sandbox and are re-validated from scratch. Bots are kept on your device; server scope can be configured for servers you admin, and the builder says plainly that automatic in-channel replies aren't live yet.",
+    },
+    {
+      title: "Report bugs & send updates through Nexus AI 🐛💡",
+      body: "Nexus AI grew an “Updates & issues” tab. “Report an issue” files a real bug ticket — what happened, what you expected, which surface — straight into the team's support queue; “Send an update” sends feature ideas and suggestions the same way, tagged as Nexus AI updates. “Check issues” shows the live app status read from the health check at that moment, the latest release notes, and your own submissions with their ticket numbers, kept on your device. Asking Nexus AI (or the Guide) “how do I report a bug?” now routes straight here.",
+    },
+    {
+      title: "Crash-proofing: one broken panel can't take Nexus down 🛡️",
+      body: "A bug sweep found the real structural weakness behind full-screen crashes: dialogs like Settings rendered with no error boundary above them, so a single throw inside a panel unmounted the entire app into the “Something went wrong” screen. Modals now sit behind a boundary (closing the dialog clears the crash), every Settings section has its own boundary that revives when you switch section, and the sidebar widgets are isolated too. The sweep also audited Settings, the profile card, Drive menus and sheets, the Genius editor and viewer, call UI and widgets for the React #185 loop family (set-state-in-render, unstable effect dependencies, fresh-object store selectors) — no other live instances were found — and fixed a stale hard-coded version string in Settings that still said 1.51.0.",
+    },
     {
       title: "Hotfix: Account Settings crash on new accounts fixed 🛠️",
       body: "Opening Settings → My Account on a brand-new account could crash the app with a React error (#185). The Genius editor read your badge list through a store selector that invented a brand-new empty list on every check for anyone who hasn't earned a badge yet — the app read that as “something changed” over and over and spun until it gave up. The selector now returns one shared, stable empty list (the same fix was applied to three other spots with the same pattern: Wump profile links, server templates and the Who-reacted panel). Every Settings tab was also audited end to end: the Welcome screen hints no longer claim it's off by default (it's on), the version shown under About & legal is the real one again, and the Genius lyric editor's buttons wrap properly on small phones. If you hit the “Something went wrong” screen, this update is the cure — no action needed on your side.",

@@ -8,6 +8,7 @@ import { fetchBotBySlug, installBotToSpace, type BotCard, type SystemBotKey } fr
 import { inviteLink } from "@/lib/spaceExtras";
 import { cn } from "@/lib/utils";
 import Modal, { Button } from "@/components/ui/Modal";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import Avatar from "@/components/ui/Avatar";
 import { lazyHub } from "@/components/ui/lazyHub";
 
@@ -19,6 +20,19 @@ const DiscoverModal = lazyHub(() => import("@/components/space/DiscoverModal"));
 export default function Modals() {
   const modal = useApp((s) => s.modal);
   const arg = useApp((s) => s.modalArg);
+  // 1.58.0 bug fix: modals used to render with NO error boundary anywhere
+  // above them, so one throw inside Settings/Premium/Discover unmounted
+  // the whole app into src/app/error.tsx ("Something went wrong" full
+  // screen — the new-account Settings crash). A modal crash now shows the
+  // boundary card and closing the modal clears it.
+  return (
+    <ErrorBoundary label={modal ? `The ${modal} dialog` : "Dialog"} resetKey={`${modal ?? ""}:${arg ?? ""}`} onReset={() => closeModal()}>
+      <ModalSwitch modal={modal} arg={arg} />
+    </ErrorBoundary>
+  );
+}
+
+function ModalSwitch({ modal, arg }: { modal: string | null; arg: string | null }) {
   switch (modal) {
     case "settings":
       return <SettingsModal initial={arg} />;

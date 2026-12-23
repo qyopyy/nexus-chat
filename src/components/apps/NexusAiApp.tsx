@@ -6,32 +6,64 @@ import { ArrowLeft, ArrowUp, Bot, Sparkles, Trash2 } from "lucide-react";
 import { openModal, useApp, type ModalKind } from "@/store/app";
 import { placeForGuide, type GuideAction } from "@/lib/guideIndex";
 import { AI_STARTER_CHIPS, answerAi, type AiAction, type AiReply } from "@/lib/nexusAi";
+import { evaluateBot, loadBots, type BotOutput } from "@/lib/aiBots";
+import type { SubmissionKind } from "@/lib/aiSubmissions";
 import { roleRank } from "@/lib/theme";
 import { sendCommand } from "@/lib/phoneLink";
 import { myDevices } from "@/lib/locator";
 import { newestHandset } from "@/lib/phonePlugins";
 import { cn } from "@/lib/utils";
+import BotsBuilder from "./BotsBuilder";
+import AiHelpPanel from "./AiHelpPanel";
 
-type Msg = { id: number; from: "me" | "ai"; text: string; reply?: AiReply };
+type Msg = { id: number; from: "me" | "ai" | "bot"; text: string; reply?: AiReply; botName?: string; botEmoji?: string; poll?: { question: string; options: string[] } };
 
 const GREETING =
-  "Hi, I'm Nexus AI — I run right here on your device, using Nexus's built-in guide knowledge (no external AI service is connected). Ask where anything lives, or try a command like “open games”, “start focus timer”, “create a poll” or “search messages for …”.";
+  "Hi, I'm Nexus AI — I run right here on your device, using Nexus's built-in guide knowledge (no external AI service is connected). Ask where anything lives, or try “open games”, “create a poll”, “report a bug”, “send an update”, “check issues” — or build your own bot in the Bots tab.";
 
 export default function NexusAiApp({ onBack, onOpenTool }: { onBack: () => void; onOpenTool?: (tool: string) => void }) {
   const router = useRouter();
   const staff = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null) >= 2);
+  const myId = useApp((s) => s.userId);
+  const myName = useApp((s) => (s.userId ? (s.profiles[s.userId]?.display_name ?? s.profiles[s.userId]?.username ?? "") : ""));
   const conversationId = useApp((s) => s.conversationId);
+  const [tab, setTab] = useState<"chat" | "bots" | "help">("chat");
+  const [helpKind, setHelpKind] = useState<SubmissionKind>("bug");
   const [msgs, setMsgs] = useState<Msg[]>([{ id: 0, from: "ai", text: GREETING, reply: { kind: "chat", text: "", actions: [], chips: AI_STARTER_CHIPS } }]);
   const [text, setText] = useState("");
   const [typing, setTyping] = useState(false);
   const seq = useRef(1);
   const end = useRef<HTMLDivElement>(null);
+  const botEngine = useRef(new Map<string, { lastAt: number }>());
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end", behavior: "smooth" });
   }, [msgs, typing]);
 
   const say = (from: "me" | "ai", t: string, reply?: AiReply) => setMsgs((m) => [...m.slice(-40), { id: seq.current++, from, text: t, reply }]);
+
+  const sayBot = (botName: string, botEmoji: string, out: BotOutput) => {
+    if (out.kind === "poll") setMsgs((m) => [...m.slice(-40), { id: seq.current++, from: "bot", text: "", botName, botEmoji, poll: { question: out.question, options: out.options } }]);
+    else if (out.kind === "remind") sayBotText(botName, botEmoji, `⏰ Reminder set for ${out.minutes}m: ${out.text}`);
+    else sayBotText(botName, botEmoji, out.text);
+  };
+  const sayBotText = (botName: string, botEmoji: string, t: string) => setMsgs((m) => [...m.slice(-40), { id: seq.current++, from: "bot" as const, text: t, botName, botEmoji }]);
+
+  /** Enabled sandbox bots get first shot at a message — the real engine,
+   *  loop guard + 3s rate limit included. Returns true when a bot answered. */
+  const runBots = (t: string): boolean => {
+    for (const b of loadBots()) {
+      if (!b.enabled || b.scope !== "sandbox") continue;
+      const state = botEngine.current.get(b.id) ?? { lastAt: 0 };
+      botEngine.current.set(b.id, state);
+      const out = evaluateBot(b, { text: t, authorName: myName || "You", authorIsBot: false, fromSelf: false }, state);
+      if (out) {
+        window.setTimeout(() => sayBot(b.name, b.emoji, out), 300);
+        return true;
+      }
+    }
+    return false;
+  };
 
   const runGuide = async (a: GuideAction) => {
     try {
@@ -70,6 +102,11 @@ export default function NexusAiApp({ onBack, onOpenTool }: { onBack: () => void;
     } else if (a.type === "searchMessages") {
       useApp.setState({ hub: null, mobileTab: "chats", mobileSidebar: true });
       window.setTimeout(() => window.dispatchEvent(new CustomEvent("nexus:global-search", { detail: { query: a.query } })), 60);
+    } else if (a.type === "panel") {
+      if (a.panel === "help") setHelpKind(a.label.includes("update") ? "update" : "bug");
+      setTab(a.panel);
+    } else if (a.type === "checkIssues") {
+      setTab("help");
     } else if (a.type === "createPoll") {
       if (!conversationId) {
         say("ai", "Open a chat first, then ask me again — the poll creator opens right in that chat.");
@@ -85,6 +122,9 @@ export default function NexusAiApp({ onBack, onOpenTool }: { onBack: () => void;
     if (!t || typing) return;
     say("me", t);
     setText("");
+    // A user's own sandbox bot may answer first (bots never see bot/AI
+    // messages, so they can't chain or loop — see aiBots loop guard).
+    if (runBots(t)) return;
     setTyping(true);
     window.setTimeout(() => {
       setTyping(false);
@@ -117,13 +157,61 @@ export default function NexusAiApp({ onBack, onOpenTool }: { onBack: () => void;
         </button>
       </div>
 
+      <div className="flex gap-1.5 border-b border-black/25 px-4 py-2">
+        {(
+          [
+            ["chat", "Chat"],
+            ["bots", "Bots"],
+            ["help", "Updates & issues"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setTab(id)}
+            className={cn("rounded-full px-3.5 py-1.5 text-xs font-bold transition", tab === id ? "bg-accent text-white" : "bg-black/20 text-sub hover:text-txt")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "bots" && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <BotsBuilder myName={myName} myId={myId} />
+        </div>
+      )}
+      {tab === "help" && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <AiHelpPanel myName={myName} initialKind={helpKind} />
+        </div>
+      )}
+
+      {tab === "chat" && (
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="mx-auto flex max-w-2xl flex-col gap-3">
           {msgs.map((m) => (
             <div key={m.id} className={cn("flex", m.from === "me" ? "justify-end" : "justify-start")}>
               <div className={cn("max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap", m.from === "me" ? "bg-accent text-white" : "bg-side")}>
                 {m.from === "ai" && <Sparkles className="mr-1.5 inline size-3.5 text-accent" aria-hidden />}
-                {m.text}
+                {m.from === "bot" && (
+                  <span className="mb-1 flex items-center gap-1.5 text-xs font-bold">
+                    {m.botEmoji} {m.botName}
+                    <span className="rounded bg-accent px-1 py-px text-[9px] font-black tracking-wide text-white">BOT</span>
+                  </span>
+                )}
+                {m.poll ? (
+                  <span>
+                    📊 <b>{m.poll.question}</b>
+                    {m.poll.options.map((o) => (
+                      <span key={o} className="mt-1 block rounded-lg bg-black/25 px-2.5 py-1.5 text-xs">
+                        {o}
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  m.text
+                )}
                 {m.reply && m.reply.actions.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {m.reply.actions.map((a, i) => (
@@ -157,7 +245,9 @@ export default function NexusAiApp({ onBack, onOpenTool }: { onBack: () => void;
           <div ref={end} />
         </div>
       </div>
+      )}
 
+      {tab === "chat" && (
       <div className="border-t border-black/25 p-3 pb-safe-3">
         <div className="mx-auto flex max-w-2xl items-end gap-2">
           <textarea
@@ -185,6 +275,7 @@ export default function NexusAiApp({ onBack, onOpenTool }: { onBack: () => void;
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 }

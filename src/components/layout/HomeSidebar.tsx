@@ -4,6 +4,7 @@ import { emojiPlain } from "@/lib/customEmoji";
 import { useEffect, useMemo, useState } from "react";
 import { Bot, ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, Phone, Pin, Radio, Search, ShieldCheck, SquarePen, Users, Zap } from "lucide-react";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { useApp, openModal } from "@/store/app";
 import { usePrefs } from "@/store/prefs";
@@ -378,7 +379,10 @@ export default function HomeSidebar() {
           </button>
           {widgetsOpen && (
             <div className="px-1 pb-1">
-              <HomeWidgets />
+              {/* 1.58.0: a widget crash must not take the whole sidebar down */}
+              <ErrorBoundary label="Widgets" resetKey={widgetsOpen ? "open" : "closed"}>
+                <HomeWidgets />
+              </ErrorBoundary>
             </div>
           )}
         </div>
