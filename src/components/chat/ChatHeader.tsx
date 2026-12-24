@@ -5,7 +5,7 @@ import { TypingAnim } from "./TypingBubbles";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, CalendarDays, ChevronLeft, Clock, Download, Folder, Hash, Image as ImageIcon, Images, Languages, Mail, Maximize2, MessageSquare, MoonStar, MoreHorizontal, Music, Phone, Pin, PinOff, ScrollText, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, CalendarDays, ChevronLeft, Clock, Download, EyeOff, Folder, Hash, Image as ImageIcon, Images, Languages, Mail, Maximize2, Megaphone, MessageSquare, MoonStar, MoreHorizontal, Music, Phone, Pin, PinOff, ScrollText, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
@@ -69,6 +69,10 @@ import { typingNames } from "@/lib/megaChat";
 import { JumpToDateModal, MemberSearchModal, QuietHoursModal } from "./MegaChatModals";
 import { ThreadSummarySheet } from "./ThreadSummary";
 import { setTranslateEnabledFor, translateEnabledFor, translateSupported } from "@/lib/chatTranslate";
+import { isSeenHidden, setSeenHidden, subscribeChatPrivacy } from "@/lib/chatPrivacy";
+import { isFollowing, setFollowing, subscribeFollows } from "@/lib/announceFollow";
+import { cachedGroupPhoto, loadGroupPhoto, subscribeGroupPhotos } from "@/lib/groupPhoto";
+import GroupInfoSheet from "./GroupInfoSheet";
 
 const CallRooms = dynamic(() => import("../call/CallRooms"), { ssr: false });
 const ChatScratch = dynamic(() => import("./ChatScratch"), { ssr: false });
@@ -99,6 +103,10 @@ export default function ChatHeader({
   const [memberSearch, setMemberSearch] = useState(false);
   const [search, setSearch] = useState(false);
   const [gallery, setGallery] = useState(false);
+  const [groupInfo, setGroupInfo] = useState(false);
+  const seenHidden = useSyncExternalStore(subscribeChatPrivacy, () => isSeenHidden(conversationId), () => false);
+  const following = useSyncExternalStore(subscribeFollows, () => isFollowing(conversationId), () => false);
+  const groupPhoto = useSyncExternalStore(subscribeGroupPhotos, () => cachedGroupPhoto(conversationId), () => null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [translateOn, setTranslateOn] = useState(() => translateEnabledFor(conversationId));
   const [saved, setSaved] = useState(false);
@@ -163,6 +171,10 @@ export default function ChatHeader({
   }
 
   const canCall = kind === "dm" || kind === "group";
+
+  useEffect(() => {
+    if (kind === "group") void loadGroupPhoto(conversationId);
+  }, [kind, conversationId]);
 
   useEffect(() => {
     setWallpaperMenu(false);
@@ -334,6 +346,42 @@ export default function ChatHeader({
         void snoozeConversation(conversationId, 0).then(() => toast("Snooze ended", "success"), (error: Error) => toast(error.message, "error"));
       },
     });
+    actions.push({
+      id: "hide-seen",
+      label: seenHidden ? "My seen is hidden here" : "Hide my seen here",
+      Icon: EyeOff,
+      active: seenHidden,
+      run: () => {
+        haptic.light();
+        setSeenHidden(conversationId, !seenHidden);
+        toast(seenHidden ? "Read receipts back on in this chat" : "Your seen won't be sent in this chat anymore (this device)", "success");
+      },
+    });
+    if (kind === "group") {
+      actions.push({
+        id: "group-info",
+        label: "Group info & photo",
+        Icon: Users,
+        run: () => {
+          haptic.light();
+          setMoreMenu(false);
+          setGroupInfo(true);
+        },
+      });
+    }
+    if (channel?.is_announcement) {
+      actions.push({
+        id: "follow-announce",
+        label: following ? "Following announcements" : "Follow announcements",
+        Icon: Megaphone,
+        active: following,
+        run: () => {
+          haptic.light();
+          setFollowing(conversationId, !following);
+          toast(following ? "Unfollowed — posts stay in this server" : "Following — new posts surface on your Home sidebar", "success");
+        },
+      });
+    }
     actions.push({ id: "bots", label: "Bots & webhooks", Icon: Bot, run: () => setBots(true) });
     actions.push({
       id: "wallpaper",
@@ -416,7 +464,13 @@ export default function ChatHeader({
             <Avatar userId={chat.other_user_id} size={38} showStatus ringClass="ring-chat" />
           </button>
         ) : kind === "group" ? (
-          <Avatar name={title} color="#2aabee" size={36} />
+          <button onClick={() => setGroupInfo(true)} className="shrink-0 rounded-full active:scale-95" aria-label="Group info">
+            {groupPhoto ? (
+              <img src={groupPhoto} alt="" className="size-9 rounded-full object-cover" />
+            ) : (
+              <Avatar name={title} color="#2aabee" size={36} />
+            )}
+          </button>
         ) : kind === "voice" ? (
           <Volume2 className="size-6 text-sub" />
         ) : (
@@ -660,6 +714,7 @@ export default function ChatHeader({
       {quiet && <QuietHoursModal conversationId={conversationId} open={quiet} onClose={() => setQuiet(false)} />}
       {memberSearch && <MemberSearchModal conversationId={conversationId} open={memberSearch} onClose={() => setMemberSearch(false)} />}
       {summaryOpen && <ThreadSummarySheet conversationId={conversationId} title={title} onClose={() => setSummaryOpen(false)} />}
+      {groupInfo && <GroupInfoSheet conversationId={conversationId} title={typeof title === "string" ? title : "Group"} onClose={() => setGroupInfo(false)} />}
     </header>
   );
 }

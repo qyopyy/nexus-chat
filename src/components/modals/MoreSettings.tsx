@@ -20,6 +20,7 @@ import EncryptionSection from "./EncryptionSection";
 import { claimUsername, loadAliases, makePrimary, releaseUsername, useAliases, usernameTaken } from "@/lib/usernames";
 import { validateNewUsername } from "@/lib/friendFind";
 import { NexusCredit, copyNexusAppLink } from "@/components/ui/NexusCredit";
+import { setChatFx, useChatFx } from "@/lib/chatFx";
 import { shareAppUrl } from "@/lib/seo";
 import { MESSAGE_SOUNDS, sfx } from "@/lib/sounds";
 import SoundSettings from "./SoundSettings";
@@ -220,6 +221,21 @@ export function ContentIdToggle() {
   );
 }
 
+/** Typing-indicator privacy (v1.70.0) — the same chatFx switch as in Chat
+ *  settings, surfaced here in Privacy where people look for it. When off,
+ *  this client never broadcasts typing state (see realtime.sendTyping). */
+function TypingPrivacyToggle() {
+  const showTyping = useChatFx((s) => s.showTyping);
+  return (
+    <Toggle
+      label="Typing indicator"
+      hint="When on, people see “typing…” while you write. Turn it off to type invisibly — your client simply never sends typing state."
+      checked={showTyping}
+      onChange={(v) => setChatFx({ showTyping: v, ...(v ? {} : { liveTyping: false }) })}
+    />
+  );
+}
+
 export function PrivacySection() {
   const me = useApp((s) => s.userId);
   const myStatus = useApp((s) => s.myStatus);
@@ -284,6 +300,8 @@ export function PrivacySection() {
   return (
     <>
       <H>Privacy &amp; Safety</H>
+      <TypingPrivacyToggle />
+      <div className="h-6" />
       <Label>Content ID</Label>
       <ContentIdToggle />
       <div className="h-6" />

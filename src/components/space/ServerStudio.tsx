@@ -19,6 +19,7 @@ import {
   setVanity,
   uploadSpaceImage,
 } from "@/lib/spaceExtras";
+import { ROLE_ICON_CHOICES, setRoleIcon } from "@/lib/roleIcons";
 import type { SpaceInvite, SpaceMember, SpaceRole } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
@@ -384,6 +385,19 @@ export function RolesPanel({ spaceId, staff }: { spaceId: string; staff: boolean
   const [perms, setPerms] = useState<Record<string, boolean>>({});
   const [pickUser, setPickUser] = useState<string>("");
   const [pickRole, setPickRole] = useState<string>("");
+  const [iconPending, setIconPending] = useState(false);
+
+  const pickRoleIcon = async (roleId: string, icon: string | null) => {
+    const r = await setRoleIcon(spaceId, roleId, icon);
+    if (r === "saved") {
+      toast(icon ? "Role icon set — it shows beside members' names" : "Role icon cleared", "success");
+      void reload();
+    } else if (r === "pending") {
+      setIconPending(true);
+    } else {
+      toast("Couldn't save the role icon", "error");
+    }
+  };
 
   const reload = async () => {
     const [r, a] = await Promise.all([listRoles(spaceId), listMemberRoles(spaceId)]);
@@ -436,20 +450,47 @@ export function RolesPanel({ spaceId, staff }: { spaceId: string; staff: boolean
 
       <div className="space-y-1">
         {(roles ?? []).map((r) => (
-          <div key={r.id} className="flex items-center gap-2 rounded-xl bg-side px-3 py-2">
-            <span className="size-3 rounded-full" style={{ background: r.color }} />
-            <span className="min-w-0 flex-1 font-semibold" style={{ color: r.color }}>
-              {r.name}
-            </span>
-            <span className="text-[11px] text-sub">{Object.values(r.perms || {}).filter(Boolean).length} perks</span>
+          <div key={r.id} className="rounded-xl bg-side px-3 py-2">
+            <div className="flex items-center gap-2">
+              <span className="size-3 rounded-full" style={{ background: r.color }} />
+              {r.icon ? (
+                <span className="text-base leading-none">{r.icon}</span>
+              ) : null}
+              <span className="min-w-0 flex-1 font-semibold" style={{ color: r.color }}>
+                {r.name}
+              </span>
+              <span className="text-[11px] text-sub">{Object.values(r.perms || {}).filter(Boolean).length} perks</span>
+              {staff && (
+                <button onClick={async () => (await deleteRole(r.id)) && reload()} className="rounded-lg p-1.5 text-dnd hover:bg-dnd/15">
+                  <Trash2 className="size-4" />
+                </button>
+              )}
+            </div>
             {staff && (
-              <button onClick={async () => (await deleteRole(r.id)) && reload()} className="rounded-lg p-1.5 text-dnd hover:bg-dnd/15">
-                <Trash2 className="size-4" />
-              </button>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-5">
+                <span className="mr-1 text-[10px] font-bold tracking-wide text-sub uppercase">Icon</span>
+                <button
+                  onClick={() => void pickRoleIcon(r.id, null)}
+                  className={cn("grid size-6 place-items-center rounded-md text-[10px] font-bold", !r.icon ? "bg-accent text-white" : "bg-rail text-sub")}
+                  title="No icon"
+                >
+                  —
+                </button>
+                {ROLE_ICON_CHOICES.map((ic) => (
+                  <button
+                    key={ic}
+                    onClick={() => void pickRoleIcon(r.id, ic)}
+                    className={cn("grid size-6 place-items-center rounded-md text-sm", r.icon === ic ? "bg-accent/30 ring-1 ring-accent" : "bg-rail hover:bg-hover")}
+                  >
+                    {ic}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         ))}
         {roles?.length === 0 && <p className="text-sm text-sub">No custom roles yet.</p>}
+        {iconPending && <p className="rounded-xl bg-idle/15 px-3 py-2 text-xs text-idle">Role icons need the latest Nexus server update — names and colors still save normally.</p>}
       </div>
 
       {staff && roles && roles.length > 0 && (

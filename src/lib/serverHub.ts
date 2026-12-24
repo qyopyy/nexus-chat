@@ -5,7 +5,7 @@ import { useApp, toast } from "@/store/app";
 import { loadProfiles, loadSpace, refreshSpaces } from "./data";
 
 export type SpaceEvent = { id: string; space_id: string; created_by: string; title: string; description: string | null; location: string | null; starts_at: string; ends_at: string | null };
-export type Rsvp = { event_id: string; user_id: string; status: "going" | "maybe" };
+export type Rsvp = { event_id: string; user_id: string; status: "going" | "maybe" | "cant" };
 export type XpRow = { user_id: string; xp: number; messages: number };
 
 /** level curve: L1 at 50 XP, L10 at 5,000 XP */
@@ -54,11 +54,17 @@ export async function createEvent(spaceId: string, e: { title: string; descripti
 export async function deleteEvent(id: string) {
   return ok((await supabase.from("space_events").delete().eq("id", id)).error);
 }
-export async function rsvp(eventId: string, status: "going" | "maybe" | null) {
+export async function rsvp(eventId: string, status: "going" | "maybe" | "cant" | null) {
   const me = useApp.getState().userId;
   if (!status) return ok((await supabase.from("space_event_rsvps").delete().eq("event_id", eventId).eq("user_id", me)).error);
   await supabase.from("space_event_rsvps").delete().eq("event_id", eventId).eq("user_id", me);
   const { error } = await supabase.from("space_event_rsvps").insert({ event_id: eventId, user_id: me, status });
+  // "cant" needs migration 20261227000000 (the status check predates it) —
+  // say that plainly instead of surfacing the raw constraint error.
+  if (error && status === "cant" && /check|constraint|violates/i.test(error.message ?? "")) {
+    toast("“Can't go” needs the latest Nexus server update — your other RSVPs still work.", "error");
+    return false;
+  }
   return ok(error);
 }
 

@@ -1078,6 +1078,7 @@ function VoiceSection() {
       <Toggle label="Stereo studio capture" hint="Capture 2 channels when quality is Studio or Ultra (music calls)." checked={!!s.stereoStudio} onChange={(v) => void updateSettings({ stereoStudio: v })} />
       <Toggle label="Whisper mode" hint="Send at ~28% gain without hard-muting — soft asides in calls." checked={!!s.whisper} onChange={(v) => void updateSettings({ whisper: v })} />
       <Toggle label="Background call audio" hint="Keep hearing the call when Nexus is in the background: a silent keep-alive, OS media controls and automatic audio recovery after interruptions. Works in the installed app and most browsers — a fully closed iPhone Safari page can still be paused by iOS itself." checked={!!s.backgroundAudio} onChange={(v) => void updateSettings({ backgroundAudio: v })} />
+      <Toggle label="Low-bandwidth mode" hint="For bad connections: audio keeps flowing and incoming video tiles pause on your screen (you'll see avatars instead). It only affects what your device renders — it doesn't change what anyone sends." checked={!!s.lowBandwidth} onChange={(v) => void updateSettings({ lowBandwidth: v })} />
       <Toggle label="Echo cancellation" hint="Stops others hearing themselves through your speakers." checked={s.echoCancellation} onChange={(v) => void updateSettings({ echoCancellation: v })} />
       <Toggle label="Automatic gain control" hint="Keeps your volume consistent." checked={s.autoGainControl} onChange={(v) => void updateSettings({ autoGainControl: v })} />
 

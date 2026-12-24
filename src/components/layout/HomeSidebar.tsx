@@ -24,6 +24,7 @@ import GuideLauncher from "@/components/guide/GuideSheet";
 import type { ChatListItem } from "@/lib/types";
 import { emptySearchCopy, listPreviewAuthor } from "@/lib/hundred";
 import { CatchUpCard } from "@/components/round/DeskCards";
+import { ChecklistCard, FollowingCard } from "./HomeCards";
 import DraftVaultCard from "@/components/chat/DraftVaultCard";
 import GlobalSearch from "@/components/chat/GlobalSearch";
 import { useStored } from "@/components/apps/pro/kit";
@@ -509,6 +510,8 @@ export default function HomeSidebar() {
         </div>
 
         <div className="car-extra">
+          <ChecklistCard />
+          <FollowingCard />
           <DraftVaultCard />
           <CatchUpCard
             chats={chatList.map((chat) => ({ id: chat.id, kind: chat.kind, name: chat.name, lastAt: chat.last_message_at }))}

@@ -375,10 +375,14 @@ export async function leaveGroup(convId: string) {
   await refreshChatList();
 }
 
-export async function renameGroup(convId: string, name: string) {
+export async function renameGroup(convId: string, name: string): Promise<boolean> {
   const { error } = await supabase.from("conversations").update({ name }).eq("id", convId);
-  if (error) return toast(errorText(error), "error");
+  if (error) {
+    toast(errorText(error), "error");
+    return false;
+  }
   await refreshChatList();
+  return true;
 }
 
 // ------------------------------------------------------------------ spaces (servers)
@@ -648,6 +652,11 @@ async function loadReactions(messageIds: string[]) {
 
 export async function markRead(convId: string) {
   set((s) => ({ unread: { ...s.unread, [convId]: 0 } }));
+  // Per-chat privacy (v1.70.0): "Hide my seen here" — my unread still
+  // clears locally above, but the read state is never sent to the server,
+  // so nobody sees my Seen move in this chat.
+  const { isSeenHidden } = await import("./chatPrivacy");
+  if (isSeenHidden(convId)) return;
   await supabase.rpc("mark_read", { p_conv: convId });
   try {
     const { useMessageBanner } = await import("./messageBanner");

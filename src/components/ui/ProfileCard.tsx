@@ -12,6 +12,7 @@ import { prepareCallCapture, releaseCallCapture, startCall } from "@/lib/call";
 import { supabase } from "@/lib/supabase";
 import { isBanned, isMuted, myRank } from "@/lib/admin";
 import { ProfileMutuals, ReleaseCountdown } from "./ProfileMutuals";
+import AchievementsBlock from "./AchievementsBlock";
 import ProfileVerifiedServers from "./ProfileVerifiedServers";
 import { audienceWord, fmtCount, linkLabel, platformById, spotifyArtistId, spotifyEmbed } from "@/lib/links";
 import { fetchLiveFollowers, followersCacheKey, supportsLiveFollowers } from "@/lib/followers";
@@ -296,6 +297,8 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
             ))}
           </div>
         )}
+
+        {userId === me && <AchievementsBlock />}
 
         <ReleaseCountdown userId={userId} />
 

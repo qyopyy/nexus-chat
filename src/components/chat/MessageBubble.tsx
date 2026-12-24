@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Bookmark, Check, CheckCheck, Clock, Copy, Download, FileText, Flag, Forward, HardDrive, Languages, Link2, Lock, Pencil, Pin, Reply, SmilePlus, Sparkles, Trash2 } from "lucide-react";
+import { Bookmark, Check, CheckCheck, Clock, Copy, Download, FileText, Flag, Forward, HardDrive, Languages, Link2, Lock, MessagesSquare, Pencil, Pin, Reply, SmilePlus, Sparkles, Trash2 } from "lucide-react";
 import { copyFailedMessage } from "@/lib/hundred";
 import { openReport } from "@/lib/adminTools";
 import { usePrefs } from "@/lib/prefs";
@@ -42,7 +42,21 @@ import { downloadAttachment } from "@/lib/downloadAttachment";
 import { saveResultMessage } from "@/lib/saveFile";
 import { FormattedText } from "@/lib/chatFormat";
 import { shortenUrlForDisplay } from "@/lib/linkDisplay";
+import { buildThreads, threadRootOf, type ThreadInfo } from "@/lib/threads";
+import RoleIconBadge from "@/components/ui/RoleIconBadge";
 import type { Message, Reaction } from "@/lib/types";
+
+// Thread map shared across all bubbles, rebuilt only when the loaded
+// message array identity changes (one O(n) pass per change, not per bubble).
+let threadCacheFor: Message[] | null = null;
+let threadCache: Map<string, ThreadInfo> = new Map();
+function threadMapFor(messages: Message[]): Map<string, ThreadInfo> {
+  if (threadCacheFor !== messages) {
+    threadCacheFor = messages;
+    threadCache = buildThreads(messages);
+  }
+  return threadCache;
+}
 
 const EmojiPicker = dynamic(() => import("@/components/ui/EmojiPicker"), { ssr: false });
 const AttachViewer = dynamic(() => import("./AttachViewer"), { ssr: false });
@@ -55,6 +69,7 @@ const TeamInviteCard = dynamic(() => import("./TeamInviteCard"), { ssr: false })
 const LinkEmbed = dynamic(() => import("./LinkEmbed"), { ssr: false });
 const AcetateEmbed = dynamic(() => import("@/components/acetate/AcetateEmbed"), { ssr: false });
 const PollCard = dynamic(() => import("./Poll").then((m) => ({ default: m.PollCard })), { ssr: false });
+const ThreadPanel = dynamic(() => import("./ThreadPanel"), { ssr: false });
 const WumpPlaceCard = dynamic(() => import("@/components/maps/WumpPlaceCard"), { ssr: false });
 const ForwardPicker = dynamic(() => import("./ForwardPicker"), { ssr: false });
 const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s)+$/u;
@@ -295,6 +310,13 @@ function MessageBubbleImpl({
   const me = useApp((s) => s.userId);
   const [picker, setPicker] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [threadOpen, setThreadOpen] = useState(false);
+  const [forcedTr, setForcedTr] = useState<string | null>(null);
+  // thread reply count for this message when it starts a thread ("" = none)
+  const threadKey = useChat((s) => {
+    const info = threadMapFor(s.messages).get(m.id);
+    return info ? `${info.count}` : "";
+  });
   const [forwardOpen, setForwardOpen] = useState(false);
   const [saveDriveOpen, setSaveDriveOpen] = useState(false);
   const [burst, setBurst] = useState(0);
@@ -465,7 +487,10 @@ function MessageBubbleImpl({
                   <span className="rounded bg-[#5865f2] px-1 text-[9px] leading-4 font-black text-white">WEBHOOK</span>
                 </span>
               ) : (
-                <NameTag userId={m.author_id} fallbackColor={author?.avatar_color ?? "#2aabee"} />
+                <>
+                  <NameTag userId={m.author_id} fallbackColor={author?.avatar_color ?? "#2aabee"} />
+                  <RoleIconBadge conversationId={m.conversation_id} userId={m.author_id} />
+                </>
               )}
             </button>
           )}
@@ -592,6 +617,27 @@ function MessageBubbleImpl({
           <button onClick={() => playEffect(effect.id)} className="mt-0.5 flex items-center gap-1 px-1 text-[11px] font-semibold text-accent active:scale-95">
             <Sparkles className="size-3" /> Sent with {effect.label} · replay
           </button>
+        )}
+
+        {threadKey && !deleted && (
+          <button
+            onClick={() => setThreadOpen(true)}
+            className="mt-1 flex items-center gap-1.5 rounded-full bg-accent/15 px-2.5 py-1 text-[11px] font-bold text-accent transition active:scale-95"
+          >
+            <MessagesSquare className="size-3.5" /> {threadKey} {threadKey === "1" ? "reply" : "replies"} in thread
+          </button>
+        )}
+
+        {forcedTr && (
+          <div className={cn("mt-1 max-w-full rounded-xl bg-black/25 px-2.5 py-1.5 text-[13px]", mine && "text-white/90")}>
+            <span className="mr-1 inline-flex items-center gap-1 align-[-2px] text-[10px] font-black tracking-wide text-accent uppercase">
+              <Languages className="size-3" /> Translation
+            </span>
+            {forcedTr}
+            <button onClick={() => setForcedTr(null)} className="ml-2 text-[11px] font-semibold text-sub hover:underline">
+              Hide
+            </button>
+          </div>
         )}
 
         {mine && m.queued && !deleted && (
@@ -733,6 +779,38 @@ function MessageBubbleImpl({
         </div>
         <SheetGroup>
           <SheetItem icon={<Reply className="size-5" />} label="Reply" onClick={() => (setSheet(false), reply())} />
+          <SheetItem
+            icon={<MessagesSquare className="size-5" />}
+            label="Reply in thread"
+            onClick={() => {
+              setSheet(false);
+              setThreadOpen(true);
+            }}
+          />
+          {m.content && (
+            <SheetItem
+              icon={<Languages className="size-5" />}
+              label="Translate"
+              onClick={() => {
+                setSheet(false);
+                if (!translateSupported()) {
+                  toast("Translation isn't available in this browser", "error");
+                  return;
+                }
+                void (async () => {
+                  const target = myLanguage();
+                  const detected = await detectLanguage(displayContent);
+                  if (detected === target) {
+                    toast("Already in your language", "success");
+                    return;
+                  }
+                  const out = await translateText(displayContent, target, detected);
+                  if (out && out !== displayContent) setForcedTr(out);
+                  else toast("Couldn't translate this message", "error");
+                })();
+              }}
+            />
+          )}
           <SheetItem icon={<Forward className="size-5" />} label="Forward" onClick={openForward} />
           <SheetItem
             icon={<Bookmark className="size-5" />}
@@ -907,6 +985,13 @@ function MessageBubbleImpl({
       </Sheet>
 
       {forwardOpen && <ForwardPicker message={m} open={forwardOpen} onClose={() => setForwardOpen(false)} />}
+      {threadOpen && (
+        <ThreadPanel
+          conversationId={m.conversation_id}
+          rootId={threadRootOf(useChat.getState().messages, m.id)}
+          onClose={() => setThreadOpen(false)}
+        />
+      )}
       {saveDriveOpen && (
         <SaveToDriveSheet open={saveDriveOpen} onClose={() => setSaveDriveOpen(false)} source={{ ref: m.attachment_url, name: m.attachment_name }} />
       )}
