@@ -1,5 +1,15 @@
 # Changelog
 
+## December 24, 2026 — NexusGram standalone app shell (mobile-gram; no web version change)
+
+Martin asked for NexusGram as a separate IPA build. This is a shell/infra change only — the web app stays at 1.77.0 and nothing in the existing UI changes.
+
+**Shell.** New `mobile-gram/` Capacitor shell mirroring the Drive/Snap pattern: app name "NexusGram", bundle id `hu.qyopy.gram.B44X8B76QR` (the `hu.qyopy.<app>.B44X8B76QR` multi-app pattern; to be confirmed in App Store Connect before the first signed upload), user agent `NexusGram NexusApp`, light background to match the OG Gram theme, and a new blue "N" tile icon (`resources/icon-1024.png`, expanded into the full AppIcon set by the build workflow). It loads the live site, so Gram web deploys update the app with no rebuild.
+
+**Web entry.** Gram had no standalone entry route (the feed lives in the main app shell; `/gram/<username>` opens a profile). New `/gram/app` page renders the app root with `initialGram ""`, which opens the Gram home feed — the same mechanism `/gram/<username>` uses for profiles. `Root.tsx` gains the same user-agent guard the Wump/Link shells use: the NexusGram UA stays on `/gram/*` and is redirected to `/gram/app` from anywhere else, so the standalone app never lands in the chat shell. No existing surface changes behaviour (the guard only matches the new shell's user agent).
+
+**Builds.** The unsigned workflow `.github/workflows/gram-ipa.yml` ("NexusGram iOS app (.ipa)" — Sideloadly/AltStore `NexusGram.ipa`, tag `gram-ios-<run>`) is prepared but lands separately: workflow files need the workflow scope to push, so it is applied via the GitHub web UI like the earlier workflow files. The signed multi-app wiring for `ipa-appstore-apps.yml` (a `gram` dispatch option + case branch + the `APPLE_PROVISION_PROFILE_BASE64_GRAM` profile secret) is documented exactly in `mobile-gram/APP_STORE_NOTE.txt` for Martin to apply with the one-time App Store Connect setup (register the bundle id, create the "NexusGram" app, generate the profile secret).
+
 ## December 24, 2026 — NexusGram goes OG: classic light-blue/white Twitter-style reskin (1.77.0)
 
 Martin asked for NexusGram "1:1 OG Twitter" — light blue and white, revamped UI, more improvements. Boundaries held: the reskin is scoped to the Gram surface only via the same scoped-theme mechanism as Drive/Studio/Link; the chat look, seasonal appearance logic and explicit user theme choices elsewhere are untouched; Gentle Updates stays; no new secrets; no migration needed or written.

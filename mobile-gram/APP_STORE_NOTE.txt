@@ -1,0 +1,58 @@
+NEXUSGRAM — App Store multi-app workflow note (shell 1.0.0)
+============================================================
+
+Finding: the per-app definitions in .github/workflows/ipa-appstore-apps.yml
+are HARD-CODED in the workflow YAML (a bash `case` on the `app` dispatch
+input) — they are NOT data-driven from a repo config file. This repo change
+therefore ships everything except the workflow edit itself: the complete
+mobile-gram/ Capacitor shell (this folder), the /gram/app web entry it
+loads, and the exact YAML change below. Workflow files can only be pushed
+with the workflow scope, so Martin applies this edit.
+
+EXACT CHANGE — .github/workflows/ipa-appstore-apps.yml
+------------------------------------------------------
+1) Add `gram` to the dispatch options:
+
+    on.workflow_dispatch.inputs.app.options — add one line:
+        - gram
+
+2) In the "Resolve app matrix" step, add a case branch next to the snap one:
+
+        gram)
+          echo "dir=mobile-gram" >> "$GITHUB_OUTPUT"
+          echo "bundle=hu.qyopy.gram.B44X8B76QR" >> "$GITHUB_OUTPUT"
+          echo "display=NexusGram" >> "$GITHUB_OUTPUT"
+          echo "ipa=NexusGram-AppStore.ipa" >> "$GITHUB_OUTPUT"
+          echo "tag_prefix=gram-appstore" >> "$GITHUB_OUTPUT"
+          echo "url=${{ github.event.inputs.url || vars.GRAM_URL || 'https://nexusproject.cc/gram/app' }}" >> "$GITHUB_OUTPUT"
+          echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_GRAM" >> "$GITHUB_OUTPUT"
+          echo "env_url_key=GRAM_URL" >> "$GITHUB_OUTPUT"
+          ;;
+
+3) In the "Check signing secrets" step, add the Gram profile to the env
+   block and to the case that resolves it:
+
+   env — add:
+          PROFILE_GRAM: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_GRAM }}
+   case — add:
+            APPLE_PROVISION_PROFILE_BASE64_GRAM) PROFILE="$PROFILE_GRAM" ;;
+
+   (The "Create iOS project" step already exports NEXUS_URL with the
+   resolved app URL, and mobile-gram/capacitor.config.ts falls back to
+   NEXUS_URL, so no env change is needed there. Adding
+   GRAM_URL: ${{ steps.app.outputs.url }} to that step's env block also
+   works and matches env_url_key.)
+
+4) One-time account setup (same as the other apps): register the bundle id
+   hu.qyopy.gram.B44X8B76QR in the Apple Developer portal, create the
+   "NexusGram" app in App Store Connect, generate an App Store
+   provisioning profile for it, base64 it and save it as the GitHub secret
+   APPLE_PROVISION_PROFILE_BASE64_GRAM. If the signed build asks for a
+   privacy manifest, add a PrivacyInfo.xcprivacy next to
+   mobile-gram/capacitor.config.ts (the Nexus shell's
+   mobile/scripts/patch-ios-privacy.py only runs for mobile/).
+
+Unsigned builds: the shell works with the plain Capacitor flow like its
+siblings (npm install in mobile-gram/, npx cap add ios, build), and the
+dedicated unsigned workflow .github/workflows/gram-ipa.yml (NexusGram.ipa,
+Sideloadly / AltStore) builds it in CI once that workflow file is on main.

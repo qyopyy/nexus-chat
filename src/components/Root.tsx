@@ -63,6 +63,15 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
     window.location.replace("/bio/app" + window.location.search);
   }, []);
 
+  // Standalone NexusGram IPA stays on /gram/app (never the main chat shell)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!/NexusGram/i.test(navigator.userAgent)) return;
+    const p = window.location.pathname;
+    if (p === "/gram" || p.startsWith("/gram/")) return;
+    window.location.replace("/gram/app" + window.location.search);
+  }, []);
+
   useEffect(() => {
     if (!isConfigured) return;
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
