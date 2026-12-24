@@ -158,7 +158,7 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
 
   if (authorBlocked && !mine)
     return (
-      <article className="border-b border-[#eff3f4] bg-white px-4 py-3 text-sm text-sub">
+      <article className="border-b border-[#37215c] bg-[#150a24] px-4 py-3 text-sm text-sub">
         Post hidden — you blocked this person.{" "}
         <button className="font-semibold text-txt underline" onClick={() => void unblockUser(post.author_id)}>
           Unblock
@@ -167,7 +167,7 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
     );
 
   return (
-    <article className="border-b border-[#eff3f4] bg-white px-4 pt-3 pb-2">
+    <article className="border-b border-[#37215c] bg-[#150a24] px-4 pt-3 pb-2">
       <header className="flex items-center gap-2.5">
         <button onClick={() => author && gramGo({ view: "profile", username: author.username })} className="shrink-0 self-start" aria-label={author ? `@${author.username}` : "Author"}>
           <Avatar userId={post.author_id} size={40} plain />
@@ -176,7 +176,7 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
           <button onClick={() => author && gramGo({ view: "profile", username: author.username })} className="min-w-0 truncate font-bold hover:underline">
             <NameTag userId={post.author_id} badges={false} />
           </button>
-          <span className="truncate text-[#536471]">
+          <span className="truncate text-[#a794c9]">
             @{author?.username} · {ago(post.created_at)}
           </span>
         </div>
@@ -233,7 +233,7 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
                 <Bookmark className="size-4" /> Save to collection
               </button>
               {colPick && (
-                <div className="border-t border-[#eff3f4] px-1 py-1">
+                <div className="border-t border-[#37215c] px-1 py-1">
                   {collections.length === 0 && <p className="px-2 py-1 text-xs text-sub">No collections yet — create one in Gram → Stats → Gram Plus.</p>}
                   {collections.map((c) => (
                     <button
@@ -350,8 +350,8 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
                 </button>
               )}
               {post.author_id !== meId && reportPick && (
-                <div className="border-t border-[#eff3f4] px-1 py-1">
-                  <p className="px-2 py-1 text-[11px] font-semibold tracking-wide text-[#536471] uppercase">Report — why?</p>
+                <div className="border-t border-[#37215c] px-1 py-1">
+                  <p className="px-2 py-1 text-[11px] font-semibold tracking-wide text-[#a794c9] uppercase">Report — why?</p>
                   {REPORT_REASONS.map((r) => (
                     <button
                       key={r.id}
@@ -396,9 +396,9 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
               });
             }}
           >
-            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2200} rows={3} className="w-full rounded-xl bg-[#eff3f4] px-3 py-2 text-[15px] outline-none" />
+            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2200} rows={3} className="w-full rounded-xl bg-[#25123f] px-3 py-2 text-[15px] outline-none" />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEditing(false)} className="rounded-full px-3 py-1 text-sm font-bold text-[#536471]">
+              <button type="button" onClick={() => setEditing(false)} className="rounded-full px-3 py-1 text-sm font-bold text-[#a794c9]">
                 Cancel
               </button>
               <button className="rounded-full bg-[#1d9bf0] px-4 py-1.5 text-sm font-bold text-white">Save</button>
@@ -412,7 +412,7 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
 
       <div
         ref={mediaBox}
-        className="relative mt-2 overflow-hidden rounded-2xl border border-[#e1e8ed] bg-black select-none"
+        className="relative mt-2 overflow-hidden rounded-2xl border border-[#37215c] bg-black select-none"
         tabIndex={post.media.length > 1 ? 0 : undefined}
         aria-label={post.media.length > 1 ? "Media carousel — use arrow keys to browse" : undefined}
         onKeyDown={(e) => {
@@ -535,11 +535,11 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
       </div>
 
       <div className="pt-1">
-        {altOpen && m?.alt && <p className="mb-1.5 rounded-lg bg-[#f7f9f9] px-2.5 py-1.5 text-xs text-sub">Alt text: {m.alt}</p>}
+        {altOpen && m?.alt && <p className="mb-1.5 rounded-lg bg-[#1e0f33] px-2.5 py-1.5 text-xs text-sub">Alt text: {m.alt}</p>}
         {/* OG action row: reply · like · views · share · save — every count
             is real Gram data (comments, likes, view_count); there is no
             repost counter in Gram, so no repost button is shown. */}
-        <div className="flex max-w-[425px] items-center justify-between text-[#536471]">
+        <div className="flex max-w-[425px] items-center justify-between text-[#a794c9]">
           <button onClick={() => setShowComments(true)} className="group flex items-center gap-0.5 transition hover:text-[#1d9bf0]" aria-label="Comments">
             <span className="grid size-8 place-items-center rounded-full transition group-hover:bg-[#1d9bf0]/10">
               <MessageCircle className="size-[18px] -scale-x-100" />
@@ -601,7 +601,7 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
           </button>
         </div>
         {commentCount > 0 && (
-          <button onClick={() => setShowComments(true)} className="pt-0.5 text-sm text-[#536471] hover:underline">
+          <button onClick={() => setShowComments(true)} className="pt-0.5 text-sm text-[#a794c9] hover:underline">
             View all {commentCount} comments
           </button>
         )}
@@ -800,7 +800,7 @@ export function CommentsSheet({ post, onClose, onCount }: { post: Post; onClose:
           )}
           <div className="flex items-center gap-2">
           {meId && <Avatar userId={meId} size={32} plain />}
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={replyTo ? "Write a reply…" : "Add a comment…"} maxLength={1000} className="min-w-0 flex-1 rounded-full bg-[#eff3f4] px-4 py-2 text-sm outline-none" />
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={replyTo ? "Write a reply…" : "Add a comment…"} maxLength={1000} className="min-w-0 flex-1 rounded-full bg-[#25123f] px-4 py-2 text-sm outline-none" />
           <button disabled={!text.trim()} className="grid size-9 place-items-center rounded-full bg-accent text-white disabled:opacity-40" aria-label="Post comment">
             <Send className="size-4" />
           </button>

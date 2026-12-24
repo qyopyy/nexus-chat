@@ -17,12 +17,12 @@ import NameTag from "@/components/ui/NameTag";
  * the ring doesn't halo in a foreign colour (1.49.0) */
 export function Ring({ userId, size, unseen, onClick, add, close }: { userId: string; size: number; unseen: boolean; onClick?: () => void; add?: boolean; close?: boolean }) {
   return (
-    <button onClick={onClick} className="relative shrink-0 rounded-full p-[3px] active:scale-95" style={{ background: close ? "conic-gradient(from 200deg, #57f287, #1f9d55, #57f287)" : unseen ? "#1da1f2" : "#cfd9de" }}>
-      <span className="block rounded-full bg-white p-[2px]">
+    <button onClick={onClick} className="relative shrink-0 rounded-full p-[3px] active:scale-95" style={{ background: close ? "conic-gradient(from 200deg, #57f287, #1f9d55, #57f287)" : unseen ? "#1da1f2" : "#463070" }}>
+      <span className="block rounded-full bg-[#150a24] p-[2px]">
         <Avatar userId={userId} size={size} plain />
       </span>
       {add && (
-        <span className="absolute right-0 bottom-0 grid size-6 place-items-center rounded-full bg-accent text-white ring-2 ring-white">
+        <span className="absolute right-0 bottom-0 grid size-6 place-items-center rounded-full bg-accent text-white ring-2 ring-[#150a24]">
           <Plus className="size-4" />
         </span>
       )}

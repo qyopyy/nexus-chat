@@ -271,7 +271,7 @@ export default function AppearanceSection() {
         <SoundSettings />
       </div>
 
-      <Label hint="Seasonal, Core, Vibe, Ksubi and Glow packs — Pentagon and Obsidian bring their own animated glow background.">Theme</Label>
+      <Label hint="Seasonal, Core, Vibe, Ksubi and Glow packs — Pentagon and Obsidian bring their own animated glow background, and Ksubi Pulse brings a pulsing one you can switch off below.">Theme</Label>
       <div className="mb-8 space-y-5">
         {THEME_GROUPS.map((group) => (
           <div key={group.id}>
@@ -284,7 +284,7 @@ export default function AppearanceSection() {
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setAppearance({ theme: id, ...(id === "ksubiPink" && !a.bgAnim ? { bgAnim: "ksubiPink" } : {}), ...(id === "pentagon" ? { bgAnim: "pentagon" } : {}), ...(id === "obsidian" ? { bgAnim: "obsidian" } : {}) })}
+                    onClick={() => setAppearance({ theme: id, ...(id === "ksubiPink" && !a.bgAnim ? { bgAnim: "ksubiPink" } : {}), ...(id === "ksubiPulse" && !a.bgAnim ? { bgAnim: "ksubiPulse" } : {}), ...(id === "pentagon" ? { bgAnim: "pentagon" } : {}), ...(id === "obsidian" ? { bgAnim: "obsidian" } : {}) })}
                     className={cn("group overflow-hidden rounded-xl border-2 text-left transition", a.theme === id ? "border-accent" : "border-transparent hover:border-line")}
                   >
                     <div className="flex h-16" style={{ background: t.colors.chat }}>
@@ -307,6 +307,17 @@ export default function AppearanceSection() {
           </div>
         ))}
       </div>
+
+      {a.theme === "ksubiPulse" && (
+        <div className="mb-8">
+          <Switch
+            label="Background pulse"
+            hint="The Ksubi Pulse theme's signature: a slow purple glow pulsing behind the app. Turn it off to keep the dark purple colours with a still background."
+            checked={a.bgAnim === "ksubiPulse"}
+            onChange={(v) => setAppearance({ bgAnim: v ? "ksubiPulse" : null })}
+          />
+        </div>
+      )}
 
       <Label hint="Overrides the theme's accent (buttons, links, highlights).">Accent color</Label>
       <div className="mb-8 flex flex-wrap items-center gap-2">

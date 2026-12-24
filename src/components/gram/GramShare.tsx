@@ -46,14 +46,14 @@ export default function GramShare({ postId, open, onClose }: { postId: string; o
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search chats"
-            className="h-10 w-full rounded-xl bg-[#eff3f4] pr-3 pl-10 text-[15px] outline-none placeholder:text-sub/80"
+            className="h-10 w-full rounded-xl bg-[#25123f] pr-3 pl-10 text-[15px] outline-none placeholder:text-sub/80"
           />
         </div>
         <div className="max-h-[min(60dvh,420px)] space-y-0.5 overflow-y-auto">
           {list.length === 0 && <p className="px-3 py-6 text-center text-sm text-sub">No chats yet.</p>}
           {list.map((c) => (
             <button key={c.id} type="button" disabled={!!busy} onClick={() => void pick(c)} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-hover disabled:opacity-50">
-              {c.other_user_id ? <Avatar userId={c.other_user_id} size={36} plain /> : <span className="grid size-9 place-items-center rounded-full bg-[#eff3f4] text-sm font-bold">#</span>}
+              {c.other_user_id ? <Avatar userId={c.other_user_id} size={36} plain /> : <span className="grid size-9 place-items-center rounded-full bg-[#25123f] text-sm font-bold">#</span>}
               <span className="min-w-0 flex-1 truncate text-sm font-semibold">{titleOf(c)}</span>
               <span className="text-xs text-sub">{busy === c.id ? "Sending…" : "Send"}</span>
             </button>

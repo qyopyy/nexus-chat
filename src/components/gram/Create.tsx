@@ -132,7 +132,7 @@ export default function Create() {
         {!remixOf && (
           <div className="flex gap-1 p-2.5 sm:p-3">
             {TABS.map(([k, l]) => (
-              <button key={k} onClick={() => (setKind(k), setFiles([]))} className={cn("min-h-11 flex-1 rounded-full px-2 py-2 text-sm font-bold", kind === k ? "bg-[#0f1419] text-white" : "bg-hover text-[#536471]")}>
+              <button key={k} onClick={() => (setKind(k), setFiles([]))} className={cn("min-h-11 flex-1 rounded-full px-2 py-2 text-sm font-bold", kind === k ? "bg-[#f3efff] text-[#170b2a]" : "bg-hover text-[#a794c9]")}>
                 {l}
               </button>
             ))}
@@ -178,7 +178,7 @@ export default function Create() {
               maxLength={kind === "story" ? 200 : 2200}
               autoFocus
               placeholder={kind === "story" ? "Add text (optional)" : "What's happening?"}
-              className="min-h-24 min-w-0 flex-1 resize-none bg-transparent pt-2 text-[17px] outline-none placeholder:text-[#536471]"
+              className="min-h-24 min-w-0 flex-1 resize-none bg-transparent pt-2 text-[17px] outline-none placeholder:text-[#a794c9]"
             />
           </div>
           <input ref={pick} type="file" accept={accept} multiple={multi} hidden onChange={(e) => (choose(e.target.files), (e.target.value = ""))} />
@@ -237,7 +237,7 @@ export default function Create() {
                       if (on) setCaption((c) => c.replace(new RegExp(`\\s*${hash}\\b`, "gi"), "").replace(/\s{2,}/g, " ").trim());
                       else setCaption((c) => `${c.trim()}${c.trim() ? " " : ""}${hash}`.slice(0, 2200));
                     }}
-                    className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold", on ? "bg-accent text-white" : "bg-[#eff3f4] text-[#536471] hover:bg-[#e1e8ed]")}
+                    className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold", on ? "bg-accent text-white" : "bg-[#25123f] text-[#a794c9] hover:bg-[#37215c]")}
                   >
                     {hash}
                   </button>
@@ -256,7 +256,7 @@ export default function Create() {
                       key={g.id}
                       type="button"
                       onClick={() => setGenre(genre === g.id ? null : g.id)}
-                      className={cn("rounded-full px-3 py-1 text-xs font-semibold", genre === g.id ? "text-black" : "bg-[#eff3f4] text-[#536471] hover:bg-[#e1e8ed]")}
+                      className={cn("rounded-full px-3 py-1 text-xs font-semibold", genre === g.id ? "text-black" : "bg-[#25123f] text-[#a794c9] hover:bg-[#37215c]")}
                       style={genre === g.id ? { background: g.hue } : undefined}
                       title={`#${g.tag}`}
                     >
@@ -274,7 +274,7 @@ export default function Create() {
                       key={m.id}
                       type="button"
                       onClick={() => setMood(mood === m.id ? null : m.id)}
-                      className={cn("rounded-full px-3 py-1 text-xs font-semibold", mood === m.id ? "text-black" : "bg-[#eff3f4] text-[#536471] hover:bg-[#e1e8ed]")}
+                      className={cn("rounded-full px-3 py-1 text-xs font-semibold", mood === m.id ? "text-black" : "bg-[#25123f] text-[#a794c9] hover:bg-[#37215c]")}
                       style={mood === m.id ? { background: m.hue } : undefined}
                     >
                       {m.label}
@@ -324,7 +324,7 @@ export default function Create() {
             </div>
           )}
         </div>
-        <div className="flex items-center gap-2 border-t border-[#eff3f4] p-3 pb-safe-3">
+        <div className="flex items-center gap-2 border-t border-[#37215c] p-3 pb-safe-3">
           {kind !== "story" && caption.trim().length > 0 && (
             <button
               type="button"
@@ -334,7 +334,7 @@ export default function Create() {
                 saveDrafts(next);
                 toast("Draft saved on this device — find it in Gram → Stats → Gram Plus", "success");
               }}
-              className="rounded-full border border-[#cfd9de] px-4 py-2 text-sm font-bold transition hover:bg-[#f7f9f9] disabled:opacity-50"
+              className="rounded-full border border-[#463070] px-4 py-2 text-sm font-bold transition hover:bg-[#1e0f33] disabled:opacity-50"
             >
               Save draft
             </button>

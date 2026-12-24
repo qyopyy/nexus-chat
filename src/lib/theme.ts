@@ -220,6 +220,28 @@ export const THEMES: Record<string, ThemeDef> = {
       wall: "#12180c",
     },
   },
+  ksubiPulse: {
+    name: "Ksubi Pulse",
+    colors: {
+      rail: "#0d0716",
+      side: "#150b24",
+      chat: "#12081f",
+      panel: "#0f0619",
+      hover: "#1f1033",
+      active: "#2b1749",
+      input: "#1c0e30",
+      line: "#2e1a4d",
+      txt: "#f4efff",
+      sub: "#b3a1d6",
+      faint: "#7d68a3",
+      accent: "#a855f7",
+      accent2: "#7c3aed",
+      bubbleMe: "#3b1470",
+      bubble: "#1c0e30",
+      menu: "#0a0512",
+      wall: "#150a26",
+    },
+  },
   ksubiPink: {
     name: "Ksubi Pink",
     colors: {
@@ -378,7 +400,7 @@ export const THEME_GROUPS: { id: string; label: string; themes: string[] }[] = [
   {
     id: "ksubi",
     label: "Ksubi",
-    themes: ["ksubi", "ksubiDenim", "ksubiBlood", "ksubiBone", "ksubiAcid", "ksubiPink", "ksubi999"],
+    themes: ["ksubiPulse", "ksubi", "ksubiDenim", "ksubiBlood", "ksubiBone", "ksubiAcid", "ksubiPink", "ksubi999"],
   },
   {
     id: "glow",
@@ -536,6 +558,18 @@ export const BG_ANIMS: Record<string, { name: string; css: string }> = {
       radial-gradient(circle at 50% 20%,#e11d48aa 0 14%,transparent 38%),
       #1a0a08!important;background-size:160% 160%!important;animation:nexusLava 16s ease-in-out infinite alternate!important;filter:brightness(var(--app-bg-dim,.75)) blur(calc(var(--app-bg-blur,0px) + 8px))!important}
 @keyframes nexusLava{from{background-position:0% 30%}to{background-position:100% 70%}}`,
+  },
+  ksubiPulse: {
+    name: "Ksubi pulse",
+    css: `html.bg-anim-ksubiPulse body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:
+      radial-gradient(ellipse 85% 50% at 50% -12%,rgba(168,85,247,.34),transparent 58%),
+      radial-gradient(circle at 12% 80%,rgba(124,58,237,.20),transparent 42%),
+      radial-gradient(circle at 88% 28%,rgba(88,28,135,.22),transparent 40%),
+      repeating-linear-gradient(0deg,transparent,transparent 52px,rgba(168,85,247,.04) 52px,rgba(168,85,247,.04) 53px);
+      animation:ksubiPulseGlow 7s ease-in-out infinite alternate}
+      @keyframes ksubiPulseGlow{from{opacity:.6;transform:scale(1)}to{opacity:1;transform:scale(1.05)}}
+      @media (prefers-reduced-motion: reduce){html.bg-anim-ksubiPulse body::before{animation:none}}
+      html.bg-anim-ksubiPulse body::after{content:"+";position:fixed;right:5%;bottom:9%;z-index:0;pointer-events:none;font-size:clamp(72px,15vw,150px);font-weight:700;color:rgba(168,85,247,.08);line-height:1}`,
   },
   ksubiPink: {
     name: "Ksubi Pink",

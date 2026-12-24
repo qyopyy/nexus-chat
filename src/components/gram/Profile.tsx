@@ -50,12 +50,12 @@ export default function Profile({ username }: { username: string }) {
       <div className="relative px-4">
         <div className="flex items-start justify-between gap-3">
           <div className="-mt-[52px] shrink-0 sm:-mt-16">
-            {p.stories.length ? <Ring userId={p.id} size={104} unseen onClick={() => useGram.setState({ story: { authors: [p.id], index: 0 } })} /> : <Avatar userId={p.id} size={112} plain className="ring-4 ring-white" />}
+            {p.stories.length ? <Ring userId={p.id} size={104} unseen onClick={() => useGram.setState({ story: { authors: [p.id], index: 0 } })} /> : <Avatar userId={p.id} size={112} plain className="ring-4 ring-[#150a24]" />}
           </div>
           <div className="flex flex-wrap justify-end gap-2 pt-3">
             {mine ? (
               <>
-                <button onClick={() => setEdit(true)} className="rounded-full border border-[#cfd9de] px-4 py-1.5 text-[15px] font-bold transition hover:bg-[#f7f9f9]">
+                <button onClick={() => setEdit(true)} className="rounded-full border border-[#463070] px-4 py-1.5 text-[15px] font-bold transition hover:bg-[#1e0f33]">
                   {t("Edit profile")}
                 </button>
                 <button
@@ -63,13 +63,13 @@ export default function Profile({ username }: { username: string }) {
                     void navigator.clipboard.writeText(publicProfileUrl(live?.username ?? p.username));
                     toast("Public page link copied", "success");
                   }}
-                  className="grid size-9 place-items-center rounded-full border border-[#cfd9de] transition hover:bg-[#f7f9f9]"
+                  className="grid size-9 place-items-center rounded-full border border-[#463070] transition hover:bg-[#1e0f33]"
                   aria-label={t("Share")}
                   title={t("Share")}
                 >
                   <Copy className="size-4 shrink-0" />
                 </button>
-                <button onClick={() => useGram.setState({ create: "story", remixOf: null })} className="rounded-full border border-[#cfd9de] px-4 py-1.5 text-[15px] font-bold transition hover:bg-[#f7f9f9]">
+                <button onClick={() => useGram.setState({ create: "story", remixOf: null })} className="rounded-full border border-[#463070] px-4 py-1.5 text-[15px] font-bold transition hover:bg-[#1e0f33]">
                   + {t("Story")}
                 </button>
               </>
@@ -80,11 +80,11 @@ export default function Profile({ username }: { username: string }) {
                     const on = !p.is_following;
                     if (await setFollow(p.id, on)) setP({ ...p, is_following: on, followers: p.followers + (on ? 1 : -1) });
                   }}
-                  className={cn("rounded-full px-5 py-1.5 text-[15px] font-bold transition", p.is_following ? "border border-[#cfd9de] bg-white text-[#0f1419] hover:bg-[#f7f9f9] hover:text-[#f4212e]" : "bg-[#0f1419] text-white hover:bg-[#272c30]")}
+                  className={cn("rounded-full px-5 py-1.5 text-[15px] font-bold transition", p.is_following ? "border border-[#463070] bg-[#1a0c2c] text-[#f3efff] hover:bg-[#1e0f33] hover:text-[#f4212e]" : "bg-[#f3efff] text-[#170b2a] hover:bg-[#ddd3f5]")}
                 >
                   {p.is_following ? t("Following") : p.follows_you ? t("Follow back") : t("Follow")}
                 </button>
-                <button onClick={() => void openDM(p.id).then(() => useApp.setState({ hub: null, mobileTab: "chats" }))} className="grid size-9 place-items-center rounded-full border border-[#cfd9de] transition hover:bg-[#f7f9f9]" aria-label={t("Message")} title={t("Message")}>
+                <button onClick={() => void openDM(p.id).then(() => useApp.setState({ hub: null, mobileTab: "chats" }))} className="grid size-9 place-items-center rounded-full border border-[#463070] transition hover:bg-[#1e0f33]" aria-label={t("Message")} title={t("Message")}>
                   <MessageCircle className="size-4 shrink-0" />
                 </button>
                 {fr?.status !== "accepted" && (
@@ -94,7 +94,7 @@ export default function Profile({ username }: { username: string }) {
                       const err = await sendFriendRequest(p.username);
                       if (err) toast(err, "error");
                     }}
-                    className="flex items-center justify-center gap-1.5 rounded-full border border-[#cfd9de] px-4 py-1.5 text-[15px] font-bold transition hover:bg-[#f7f9f9] disabled:opacity-50"
+                    className="flex items-center justify-center gap-1.5 rounded-full border border-[#463070] px-4 py-1.5 text-[15px] font-bold transition hover:bg-[#1e0f33] disabled:opacity-50"
                     title="Add friend"
                   >
                     <UserPlus className="size-4 shrink-0" /> {fr?.status === "pending" ? t("Requested") : t("Add friend")}
@@ -108,9 +108,9 @@ export default function Profile({ username }: { username: string }) {
           {live?.display_name ?? p.display_name}
           {p.verified && <BadgeCheck className="size-5 shrink-0 fill-[#1da1f2] text-white" aria-label="Verified" />}
         </div>
-        <div className="flex items-center gap-1.5 text-[15px] text-[#536471]">
+        <div className="flex items-center gap-1.5 text-[15px] text-[#a794c9]">
           @{live?.username ?? p.username}
-          {p.follows_you && !mine && <span className="rounded bg-[#eff3f4] px-1.5 py-0.5 text-xs">{t("Follows you")}</span>}
+          {p.follows_you && !mine && <span className="rounded bg-[#25123f] px-1.5 py-0.5 text-xs">{t("Follows you")}</span>}
         </div>
         {(live?.bio ?? p.bio) && <p className="mt-2.5 text-[15px] whitespace-pre-wrap">{live?.bio ?? p.bio}</p>}
         {!!(live?.links ?? []).length && (
@@ -126,16 +126,16 @@ export default function Profile({ username }: { username: string }) {
         )}
         <div className="mt-3 flex items-center gap-5 text-sm">
           <button onClick={async () => setList({ which: "following", ids: await followList(p.id, "following") })} className="hover:underline">
-            <b className="font-bold">{fmt(p.following)}</b> <span className="text-[#536471]">{t("Following")}</span>
+            <b className="font-bold">{fmt(p.following)}</b> <span className="text-[#a794c9]">{t("Following")}</span>
           </button>
           <button onClick={async () => setList({ which: "followers", ids: await followList(p.id, "followers") })} className="hover:underline">
-            <b className="font-bold">{fmt(p.followers)}</b> <span className="text-[#536471]">{t("Followers")}</span>
+            <b className="font-bold">{fmt(p.followers)}</b> <span className="text-[#a794c9]">{t("Followers")}</span>
           </button>
           <span>
-            <b className="font-bold">{fmt(p.posts)}</b> <span className="text-[#536471]">{t("posts")}</span>
+            <b className="font-bold">{fmt(p.posts)}</b> <span className="text-[#a794c9]">{t("posts")}</span>
           </span>
           <span>
-            <b className="font-bold">{fmt(p.likes)}</b> <span className="text-[#536471]">{t("likes")}</span>
+            <b className="font-bold">{fmt(p.likes)}</b> <span className="text-[#a794c9]">{t("likes")}</span>
           </span>
         </div>
       </div>
@@ -144,7 +144,7 @@ export default function Profile({ username }: { username: string }) {
       <HighlightsSection userId={p.id} mine={mine} />
       {mine && <CloseFriendsCard />}
 
-      <div className="mt-4 flex border-b border-[#eff3f4]">
+      <div className="mt-4 flex border-b border-[#37215c]">
         {(
           [
             ["post", "Posts"],
@@ -152,8 +152,8 @@ export default function Profile({ username }: { username: string }) {
             ["media", "Media"],
           ] as const
         ).map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)} className="relative flex-1 py-3.5 text-[15px] transition hover:bg-[#f7f9f9]" aria-pressed={tab === k}>
-            <span className={tab === k ? "font-bold text-[#0f1419]" : "font-medium text-[#536471]"}>{l}</span>
+          <button key={k} onClick={() => setTab(k)} className="relative flex-1 py-3.5 text-[15px] transition hover:bg-[#1e0f33]" aria-pressed={tab === k}>
+            <span className={tab === k ? "font-bold text-[#f3efff]" : "font-medium text-[#a794c9]"}>{l}</span>
             {tab === k && <span className="absolute inset-x-0 bottom-0 mx-auto h-1 w-12 rounded-full bg-[#1d9bf0]" />}
           </button>
         ))}
@@ -163,7 +163,7 @@ export default function Profile({ username }: { username: string }) {
       ) : (
         <div className="grid grid-cols-3 gap-0.5">
           {grid.map((g) => (
-            <button key={g.id} onClick={() => gramGo(g.kind === "short" ? { view: "shorts", start: g.id } : { view: "post", id: g.id })} className={cn("group relative overflow-hidden bg-[#f7f9f9]", tab === "short" ? "aspect-[9/16]" : "aspect-square")}>
+            <button key={g.id} onClick={() => gramGo(g.kind === "short" ? { view: "shorts", start: g.id } : { view: "post", id: g.id })} className={cn("group relative overflow-hidden bg-[#1e0f33]", tab === "short" ? "aspect-[9/16]" : "aspect-square")}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={mediaUrl(coverPath(g.cover))} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
               {g.kind === "short" ? (

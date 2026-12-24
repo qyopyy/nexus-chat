@@ -26,25 +26,25 @@ export default function GramActivity() {
       <h2 className="px-4 pt-4 text-xl font-extrabold">Notifications</h2>
       {/* OG notifications tabs: All / Mentions (mentions = comments that
           @mention you — the only mention data Gram activity carries) */}
-      <div className="mt-2 flex border-b border-[#eff3f4]">
+      <div className="mt-2 flex border-b border-[#37215c]">
         {(
           [
             ["all", "All"],
             ["mentions", "Mentions"],
           ] as const
         ).map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)} className="relative flex-1 py-3.5 text-[15px] transition hover:bg-[#f7f9f9]" aria-pressed={tab === k}>
-            <span className={tab === k ? "font-bold text-[#0f1419]" : "font-medium text-[#536471]"}>{l}</span>
+          <button key={k} onClick={() => setTab(k)} className="relative flex-1 py-3.5 text-[15px] transition hover:bg-[#1e0f33]" aria-pressed={tab === k}>
+            <span className={tab === k ? "font-bold text-[#f3efff]" : "font-medium text-[#a794c9]"}>{l}</span>
             {tab === k && <span className="absolute inset-x-0 bottom-0 mx-auto h-1 w-14 rounded-full bg-[#1d9bf0]" />}
           </button>
         ))}
       </div>
       {rows === null ? (
-        <div className="grid h-48 place-items-center text-sm text-[#536471]">Loading activity…</div>
+        <div className="grid h-48 place-items-center text-sm text-[#a794c9]">Loading activity…</div>
       ) : shown.length === 0 ? (
         <div className="mx-auto max-w-sm px-6 py-16 text-center">
           <p className="text-2xl font-extrabold">{tab === "mentions" ? "Nothing to see here — yet" : "No activity yet"}</p>
-          <p className="mt-2 text-[15px] text-[#536471]">
+          <p className="mt-2 text-[15px] text-[#a794c9]">
             {tab === "mentions" ? "When someone @mentions you in a comment, you'll find it here." : "Likes, comments, and new followers show up here."}
           </p>
         </div>
@@ -61,11 +61,11 @@ export default function GramActivity() {
                   if (row.postId) gramGo({ view: "post", id: row.postId });
                   else if (p) gramGo({ view: "profile", username: p.username });
                 }}
-                className="flex w-full items-start gap-3 border-b border-[#eff3f4] px-4 py-3 text-left transition hover:bg-[#f7f9f9]"
+                className="flex w-full items-start gap-3 border-b border-[#37215c] px-4 py-3 text-left transition hover:bg-[#1e0f33]"
               >
                 <span className="relative shrink-0">
                   <Avatar userId={row.actorId} size={40} plain />
-                  <span className={cn("absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-white", iconColor)}>
+                  <span className={cn("absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full bg-[#1e0f33]", iconColor)}>
                     <Icon className="size-3.5" />
                   </span>
                 </span>
@@ -73,8 +73,8 @@ export default function GramActivity() {
                   <span className="block truncate text-[15px]">
                     <b>{p?.username ?? "Someone"}</b> {row.kind === "comment" ? "commented" : row.text}
                   </span>
-                  {row.kind === "comment" && <span className="mt-0.5 block truncate text-[15px] text-[#536471]">{row.text}</span>}
-                  <span className="text-[13px] text-[#536471]">{ago(row.createdAt)}</span>
+                  {row.kind === "comment" && <span className="mt-0.5 block truncate text-[15px] text-[#a794c9]">{row.text}</span>}
+                  <span className="text-[13px] text-[#a794c9]">{ago(row.createdAt)}</span>
                 </span>
                 {activityMentionsUser(row, myUsername) && <AtSign className="mt-1 size-4 shrink-0 text-[#1d9bf0]" aria-label="Mentions you" />}
               </button>
