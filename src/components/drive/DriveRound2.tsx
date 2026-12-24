@@ -23,6 +23,7 @@ import { loadLocalActivity, recordLocalActivity } from "@/lib/driveActivity";
 import { decryptFromVault, encryptForVault, readVaultMeta, type VaultMeta } from "@/lib/driveVaultCrypto";
 import { lockVault, setupVault, subscribeVault, touchVaultActivity, unlockVault, vaultIdleLock, vaultIsSetUp, vaultKey, vaultUnlocked, VAULT_FOLDER } from "@/lib/driveVaultKey";
 import { saveBlob, saveResultMessage } from "@/lib/saveFile";
+import { monthKey } from "@/lib/driveMega";
 
 const input = "w-full rounded-xl bg-menu px-3 py-2.5 text-sm outline-none ring-1 ring-black/20 placeholder:text-sub focus:ring-accent";
 const btn = "rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-50";
@@ -478,11 +479,13 @@ export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
 // ------------------------------------------------------------------ private vault
 type VaultRow = { f: VaultFile; meta: VaultMeta | null };
 
-export function VaultSheet({ rows, onClose, onChanged, onPlayUrl }: {
+export function VaultSheet({ rows, onClose, onChanged, onPlayUrl, onShareCopy }: {
   rows: VaultFile[];
   onClose: () => void;
   onChanged: () => void;
   onPlayUrl: (url: string, name: string, media: "audio" | "video") => void;
+  /** v1.72.0: hand a freshly decrypted copy back so Drive can open its share dialog. */
+  onShareCopy?: (f: VaultFile) => void;
 }) {
   const [, setTick] = useState(0);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
@@ -507,6 +510,14 @@ export function VaultSheet({ rows, onClose, onChanged, onPlayUrl }: {
   const [metas, setMetas] = useState<Record<string, VaultMeta | null>>({});
   const pickRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<{ url: string; name: string } | null>(null);
+  // Monthly backup reminder (v1.72.0) — dismissed per calendar month.
+  const [reminderSeen, setReminderSeen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("nexus.drive.vaultReminderSeen.v1") === monthKey();
+    } catch {
+      return true;
+    }
+  });
 
   // decrypt the small metadata blocks so the list can show real names
   useEffect(() => {
@@ -596,6 +607,36 @@ export function VaultSheet({ rows, onClose, onChanged, onPlayUrl }: {
     setBusy("");
   };
 
+  /** Export the vault index: names + sizes from the decrypted local view (v1.72.0). */
+  const exportIndex = async () => {
+    const lines = rows.map((f) => {
+      const m = metas[f.id];
+      return `${m?.name ?? "Encrypted file"} — ${m ? fmtBytes(m.size) : "?"} — added ${new Date(f.created_at).toLocaleDateString([], { dateStyle: "medium" })}`;
+    });
+    const text = `Nexus Private Vault index — ${new Date().toLocaleString()}\nNames and sizes only, exported from this device's decrypted view. The files themselves stay encrypted.\n\n${lines.join("\n")}`;
+    const r = await saveBlob(new Blob([text], { type: "text/plain" }), "nexus-vault-index.txt");
+    toast(saveResultMessage(r, false), r === "cancelled" ? "info" : "success");
+  };
+
+  /** Share a decrypted copy (v1.72.0): explicit action, clearly warned — the copy is NOT encrypted. */
+  const shareCopyRow = async (f: VaultFile) => {
+    const name = metas[f.id]?.name ?? "this file";
+    if (!confirm(`Share a decrypted copy of “${name}”?\n\nThe copy is saved to your Drive root UNENCRYPTED and shared from there — anyone with the link can open it, exactly like a normal Drive file. The vault original stays encrypted.`)) return;
+    setBusy("Decrypting…");
+    try {
+      const out = await decryptRow(f);
+      if (!out) return;
+      const copy = await uploadVault(new File([out.blob], out.name, { type: out.mime }), "");
+      recordLocalActivity("share", `Vault decrypted copy shared: ${out.name}`);
+      onChanged();
+      if (onShareCopy) onShareCopy(copy);
+      else toast("Decrypted copy saved to your Drive root — share it from there", "success");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't create the decrypted copy", "error");
+    }
+    setBusy("");
+  };
+
   return (
     <Round2Sheet title="Private Vault" onClose={onClose}>
       <p className="inline-flex items-start gap-2 text-sm text-sub">
@@ -665,6 +706,30 @@ export function VaultSheet({ rows, onClose, onChanged, onPlayUrl }: {
               <Lock className="mr-1 inline size-3.5" /> Lock now
             </button>
           </div>
+          {rows.length > 0 && !reminderSeen && (
+            <div className="rounded-2xl bg-amber-400/10 p-3 text-xs leading-relaxed text-amber-100">
+              <b>Monthly vault reminder:</b> your passphrase is the only key — if you lose it, these {rows.length} file{rows.length === 1 ? "" : "s"} can never be
+              recovered, by anyone. Keep the passphrase somewhere safe, and consider exporting the vault index so you at least know what&apos;s inside.
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  className="rounded-full bg-amber-400/20 px-3 py-1.5 font-bold text-amber-100"
+                  onClick={() => {
+                    try {
+                      localStorage.setItem("nexus.drive.vaultReminderSeen.v1", monthKey());
+                    } catch {
+                      /* ignore */
+                    }
+                    setReminderSeen(true);
+                  }}
+                >
+                  Got it — remind me next month
+                </button>
+                <button className="rounded-full bg-white/10 px-3 py-1.5 font-bold" onClick={() => void exportIndex()}>
+                  Export vault index
+                </button>
+              </div>
+            </div>
+          )}
           <input ref={pickRef} type="file" multiple hidden aria-label="Add files to the vault" onChange={(e) => { void addFiles(e.target.files); e.target.value = ""; }} />
           <button className={`${btn} inline-flex w-full items-center justify-center gap-1.5 bg-accent text-white`} disabled={busy !== ""} onClick={() => pickRef.current?.click()}>
             <Upload className="size-4" /> {busy || "Add files (encrypted on this device)"}
@@ -688,6 +753,9 @@ export function VaultSheet({ rows, onClose, onChanged, onPlayUrl }: {
                   </button>
                   <button onClick={() => void downloadRow(f)} disabled={busy !== ""} className="grid size-9 place-items-center rounded-full bg-hover disabled:opacity-50" aria-label={`Download ${name} decrypted`}>
                     <Download className="size-4" />
+                  </button>
+                  <button onClick={() => void shareCopyRow(f)} disabled={busy !== ""} className="grid size-9 place-items-center rounded-full bg-hover disabled:opacity-50" aria-label={`Share a decrypted copy of ${name}`} title="Share a decrypted copy (leaves the vault unencrypted)">
+                    <Share2 className="size-4" />
                   </button>
                   <button
                     onClick={async () => {

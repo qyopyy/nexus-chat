@@ -6,8 +6,40 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.69.0",
+  version: "1.72.0",
   items: [
+    {
+      title: "Drive ×50: folders, styled your way 🗂️",
+      body: "Fifty Drive updates in one release. Folders get custom covers (pick any image inside the folder), colours and icons, and a proper folder-tree sidebar on wide screens. Smart collections surface Added this week, Big files, Audio projects and Unsorted with one tap. New folders can start from a template (Music project, Photo set, Docs pack), and your own auto-organize rules — extension or keyword → folder — file loose uploads before the built-in auto-sort. Folder styles and rules live on this device, and the sheets say so.",
+    },
+    {
+      title: "Rename anything, in bulk ✏️",
+      body: "Bulk rename (any file's ⋯ menu, or a whole folder's) does prefix/suffix, find-and-replace and sequence numbering with a live preview before anything changes. Audio files can also be renamed straight from their ID3 tags as “Artist - Title”.",
+    },
+    {
+      title: "The player grows up: waveform, EQ, sleep timer 🎧",
+      body: "Audio now seeks on a real waveform (peaks computed on your device and cached), with EQ presets (Flat / Bass / Vocal / Treble), a sleep timer (15–60 minutes), an optional 1.2-second crossfade between tracks, and playback speed for audio and video. Where you stopped is remembered per track, and Drive Home gains a Continue listening shelf plus Pinned files (up to 6) and a Recent carousel.",
+    },
+    {
+      title: "A media studio inside Drive 🎛️",
+      body: "Edit a track's lyrics and save them as the .lrc sidecar the lyrics engine reads; edit title/artist/album/year (written into MP3 tags for real; other formats keep their file tags and the editor says so); set cover art from any Drive image; edit images (rotate, flip, brightness, saturation, resize) and convert PNG ↔ JPG ↔ WebP, always saved as a copy; pull the audio out of a video as a WAV; peek inside a .zip without downloading it; edit .txt/.md with a Markdown preview; and view .csv files as a table. PDFs render with a page-thumbnails rail and jump-to-page, and images/PDFs print with a clean layout.",
+    },
+    {
+      title: "Version history: replace no longer destroys 🕘",
+      body: "Replacing a file now archives the old copy first. Every file's Details shows its versions (up to 3 kept) with restore and delete — restoring archives the current file first, so nothing is ever lost by going back. Versions live in a hidden area and count toward your storage, and the panel says so.",
+    },
+    {
+      title: "Sharing, levelled up 🔗",
+      body: "Share a whole folder (one 7-day link per file inside it, listed for copying — links stay per-file underneath, and the sheet is honest about that). One-time links that die after the first download are a preset in the share dialog. Images can be shared as a watermarked copy — “Shared via Nexus Drive” burned in, original untouched. Request files gives you a ready-to-send message (there's no public upload page, so it asks people to send files the normal way), and the new More tab totals up your links' views and downloads — totals and last access only, because that's what the share system records.",
+    },
+    {
+      title: "More tab: Wrapped, timeline, backup 🎁",
+      body: "The new More tab holds your Drive Wrapped card (files added this year, GB stored, top artists from your tags, most-shared file — copy it and share it), a storage timeline chart built from snapshots taken when you visit (no invented history), a one-tap backup that saves your Nexus data export into Drive (plus a weekly reminder), and a duplicate finder that now resolves each group with one tap: keep newest or keep oldest.",
+    },
+    {
+      title: "Vault care + admin tools 🛡️",
+      body: "The Private Vault now reminds you monthly that the passphrase is unrecoverable, can export its index (names and sizes only, from the decrypted view), and can share a file as a clearly-warned decrypted copy — the copy leaves the vault unencrypted, the original never does. Drive settings list your account's devices and offer Download all my data. Admins get storage alerts (set a GB threshold; who's over it is listed in the Storage manager), per-user suspend/unsuspend uploads via the quota system, and a file-type watchlist drawn from the platform's largest files. The standalone Drive app adds pull-to-refresh, a Vibely loading skeleton, and an update banner that only ever prompts — Gentle Updates still means nothing reloads until you tap.",
+    },
     {
       title: "Private Vault: files only you can open 🔐",
       body: "Drive now has a Private Vault (card on the Drive home). Set a passphrase and files are encrypted on your device with AES-256 before they upload — names included — and decrypted only on your device while the vault is unlocked. The passphrase never leaves your device and is never stored; the key lives in memory only and the vault locks itself after 10 quiet minutes. Nexus cannot read these files, and a forgotten passphrase means the files are unrecoverable — the setup screen says so plainly before you start.",

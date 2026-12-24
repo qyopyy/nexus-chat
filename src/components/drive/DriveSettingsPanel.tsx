@@ -15,6 +15,9 @@ import { setDriveSettings, useDriveSettings } from "@/lib/driveSettingsStore";
 import { GB, parseSize, sizeText } from "@/lib/storageLimits";
 import { fetchStorageOverview, fetchStorageUsers, setDefaultStorage, setUserStorage, type StorageUserRow } from "@/lib/driveQuotaClient";
 import { fmtBytes } from "@/lib/protect";
+import { SessionsSection } from "@/components/drive/DriveMega";
+import { exportMyData } from "@/lib/exportMyData";
+import { toast, useApp } from "@/store/app";
 
 function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -234,6 +237,8 @@ function AutoLockRow() {
 
 export default function DriveSettingsPanel({ folders, founder, onClose }: { folders: string[]; founder: boolean; onClose: () => void }) {
   const s = useDriveSettings();
+  const userId = useApp((st) => st.userId);
+  const [exporting, setExporting] = useState(false);
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Drive settings" onClick={onClose}>
       <div className="drive-scope max-h-[88dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl bg-chat p-5 pb-safe-2 shadow-2xl ring-1 ring-line sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
@@ -297,6 +302,28 @@ export default function DriveSettingsPanel({ folders, founder, onClose }: { fold
             <Toggle on={s.confirmDelete} onChange={(v) => setDriveSettings({ confirmDelete: v })} label="Confirm before deleting" />
           </Row>
           <AutoLockRow />
+        </div>
+
+        {/* Your data + devices (v1.72.0) */}
+        <div className="mt-4 space-y-3">
+          <button
+            disabled={exporting}
+            onClick={() => {
+              setExporting(true);
+              void exportMyData()
+                .then(() => toast("Your Nexus data download has started", "success"))
+                .catch((e) => toast((e as Error).message || "Export failed", "error"))
+                .finally(() => setExporting(false));
+            }}
+            className="flex w-full items-center gap-3 rounded-2xl bg-panel px-3.5 py-3 text-left hover:bg-hover disabled:opacity-50"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold">Download all my data</span>
+              <span className="block text-xs text-sub">One JSON with your profile, messages, Drive index and more — straight to this device.</span>
+            </span>
+            {exporting && <Loader2 className="size-4 shrink-0 animate-spin" />}
+          </button>
+          {userId && <SessionsSection userId={userId} />}
         </div>
 
         {founder && <FounderStorage />}
