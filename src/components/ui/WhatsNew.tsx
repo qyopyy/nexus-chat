@@ -1,19 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ReleaseNote } from "@/lib/releaseNotes";
+import { releaseHasMore, releaseHighlights, type ReleaseNote } from "@/lib/releaseNotes";
 
-/** One-time sheet for a release, plus a window event so Settings can open it again. */
+/**
+ * One-time sheet for a release, plus a window event so Settings can open it again.
+ * On open it shows only the release highlights (the first few items); the full
+ * change log is one tap away via "See all changes" — `onSeeAll` when the host
+ * provides one (Nexus opens the Updates tab, where the full log lives), or an
+ * in-place expansion as a fallback.
+ */
 export default function WhatsNew({
   release,
   storageKey,
   openEvent,
+  onSeeAll,
 }: {
   release: ReleaseNote;
   storageKey: string;
   openEvent: string;
+  onSeeAll?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     try {
@@ -24,7 +33,10 @@ export default function WhatsNew({
   }, [release.version, storageKey]);
 
   useEffect(() => {
-    const show = () => setOpen(true);
+    const show = () => {
+      setExpanded(false);
+      setOpen(true);
+    };
     window.addEventListener(openEvent, show);
     return () => window.removeEventListener(openEvent, show);
   }, [openEvent]);
@@ -38,7 +50,18 @@ export default function WhatsNew({
     setOpen(false);
   };
 
+  const seeAll = () => {
+    if (onSeeAll) {
+      dismiss();
+      onSeeAll();
+    } else {
+      setExpanded(true);
+    }
+  };
+
   if (!open) return null;
+  const hasMore = releaseHasMore(release);
+  const items = expanded ? release.items : releaseHighlights(release);
   return (
     <div className="fixed inset-0 z-[80] grid place-items-end bg-black/60 p-3 sm:place-items-center" onClick={dismiss}>
       <div
@@ -52,16 +75,27 @@ export default function WhatsNew({
           {release.app} {release.version}
         </h2>
         <ul className="mt-4 space-y-3">
-          {release.items.map((item) => (
+          {items.map((item) => (
             <li key={item.title}>
               <p className="font-semibold">{item.title}</p>
               <p className="mt-0.5 text-sm text-sub">{item.body}</p>
             </li>
           ))}
         </ul>
-        <button type="button" onClick={dismiss} className="mt-5 w-full rounded-full bg-accent py-2.5 text-sm font-bold text-white">
-          Continue
-        </button>
+        <div className="mt-5 space-y-2">
+          {hasMore && !expanded && (
+            <button
+              type="button"
+              onClick={seeAll}
+              className="w-full rounded-full py-2.5 text-sm font-semibold text-accent ring-1 ring-white/10"
+            >
+              See all changes
+            </button>
+          )}
+          <button type="button" onClick={dismiss} className="w-full rounded-full bg-accent py-2.5 text-sm font-bold text-white">
+            Continue
+          </button>
+        </div>
       </div>
     </div>
   );
