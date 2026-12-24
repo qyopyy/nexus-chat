@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { FileUp, Music2, Pause, Play, Repeat, Sparkles, Timer, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, BadgeCheck, FileUp, Music2, Pause, PenLine, Play, Plus, Repeat, Sparkles, Timer, Trash2, X } from "lucide-react";
 import { selectMyBadgeIds, useApp, toast } from "@/store/app";
 import { supabase } from "@/lib/supabase";
 import { mergeProfiles } from "@/lib/data";
@@ -29,7 +29,12 @@ import {
   toLrc,
   type GeniusPayload,
   type LyricLine,
+  type ShowcaseSong,
 } from "@/lib/genius";
+import { analyzeDraft, claimBackingRelease, claimableArtistNames, snapshotReleases } from "@/lib/geniusTools";
+import { distFileUrl, listReleases } from "@/lib/dist";
+import type { DistRelease } from "@/lib/types";
+import { listWorks, type ShieldWork } from "@/lib/shield";
 import BadgeIcon from "@/components/ui/BadgeIcon";
 import { cn } from "@/lib/utils";
 
@@ -68,6 +73,15 @@ export default function GeniusEditor() {
   const [loopIdx, setLoopIdx] = useState<number | null>(null);
   const [wordMode, setWordMode] = useState(false);
   const [wordLineIdx, setWordLineIdx] = useState<number | null>(null);
+  // 1.76.0 — showcase / claim / writer's pad state.
+  const [ownReleases, setOwnReleases] = useState<DistRelease[] | null>(null);
+  const [loadingReleases, setLoadingReleases] = useState(false);
+  const [shieldWorks, setShieldWorks] = useState<ShieldWork[] | null>(null);
+  const [padText, setPadText] = useState("");
+  const [claimArtist, setClaimArtist] = useState("");
+  const showcaseSongRef = useRef<HTMLInputElement>(null);
+  const showcaseCoverRef = useRef<HTMLInputElement>(null);
+  const showcaseTarget = useRef<string | null>(null);
   const sliderPrev = useRef(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -178,6 +192,87 @@ export default function GeniusEditor() {
     else if (cur.length < GENIUS_LIMITS.featuredBadges) set({ featuredBadges: [...cur, id] });
     else toast("Pin up to 3 badges", "error");
   };
+
+  /* ── 1.76.0: showcase, claim, writer's pad ─────────────────────────── */
+
+  const loadOwnReleases = async () => {
+    setLoadingReleases(true);
+    try {
+      setOwnReleases(await listReleases());
+    } catch {
+      toast("Couldn't load your Studio releases", "error");
+    } finally {
+      setLoadingReleases(false);
+    }
+  };
+
+  const patchShowcase = (id: string, patch: Partial<ShowcaseSong>) =>
+    set({ showcase: draft.showcase.map((s) => (s.id === id ? { ...s, ...patch } : s)) });
+
+  const moveShowcase = (i: number, dir: -1 | 1) => {
+    const j = i + dir;
+    if (j < 0 || j >= draft.showcase.length) return;
+    const next = [...draft.showcase];
+    [next[i], next[j]] = [next[j], next[i]];
+    set({ showcase: next });
+  };
+
+  const uploadShowcaseFile = async (file: File, kind: "audio" | "cover") => {
+    const id = showcaseTarget.current;
+    if (!id) return;
+    if (kind === "audio") {
+      const check = isGeniusSongFile(file.name, file.size);
+      if (!check.ok) return toast(check.error!, "error");
+    } else if (!file.type.startsWith("image/")) {
+      return toast("Pick an image file for the cover", "error");
+    } else if (file.size > 8 * 1024 * 1024) {
+      return toast("Cover images can be up to 8 MB", "error");
+    }
+    setUploading(true);
+    try {
+      const ext = file.name.toLowerCase().split(".").pop() ?? (kind === "audio" ? "mp3" : "jpg");
+      const path = `${me.id}/showcase-${kind}-${crypto.randomUUID()}.${ext}`;
+      const { error } = await supabase.storage.from("avatars").upload(path, file, { contentType: file.type || (kind === "audio" ? "audio/mpeg" : "image/jpeg"), cacheControl: "31536000" });
+      if (error) throw error;
+      const { data } = supabase.storage.from("avatars").getPublicUrl(path);
+      patchShowcase(id, kind === "audio" ? { audioUrl: data.publicUrl } : { coverUrl: data.publicUrl });
+      toast("Attached — remember to save your Genius page", "success");
+    } catch (e) {
+      toast(`Couldn't upload: ${e instanceof Error ? e.message : "unknown error"}`, "error");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  /** Claim (or refresh) an artist name backed by one of MY OWN releases,
+   *  and snapshot that artist's releases onto the public Genius page. */
+  const applyClaim = async (artistName: string) => {
+    if (!ownReleases) return;
+    const backing = claimBackingRelease(ownReleases, artistName);
+    if (!backing) return toast("That artist name isn't on any of your own releases", "error");
+    const artwork: Record<string, string | null> = {};
+    for (const r of ownReleases) {
+      if (r.primary_artist_name.trim().toLowerCase() === artistName.trim().toLowerCase() && r.artwork_path) {
+        artwork[r.id] = await distFileUrl(r.artwork_path, { days: 365 }).catch(() => null);
+      }
+    }
+    set({
+      claim: { artistName: backing.primary_artist_name, releaseId: backing.id, claimedAt: new Date().toISOString() },
+      releases: snapshotReleases(ownReleases, artistName, artwork),
+    });
+    toast("Artist claimed — press Save to publish it on your profile", "success");
+  };
+
+  const importShieldCredits = (workId: string) => {
+    const work = shieldWorks?.find((w) => w.id === workId);
+    if (!work) return;
+    const credits = (work.credits ?? []).slice(0, GENIUS_LIMITS.credits).map((c) => ({ name: c.name, role: c.role }));
+    if (!credits.length) return toast("That Shield work has no credits recorded", "error");
+    set({ credits });
+    toast(`Imported ${credits.length} credits from “${work.title}”`, "success");
+  };
+
+  const padAnalysis = useMemo(() => analyzeDraft(padText), [padText]);
 
   return (
     <div className="space-y-6">
@@ -479,6 +574,197 @@ export default function GeniusEditor() {
           </div>
         </div>
       )}
+
+      <div>
+        <Label>Profile showcase — songs on your profile (up to {GENIUS_LIMITS.showcase})</Label>
+        <div className="space-y-2">
+          {draft.showcase.map((s, i) => (
+            <div key={s.id} className="rounded-xl bg-rail p-2.5">
+              <div className="flex items-center gap-2">
+                {s.coverUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={s.coverUrl} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+                ) : (
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-black/40"><Music2 className="size-4 text-sub" /></div>
+                )}
+                <input value={s.title} onChange={(e) => patchShowcase(s.id, { title: e.target.value })} placeholder="Song title" aria-label={`Showcase song ${i + 1} title`} className="min-w-0 flex-1 rounded-md bg-menu px-2.5 py-1.5 text-sm outline-none ring-accent/60 focus:ring-2" />
+                <input value={s.artist} onChange={(e) => patchShowcase(s.id, { artist: e.target.value })} placeholder="Artist" aria-label={`Showcase song ${i + 1} artist`} className="w-32 shrink-0 rounded-md bg-menu px-2.5 py-1.5 text-sm outline-none ring-accent/60 focus:ring-2" />
+                <button type="button" title="Move up" disabled={i === 0} onClick={() => moveShowcase(i, -1)} className="shrink-0 rounded-md bg-black/40 p-1.5 hover:bg-black/60 disabled:opacity-30"><ArrowUp className="size-3.5" /></button>
+                <button type="button" title="Move down" disabled={i === draft.showcase.length - 1} onClick={() => moveShowcase(i, 1)} className="shrink-0 rounded-md bg-black/40 p-1.5 hover:bg-black/60 disabled:opacity-30"><ArrowDown className="size-3.5" /></button>
+                <button type="button" title="Remove from showcase" onClick={() => set({ showcase: draft.showcase.filter((x) => x.id !== s.id) })} className="shrink-0 rounded-md bg-black/40 p-1.5 hover:bg-black/60"><Trash2 className="size-3.5" /></button>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <button type="button" disabled={uploading} onClick={() => { showcaseTarget.current = s.id; showcaseSongRef.current?.click(); }} className="rounded-md bg-black/40 px-2 py-1 text-xs font-semibold hover:bg-black/60 disabled:opacity-50">
+                  {s.audioUrl ? "Replace audio" : "Attach audio"}
+                </button>
+                <button type="button" disabled={uploading} onClick={() => { showcaseTarget.current = s.id; showcaseCoverRef.current?.click(); }} className="rounded-md bg-black/40 px-2 py-1 text-xs font-semibold hover:bg-black/60 disabled:opacity-50">
+                  {s.coverUrl ? "Replace cover" : "Add cover"}
+                </button>
+                <input value={s.storeUrl ?? ""} onChange={(e) => patchShowcase(s.id, { storeUrl: e.target.value || null })} placeholder="Store link (https://…)" aria-label={`Showcase song ${i + 1} store link`} className="min-w-40 flex-1 rounded-md bg-menu px-2 py-1 text-xs outline-none ring-accent/60 focus:ring-2" />
+              </div>
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={draft.showcase.length >= GENIUS_LIMITS.showcase}
+              onClick={() => set({ showcase: [...draft.showcase, { id: crypto.randomUUID(), title: "", artist: draft.songArtist, coverUrl: null, audioUrl: null, releaseId: null, storeUrl: null }] })}
+              className="flex items-center gap-1 rounded-md bg-hover px-2.5 py-1.5 text-xs font-semibold hover:bg-active disabled:opacity-40"
+            >
+              <Plus className="size-3.5" /> Add a song
+            </button>
+            {ownReleases === null ? (
+              <button type="button" disabled={loadingReleases} onClick={() => void loadOwnReleases()} className="rounded-md bg-hover px-2.5 py-1.5 text-xs font-semibold hover:bg-active disabled:opacity-40">
+                {loadingReleases ? "Loading…" : "Load my Studio releases"}
+              </button>
+            ) : (
+              <select
+                value=""
+                aria-label="Add a showcase song from your releases"
+                onChange={(e) => {
+                  const r = ownReleases.find((x) => x.id === e.target.value);
+                  if (!r) return;
+                  if (draft.showcase.length >= GENIUS_LIMITS.showcase) return toast("Showcase is full", "error");
+                  const firstStore = Object.values(r.store_links ?? {}).find((v) => typeof v === "string" && v.startsWith("https://")) ?? null;
+                  set({ showcase: [...draft.showcase, { id: crypto.randomUUID(), title: r.title, artist: r.primary_artist_name, coverUrl: null, audioUrl: null, releaseId: r.id, storeUrl: firstStore }] });
+                }}
+                className="rounded-md bg-hover px-2 py-1.5 text-xs font-semibold outline-none"
+              >
+                <option value="">Add from my releases…</option>
+                {ownReleases.map((r) => (
+                  <option key={r.id} value={r.id}>{r.title} — {r.primary_artist_name}</option>
+                ))}
+              </select>
+            )}
+            <span className="text-[11px] text-sub">Visitors play attached audio right on your profile.</span>
+          </div>
+        </div>
+        <input ref={showcaseSongRef} type="file" hidden accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/x-m4a" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadShowcaseFile(f, "audio"); e.target.value = ""; }} />
+        <input ref={showcaseCoverRef} type="file" hidden accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadShowcaseFile(f, "cover"); e.target.value = ""; }} />
+      </div>
+
+      <div>
+        <Label>About this song & credits</Label>
+        <textarea
+          value={draft.aboutSong}
+          onChange={(e) => set({ aboutSong: e.target.value })}
+          rows={3}
+          maxLength={GENIUS_LIMITS.aboutSongChars}
+          placeholder="The story behind the profile song — shown under the lyrics on your Genius page."
+          aria-label="About this song"
+          className="w-full rounded-xl bg-rail p-3 text-sm outline-none ring-accent/60 focus:ring-2"
+        />
+        <div className="mt-2 space-y-1.5">
+          {draft.credits.map((c, i) => (
+            <div key={i} className="flex gap-1.5">
+              <input value={c.name} onChange={(e) => set({ credits: draft.credits.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} placeholder="Name" aria-label={`Credit ${i + 1} name`} className="min-w-0 flex-1 rounded-md bg-rail px-2 py-1.5 text-sm outline-none ring-accent/60 focus:ring-2" />
+              <input value={c.role} onChange={(e) => set({ credits: draft.credits.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)) })} placeholder="Role (Producer)" aria-label={`Credit ${i + 1} role`} className="w-36 shrink-0 rounded-md bg-rail px-2 py-1.5 text-sm outline-none ring-accent/60 focus:ring-2" />
+              <button type="button" title="Remove credit" onClick={() => set({ credits: draft.credits.filter((_, j) => j !== i) })} className="shrink-0 rounded-md bg-rail p-1.5 hover:bg-hover"><X className="size-3.5" /></button>
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" disabled={draft.credits.length >= GENIUS_LIMITS.credits} onClick={() => set({ credits: [...draft.credits, { name: "", role: "" }] })} className="flex items-center gap-1 rounded-md bg-hover px-2.5 py-1.5 text-xs font-semibold hover:bg-active disabled:opacity-40">
+              <Plus className="size-3.5" /> Add credit
+            </button>
+            {shieldWorks === null ? (
+              <button type="button" onClick={() => { void listWorks().then(setShieldWorks).catch(() => toast("Couldn't load your Shield works", "error")); }} className="rounded-md bg-hover px-2.5 py-1.5 text-xs font-semibold hover:bg-active">
+                Import credits from a Shield work…
+              </button>
+            ) : (
+              <select value="" aria-label="Import credits from a Shield work" onChange={(e) => { if (e.target.value) importShieldCredits(e.target.value); }} className="rounded-md bg-hover px-2 py-1.5 text-xs font-semibold outline-none">
+                <option value="">Pick a Shield work…</option>
+                {shieldWorks.map((w) => (
+                  <option key={w.id} value={w.id}>{w.title} ({(w.credits ?? []).length} credits)</option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <Label>Writer&apos;s pad — rhyme & flow check</Label>
+        <textarea
+          value={padText}
+          onChange={(e) => setPadText(e.target.value)}
+          rows={4}
+          placeholder={"Paste a draft verse here — syllable estimates and the rhyme scheme appear per line. Nothing is saved."}
+          aria-label="Writer's pad draft"
+          className="w-full rounded-xl bg-rail p-3 font-mono text-[13px] outline-none ring-accent/60 focus:ring-2"
+        />
+        {padAnalysis.length > 0 && (
+          <div className="mt-2 space-y-0.5 rounded-xl bg-rail p-2.5">
+            {padAnalysis.map((l, i) => (
+              <div key={i} className="flex items-baseline gap-2 text-[13px]">
+                <span className="w-6 shrink-0 text-right font-mono text-[11px] text-sub tabular-nums">{l.syllables}</span>
+                <span className="min-w-0 flex-1 truncate">{l.text}</span>
+                {l.scheme && (
+                  <span className="shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px] font-bold" style={{ background: `hsl(${(l.scheme.charCodeAt(0) - 65) * 47 % 360} 60% 30%)`, color: "#fff" }}>{l.scheme}</span>
+                )}
+              </div>
+            ))}
+            <p className="pt-1 text-[11px] text-sub">
+              <PenLine className="mr-1 inline size-3" />
+              Syllables are estimates and the letters mark lines whose endings sound alike (heuristic — slant rhymes can slip through). Draft only: this pad never leaves the editor.
+            </p>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <Label>Claim your artist profile</Label>
+        <div className="rounded-xl bg-rail p-3">
+          {draft.claim ? (
+            <div className="space-y-2">
+              <p className="flex items-center gap-1.5 text-sm font-semibold">
+                <BadgeCheck className="size-4 text-emerald-400" /> Claimed artist: {draft.claim.artistName}
+              </p>
+              <p className="text-[11px] text-sub">
+                Claimed on Nexus {draft.claim.claimedAt.slice(0, 10)} — this account holds a Studio release under this artist name, and that is exactly what the badge on your profile says. It is not a verification by any outside platform.
+              </p>
+              <p className="text-[11px] text-sub">{draft.releases.length} release{draft.releases.length === 1 ? "" : "s"} shown on your Genius page.</p>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" disabled={!ownReleases} onClick={() => draft.claim && void applyClaim(draft.claim.artistName)} className="rounded-md bg-hover px-2.5 py-1.5 text-xs font-semibold hover:bg-active disabled:opacity-40">
+                  Refresh releases
+                </button>
+                {ownReleases === null && (
+                  <button type="button" disabled={loadingReleases} onClick={() => void loadOwnReleases()} className="rounded-md bg-hover px-2.5 py-1.5 text-xs font-semibold hover:bg-active disabled:opacity-40">
+                    {loadingReleases ? "Loading…" : "Load my Studio releases"}
+                  </button>
+                )}
+                <button type="button" onClick={() => set({ claim: null, releases: [] })} className="rounded-md bg-black/40 px-2.5 py-1.5 text-xs font-semibold hover:bg-black/60">
+                  Unclaim
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-sm text-sub">
+                Claim the artist name on one of <strong className="text-txt">your own Studio releases</strong>. Your Genius page then shows that artist&apos;s releases with store links, and your profile gets a “Claimed artist” badge. Only claim names that are actually yours — the claim is backed by the release on this account.
+              </p>
+              {ownReleases === null ? (
+                <button type="button" disabled={loadingReleases} onClick={() => void loadOwnReleases()} className="rounded-md bg-hover px-2.5 py-1.5 text-xs font-semibold hover:bg-active disabled:opacity-40">
+                  {loadingReleases ? "Loading…" : "Load my Studio releases"}
+                </button>
+              ) : claimableArtistNames(ownReleases).length === 0 ? (
+                <p className="text-[11px] text-sub">No releases found on this account yet — add one in Studio → Distribution first.</p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select value={claimArtist} onChange={(e) => setClaimArtist(e.target.value)} aria-label="Artist name to claim" className="rounded-md bg-menu px-2 py-1.5 text-sm outline-none">
+                    <option value="">Pick your artist name…</option>
+                    {claimableArtistNames(ownReleases).map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                  <button type="button" disabled={!claimArtist} onClick={() => void applyClaim(claimArtist)} className="flex items-center gap-1 rounded-md bg-accent px-2.5 py-1.5 text-xs font-bold text-white hover:bg-accent-2 disabled:opacity-40">
+                    <BadgeCheck className="size-3.5" /> Claim & snapshot releases
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
 
       <button type="button" disabled={saving} onClick={() => void save()} className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white hover:bg-accent-2 disabled:opacity-50">
         <Sparkles className="size-4" /> {saving ? "Saving…" : "Save Genius page"}

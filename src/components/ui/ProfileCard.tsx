@@ -32,6 +32,7 @@ import { BorderRing, EffectCanvas, SnowGlobeCanvas, themeBg } from "@/components
 import { NowPlayingCard, liveNow } from "@/components/profile/NowPlaying";
 import ProfileSound from "@/components/profile/ProfileSound";
 import GeniusPanel from "./GeniusPanel";
+import ShowcasePanel from "./ShowcasePanel";
 import { geniusFromAppearance } from "@/lib/genius";
 import { loadCreations, type Creation } from "@/lib/creations";
 import { usePrefs } from "@/lib/prefs";
@@ -346,7 +347,10 @@ export function CardBody({ userId, inSheet = false }: { userId: string; inSheet?
 
         <ProfileSound userId={userId} />
 
-        <GeniusPanel userId={userId} />
+        <ShowcasePanel userId={userId} />
+        <div id="profile-genius" className="scroll-mt-24">
+          <GeniusPanel userId={userId} />
+        </div>
 
         <ProfileMutuals userId={userId} />
 

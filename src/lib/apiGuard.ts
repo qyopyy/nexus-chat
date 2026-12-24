@@ -48,10 +48,27 @@ export function rateLimitStats() {
   return { buckets, hits: total };
 }
 
-/** Authorize Vercel Cron / manual purge with CRON_SECRET (or Vercel's cron header). */
+/** Constant-time string compare (lengths still leak, as with timingSafeEqual on raw values). */
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/**
+ * Authorize Vercel Cron / manual purge with CRON_SECRET.
+ *
+ * Hardened 1.76.0: when CRON_SECRET is configured, ONLY the
+ * `Authorization: Bearer <secret>` header authorizes — Vercel Cron sends
+ * exactly that automatically when the env var exists. The previous
+ * shortcuts were removed: `x-vercel-cron: 1` is just a header any client
+ * can send (it is not proof a request came from Vercel's scheduler), and
+ * a `?secret=` query param lands in access logs. With no secret
+ * configured, production stays closed and only local/dev is allowed, as
+ * before.
+ */
 export function authorizeCron(req: NextRequest): boolean {
-  // Vercel automatically attaches this on scheduled invocations
-  if (req.headers.get("x-vercel-cron") === "1") return true;
   const secret = process.env.CRON_SECRET;
   if (!secret) {
     // allow in local/dev when unset so health tools still work; production should set CRON_SECRET for manual calls
@@ -59,6 +76,5 @@ export function authorizeCron(req: NextRequest): boolean {
   }
   const auth = req.headers.get("authorization") || "";
   const bearer = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  const q = req.nextUrl.searchParams.get("secret") || "";
-  return bearer === secret || q === secret;
+  return safeEqual(bearer, secret);
 }

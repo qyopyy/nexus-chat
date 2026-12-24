@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Copy, Heart, Maximize2, Music2, Pause, Play, Repeat, Share2 } from "lucide-react";
+import { BadgeCheck, Copy, ExternalLink, Heart, ImageDown, ListMusic, Maximize2, Music2, Pause, Play, Repeat, Share2 } from "lucide-react";
 import { toast, useApp } from "@/store/app";
 import { usePrefs } from "@/lib/prefs";
 import { useAppearance } from "@/store/appearance";
@@ -19,6 +19,7 @@ import {
   type LyricLine,
 } from "@/lib/genius";
 import { bumpPlays, bumpViews, emptyStats, loadGeniusStats, saveGeniusStats, toggleHeart, type GeniusStatsMap } from "@/lib/geniusStats";
+import { lyricsCardModel } from "@/lib/geniusTools";
 import { cn } from "@/lib/utils";
 
 const FRAME_CLASS: Record<GeniusFrameId, string> = {
@@ -194,6 +195,56 @@ export default function GeniusPanel({ userId }: { userId: string }) {
     }
   };
 
+  /** Lyrics share card (1.76.0): draw the opening lines onto a canvas in
+   *  the page's style colours and download the PNG. */
+  const downloadCard = () => {
+    try {
+      const card = lyricsCardModel(genius);
+      const W = 1200;
+      const H = 630;
+      const canvas = document.createElement("canvas");
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("no 2d context");
+      ctx.fillStyle = card.theme.bg;
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = card.theme.accent;
+      ctx.fillRect(0, 0, 14, H);
+      ctx.fillStyle = card.theme.fg;
+      ctx.textBaseline = "top";
+      let y = 64;
+      ctx.font = "800 54px system-ui, sans-serif";
+      const title = card.title.length > 42 ? `${card.title.slice(0, 41)}…` : card.title;
+      ctx.fillText(title, 72, y);
+      y += 72;
+      if (card.artist) {
+        ctx.font = "500 30px system-ui, sans-serif";
+        ctx.fillStyle = card.theme.sub;
+        ctx.fillText(card.artist, 72, y);
+        y += 58;
+      }
+      ctx.fillStyle = card.theme.fg;
+      ctx.font = "600 36px Georgia, serif";
+      for (const line of card.lines) {
+        const text = line.length > 52 ? `${line.slice(0, 51)}…` : line;
+        ctx.fillText(text, 72, y);
+        y += 54;
+        if (y > H - 110) break;
+      }
+      ctx.font = "700 24px system-ui, sans-serif";
+      ctx.fillStyle = card.theme.accent;
+      ctx.fillText(card.credit, 72, H - 64);
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = `genius-${(card.title || "lyrics").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
+      a.click();
+      toast("Lyrics card downloaded", "success");
+    } catch {
+      toast("Couldn't build the lyrics card", "error");
+    }
+  };
+
   const copyLrc = async () => {
     try {
       await navigator.clipboard.writeText(toLrc(genius.lines));
@@ -252,6 +303,11 @@ export default function GeniusPanel({ userId }: { userId: string }) {
     <div className="mb-3">
       <div className="mb-1 flex items-center gap-1.5 text-xs font-bold tracking-wide text-sub uppercase">
         <Music2 className="size-3.5" /> Genius
+        {genius.claim && (
+          <span className="flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold normal-case text-emerald-400" title={`Claimed on Nexus — backed by the release on this account (${genius.claim.claimedAt.slice(0, 10)})`}>
+            <BadgeCheck className="size-3" /> Claimed artist · {genius.claim.artistName}
+          </span>
+        )}
         <span className="ml-auto flex items-center gap-1">
           <button
             type="button"
@@ -265,6 +321,11 @@ export default function GeniusPanel({ userId }: { userId: string }) {
           {genius.lines.length > 0 && (
             <button type="button" onClick={() => void copyLrc()} aria-label="Copy lyrics as LRC" title="Copy LRC" className="rounded-full p-1 text-sub hover:text-txt">
               <Copy className="size-3.5" />
+            </button>
+          )}
+          {genius.lines.length > 0 && (
+            <button type="button" onClick={downloadCard} aria-label="Download a lyrics share card" title="Lyrics share card (PNG)" className="rounded-full p-1 text-sub hover:text-txt">
+              <ImageDown className="size-3.5" />
             </button>
           )}
         </span>
@@ -387,6 +448,74 @@ export default function GeniusPanel({ userId }: { userId: string }) {
           </div>
         )}
       </div>
+      {(genius.aboutSong || genius.credits.length > 0) && (
+        <div className="genius-panel mt-2 rounded-3xl border p-3">
+          {genius.aboutSong && (
+            <>
+              <div className="mb-1 text-[11px] font-bold tracking-wider uppercase opacity-80">About this song</div>
+              <p className="text-sm whitespace-pre-wrap opacity-90">{genius.aboutSong}</p>
+            </>
+          )}
+          {genius.credits.length > 0 && (
+            <div className={genius.aboutSong ? "mt-3" : undefined}>
+              <div className="mb-1 text-[11px] font-bold tracking-wider uppercase opacity-80">Credits</div>
+              <ul className="grid gap-0.5 text-sm">
+                {genius.credits.map((c, i) => (
+                  <li key={i} className="flex items-baseline justify-between gap-3">
+                    <span className="min-w-0 truncate font-medium">{c.name}</span>
+                    <span className="shrink-0 text-xs opacity-70">{c.role}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+      {genius.releases.length > 0 && (
+        <div className="genius-panel mt-2 rounded-3xl border p-3">
+          <div className="mb-2 text-[11px] font-bold tracking-wider uppercase opacity-80">
+            Releases{genius.claim ? ` · ${genius.claim.artistName}` : ""}
+          </div>
+          <div className="grid gap-2">
+            {genius.releases.map((r) => (
+              <div key={r.id} className="flex items-center gap-3 rounded-2xl bg-black/25 p-2">
+                {r.artworkUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={r.artworkUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" loading="lazy" />
+                ) : (
+                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/10">
+                    <Music2 className="size-4 opacity-70" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold">{r.title}</div>
+                  <div className="truncate text-xs opacity-70">
+                    {r.type} · {r.date ? r.date.slice(0, 10) : "—"} · {r.status}
+                  </div>
+                </div>
+                <span className="flex shrink-0 items-center gap-1">
+                  {Object.entries(r.storeLinks).slice(0, 3).map(([store, url]) => (
+                    <a
+                      key={store}
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-full bg-white/10 px-2 py-1 text-[10px] font-bold capitalize transition hover:bg-white/20"
+                    >
+                      {store} <ExternalLink className="inline size-3" />
+                    </a>
+                  ))}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {genius.showcase.length > 0 && (
+        <a href="#profile-showcase" className="mt-2 flex items-center gap-1.5 px-1 text-xs font-semibold text-sub transition hover:text-txt">
+          <ListMusic className="size-3.5" /> Hear the showcase songs above
+        </a>
+      )}
     </div>
   );
 }

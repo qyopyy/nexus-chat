@@ -32,7 +32,12 @@ export async function POST(req: Request) {
   const build = body.payload?.deployment?.meta?.githubCommitSha || body.payload?.deployment?.id || "";
   if (!build) return NextResponse.json({ skipped: "no build id" });
   const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+  // Prefer the service-role key (server-only secret, already configured for
+  // daily-stats / account-delete): announce_release is being tightened to
+  // authenticated + service_role (see migration 20261230000000). The anon
+  // key remains as a fallback so this webhook keeps working until that
+  // migration is applied.
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
   const r = await fetch(`${base}/rest/v1/rpc/announce_release`, {
     method: "POST",
     headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },

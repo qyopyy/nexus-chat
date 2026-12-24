@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { BrowserSearchHit } from "@/lib/browserTypes";
 import { parseBrowserDnsFromRequest, resolveDoh } from "@/lib/browserDns";
+import { rateLimit } from "@/lib/apiGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -207,6 +208,8 @@ function parseForEngine(engine: string, html: string): BrowserSearchHit[] {
 }
 
 export async function GET(req: NextRequest) {
+  const limited = rateLimit(req, "browser-search", 30, 60_000);
+  if (limited) return limited;
   const q = (req.nextUrl.searchParams.get("q") || "").trim().slice(0, 200);
   if (!q) return NextResponse.json({ error: "Missing q" }, { status: 400 });
 

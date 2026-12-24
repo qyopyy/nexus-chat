@@ -123,6 +123,54 @@ export type GeniusFrameId = (typeof GENIUS_FRAMES)[number]["id"];
 
 export type AboutCard = { label: string; value: string };
 
+/** One song in the profile showcase (1.76.0): cover + title + artist, playable when an audio URL is attached. */
+export type ShowcaseSong = {
+  id: string;
+  title: string;
+  artist: string;
+  coverUrl: string | null;
+  audioUrl: string | null;
+  /** dist release this entry was picked from, when it was. */
+  releaseId: string | null;
+  /** A store link of the linked release (Spotify etc.), when known. */
+  storeUrl: string | null;
+};
+
+/** One credit line on the Genius song page (writer / producer / feature…). */
+export type GeniusCredit = { name: string; role: string };
+
+/**
+ * A snapshot of one of the owner's own Studio releases, saved onto the
+ * Genius page at claim/refresh time (1.76.0). Releases themselves are
+ * owner-scoped in the database, so visitors can only ever see this
+ * snapshot — it is exactly what the owner chose to publish, refreshed
+ * whenever they re-save from the editor.
+ */
+export type GeniusReleaseSnap = {
+  id: string;
+  title: string;
+  artist: string;
+  type: string;
+  date: string;
+  status: string;
+  artworkUrl: string | null;
+  storeLinks: Record<string, string>;
+};
+
+/**
+ * The Genius artist claim (1.76.0). Set only from the editor, and only
+ * against a release the claiming account itself owns: the editor checks
+ * the release's artist name against the claimed name before stamping.
+ * It attests "this Nexus account holds a release under this artist name"
+ * — nothing more; it is not a platform verification.
+ */
+export type GeniusClaim = {
+  artistName: string;
+  releaseId: string;
+  /** ISO date the claim was stamped. */
+  claimedAt: string;
+};
+
 export type GeniusPayload = {
   v: 1;
   /** Uploaded profile-song audio URL (https) or null. */
@@ -138,6 +186,16 @@ export type GeniusPayload = {
   featuredBadges: string[];
   /** Up to 3 label/value mini cards. */
   aboutCards: AboutCard[];
+  /** Songs showcased on the profile (1.76.0), in the owner's order. */
+  showcase: ShowcaseSong[];
+  /** "About this song" free text on the Genius page (1.76.0). */
+  aboutSong: string;
+  /** Song credits shown on the Genius page (1.76.0). */
+  credits: GeniusCredit[];
+  /** Artist claim backed by an owned release, or null (1.76.0). */
+  claim: GeniusClaim | null;
+  /** Snapshots of the claimed artist's own releases (1.76.0). */
+  releases: GeniusReleaseSnap[];
 };
 
 export const EMPTY_GENIUS: GeniusPayload = {
@@ -151,6 +209,11 @@ export const EMPTY_GENIUS: GeniusPayload = {
   statusSong: "",
   featuredBadges: [],
   aboutCards: [],
+  showcase: [],
+  aboutSong: "",
+  credits: [],
+  claim: null,
+  releases: [],
 };
 
 export const GENIUS_LIMITS = {
@@ -165,6 +228,15 @@ export const GENIUS_LIMITS = {
   wordsPerLine: 40,
   wordChars: 40,
   altChars: 200,
+  showcase: 6,
+  showcaseTitleChars: 120,
+  aboutSongChars: 600,
+  credits: 8,
+  creditNameChars: 80,
+  creditRoleChars: 60,
+  releases: 12,
+  releaseTitleChars: 160,
+  storeLinks: 8,
   /** Serialized payload ceiling so the appearance JSON stays sane. */
   payloadChars: 30_000,
   /** Song upload ceiling (mp3/wav/m4a). */
@@ -464,6 +536,66 @@ export function sanitizeGenius(raw: unknown): GeniusPayload {
   const featuredBadges = (Array.isArray(r.featuredBadges) ? r.featuredBadges : [])
     .filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 80)
     .slice(0, GENIUS_LIMITS.featuredBadges);
+  const showcase: ShowcaseSong[] = [];
+  for (const item of Array.isArray(r.showcase) ? r.showcase : []) {
+    if (showcase.length >= GENIUS_LIMITS.showcase) break;
+    if (!item || typeof item !== "object") continue;
+    const s = item as Record<string, unknown>;
+    const title = cleanStr(s.title, GENIUS_LIMITS.showcaseTitleChars);
+    if (!title) continue;
+    showcase.push({
+      id: cleanStr(s.id, 80) || `show-${showcase.length}`,
+      title,
+      artist: cleanStr(s.artist, GENIUS_LIMITS.showcaseTitleChars),
+      coverUrl: cleanUrl(s.coverUrl),
+      audioUrl: cleanUrl(s.audioUrl),
+      releaseId: cleanStr(s.releaseId, 80) || null,
+      storeUrl: cleanUrl(s.storeUrl),
+    });
+  }
+  const credits: GeniusCredit[] = [];
+  for (const item of Array.isArray(r.credits) ? r.credits : []) {
+    if (credits.length >= GENIUS_LIMITS.credits) break;
+    if (!item || typeof item !== "object") continue;
+    const c = item as Record<string, unknown>;
+    const name = cleanStr(c.name, GENIUS_LIMITS.creditNameChars);
+    const role = cleanStr(c.role, GENIUS_LIMITS.creditRoleChars);
+    if (name && role) credits.push({ name, role });
+  }
+  const releases: GeniusReleaseSnap[] = [];
+  for (const item of Array.isArray(r.releases) ? r.releases : []) {
+    if (releases.length >= GENIUS_LIMITS.releases) break;
+    if (!item || typeof item !== "object") continue;
+    const s = item as Record<string, unknown>;
+    const title = cleanStr(s.title, GENIUS_LIMITS.releaseTitleChars);
+    if (!title) continue;
+    const storeLinks: Record<string, string> = {};
+    if (s.storeLinks && typeof s.storeLinks === "object") {
+      for (const [k, v] of Object.entries(s.storeLinks as Record<string, unknown>)) {
+        if (Object.keys(storeLinks).length >= GENIUS_LIMITS.storeLinks) break;
+        const url = cleanUrl(v);
+        if (url) storeLinks[cleanStr(k, 40)] = url;
+      }
+    }
+    releases.push({
+      id: cleanStr(s.id, 80),
+      title,
+      artist: cleanStr(s.artist, GENIUS_LIMITS.releaseTitleChars),
+      type: cleanStr(s.type, 24),
+      date: cleanStr(s.date, 24),
+      status: cleanStr(s.status, 24),
+      artworkUrl: cleanUrl(s.artworkUrl),
+      storeLinks,
+    });
+  }
+  let claim: GeniusClaim | null = null;
+  if (r.claim && typeof r.claim === "object") {
+    const c = r.claim as Record<string, unknown>;
+    const artistName = cleanStr(c.artistName, GENIUS_LIMITS.titleChars);
+    const releaseId = cleanStr(c.releaseId, 80);
+    const claimedAt = cleanStr(c.claimedAt, 40);
+    if (artistName && releaseId) claim = { artistName, releaseId, claimedAt };
+  }
   return {
     v: 1,
     songUrl: cleanUrl(r.songUrl),
@@ -475,6 +607,11 @@ export function sanitizeGenius(raw: unknown): GeniusPayload {
     statusSong: cleanStr(r.statusSong, GENIUS_LIMITS.statusSongChars),
     featuredBadges,
     aboutCards,
+    showcase,
+    aboutSong: cleanStr(r.aboutSong, GENIUS_LIMITS.aboutSongChars),
+    credits,
+    claim,
+    releases,
   };
 }
 
@@ -558,7 +695,7 @@ export function geniusPayloadTooBig(p: GeniusPayload): boolean {
 
 /** Does this profile have anything worth showing on a Genius page? */
 export function hasGeniusContent(p: GeniusPayload): boolean {
-  return !!(p.songUrl || p.lines.length || p.statusSong || p.aboutCards.length);
+  return !!(p.songUrl || p.lines.length || p.statusSong || p.aboutCards.length || p.showcase.length || p.releases.length || p.claim);
 }
 
 /* ── playback-driven animation ──────────────────────────────────────── */

@@ -6,8 +6,28 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.75.0",
+  version: "1.76.0",
   items: [
+    {
+      title: "Showcase your songs on your profile 🎵",
+      body: "Your profile now has a Showcase: pin up to six songs — pulled straight from your Studio releases or added by hand — with cover art, playable audio and a store link, in the order you choose. Visitors see and play them right on your profile, above your Genius page. Set it up in Settings → Genius page → Profile showcase.",
+    },
+    {
+      title: "Claim your artist profile on Genius 🏷️",
+      body: "If a Studio release carries your artist name, you can now claim that artist on Nexus: your Genius page gets a 'Claimed artist' badge and displays that artist's releases with artwork and store links, refreshed whenever you ask. The claim is backed by the release on your own account — the badge says exactly that, nothing more.",
+    },
+    {
+      title: "More Genius tools ✍️",
+      body: "The Genius page grows up: an About-this-song story and a credits list (importable from your Shield works) under the lyrics, a one-tap lyrics share card that downloads a styled PNG of your opening lines, a Writer's pad in the editor that estimates syllables per line and maps your rhyme scheme while you draft, and Genius search — global search now finds profile songs, showcase entries and individual lyric lines across the people you know.",
+    },
+    {
+      title: "A longer welcome back 🖤",
+      body: "The black 'welcome back' screen used to flash past in about a second. It now stays for a full three seconds — fade in, a proper hold, fade out — so the greeting actually lands. Still once per page load, still skippable with a tap, and still off if you've turned it off.",
+    },
+    {
+      title: "Security hardening, behind the scenes 🔒",
+      body: "A full audit of the backend: the scheduled-task endpoints no longer trust a spoofable cron header or accept the secret in the URL (constant-time bearer check only), the release-announcement webhook now prefers the server-only key over the public one, and the open proxy/search endpoints gained per-IP rate limits. One database permission (announcing releases) is tightened by a migration that ships with this update and applies with the owner's approval.",
+    },
     {
       title: "Nexus Drop, at full quality 📡",
       body: "Drop used to quietly shrink your videos: every MOV or HEVC clip sent through the cloud inbox was re-encoded for chat playback before it uploaded. No more — drops now travel byte-for-byte, exactly the file you picked. Local Drop (the direct device-to-device page) got faster too: bigger chunks, a live speed and time-left readout while a transfer runs, and an interrupted download now resumes where it stopped when you send the same files again, instead of starting over.",
