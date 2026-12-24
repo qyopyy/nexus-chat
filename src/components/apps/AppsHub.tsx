@@ -76,6 +76,7 @@ import {
 import { useApp } from "@/store/app";
 import { studioGo } from "@/store/studio";
 import { cn } from "@/lib/utils";
+import { APPS_DOCK_KEY, parseDock, toggleDock } from "@/lib/nightly25Menu";
 import ImageStudio from "./ImageStudio";
 import SnapCamera from "@/components/snap/SnapCamera";
 import NexusMap from "@/components/nexusmap/NexusMap";
@@ -1233,6 +1234,39 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
     useApp.setState({ appsTool: null, hub: "apps" });
   }
 
+  // Apps Dock (v1.87.0): pin up to 6 favourite tools to a dock above the grid.
+  const [dock, setDock] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      setDock(parseDock(localStorage.getItem(APPS_DOCK_KEY), TOOLS.map((t) => t.id)));
+    } catch {
+      /* private mode */
+    }
+  }, []);
+  const togglePin = (id: string) => {
+    const r = toggleDock(dock, id);
+    setDock(r.dock);
+    try {
+      localStorage.setItem(APPS_DOCK_KEY, JSON.stringify(r.dock));
+    } catch {
+      /* private mode */
+    }
+  };
+  const openToolItem = (item: (typeof TOOLS)[number]) => {
+    if (item.id === "browser") {
+      openBrowser();
+      setTool("browser");
+      return;
+    }
+    if (item.id === "linkbio") {
+      openLinkBio();
+      setTool("linkbio");
+      return;
+    }
+    setTool(item.id);
+    useApp.setState({ appsTool: item.id, hub: "apps" });
+  };
+
   if (tool === "bump") {
     // Nested open from the Apps grid — Wump takes the full screen (v1.65.0).
     return (
@@ -1550,6 +1584,20 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
           <IpaDownloads />
 
           <p className="text-sm text-sub">Creator &amp; artist utilities — UPC, pitch sheets, metadata packs, and more. File tools stay on-device; Music ID and Spotify takedown use server keys when connected.</p>
+          <div className="flex flex-wrap items-center gap-2" aria-label="Your apps dock">
+            <span className="text-xs font-bold tracking-wide text-sub uppercase">Your dock</span>
+            {dock.length === 0 && <span className="text-xs text-sub">Pin up to 6 favourites with the 📌 on any tile — they will live here.</span>}
+            {dock.map((id) => {
+              const item = TOOLS.find((t) => t.id === id);
+              if (!item) return null;
+              return (
+                <button key={id} type="button" onClick={() => openToolItem(item)} className="flex items-center gap-2 rounded-full bg-side py-1.5 pr-3 pl-2 text-sm font-semibold ring-1 ring-line transition hover:bg-hover">
+                  <span className="grid size-6 place-items-center rounded-full text-sm" style={{ background: item.bg }}>{item.emoji}</span>
+                  {item.name}
+                </button>
+              );
+            })}
+          </div>
           <input
             type="search"
             value={query}
@@ -1595,6 +1643,26 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
                     <span className="transition group-hover:scale-110">{item.emoji}</span>
                   )}
                   <item.Icon className="absolute top-3 left-3 size-5 text-white" />
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label={dock.includes(item.id) ? `Unpin ${item.name} from your dock` : `Pin ${item.name} to your dock`}
+                    title={dock.includes(item.id) ? "Unpin from your dock" : "Pin to your dock"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      togglePin(item.id);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        togglePin(item.id);
+                      }
+                    }}
+                    className={`absolute top-2.5 right-2.5 grid size-8 place-items-center rounded-full text-sm ${dock.includes(item.id) ? "bg-white text-black" : "bg-black/45 text-white opacity-70 hover:opacity-100"}`}
+                  >
+                    📌
+                  </span>
                 </div>
                 <div className="p-3 sm:p-4">
                   <div className="truncate text-[15px] font-bold sm:text-lg">{item.name}</div>

@@ -19,8 +19,40 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.86.0",
+  version: "1.87.0",
   items: [
+    {
+      title: "Four new games: Sokoban, Slide Puzzle, Code Breaker & Hanoi 📦",
+      body: "The Games tab grows four classics, all with real scoring on the shared leaderboards. Nexus Sokoban: push every crate onto a target across three warehouses, with free undo, push/move counts and a warning when a crate is wedged in a corner. Slide Puzzle: the fifteen puzzle with shuffles that are guaranteed solvable. Code Breaker: Mastermind rules — crack the secret colour code from exact/partial peg feedback across three difficulties, up to 6 pegs. Tower of Hanoi: move the tower in the perfect 2ⁿ−1 moves for a flawless run.",
+    },
+    {
+      title: "Chat tools: Drafts Manager, Pin History & Quick Phrases 💬",
+      body: "A new Chat tools card in the home sidebar gathers three device-local helpers. Drafts Manager lists every unsent composer draft across all your chats in one place — tap to jump back into that chat, or delete the draft. Pin History remembers every pin this device has seen, so a pin stays findable (and jumpable) even after it's unpinned. Quick Phrases keeps your reusable lines one tap away: tap to copy, paste into any composer. Nothing here leaves your device.",
+    },
+    {
+      title: "Make your banner a real gradient 🎨",
+      body: "Settings → My Account gains a banner gradient editor: pick two colours, drag the angle, preview live, and save it straight to your profile banner. Five presets (Blurple dusk, Sunset drive, Mint studio, Cherry cola, Golden hour) are one tap each. The same visit gets avatar frame shapes — circle, squircle or hexagon for your own avatar everywhere on this device — and a Profile share card you can download as a PNG.",
+    },
+    {
+      title: "Power Desk: Split Calculator, Freelance Rates & Subscriptions 🧾",
+      body: "Three new money tools in Power Desk → Money & focus, all on-device. Split Calculator takes group expenses (who paid, split between everyone) and works out the settle-up list that clears everyone with the fewest transfers. The Freelance Rate Calculator starts from the take-home pay you want and grosses up for tax, monthly costs, weeks off and unbillable hours into an hourly/day rate. Subscription Tracker lists every recurring payment with its real monthly/yearly cost and a countdown to the next charge.",
+    },
+    {
+      title: "Chat search gets a calendar 📅",
+      body: "Find-in-chat already understood after: and before: — now it has a proper date picker (On a day / From / Before) and a new on: filter for one exact day, with removable chips like the other filters. No more typing dates by hand.",
+    },
+    {
+      title: "Three new music tools 🎛️",
+      body: "Music Tools grows a Polyrhythm Explorer (3 over 4, 5 over 4 and your own ratios on one shared grid — visual pulse, with an optional click that's off until you switch it on), a Lyric Sheet Transposer (paste chords-over-lyrics, shift semitones, every chord moves and every word stays), and a Vinyl Side Planner that packs your tracklist onto LP sides of at most 22 minutes without ever changing the running order.",
+    },
+    {
+      title: "Apps Dock: pin your favourites 📌",
+      body: "Every Apps tile now has a 📌 — pin up to six favourites and they live in a dock above the grid, one tap away, remembered on this device.",
+    },
+    {
+      title: "Readable Font pack & settings backup ♿",
+      body: "Settings → Accessibility adds a Readable Font pack — a dyslexia-friendly typeface plus wider letter/word spacing across the app — alongside the existing tap-target, focus-outline and link-underline options. The same section can now export this device's settings to a JSON backup and restore them on another device; backups carry device prefs only, never account data.",
+    },
     {
       title: "Music Bot: paste a link, hear it together 🎵",
       body: "In any server channel, type /play with a YouTube or SoundCloud link — or long-press a message containing one and tap “Play in Listen Together”, or paste the link into the Listen Together panel. Music Bot resolves the audio and queues it in the shared Listen Together player so everyone tuned in hears it in sync. /np shows what's playing, /queue lists the queue, and /skip / /stop are there for whoever queued the track (and server admins). Honest limits, in the open: playback runs through Listen Together, not inside voice channels (calls are peer-to-peer, so there's nowhere for a bot to plug in); YouTube needs the server's extractor switched on; SoundCloud uses your own connected account and only plays tracks the artist enabled downloads for — the bot never rips streams.",

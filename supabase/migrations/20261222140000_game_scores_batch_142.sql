@@ -1,6 +1,9 @@
 -- 1.42.0 batch: let the 4 newest games post online leaderboard scores
 -- (Word Grid 'wordgrid', Pixel Logic 'picross', Color Flood 'flood',
--- Type Rush 'typerush'). Replaces the game_scores check constraint with the
+-- Type Rush 'typerush'). 1.87.0: the list below also covers the four
+-- nightly-25 games ('sokoban', 'slidepuzzle', 'codebreaker', 'hanoi'),
+-- added in place per the established pattern for this file.
+-- Replaces the game_scores check constraint with the
 -- full current game id list from src/lib/games.ts. Idempotent: safe to run
 -- more than once. NOT VALID so existing rows can never block it; new
 -- inserts are checked. Apply in the Supabase SQL editor (or supabase db
@@ -16,5 +19,6 @@ alter table public.game_scores add constraint game_scores_game_check
     'globalstrike', 'beat', 'heroes', 'riftforge', 'harbor', 'yard', 'pier',
     'southpark', 'sudoku', 'wordforge', 'gems', 'echo', 'lander', 'defense',
     'bubbles', 'checkers', 'circuit', 'reversi', 'hangman', 'stacker', 'flowlink',
-    'snowball', 'wordgrid', 'picross', 'flood', 'typerush', 'lowseason'
+    'snowball', 'wordgrid', 'picross', 'flood', 'typerush', 'lowseason',
+    'sokoban', 'slidepuzzle', 'codebreaker', 'hanoi'
   ])) not valid;

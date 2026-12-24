@@ -30,6 +30,12 @@ export type Prefs = {
   colorBlind: "off" | "redgreen" | "blueyellow";
   /** keep a text line of what the game is doing */
   captions: boolean;
+  /** Readable Font pack (v1.87.0): dyslexia-friendly font across the app */
+  readableFont: "default" | "readable";
+  /** Readable Font pack (v1.87.0): extra letter/word spacing */
+  textSpacing: "normal" | "wide" | "wider";
+  /** Avatar frame shape (v1.87.0): how your own avatar is masked */
+  avatarShape: "circle" | "squircle" | "hexagon";
   /** reconnect live rooms and the site link after a drop, with a pause so a blip does not flood the server */
   autoReconnect: boolean;
   // chat
@@ -113,6 +119,9 @@ export const PREF_DEFAULTS: Prefs = {
   bigTargets: false,
   colorBlind: "off",
   captions: false,
+  readableFont: "default",
+  textSpacing: "normal",
+  avatarShape: "circle",
   autoReconnect: true,
   enterToSend: true,
   chatDensity: "cozy",
@@ -195,6 +204,10 @@ function apply(p: Prefs) {
   h.classList.toggle("ul-links", p.underlineLinks);
   h.classList.toggle("big-targets", p.bigTargets);
   h.classList.toggle("captions", p.captions);
+  h.classList.toggle("readable-font", p.readableFont === "readable");
+  h.dataset.spacing = p.textSpacing === "normal" ? "" : p.textSpacing;
+  h.classList.toggle("spacing-wide", p.textSpacing === "wide");
+  h.classList.toggle("spacing-wider", p.textSpacing === "wider");
   h.dataset.cb = p.colorBlind === "off" ? "" : p.colorBlind;
   h.classList.toggle("cb-redgreen", p.colorBlind === "redgreen");
   h.classList.toggle("cb-blueyellow", p.colorBlind === "blueyellow");

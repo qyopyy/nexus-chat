@@ -30,6 +30,7 @@ import { CAMERA_QUALITY_OPTIONS, pickCameraQuality, useCall } from "@/lib/call";
 import { BlockedPeople, DeleteAccountBlock, MoreConnections, MutedWords } from "./ExtraSettings";
 import DeveloperSettings from "./DeveloperSettings";
 import { fetchShield } from "@/lib/privileges";
+import { parseSettingsBackup, serializeSettingsBackup } from "@/lib/nightly25Menu";
 import { shieldIsOn } from "@/lib/trafficShield";
 
 const Hr = () => <div className="my-8 h-px bg-line" />;
@@ -436,6 +437,56 @@ export function PrivacySection() {
   );
 }
 
+/* ─────────────── Settings backup (v1.87.0) ─────────────── */
+
+function SettingsBackupBlock() {
+  const p = usePrefs();
+  const [msg, setMsg] = useState("");
+  const exportBackup = () => {
+    const text = serializeSettingsBackup(p as unknown as Record<string, unknown>);
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "nexus-settings-backup.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    setMsg("Backup downloaded.");
+  };
+  const importBackup = (file: File) => {
+    void file.text().then((text) => {
+      const result = parseSettingsBackup(text);
+      if (!result.ok) {
+        setMsg(result.error);
+        return;
+      }
+      for (const [k, v] of Object.entries(result.prefs)) {
+        setPref(k as keyof typeof PREF_DEFAULTS, v as never);
+      }
+      setMsg(`Restored ${Object.keys(result.prefs).length} settings from the backup.`);
+      toast("Settings restored");
+    });
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 py-1">
+      <button type="button" onClick={exportBackup} className="rounded-full bg-side px-4 py-2 text-sm font-semibold">Export settings</button>
+      <label className="cursor-pointer rounded-full bg-side px-4 py-2 text-sm font-semibold">
+        Import settings
+        <input
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) importBackup(f);
+            e.target.value = "";
+          }}
+        />
+      </label>
+      {msg && <span className="text-xs text-sub">{msg}</span>}
+    </div>
+  );
+}
+
 /* ───────────────────────── Accessibility ───────────────────────── */
 
 export function AccessibilitySection() {
@@ -467,6 +518,27 @@ export function AccessibilitySection() {
       <Toggle label="Reconnect automatically" hint="After a drop, Nexus waits and tries again. It will not hammer the server." checked={p.autoReconnect} onChange={(v) => setPref("autoReconnect", v)} />
       <Toggle label="Always underline links" checked={p.underlineLinks} onChange={(v) => setPref("underlineLinks", v)} />
       <Toggle label="Larger buttons" hint="Bigger tap targets for touch and motor accessibility." checked={p.bigTargets} onChange={(v) => setPref("bigTargets", v)} />
+      <Hr />
+      <Label>Readable Font pack</Label>
+      <p className="mb-2 text-xs text-sub">A dyslexia-friendly typeface and extra spacing, across the whole app. (The toggles above already cover tap targets, focus outlines and link underlines.)</p>
+      <Toggle label="Readable font" hint="Atkinson Hyperlegible-style letterforms that keep b/d and I/l apart." checked={p.readableFont === "readable"} onChange={(v) => setPref("readableFont", v ? "readable" : "default")} />
+      <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
+        <span>
+          <span className="block font-medium">Text spacing</span>
+          <span className="block text-sm text-sub">Wider letter and word spacing can make long chats easier to scan.</span>
+        </span>
+        <div className="flex shrink-0 gap-1.5">
+          {(["normal", "wide", "wider"] as const).map((level) => (
+            <button key={level} type="button" onClick={() => setPref("textSpacing", level)} className={cn("rounded-full px-3 py-1.5 text-xs font-bold capitalize", p.textSpacing === level ? "bg-accent text-white" : "bg-side")}>
+              {level}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Hr />
+      <Label>Settings backup</Label>
+      <p className="mb-2 text-xs text-sub">Export this device&apos;s settings (accessibility, chat and appearance prefs — never account data) to a JSON file, or restore them on another device.</p>
+      <SettingsBackupBlock />
       <div className="py-3">
         <div className="mb-1 font-medium">Color saturation</div>
         <Slider value={p.saturation - 40} max={60} onChange={(v) => setPref("saturation", Math.round(40 + v))} format={(v) => `${Math.round(40 + v)}%`} />

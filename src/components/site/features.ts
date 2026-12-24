@@ -76,8 +76,15 @@ export const FEATURES: Feature[] = [
     emoji: "⚡",
     title: "Power Desk",
     blurb: "Plan the release, the show and the week without leaving Nexus.",
-    points: ["Kanban, meetings, events, packing & flashcards", "Setlists, tap tempo, Camelot keys & rollout planner", "Budget, habits, focus timer & gig invoices", "Password lab, text toolkit, world clock & contrast studio", "Countdowns, song structure planner & practice journal", "Debt payoff planner (avalanche vs snowball) & decision maker", "Apps: stopwatch, sound meter, focus sounds & interval timer", "Accessibility pack: underlined links, strong focus ring, solid panels"],
+    points: ["Kanban, meetings, events, packing & flashcards", "Setlists, tap tempo, Camelot keys & rollout planner", "Budget, habits, focus timer & gig invoices", "Password lab, text toolkit, world clock & contrast studio", "Countdowns, song structure planner & practice journal", "Debt payoff planner (avalanche vs snowball) & decision maker", "Split calculator with settle-up, freelance rate calculator & subscription tracker", "Apps: stopwatch, sound meter, focus sounds & interval timer", "Accessibility pack: underlined links, strong focus ring, solid panels"],
     color: "#ffd400",
+  },
+  {
+    emoji: "🧰",
+    title: "Nightly 20 — December 25",
+    blurb: "Twenty upgrades in one Christmas-night drop (1.87.0).",
+    points: ["Games: Nexus Sokoban, Slide Puzzle, Code Breaker & Tower of Hanoi", "Chat tools: Drafts Manager, Pin History & Quick Phrases", "Chat search by calendar date, with an exact-day on: filter", "Banner gradient editor, avatar frame shapes & profile share card", "Music: Polyrhythm Explorer, Lyric Sheet Transposer & Vinyl Side Planner", "Apps Dock with pinned favourites, Readable Font pack & settings backup"],
+    color: "#7dd3fc",
   },
   {
     emoji: "\u2726",

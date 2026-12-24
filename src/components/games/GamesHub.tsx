@@ -47,6 +47,7 @@ import { BubblePopGame, TowerDefenseGame } from "./power/PowerGames2";
 import { CheckersGame, CircuitGame } from "./power/PowerGames3";
 import { FlowLinkGame, HangmanGame, ReversiGame, StackerGame } from "./power/PowerGames4";
 import { ColorFloodGame, PicrossGame, TypeRushGame, WordGridGame } from "./power/PowerGames5";
+import { CodeBreakerGame, HanoiGame, SlidePuzzleGame, SokobanGame } from "./power/PowerGames6";
 import { challengeFor, challengeStreak, markPlayed, playedToday } from "@/lib/dailyChallenge";
 import SnowballFight from "./SnowballFight";
 import { filterGames, pushRecent, sortGames, toggleFavorite, type GameSortMode } from "@/lib/gamesHub";
@@ -138,6 +139,10 @@ const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; 
   { id: "picross", name: "Pixel Logic", tag: "Puzzle · nonogram", desc: "Follow the number clues to reveal the hidden picture. Five pictures, three mistakes allowed — logic only, no guessing needed.", bg: "linear-gradient(135deg,#6366f1,#1e1b4b)", emoji: "🖼️", C: PicrossGame, isNew: true },
   { id: "flood", name: "Color Flood", tag: "Puzzle · 22 moves", desc: "Flood the board from the corner — every tap spreads your colour through connected cells. One colour in 22 moves or fewer.", bg: "linear-gradient(135deg,#06b6d4,#3b0764)", emoji: "🌊", C: ColorFloodGame, isNew: true },
   { id: "typerush", name: "Type Rush", tag: "Typing · WPM test", desc: "Type the passage as fast and clean as you can. Live WPM and accuracy while you type — finish to post your score.", bg: "linear-gradient(135deg,#f97316,#431407)", emoji: "⌨️", C: TypeRushGame, isNew: true },
+  { id: "sokoban", name: "Nexus Sokoban", tag: "Puzzle · push crates", desc: "Push every crate onto a target in three warehouses. Undo is free, cornered crates are not — plan the push before you make it.", bg: "linear-gradient(135deg,#b45309,#451a03)", emoji: "📦", C: SokobanGame, isNew: true },
+  { id: "slidepuzzle", name: "Slide Puzzle", tag: "Puzzle · fifteen", desc: "The classic fifteen puzzle: slide the tiles back into order 1–15. Every shuffle is guaranteed solvable — the clock and your move count set the score.", bg: "linear-gradient(135deg,#0369a1,#1e1b4b)", emoji: "🔢", C: SlidePuzzleGame, isNew: true },
+  { id: "codebreaker", name: "Code Breaker", tag: "Logic · crack the code", desc: "Mastermind rules: guess the secret colour code, read the exact/partial pegs, and crack it before your tries run out. Three difficulties up to 6 pegs.", bg: "linear-gradient(135deg,#7c3aed,#111827)", emoji: "🔐", C: CodeBreakerGame, isNew: true },
+  { id: "hanoi", name: "Tower of Hanoi", tag: "Puzzle · classic", desc: "Move the whole tower to the third peg, one disk at a time, never stacking big on small. Par is 2ⁿ−1 moves — hit it for a perfect run.", bg: "linear-gradient(135deg,#0f766e,#134e4a)", emoji: "🗼", C: HanoiGame, isNew: true },
   { id: "orbit", name: "Orbit Strike", tag: "AAA arcade · space", desc: "Pilot a neon interceptor — aim with your finger, hold to unleash a particle cannon across endless waves.", bg: "linear-gradient(135deg,#0ea5e9,#312e81 55%,#020617)", emoji: "🚀", C: OrbitStrike, isNew: true },
   { id: "drift", name: "Drift Rush", tag: "AAA arcade · racing", desc: "Three-lane night freeway. Tap left/right to weave traffic, bank near-misses, chase distance records.", bg: "linear-gradient(135deg,#22c55a,#0f172a)", emoji: "🏎️", C: DriftRush, isNew: true },
   { id: "runner", name: "Neon Runner", tag: "Endless · jump", desc: "Sprint the neon strip — tap to jump the blocks before they hit you.", bg: "linear-gradient(135deg,#ff2bd6,#0b0b2a)", emoji: "🏃", C: Runner, isNew: true },
