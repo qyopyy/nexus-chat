@@ -592,6 +592,11 @@ export async function newWumpGlMap(
   mlMap.on("dragstart", onDrag);
   mlMap.on("zoomstart", onZoom);
   mlMap.on("rotate", onRotate);
+  // Camera events (v1.73.0): handle listeners (fog, scale bar, transit
+  // layer) subscribe to these but nothing forwarded them until now.
+  mlMap.on("move", () => emit("move"));
+  mlMap.on("moveend", () => emit("moveend"));
+  mlMap.on("zoom", () => emit("zoom"));
 
   let press: number | null = null;
   let sx = 0;
@@ -651,10 +656,52 @@ export async function newWumpGlMap(
     },
   };
 
+  // 3D buildings (v1.73.0): a real fill-extrusion layer over the basemap's
+  // own building data, re-applied on every style load while switched on.
+  // Raster basemaps (satellite, cycling, terrain) have no building source —
+  // the layer simply stays off there and the pitch still applies.
+  const BUILDINGS_LAYER = "wump-3d-buildings";
+  let buildingsOn = false;
+  const applyBuildings = () => {
+    try {
+      if (!mlMap.isStyleLoaded()) return;
+      const has = !!mlMap.getLayer(BUILDINGS_LAYER);
+      if (!buildingsOn) {
+        if (has) mlMap.removeLayer(BUILDINGS_LAYER);
+        return;
+      }
+      if (has) return;
+      const style = (mlMap as MlMap & { getStyle?: () => { sources?: Record<string, { type?: string }> } }).getStyle?.();
+      const sources = style?.sources ?? {};
+      const vectorId = Object.keys(sources).find((id) => sources[id]?.type === "vector");
+      if (!vectorId) return;
+      mlMap.addLayer({
+        id: BUILDINGS_LAYER,
+        type: "fill-extrusion",
+        source: vectorId,
+        "source-layer": "building",
+        minzoom: 14,
+        paint: {
+          "fill-extrusion-color": "#8fb8dd",
+          "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 10],
+          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], ["get", "min_height"], 0],
+          "fill-extrusion-opacity": 0.85,
+        },
+      });
+    } catch {
+      /* a style without building data — pitch-only 3D */
+    }
+  };
+  mlMap.on("style.load", applyBuildings);
+
   const api: LMap = {
     setView(c, z) {
       mlMap.jumpTo({ center: [c[1], c[0]], zoom: z });
       return api;
+    },
+    setBuildings3D: (on: boolean) => {
+      buildingsOn = on;
+      applyBuildings();
     },
     easeTo(c, z, o) {
       const dur = typeof o?.duration === "number" ? o.duration : 0.45;

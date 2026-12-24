@@ -33,6 +33,7 @@ export default function WumpLiveSharePanel({
 }) {
   const [shares, setShares] = useState<LiveShare[]>([]);
   const [minutes, setMinutes] = useState(60);
+  const [headingMinutes, setHeadingMinutes] = useState(120);
   const [heading, setHeading] = useState<HeadingState | null>(null);
   const [placeId, setPlaceId] = useState("");
   const pathRef = useRef<{ lat: number; lng: number }[]>([]);
@@ -145,6 +146,15 @@ export default function WumpLiveSharePanel({
               <option key={place.id} value={place.id}>{place.name}</option>
             ))}
           </select>
+          {/* Heading-link expiry (v1.73.0): the link dies on the clock you pick. */}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-sub">Link lasts</span>
+            {[60, 120, 480, 1440].map((n) => (
+              <button key={n} type="button" onClick={() => setHeadingMinutes(n)} className={`rounded-full px-2 py-1 text-[11px] font-semibold ${headingMinutes === n ? "bg-white text-black" : "bg-white/5 text-sub"}`}>
+                {n < 60 ? `${n} min` : n === 1440 ? "24 h" : `${n / 60} h`}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             className="mt-2 rounded-full bg-amber-400 px-3 py-1 text-[11px] font-bold text-amber-950"
@@ -153,7 +163,7 @@ export default function WumpLiveSharePanel({
               const destLat = place?.lat ?? lat;
               const destLng = place?.lng ?? lng;
               if (destLat == null || destLng == null) return toast("Go Live or pick a saved place", "error");
-              void startHeading({ title: place?.name || "Heading there", lat: destLat, lng: destLng, name: place?.name })
+              void startHeading({ title: place?.name || "Heading there", lat: destLat, lng: destLng, name: place?.name, minutes: headingMinutes })
                 .then(async (row) => {
                   await navigator.clipboard.writeText(link(row.token, "/wump/go"));
                   toast("Heading link copied", "success");
@@ -165,16 +175,28 @@ export default function WumpLiveSharePanel({
             Start and copy link
           </button>
           {heading?.ok && (
-            <div className="mt-2 space-y-1 text-[11px]">
-              <div className="font-semibold">{heading.title} → {heading.dest_name || "pin"}</div>
-              {(heading.members ?? []).map((member) => (
-                <div key={member.user_id}>
-                  {member.display_name || member.username || "Someone"}
-                  {member.eta_min != null ? ` · ${member.eta_min} min` : ""}
-                  {member.lat != null ? ` · ${member.lat.toFixed(3)}, ${member.lng?.toFixed(3)}` : ""}
-                </div>
-              ))}
-              <button type="button" className="text-dnd" onClick={() => heading.id && void endHeading(heading.id).then(() => setHeading(null))}>
+            <div className="mt-2 rounded-xl bg-black/30 p-2.5 text-[11px] ring-1 ring-white/10">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="truncate font-bold text-white">{heading.title} → {heading.dest_name || "pin"}</span>
+                {heading.expires_at && <span className="shrink-0 text-sub">until {new Date(heading.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>}
+              </div>
+              {/* Friend-trip ETA card (v1.73.0): who's coming, how far, when. */}
+              <div className="mt-1.5 space-y-1">
+                {(heading.members ?? []).map((member) => {
+                  const dist = member.lat != null && member.lng != null && heading.dest_lat != null && heading.dest_lng != null ? metersBetween(member.lat, member.lng, heading.dest_lat, heading.dest_lng) : null;
+                  return (
+                    <div key={member.user_id} className="flex items-center justify-between gap-2 rounded-lg bg-white/5 px-2 py-1">
+                      <span className="min-w-0 truncate font-semibold text-white/90">{member.display_name || member.username || "Someone"}</span>
+                      <span className="shrink-0 text-sub tabular-nums">
+                        {dist != null ? `${dist < 1000 ? `${Math.round(dist)} m` : `${(dist / 1000).toFixed(1)} km`} · ` : ""}
+                        {member.eta_min != null ? `${member.eta_min} min · ~${new Date(Date.now() + member.eta_min * 60_000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : "no ETA yet"}
+                      </span>
+                    </div>
+                  );
+                })}
+                {(heading.members ?? []).length === 0 && <div className="text-sub">Nobody has joined yet — share the link and their ETAs land here.</div>}
+              </div>
+              <button type="button" className="mt-1.5 text-dnd" onClick={() => heading.id && void endHeading(heading.id).then(() => setHeading(null))}>
                 End session
               </button>
             </div>

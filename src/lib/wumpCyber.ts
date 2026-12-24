@@ -52,6 +52,10 @@ export type WumpCyberSettings = {
   largePins: boolean;
   /** Accessibility: pin labels get a solid black plate + heavier border (v1.66.0). */
   contrastLabels: boolean;
+  /** Compass calibration offset in degrees, from the calibration action (v1.73.0). */
+  compassOffset: number;
+  /** Battery-saver Live: slower nearby refresh + gentler GPS while Live (v1.73.0). */
+  batterySaver: boolean;
 };
 
 export const CYBER_SETTINGS_DEFAULTS: WumpCyberSettings = {
@@ -68,6 +72,8 @@ export const CYBER_SETTINGS_DEFAULTS: WumpCyberSettings = {
   friendAlerts: true,
   largePins: false,
   contrastLabels: false,
+  compassOffset: 0,
+  batterySaver: false,
 };
 
 const SETTINGS_KEY = "nexus.wump.cyber.v1";
@@ -95,6 +101,8 @@ export function loadCyberSettings(): WumpCyberSettings {
       ...CYBER_SETTINGS_DEFAULTS,
       ...parsed,
       style: CYBER_STYLES.some((s) => s.id === parsed.style) ? (parsed.style as CyberStyle) : CYBER_SETTINGS_DEFAULTS.style,
+      compassOffset: typeof parsed.compassOffset === "number" && Number.isFinite(parsed.compassOffset) ? parsed.compassOffset : 0,
+      batterySaver: parsed.batterySaver === true,
     };
     try {
       if (!localStorage.getItem(DEFAULTS_MIGRATION_KEY)) {
@@ -245,6 +253,9 @@ export type Trip = {
   endedAt: number | null;
   points: [number, number][];
   distanceM: number;
+  /** Journey journal (v1.73.0): the traveller's own title + note for the trip. */
+  name?: string | null;
+  note?: string | null;
 };
 
 const TRIPS_KEY = "nexus.wump.trips.v1";
@@ -280,6 +291,25 @@ export function saveTrip(trip: Trip): Trip[] {
 
 export function deleteTrip(id: string): Trip[] {
   const trips = loadTrips().filter((t) => t.id !== id);
+  try {
+    localStorage.setItem(TRIPS_KEY, JSON.stringify(trips));
+  } catch {
+    /* ignore */
+  }
+  return trips;
+}
+
+/** Journey journal edit (v1.73.0): rename a trip and/or change its note. */
+export function updateTrip(id: string, patch: { name?: string | null; note?: string | null }): Trip[] {
+  const trips = loadTrips().map((t) =>
+    t.id === id
+      ? {
+          ...t,
+          name: patch.name === undefined ? t.name : patch.name?.trim().slice(0, 60) || null,
+          note: patch.note === undefined ? t.note : patch.note?.trim().slice(0, 280) || null,
+        }
+      : t,
+  );
   try {
     localStorage.setItem(TRIPS_KEY, JSON.stringify(trips));
   } catch {
@@ -391,6 +421,18 @@ export function saveSnapshot(snap: WumpSnapshot): WumpSnapshot[] {
 
 export function deleteSnapshot(id: string): WumpSnapshot[] {
   const list = loadSnapshots().filter((s) => s.id !== id);
+  try {
+    localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(list));
+  } catch {
+    /* ignore */
+  }
+  return list;
+}
+
+/** Snapshot manager (v1.73.0): give a saved view a real name. */
+export function renameSnapshot(id: string, name: string): WumpSnapshot[] {
+  const clean = name.trim().slice(0, 60);
+  const list = loadSnapshots().map((s) => (s.id === id && clean ? { ...s, name: clean } : s));
   try {
     localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(list));
   } catch {

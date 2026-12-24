@@ -197,7 +197,7 @@ export default function WumpMap({
   const anims = useRef<Map<string, number>>(new Map());
   const [plusStyles, setPlusStyles] = useState<Record<string, WumpPlusStyle>>({});
   const [withId, setWithId] = useState<string | null>(null);
-  const PLUS_STYLES: WumpMapStyle[] = ["satellite", "hybrid", "outdoors"];
+  const PLUS_STYLES: WumpMapStyle[] = ["satellite", "hybrid", "outdoors", "cycling", "terrain"];
 
   const focusFriend = (id: string | null) => {
     setWithId(id);

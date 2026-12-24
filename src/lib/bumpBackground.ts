@@ -17,6 +17,16 @@ import { loadWumpPrivacyLocal, refreshWumpPrivacyThrottled } from "./wumpPrivacy
 import { allowHourlyAlert, loadAlertPrefs } from "./wumpAlerts";
 import { quietHoursActive } from "./wumpQuiet";
 import { tabHidden } from "./visiblePoll";
+import { loadCyberSettings } from "./wumpCyber";
+
+/** Battery-saver Live (v1.73.0), read once per Live start from the Wump settings. */
+const batterySaverOn = () => {
+  try {
+    return loadCyberSettings().batterySaver;
+  } catch {
+    return false;
+  }
+};
 
 type CapLN = {
   requestPermissions?: () => Promise<{ display?: string }>;
@@ -252,6 +262,8 @@ export async function startBumpBackground(input: {
   }
 
   // Continuous GPS → realtime moving pin (foreground; also the fallback on older builds)
+  // Battery-saver: a gentler fix (no high-accuracy lock, 5 s cache) instead.
+  const saver = batterySaverOn();
   if (!bgWatcherId) watch = await watchDeviceLocation(
     (loc) => {
       void publishQuiet(loc);
@@ -259,11 +271,11 @@ export async function startBumpBackground(input: {
     () => {
       /* heartbeat / 5-min floor covers gaps */
     },
-    { highAccuracy: true, maximumAge: 0 },
+    saver ? { highAccuracy: false, maximumAge: 5_000 } : { highAccuracy: true, maximumAge: 0 },
   );
 
   // Mandatory 5-minute floor + faster interim heartbeat on native
-  const tickMs = isNativeApp() ? Math.min(45_000, WUMP_REFRESH_MS) : WUMP_REFRESH_MS;
+  const tickMs = isNativeApp() ? Math.min(saver ? 90_000 : 45_000, WUMP_REFRESH_MS) : WUMP_REFRESH_MS;
   heartbeat = setInterval(() => {
     if (!running) return;
     void (async () => {
@@ -282,7 +294,7 @@ export async function startBumpBackground(input: {
     // Web tabs in the background do not need a live nearby list. Native Live keeps a slower poll for alerts.
     if (tabHidden() && !isNativeApp()) return;
     void refreshNearby();
-  }, isNativeApp() ? 12_000 : 15_000);
+  }, saver ? 30_000 : isNativeApp() ? 12_000 : 15_000);
   void refreshNearby();
   if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", onNearbyVisible);

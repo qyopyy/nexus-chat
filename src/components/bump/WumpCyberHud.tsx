@@ -65,13 +65,16 @@ import {
   monthKeyOf,
   nearestByMeters,
   newBeacon,
+  pathMeters,
   radarBlips,
+  renameSnapshot,
   saveAchievements,
   saveCollections,
   saveCyberSettings,
   saveSnapshot,
   saveTrip,
   shareViewText,
+  updateTrip,
   wrappedStats,
   ACHIEVEMENT_MILESTONES,
   CYBER_STYLES,
@@ -81,6 +84,10 @@ import {
   type WumpSnapshot,
 } from "@/lib/wumpCyber";
 import { formatWumpSpeed, loadWumpUnits, saveWumpUnits, type WumpUnits } from "@/lib/wumpUnits";
+import { sunChipLabel, sunTimes } from "@/lib/wumpSun";
+import { parseGpx, tripToGpx } from "@/lib/wumpGpx";
+import { calibratedHeading, calibrationOffset, markedDays, monthGrid, normalizeDeg } from "@/lib/wumpMega";
+import { loadPhotoPins, setPhotoPinImage, type PhotoPin } from "@/lib/wumpPhotoPins";
 import { CyberCatIcon } from "./WumpCyberIcons";
 
 type Panel = null | "trip" | "meet" | "checkins" | "collections" | "snaps" | "spots" | "settings" | "timeline" | "wrapped" | "share";
@@ -282,12 +289,13 @@ export default function WumpCyberHud({
           <Widget label="Live" value={String(liveFriends.length)} accent />
           <Widget label="Explored" value={`${Math.round(explorePercent ?? 0)}%`} />
           <Widget label="GPS" value={myAccuracy != null ? `±${Math.round(myAccuracy)} m` : "—"} />
+          {myLat != null && myLng != null && <Widget label="Sun" value={sunChipLabel(sunTimes(myLat, myLng))} />}
           {mySpeed != null && mySpeed > 0.5 && <Widget label="Speed" value={formatWumpSpeed(mySpeed, units) ?? "—"} accent />}
           {nearestFriend && <Widget label="Nearest" value={`${nameOf(nearestFriend.n).slice(0, 12)} · ${formatDistance(nearestFriend.meters)}`} />}
         </div>
 
-        {/* Compass */}
-        {myHeading != null && <Compass heading={myHeading} immersive={immersive} />}
+        {/* Compass — the stored calibration offset is applied here (v1.73.0) */}
+        {myHeading != null && <Compass heading={calibratedHeading(myHeading, settings.compassOffset)} immersive={immersive} />}
 
         {/* Radar — hidden while the place/route sheet is open (v1.67.0) */}
         {settings.radar && !sheetOpen && myLat != null && myLng != null && (
@@ -336,7 +344,7 @@ export default function WumpCyberHud({
               />
             )}
             {panel === "settings" && (
-              <SettingsPanel settings={settings} update={update} onSnaps={() => setPanel("snaps")} heatPoints={heatPoints} me={myLat != null && myLng != null ? { lat: myLat, lng: myLng } : null} battery={battery} units={units} onUnits={changeUnits} unlocked={unlocked} />
+              <SettingsPanel settings={settings} update={update} onSnaps={() => setPanel("snaps")} heatPoints={heatPoints} me={myLat != null && myLng != null ? { lat: myLat, lng: myLng } : null} battery={battery} units={units} onUnits={changeUnits} unlocked={unlocked} heading={myHeading ?? null} />
             )}
           </div>
         )}
@@ -677,6 +685,42 @@ function TripPanel({ myLat, myLng, fx }: { myLat: number | null; myLng: number |
   const [trips, setTrips] = useState<Trip[]>(() => loadTrips());
   const [alt, setAlt] = useState<number | null>(null);
   const [, setTick] = useState(0);
+  // Journey journal (v1.73.0): which trip is being named / noted, + drafts.
+  const [editId, setEditId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [draftNote, setDraftNote] = useState("");
+  const gpxRef = useRef<HTMLInputElement>(null);
+
+  const exportGpx = (t: Trip) => {
+    const xml = tripToGpx({ name: t.name || `Wump trip · ${new Date(t.startedAt).toLocaleDateString()}`, points: t.points, startedAt: t.startedAt });
+    const url = URL.createObjectURL(new Blob([xml], { type: "application/gpx+xml" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `wump-trip-${t.id}.gpx`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast("GPX exported — any map app can open it", "success");
+  };
+
+  const importGpx = (file: File) => {
+    void file
+      .text()
+      .then((text) => {
+        const parsed = parseGpx(text);
+        const imported: Trip = {
+          id: `trip-gpx-${Date.now()}`,
+          startedAt: Date.now(),
+          endedAt: Date.now(),
+          points: parsed.points,
+          distanceM: pathMeters(parsed.points),
+          name: parsed.name,
+          note: "Imported from GPX",
+        };
+        setTrips(saveTrip(imported));
+        toast(`Imported “${parsed.name}” · ${formatDistance(imported.distanceM)}`, "success");
+      })
+      .catch((e: Error) => toast(e.message || "That GPX file could not be read", "error"));
+  };
 
   useEffect(() => {
     if (!trip) return;
@@ -732,16 +776,65 @@ function TripPanel({ myLat, myLng, fx }: { myLat: number | null; myLng: number |
       ) : (
         <button type="button" onClick={start} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#00b8d9] py-2 font-bold text-white"><Play className="size-4" /> Start recording a trip</button>
       )}
+      <div>
+        <input
+          ref={gpxRef}
+          type="file"
+          accept=".gpx,application/gpx+xml"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) importGpx(f);
+            e.target.value = "";
+          }}
+        />
+        <button type="button" onClick={() => gpxRef.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-full bg-white/10 py-2 text-xs font-bold text-white/85">
+          Import a GPX track
+        </button>
+        <p className="mt-1 text-[11px] text-white/45">Bring a hike or ride from another app — it lands in your journal below, ready to replay. Export any trip the same way.</p>
+      </div>
       <div className="space-y-1.5">
         {trips.length === 0 && <p className="text-xs text-white/55">No saved trips yet. Record a walk or ride and it will live here — on this device only.</p>}
         {trips.map((t) => (
-          <div key={t.id} className="flex items-center gap-2 rounded-xl bg-white/5 px-2.5 py-2">
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-bold">{new Date(t.startedAt).toLocaleString()} </div>
-              <div className="text-[11px] text-white/55">{formatDistance(t.distanceM)} · {formatDuration((t.endedAt ?? t.startedAt) - t.startedAt)} · {t.points.length} pts</div>
+          <div key={t.id} className="rounded-xl bg-white/5 px-2.5 py-2">
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-xs font-bold">{t.name || new Date(t.startedAt).toLocaleString()}</div>
+                <div className="text-[11px] text-white/55">{new Date(t.startedAt).toLocaleDateString()} · {formatDistance(t.distanceM)} · {formatDuration((t.endedAt ?? t.startedAt) - t.startedAt)} · {t.points.length} pts</div>
+                {t.note && editId !== t.id && <div className="mt-0.5 line-clamp-2 text-[11px] text-white/65 italic">“{t.note}”</div>}
+              </div>
+              <button type="button" className="rounded-full bg-cyan-400/20 px-2.5 py-1 text-[11px] font-bold text-cyan-100" onClick={() => { fire("wump-cyber-replay", { points: t.points }); fx("tap"); }}>Replay</button>
+              <button
+                type="button"
+                className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white/80"
+                onClick={() => {
+                  setEditId(editId === t.id ? null : t.id);
+                  setDraftName(t.name ?? "");
+                  setDraftNote(t.note ?? "");
+                }}
+              >
+                Journal
+              </button>
+              <button type="button" className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white/80" onClick={() => exportGpx(t)}>GPX</button>
+              <button type="button" aria-label="Delete trip" className="grid size-7 place-items-center rounded-full bg-white/10 text-white/70" onClick={() => setTrips(deleteTrip(t.id))}><Trash2 className="size-3.5" /></button>
             </div>
-            <button type="button" className="rounded-full bg-cyan-400/20 px-2.5 py-1 text-[11px] font-bold text-cyan-100" onClick={() => { fire("wump-cyber-replay", { points: t.points }); fx("tap"); }}>Replay</button>
-            <button type="button" aria-label="Delete trip" className="grid size-7 place-items-center rounded-full bg-white/10 text-white/70" onClick={() => setTrips(deleteTrip(t.id))}><Trash2 className="size-3.5" /></button>
+            {editId === t.id && (
+              <div className="mt-2 space-y-1.5">
+                <input value={draftName} onChange={(e) => setDraftName(e.target.value.slice(0, 60))} placeholder="Trip name — e.g. Danube bend loop" className="w-full rounded-lg bg-black/30 px-2.5 py-1.5 text-xs font-semibold text-white outline-none ring-1 ring-white/10 placeholder:text-white/35 focus:ring-[#00e5ff]/60" />
+                <textarea value={draftNote} onChange={(e) => setDraftNote(e.target.value.slice(0, 280))} placeholder="Journal note — weather, company, the good bakery…" rows={2} className="w-full resize-none rounded-lg bg-black/30 px-2.5 py-1.5 text-xs text-white outline-none ring-1 ring-white/10 placeholder:text-white/35 focus:ring-[#00e5ff]/60" />
+                <button
+                  type="button"
+                  className="w-full rounded-full bg-[#ff2bd6] py-1.5 text-xs font-bold text-white"
+                  onClick={() => {
+                    setTrips(updateTrip(t.id, { name: draftName, note: draftNote }));
+                    setEditId(null);
+                    toast("Journal saved", "success");
+                  }}
+                >
+                  Save journal entry
+                </button>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -818,6 +911,10 @@ function CheckinsPanel({ myLat, myLng, myPlaceName, nearby, fx }: { myLat: numbe
   const [mine, setMine] = useState<CheckIn[]>([]);
   const [stamp, setStamp] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [cal, setCal] = useState(() => {
+    const d = new Date();
+    return { y: d.getFullYear(), m: d.getMonth() };
+  });
 
   const load = useCallback(() => {
     void myCheckins().then(setMine).catch(() => setMine([]));
@@ -860,6 +957,55 @@ function CheckinsPanel({ myLat, myLng, myPlaceName, nearby, fx }: { myLat: numbe
         <Stat label="Day streak" value={String(streaks.current)} />
         <Stat label="Best streak" value={String(streaks.longest)} />
         <Stat label="Active days" value={String(streaks.total)} />
+      </div>
+      {/* Check-in calendar (v1.73.0): every day you showed up, as a month grid. */}
+      <div className="rounded-2xl bg-black/35 p-3">
+        <div className="mb-2 flex items-center gap-2">
+          <span className="flex-1 text-xs font-black tracking-wide text-white">
+            {new Date(cal.y, cal.m, 1).toLocaleDateString([], { month: "long", year: "numeric" })}
+          </span>
+          <button
+            type="button"
+            aria-label="Previous month"
+            className="grid size-6 place-items-center rounded-full bg-white/10 text-white/80"
+            onClick={() => setCal((c) => ({ y: c.m === 0 ? c.y - 1 : c.y, m: c.m === 0 ? 11 : c.m - 1 }))}
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            aria-label="Next month"
+            className="grid size-6 place-items-center rounded-full bg-white/10 text-white/80"
+            onClick={() => setCal((c) => ({ y: c.m === 11 ? c.y + 1 : c.y, m: c.m === 11 ? 0 : c.m + 1 }))}
+          >
+            ›
+          </button>
+        </div>
+        <div className="grid grid-cols-7 gap-1 text-center text-[9px] font-black tracking-wider text-white/40 uppercase">
+          {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => (
+            <span key={d}>{d}</span>
+          ))}
+        </div>
+        <div className="mt-1 space-y-1">
+          {monthGrid(cal.y, cal.m, markedDays(mine.map((c) => c.created_at)), new Date().toISOString().slice(0, 10)).map((week, wi) => (
+            <div key={wi} className="grid grid-cols-7 gap-1">
+              {week.map((cell, ci) => (
+                <span
+                  key={ci}
+                  className={cn(
+                    "grid aspect-square place-items-center rounded-lg text-[11px] font-bold tabular-nums",
+                    cell.day == null && "opacity-0",
+                    cell.marked ? "bg-[#ff2bd6] text-white shadow-[0_0_10px_rgba(255,43,214,0.45)]" : "bg-white/5 text-white/45",
+                    cell.today && "ring-2 ring-[#7af6ff]",
+                  )}
+                >
+                  {cell.day ?? ""}
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+        <p className="mt-2 text-[10px] text-white/40">Pink days are check-in days. The ring is today.</p>
       </div>
       {byPlace.length > 0 && (
         <div>
@@ -940,6 +1086,8 @@ function CollectionsPanel({ savedPlaces }: { savedPlaces: WumpSavedPlace[] }) {
 
 function SnapsPanel({ myLat, myLng, savedPlaces }: { myLat: number | null; myLng: number | null; savedPlaces: WumpSavedPlace[] }) {
   const [snaps, setSnaps] = useState<WumpSnapshot[]>(() => loadSnapshots());
+  const [renameId, setRenameId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
   const save = () => {
     if (myLat == null || myLng == null) {
       toast("No location fix yet", "info");
@@ -954,12 +1102,23 @@ function SnapsPanel({ myLat, myLng, savedPlaces }: { myLat: number | null; myLng
       <p className="text-xs text-white/55">Save this area's card — center, zoom and nearby saved places — to pull up later without a connection.</p>
       <button type="button" onClick={save} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#00b8d9] py-2 font-bold text-white"><Camera className="size-4" /> Snapshot current area</button>
       {snaps.map((s) => (
-        <div key={s.id} className="flex items-center gap-2 rounded-xl bg-white/5 px-2.5 py-2">
+        <div key={s.id} className="rounded-xl bg-white/5 px-2.5 py-2">
+          <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <div className="truncate text-xs font-bold">{s.name}</div>
             <div className="truncate text-[11px] text-white/55">{s.lat.toFixed(4)}, {s.lng.toFixed(4)} · z{s.zoom}{s.places.length ? ` · ${s.places.slice(0, 3).join(", ")}` : ""}</div>
           </div>
           <button type="button" className="rounded-full bg-cyan-400/20 px-2.5 py-1 text-[11px] font-bold text-cyan-100" onClick={() => fire("wump-cyber-center", { lat: s.lat, lng: s.lng, zoom: s.zoom })}>Open</button>
+          <button
+            type="button"
+            className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white/80"
+            onClick={() => {
+              setRenameId(renameId === s.id ? null : s.id);
+              setRenameDraft(s.name);
+            }}
+          >
+            Rename
+          </button>
           <button
             type="button"
             className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white/80"
@@ -990,6 +1149,22 @@ function SnapsPanel({ myLat, myLng, savedPlaces }: { myLat: number | null; myLng
             Export
           </button>
           <button type="button" aria-label="Delete snapshot" className="grid size-7 place-items-center rounded-full bg-white/10 text-white/70" onClick={() => setSnaps(deleteSnapshot(s.id))}><Trash2 className="size-3.5" /></button>
+          </div>
+          {renameId === s.id && (
+            <div className="mt-2 flex gap-1.5">
+              <input value={renameDraft} onChange={(e) => setRenameDraft(e.target.value.slice(0, 60))} placeholder="Snapshot name" className="min-w-0 flex-1 rounded-lg bg-black/30 px-2.5 py-1.5 text-xs font-semibold text-white outline-none ring-1 ring-white/10 placeholder:text-white/35 focus:ring-[#00e5ff]/60" />
+              <button
+                type="button"
+                className="shrink-0 rounded-full bg-[#ff2bd6] px-3 py-1.5 text-xs font-bold text-white"
+                onClick={() => {
+                  setSnaps(renameSnapshot(s.id, renameDraft));
+                  setRenameId(null);
+                }}
+              >
+                Save
+              </button>
+            </div>
+          )}
         </div>
       ))}
       {snaps.length === 0 && <p className="text-xs text-white/45">No snapshots yet.</p>}
@@ -1000,22 +1175,48 @@ function SnapsPanel({ myLat, myLng, savedPlaces }: { myLat: number | null; myLng
 /* ---------------- photo spots ---------------- */
 
 function SpotsPanel({ savedPlaces }: { savedPlaces: WumpSavedPlace[] }) {
-  const [photoPins] = useState<{ id: string; name: string; lat: number; lng: number }[]>(() => {
-    try {
-      const raw = JSON.parse(localStorage.getItem("nexus.wump.photopins.v1") || "[]") as unknown;
-      if (!Array.isArray(raw)) return [];
-      // Validate the stored shape — a corrupt entry used to crash the panel.
-      return raw.filter(
-        (p): p is { id: string; name: string; lat: number; lng: number } =>
-          !!p && typeof p === "object" && typeof (p as { id?: unknown }).id === "string" && typeof (p as { name?: unknown }).name === "string" && Number.isFinite((p as { lat?: unknown }).lat) && Number.isFinite((p as { lng?: unknown }).lng),
-      );
-    } catch {
-      return [];
-    }
-  });
+  // Photo pins come from the wumpPhotoPins store (v1.73.0): validated shape,
+  // optional attached photo per pin.
+  const [photoPins, setPhotoPins] = useState<PhotoPin[]>(() => loadPhotoPins());
+  const fileRef = useRef<HTMLInputElement>(null);
+  const pendingPinRef = useRef<string | null>(null);
+
+  const attachPhoto = (id: string, file: File) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, 960 / Math.max(img.width, img.height, 1));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const { pins: next, saved } = setPhotoPinImage(id, canvas.toDataURL("image/jpeg", 0.72));
+      setPhotoPins(next);
+      toast(saved ? "Photo attached — it lives on this device only" : "That photo is too large for device storage", saved ? "success" : "error");
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      toast("That image could not be read", "error");
+    };
+    img.src = url;
+  };
+
   return (
     <div className="space-y-2 text-sm text-white/85">
-      <p className="text-xs text-white/55">Your saved places and photo pins — tap one to fly there. Long-press the map to drop a new pin.</p>
+      <p className="text-xs text-white/55">Your saved places and photo pins — tap one to fly there. Long-press the map to drop a new pin, then attach the photo you took there.</p>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f && pendingPinRef.current) attachPhoto(pendingPinRef.current, f);
+          pendingPinRef.current = null;
+          e.target.value = "";
+        }}
+      />
       {savedPlaces.map((p) => (
         <button key={p.id} type="button" className="flex w-full items-center gap-2 rounded-xl bg-white/5 px-2.5 py-2 text-left" onClick={() => fire("wump-cyber-center", { lat: p.lat, lng: p.lng, zoom: 16 })}>
           <CyberCatIcon id="camera" className="size-4 shrink-0 text-[#7af6ff]" />
@@ -1024,11 +1225,33 @@ function SpotsPanel({ savedPlaces }: { savedPlaces: WumpSavedPlace[] }) {
         </button>
       ))}
       {photoPins.map((p) => (
-        <button key={p.id} type="button" className="flex w-full items-center gap-2 rounded-xl bg-white/5 px-2.5 py-2 text-left" onClick={() => fire("wump-cyber-center", { lat: p.lat, lng: p.lng, zoom: 16 })}>
-          <CyberCatIcon id="camera" className="size-4 shrink-0 text-[#ff5ee7]" />
-          <span className="min-w-0 flex-1 truncate text-xs font-bold">{p.name}</span>
-          <span className="text-[10px] text-white/45">photo pin</span>
-        </button>
+        <div key={p.id} className="flex w-full items-center gap-2 rounded-xl bg-white/5 px-2.5 py-2">
+          {p.img ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={p.img} alt="" className="size-9 shrink-0 rounded-lg object-cover" />
+          ) : (
+            <CyberCatIcon id="camera" className="size-4 shrink-0 text-[#ff5ee7]" />
+          )}
+          <button type="button" className="min-w-0 flex-1 truncate text-left text-xs font-bold" onClick={() => fire("wump-cyber-center", { lat: p.lat, lng: p.lng, zoom: 16 })}>
+            {p.name}
+          </button>
+          <button
+            type="button"
+            className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white/80"
+            onClick={() => {
+              if (p.img) {
+                const { pins: next, saved } = setPhotoPinImage(p.id, null);
+                setPhotoPins(next);
+                if (saved) toast("Photo removed from the pin", "info");
+                return;
+              }
+              pendingPinRef.current = p.id;
+              fileRef.current?.click();
+            }}
+          >
+            {p.img ? "Remove photo" : "Add photo"}
+          </button>
+        </div>
       ))}
       {savedPlaces.length === 0 && photoPins.length === 0 && <p className="text-xs text-white/45">Nothing here yet — save a place or drop a pin and it becomes a spot.</p>}
     </div>
@@ -1037,7 +1260,7 @@ function SpotsPanel({ savedPlaces }: { savedPlaces: WumpSavedPlace[] }) {
 
 /* ---------------- settings ---------------- */
 
-function SettingsPanel({ settings, update, onSnaps, heatPoints, me, battery, units, onUnits, unlocked }: { settings: WumpCyberSettings; update: (p: Partial<WumpCyberSettings>) => void; onSnaps: () => void; heatPoints: [number, number][]; me: { lat: number; lng: number } | null; battery?: number | null; units: WumpUnits; onUnits: (u: WumpUnits) => void; unlocked: number[] }) {
+function SettingsPanel({ settings, update, onSnaps, heatPoints, me, battery, units, onUnits, unlocked, heading }: { settings: WumpCyberSettings; update: (p: Partial<WumpCyberSettings>) => void; onSnaps: () => void; heatPoints: [number, number][]; me: { lat: number; lng: number } | null; battery?: number | null; units: WumpUnits; onUnits: (u: WumpUnits) => void; unlocked: number[]; heading?: number | null }) {
   const [beacon, setBeacon] = useState<{ lat: number; lng: number; expiresAt: number } | null>(null);
   const toggleHeat = (on: boolean) => {
     update({ heatmap: on });
@@ -1092,6 +1315,33 @@ function SettingsPanel({ settings, update, onSnaps, heatPoints, me, battery, uni
         <Toggle label="Scanlines / grid" value={settings.scanlines} onChange={(v) => update({ scanlines: v })} />
         <Toggle label="Auto-hide HUD" hint="Chrome fades after 4 s — tap to bring it back" value={settings.autoHideHud} onChange={(v) => update({ autoHideHud: v })} />
         <Toggle label="Friend arrival alerts" hint="In-app ping when a friend who is sharing live reaches one of your saved places" value={settings.friendAlerts} onChange={(v) => update({ friendAlerts: v })} />
+      </div>
+      <div>
+        <div className="mb-1 text-[10px] font-black tracking-[0.16em] text-white/50 uppercase">Live & battery</div>
+        <Toggle label="Battery-saver Live" hint="While you're Live: the on-screen refresh slows right away, and background GPS switches to a gentler fix from the next Live start" value={settings.batterySaver} onChange={(v) => update({ batterySaver: v })} />
+      </div>
+      <div>
+        <div className="mb-1 text-[10px] font-black tracking-[0.16em] text-white/50 uppercase">Compass calibration</div>
+        <p className="text-[11px] text-white/55">
+          Phone compasses drift near metal and magnets. Point the top of your phone at true north, then calibrate — or nudge the offset by hand.
+          {heading != null ? <> The dial now reads <span className="font-bold text-[#7af6ff] tabular-nums">{Math.round(calibratedHeading(heading, settings.compassOffset))}°</span>.</> : " No compass reading right now — go Live or move the phone in a figure-8 to wake it."}
+        </p>
+        <div className="mt-1.5 flex gap-1.5">
+          <button
+            type="button"
+            disabled={heading == null}
+            onClick={() => heading != null && update({ compassOffset: calibrationOffset(heading) })}
+            className="flex-1 rounded-full bg-[#00e5ff] py-1.5 text-xs font-black text-[#041018] disabled:opacity-40"
+          >
+            Pointing north — calibrate
+          </button>
+          <button type="button" aria-label="Nudge offset minus 5 degrees" onClick={() => update({ compassOffset: normalizeDeg(settings.compassOffset - 5) })} className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold">−5°</button>
+          <button type="button" aria-label="Nudge offset plus 5 degrees" onClick={() => update({ compassOffset: normalizeDeg(settings.compassOffset + 5) })} className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold">+5°</button>
+          {settings.compassOffset !== 0 && (
+            <button type="button" onClick={() => update({ compassOffset: 0 })} className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold">Reset</button>
+          )}
+        </div>
+        {settings.compassOffset !== 0 && <p className="mt-1 text-[11px] text-white/45">Offset {Math.round(normalizeDeg(settings.compassOffset))}° applied to every compass reading on this device.</p>}
       </div>
       <div>
         <div className="mb-1 text-[10px] font-black tracking-[0.16em] text-white/50 uppercase">Accessibility</div>

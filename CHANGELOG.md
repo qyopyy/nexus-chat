@@ -1,5 +1,64 @@
 # Changelog
 
+## December 24, 2026 — Wump ×30: transit layer, new basemaps, 3D buildings, journey journal + GPX, parked pin (1.73.0)
+
+Martin asked for 30 Wump updates. Audit first: 4 of the 30 already shipped and are verified, not rebuilt — pin filters (the Layers toggles: friends / check-ins / saved / Find) with quick-message from a friend's pin (LiveWith sheet), the server-backed saved-routes library, the via-point "Add stop" button (multi-stop, v1.66.0), and cluster tap-zoom (clusters fit-zoom on tap; the people picker only opens at high zoom / tight spans). The other 26 are built or materially upgraded here. No migration, no new secrets or paid services; Wump's default basemap stays the white Daylight style.
+
+**Transit layer (1).** New "Transit stops" toggle in the map's Layers menu: plots stops around the camera centre from the existing `/api/wump/nearby?cat=transit` endpoint, refetching (debounced, 350 m threshold) as the camera settles; tapping a stop selects it in the tools sheet for directions. Needed one adapter fix: the MapLibre handle never forwarded move/moveend/zoom to listeners — it does now (this also revives FogScratch's follow-on-pan redraw).
+
+**Cycling + terrain basemaps (2).** `WumpMapStyle` gains `cycling` (CyclOSM raster) and `terrain` (Esri World Terrain + label overlay), wired through `wumpMapStyle.resolveWumpStyles` (keyless in every provider mode — neither MapTiler nor Stadia publishes an equivalent) and the Leaflet tile records in `geo.ts`; both are Plus-gated like satellite/hybrid/outdoors. The Nexus Map settings pick them up too via `mapPrefs`.
+
+**3D buildings (3).** The existing toggle only pitched the camera. The MapLibre adapter now adds a real `fill-extrusion` layer from the basemap's own `building` source-layer (render_height coalesce) while the toggle is on, re-applied on style load; raster basemaps have no building source and honestly stay pitch-only.
+
+**Sunrise/sunset chip (4).** New `src/lib/wumpSun.ts` — the NOAA sunrise equation computed on-device from the user's coordinates (no weather API); polar day/night reported as such. Shown as a Sun widget in the HUD row. Unit-tested against Budapest almanac values in UTC.
+
+**GPX export/import (5).** New `src/lib/wumpGpx.ts`: trips export to GPX 1.1; import parses trkpt/rtept/wpt (regex-based, identical in browser + node tests) into journal trips that replay like recorded ones.
+
+**Waypoint photos (6).** Photo pins (long-press → Save photo pin) can now carry the actual photo: `src/lib/wumpPhotoPins.ts` store (same key/shape as before + optional `img`), attach/remove in Photo spots, downscaled to ≤960 px JPEG on-device; photos never leave the device. The quick menu now writes through the store instead of raw localStorage.
+
+**Place hours (7).** Selected-place cards showed the raw OSM `opening_hours` string. New `src/lib/wumpHours.ts` parses the common shapes (day ranges/lists, split days, overnight, off days, 24/7) into "Open now · closes 22:00" / "Closed · opens Mon 08:00"; anything fancier (month/season rules) returns null and the raw string still shows — never a guessed status.
+
+**Pin filters + quick-message (8).** Verified existing: Layers toggles filter pin families; a friend's pin opens LiveWith with Message / quick-chat. Not rebuilt.
+
+**Share-a-point (9).** The long-press quick menu gains "Share this point" (Web Share sheet, clipboard fallback) alongside the existing chat place-cards.
+
+**Parked-here pin (10).** Quick menu "Parked here" drops a device-local pin (`src/lib/wumpParked.ts`): marker on the map, a chip with live distance + time, Directions (via the existing tap-select flow) and Clear. Never uploaded — it's a personal reminder.
+
+**Big-speed driving mode (11).** Car mode gets a dashboard-style speed disc (bottom-left); full-screen mode shows the same disc once speed ≥ ~50 km/h. The small status-pill speed stays for other modes.
+
+**Journey journal (12).** Trips gain optional name + note (`updateTrip` in wumpCyber), edited inline in the Trip panel; imported GPX trips land as journal entries too.
+
+**Saved routes library (13).** Verified existing (server-backed `wump_routes` + Routes panel). Not rebuilt.
+
+**Via-point button (14).** Verified existing ("Add stop · n/4" in directions). Not rebuilt.
+
+**Compass calibration (15).** New `compassOffset` cyber setting, applied to the HUD compass; the settings sheet gains a calibration section — point at north and tap, ±5° nudges, reset. Math in `wumpMega.ts`, tested.
+
+**Scale bar + centre chip (16).** New `MapScaleChip` in WumpMap: a nice-step scale bar measured through the map's own projection (`metersPerPixel`/`scaleBar` in wumpMega) plus the map-centre coordinates, tap to copy.
+
+**Cluster tap zoom (17).** Verified existing in the GL adapter. Not rebuilt.
+
+**Snapshot manager (18).** Snapshots gain rename (inline, `renameSnapshot`) on top of the existing save/open/export/delete.
+
+**Guidance arrow (19).** `stepArrow` (wumpMega) reads the maneuver from each step's wording and renders the arrow in the guide banner and beside every step in the list.
+
+**Walking nav banner (20).** While walking with the sheet collapsed, a floating banner shows the next turn + distance over the map.
+
+**Heading-link expiry choices (21).** Route-link expiry choices already existed (1 h / 1 d / 7 d in the Routes panel); heading links were fixed at 120 min — the Live share panel now offers 1 h / 2 h / 8 h / 24 h and passes it to `startHeading`.
+
+**Friend-trip ETA card (22).** The heading session's member list becomes a real card: per-friend distance to the destination, ETA minutes and arrival clock time, plus the session's own expiry.
+
+**Expanded POI categories (23).** Eight new categories end-to-end (Overpass queries, Nominatim fallback, EN + HU search phrases, client chips): pharmacy, health, ATM & banks, parking, stay, gym, cinema, sights — 18 total.
+
+**Check-in calendar (24).** The Check-ins panel gains a Monday-first month grid (`monthGrid`/`markedDays` in wumpMega) with check-in days lit and today ringed, with month navigation.
+
+**You-tab Wump card (25).** New `WumpYouCard` on the profile ("Me") tab: check-ins, streak, trips, distance travelled, saved places, photo pins, latest trip and parked state — all read from the same stores the map uses.
+
+**Battery-saver Live mode (26).** New cyber setting: the hub's foreground Live refresh stretches 12 s → 30 s immediately; the background Live engine reads it at start and uses a gentler GPS fix (no high-accuracy lock), a 90 s native heartbeat and a 30 s nearby poll. The settings hint says exactly which parts apply when.
+
+**Polished route summary card (27).** The route summary row gains the arrival clock time, a mode chip (Walking/Cycling/Driving) and the step count, beside the existing duration/distance/provider/alternatives.
+
+**Also in this round:** transit-layer groundwork in the GL adapter (camera-event forwarding, item 1), and the trip panel's GPX import entry point (item 5's UI).
 ## December 24, 2026 — Hotfix: React error #185 crash on app load (1.72.1)
 
 Users opening Nexus (screenshot: installed Chrome PWA, www.nexusproject.cc) hit the full-screen error boundary — "Minified React error #185" (maximum update depth exceeded) — before the app became usable. No migration, no new secrets/env; mobile shell untouched.
