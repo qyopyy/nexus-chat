@@ -19,12 +19,16 @@ test("normalizeHandle strips @, spaces, case and pasted profile links", () => {
 test("username shape + claim validation", () => {
   assert.equal(isValidUsernameShape("abc"), true);
   assert.equal(isValidUsernameShape("a_b.c9"), true);
-  assert.equal(isValidUsernameShape("ab"), false);
+  assert.equal(isValidUsernameShape("ab"), true); // two-letter names allowed since 2026-12-24
+  assert.equal(isValidUsernameShape("a"), true); // one-letter names allowed too
+  assert.equal(isValidUsernameShape(""), false);
   assert.equal(isValidUsernameShape("bad name"), false);
   assert.equal(isValidUsernameShape("trailing."), false);
   assert.equal(isValidUsernameShape("double..dot"), false);
   assert.equal(validateNewUsername("good_name1").ok, true);
-  assert.equal(validateNewUsername("ab").ok, false);
+  assert.equal(validateNewUsername("ab").ok, true); // 1–2 letter usernames are allowed now
+  assert.equal(validateNewUsername("a").ok, true);
+  assert.equal(validateNewUsername("").ok, false);
   assert.equal(validateNewUsername("admin").ok, false); // reserved
   assert.equal(validateNewUsername("support").ok, false); // reserved
   assert.match(validateNewUsername("x".repeat(25)).ok ? "" : validateNewUsername("x".repeat(25)).reason, /24/);

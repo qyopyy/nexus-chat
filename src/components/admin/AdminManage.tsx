@@ -12,6 +12,7 @@
  * here pretends a write happened when it didn't.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Users } from "lucide-react";
 import { auditLog, banUntil, banUser, listUsers, resetProfile, setRole, unbanUser } from "@/lib/admin";
 import { sendStaffNotice } from "@/lib/staffNotices";
 import {
@@ -197,7 +198,7 @@ export default function AdminManage({ me, rank }: { me: string; rank: number }) 
 
       {/* 1 — user directory */}
       <section className={section}>
-        <h3 className="font-semibold">👥 User directory · {shown.length}{users ? ` of ${users.length}` : ""}</h3>
+        <h3 className="flex items-center gap-2 font-semibold"><Users className="size-4 shrink-0" /> User directory · {shown.length}{users ? ` of ${users.length}` : ""}</h3>
         <div className="mt-3 flex flex-wrap gap-2">
           <input
             value={filter.query}

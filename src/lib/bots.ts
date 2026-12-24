@@ -160,9 +160,9 @@ export const SYSTEM_BOTS: BotCard[] = [
     key: "dj",
     slug: "djbot",
     name: "DJ Bot",
-    description: "What Listen together is playing, and the current queue.",
+    description: "Paste a YouTube or SoundCloud link with /play and it queues in Listen Together for everyone tuned in — plus what's playing, the queue, skip and stop.",
     color: "#1DB954",
-    commands: ["/nowplaying", "/queue"],
+    commands: ["/play", "/np", "/nowplaying", "/queue", "/skip", "/stop"],
   },
   {
     kind: "system",

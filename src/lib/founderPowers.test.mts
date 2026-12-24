@@ -55,10 +55,14 @@ test("username input is normalised the way the server does it", () => {
   assert.deepEqual(normalizeUsernameInput("  @NewName "), { ok: true, value: "newname" });
   assert.deepEqual(normalizeUsernameInput("@@qyopy_2"), { ok: true, value: "qyopy_2" });
   assert.deepEqual(normalizeUsernameInput("a.b_c9"), { ok: true, value: "a.b_c9" });
+  // one- and two-letter usernames are allowed (check_username_rules is {1,24})
+  assert.deepEqual(normalizeUsernameInput("a"), { ok: true, value: "a" });
+  assert.deepEqual(normalizeUsernameInput("@Ab"), { ok: true, value: "ab" });
+  assert.deepEqual(normalizeUsernameInput("x9"), { ok: true, value: "x9" });
 });
 
 test("username input rejects what check_username_rules rejects", () => {
-  for (const bad of ["", "   ", "@", "ab", "a".repeat(25), "has space", "dash-name", "emoji😀x", ".dot", "dot.", "_under", "under_", "two..dots"]) {
+  for (const bad of ["", "   ", "@", "a".repeat(25), "has space", "dash-name", "emoji😀x", ".dot", "dot.", "_under", "under_", "two..dots"]) {
     const r = normalizeUsernameInput(bad);
     assert.equal(r.ok, false, `expected rejection: ${JSON.stringify(bad)}`);
   }
@@ -74,7 +78,7 @@ test("display name input trims, collapses whitespace and caps at 40", () => {
 test("rename errors map to honest wording", () => {
   assert.match(renameErrorMessage("That username is taken"), /taken/);
   assert.match(renameErrorMessage("That username is reserved"), /reserved/);
-  assert.equal(renameErrorMessage("Usernames are 3–24 characters: letters, numbers, _ and ."), "Usernames are 3–24 characters: letters, numbers, _ and .");
+  assert.equal(renameErrorMessage("Usernames are 1–24 characters: letters, numbers, _ and ."), "Usernames are 1–24 characters: letters, numbers, _ and .");
   assert.match(renameErrorMessage("Cannot rename someone at or above your rank"), /ranked below you/);
   assert.match(renameErrorMessage("Admins only"), /ranked below you/);
   assert.match(renameErrorMessage("User not found"), /no longer exists/);

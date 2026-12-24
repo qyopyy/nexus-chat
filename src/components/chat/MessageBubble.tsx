@@ -2,7 +2,7 @@
 
 import { Fragment, memo, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Bold, Bookmark, Check, CheckCheck, Clock, Code, Copy, Download, FileText, Flag, Forward, HardDrive, Italic, Languages, Link2, Lock, MessagesSquare, Pencil, Pin, Reply, SmilePlus, Sparkles, SquareCode, Strikethrough, TextQuote, Trash2, Underline } from "lucide-react";
+import { Bold, Bookmark, Check, CheckCheck, Clock, Code, Copy, Download, FileText, Flag, Forward, HardDrive, Italic, Languages, Link2, ListMusic, Lock, MessagesSquare, Pencil, Pin, Reply, SmilePlus, Sparkles, SquareCode, Strikethrough, TextQuote, Trash2, Underline } from "lucide-react";
 import { copyFailedMessage } from "@/lib/hundred";
 import { openReport } from "@/lib/adminTools";
 import { usePrefs } from "@/lib/prefs";
@@ -11,7 +11,9 @@ import { roleRank } from "@/lib/theme";
 import { canPurgeDeletedMessage, canSeeDeletedTombstone, removedBy } from "@/lib/deletedBy";
 import NameTag from "@/components/ui/NameTag";
 import { useChat } from "@/store/chat";
-import { deleteMessage, editMessage, parseForwarded, purgeDeletedMessage, toggleReaction } from "@/lib/data";
+import { deleteMessage, editMessage, parseForwarded, purgeDeletedMessage, runBotCommand, toggleReaction } from "@/lib/data";
+import { parseMusicLink } from "@/lib/musicBot";
+import { queueMusicLink } from "@/lib/musicBotActions";
 import { discardQueued, retryQueued } from "@/lib/outbox";
 import { pinMessage, toggleSaveMessage } from "@/lib/chatDelight";
 import { remindAboutMessage } from "@/lib/chatReminders";
@@ -323,6 +325,17 @@ function MessageBubbleImpl({
   const [saveDriveOpen, setSaveDriveOpen] = useState(false);
   const [burst, setBurst] = useState(0);
   const [dx, setDx] = useState(0);
+  // Music Bot paste-to-play: a YouTube/SoundCloud link in a server channel
+  // whose space has Listen Together on gets a "Play in Listen Together"
+  // action below. Selectors return primitives only (snapshot-safe).
+  const musicLink = m.content ? parseMusicLink(m.content) : null;
+  const musicSpaceId = useApp((s) => {
+    for (const [sid, list] of Object.entries(s.channels)) {
+      if (list.some((c) => c.id === m.conversation_id)) return sid;
+    }
+    return null;
+  });
+  const musicEnabled = useApp((s) => (musicSpaceId ? s.spaces.find((x) => x.id === musicSpaceId)?.music_enabled !== false : false));
   const authorRole = useApp((s) => s.profiles[m.author_id]?.site_role);
   const myRole = useApp((s) => (s.userId ? s.profiles[s.userId]?.site_role : undefined));
   const canModerate = !mine && roleRank(myRole) >= 2 && roleRank(authorRole) < roleRank(myRole);
@@ -609,6 +622,22 @@ function MessageBubbleImpl({
     {
       id: "replayEffect",
       node: effect ? <SheetItem icon={<Sparkles className="size-5" />} label={`Replay ${effect.label}`} onClick={() => (setSheet(false), playEffect(effect.id))} /> : null,
+    },
+    {
+      id: "playTogether",
+      node:
+        musicLink && musicSpaceId && musicEnabled ? (
+          <SheetItem
+            icon={<ListMusic className="size-5" />}
+            label="Play in Listen Together"
+            onClick={() => {
+              setSheet(false);
+              void queueMusicLink(musicSpaceId, musicLink.url)
+                .then(({ track }) => runBotCommand(m.conversation_id, "", "music-say", { track_id: track.id }))
+                .catch((e) => toast(e instanceof Error ? e.message : "Music Bot couldn't queue that link.", "error"));
+            }}
+          />
+        ) : null,
     },
     {
       id: "edit",

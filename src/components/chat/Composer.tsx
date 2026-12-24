@@ -7,6 +7,8 @@ import { Bold, Camera, Code, FileText, Italic, Link2, Mic, Paperclip, Pencil, Re
 import { useApp, conversationTitle, toast } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { TTL_OPTIONS, runBotCommand, sendMessage, setTtl, type SendMode } from "@/lib/data";
+import { parseMusicCommand } from "@/lib/musicBot";
+import { queueMusicLink, spaceIdForConversation } from "@/lib/musicBotActions";
 import { MSG_LIMIT_FREE, MSG_LIMIT_PREMIUM, NEED, gate, msgLimit, myTier, useMyTier } from "@/lib/premium";
 import { sendLive, sendTyping } from "@/lib/realtime";
 import { startLiveConfig, useLive } from "@/lib/liveConfig";
@@ -276,7 +278,21 @@ export default function Composer({
     const outText = isCmd ? text : withCustomEmojis(text);
     void sendMessage(conversationId, outText, file, withEffect, mode).then(() => {
       if (!slowExempt) saveSlowmodeLast(conversationId, Date.now());
-      if (isCmd) void runBotCommand(conversationId, t);
+      if (isCmd) {
+        // Music Bot: /play <YouTube|SoundCloud link> in a server channel is
+        // resolved + queued by the bot-queue route, then announced by the bot.
+        // Every other command (and /play without a link) goes to the bots
+        // edge function as before.
+        const music = parseMusicCommand(t);
+        const musicSpace = music?.name === "play" ? spaceIdForConversation(conversationId) : null;
+        if (music?.name === "play" && musicSpace) {
+          void queueMusicLink(musicSpace, music.url)
+            .then(({ track }) => runBotCommand(conversationId, "", "music-say", { track_id: track.id }))
+            .catch((e) => toast(e instanceof Error ? e.message : "Music Bot couldn't queue that link.", "error"));
+        } else {
+          void runBotCommand(conversationId, t);
+        }
+      }
     });
     setText("");
     try {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Crown, ExternalLink, Flag, KeyRound, LogOut, Search, Trash2, X } from "lucide-react";
+import { Check, Crown, ExternalLink, Flag, KeyRound, LogOut, Paperclip, Search, Trash2, X } from "lucide-react";
 import { useApp, closeModal } from "@/store/app";
 import { loadProfiles, openConversation } from "@/lib/data";
 import { supabase, errorText } from "@/lib/supabase";
@@ -329,7 +329,7 @@ export function MessageSearchTab() {
                 <span>{when(m.created_at)}</span>
                 {m.deleted_at && <span className="font-semibold text-dnd">deleted</span>}
               </div>
-              <div className="mt-0.5 line-clamp-3 text-sm break-words whitespace-pre-wrap">{m.content || (m.attachment_name ? `📎 ${m.attachment_name}` : "—")}</div>
+              <div className="mt-0.5 line-clamp-3 text-sm break-words whitespace-pre-wrap">{m.content || (m.attachment_name ? <span className="inline-flex items-center gap-1.5"><Paperclip className="size-3.5 shrink-0 text-sub" />{m.attachment_name}</span> : "—")}</div>
             </div>
             <div className="flex shrink-0 gap-1">
               <button onClick={() => void jumpTo(m.conversation_id)} className="grid size-8 place-items-center rounded-md text-sub hover:bg-hover hover:text-txt" title="Open chat" aria-label="Open chat">
@@ -528,7 +528,7 @@ export function MemberAdminExtras({ userId, canManage, onChanged }: { userId: st
             {recent.map((m) => (
               <div key={m.id} className={cn("flex items-start gap-2 rounded-md bg-side px-2.5 py-1.5 text-sm", m.deleted_at && "opacity-50")}>
                 <span className="shrink-0 text-xs text-faint">{when(m.created_at)}</span>
-                <span className="min-w-0 flex-1 truncate">{m.content || (m.attachment_name ? `📎 ${m.attachment_name}` : "—")}</span>
+                <span className="min-w-0 flex-1 truncate">{m.content || (m.attachment_name ? <span className="inline-flex items-center gap-1.5"><Paperclip className="size-3.5 shrink-0 text-sub" />{m.attachment_name}</span> : "—")}</span>
                 <span className="shrink-0 text-xs text-sub">{m.space_name}</span>
                 {!m.deleted_at && (
                   <button onClick={() => void modDelete(m.id).then((ok) => ok && setRecent((rs) => (rs ?? []).map((x) => (x.id === m.id ? { ...x, deleted_at: new Date().toISOString() } : x))))} className="shrink-0 text-sub hover:text-dnd" aria-label="Delete message">
