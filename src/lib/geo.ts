@@ -172,6 +172,8 @@ export type LMap = {
   /** MapLibre tilt. Absent on engines that cannot pitch. */
   setPitch?: (pitch: number) => void;
   getPitch?: () => number;
+  /** Real 3D building extrusions (vector basemaps only). Absent elsewhere. */
+  setBuildings3D?: (on: boolean) => void;
   project?: (c: [number, number]) => { x: number; y: number };
 };
 export type LTileLayer = { addTo: (m: LMap) => LTileLayer; remove?: () => void };
@@ -244,8 +246,8 @@ export function newMap(L: LeafletNS, el: HTMLElement, opts?: { calm?: boolean })
   return m;
 }
 
-export type WumpMapStyle = "streets" | "dark" | "satellite" | "hybrid" | "outdoors";
-export const WUMP_STYLE_LABEL: Record<WumpMapStyle, string> = { streets: "Streets", dark: "Dark", satellite: "Satellite", hybrid: "Hybrid", outdoors: "Outdoors" };
+export type WumpMapStyle = "streets" | "dark" | "satellite" | "hybrid" | "outdoors" | "cycling" | "terrain";
+export const WUMP_STYLE_LABEL: Record<WumpMapStyle, string> = { streets: "Streets", dark: "Dark", satellite: "Satellite", hybrid: "Hybrid", outdoors: "Outdoors", cycling: "Cycling", terrain: "Terrain" };
 
 /** Optional HD map provider: set NEXT_PUBLIC_MAPTILER_KEY (a public, domain-restricted MapTiler key) in Vercel. */
 const MT = process.env.NEXT_PUBLIC_MAPTILER_KEY || "";
@@ -268,6 +270,13 @@ export const KEYLESS_WUMP_TILES: Record<WumpMapStyle, TileDef> = {
     overlay: { url: ESRI_LABELS, attr: "© Esri" },
   },
   outdoors: { url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", attr: "© OpenStreetMap © OpenTopoMap (CC-BY-SA)", maxZoom: 17, subdomains: "abc" },
+  cycling: { url: "https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png", attr: "© OpenStreetMap contributors © CyclOSM", maxZoom: 19, subdomains: "abc" },
+  terrain: {
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}",
+    attr: "© Esri, USGS, NOAA",
+    maxZoom: 13,
+    overlay: { url: ESRI_LABELS, attr: "© Esri" },
+  },
 };
 const WUMP_TILES: Record<WumpMapStyle, TileDef> = MT
   ? {
@@ -276,6 +285,10 @@ const WUMP_TILES: Record<WumpMapStyle, TileDef> = MT
       satellite: { url: `https://api.maptiler.com/maps/satellite/{z}/{x}/{y}@2x.jpg?key=${MT}`, attr: "© MapTiler © OpenStreetMap", maxZoom: 20, tileSize: 512, zoomOffset: -1 },
       hybrid: { url: `https://api.maptiler.com/maps/hybrid/{z}/{x}/{y}@2x.jpg?key=${MT}`, attr: "© MapTiler © OpenStreetMap", maxZoom: 20, tileSize: 512, zoomOffset: -1 },
       outdoors: { url: `https://api.maptiler.com/maps/outdoor-v2/{z}/{x}/{y}@2x.png?key=${MT}`, attr: "© MapTiler © OpenStreetMap", maxZoom: 20, tileSize: 512, zoomOffset: -1 },
+      // No MapTiler cycling/terrain raster exists; the keyless CyclOSM and
+      // Esri terrain sets are used in both modes (v1.73.0).
+      cycling: KEYLESS_WUMP_TILES.cycling,
+      terrain: KEYLESS_WUMP_TILES.terrain,
     }
   : KEYLESS_WUMP_TILES;
 export const WUMP_HD = !!MT;

@@ -11,7 +11,7 @@ import { useT } from "@/lib/i18n/store";
 import LanguagePicker from "@/components/LanguagePicker";
 import CarFields from "./CarFields";
 
-const STYLES: WumpMapStyle[] = ["streets", "dark", "satellite", "hybrid", "outdoors"];
+const STYLES: WumpMapStyle[] = ["streets", "dark", "satellite", "hybrid", "outdoors", "cycling", "terrain"];
 
 /** Look & navigation settings: Nexus theme, map style, vehicle, voice, units, orientation. */
 export default function MapSettings({

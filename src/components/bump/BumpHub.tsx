@@ -97,6 +97,8 @@ import WumpOnboarding from "./WumpOnboarding";
 import WumpTogetherPanel from "./WumpTogetherPanel";
 import WumpWilds from "./WumpWilds";
 import WumpLiveSharePanel from "./WumpLiveSharePanel";
+import WumpYouCard from "./WumpYouCard";
+import { loadCyberSettings, type WumpCyberSettings } from "@/lib/wumpCyber";
 import WumpSafetyPanel from "./WumpSafetyPanel";
 import WumpRoutesPanel from "./WumpRoutesPanel";
 import WumpTransitPanel from "./WumpTransitPanel";
@@ -185,6 +187,20 @@ export default function BumpHub({
   }, [initialTab]);
   const [visible, setVisible] = useState<BumpVisible>("friends");
   const [live, setLive] = useState(false);
+  // Battery-saver Live (v1.73.0): the Wump settings sheet owns the toggle;
+  // the hub just slows its foreground refresh while it is on.
+  const [batterySaver, setBatterySaver] = useState(() => {
+    try {
+      return loadCyberSettings().batterySaver;
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const onSettings = (e: Event) => setBatterySaver(!!(e as CustomEvent<WumpCyberSettings>).detail?.batterySaver);
+    window.addEventListener("wump-cyber-settings", onSettings);
+    return () => window.removeEventListener("wump-cyber-settings", onSettings);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [nearby, setNearby] = useState<BumpNearby[]>([]);
   const [focusFriend, setFocusFriend] = useState<string | null>(null);
@@ -477,7 +493,8 @@ export default function BumpHub({
         if (live || focusFriend) void refresh();
       },
       // Live nearby already arrives from the background poll + realtime. Keep this slower.
-      focusFriend || live ? 12_000 : 20_000,
+      // Battery-saver Live stretches the Live cadence from 12 s to 30 s.
+      focusFriend || live ? (batterySaver ? 30_000 : 12_000) : 20_000,
     );
     const onVis = () => document.visibilityState === "visible" && void refresh();
     document.addEventListener("visibilitychange", onVis);
@@ -485,7 +502,7 @@ export default function BumpHub({
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [refresh, live, focusFriend]);
+  }, [refresh, live, focusFriend, batterySaver]);
 
   // Realtime presence / family — Cap shells pick this up over the live website
   useEffect(() => {
@@ -1568,6 +1585,7 @@ export default function BumpHub({
                 <button type="button" onClick={() => void supabase.auth.signOut()} className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold">Sign out</button>
               </div>
             )}
+            <WumpYouCard />
             <BumpProfileEditor userId={me} />
           </div>
         )}

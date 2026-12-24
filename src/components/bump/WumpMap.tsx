@@ -54,8 +54,11 @@ import type { WumpSavedPlace } from "@/lib/wumpPlaces";
 import { wumpProfileUrl } from "@/lib/wumpPlaces";
 import { NUDGE_EMOJI, NUDGE_LABEL, wumpCreateMeetup, wumpFriendTrail, wumpListMeetups, wumpMyTrail, wumpRoleEmoji, wumpRsvp, wumpShareEta, type WumpMeetup, type WumpNudgeKind } from "@/lib/wumpTogether";
 import { addCheckin, myCheckins, startLiveShare, type CheckIn } from "@/lib/wumpLive";
-import { cyberToMapStyle, effectiveCyberStyle, formatArea, loadCyberSettings, newBeacon, polygonAreaM2, type CyberStyle } from "@/lib/wumpCyber";
-import { getRoute } from "@/lib/wumpMapApi";
+import { cyberToMapStyle, effectiveCyberStyle, formatArea, haversineMeters, loadCyberSettings, newBeacon, polygonAreaM2, shareViewText, type CyberStyle } from "@/lib/wumpCyber";
+import { getRoute, nearbyPlaces, type WumpPoi } from "@/lib/wumpMapApi";
+import { clearParked, loadParked, saveParked, type ParkedPin } from "@/lib/wumpParked";
+import { addPhotoPin } from "@/lib/wumpPhotoPins";
+import { metersPerPixel, scaleBar } from "@/lib/wumpMega";
 import { freshPin, motionClass, prefersReducedMotion, shortPlace, trailEventName } from "@/lib/hundred";
 import { hangoutGroup, hangoutTitle, knownBatteryPct, metersBetween, type WumpShareMode } from "@/lib/wumpEdge";
 import { formatWumpSpeed, wumpDistanceLabel } from "@/lib/wumpUnits";
@@ -313,10 +316,10 @@ export default function WumpMap({
   const [styleMenu, setStyleMenu] = useState(false);
   const [layers, setLayers] = useState(() => {
     try {
-      const raw = JSON.parse(localStorage.getItem("wump-map-layers") || "") as { friends?: boolean; checkins?: boolean; saved?: boolean; find?: boolean };
-      return { friends: raw.friends !== false, checkins: raw.checkins !== false, saved: raw.saved !== false, find: raw.find !== false };
+      const raw = JSON.parse(localStorage.getItem("wump-map-layers") || "") as { friends?: boolean; checkins?: boolean; saved?: boolean; find?: boolean; transit?: boolean };
+      return { friends: raw.friends !== false, checkins: raw.checkins !== false, saved: raw.saved !== false, find: raw.find !== false, transit: raw.transit === true };
     } catch {
-      return { friends: true, checkins: true, saved: true, find: true };
+      return { friends: true, checkins: true, saved: true, find: true, transit: false };
     }
   });
   const [measuring, setMeasuring] = useState(false);
@@ -324,6 +327,14 @@ export default function WumpMap({
   const [measurePts, setMeasurePts] = useState<[number, number][]>([]);
   const measureLine = useRef<{ remove: () => void } | null>(null);
   const [bearing, setBearing] = useState(0);
+  // Transit layer (v1.73.0): stops around the map center from the existing
+  // nearby endpoint, refreshed as the camera settles.
+  const [transitStops, setTransitStops] = useState<WumpPoi[]>([]);
+  const transitMarks = useRef<Map<string, MarkerHandle>>(new Map());
+  const transitFetchRef = useRef<{ lat: number; lng: number } | null>(null);
+  // Parked-here pin (v1.73.0): device-local, from the wumpParked store.
+  const [parked, setParked] = useState<ParkedPin | null>(() => loadParked());
+  const parkedMark = useRef<MarkerHandle | null>(null);
   const [checkins, setCheckins] = useState<CheckIn[]>([]);
   const checkinMarks = useRef<MarkerHandle[]>([]);
   const [shownPath, setShownPath] = useState<[number, number][] | null>(null);
@@ -378,7 +389,7 @@ export default function WumpMap({
       if (result.rankUp) toast(`${result.rankUp.name} · +${result.coins} coins`, "success");
     }
   }, [live, myLat, myLng]);
-  const PLUS_STYLES: WumpMapStyle[] = ["satellite", "hybrid", "outdoors"];
+  const PLUS_STYLES: WumpMapStyle[] = ["satellite", "hybrid", "outdoors", "cycling", "terrain"];
   const visibleNearby = nearby.filter((n) => !hiddenFriends.includes(n.user_id));
 
   const focusFriend = (id: string | null) => {
@@ -1039,6 +1050,90 @@ export default function WumpMap({
     hiddenFriends,
   ]);
 
+  // Transit layer: fetch stops near the camera centre, refetch after the
+  // camera settles 350 m+ away from the last fetch point.
+  useEffect(() => {
+    if (!layers.transit || !ready) return;
+    const map = mapRef.current;
+    if (!map?.getCenter) return;
+    let cancelled = false;
+    let timer = 0;
+    const fetchNow = () => {
+      const c = mapRef.current?.getCenter?.();
+      if (!c) return;
+      const last = transitFetchRef.current;
+      if (last && haversineMeters(last.lat, last.lng, c.lat, c.lng) < 350) return;
+      transitFetchRef.current = { lat: c.lat, lng: c.lng };
+      void nearbyPlaces([c.lat, c.lng], "transit")
+        .then((places) => {
+          if (!cancelled) setTransitStops(places);
+        })
+        .catch(() => {
+          /* the layer simply stays empty until the next settle */
+        });
+    };
+    fetchNow();
+    const onMoveEnd = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(fetchNow, 500);
+    };
+    map.on("moveend", onMoveEnd);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      map.off?.("moveend", onMoveEnd);
+    };
+  }, [layers.transit, ready]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const L = LRef.current;
+    if (!ready || !map || !L) return;
+    const want = new Set<string>();
+    for (const s of layers.transit && !routeActive ? transitStops : []) {
+      want.add(s.id);
+      const existing = transitMarks.current.get(s.id);
+      const icon = wumpPlaceIcon(L, { title: `🚉 ${s.name}`, color: "#8b5cf6", large: car });
+      if (existing?.setLatLng) {
+        existing.setLatLng([s.lat, s.lng]);
+        existing.setIcon?.(icon);
+        continue;
+      }
+      existing?.remove();
+      const marker = L.marker([s.lat, s.lng], { icon }).addTo(map) as unknown as MarkerHandle;
+      marker.on?.("click", () => setTapSave({ lat: s.lat, lng: s.lng, name: s.name, locality: s.kind || "Transit stop" }));
+      transitMarks.current.set(s.id, marker);
+    }
+    for (const [id, m] of [...transitMarks.current.entries()]) {
+      if (!want.has(id)) {
+        m.remove();
+        transitMarks.current.delete(id);
+      }
+    }
+  }, [ready, layers.transit, transitStops, car, routeActive]);
+
+  // Parked pin: keep local state in step with the store's events, and keep
+  // exactly one marker on the map for it.
+  useEffect(() => {
+    const onParked = (e: Event) => setParked((e as CustomEvent<ParkedPin | null>).detail ?? loadParked());
+    window.addEventListener("wump-parked", onParked);
+    return () => window.removeEventListener("wump-parked", onParked);
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const L = LRef.current;
+    if (!ready || !map || !L) return;
+    parkedMark.current?.remove();
+    parkedMark.current = null;
+    if (!parked) return;
+    const marker = L.marker([parked.lat, parked.lng], {
+      icon: wumpPlaceIcon(L, { title: "🚗 Parked car", color: "#fb7185", large: car }),
+    }).addTo(map) as unknown as MarkerHandle;
+    marker.on?.("click", () => setTapSave({ lat: parked.lat, lng: parked.lng, name: "Parked car", locality: parked.note }));
+    parkedMark.current = marker;
+  }, [ready, parked, car]);
+
   useEffect(() => {
     measureRef.current = measuring;
     if (!measuring) setMeasurePts([]);
@@ -1392,6 +1487,7 @@ export default function WumpMap({
     <div data-cyber={cyberStyle} className={cn("wump-map-shell relative w-full overflow-hidden bg-slate-200 shadow-2xl ring-1 ring-black/10", car || edge ? "absolute inset-0 h-full w-full rounded-none shadow-none ring-0" : "mx-auto h-[min(58dvh,32rem)] max-w-md rounded-[2rem] sm:h-[min(68dvh,38rem)]", edge && "wump-edge")}>
       <div ref={wrapRef} className="z-0 h-full w-full bg-[#e2e8f0] [&_.leaflet-control-attribution]:text-[9px]" style={{ height: "100%", width: "100%" }} />
       {fogOn && <FogScratch mapRef={mapRef} ready={ready} points={live && myLat != null && myLng != null ? [[myLat, myLng] as [number, number], ...trailPts.current] : []} />}
+      <MapScaleChip mapRef={mapRef} ready={ready} edge={edge} />
       {!edge && look.tintMap && theme.tint && <div className="pointer-events-none absolute inset-0 z-[1]" style={{ background: theme.tint, mixBlendMode: "multiply" }} />}
 
       {err && (
@@ -1940,6 +2036,7 @@ export default function WumpMap({
               const next = !tilt;
               setTilt(next);
               map.setPitch(next ? 52 : 0);
+              map.setBuildings3D?.(next);
               setStyleMenu(false);
             }}
             className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-bold text-slate-700 hover:bg-slate-50"
@@ -1953,6 +2050,7 @@ export default function WumpMap({
               ["checkins", "Check-ins"],
               ["saved", "Saved places"],
               ["find", "Find & AirPods"],
+              ["transit", "Transit stops"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -1993,6 +2091,22 @@ export default function WumpMap({
         >
           <Compass className="size-5" style={{ transform: `rotate(${-bearing}deg)` }} />
         </button>
+      )}
+      {/* Big-speed driving readout (v1.73.0): a proper dashboard disc in
+          car mode, and in full-screen mode once you're actually moving. */}
+      {(car || (edge && mySpeed != null && mySpeed >= 14)) && speedText && (
+        <div
+          className={cn(
+            "pointer-events-none absolute z-20 grid place-items-center rounded-full bg-black/85 text-white shadow-2xl ring-2 ring-[#00e5ff]/60 backdrop-blur",
+            car ? "bottom-24 left-4 size-24" : "right-4 bottom-[calc(var(--wump-dock,0px)+10.5rem)] size-20",
+          )}
+          aria-label={`Speed ${speedText}`}
+        >
+          <div className="text-center leading-none">
+            <div className={cn("font-black tabular-nums", car ? "text-3xl" : "text-2xl")}>{speedText.split(" ")[0]}</div>
+            <div className="mt-1 text-[9px] font-bold tracking-[0.18em] text-white/60 uppercase">{speedText.split(" ").slice(1).join(" ") || "km/h"}</div>
+          </div>
+        </div>
       )}
       {car && (
         <div className="absolute right-4 bottom-44 z-20 flex flex-col gap-3">
@@ -2156,15 +2270,8 @@ export default function WumpMap({
               onClick={() => {
                 const { lat, lng } = quickMenu;
                 setQuickMenu(null);
-                try {
-                  const key = "nexus.wump.photopins.v1";
-                  const list = JSON.parse(localStorage.getItem(key) || "[]") as unknown[];
-                  list.unshift({ id: `photo-${Date.now()}`, name: `Photo pin · ${lat.toFixed(3)}, ${lng.toFixed(3)}`, lat, lng });
-                  localStorage.setItem(key, JSON.stringify(list.slice(0, 40)));
-                  toast("Photo pin saved — find it in Photo spots", "success");
-                } catch {
-                  toast("Could not save the pin", "error");
-                }
+                addPhotoPin({ id: `photo-${Date.now()}`, name: `Photo pin · ${lat.toFixed(3)}, ${lng.toFixed(3)}`, lat, lng });
+                toast("Photo pin saved — find it in Photo spots", "success");
               }}
             >
               📸 Save photo pin
@@ -2180,7 +2287,72 @@ export default function WumpMap({
             >
               🔖 Save place
             </button>
+            <button
+              type="button"
+              className="rounded-xl bg-white/10 px-2 py-2 text-left"
+              onClick={() => {
+                const { lat, lng } = quickMenu;
+                setQuickMenu(null);
+                const text = shareViewText({ lat, lng, live: false });
+                if (typeof navigator !== "undefined" && navigator.share) {
+                  void navigator.share({ text }).catch(() => {
+                    /* dismissed */
+                  });
+                } else {
+                  void navigator.clipboard
+                    ?.writeText(text)
+                    .then(() => toast("Point copied — paste it anywhere", "success"))
+                    .catch(() => toast(text, "info"));
+                }
+              }}
+            >
+              🔗 Share this point
+            </button>
+            <button
+              type="button"
+              className="rounded-xl bg-white/10 px-2 py-2 text-left"
+              onClick={() => {
+                const { lat, lng } = quickMenu;
+                setQuickMenu(null);
+                saveParked({ lat, lng, at: Date.now(), note: null });
+                toast("Parked here 🚗 — the pin stays until you clear it", "success");
+              }}
+            >
+              🚗 Parked here
+            </button>
           </div>
+        </div>
+      )}
+      {parked && (
+        <div
+          className={cn(
+            "absolute z-20 flex max-w-[16rem] items-center gap-2 rounded-2xl bg-[#fb7185] px-3 py-2 text-[11px] font-bold text-white shadow-lg",
+            edge ? "bottom-[calc(var(--wump-dock,0px)+12.8rem)] left-[4.5rem]" : "bottom-[13.8rem] left-4",
+          )}
+        >
+          <span className="min-w-0 flex-1 truncate">
+            🚗 Parked
+            {myLat != null && myLng != null ? ` · ${formatMeters(haversineMeters(myLat, myLng, parked.lat, parked.lng))} away` : ""}
+            {` · ${new Date(parked.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
+          </span>
+          <button
+            type="button"
+            className="shrink-0 rounded-full bg-white/25 px-2 py-0.5"
+            onClick={() => setTapSave({ lat: parked.lat, lng: parked.lng, name: "Parked car", locality: parked.note })}
+          >
+            Directions
+          </button>
+          <button
+            type="button"
+            aria-label="Clear parked pin"
+            className="grid size-5 shrink-0 place-items-center rounded-full bg-white/25"
+            onClick={() => {
+              clearParked();
+              toast("Parked pin cleared", "info");
+            }}
+          >
+            <X className="size-3" />
+          </button>
         </div>
       )}
       {(measuring || shownPath) && (
@@ -2410,6 +2582,61 @@ export default function WumpMap({
           Profile @{myUsername}
         </a>
       )}
+    </div>
+  );
+}
+
+/** Scale bar + map-centre coordinates chip (v1.73.0). Follows FogScratch's
+ *  pattern: reads the camera through the handle on move/zoom, throttled by
+ *  animation frame. Tapping the coordinates copies them. */
+function MapScaleChip({ mapRef, ready, edge }: { mapRef: RefObject<LMap | null>; ready: boolean; edge?: boolean }) {
+  const [view, setView] = useState<{ label: string; px: number; coords: string } | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map?.project || !map.getCenter || !ready) return;
+    let raf = 0;
+    const update = () => {
+      const c = map.getCenter?.();
+      if (!c || !map.project) return;
+      const mpp = metersPerPixel((p) => map.project!(p), c);
+      const bar = mpp ? scaleBar(mpp) : null;
+      setView({ label: bar?.label ?? "", px: bar?.px ?? 0, coords: `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}` });
+    };
+    const onMove = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(update);
+    };
+    update();
+    map.on("move", onMove);
+    map.on("zoom", onMove);
+    return () => {
+      cancelAnimationFrame(raf);
+      map.off?.("move", onMove);
+      map.off?.("zoom", onMove);
+    };
+  }, [ready, mapRef]);
+  if (!view) return null;
+  return (
+    <div className={cn("absolute z-10 flex items-end gap-2", edge ? "bottom-[calc(var(--wump-dock,0px)+6.3rem)] left-[4.5rem]" : "bottom-[6.9rem] left-4")}>
+      {view.px > 0 && (
+        <div className="rounded-md bg-black/55 px-1.5 py-1 backdrop-blur" aria-hidden>
+          <div className="h-[3px] border-x-2 border-b-2 border-white/90" style={{ width: view.px }} />
+          <div className="mt-0.5 text-center text-[9px] font-bold text-white">{view.label}</div>
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={() =>
+          void navigator.clipboard
+            ?.writeText(view.coords)
+            .then(() => toast(`Map centre copied: ${view.coords}`, "success"))
+            .catch(() => toast(view.coords, "info"))
+        }
+        className="rounded-full bg-black/55 px-2 py-1 text-[10px] font-bold text-white tabular-nums backdrop-blur"
+        title="Map centre — tap to copy the coordinates"
+      >
+        ◎ {view.coords}
+      </button>
     </div>
   );
 }

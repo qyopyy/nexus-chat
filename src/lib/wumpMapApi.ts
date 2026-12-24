@@ -17,6 +17,14 @@ export const NEARBY_CATS = [
   { id: "fuel", label: "Fuel", emoji: "⛽" },
   { id: "music", label: "Music", emoji: "🎵" },
   { id: "wifi", label: "Free Wi-Fi", emoji: "📶" },
+  { id: "pharmacy", label: "Pharmacy", emoji: "💊" },
+  { id: "hospital", label: "Health", emoji: "🏥" },
+  { id: "atm", label: "ATM & banks", emoji: "🏧" },
+  { id: "parking", label: "Parking", emoji: "🅿️" },
+  { id: "hotel", label: "Stay", emoji: "🛏️" },
+  { id: "gym", label: "Gym", emoji: "🏋️" },
+  { id: "cinema", label: "Cinema", emoji: "🎬" },
+  { id: "museum", label: "Sights", emoji: "🏛️" },
 ] as const;
 export type NearbyCat = (typeof NEARBY_CATS)[number]["id"];
 

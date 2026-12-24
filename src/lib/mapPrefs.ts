@@ -3,7 +3,7 @@ import { DEFAULT_VEHICLE, isHexColor, isVehicleId, type VehicleId } from "./navV
 import { DEFAULT_MAP_THEME, allMapThemes } from "./mapThemes";
 import { DEFAULT_EV, isPowertrain, isRouteBias, type EvPrefs, type Powertrain, type RouteBias } from "./energy";
 
-export type MapStyleId = "streets" | "dark" | "satellite" | "hybrid" | "outdoors";
+export type MapStyleId = "streets" | "dark" | "satellite" | "hybrid" | "outdoors" | "cycling" | "terrain";
 export type MapPrefs = {
   theme: string;
   style: MapStyleId | null; // null = follows the theme
@@ -32,7 +32,7 @@ export const DEFAULT_PREFS: MapPrefs = {
   shareLocation: false,
 };
 const KEY = "nx.map.prefs";
-const STYLES = ["streets", "dark", "satellite", "hybrid", "outdoors"];
+const STYLES = ["streets", "dark", "satellite", "hybrid", "outdoors", "cycling", "terrain"];
 
 function num(v: unknown, lo: number, hi: number, d: number): number {
   const n = typeof v === "number" ? v : Number(v);

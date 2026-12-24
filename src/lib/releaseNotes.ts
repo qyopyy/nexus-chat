@@ -6,8 +6,24 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.72.1",
+  version: "1.73.0",
   items: [
+    {
+      title: "Wump ×30: transit layer, cycling & terrain maps, 3D buildings 🗺️",
+      body: "Thirty Wump upgrades in one drop. A new Transit stops layer (Layers menu) plots the stops around you and refreshes as you pan — tap one for directions. Two new basemaps join the style menu: Cycling (CyclOSM, with cycle routes) and Terrain (Esri relief + labels). The 3D buildings toggle now raises real extruded buildings on the vector maps, not just a tilt. A scale bar and a tap-to-copy map-centre chip keep you oriented, and the compass can finally be calibrated (Wump settings → Compass calibration) when it drifts near metal.",
+    },
+    {
+      title: "Wump journeys: journal, GPX in & out, parked-here pin 🚗",
+      body: "Recorded trips are now a journey journal: name each trip, keep a note with it, export it as a standard GPX file any map app can open — and import GPX tracks from other apps straight into the journal, ready to replay. Long-press the map and you'll also find Share this point and Parked here: the parked pin stays on your map with its distance and a Directions button until you clear it. Photo pins grew up too — attach the actual photo you took at a spot (it stays on your device).",
+    },
+    {
+      title: "Wump days: sun chip, check-in calendar, My Wump card ☀️",
+      body: "The HUD widgets row gains a Sun chip with today's sunrise and sunset, computed on your device from your own position — no weather service involved. The Check-ins panel grows a month calendar with your check-in days lit up pink. Place cards now say 'Open now · closes 22:00' instead of dumping a raw hours string (when the hours can't be read confidently, the raw text still shows). And your You tab gets a My Wump card: check-ins, streak, trips, distance travelled, saved places and photo pins at a glance.",
+    },
+    {
+      title: "Wump on the move: big speed, walking banner, smarter shares 🏃",
+      body: "Car mode gets a proper dashboard speed disc (full-screen mode shows it once you're moving fast). Walking navigation floats a turn banner over the map when the sheet is collapsed, the in-sheet guide gains turn arrows, and the route summary now shows your arrival clock time, mode and step count. Heading links let you pick how long they live (1 h / 2 h / 8 h / 24 h) and the trip card lists each friend's distance, ETA and arrival time. Battery-saver Live (Wump settings) stretches refresh and gentles the GPS while you share. Eight new nearby categories land too: pharmacy, health, ATM & banks, parking, stay, gym, cinema and sights.",
+    },
     {
       title: "Hotfix: app crash on load fixed 🛠️",
       body: "Some users hit a full-screen “Something went wrong” error (React error #185) the moment Nexus opened. The Home sidebar's “From announcements you follow” card read its follow list in a way that made React re-render forever. The list is now cached properly, so the app loads cleanly again — no features removed, your follows are untouched.",

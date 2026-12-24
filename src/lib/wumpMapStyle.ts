@@ -8,7 +8,7 @@
  * Server geocoding may also read MAPTILER_API_KEY (preferred) or the public MapTiler key.
  */
 
-export type WumpMapStyle = "streets" | "dark" | "satellite" | "hybrid" | "outdoors";
+export type WumpMapStyle = "streets" | "dark" | "satellite" | "hybrid" | "outdoors" | "cycling" | "terrain";
 
 /** Seconds since a live pin moved. Null when the server sent neither an age nor a timestamp. */
 export function pinAgeSeconds(pin: { age_seconds?: number | null; updated_at?: string | null }, now = Date.now()) {
@@ -40,7 +40,21 @@ const OPENFREE = "https://tiles.openfreemap.org/styles";
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const ESRI_LABELS = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+const ESRI_TERRAIN = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Terrain_Base/MapServer/tile/{z}/{y}/{x}";
 const TOPO = "https://a.tile.opentopomap.org/{z}/{x}/{y}.png";
+const CYCLOSM = "https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png";
+
+/** Cycling (CyclOSM) and Terrain (Esri) are keyless in every mode (v1.73.0):
+ *  neither MapTiler nor Stadia publishes an equivalent style. */
+function cyclingTerrainStyles(): Pick<Record<WumpMapStyle, WumpStyleValue>, "cycling" | "terrain"> {
+  return {
+    cycling: raster("Cycling", [{ id: "cycling", tiles: [CYCLOSM], attribution: "© OpenStreetMap contributors © CyclOSM", maxzoom: 19 }]),
+    terrain: raster("Terrain", [
+      { id: "terrain", tiles: [ESRI_TERRAIN], attribution: "© Esri, USGS, NOAA", maxzoom: 13 },
+      { id: "labels", tiles: [ESRI_LABELS], attribution: "© Esri", maxzoom: 19 },
+    ]),
+  };
+}
 
 function raster(name: string, tiles: { id: string; tiles: string[]; attribution: string; maxzoom?: number }[]): RasterStyle {
   return {
@@ -61,6 +75,7 @@ export function resolveWumpStyles(keys: WumpStyleKeys = {}): Record<WumpMapStyle
       satellite: u("satellite"),
       hybrid: u("hybrid"),
       outdoors: u("outdoor-v2"),
+      ...cyclingTerrainStyles(),
     };
   }
   const st = keys.stadia?.trim() || "";
@@ -72,6 +87,7 @@ export function resolveWumpStyles(keys: WumpStyleKeys = {}): Record<WumpMapStyle
       satellite: u("alidade_satellite"),
       hybrid: u("alidade_satellite"),
       outdoors: u("outdoors"),
+      ...cyclingTerrainStyles(),
     };
   }
   return {
@@ -83,6 +99,7 @@ export function resolveWumpStyles(keys: WumpStyleKeys = {}): Record<WumpMapStyle
       { id: "labels", tiles: [ESRI_LABELS], attribution: "© Esri", maxzoom: 19 },
     ]),
     outdoors: raster("Outdoors", [{ id: "topo", tiles: [TOPO], attribution: "© OpenStreetMap © OpenTopoMap (CC-BY-SA)", maxzoom: 17 }]),
+    ...cyclingTerrainStyles(),
   };
 }
 

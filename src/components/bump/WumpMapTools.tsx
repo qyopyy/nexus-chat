@@ -24,6 +24,8 @@ import { WumpTrackPlayer } from "./WumpProfileBits";
 import { CyberCatIcon, catMarkerSvg } from "./WumpCyberIcons";
 import { OFF_ROUTE_M, buildPath, hasArrived, offRouteDue, offRouteSince, pointAt, project, remaining, routeProgress, stepStarts, upcoming, type Path } from "@/lib/navCore";
 import { loadRecentRoutes, rememberRecentRoute, type RecentRouteEntry } from "@/lib/wumpRecentRoutes";
+import { openStatus } from "@/lib/wumpHours";
+import { stepArrow } from "@/lib/wumpMega";
 
 type Scope = "places" | "people" | "songs";
 const SCOPES: { id: Scope; label: string }[] = [
@@ -826,6 +828,22 @@ export default function WumpMapTools({
   if (!ready) return null;
   return (
     <>
+      {/* Walking nav banner (v1.73.0): while you're on foot with the sheet
+          collapsed, the next turn floats over the map — no sheet needed. */}
+      {route && guide && route.mode === "walk" && !arrived && !expanded && (
+        <div className="pointer-events-none absolute inset-x-0 top-[6.4rem] z-30 flex justify-center px-3">
+          <div className="flex max-w-md items-center gap-2.5 rounded-2xl bg-[#04140a]/92 px-3.5 py-2.5 text-white shadow-2xl ring-1 ring-emerald-300/40 backdrop-blur">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-400 text-xl text-[#04140a]" aria-hidden>{stepArrow(guide.text).glyph}</span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-black">{guide.text}</div>
+              <div className="text-[11px] font-semibold text-emerald-200">
+                in {fmtDistance(guide.distance)} · {fmtDistance(guide.remainM)} left · {fmtDuration(guide.remainS)}
+              </div>
+            </div>
+            <Footprints className="size-4 shrink-0 text-emerald-300" />
+          </div>
+        </div>
+      )}
       {/* search + categories */}
       <div className={cn("wump-search absolute right-14 left-3 z-20", car ? "top-16" : "top-[3.4rem]")}>
         <div className="relative z-10">
@@ -1068,7 +1086,17 @@ export default function WumpMapTools({
             <div className="min-w-0 flex-1">
               <div className="wump-loc truncate text-sm font-bold text-white">{sel.name}</div>
               <div className="mt-0.5 truncate text-[11px] text-white/75">{[sel.kind, sel.address || `${sel.lat.toFixed(4)}, ${sel.lng.toFixed(4)}`].filter(Boolean).join(" · ")}</div>
-              {sel.open && <div className="mt-0.5 truncate text-[11px] text-emerald-700">🕑 {sel.open}</div>}
+              {sel.open &&
+                (() => {
+                  const status = openStatus(sel.open);
+                  return status ? (
+                    <div className={cn("mt-0.5 truncate text-[11px] font-semibold", status.open ? "text-emerald-300" : "text-rose-300")}>
+                      🕑 {status.label} <span className="font-normal text-white/45">· {sel.open}</span>
+                    </div>
+                  ) : (
+                    <div className="mt-0.5 truncate text-[11px] text-emerald-700">🕑 {sel.open}</div>
+                  );
+                })()}
             </div>
             <button onClick={close} className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200" aria-label="Close">
               <X className="size-4" />
@@ -1201,7 +1229,10 @@ export default function WumpMapTools({
               {guide && (
                 <div className="mb-2 rounded-xl bg-[#00e5ff] px-3 py-2 text-[#041018]">
                   <div className="text-[11px] font-bold uppercase tracking-wide">Next · {fmtDistance(guide.distance)}</div>
-                  <div className="text-sm font-black leading-snug">{guide.text}</div>
+                  <div className="flex items-center gap-2">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#041018]/15 text-xl" aria-hidden>{stepArrow(guide.text).glyph}</span>
+                    <div className="text-sm font-black leading-snug">{guide.text}</div>
+                  </div>
                   <div className="text-[11px] font-semibold">{fmtDistance(guide.remainM)} left · {fmtDuration(guide.remainS)}</div>
                   <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-black/20">
                     <div className="h-full rounded-full bg-[#041018]/70 transition-all" style={{ width: `${Math.round(routeProgress(route.distance - guide.remainM, route.distance) * 100)}%` }} />
@@ -1212,6 +1243,12 @@ export default function WumpMapTools({
               <div className="flex items-center gap-2">
                 <span className="text-lg font-black text-white">{fmtDuration(guide?.remainS ?? route.duration)}</span>
                 <span className="text-xs font-semibold text-white/70">{fmtDistance(guide?.remainM ?? route.distance)}</span>
+                <span className="text-[11px] font-semibold text-white/55">
+                  arrive {new Date(Date.now() + (guide?.remainS ?? route.duration) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                </span>
+                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-white/70">
+                  {route.mode === "walk" ? "🚶 Walking" : route.mode === "bike" ? "🚲 Cycling" : "🚗 Driving"} · {route.steps.length} steps
+                </span>
                 {route.provider && <span className="text-[10px] font-bold tracking-wide text-white/45 uppercase">{route.provider}</span>}
                 <div className="ml-auto flex items-center gap-1">
                   <button type="button" onClick={rerouteNow} disabled={!me || rerouting} title="Reroute from here" aria-label="Reroute from here" className="grid size-7 place-items-center rounded-full bg-white/10 text-white/75 transition hover:bg-white/15 disabled:opacity-40">
@@ -1284,7 +1321,7 @@ export default function WumpMapTools({
                         aria-pressed={previewStep === i}
                         className={cn("flex w-full gap-2 rounded-lg px-1 py-1 text-left transition hover:bg-white/5", guide?.index === i && "font-bold text-[#7af6ff]", previewStep === i && "bg-white/10 ring-1 ring-[#00e5ff]/50")}
                       >
-                        <span className="w-4 shrink-0 text-right text-white/45">{i + 1}</span>
+                        <span className="w-5 shrink-0 text-center" aria-hidden>{stepArrow(s.text).glyph}</span>
                         <span className="flex-1">{s.text}</span>
                         {s.distance > 0 && <span className="shrink-0 text-white/45">{fmtDistance(s.distance)}</span>}
                       </button>
