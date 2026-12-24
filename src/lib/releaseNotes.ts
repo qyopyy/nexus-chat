@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.79.0",
+  version: "1.80.0",
   items: [
+    {
+      title: "Rich text in chat ✍️",
+      body: "Messages now speak markdown: **bold**, *italic*, __underline__, ~~strike~~, `code`, code blocks in triple backticks, > quotes and [links with labels](https://nexusproject.cc). The composer’s Format bar has buttons for all of it (plus Ctrl/Cmd+B and Ctrl/Cmd+I), and spoilers still hide until tapped. Everything renders safely in the app — formatting never carries raw HTML.",
+    },
+    {
+      title: "A real editor for edited messages 📝",
+      body: "Editing a message no longer opens a cramped one-line box: the editor grows with your text and carries the same formatting toolbar as the composer, a live character count, and a Preview toggle so you can see the formatted result before saving. Enter still saves, Shift+Enter still makes a new line, Esc still cancels.",
+    },
     {
       title: "A Christmas present is waiting in your lobby 🎁",
       body: "Every signed-in user now finds a wrapped present at the top of the Home lobby: “You've got a Christmas present — surprise!” Tap Open and it unwraps a song — “Main” by Martin — with a small player (play/pause and a seek bar) so you can listen right there and replay it whenever you like. Nothing plays before you open it. Close the player and it stays closed; leave it wrapped and it waits for you.",

@@ -1,59 +1,29 @@
 "use client";
 
 /**
- * Discord-style chat markup + Nexus extras.
+ * Rich message body renderer — Discord-style markup + Nexus extras.
  *
- * **bold**  *italic*  __underline__  ~~strike~~  ||spoiler||  `code`
+ * Parsing lives in ./chatMarkup (pure, unit-tested). Everything renders as
+ * React elements whose children are plain strings, so message text is always
+ * escaped by React and never injected as HTML; the only hrefs come from the
+ * parser, which only produces http(s) URLs.
+ *
+ * **bold**  *italic*  __underline__  ~~strike~~  `code`  ||spoiler||
+ * ``` fenced code blocks ```   > blockquotes   [label](https://link)
  * {c:#hex|name}colored{/c}   {rainbow}…{/rainbow}   {ghost}…{/ghost}
  * {v:30}vanishes 30s after send{/v}   (also {v:5m} {v:1h})
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Check, Copy } from "lucide-react";
 import { usePrefs } from "./prefs";
 import { linkRisk, shouldAsk, warningText } from "./linkSafety";
 import { shortenUrlForDisplay } from "./linkDisplay";
-import { URL_RE } from "./unfurl";
 import { cn } from "./utils";
 import { CustomEmojiImg } from "@/components/ui/CustomEmoji";
+import { NAMED, parseBlocks, tokenize, type Block, type Token } from "./chatMarkup";
 
-const NAMED: Record<string, string> = {
-  red: "#ef4444",
-  orange: "#f97316",
-  amber: "#f59e0b",
-  yellow: "#eab308",
-  lime: "#84cc16",
-  green: "#22c55e",
-  teal: "#14b8a6",
-  cyan: "#06b6d4",
-  blue: "#3b82f6",
-  indigo: "#6366f1",
-  violet: "#8b5cf6",
-  purple: "#a855f7",
-  pink: "#ff4da6",
-  rose: "#f43f5e",
-  white: "#f8fafc",
-  gray: "#94a3b8",
-  grey: "#94a3b8",
-};
-
-export function parseVanishSecs(token: string): number | null {
-  const m = /^(\d+)(s|m|h|d)?$/i.exec(token.trim());
-  if (!m) return null;
-  const n = Number(m[1]);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  const u = (m[2] || "s").toLowerCase();
-  if (u === "m") return n * 60;
-  if (u === "h") return n * 3600;
-  if (u === "d") return n * 86400;
-  return n;
-}
-
-export function wrapSelection(text: string, start: number, end: number, open: string, close: string) {
-  const a = Math.min(start, end);
-  const b = Math.max(start, end);
-  if (a === b) return { text: text.slice(0, a) + open + close + text.slice(b), cursor: a + open.length };
-  return { text: text.slice(0, a) + open + text.slice(a, b) + close + text.slice(b), cursor: a + open.length + (b - a) + close.length };
-}
+export { parseVanishSecs, wrapSelection } from "./chatMarkup";
 
 function Spoiler({ children }: { children: ReactNode }) {
   const auto = usePrefs((s) => s.spoilersAutoReveal);
@@ -112,55 +82,56 @@ function Ghost({ children }: { children: ReactNode }) {
   return <span className="text-sub/35 transition hover:text-txt">{children}</span>;
 }
 
-type Token =
-  | { t: "text"; v: string }
-  | { t: "bold" | "italic" | "under" | "strike" | "spoiler" | "code" | "rainbow" | "ghost"; kids: Token[] }
-  | { t: "color"; color: string; kids: Token[] }
-  | { t: "vanish"; secs: number; kids: Token[] }
-  | { t: "link"; href: string }
-  | { t: "emoji"; id: string; name: string; big?: boolean };
-
-const INLINE_RE =
-  /\|\|(.+?)\|\||`([^`]+)`|\*\*(.+?)\*\*|__(.+?)__|~~(.+?)~~|\*(.+?)\*|\{c:([#\w]+)\}([\s\S]*?)\{\/c\}|\{rainbow\}([\s\S]*?)\{\/rainbow\}|\{ghost\}([\s\S]*?)\{\/ghost\}|\{v:([^}]+)\}([\s\S]*?)\{\/v\}|<a?:([a-z0-9_]{2,32}):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})>/g;
-
-function tokenize(input: string): Token[] {
-  const out: Token[] = [];
-  let last = 0;
-  const re = new RegExp(INLINE_RE.source, "g");
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(input))) {
-    if (m.index > last) out.push(...linkSplit(input.slice(last, m.index)));
-    if (m[1] != null) out.push({ t: "spoiler", kids: tokenize(m[1]) });
-    else if (m[2] != null) out.push({ t: "code", kids: [{ t: "text", v: m[2] }] });
-    else if (m[3] != null) out.push({ t: "bold", kids: tokenize(m[3]) });
-    else if (m[4] != null) out.push({ t: "under", kids: tokenize(m[4]) });
-    else if (m[5] != null) out.push({ t: "strike", kids: tokenize(m[5]) });
-    else if (m[6] != null) out.push({ t: "italic", kids: tokenize(m[6]) });
-    else if (m[7] != null) {
-      const raw = m[7].toLowerCase();
-      const color = raw.startsWith("#") ? raw : NAMED[raw] || "#94a3b8";
-      out.push({ t: "color", color, kids: tokenize(m[8] ?? "") });
-    } else if (m[9] != null) out.push({ t: "rainbow", kids: tokenize(m[9]) });
-    else if (m[10] != null) out.push({ t: "ghost", kids: tokenize(m[10]) });
-    else if (m[11] != null) {
-      const secs = parseVanishSecs(m[11]) ?? 30;
-      out.push({ t: "vanish", secs, kids: tokenize(m[12] ?? "") });
-    } else if (m[13] != null && m[14] != null) out.push({ t: "emoji", name: m[13], id: m[14] });
-    last = m.index + m[0].length;
-  }
-  if (last < input.length) out.push(...linkSplit(input.slice(last)));
-  return out;
+function CodeBlock({ code, lang }: { code: string; lang?: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className="relative my-1 block overflow-hidden rounded-lg bg-black/35 ring-1 ring-white/10">
+      {!!lang && <span className="block px-3 pt-1.5 text-[10px] font-bold tracking-wider text-sub uppercase">{lang}</span>}
+      <button
+        type="button"
+        aria-label="Copy code"
+        title="Copy code"
+        onClick={(e) => {
+          e.stopPropagation();
+          void navigator.clipboard?.writeText(code).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          });
+        }}
+        className="absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-md bg-white/10 text-sub transition hover:bg-white/20 hover:text-txt"
+      >
+        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      </button>
+      <code className="block overflow-x-auto px-3 py-2 font-mono text-[13px] leading-relaxed whitespace-pre">{code}</code>
+    </span>
+  );
 }
 
-function linkSplit(text: string): Token[] {
-  const parts = text.split(URL_RE);
-  const out: Token[] = [];
-  for (let i = 0; i < parts.length; i++) {
-    if (!parts[i]) continue;
-    if (i % 2 === 1) out.push({ t: "link", href: parts[i] });
-    else out.push({ t: "text", v: parts[i] });
-  }
-  return out;
+function QuoteBlock({ children }: { children: ReactNode }) {
+  return (
+    <span className="my-0.5 flex gap-2">
+      <span aria-hidden className="w-[3px] shrink-0 rounded-full bg-current opacity-30" />
+      <span className="min-w-0 flex-1 opacity-90">{children}</span>
+    </span>
+  );
+}
+
+function SafeLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer noopener"
+      onClick={(e) => {
+        const risk = linkRisk(href);
+        if (shouldAsk(risk, usePrefs.getState().askBeforeLinks) && !window.confirm(warningText(href, risk))) e.preventDefault();
+      }}
+      title={href}
+      className="text-[#6ab7ff] underline-offset-2 [overflow-wrap:anywhere] hover:underline"
+    >
+      {children}
+    </a>
+  );
 }
 
 function renderTokens(tokens: Token[], keyBase: string, createdAt?: string): ReactNode[] {
@@ -171,21 +142,12 @@ function renderTokens(tokens: Token[], keyBase: string, createdAt?: string): Rea
         return <span key={k}>{tok.v}</span>;
       case "link":
         return (
-          <a
-            key={k}
-            href={tok.href}
-            target="_blank"
-            rel="noreferrer noopener"
-            onClick={(e) => {
-              const risk = linkRisk(tok.href);
-              if (shouldAsk(risk, usePrefs.getState().askBeforeLinks) && !window.confirm(warningText(tok.href, risk))) e.preventDefault();
-            }}
-            title={tok.href}
-            className="text-[#6ab7ff] underline-offset-2 [overflow-wrap:anywhere] hover:underline"
-          >
+          <SafeLink key={k} href={tok.href}>
             {shortenUrlForDisplay(tok.href)}
-          </a>
+          </SafeLink>
         );
+      case "mdlink":
+        return <SafeLink key={k} href={tok.href}>{renderTokens(tok.kids, k, createdAt)}</SafeLink>;
       case "bold":
         return (
           <strong key={k} className="font-bold">
@@ -238,17 +200,32 @@ function renderTokens(tokens: Token[], keyBase: string, createdAt?: string): Rea
   });
 }
 
-/** Rich message body — Discord-like markup + colored / vanishing spans. */
+function renderBlock(block: Block, key: string, createdAt?: string): ReactNode {
+  switch (block.t) {
+    case "codeblock":
+      return <CodeBlock key={key} code={block.code} lang={block.lang || undefined} />;
+    case "quote":
+      return <QuoteBlock key={key}>{renderTokens(tokenize(block.text), key, createdAt)}</QuoteBlock>;
+    default:
+      return <Fragment key={key}>{renderTokens(tokenize(block.text), key, createdAt)}</Fragment>;
+  }
+}
+
+/** Rich message body — Discord-like markup + code blocks, quotes, colored / vanishing spans. */
 export function FormattedText({ text, createdAt }: { text: string; createdAt?: string }) {
-  const tokens = useMemo(() => {
-    const toks = tokenize(text);
+  const blocks = useMemo(() => parseBlocks(text), [text]);
+  const single = blocks.length === 1 && blocks[0].t === "flow" ? blocks[0] : null;
+  const flowTokens = useMemo(() => {
+    if (!single) return null;
+    const toks = tokenize(single.text);
     // emoji-only messages (up to 12 custom emojis) render jumbo, like unicode emoji do
     const emojis = toks.filter((t) => t.t === "emoji");
     if (emojis.length && emojis.length <= 12 && toks.every((t) => t.t === "emoji" || (t.t === "text" && !t.v.trim())))
       return toks.map((t) => (t.t === "emoji" ? { ...t, big: true } : t));
     return toks;
-  }, [text]);
-  return <>{renderTokens(tokens, "r", createdAt)}</>;
+  }, [single]);
+  if (single && flowTokens) return <>{renderTokens(flowTokens, "r", createdAt)}</>;
+  return <>{blocks.map((b, i) => renderBlock(b, `b${i}`, createdAt))}</>;
 }
 
 export const FORMAT_COLORS = [
@@ -271,3 +248,6 @@ export const VANISH_PICKS: { secs: string; label: string }[] = [
   { secs: "1h", label: "1 hour" },
   { secs: "1d", label: "1 day" },
 ];
+
+/** One-line syntax hint shown under the formatting toolbars. */
+export const FORMAT_HINT = "**bold** · *italic* · __underline__ · ~~strike~~ · `code` · ||spoiler|| · > quote · ``` code block · [text](link)";
