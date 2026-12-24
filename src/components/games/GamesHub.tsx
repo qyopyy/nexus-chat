@@ -21,6 +21,7 @@ import BeatBird from "./BeatBird";
 import WebSwing from "./WebSwing";
 import GeoGuess from "./GeoGuess";
 import FourInRow from "./FourInRow";
+import LowSeason from "./lowseason/LowSeason";
 import SunsetBay from "./bay/SunsetBay";
 import BeatBattle from "./beat/BeatBattle";
 import Heroes from "./heroes/Heroes";
@@ -150,6 +151,7 @@ const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; 
   { id: "memory", name: "Memory Flip", tag: "Puzzle · match pairs", desc: "Flip cards, find pairs, finish in fewer moves for a higher score.", bg: "linear-gradient(135deg,#a855f7,#1e293b)", emoji: "🃏", C: MemoryFlip },
   { id: "swing", name: "Web Swing", tag: "Action · swing the city", desc: "Hold to web the rooftops, release to fly. Flip for combos, dodge drones, never touch the street.", bg: "linear-gradient(135deg,#8b5cff,#ff2bd6)", emoji: "🕸️", C: WebSwing },
   { id: "four", name: "Four in a Row", tag: "Vs friends or bot", desc: "Connect four discs before your opponent does.", bg: "linear-gradient(135deg,#ff4d6d,#2b5cff)", emoji: "🔴", C: null },
+  { id: "lowseason", name: "Low Season", tag: "Story · choices · Nexus Party co-play", desc: "An original episodic adventure: one last night in a condemned pavilion, a friendship to save or lose, a journal, snapshots — and one Second Thought per episode. Play solo, or let your Nexus Party vote on every choice.", bg: "linear-gradient(160deg,#141c3f,#43305e 55%,#c96f4a)", emoji: "🌙", C: null, isNew: true },
   { id: "blocks", name: "Neon Blocks", tag: "Puzzle", desc: "Stack falling blocks and clear lines. It speeds up every 10 lines.", bg: "linear-gradient(135deg,#00e5ff,#0b1a5c)", emoji: "🧱", C: Blocks },
   { id: "beatbird", name: "Beat Bird", tag: "Arcade · with sound", desc: "Flap through the speaker stacks — every gap plays a note.", bg: "linear-gradient(135deg,#ffd400,#5c0b3a)", emoji: "🐦", C: BeatBird },
   { id: "snake", name: "Snake", tag: "Classic", desc: "Eat the notes, grow longer, don't bite yourself.", bg: "linear-gradient(135deg,#00ff9c,#0b3a2a)", emoji: "🐍", C: Snake },
@@ -259,6 +261,7 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
   if (open === "yard") return <Yardline onBack={() => setOpen(null)} />;
   if (open === "pier") return <PierWatch onBack={() => setOpen(null)} />;
   if (open === "four") return <FourInRow onBack={() => setOpen(null)} mobile={mobile} />;
+  if (open === "lowseason") return <LowSeason onBack={() => setOpen(null)} mobile={mobile} />;
   if (open === "flappy") return <FlappyHappy onBack={() => setOpen(null)} mobile={mobile} />;
   if (open) return <GameScreen id={open} onBack={() => setOpen(null)} mobile={mobile} />;
   return (
