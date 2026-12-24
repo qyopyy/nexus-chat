@@ -24,14 +24,21 @@ import {
   fetchStorageBreakdown,
   fetchStorageOrphans,
   fetchStorageOverview,
+  fetchStorageUsers,
   isMissingRpc,
   purgeOrphans,
+  setUserStorage,
   type LargestFile,
   type StorageBreakdown,
   type StorageOrphans,
   type StorageOverview,
+  type StorageUserRow,
 } from "@/lib/driveQuotaClient";
+import { isExecutableName } from "@/lib/driveRound2";
+import { usersOverThreshold } from "@/lib/driveMega";
 import StorageLimits from "./StorageLimits";
+
+const ALERT_GB_KEY = "nexus.admin.storageAlertGb.v1";
 
 export const STORAGE_MIGRATION = "20261224000000_drive_unlimited_storage_admin.sql";
 
@@ -64,6 +71,16 @@ export default function StorageManager() {
   const [busy, setBusy] = useState(false);
   const [confirmPurge, setConfirmPurge] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // Drive ×50 (v1.72.0): storage alerts + upload suspension + watchlist.
+  const [users, setUsers] = useState<StorageUserRow[]>([]);
+  const [alertGb, setAlertGb] = useState<string>(() => {
+    try {
+      return localStorage.getItem(ALERT_GB_KEY) || "10";
+    } catch {
+      return "10";
+    }
+  });
+  const [suspendingId, setSuspendingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setErr("");
@@ -72,6 +89,11 @@ export default function StorageManager() {
     else setErr(o.reason instanceof Error ? o.reason.message : "Could not load the storage overview.");
     if (b.status === "fulfilled") setBreakdown(b.value);
     if (orph.status === "fulfilled") setOrphans(orph.value);
+    try {
+      setUsers(await fetchStorageUsers("", 100));
+    } catch {
+      /* the alerts section simply stays empty */
+    }
     try {
       setLargest(await fetchLargestFiles(50));
       setLargestPending(false);
@@ -117,6 +139,23 @@ export default function StorageManager() {
       else toast(e instanceof Error ? e.message : "Delete failed.", "error");
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  /** Suspend/unsuspend uploads via the quota system (v1.72.0): cap 0 = suspended. */
+  const toggleSuspend = async (u: StorageUserRow) => {
+    const suspended = u.limit_bytes === 0;
+    if (!suspended && !confirm(`Suspend uploads for @${u.username}? Their Drive cap becomes 0 — existing files stay, new uploads are refused.`)) return;
+    setSuspendingId(u.id);
+    try {
+      if (suspended) await setUserStorage(u.id, "default");
+      else await setUserStorage(u.id, "custom", 0);
+      toast(suspended ? `Uploads restored for @${u.username}` : `Uploads suspended for @${u.username}`, "success");
+      await load();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not change the upload state.", "error");
+    } finally {
+      setSuspendingId(null);
     }
   };
 
@@ -208,6 +247,122 @@ export default function StorageManager() {
       <div className="rounded-3xl bg-chat p-4">
         <div className="mb-2 text-sm font-bold">Quotas</div>
         <StorageLimits />
+      </div>
+
+      {/* storage alerts + upload suspension (v1.72.0) */}
+      <div className="rounded-3xl bg-chat p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex-1 text-sm font-bold">Storage alerts & upload suspension</div>
+          <label className="inline-flex items-center gap-1.5 text-xs text-sub">
+            Alert over
+            <input
+              value={alertGb}
+              onChange={(e) => {
+                const v = e.target.value.replace(/[^\d.]/g, "").slice(0, 6);
+                setAlertGb(v);
+                try {
+                  localStorage.setItem(ALERT_GB_KEY, v);
+                } catch {
+                  /* ignore */
+                }
+              }}
+              inputMode="decimal"
+              className="w-16 rounded-lg bg-side px-2 py-1.5 text-center text-xs font-bold text-txt outline-none"
+              aria-label="Alert threshold in GB"
+            />
+            GB
+          </label>
+        </div>
+        {(() => {
+          const over = usersOverThreshold(users, Number(alertGb) || 0);
+          return over.length ? (
+            <div className="mt-2 flex items-start gap-2 rounded-2xl bg-amber-400/10 p-3 text-xs leading-relaxed text-amber-200">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+              <span>
+                <b>{over.length} member{over.length === 1 ? "" : "s"} over {alertGb || 0} GB:</b>{" "}
+                {over.map((u) => `@${u.username} (${sizeText(u.used_bytes)})`).join(", ")}
+              </span>
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-sub">Nobody is over the alert threshold right now. The check runs on this page from the live user list — no push notifications are sent.</p>
+          );
+        })()}
+        {users.length > 0 && (
+          <ul className="mt-2 divide-y divide-line">
+            {[...users]
+              .sort((a, b) => b.used_bytes - a.used_bytes)
+              .slice(0, 15)
+              .map((u) => {
+                const suspended = u.limit_bytes === 0;
+                return (
+                  <li key={u.id} className="flex items-center gap-3 py-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">
+                        @{u.username}
+                        {suspended && <span className="ml-2 rounded-full bg-dnd/15 px-2 py-0.5 text-[10px] font-bold text-dnd">UPLOADS SUSPENDED</span>}
+                      </span>
+                      <span className="block text-xs text-sub">
+                        {sizeText(u.used_bytes)} · {Number(u.files).toLocaleString()} files · cap {u.limit_bytes == null ? "Unlimited" : sizeText(u.limit_bytes)}
+                      </span>
+                    </span>
+                    <button
+                      onClick={() => void toggleSuspend(u)}
+                      disabled={suspendingId === u.id}
+                      className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold disabled:opacity-50 ${suspended ? "bg-accent text-white" : "bg-dnd/15 text-dnd"}`}
+                    >
+                      {suspendingId === u.id ? "…" : suspended ? "Unsuspend" : "Suspend uploads"}
+                    </button>
+                  </li>
+                );
+              })}
+          </ul>
+        )}
+      </div>
+
+      {/* file-type watchlist (v1.72.0) */}
+      <div className="rounded-3xl bg-chat p-4">
+        <div className="text-sm font-bold">File-type watchlist</div>
+        <p className="mt-1 text-xs leading-relaxed text-sub">
+          Executable-type files among the platform's largest Drive files — the set an admin would review first. Drawn from the largest-files list above;
+          it is not a full-platform scan.
+        </p>
+        {largestPending ? (
+          <div className="mt-2">
+            <PendingNote what="The watchlist" />
+          </div>
+        ) : largest == null ? (
+          <p className="mt-2 text-xs text-sub">Loading…</p>
+        ) : (
+          (() => {
+            const risky = largest.filter((f) => isExecutableName(f.name));
+            return risky.length === 0 ? (
+              <p className="mt-2 text-xs text-sub">No executable-type files in the largest-files list.</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-line">
+                {risky.map((f) => (
+                  <li key={f.id} className="flex items-center gap-3 py-2">
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{f.name}</span>
+                      <span className="block text-xs text-sub">
+                        @{f.username ?? "unknown"}
+                        {f.folder ? ` · ${f.folder}` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-sm font-bold">{sizeText(f.bytes)}</span>
+                    <button
+                      onClick={() => void deleteFile(f)}
+                      disabled={deletingId === f.id}
+                      className="grid size-8 shrink-0 place-items-center rounded-full bg-dnd/15 text-dnd disabled:opacity-50"
+                      aria-label={`Delete ${f.name}`}
+                    >
+                      {deletingId === f.id ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            );
+          })()
+        )}
       </div>
 
       {/* largest files */}

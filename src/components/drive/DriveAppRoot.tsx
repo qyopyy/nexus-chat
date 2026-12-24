@@ -6,11 +6,11 @@
 // gates as the Snap standalone shell: sign-in → MFA challenge → bootstrap →
 // the app itself. Modelled on SnapAppRoot.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { Lock } from "lucide-react";
+import { Lock, RefreshCw } from "lucide-react";
 import { supabase, isConfigured } from "@/lib/supabase";
-import { startLiveUpdates } from "@/lib/liveUpdate";
+import { pendingUpdateBuild, reloadToUpdate, startLiveUpdates } from "@/lib/liveUpdate";
 import { mfaNeedsChallenge } from "@/lib/mfa";
 import { useApp } from "@/store/app";
 import { loadProfiles, refreshChatList } from "@/lib/data";
@@ -34,6 +34,32 @@ export default function DriveAppRoot() {
   const [lockBusy, setLockBusy] = useState(false);
   const bootstrapped = useApp((s) => s.bootstrapped);
   const userId = session?.user?.id ?? null;
+  // Update-waiting hint (v1.72.0): Gentle Updates — we only ever PROMPT;
+  // the refresh happens when the user taps it, never automatically.
+  const [updateWaiting, setUpdateWaiting] = useState(false);
+  useEffect(() => {
+    const t = setInterval(() => setUpdateWaiting(pendingUpdateBuild() !== null), 20_000);
+    return () => clearInterval(t);
+  }, []);
+  // Pull-to-refresh (v1.72.0): a deliberate pull past the top reloads the
+  // shell (a manual refresh — the only way updates ever apply here).
+  const pullStart = useRef<number | null>(null);
+  const [pullPx, setPullPx] = useState(0);
+  const onTouchStart = (e: React.TouchEvent) => {
+    pullStart.current = e.touches[0]?.clientY ?? null;
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    if (pullStart.current == null) return;
+    const scroller = document.querySelector<HTMLElement>("[data-drive-scroll]");
+    const atTop = !scroller || scroller.scrollTop <= 0;
+    const dy = (e.touches[0]?.clientY ?? 0) - pullStart.current;
+    setPullPx(atTop && dy > 0 ? Math.min(90, dy * 0.5) : 0);
+  };
+  const onTouchEnd = () => {
+    if (pullPx >= 70) window.location.reload();
+    setPullPx(0);
+    pullStart.current = null;
+  };
 
   // Idle auto-lock (1.69.0): after 5 quiet minutes the standalone app hides
   // behind a lock screen; the account password (never stored) re-enters via
@@ -115,12 +141,32 @@ export default function DriveAppRoot() {
     };
   }, [userId, needsMfa]);
 
+  // Vibely loading skeleton (v1.72.0): pure-black shell with pulsing panels,
+  // shaped like the Drive home so first paint already feels like Drive.
   const spinner = (
-    <div className="grid h-dvh place-items-center bg-side">
-      <div className="flex flex-col items-center gap-3">
-        <img src="/icon-192.png" alt="" className="size-16 rounded-2xl shadow-lg" />
-        <div className="size-8 animate-spin rounded-full border-4 border-accent border-t-transparent" />
-        <div className="text-sm text-sub">Opening Nexus Drive…</div>
+    <div className="h-dvh bg-black p-4 text-white" aria-busy="true" aria-label="Opening Nexus Drive">
+      <div className="mx-auto max-w-3xl space-y-3">
+        <div className="flex items-center gap-3">
+          <img src="/icon-192.png" alt="" className="size-10 rounded-xl" />
+          <div className="h-5 w-32 animate-pulse rounded-full bg-[#1c1c1e]" />
+          <div className="ml-auto size-9 animate-pulse rounded-full bg-[#1c1c1e]" />
+        </div>
+        <div className="h-24 animate-pulse rounded-3xl bg-[#1c1c1e]" />
+        <div className="flex gap-2">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-7 w-20 animate-pulse rounded-full bg-[#1c1c1e]" />
+          ))}
+        </div>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="flex items-center gap-3 rounded-2xl bg-[#1c1c1e] px-3 py-3">
+            <div className="size-10 shrink-0 animate-pulse rounded-xl bg-white/10" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="h-3.5 w-2/5 animate-pulse rounded-full bg-white/10" />
+              <div className="h-3 w-1/4 animate-pulse rounded-full bg-white/5" />
+            </div>
+          </div>
+        ))}
+        <p className="pt-1 text-center text-xs text-white/40">Opening Nexus Drive…</p>
       </div>
     </div>
   );
@@ -181,7 +227,30 @@ export default function DriveAppRoot() {
     );
 
   return (
-    <div className="h-dvh bg-side text-txt">
+    <div className="h-dvh bg-side text-txt" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+      {pullPx > 4 && (
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-[70] flex justify-center" style={{ transform: `translateY(${pullPx - 24}px)` }} aria-hidden>
+          <span className="grid size-9 place-items-center rounded-full bg-accent text-white shadow-xl">
+            <RefreshCw className={`size-4 ${pullPx >= 70 ? "rotate-180 transition-transform" : ""}`} />
+          </span>
+        </div>
+      )}
+      {updateWaiting && (
+        <div className="fixed inset-x-3 bottom-3 z-[70] flex items-center gap-3 rounded-2xl bg-black/90 px-4 py-3 text-white shadow-2xl ring-1 ring-white/15" role="status">
+          <span className="min-w-0 flex-1 text-sm">
+            <b>A new Nexus Drive version is ready.</b>
+            <span className="block text-xs text-white/60">Nothing reloads until you say so — your playback and uploads are safe.</span>
+          </span>
+          <button
+            onClick={() => {
+              if (!reloadToUpdate()) window.location.reload();
+            }}
+            className="shrink-0 rounded-full bg-accent px-4 py-2 text-sm font-bold text-white"
+          >
+            Refresh now
+          </button>
+        </div>
+      )}
       <DriveApp
         mobile
         onBack={() => {

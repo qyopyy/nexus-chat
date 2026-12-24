@@ -27,7 +27,7 @@ function readJson(key: string): unknown {
   }
 }
 
-export async function exportMyData(): Promise<{ ok: boolean; sections: string[] }> {
+export async function buildMyDataBundle(): Promise<{ bundle: Record<string, unknown>; sections: string[] }> {
   const state = useApp.getState();
   const userId = state.userId;
   const sections: string[] = [];
@@ -78,8 +78,18 @@ export async function exportMyData(): Promise<{ ok: boolean; sections: string[] 
   };
   sections.push("Wump local data");
 
+  return { bundle, sections };
+}
+
+/** The assembled bundle as a downloadable JSON blob (v1.72.0: also used by Drive's backup helper, which saves the same file into Drive). */
+export async function buildMyDataBlob(): Promise<{ blob: Blob; name: string; sections: string[] }> {
+  const { bundle, sections } = await buildMyDataBundle();
   const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
-  const name = `nexus-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+  return { blob, name: `nexus-my-data-${new Date().toISOString().slice(0, 10)}.json`, sections };
+}
+
+export async function exportMyData(): Promise<{ ok: boolean; sections: string[] }> {
+  const { blob, name, sections } = await buildMyDataBlob();
   await saveBlob(blob, name).catch(() => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
