@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.83.0",
+  version: "1.83.1",
   items: [
+    {
+      title: "Thread exit, hardened for every screen 🚪",
+      body: "The thread header is now pinned outside the scrolling messages, with a guaranteed clear space above it even if a phone shell reports the notch inset incorrectly. Dynamic viewport sizing keeps the Back button, close button and reply box visible when the keyboard opens, and a very long opening message is capped so it cannot push the rest of the thread off the screen.",
+    },
     {
       title: "You can always leave a thread now 🚪",
       body: "The thread view's only way out on a phone was a small ✕ tucked under the status bar — easy to miss, hard to tap. The thread header now clears the notch, carries a big round Back button on the left and an equally big close button on the right, so getting back to the conversation is one obvious tap.",

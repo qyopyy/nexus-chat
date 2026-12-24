@@ -1,5 +1,15 @@
 # Changelog
 
+## December 24, 2026 — ThreadPanel exit hardening (1.83.1)
+
+Martin still could not exit chat threads and asked for the view to be optimized for all screens. Inspection of v1.83.0 confirmed the header was already a non-scrolling flex child and every loading/empty/missing-root branch lived inside the message scroll region, so no data state in the current code can suppress it. The screenshot's timing (18:42, immediately before the v1.83.0 report at 18:44) and Gentle Updates' manual-refresh rule remain the likely explanation for that capture; this pass removes the remaining device-dependent ways the controls could become unreachable.
+
+**Pinned header and dynamic viewport.** The backdrop and panel now size to `100dvh`; the semantic header is `shrink-0`, and the composer is also `shrink-0`, so mobile browser chrome and the software keyboard resize only the message list. The mobile header top padding is now `max(3.5rem, env(safe-area-inset-top, 0px))` rather than relying only on the existing safe-area utility's smaller fallback, so the Back and close controls cannot sit under a notch/status area even if the installed shell reports a zero inset. Desktop keeps the centered dialog with a capped dynamic height.
+
+**All-screen layout.** Compact spacing is used below 400px, the decorative thread icon yields below 360px, and the composer input uses 16px text on mobile to avoid focus zoom while retaining the desktop size. Landscape phones receive a taller capped dialog/list arrangement through the root-card rule and dynamic panel height. A very long root message now lives in its own internally scrolling card capped at 34dvh (30dvh on the desktop breakpoint, 48dvh for short landscape phones), instead of consuming the whole thread list.
+
+**Exit paths and regression guard.** Back, close, backdrop tap and Escape were already wired to `onClose`; MessageBubble still clears `threadOpen` with `setThreadOpen(false)`. Three new source-guard tests assert that the header and both exit buttons occur before—and therefore outside—the message-state scroll region, that the dynamic-viewport/safe-area/root-cap classes remain present, and that all exit paths stay wired.
+
 ## December 24, 2026 — Fix batch: download-page icon, thread exit, reorderable message actions (1.83.0)
 
 Three asks from Martin, each with a screenshot. Boundaries held: chat layout otherwise untouched, Gentle Updates stays, seasonal logic untouched, no new secrets, no migration needed.
