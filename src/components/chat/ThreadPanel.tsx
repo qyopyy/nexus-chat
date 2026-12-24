@@ -6,9 +6,17 @@
  * that posts into the thread (reply_to_id = root). Replies are fetched
  * level by level from the messages table (bounded), merged with what the
  * chat store already has loaded.
+ *
+ * Rendered through a portal to <body>, like every other overlay in the
+ * app: the panel is mounted from inside a message row, and .msg-row's
+ * `content-visibility: auto` containment makes the row the containing
+ * block (and clip box) for fixed-position descendants — inline, the
+ * overlay anchored to the ~76px row instead of the viewport and the
+ * chat bled through around it (founder screenshot, 2026-12-24).
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { MessagesSquare, Send, X } from "lucide-react";
 import { toast } from "@/store/app";
 import { useChat } from "@/store/chat";
@@ -74,6 +82,12 @@ export default function ThreadPanel({ conversationId, rootId, onClose }: { conve
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [thread.length]);
 
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onClose]);
+
   const root = thread[0];
   const replies = thread.slice(1);
 
@@ -92,9 +106,11 @@ export default function ThreadPanel({ conversationId, rootId, onClose }: { conve
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/60 sm:items-center sm:p-6" onClick={onClose}>
-      <div className="flex max-h-[86dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-menu shadow-2xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Thread">
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[90] flex bg-black/60 sm:items-center sm:justify-center sm:p-6" onClick={onClose}>
+      <div className="flex h-full w-full flex-col overflow-hidden bg-menu shadow-2xl sm:h-auto sm:max-h-[86dvh] sm:max-w-lg sm:rounded-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal aria-label="Thread">
         <div className="flex items-center gap-2 border-b border-line px-4 py-3">
           <MessagesSquare className="size-5 text-accent" />
           <div className="font-bold">Thread</div>
@@ -126,7 +142,7 @@ export default function ThreadPanel({ conversationId, rootId, onClose }: { conve
           {root && replies.length === 0 && <p className="text-center text-xs text-sub">No replies yet — start the thread below.</p>}
         </div>
 
-        <div className="flex items-center gap-2 border-t border-line p-3">
+        <div className="flex items-center gap-2 border-t border-line px-3 pt-3 pb-safe-3">
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -150,6 +166,7 @@ export default function ThreadPanel({ conversationId, rootId, onClose }: { conve
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -15,6 +15,21 @@ export function slowmodeRemaining(lastSentAt: number | null, slowmodeSec: number
   return left <= 0 ? 0 : Math.ceil(left / 1000);
 }
 
+/** Site ranks — mirrors roleRank() in theme.ts and role_rank() in the DB. */
+const SITE_RANKS: Record<string, number> = { founder: 5, owner: 4, admin: 3, moderator: 2, vip: 1, member: 0 };
+
+/**
+ * Who skips the message-send cooldown (slowmode): VIPs (rank 1) and every
+ * staff rank — moderator, admin, owner, founder (rank ≥ 2). In other words
+ * anyone ranked above a regular member. Mirrors the exemption inside the
+ * enforce_slowmode() trigger (migration 20270103000000_slowmode_privileged_exempt);
+ * the server stays the enforcer — this only drives the member-facing
+ * banner/countdown so exempt users never see a cooldown that isn't theirs.
+ */
+export function slowmodeExempt(siteRole: string | null | undefined): boolean {
+  return (SITE_RANKS[siteRole ?? "member"] ?? 0) >= 1;
+}
+
 const SLOW_KEY = "nexus:mega:slowmode-last";
 
 export function loadSlowmodeLast(conversationId: string): number | null {
