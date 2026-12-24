@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Eraser, Pencil, Type, Undo2, X } from "lucide-react";
+import { Check, Eraser, Pencil, RotateCw, Type, Undo2, X } from "lucide-react";
 import { toast } from "@/store/app";
 import { cn } from "@/lib/utils";
+import { BRUSH_STYLES, brushPaint, rotatedSize, type BrushStyle, type Quarter } from "@/lib/snapTrio";
 
-type Stroke = { color: string; width: number; points: { x: number; y: number }[] };
+type Stroke = { color: string; width: number; style: BrushStyle; points: { x: number; y: number }[] };
 type Label = { text: string; x: number; y: number; color: string };
 
 const COLORS = ["#ffffff", "#ffd60a", "#ff453a", "#30d158", "#0a84ff", "#bf5af2", "#000000"];
@@ -22,6 +23,8 @@ export default function SnapEdit({ file, onClose, onApply }: { file: File; onClo
   const urlRef = useRef("");
   const [ready, setReady] = useState(false);
   const [tool, setTool] = useState<"draw" | "text">("draw");
+  const [brush, setBrush] = useState<BrushStyle>("normal");
+  const [rot, setRot] = useState<Quarter>(0);
   const [color, setColor] = useState(COLORS[1]);
   const [width, setWidth] = useState(0.012); // stroke width as a fraction of the photo width
   const [strokes, setStrokes] = useState<Stroke[]>([]);
@@ -48,22 +51,34 @@ export default function SnapEdit({ file, onClose, onApply }: { file: File; onClo
     const cv = canvasRef.current;
     const img = imgRef.current;
     if (!cv || !img || !ready) return;
-    if (cv.width !== img.naturalWidth) {
-      cv.width = img.naturalWidth;
-      cv.height = img.naturalHeight;
+    const size = rotatedSize(img.naturalWidth, img.naturalHeight, rot);
+    if (cv.width !== size.w || cv.height !== size.h) {
+      cv.width = size.w;
+      cv.height = size.h;
     }
     const g = cv.getContext("2d");
     if (!g) return;
-    g.drawImage(img, 0, 0);
+    g.save();
+    g.translate(size.w / 2, size.h / 2);
+    g.rotate((rot * Math.PI) / 180);
+    g.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+    g.restore();
     for (const s of strokes) {
       if (s.points.length < 2) continue;
+      const bp = brushPaint(s.style, s.color);
+      g.save();
       g.strokeStyle = s.color;
       g.lineWidth = Math.max(2, s.width * cv.width);
       g.lineCap = "round";
       g.lineJoin = "round";
+      g.shadowBlur = Math.round(bp.shadowBlur * (cv.width / 800));
+      g.shadowColor = bp.shadowColor;
+      g.globalAlpha = bp.alpha;
+      g.globalCompositeOperation = bp.composite;
       g.beginPath();
       s.points.forEach((p, i) => (i === 0 ? g.moveTo(p.x * cv.width, p.y * cv.height) : g.lineTo(p.x * cv.width, p.y * cv.height)));
       g.stroke();
+      g.restore();
     }
     if (label?.text) {
       const px = Math.max(18, Math.round(cv.width * 0.055));
@@ -76,7 +91,7 @@ export default function SnapEdit({ file, onClose, onApply }: { file: File; onClo
       g.fillText(label.text, label.x * cv.width, label.y * cv.height);
       g.shadowBlur = 0;
     }
-  }, [ready, strokes, label]);
+  }, [ready, strokes, label, rot]);
 
   const pointOf = (e: React.PointerEvent) => {
     const cv = canvasRef.current;
@@ -98,7 +113,7 @@ export default function SnapEdit({ file, onClose, onApply }: { file: File; onClo
       setLabel({ text, x: p.x, y: p.y, color });
       return;
     }
-    drawing.current = { color, width, points: [p] };
+    drawing.current = { color, width, style: brush, points: [p] };
   };
   const [, setTick] = useState(0);
   const onMove = (e: React.PointerEvent) => {
@@ -124,10 +139,16 @@ export default function SnapEdit({ file, onClose, onApply }: { file: File; onClo
     if (!cv || !img || !s || s.points.length < 2) return;
     const g = cv.getContext("2d");
     if (!g) return;
+    const bp = brushPaint(s.style, s.color);
+    g.save();
     g.strokeStyle = s.color;
     g.lineWidth = Math.max(2, s.width * cv.width);
     g.lineCap = "round";
     g.lineJoin = "round";
+    g.shadowBlur = Math.round(bp.shadowBlur * (cv.width / 800));
+    g.shadowColor = bp.shadowColor;
+    g.globalAlpha = bp.alpha;
+    g.globalCompositeOperation = bp.composite;
     const pts = s.points;
     const a = pts[pts.length - 2];
     const b = pts[pts.length - 1];
@@ -135,6 +156,7 @@ export default function SnapEdit({ file, onClose, onApply }: { file: File; onClo
     g.moveTo(a.x * cv.width, a.y * cv.height);
     g.lineTo(b.x * cv.width, b.y * cv.height);
     g.stroke();
+    g.restore();
   });
 
   const apply = () => {
@@ -180,7 +202,28 @@ export default function SnapEdit({ file, onClose, onApply }: { file: File; onClo
           <button type="button" onClick={() => setTool("text")} className={cn("inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold", tool === "text" ? "bg-white text-black" : "bg-white/10")}>
             <Type className="size-3.5" /> Text
           </button>
+          {tool === "draw" &&
+            BRUSH_STYLES.map((b) => (
+              <button key={b.id} type="button" onClick={() => setBrush(b.id)} aria-pressed={brush === b.id} className={cn("rounded-full px-2.5 py-1.5 text-xs font-bold", brush === b.id ? "bg-violet-400 text-black" : "bg-white/10")}>
+                {b.label}
+              </button>
+            ))}
           <span className="flex-1" />
+          <button
+            type="button"
+            aria-label="Rotate 90 degrees"
+            onClick={() => {
+              setRot((r) => (((r + 90) % 360) as Quarter));
+              if (strokes.length || label) {
+                setStrokes([]);
+                setLabel(null);
+                toast("Rotated — drawings start fresh on the turned photo");
+              }
+            }}
+            className="grid size-8 place-items-center rounded-full bg-white/10"
+          >
+            <RotateCw className="size-4" />
+          </button>
           <button
             type="button"
             aria-label="Undo last stroke"

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { createPost, createStory, GRAM_GENRES, GRAM_MOODS, gramHome, mediaKind, uploadMedia, useGram, type GramGenre, type GramMood, type Media } from "@/lib/gram";
 import { can } from "@/lib/privileges";
 import { loadDrafts, saveDrafts } from "@/lib/gramPlus";
+import { CaptionAssistant } from "./GramTrio";
 
 const TABS = [
   ["post", "Post", "Photos or a video for your profile grid"],
@@ -223,6 +224,12 @@ export default function Create() {
           <p className="mt-1 text-right text-[11px] text-sub">
             {caption.length}/{kind === "story" ? 200 : 2200}
           </p>
+
+          {kind !== "story" && (
+            <div className="mt-1">
+              <CaptionAssistant caption={caption} onInsert={(text) => setCaption((c) => (c + text).slice(0, 2200))} />
+            </div>
+          )}
 
           {kind !== "story" && (
             <div className="mt-2 flex flex-wrap gap-1.5">

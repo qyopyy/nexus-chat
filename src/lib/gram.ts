@@ -438,11 +438,11 @@ export async function myCreatorInsights() {
   const uid = me();
   const { data: posts } = await supabase
     .from("gram_posts")
-    .select("id, kind, caption, like_count, comment_count, view_count, created_at, media, mood")
+    .select("id, author_id, kind, caption, like_count, comment_count, view_count, created_at, media, mood")
     .eq("author_id", uid)
     .order("created_at", { ascending: false })
     .limit(80);
-  const rows = (posts ?? []) as Pick<Post, "id" | "kind" | "caption" | "like_count" | "comment_count" | "view_count" | "created_at" | "media" | "mood">[];
+  const rows = (posts ?? []) as Pick<Post, "id" | "author_id" | "kind" | "caption" | "like_count" | "comment_count" | "view_count" | "created_at" | "media" | "mood">[];
   const ids = rows.map((r) => r.id);
   let saves = 0;
   if (ids.length) {

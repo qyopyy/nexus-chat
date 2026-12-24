@@ -46,11 +46,14 @@ import { StoryTray, StoryViewer } from "./Stories";
 import GramActivity from "./GramActivity";
 import GramSuggest from "./GramSuggest";
 import GramPlus from "./GramPlus";
+import { CaughtUpCard, CreatorStudio, ExploreRails, FollowTagButton, QuietBanner, TrioSettingsPanel, WatchLaterSection } from "./GramTrio";
+import { applyMutedWords, boostFollowedTags, loadFollowedTags, loadMutedWords, loadTrioSettings } from "@/lib/gramTrio";
 import { addSearchTerm, applyFeedTraining, loadCollections, loadGramSettings, loadNotInterested, loadSearchHistory, saveSearchHistory, trendingTags } from "@/lib/gramPlus";
 import { searchGramPeople, type GramPerson } from "@/lib/gramSocial";
 
 export default function NexusGram({ mobile }: { mobile?: boolean }) {
   const t = useT();
+  const [trio] = useState(() => loadTrioSettings());
   const stack = useGram((s) => s.stack);
   const meId = useApp((s) => s.userId);
   const me = useApp((s) => (meId ? s.profiles[meId] : undefined));
@@ -110,7 +113,14 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
   ];
 
   return (
-    <div data-gram-theme="og" className="gram-scope relative flex h-full min-h-0 flex-col bg-[#150a24] text-[#f3efff]">
+    <div data-gram-theme="og" className={cn("gram-scope relative flex h-full min-h-0 flex-col bg-[#150a24] text-[#f3efff]", trio.contrast && "gram-contrast", trio.reduceMotion && "gram-calm")} style={trio.bigText ? { zoom: 1.12 } : undefined}>
+      {(trio.contrast || trio.reduceMotion) && (
+        <style>{`
+          .gram-contrast [class*="text-[#a794c9]"] { color: #d9ccff !important; }
+          .gram-contrast [class*="text-[#7e6fa3]"] { color: #b7a6e8 !important; }
+          .gram-calm *, .gram-calm *::before, .gram-calm *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+        `}</style>
+      )}
       <header className={cn("z-20 shrink-0 border-b border-[#37215c] bg-[#150a24]", mobile ? "pt-safe" : "")}>
         <div className={cn("flex items-center gap-1.5", mobile ? "min-h-12 px-2.5 py-1.5" : "h-14 px-3")}>
           {stack.length > 1 ? (
@@ -189,11 +199,17 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
             <div className="mx-auto w-full max-w-[640px] pb-6">
               {r.view === "home" && <Home mobile={mobile} />}
               {r.view === "explore" && <Explore tag={r.tag} mood={r.mood} genre={r.genre} />}
-              {r.view === "saved" && <Saved />}
+              {r.view === "saved" && (
+                <>
+                  <WatchLaterSection />
+                  <Saved />
+                </>
+              )}
               {r.view === "insights" && (
                 <>
                   <Insights />
                   <GramPlus />
+                  <TrioSettingsPanel />
                 </>
               )}
               {r.view === "memories" && <Memories />}
@@ -287,7 +303,12 @@ function Home({ mobile }: { mobile?: boolean }) {
   const { rows: rawRows, setRows, done, error, more, reload } = useFeed(scope, null);
   const [training] = useState(() => loadNotInterested());
   const [density] = useState(() => loadGramSettings().density);
-  const rows = rawRows && scope === "discover" ? applyFeedTraining(rawRows, training) : rawRows;
+  const [mutedWords] = useState(() => loadMutedWords());
+  const [followedTags] = useState(() => loadFollowedTags());
+  const trained = rawRows && scope === "discover" ? applyFeedTraining(rawRows, training) : rawRows;
+  // Trio: muted words never reach the feed; followed hashtags float up.
+  const cleaned = trained ? applyMutedWords(trained, mutedWords) : trained;
+  const rows = cleaned && scope === "discover" ? boostFollowedTags(cleaned, followedTags) : cleaned;
   // Pull-to-refresh from the Gram shell (mobile gesture) reloads this feed.
   useEffect(() => {
     const h = () => reload();
@@ -317,6 +338,7 @@ function Home({ mobile }: { mobile?: boolean }) {
           </button>
         )}
       </div>
+      <QuietBanner />
       <StoryTray />
       <GramSuggest />
       {error && !rows?.length ? (
@@ -352,7 +374,7 @@ function Home({ mobile }: { mobile?: boolean }) {
             ),
           )}
           {!done && <Sentinel onHit={more} />}
-          {done && <p className="py-6 text-center text-xs text-[#7e6fa3]">{t("You're all caught up")}</p>}
+          {done && <CaughtUpCard rows={rows} />}
         </div>
       )}
     </div>
@@ -644,7 +666,7 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
           ))}
         </div>
         {(tag || mood || genre) && (
-          <div className="flex items-center justify-between text-sm">
+          <div className="flex items-center justify-between gap-2 text-sm">
             <p className="font-bold">
               {genre
                 ? `Genre · ${GRAM_GENRES.find((x) => x.id === genre)?.label}`
@@ -652,12 +674,16 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
                   ? `Mood · ${GRAM_MOODS.find((x) => x.id === mood)?.label}`
                   : `#${tag}`}
             </p>
-            <button onClick={() => gramHome({ view: "explore" })} className="font-medium text-[#1d9bf0] hover:underline">
-              {t("Clear")}
-            </button>
+            <span className="flex items-center gap-3">
+              {tag && <FollowTagButton tag={tag} />}
+              <button onClick={() => gramHome({ view: "explore" })} className="font-medium text-[#1d9bf0] hover:underline">
+                {t("Clear")}
+              </button>
+            </span>
           </div>
         )}
       </div>
+      {!tag && !mood && !genre && <ExploreRails rows={discover.rows ?? []} />}
       {rows === null ? (
         <div className="mt-3 grid grid-cols-3 gap-0.5">{Array.from({ length: 12 }, (_, k) => <div key={k} className="aspect-square animate-pulse bg-[#25123f]" />)}</div>
       ) : !rows.length ? (
@@ -747,6 +773,7 @@ function Insights() {
         )}
       </div>
       <p className="text-center text-xs text-[#7e6fa3]">{posts.length} recent posts analyzed</p>
+      <CreatorStudio posts={posts} />
     </div>
   );
 }

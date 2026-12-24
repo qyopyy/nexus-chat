@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Camera, ChartColumn, ChevronLeft, Download, Film, Grid3x3, Images, Info, Layers, LayoutGrid, Lightbulb, Link2, MessageSquarePlus, Mic, MicOff, Moon, Pencil, PersonStanding, QrCode, Radar, Radio, RefreshCw, RotateCcw, Save, Search, Send, Settings as SettingsIcon, Share2, Shirt, SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserPlus, Video, VolumeX, Wand2, X, Zap, ZapOff } from "lucide-react";
+import { Camera, ChartColumn, ChevronLeft, Download, Film, FlaskConical, Grid3x3, Images, Info, Layers, LayoutGrid, Lightbulb, Link2, MessageSquarePlus, Mic, MicOff, Moon, Pencil, PersonStanding, QrCode, Radar, Radio, RefreshCw, RotateCcw, Save, Search, Send, Settings as SettingsIcon, Share2, Shirt, SlidersHorizontal, Sparkles, Timer, Trash2, Type, UserPlus, Video, VolumeX, Wand2, X, Zap, ZapOff } from "lucide-react";
 import { NexusPet } from "@/components/pet/NexusPet";
 import { toast, useApp, conversationTitle, openModal } from "@/store/app";
 import { sendMessage } from "@/lib/data";
@@ -92,6 +92,8 @@ import { snapAsFile, type SnapUser } from "@/lib/snapShare";
 import SnapDrop from "./SnapDrop";
 import SnapVoice from "./SnapVoice";
 import { Act, PanelBox, Sheet, copyText } from "./SnapUi";
+import { SnapLabBody } from "./SnapTrio";
+import { bumpFriendStreak, bumpSendCount, levelSmoothed, levelState, loadFriendStreaks, loadSendCounts, loadSnapTrioPrefs, saveFriendStreaks, saveSendCounts, saveSnapTrioPrefs, type SnapTrioPrefs } from "@/lib/snapTrio";
 import { loadRecentCaptions, quickCaptions, rememberCaption } from "@/lib/liveExtras";
 import {
   BOOTH_COUNT_SEC,
@@ -240,7 +242,23 @@ export default function SnapCamera({
   const [ratio, setRatio] = useState(() => ratioByKey(store.get("snap.ratio")).key);
   const [effectRaw, setEffect] = useState(() => effectByKeyAll(store.get("snap.effect")).key);
   const [expiry, setExpiry] = useState<number | null>(() => parseExpiry(store.get("snap.expiry")));
-  const [panel, setPanel] = useState<null | "effects" | "settings" | "caption" | "presets" | "pro">(null);
+  const [panel, setPanel] = useState<null | "effects" | "settings" | "caption" | "presets" | "pro" | "lab">(null);
+  // Trio (1.84.0): Snap Lab prefs — hands-free video, level guide, custom timer.
+  const [trioPrefs, setTrioPrefsState] = useState<SnapTrioPrefs>(() => loadSnapTrioPrefs());
+  const setTrioPrefs = (p: SnapTrioPrefs) => { saveSnapTrioPrefs(p); setTrioPrefsState(p); };
+  const [tilt, setTilt] = useState(0);
+  useEffect(() => {
+    if (!trioPrefs.level) return;
+    let last = 0;
+    const h = (e: DeviceOrientationEvent) => {
+      if (e.gamma == null) return;
+      last = levelSmoothed(last, e.gamma);
+      const r = Math.round(last * 2) / 2;
+      setTilt((prev) => (prev === r ? prev : r));
+    };
+    window.addEventListener("deviceorientation", h);
+    return () => window.removeEventListener("deviceorientation", h);
+  }, [trioPrefs.level]);
   const [timer, setTimer] = useState(() => parseTimer(store.get("snap.timer")));
   const [countdown, setCountdown] = useState<number | null>(null);
   const [grid, setGrid] = useState(() => store.get("snap.grid") === "1");
@@ -1034,7 +1052,7 @@ export default function SnapCamera({
       if (beauty > 0) applyBeauty(img.data, cv.width, cv.height, beauty / 100);
       if (portrait) applyPortraitBlur(img.data, cv.width, cv.height, 0.9);
       if (night) applyNightBoost(img.data, 0.85);
-      if (pixelFx) applyEffectAll(img.data, effect);
+      if (pixelFx) applyEffectAll(img.data, effect, cv.width);
       ctx.putImageData(img, 0, 0);
     }
     const when = new Date();
@@ -1391,6 +1409,11 @@ export default function SnapCamera({
   const nativeOn = false as boolean;
   const shoot = () => {
     if (recording) return stopRecording();
+    // Trio hands-free: in photo mode the shutter starts a video instead.
+    if (trioPrefs.handsFree && mode === "photo" && !avatarOn) {
+      void startRecording();
+      return;
+    }
     if (nativeOn) {
       nativeRef.current?.click();
       return;
@@ -1402,8 +1425,9 @@ export default function SnapCamera({
       return;
     }
     const capture = () => (mode === "photo" && burst > 0 && !avatarOn && !seqRef.current ? void runBurst(burst) : void run());
-    if (timer <= 0) return capture();
-    let n = timer;
+    const tsec = trioPrefs.timerSec > 0 ? trioPrefs.timerSec : timer;
+    if (tsec <= 0) return capture();
+    let n = tsec;
     setCountdown(n);
     if (prefsRef.current.timerBeep) timerBeep();
     cdRef.current = setInterval(() => {
@@ -1619,6 +1643,9 @@ export default function SnapCamera({
       const file = shot.live ? await snapAsFile(saved.vault) : shot.file;
       if (!file) throw new Error("Couldn't load the video to send it. Use Share link instead.");
       const st = await dropTo(target, file, saved.vault, expiry);
+      // Trio: per-friend streak + send counts (device-local, shown in your profile).
+      saveFriendStreaks(bumpFriendStreak(loadFriendStreaks(), target.id));
+      saveSendCounts(bumpSendCount(loadSendCounts(), target.id));
       toast(statusLabel(st, target.display_name || target.username), "success");
     } catch (e) {
       toast(e instanceof Error ? e.message : "Couldn't send.", "error");
@@ -1810,6 +1837,12 @@ export default function SnapCamera({
                 <SnapAvatarStage ref={avatarRef} cfg={avCfg} sceneKey={scene} bg={bg} ratio={ratioDef.r} longEdge={Math.min(q.maxEdge, 1920)} fxCss={fx.css} onReady={setAvatarReady} />
               )}
               <PreviewDeco deco={{ overlay, caption: capShown, sticker, when: new Date(), frameColor, capStyle, capPos, stickerSize, stickerCorner, watermark: flags.watermark }} grid={grid && !avatarOn && prefs.gridStyle !== "off" ? prefs.gridStyle : null} />
+              {trioPrefs.level && !avatarOn && (
+                <div className="pointer-events-none absolute inset-0 z-[6] grid place-items-center" aria-hidden>
+                  <div className={cn("h-0.5 w-44 rounded-full transition-colors", levelState(tilt) === "level" ? "bg-emerald-400" : "bg-amber-300")} style={{ transform: `rotate(${-tilt}deg)` }} />
+                  <span className="absolute mt-7 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white">{Math.abs(Math.round(tilt))}°</span>
+                </div>
+              )}
               {gestureOn && (
                 <div
                   className="absolute inset-0 z-[5] touch-none"
@@ -1989,6 +2022,11 @@ export default function SnapCamera({
           />
           <div className={cn("relative z-20 px-4 pb-safe-2", compact ? "pt-1.5" : "pt-3")}>
             {panel === "presets" && <SnapCameraPresets onApply={command => { pick.effect(command); setPanel(null); }} onClose={() => setPanel(null)} />}
+            {panel === "lab" && (
+              <PanelBox title="Snap Lab" onClose={() => setPanel(null)}>
+                <SnapLabBody prefs={trioPrefs} onPrefs={setTrioPrefs} />
+              </PanelBox>
+            )}
             {panel === "effects" && (
               <PanelBox title="Effects" onClose={() => setPanel(null)}>
               <div className="flex flex-wrap gap-1.5 text-[11px]">
@@ -2323,8 +2361,8 @@ export default function SnapCamera({
                 <Images className="size-6" />
               </button>
               {mode === "photo" ? (
-                <button type="button" onClick={shoot} disabled={avatarOn ? !avatarReady : !ready} aria-label={countdown !== null ? "Cancel timer" : "Take photo"} className={cn("grid place-items-center rounded-full border-4 border-white transition active:scale-90 disabled:opacity-40", shutterOuter)}>
-                  <span className={cn("rounded-full bg-white", shutterInner)} />
+                <button type="button" onClick={shoot} disabled={avatarOn ? !avatarReady : !ready} aria-label={recording ? "Stop recording" : countdown !== null ? "Cancel timer" : trioPrefs.handsFree ? "Start hands-free video" : "Take photo"} className={cn("grid place-items-center rounded-full border-4 transition active:scale-90 disabled:opacity-40", recording ? "border-rose-500" : "border-white", shutterOuter)}>
+                  <span className={recording ? "size-7 rounded-md bg-rose-600 transition-all" : cn("rounded-full bg-white", shutterInner)} />
                 </button>
               ) : (
                 <button
@@ -2343,6 +2381,9 @@ export default function SnapCamera({
                 </button>
                 <button type="button" onClick={() => setPanel((p) => (p === "settings" ? null : "settings"))} aria-label="Quality and ratio" className={cn("grid size-12 place-items-center rounded-2xl hover:bg-white/20", panel === "settings" ? "bg-white text-black" : "bg-white/10")}>
                   <SlidersHorizontal className="size-5" />
+                </button>
+                <button type="button" onClick={() => setPanel((p) => (p === "lab" ? null : "lab"))} aria-label="Snap Lab" className={cn("grid size-12 place-items-center rounded-2xl hover:bg-white/20", panel === "lab" || trioPrefs.handsFree || trioPrefs.level || trioPrefs.timerSec > 0 ? "bg-white text-black" : "bg-white/10")}>
+                  <FlaskConical className="size-5" />
                 </button>
               </div>
             </div>

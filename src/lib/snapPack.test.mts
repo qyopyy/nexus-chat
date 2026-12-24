@@ -9,9 +9,9 @@ import {
 test("the pack is as big as promised", () => {
   assert.equal(PACK_LOOKS.length, 14);
   assert.equal(PACK_FRAMES.length, 8);
-  assert.equal(STICKER_PACKS.length, 6);
+  assert.equal(STICKER_PACKS.length, 7); // + the Nexus pack (1.84.0)
   assert.ok(STICKER_PACKS.every((p) => p.items.length === 12 && new Set(p.items).size === 12));
-  assert.equal(ALL_PACK_STICKERS.length, 72);
+  assert.equal(ALL_PACK_STICKERS.length, 84);
   assert.equal(CAPTION_STYLES.length, 6); // bar + 5 new
   assert.equal(CAPTION_POSITIONS.length, 3);
   assert.equal(FRAME_COLORS.length, 6);

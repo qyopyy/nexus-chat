@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, Heart, MessageCircle, PlaySquare, Plus, Share2, Volume2, VolumeX } from "lucide-react";
+import { Bookmark, Download, Heart, MessageCircle, PlaySquare, Plus, Share2, Volume2, VolumeX } from "lucide-react";
+import { inQuietHours, loadTrioSettings, loadWatchLater, nextSpeed, saveTrioSettings, saveWatchLater, toggleId } from "@/lib/gramTrio";
 import { useApp, toast } from "@/store/app";
 import { myRank } from "@/lib/admin";
 import { haptic } from "@/lib/haptics";
@@ -125,6 +126,8 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
   const [following, setFollowing] = useState(!!p.following);
   const [paused, setPaused] = useState(false);
   const [gramSettings] = useState(() => loadGramSettings());
+  const [speed, setSpeed] = useState(() => loadTrioSettings().speed);
+  const [later, setLater] = useState(() => loadWatchLater().includes(p.id));
   const watched = useRef(false);
   const [comments, setComments] = useState(false);
   const [burst, setBurst] = useState(0);
@@ -142,9 +145,15 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
         const v = vid.current;
         if (e.isIntersecting && e.intersectionRatio > 0.6) {
           if (v) {
-            v.currentTime = 0;
-            void v.play().catch(() => {});
-            setPaused(false);
+            // Trio quiet hours: no autoplay — the viewer taps to play.
+            if (inQuietHours(loadTrioSettings())) {
+              v.pause();
+              setPaused(true);
+            } else {
+              v.currentTime = 0;
+              void v.play().catch(() => {});
+              setPaused(false);
+            }
           }
           if (!counted.current) {
             counted.current = true;
@@ -179,6 +188,12 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
     const v = vid.current;
     if (v) v.volume = gramSettings.shortsVolume;
   }, [muted, gramSettings.shortsVolume]);
+
+  // Trio: playback speed, applied to the live element and remembered.
+  useEffect(() => {
+    const v = vid.current;
+    if (v) v.playbackRate = speed;
+  }, [speed, p.id]);
 
   if (!m) {
     return (
@@ -306,6 +321,30 @@ function Short({ p, muted, setMuted, mobile }: { p: Post; muted: boolean; setMut
             {muted ? <VolumeX className="size-6 drop-shadow sm:size-7" /> : <Volume2 className="size-6 drop-shadow sm:size-7" />}
           </ActionBtn>
         )}
+        {m.type === "video" && (
+          <ActionBtn
+            label={`${speed}×`}
+            onClick={() => {
+              const next = nextSpeed(speed);
+              setSpeed(next);
+              const s = loadTrioSettings();
+              saveTrioSettings({ ...s, speed: next });
+            }}
+          >
+            <span className="grid size-7 place-items-center rounded-full bg-white/20 text-[11px] font-black drop-shadow sm:size-8">{speed}×</span>
+          </ActionBtn>
+        )}
+        <ActionBtn
+          label={later ? "Later ✓" : "Later"}
+          onClick={() => {
+            const next = toggleId(loadWatchLater(), p.id);
+            saveWatchLater(next);
+            setLater(next.includes(p.id));
+            toast(next.includes(p.id) ? "Saved to Watch Later (Saved tab)" : "Removed from Watch Later", "success");
+          }}
+        >
+          <Bookmark className={cn("size-6 drop-shadow sm:size-7", later && "fill-white")} />
+        </ActionBtn>
         <ActionBtn label="Create" onClick={() => useGram.setState({ create: "short", remixOf: null })}>
           <Plus className="size-6 rounded-lg bg-white/20 p-0.5 sm:size-7" />
         </ActionBtn>

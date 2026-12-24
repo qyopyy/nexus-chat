@@ -249,6 +249,7 @@ export const STICKER_PACKS: StickerPack[] = [
   { key: "party", label: "Party", items: ["🎉", "🎊", "🥳", "🍾", "🎂", "🎈", "🎁", "🪩", "🕺", "💃", "🍕", "🍻"] },
   { key: "cool", label: "Cool", items: ["😎", "🕶️", "🧊", "🏆", "👑", "💎", "💰", "🛹", "🧢", "👟", "⌚", "🦾"] },
   { key: "space", label: "Space", items: ["🌙", "🪐", "🌌", "🛸", "👽", "🌠", "☀️", "🌍", "🔭", "🧑‍🚀", "🤖", "✨"] },
+  { key: "nexus", label: "Nexus", items: ["💜", "🔮", "🎮", "🕹️", "💾", "📡", "🛰️", "🧬", "⚛️", "🌀", "♾️", "🔷"] },
 ];
 export const stickerPackByKey = (k: unknown) => STICKER_PACKS.find((p) => p.key === k) ?? STICKER_PACKS[0];
 export const ALL_PACK_STICKERS: readonly string[] = STICKER_PACKS.flatMap((p) => p.items);

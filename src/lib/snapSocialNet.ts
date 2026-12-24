@@ -12,6 +12,7 @@ import { followList, profile as gramProfile, setFollow, type GramProfile } from 
 import { blockUser, loadBlocks, unblockUser, useBlocks } from "@/lib/blocks";
 import { SOCIAL_KEY, DEFAULT_SOCIAL, bumpStreak, cleanMessage, cleanSearch, dayKey, liveStreak, nextFire, parseSocial, reminderLine, timeText, type Reminder, type Social } from "@/lib/snapSocial";
 import type { Person } from "@/lib/snapSoundsNet";
+import { applyFreeze, loadFreezeState, saveFreezeState, syncFreezes, type FreezeState } from "@/lib/snapTrio";
 
 // ------------------------------------------------------------------ people
 export type SocialPerson = Person & { bio?: string | null };
@@ -98,6 +99,24 @@ export const useSocial = (): Social => useSyncExternalStore(subscribe, getSocial
 export function recordSnap(now = new Date()) {
   const s = getSocial();
   commit({ ...s, streak: bumpStreak(s.streak, dayKey(now)) });
+}
+
+// Trio (1.84.0): streak freezes — earned automatically at every 7-day best
+// milestone (cap 2); spending one bridges exactly one missed day.
+/** Recompute the earned-freeze balance from the current best streak. */
+export function syncStreakFreezes(): FreezeState {
+  const fz = syncFreezes(getSocial().streak, loadFreezeState());
+  saveFreezeState(fz);
+  return fz;
+}
+/** Spend a freeze to bridge a single missed day. False when not applicable. */
+export function spendStreakFreeze(): boolean {
+  const s = getSocial();
+  const r = applyFreeze(s.streak, loadFreezeState());
+  if (!r.used) return false;
+  saveFreezeState(r.freeze);
+  commit({ ...s, streak: r.streak });
+  return true;
 }
 export function markTipSeen(key: string) {
   const s = getSocial();

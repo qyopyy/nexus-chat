@@ -12,6 +12,7 @@ import { toast } from "@/store/app";
 import { offlineUrl } from "@/lib/driveOffline";
 import { parseTrackIdentity } from "@/lib/driveLyrics";
 import { DriveLyrics } from "@/components/drive/DriveLyrics";
+import { cleanRate, loadDriveTrioSettings, saveDriveTrioSettings } from "@/lib/driveTrio";
 import { DriveThumb } from "@/components/drive/DrivePieces";
 
 import DrivePhotoPresets from "./DrivePhotoPresets";
@@ -272,7 +273,13 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
   const [src, setSrc] = useState<string | null>(item.kind === "url" ? item.url : null);
   const [mode, setMode] = useState<"stream" | "offline">("stream");
   const [err, setErr] = useState("");
-  const [speed, setSpeed] = useState(1);
+  // Trio (1.84.0): playback speed now persists on this device (trio settings).
+  const [speed, setSpeedState] = useState(() => loadDriveTrioSettings().rate);
+  const setSpeed = (v: number) => {
+    const rate = cleanRate(v);
+    setSpeedState(rate);
+    saveDriveTrioSettings({ ...loadDriveTrioSettings(), rate });
+  };
   const [, setPrefsTick] = useState(0);
   const [showList, setShowList] = useState(false);
   const [playing, setPlaying] = useState(false);
