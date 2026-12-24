@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BadgeCheck, Camera, Clapperboard, Copy, Grid3x3, Heart, ImagePlus, MessageCircle, Play, UserPlus, X } from "lucide-react";
+import { BadgeCheck, Camera, Copy, Heart, ImagePlus, MessageCircle, Play, UserPlus, X } from "lucide-react";
 import { useApp, toast } from "@/store/app";
 import { openDM, sendFriendRequest, updateMyProfile, uploadAvatar, uploadProfileBackground } from "@/lib/data";
 import ProfileBackground from "@/components/profile/ProfileBackground";
@@ -21,7 +21,7 @@ export default function Profile({ username }: { username: string }) {
   const meId = useApp((s) => s.userId);
   const friendships = useApp((s) => s.friendships);
   const [p, setP] = useState<GramProfile | null | undefined>(undefined);
-  const [tab, setTab] = useState<"post" | "short">("post");
+  const [tab, setTab] = useState<"post" | "short" | "media">("post");
   const [edit, setEdit] = useState(false);
   const [list, setList] = useState<{ which: "followers" | "following"; ids: string[] } | null>(null);
   const live = useApp((s) => (p ? s.profiles[p.id] : undefined));
@@ -33,40 +33,88 @@ export default function Profile({ username }: { username: string }) {
   if (p === null) return <div className="grid h-60 place-items-center text-sub">{t("This account doesn't exist.")}</div>;
   const mine = p.id === meId;
   const fr = friendships.find((f) => (f.requester_id === p.id && f.addressee_id === meId) || (f.addressee_id === p.id && f.requester_id === meId));
-  const grid = p.grid.filter((g) => g.kind === tab);
+  // OG profile tabs: Posts / Shorts / Media. Media is every grid item (all
+  // Gram posts carry media). Replies/Likes tabs aren't offered — Gram has
+  // no per-user comments or liked-posts feed to fill them honestly.
+  const grid = tab === "media" ? p.grid : p.grid.filter((g) => g.kind === tab);
   const banner = live?.banner_url ?? p.banner_url;
 
   return (
     <div className="pb-10">
-      {/* background */}
-      <div className="relative h-44 w-full overflow-hidden sm:h-56 sm:rounded-b-3xl">
+      {/* background — OG profile header: banner, avatar overlapping it,
+          action buttons on the avatar row */}
+      <div className="relative h-44 w-full overflow-hidden sm:h-56">
         <ProfileBackground url={banner} color={p.banner_color} fallback={p.avatar_color} className="absolute inset-0" />
-        {/* Fade into NexusGram's OWN surface colour (#0b0b0f) — this used to
-            fade to the chat theme colour (from-chat / ring-chat), so a themed
-            chat background bled a mismatched colour band into the Gram
-            profile header (1.49.0 layer fix). */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0b0b0f] via-transparent to-transparent" />
       </div>
 
-      <div className="relative -mt-14 px-4">
-        <div className="flex items-end gap-4">
-          {p.stories.length ? <Ring userId={p.id} size={104} unseen onClick={() => useGram.setState({ story: { authors: [p.id], index: 0 } })} /> : <Avatar userId={p.id} size={112} plain className="ring-4 ring-[#0b0b0f]" />}
-          <div className="mb-1 grid flex-1 grid-cols-3 text-center">
-            <Stat n={p.posts} label={t("posts")} />
-            <Stat n={p.followers} label={t("followers")} onClick={async () => setList({ which: "followers", ids: await followList(p.id, "followers") })} />
-            <Stat n={p.following} label={t("following")} onClick={async () => setList({ which: "following", ids: await followList(p.id, "following") })} />
+      <div className="relative px-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="-mt-[52px] shrink-0 sm:-mt-16">
+            {p.stories.length ? <Ring userId={p.id} size={104} unseen onClick={() => useGram.setState({ story: { authors: [p.id], index: 0 } })} /> : <Avatar userId={p.id} size={112} plain className="ring-4 ring-white" />}
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 pt-3">
+            {mine ? (
+              <>
+                <button onClick={() => setEdit(true)} className="rounded-full border border-[#cfd9de] px-4 py-1.5 text-[15px] font-bold transition hover:bg-[#f7f9f9]">
+                  {t("Edit profile")}
+                </button>
+                <button
+                  onClick={() => {
+                    void navigator.clipboard.writeText(publicProfileUrl(live?.username ?? p.username));
+                    toast("Public page link copied", "success");
+                  }}
+                  className="grid size-9 place-items-center rounded-full border border-[#cfd9de] transition hover:bg-[#f7f9f9]"
+                  aria-label={t("Share")}
+                  title={t("Share")}
+                >
+                  <Copy className="size-4 shrink-0" />
+                </button>
+                <button onClick={() => useGram.setState({ create: "story", remixOf: null })} className="rounded-full border border-[#cfd9de] px-4 py-1.5 text-[15px] font-bold transition hover:bg-[#f7f9f9]">
+                  + {t("Story")}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={async () => {
+                    const on = !p.is_following;
+                    if (await setFollow(p.id, on)) setP({ ...p, is_following: on, followers: p.followers + (on ? 1 : -1) });
+                  }}
+                  className={cn("rounded-full px-5 py-1.5 text-[15px] font-bold transition", p.is_following ? "border border-[#cfd9de] bg-white text-[#0f1419] hover:bg-[#f7f9f9] hover:text-[#f4212e]" : "bg-[#0f1419] text-white hover:bg-[#272c30]")}
+                >
+                  {p.is_following ? t("Following") : p.follows_you ? t("Follow back") : t("Follow")}
+                </button>
+                <button onClick={() => void openDM(p.id).then(() => useApp.setState({ hub: null, mobileTab: "chats" }))} className="grid size-9 place-items-center rounded-full border border-[#cfd9de] transition hover:bg-[#f7f9f9]" aria-label={t("Message")} title={t("Message")}>
+                  <MessageCircle className="size-4 shrink-0" />
+                </button>
+                {fr?.status !== "accepted" && (
+                  <button
+                    disabled={fr?.status === "pending"}
+                    onClick={async () => {
+                      const err = await sendFriendRequest(p.username);
+                      if (err) toast(err, "error");
+                    }}
+                    className="flex items-center justify-center gap-1.5 rounded-full border border-[#cfd9de] px-4 py-1.5 text-[15px] font-bold transition hover:bg-[#f7f9f9] disabled:opacity-50"
+                    title="Add friend"
+                  >
+                    <UserPlus className="size-4 shrink-0" /> {fr?.status === "pending" ? t("Requested") : t("Add friend")}
+                  </button>
+                )}
+              </>
+            )}
           </div>
         </div>
-        <div className="mt-3 flex items-center gap-1.5 text-xl font-black">
+        <div className="mt-2 flex items-center gap-1.5 text-xl font-extrabold">
           {live?.display_name ?? p.display_name}
-          {p.verified && <BadgeCheck className="size-5 text-[#4cb3ff]" aria-label="Verified" />}
+          {p.verified && <BadgeCheck className="size-5 shrink-0 fill-[#1da1f2] text-white" aria-label="Verified" />}
         </div>
-        <div className="text-sm text-sub">
-          @{live?.username ?? p.username} · {fmt(p.likes)} {t("likes")}{p.follows_you && !mine ? ` · ${t("follows you")}` : ""}
+        <div className="flex items-center gap-1.5 text-[15px] text-[#536471]">
+          @{live?.username ?? p.username}
+          {p.follows_you && !mine && <span className="rounded bg-[#eff3f4] px-1.5 py-0.5 text-xs">{t("Follows you")}</span>}
         </div>
-        {(live?.bio ?? p.bio) && <p className="mt-2 text-sm whitespace-pre-wrap">{live?.bio ?? p.bio}</p>}
+        {(live?.bio ?? p.bio) && <p className="mt-2.5 text-[15px] whitespace-pre-wrap">{live?.bio ?? p.bio}</p>}
         {!!(live?.links ?? []).length && (
-          <div className="mt-3 space-y-0.5 rounded-2xl bg-white/[0.04] p-1.5">
+          <div className="mt-2.5 space-y-0.5">
             {(live?.links ?? [])
               .filter((l) => l.url)
               .map((l, i) => {
@@ -76,55 +124,19 @@ export default function Profile({ username }: { username: string }) {
               })}
           </div>
         )}
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          {mine ? (
-            <>
-              <button onClick={() => setEdit(true)} className="min-h-11 min-w-[42%] flex-1 rounded-xl bg-hover px-3 py-2.5 text-sm font-bold hover:bg-active">
-                {t("Edit profile")}
-              </button>
-              <button
-                onClick={() => {
-                  void navigator.clipboard.writeText(publicProfileUrl(live?.username ?? p.username));
-                  toast("Public page link copied", "success");
-                }}
-                className="flex min-h-11 min-w-[42%] flex-1 items-center justify-center gap-1.5 rounded-xl bg-hover px-3 py-2.5 text-sm font-bold hover:bg-active"
-              >
-                <Copy className="size-4 shrink-0" /> {t("Share")}
-              </button>
-              <button onClick={() => useGram.setState({ create: "story", remixOf: null })} className="min-h-11 rounded-xl bg-hover px-3 py-2.5 text-sm font-bold hover:bg-active">
-                + {t("Story")}
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                onClick={async () => {
-                  const on = !p.is_following;
-                  if (await setFollow(p.id, on)) setP({ ...p, is_following: on, followers: p.followers + (on ? 1 : -1) });
-                }}
-                className={cn("min-h-11 min-w-[42%] flex-1 rounded-xl px-3 py-2.5 text-sm font-bold", p.is_following ? "bg-hover hover:bg-active" : "bg-accent text-white")}
-              >
-                {p.is_following ? t("Following") : p.follows_you ? t("Follow back") : t("Follow")}
-              </button>
-              <button onClick={() => void openDM(p.id).then(() => useApp.setState({ hub: null, mobileTab: "chats" }))} className="flex min-h-11 min-w-[42%] flex-1 items-center justify-center gap-1.5 rounded-xl bg-hover px-3 py-2.5 text-sm font-bold hover:bg-active">
-                <MessageCircle className="size-4 shrink-0" /> {t("Message")}
-              </button>
-              {fr?.status !== "accepted" && (
-                <button
-                  disabled={fr?.status === "pending"}
-                  onClick={async () => {
-                    const err = await sendFriendRequest(p.username);
-                    if (err) toast(err, "error");
-                  }}
-                  className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-hover px-3 py-2.5 text-sm font-bold hover:bg-active disabled:opacity-50 sm:w-auto"
-                  title="Add friend"
-                >
-                  <UserPlus className="size-4 shrink-0" /> {fr?.status === "pending" ? t("Requested") : t("Add friend")}
-                </button>
-              )}
-            </>
-          )}
+        <div className="mt-3 flex items-center gap-5 text-sm">
+          <button onClick={async () => setList({ which: "following", ids: await followList(p.id, "following") })} className="hover:underline">
+            <b className="font-bold">{fmt(p.following)}</b> <span className="text-[#536471]">{t("Following")}</span>
+          </button>
+          <button onClick={async () => setList({ which: "followers", ids: await followList(p.id, "followers") })} className="hover:underline">
+            <b className="font-bold">{fmt(p.followers)}</b> <span className="text-[#536471]">{t("Followers")}</span>
+          </button>
+          <span>
+            <b className="font-bold">{fmt(p.posts)}</b> <span className="text-[#536471]">{t("posts")}</span>
+          </span>
+          <span>
+            <b className="font-bold">{fmt(p.likes)}</b> <span className="text-[#536471]">{t("likes")}</span>
+          </span>
         </div>
       </div>
 
@@ -132,24 +144,26 @@ export default function Profile({ username }: { username: string }) {
       <HighlightsSection userId={p.id} mine={mine} />
       {mine && <CloseFriendsCard />}
 
-      <div className="mt-5 flex border-b border-line/60">
+      <div className="mt-4 flex border-b border-[#eff3f4]">
         {(
           [
-            ["post", <Grid3x3 key="g" className="size-5" />, "Posts"],
-            ["short", <Clapperboard key="s" className="size-5" />, "Shorts"],
+            ["post", "Posts"],
+            ["short", "Shorts"],
+            ["media", "Media"],
           ] as const
-        ).map(([k, icon, l]) => (
-          <button key={k} onClick={() => setTab(k)} className={cn("flex flex-1 items-center justify-center gap-1.5 py-2.5 text-sm font-semibold", tab === k ? "border-b-2 border-txt" : "text-sub")}>
-            {icon} {l}
+        ).map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className="relative flex-1 py-3.5 text-[15px] transition hover:bg-[#f7f9f9]" aria-pressed={tab === k}>
+            <span className={tab === k ? "font-bold text-[#0f1419]" : "font-medium text-[#536471]"}>{l}</span>
+            {tab === k && <span className="absolute inset-x-0 bottom-0 mx-auto h-1 w-12 rounded-full bg-[#1d9bf0]" />}
           </button>
         ))}
       </div>
       {grid.length === 0 ? (
-        <div className="py-14 text-center text-sm text-sub">{mine ? (tab === "post" ? "Share your first post" : "Post your first Short") : "Nothing here yet."}</div>
+        <div className="py-14 text-center text-sm text-sub">{mine ? (tab === "short" ? "Post your first Short" : "Share your first post") : "Nothing here yet."}</div>
       ) : (
-        <div className={cn("grid gap-0.5", tab === "short" ? "grid-cols-3" : "grid-cols-3")}>
+        <div className="grid grid-cols-3 gap-0.5">
           {grid.map((g) => (
-            <button key={g.id} onClick={() => gramGo(g.kind === "short" ? { view: "shorts", start: g.id } : { view: "post", id: g.id })} className={cn("group relative overflow-hidden bg-black", tab === "short" ? "aspect-[9/16]" : "aspect-square")}>
+            <button key={g.id} onClick={() => gramGo(g.kind === "short" ? { view: "shorts", start: g.id } : { view: "post", id: g.id })} className={cn("group relative overflow-hidden bg-[#f7f9f9]", tab === "short" ? "aspect-[9/16]" : "aspect-square")}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={mediaUrl(coverPath(g.cover))} alt="" loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
               {g.kind === "short" ? (
@@ -200,15 +214,6 @@ function ListRow({ id, onOpen }: { id: string; onOpen: () => void }) {
         </span>
         <span className="block truncate text-xs text-sub">@{u?.username}</span>
       </span>
-    </button>
-  );
-}
-
-function Stat({ n, label, onClick }: { n: number; label: string; onClick?: () => void }) {
-  return (
-    <button onClick={onClick} disabled={!onClick} className="rounded-xl py-1 hover:bg-hover disabled:hover:bg-transparent">
-      <div className="text-lg font-black tabular-nums">{fmt(n)}</div>
-      <div className="text-xs text-sub">{label}</div>
     </button>
   );
 }

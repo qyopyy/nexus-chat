@@ -19,6 +19,16 @@ export function mergeGramActivity(items: GramActivityItem[], limit = 40): GramAc
   return [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id)).slice(0, limit);
 }
 
+/**
+ * True when an activity item is a comment that @mentions the given user.
+ * Comment activity text is the raw comment body, so the Mentions tab in
+ * Gram activity is exactly this filter — no extra data source.
+ */
+export function activityMentionsUser(item: GramActivityItem, username: string | null | undefined): boolean {
+  if (!username || item.kind !== "comment") return false;
+  return extractMentions(item.text).includes(username.toLowerCase());
+}
+
 export type ThreadComment = { id: number; parent_id?: number | null };
 
 /** Top-level comments first, each followed by its replies. Orphan replies stay visible. */

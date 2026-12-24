@@ -1,5 +1,27 @@
 # Changelog
 
+## December 24, 2026 — NexusGram goes OG: classic light-blue/white Twitter-style reskin (1.77.0)
+
+Martin asked for NexusGram "1:1 OG Twitter" — light blue and white, revamped UI, more improvements. Boundaries held: the reskin is scoped to the Gram surface only via the same scoped-theme mechanism as Drive/Studio/Link; the chat look, seasonal appearance logic and explicit user theme choices elsewhere are untouched; Gentle Updates stays; no new secrets; no migration needed or written.
+
+**Scoped theme.** New `[data-gram-theme="og"]` block in `globals.css` re-points the shared tokens on the Gram root only (chat surface #FFFFFF, panels #F7F9F9, inputs #EFF3F4, hairlines #E1E8ED, text #0F1419, secondary #536471, accent Twitter blue #1DA1F2 / button #1D9BF0) + `.gram-scope` white background and a hairline border under `.bg-menu` popovers inside Gram. NexusGram keeps its own name and branding — no Twitter/X logos or bird anywhere. Hardcoded dark hexes in the Gram components were converted surface by surface; fullscreen media surfaces (Shorts player, story/highlight viewers, photo lightbox) stay dark by design, as media viewers do.
+
+**Timeline (Home).** OG post rows in `PostCard`: flat white rows with hairline dividers, 40px avatar column, name + @handle · time on one line, caption above media, media in a rounded frame with a hairline border, and the OG action row — reply with count, like with count (pink #F91880 when liked), views with the real `view_count`, share, boost (owner/VIP, unchanged), save. The Instagram-style action bar and the separate views/likes lines are gone. The old hashtag-chip row under captions is gone too (hashtags are inline links in the caption, OG-style). Header gets OG "For you / Following" underline tabs; the feed is flat (no floating cards). Composer: blue circular feather FAB bottom-right on mobile, blue "Post" pill on desktop. Pull-to-refresh added to the Gram scroller (the app had none anywhere): pull at the top dispatches `nexus:gram-refresh`, which the feed answers with its existing cursor reload. Feed loading shows OG skeleton rows. Shorts teaser, Saved, Insights, Memories and the single-post view were converted to the light palette.
+
+**Already there, verified not rebuilt:** the feed was already cursor-paginated with an IntersectionObserver sentinel (limits 15/24) — no virtualisation needed; like and save toggles were already optimistic with rollback; composer draft autosave already existed (gramPlus drafts, restore offer + manual save) — kept, restyled; view counts were already real (`countView` on >45% visibility) — they just moved into the action row.
+
+**Profile.** OG form: banner, avatar overlapping it (white ring), action pills on the avatar row (Edit profile outlined; Follow = black pill, Following = outlined), bold name with the blue verified badge where the Gram profile is verified, @handle with a "Follows you" chip, bio, profile links, and an OG counts line (Following / Followers clickable lists, plus posts and total likes as real counts). Tabs are Posts / Shorts / Media (Media = the combined media grid). NOT copied: the OG location / website / joined-date line and Replies / Likes tabs — Gram profiles carry no location or joined date and there is no per-user comments or liked-posts feed, so those would be decoration over missing data.
+
+**Explore.** Search is now the OG pill (grey fill, blue focus ring, Enter submits — the separate Go button is gone), and a "What's happening" panel ranks hashtags from recent posts via the existing `trendingTags`. Honest limit: those counts are a recent-feed sample, so the panel shows rank + tag only, never an invented "12.4K posts" figure. People rows get the black Follow pill; genre/mood chips are outlined pills.
+
+**Notifications.** Gram activity is now "Notifications" with All / Mentions tabs. Gram activity only carries like/comment/follow, so Mentions is derived honestly: comment items whose body @mentions you (new pure helper `activityMentionsUser` in `gramSocialCore`, unit-tested). Rows carry per-kind coloured icons (pink like, blue comment, green follow) and an @ marker on mentions.
+
+**Composer.** "What's happening?" placeholder, my avatar beside a big borderless textarea, text-first layout, blue Post pill, outlined Save-draft pill, OG tab pills; story options (hours, close-friends audience) unchanged in behaviour. No GIF/poll attach row — Gram has no GIF or poll posting, so the attach row is media only, as before.
+
+**Not copied from the reference, deliberately:** a repost/retweet action (Gram has no repost data or counter; Remix already exists in the post menu), the verified badge in feed rows (app profiles carry no verified flag — it shows only on Gram profiles, where the data exists), trending post counts, location/joined lines, Replies/Likes profile tabs, and any Twitter/X branding.
+
+**Tests:** `gramSocialCore` gains the mentions-filter test; full suite, typecheck and production build green (see PR).
+
 ## December 24, 2026 — Welcome hold, security audit + fixes, Genius: showcase, artist claim, writer's pad (1.76.0)
 
 Martin asked for five things: the welcome-back black fullscreen to stay up longer than ~1s, a backend security check with improvements, more Genius tools, songs showcased on profiles, and claiming your Genius profile on Nexus with releases displayed. Boundaries held: chat look untouched, Gentle Updates stays, seasonal logic untouched, no new secrets/env vars or paid services, and the one migration in this batch is written but NOT applied.

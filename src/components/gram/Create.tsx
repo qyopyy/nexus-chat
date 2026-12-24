@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
-import { toast } from "@/store/app";
+import { toast, useApp } from "@/store/app";
+import Avatar from "@/components/ui/Avatar";
 import { cn } from "@/lib/utils";
 import { createPost, createStory, GRAM_GENRES, GRAM_MOODS, gramHome, mediaKind, uploadMedia, useGram, type GramGenre, type GramMood, type Media } from "@/lib/gram";
 import { can } from "@/lib/privileges";
@@ -15,6 +16,7 @@ const TABS = [
 ] as const;
 
 export default function Create() {
+  const meId = useApp((s) => s.userId);
   const mode = useGram((s) => s.create);
   const remixOf = useGram((s) => s.remixOf);
   const [kind, setKind] = useState<"post" | "short" | "story">("post");
@@ -130,7 +132,7 @@ export default function Create() {
         {!remixOf && (
           <div className="flex gap-1 p-2.5 sm:p-3">
             {TABS.map(([k, l]) => (
-              <button key={k} onClick={() => (setKind(k), setFiles([]))} className={cn("min-h-11 flex-1 rounded-full px-2 py-2 text-sm font-bold", kind === k ? "bg-white text-black" : "bg-hover")}>
+              <button key={k} onClick={() => (setKind(k), setFiles([]))} className={cn("min-h-11 flex-1 rounded-full px-2 py-2 text-sm font-bold", kind === k ? "bg-[#0f1419] text-white" : "bg-hover text-[#536471]")}>
                 {l}
               </button>
             ))}
@@ -167,13 +169,25 @@ export default function Create() {
         )}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4">
+          {/* OG composer: avatar + big borderless text first, media below */}
+          <div className="flex gap-3 pt-1">
+            {meId && <Avatar userId={meId} size={40} plain className="shrink-0" />}
+            <textarea
+              value={caption}
+              onChange={(e) => setCaption(e.target.value)}
+              maxLength={kind === "story" ? 200 : 2200}
+              autoFocus
+              placeholder={kind === "story" ? "Add text (optional)" : "What's happening?"}
+              className="min-h-24 min-w-0 flex-1 resize-none bg-transparent pt-2 text-[17px] outline-none placeholder:text-[#536471]"
+            />
+          </div>
           <input ref={pick} type="file" accept={accept} multiple={multi} hidden onChange={(e) => (choose(e.target.files), (e.target.value = ""))} />
           {files.length === 0 ? (
             <button
               onClick={() => pick.current?.click()}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => (e.preventDefault(), choose(e.dataTransfer.files))}
-              className={cn("grid w-full place-items-center rounded-2xl border-2 border-dashed border-line text-sub hover:border-accent hover:text-txt", kind === "post" ? "aspect-square" : "aspect-[9/14]")}
+              className={cn("mt-2 grid w-full place-items-center rounded-2xl border-2 border-dashed border-line text-sub hover:border-accent hover:text-txt", kind === "post" ? "h-44" : "aspect-[9/14] max-h-[40dvh]")}
             >
               <span className="flex flex-col items-center gap-2">
                 <ImagePlus className="size-12" />
@@ -206,13 +220,6 @@ export default function Create() {
             </div>
           )}
 
-          <textarea
-            value={caption}
-            onChange={(e) => setCaption(e.target.value)}
-            maxLength={kind === "story" ? 200 : 2200}
-            placeholder={kind === "story" ? "Add text (optional)" : "Write a caption… use #tags"}
-            className="mt-3 min-h-20 w-full rounded-xl border border-line bg-transparent px-3 py-2 text-sm outline-none focus:border-accent"
-          />
           <p className="mt-1 text-right text-[11px] text-sub">
             {caption.length}/{kind === "story" ? 200 : 2200}
           </p>
@@ -230,7 +237,7 @@ export default function Create() {
                       if (on) setCaption((c) => c.replace(new RegExp(`\\s*${hash}\\b`, "gi"), "").replace(/\s{2,}/g, " ").trim());
                       else setCaption((c) => `${c.trim()}${c.trim() ? " " : ""}${hash}`.slice(0, 2200));
                     }}
-                    className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold", on ? "bg-accent text-white" : "bg-white/5 text-white/70 hover:bg-white/10")}
+                    className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold", on ? "bg-accent text-white" : "bg-[#eff3f4] text-[#536471] hover:bg-[#e1e8ed]")}
                   >
                     {hash}
                   </button>
@@ -249,7 +256,7 @@ export default function Create() {
                       key={g.id}
                       type="button"
                       onClick={() => setGenre(genre === g.id ? null : g.id)}
-                      className={cn("rounded-full px-3 py-1 text-xs font-semibold", genre === g.id ? "text-black" : "bg-white/5 text-white/70 hover:bg-white/10")}
+                      className={cn("rounded-full px-3 py-1 text-xs font-semibold", genre === g.id ? "text-black" : "bg-[#eff3f4] text-[#536471] hover:bg-[#e1e8ed]")}
                       style={genre === g.id ? { background: g.hue } : undefined}
                       title={`#${g.tag}`}
                     >
@@ -267,7 +274,7 @@ export default function Create() {
                       key={m.id}
                       type="button"
                       onClick={() => setMood(mood === m.id ? null : m.id)}
-                      className={cn("rounded-full px-3 py-1 text-xs font-semibold", mood === m.id ? "text-black" : "bg-white/5 text-white/70 hover:bg-white/10")}
+                      className={cn("rounded-full px-3 py-1 text-xs font-semibold", mood === m.id ? "text-black" : "bg-[#eff3f4] text-[#536471] hover:bg-[#e1e8ed]")}
                       style={mood === m.id ? { background: m.hue } : undefined}
                     >
                       {m.label}
@@ -295,7 +302,7 @@ export default function Create() {
                     onClick={() => setHours(h)}
                     className={cn("rounded-full px-4 py-1.5 font-bold disabled:opacity-40", hours === h ? "bg-accent text-white" : "bg-hover")}
                   >
-                    {h} hours{locked ? " 🔒" : ""}
+                    {h} hours
                   </button>
                 );
               })}
@@ -311,16 +318,13 @@ export default function Create() {
                   onClick={() => setAudience(a)}
                   className={cn("rounded-full px-4 py-1.5 font-bold", audience === a ? (a === "close" ? "bg-emerald-500 text-white" : "bg-accent text-white") : "bg-hover")}
                 >
-                  {a === "public" ? "Everyone" : "💚 Close friends"}
+                  {a === "public" ? "Everyone" : "Close friends"}
                 </button>
               ))}
             </div>
           )}
         </div>
-        <div className="space-y-2 p-4 pb-safe-4">
-          <button disabled={!!busy || !files.length} onClick={() => void share()} className="min-h-12 w-full rounded-full bg-gradient-to-r from-[#ff2bd6] via-[#8b5cff] to-[#00c2ff] py-3 font-black text-white disabled:opacity-50">
-            {busy ?? (kind === "story" ? `Share story · ${hours}h` : kind === "short" ? "Post Short" : remixOf ? "Share remix" : "Share")}
-          </button>
+        <div className="flex items-center gap-2 border-t border-[#eff3f4] p-3 pb-safe-3">
           {kind !== "story" && caption.trim().length > 0 && (
             <button
               type="button"
@@ -330,11 +334,14 @@ export default function Create() {
                 saveDrafts(next);
                 toast("Draft saved on this device — find it in Gram → Stats → Gram Plus", "success");
               }}
-              className="min-h-10 w-full rounded-full bg-white/10 py-2 text-sm font-bold text-white disabled:opacity-50"
+              className="rounded-full border border-[#cfd9de] px-4 py-2 text-sm font-bold transition hover:bg-[#f7f9f9] disabled:opacity-50"
             >
-              Save caption as draft
+              Save draft
             </button>
           )}
+          <button disabled={!!busy || !files.length} onClick={() => void share()} className="ml-auto rounded-full bg-[#1d9bf0] px-6 py-2 text-[15px] font-bold text-white transition hover:bg-[#1a8cd8] disabled:opacity-50">
+            {busy ?? (kind === "story" ? `Share story · ${hours}h` : kind === "short" ? "Post Short" : remixOf ? "Post remix" : "Post")}
+          </button>
         </div>
       </div>
     </div>

@@ -1,10 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extractMentions, mergeGramActivity, threadComments } from "./gramSocialCore.ts";
+import { activityMentionsUser, extractMentions, mergeGramActivity, threadComments } from "./gramSocialCore.ts";
 
 test("mentions are unique and lowercased", () => {
   assert.deepEqual(extractMentions("Hi @Qyopy and @kicsiden, again @qyopy"), ["qyopy", "kicsiden"]);
   assert.deepEqual(extractMentions("no mentions here"), []);
+});
+
+test("mentions tab matches only comments that @mention me", () => {
+  const base = { actorId: "1", postId: "p", createdAt: "2026-12-19T10:00:00Z" };
+  assert.equal(activityMentionsUser({ ...base, id: "a", kind: "comment", text: "love it @Qyopy" }, "qyopy"), true);
+  assert.equal(activityMentionsUser({ ...base, id: "b", kind: "comment", text: "nice one" }, "qyopy"), false);
+  assert.equal(activityMentionsUser({ ...base, id: "c", kind: "like", text: "@qyopy" }, "qyopy"), false);
+  assert.equal(activityMentionsUser({ ...base, id: "d", kind: "comment", text: "@qyopy" }, null), false);
+  assert.equal(activityMentionsUser({ ...base, id: "e", kind: "comment", text: "@qyopy2" }, "qyopy"), false);
 });
 
 test("activity is newest first", () => {

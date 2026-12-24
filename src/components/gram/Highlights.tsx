@@ -57,7 +57,7 @@ export function HighlightsSection({ userId, mine }: { userId: string; mine: bool
         })}
         {mine && (
           <button onClick={() => setManaging(true)} className="flex w-[68px] shrink-0 flex-col items-center gap-1">
-            <span className="grid size-14 place-items-center rounded-full border border-dashed border-white/25 text-sub"><Plus className="size-5" /></span>
+            <span className="grid size-14 place-items-center rounded-full border border-dashed border-[#cfd9de] text-sub"><Plus className="size-5" /></span>
             <span className="w-full truncate text-center text-[11px] text-sub">New</span>
           </button>
         )}
@@ -151,7 +151,7 @@ function HighlightManager({ onClose }: { onClose: () => void }) {
         </div>
         <p className="mt-1 text-xs text-sub">Highlights keep your stories after they expire. Pick stories below to file them into a highlight.</p>
         <div className="mt-3 flex gap-2">
-          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={30} placeholder="New highlight name" className="min-w-0 flex-1 rounded-xl bg-black/25 px-3 py-2 text-sm outline-none" />
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={30} placeholder="New highlight name" className="min-w-0 flex-1 rounded-xl bg-[#eff3f4] px-3 py-2 text-sm outline-none" />
           <button
             className="rounded-full bg-accent px-4 py-2 text-sm font-bold text-white"
             onClick={() => void createHighlight(title).then((h) => { setTitle(""); setTarget(h.id); load(); }).catch((e: Error) => toast(e.message, "error"))}
@@ -210,7 +210,7 @@ export function CloseFriendsCard() {
   useEffect(load, [load]);
   if (!meId) return null;
   return (
-    <div className="mx-4 mt-4 rounded-2xl bg-white/[0.04] p-3">
+    <div className="mx-4 mt-4 rounded-2xl border border-[#e1e8ed] bg-white p-3">
       <button className="flex w-full items-center gap-2 text-left" onClick={() => setOpen((v) => !v)}>
         <span className="text-sm font-bold">💚 Close friends</span>
         <span className="text-xs text-sub">{list.length} on your list — only they see your 💚 stories</span>
@@ -222,7 +222,7 @@ export function CloseFriendsCard() {
           {following.map((id) => {
             const on = list.includes(id);
             return (
-              <div key={id} className="flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-white/5">
+              <div key={id} className="flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-[#f7f9f9]">
                 <Avatar userId={id} size={30} plain />
                 <span className="min-w-0 flex-1 truncate text-sm font-semibold">{profiles[id]?.display_name ?? profiles[id]?.username ?? "…"}</span>
                 <button
