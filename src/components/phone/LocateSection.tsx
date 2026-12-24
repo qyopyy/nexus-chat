@@ -56,33 +56,33 @@ export default function LocateSection({
 
   return (
     <section className="mt-4 rounded-3xl border border-white/10 p-4">
-      <p className="text-[11px] font-semibold tracking-wide text-[#8d8880] uppercase">Locate</p>
+      <p className="text-[11px] font-semibold tracking-wide text-[#8E8E93] uppercase">Locate</p>
       <h2 className="mt-1 font-serif text-2xl">Phone and AirPods</h2>
-      <p className="mt-1 text-xs text-[#8d8880]">
+      <p className="mt-1 text-xs text-[#8E8E93]">
         Ring plays a tone on the phone and asks it for a fresh fix from its location services. On iPhone that is Core Location. This is not Find My, so AirPods do not report a pin of their own. Stamping them saves the phone&apos;s coordinates on that item.
       </p>
-      {note && <p className="mt-2 text-sm text-[#e4a15a]">{note}</p>}
-      <div className="mt-3 rounded-2xl bg-[#141414] px-3 py-3">
+      {note && <p className="mt-2 text-sm text-[#FFB59D]">{note}</p>}
+      <div className="mt-3 rounded-2xl bg-[#26262A] px-3 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-semibold">{device?.label || "Phone"}</p>
-          <span className="text-xs text-[#8d8880]">{device?.share_location ? fixAge(device.loc_at, now) : "Location off"}</span>
+          <span className="text-xs text-[#8E8E93]">{device?.share_location ? fixAge(device.loc_at, now) : "Location off"}</span>
         </div>
         <p className="mt-1 font-mono text-sm">{line || "No coordinates yet. Turn on location sharing in Locator, then ask for a fresh fix."}</p>
         {here && line && (
-          <a className="mt-1 inline-block text-sm text-[#7ee0c6]" href={applePlaceUrl(here.lat, here.lng, device?.label || "Phone")} target="_blank" rel="noreferrer">
+          <a className="mt-1 inline-block text-sm text-[#B7A6FF]" href={applePlaceUrl(here.lat, here.lng, device?.label || "Phone")} target="_blank" rel="noreferrer">
             Open in Apple Maps
           </a>
         )}
         <div className="mt-2 flex flex-wrap gap-2">
           {remote ? (
             <>
-              <button type="button" disabled={!canFind || !device} className="rounded-full bg-[#f4f1ea] px-3 py-1.5 text-sm font-semibold text-[#070709] disabled:opacity-40" onClick={onRing}>Ring</button>
+              <button type="button" disabled={!canFind || !device} className="rounded-full bg-[#FFFFFF] px-3 py-1.5 text-sm font-semibold text-[#000000] disabled:opacity-40" onClick={onRing}>Ring</button>
               <button type="button" disabled={!canFind || !device} className="rounded-full bg-white/10 px-3 py-1.5 text-sm disabled:opacity-40" onClick={onLocate}>Fresh fix</button>
             </>
           ) : (
             <button
               type="button"
-              className="rounded-full bg-[#f4f1ea] px-3 py-1.5 text-sm font-semibold text-[#070709]"
+              className="rounded-full bg-[#FFFFFF] px-3 py-1.5 text-sm font-semibold text-[#000000]"
               onClick={() => void refreshLocationNow().then(() => toast("Fresh fix saved", "success")).catch(() => toast("Location sharing is off, or this browser denied it.", "info"))}
             >
               Read this phone
@@ -94,16 +94,16 @@ export default function LocateSection({
         {[...buds, ...phones].map((item) => {
           const spot = item.lat != null && item.lng != null ? fixLine(item.lat, item.lng, item.accuracy_m) : null;
           return (
-            <li key={item.id} className="rounded-2xl bg-[#141414] px-3 py-3 text-sm">
+            <li key={item.id} className="rounded-2xl bg-[#26262A] px-3 py-3 text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">{item.name}</span>
-                <span className="text-xs text-[#8d8880]">{fixAge(item.seen_at, now)}</span>
+                <span className="text-xs text-[#8E8E93]">{fixAge(item.seen_at, now)}</span>
               </div>
               <p className="mt-1 font-mono text-xs">{spot || "No coordinates saved on this item."}</p>
               {item.lat != null && item.lng != null && (
-                <a className="text-xs text-[#7ee0c6]" href={applePlaceUrl(item.lat, item.lng, item.name)} target="_blank" rel="noreferrer">Apple Maps</a>
+                <a className="text-xs text-[#B7A6FF]" href={applePlaceUrl(item.lat, item.lng, item.name)} target="_blank" rel="noreferrer">Apple Maps</a>
               )}
-              <button type="button" className="ml-3 text-xs text-[#7ee0c6]" onClick={() => void stamp(item).catch((err: Error) => toast(err.message, "error"))}>Stamp with the phone&apos;s fix</button>
+              <button type="button" className="ml-3 text-xs text-[#B7A6FF]" onClick={() => void stamp(item).catch((err: Error) => toast(err.message, "error"))}>Stamp with the phone&apos;s fix</button>
             </li>
           );
         })}

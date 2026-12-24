@@ -1,7 +1,12 @@
 // Nexus Drop, pure helpers (no browser, no network): file kinds, expiry text, friendly errors, batching.
 // Kept dependency-free so it can be unit-tested with plain node.
 
-export const DROP_MAX_BYTES = 100 * 1024 * 1024;
+/** Per-file cap for cloud drops. The bucket nominally allows 100 MB, but the
+ *  storage plan's live per-object ceiling is 50 MB (storageLimit.ts:
+ *  LIVE_STORAGE_OBJECT_MAX) — anything larger was rejected by the server
+ *  mid-upload, so the honest cap is 50 MB, enforced before a byte is sent.
+ *  (Local device-to-device Drop has its own, larger limits.) */
+export const DROP_MAX_BYTES = 50 * 1024 * 1024;
 export const DROP_MAX_FILES = 12;
 
 export type DropKind = "image" | "video" | "audio" | "pdf" | "archive" | "doc" | "file";
@@ -63,7 +68,7 @@ export function friendlyDropError(input: unknown): string {
   if (!raw) return "Something went wrong. Try again.";
   if (m.includes("not found") || m.includes("object not found") || m.includes("404")) return "The sender removed this file or it expired.";
   if (m.includes("expired") || m.includes("pending, unexpired")) return "This drop has expired. Ask them to send it again.";
-  if (m.includes("exceeded") || m.includes("too large") || m.includes("413") || m.includes("100 mb")) return "That file is over the 100 MB limit.";
+  if (m.includes("exceeded") || m.includes("too large") || m.includes("413") || m.includes("100 mb") || m.includes("50 mb")) return "That file is over the 50 MB limit.";
   if (m.includes("network") || m.includes("failed to fetch") || m.includes("load failed") || m.includes("timed out")) return "Connection problem. Check your network and retry.";
   if (m.includes("no nexus user")) return "No Nexus user with that username.";
   if (m.includes("jwt") || m.includes("sign in")) return "Sign in again, then retry.";
@@ -79,7 +84,7 @@ export function planBatch(files: ReadonlyArray<{ name: string; size: number }>, 
   const rejected: Rejected[] = [];
   files.forEach((f, i) => {
     if (!f.size || f.size <= 0) rejected.push({ name: f.name, reason: "empty file" });
-    else if (f.size > DROP_MAX_BYTES) rejected.push({ name: f.name, reason: "over 100 MB" });
+    else if (f.size > DROP_MAX_BYTES) rejected.push({ name: f.name, reason: "over 50 MB" });
     else if (ok.length >= max) rejected.push({ name: f.name, reason: `only ${max} files at a time` });
     else ok.push(i);
   });
@@ -89,6 +94,20 @@ export function planBatch(files: ReadonlyArray<{ name: string; size: number }>, 
 /** Clean "@Name " into the stored username form. */
 export function cleanUsername(v: string): string {
   return v.trim().replace(/^@+/, "").replace(/\s+/g, "").slice(0, 40);
+}
+
+/** "3.2 MB/s" — empty when there is no honest rate to show. */
+export function formatRate(bytesPerSec: number | undefined): string {
+  if (!bytesPerSec || !Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return "";
+  return `${fmtSize(Math.round(bytesPerSec))}/s`;
+}
+
+/** "~12 sec left", "~2 min left" for the bytes remaining at the current rate. */
+export function etaText(remainingBytes: number, bytesPerSec: number | undefined): string {
+  if (!bytesPerSec || !Number.isFinite(bytesPerSec) || bytesPerSec <= 0 || remainingBytes <= 0) return "";
+  const sec = remainingBytes / bytesPerSec;
+  if (sec < 45) return `~${Math.max(1, Math.round(sec))} sec left`;
+  return `~${Math.round(sec / 60)} min left`;
 }
 
 /** Overall percent across a batch (each item: 0..1). */

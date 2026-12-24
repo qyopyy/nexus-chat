@@ -1,8 +1,10 @@
 "use client";
 
 import { supabase, errorText } from "./supabase";
-import { xhrStorageUpload } from "./storageUpload";
+import { resumableStorageUpload, xhrStorageUpload } from "./storageUpload";
 import { scanUpload } from "./malwareGuard";
+import { LIVE_STORAGE_OBJECT_MAX, storageCapMessage } from "./storageLimit";
+import { sha256HexOfBlob } from "./sha256";
 import { useApp } from "@/store/app";
 import { thisDeviceId } from "./handset";
 
@@ -18,28 +20,45 @@ export type NexusDrop = {
   created_at: string;
   expires_at: string;
   claimed_at: string | null;
+  /** Sender-computed SHA-256 of the file, when the column exists (migration pending). */
+  sha256?: string | null;
 };
 
-const MAX = 100 * 1024 * 1024;
+/** The live ceiling is the storage plan's per-object limit (50 MB on this
+ *  project), not the bucket's nominal 100 MB — see storageLimit.ts. Anything
+ *  bigger is rejected up front instead of dying mid-upload with a 413. */
+const MAX = LIVE_STORAGE_OBJECT_MAX;
+/** Files above this size upload resumably (TUS): an interrupted upload
+ *  continues from the last whole chunk instead of starting over. */
+const RESUMABLE_OVER = 6 * 1024 * 1024;
 
 export type SendDropOpts = {
   /** 0..1 while the file uploads. */
   onProgress?: (ratio: number) => void;
   /** Cancel an upload in flight. Nothing is sent and nothing is left in storage. */
   signal?: AbortSignal;
+  /** Reuse this storage path (the drop queue does, so a retried item resumes
+   *  its own partial upload instead of orphaning a fresh object). */
+  path?: string;
 };
 
 const isAbort = (error: unknown) => (error as { name?: string } | null)?.name === "AbortError";
 const isNetwork = (error: unknown) => /network error|timed out|failed to fetch|load failed/i.test(error instanceof Error ? error.message : "");
 
 export async function sendDrop(input: File, toUsername?: string, opts: SendDropOpts = {}) {
-  const { ensureMp4 } = await import("./compressMedia");
-  const file = await ensureMp4(input);
+  // A drop is a file transfer, not a chat attachment: the original bytes go
+  // up untouched. (Chat's ensureMp4 transcode for inline playback must never
+  // run here — it silently re-encoded every MOV/HEVC video it touched.)
+  const file = input;
   const me = useApp.getState().userId;
   if (!me) throw new Error("Sign in required");
-  if (file.size <= 0 || file.size > MAX) throw new Error("Drops are limited to 100 MB");
+  if (file.size <= 0 || file.size > MAX) throw new Error(storageCapMessage(file.size));
   const scan = await scanUpload(file, { fileName: file.name, context: "any" });
   if (!scan.ok) throw new Error(scan.reason);
+  // The receiver verifies the download against this hash (when the sha256
+  // column is live). Hashing never blocks a send: a failure just means this
+  // drop travels unverified.
+  const sha256 = await sha256HexOfBlob(file).catch(() => null);
   let to = me;
   const name = toUsername?.trim().replace(/^@/, "");
   if (name) {
@@ -49,8 +68,11 @@ export async function sendDrop(input: File, toUsername?: string, opts: SendDropO
     to = found.data.id as string;
   }
   const safe = file.name.replace(/[^\w.\- ]+/g, "_").slice(0, 120) || "drop";
-  const path = `${me}/${crypto.randomUUID()}-${safe}`;
-  const upload = () => xhrStorageUpload({ bucket: "nexus-drops", path, blob: file, contentType: file.type || "application/octet-stream", onProgress: opts.onProgress, signal: opts.signal });
+  const path = opts.path ?? `${me}/${crypto.randomUUID()}-${safe}`;
+  const uploadOpts = { bucket: "nexus-drops", path, blob: file, contentType: file.type || "application/octet-stream", onProgress: opts.onProgress, signal: opts.signal };
+  const upload = () => (file.size > RESUMABLE_OVER
+    ? resumableStorageUpload({ ...uploadOpts, upsert: true })
+    : xhrStorageUpload(uploadOpts));
   try {
     await upload();
   } catch (error) {
@@ -58,12 +80,14 @@ export async function sendDrop(input: File, toUsername?: string, opts: SendDropO
       await supabase.storage.from("nexus-drops").remove([path]).catch(() => undefined);
       throw error;
     }
-    // One automatic retry for a flaky connection (the partial object is replaced; the path is ours alone).
+    // One automatic retry for a flaky connection. A resumable upload picks up
+    // at its last whole chunk (same path, upsert); a small XHR upload starts
+    // over after its partial object is removed.
     if (!isNetwork(error)) throw error;
-    await supabase.storage.from("nexus-drops").remove([path]).catch(() => undefined);
+    if (file.size <= RESUMABLE_OVER) await supabase.storage.from("nexus-drops").remove([path]).catch(() => undefined);
     await upload();
   }
-  const { error } = await supabase.from("nexus_drops").insert({
+  const row = {
     from_user: me,
     to_user: to,
     from_device: thisDeviceId(),
@@ -71,7 +95,14 @@ export async function sendDrop(input: File, toUsername?: string, opts: SendDropO
     path,
     mime: file.type || null,
     bytes: file.size,
-  });
+  };
+  // The sha256 column arrives with a migration that is written but not yet
+  // applied; until it lands, the insert simply omits the field. (The cast
+  // bridges the generated types, which learn the column when it exists.)
+  let { error } = await supabase.from("nexus_drops").insert(sha256 ? ({ ...row, sha256 } as typeof row) : row);
+  if (error && sha256 && /sha256/.test(error.message ?? "")) {
+    ({ error } = await supabase.from("nexus_drops").insert(row));
+  }
   if (error) {
     await supabase.storage.from("nexus-drops").remove([path]);
     throw new Error(errorText(error));

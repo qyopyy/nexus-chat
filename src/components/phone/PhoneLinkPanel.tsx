@@ -11,6 +11,7 @@ import { isPhoneDevice, platformLabel, thisDeviceId, type Handset } from "@/lib/
 import { deviceHistory, myDevices, setDeviceFlags } from "@/lib/locator";
 import { freshIso } from "@/lib/syncMath";
 import DropCenter from "@/components/share/DropCenter";
+import Button from "@/components/ui/Button";
 import { enqueue } from "@/lib/dropHub";
 import {
   DEFAULT_GRANT,
@@ -138,19 +139,19 @@ export default function PhoneLinkPanel() {
   const player = useAcetatePlayer.getState();
 
   return (
-    <div className="h-full overflow-y-auto bg-[#070709] text-[#f4f1ea]">
+    <div className="link-scope h-full overflow-y-auto bg-black text-white" data-link-theme="vibely">
       <main className="mx-auto max-w-5xl px-5 py-8 pb-24">
         <div className="flex items-center justify-between gap-3">
-          <Link href="/" className="text-sm text-[#8d8880]">Nexus</Link>
+          <Link href="/" className="text-sm text-[#8E8E93]">Nexus</Link>
           <Link href="/phone/permissions" className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold">Permissions</Link>
         </div>
-        <p className="mt-4 text-[11px] font-semibold tracking-[0.22em] text-[#7ee0c6] uppercase">Phone Link</p>
-        <h1 className="mt-1 font-serif text-4xl">Your phone, from this computer</h1>
-        <p className="mt-2 max-w-2xl text-sm text-[#a39e96]">
+        <p className="mt-4 text-[11px] font-semibold tracking-[0.22em] text-[#7C5CFF] uppercase">Phone Link</p>
+        <h1 className="mt-1 text-4xl font-bold tracking-tight">Your phone, from this computer</h1>
+        <p className="mt-2 max-w-2xl text-sm text-[#A7A7AD]">
           Owner-only and opt-in. This is not screen mirroring, SMS, iMessage, call logs, or iCloud. The installed Nexus app can ring, open links, and take files you choose while it is open or backgrounded. Safari on iPhone updates only while the tab is open, hides the battery percentage, and cannot toggle the flashlight. Photos, screenshots, clipboard reads, and sign-out wait for a tap on the phone. Nothing is captured silently.
         </p>
-        {!flagsOn && <p className="mt-3 rounded-2xl bg-[#3a2418] px-4 py-3 text-sm text-[#e4a15a]">Phone Link is turned off by an admin.</p>}
-        {refreshError && <p role="alert" className="mt-3 rounded-2xl bg-[#3a2418] px-4 py-3 text-sm text-[#e4a15a]">{refreshError} <button type="button" className="ml-2 underline" onClick={() => void refresh()}>Retry</button></p>}
+        {!flagsOn && <p className="mt-3 rounded-2xl bg-[rgba(255,138,76,.13)] px-4 py-3 text-sm text-[#FFB59D]">Phone Link is turned off by an admin.</p>}
+        {refreshError && <p role="alert" className="mt-3 rounded-2xl bg-[rgba(255,138,76,.13)] px-4 py-3 text-sm text-[#FFB59D]">{refreshError} <button type="button" className="ml-2 underline" onClick={() => void refresh()}>Retry</button></p>}
         {featureFlags().phone_link === false ? null : null}
 
         <ApproveDevice />
@@ -164,12 +165,12 @@ export default function PhoneLinkPanel() {
             {rows.filter((row) => row.kind === "phone" || row.device_id === mine).map((row) => {
               const live = freshIso(row.last_seen, 90_000);
               return (
-                <button key={row.device_id} type="button" onClick={() => setPicked(row.device_id)} className={`w-full rounded-3xl border px-4 py-3 text-left ${picked === row.device_id ? "border-[#7ee0c6] bg-[#101614]" : "border-white/10 bg-[#121212]"}`}>
+                <button key={row.device_id} type="button" onClick={() => setPicked(row.device_id)} className={`w-full rounded-3xl border px-4 py-3 text-left ${picked === row.device_id ? "border-[#7C5CFF] bg-[rgba(124,92,255,.10)]" : "border-white/10 bg-[#1C1C1E]"}`}>
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold">{row.label}{row.device_id === mine ? " · this device" : ""}</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${live ? "bg-[#143028] text-[#7ee0c6]" : "bg-white/10 text-[#8d8880]"}`}>{live ? "Online" : "Offline"}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${live ? "bg-[rgba(124,92,255,.18)] text-[#B7A6FF]" : "bg-white/10 text-[#8E8E93]"}`}>{live ? "Online" : "Offline"}</span>
                   </div>
-                  <p className="mt-1 text-xs text-[#8d8880]">
+                  <p className="mt-1 text-xs text-[#8E8E93]">
                     {platformLabel(row.platform)}{row.model ? ` · ${row.model}` : ""}
                     {row.battery != null ? ` · ${row.battery}%${row.charging ? " charging" : ""}${!live && row.bg_seen && Date.now() - Date.parse(row.bg_seen) < 6 * 3600_000 ? ` (${Math.max(1, Math.round((Date.now() - Date.parse(row.bg_seen)) / 60000))} min ago, app asleep)` : ""}` : " · battery hidden"}
                     {row.control_enabled ? " · control on" : " · control off"}
@@ -179,11 +180,11 @@ export default function PhoneLinkPanel() {
                 </button>
               );
             })}
-            {rows.length === 0 && <p className="rounded-3xl bg-[#141414] px-4 py-6 text-sm text-[#8d8880]">Sign in on the Nexus app, then open Phone Link there and allow this computer.</p>}
+            {rows.length === 0 && <p className="rounded-3xl bg-[#26262A] px-4 py-6 text-sm text-[#8E8E93]">Sign in on the Nexus app, then open Phone Link there and allow this computer.</p>}
           </section>
 
           <section
-            className={`rounded-3xl border p-4 ${dragging ? "border-[#7ee0c6]" : "border-white/10"}`}
+            className={`rounded-3xl border p-4 ${dragging ? "border-[#7C5CFF]" : "border-white/10"}`}
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => {
@@ -194,7 +195,7 @@ export default function PhoneLinkPanel() {
             }}
           >
             {phone && (
-              <label className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-[#141414] px-4 py-3 text-sm">
+              <label className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-[#26262A] px-4 py-3 text-sm">
                 <span>Allow my signed-in computers to control this phone</span>
                 <input type="checkbox" checked={!!self?.control_enabled} onChange={(e) => void setControlEnabled(e.target.checked).then(refresh).catch((err: Error) => toast(err.message, "error"))} />
               </label>
@@ -204,15 +205,15 @@ export default function PhoneLinkPanel() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-semibold">{online ? "Connected" : "Not answering"}</p>
-                    <p className="text-xs text-[#8d8880]">{online ? "Nexus is open on the phone, or the installed app is backgrounded." : `Last seen ${new Date(device.last_seen).toLocaleString()}. Reconnect sends a wake-up notification: tap it on the phone and the waiting command runs.`}</p>
+                    <p className="text-xs text-[#8E8E93]">{online ? "Nexus is open on the phone, or the installed app is backgrounded." : `Last seen ${new Date(device.last_seen).toLocaleString()}. Reconnect sends a wake-up notification: tap it on the phone and the waiting command runs.`}</p>
                   </div>
-                  <button type="button" className="rounded-full bg-[#f4f1ea] px-3 py-1.5 text-sm font-semibold text-[#070709]" onClick={() => act("ping")}>Reconnect</button>
+                  <Button size="sm" onClick={() => act("ping")}>Reconnect</Button>
                 </div>
-                {ping && <p className="text-xs text-[#8d8880]">Last check: {ping.status === "done" ? "the phone answered" : ping.status === "pending" ? "waiting for the phone" : "the phone did not answer"}.</p>}
-                {!device.control_enabled && <p className="text-sm text-[#e4a15a]">Phone Link is off on that phone. Open Nexus there once (it switches on by itself), or turn it on under Phone Link. Commands wait until it is on.</p>}
+                {ping && <p className="text-xs text-[#8E8E93]">Last check: {ping.status === "done" ? "the phone answered" : ping.status === "pending" ? "waiting for the phone" : "the phone did not answer"}.</p>}
+                {!device.control_enabled && <p className="text-sm text-[#FFB59D]">Phone Link is off on that phone. Open Nexus there once (it switches on by itself), or turn it on under Phone Link. Commands wait until it is on.</p>}
 
                 <div>
-                  <p className="text-[11px] font-semibold tracking-wide text-[#8d8880] uppercase">Quick actions</p>
+                  <p className="text-[11px] font-semibold tracking-wide text-[#8E8E93] uppercase">Quick actions</p>
                   <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <Quick label="Ring" onClick={() => act("ring")} disabled={!rules.find} />
                     <Quick label="Vibrate" onClick={() => act("vibrate")} disabled={!rules.find} />
@@ -227,22 +228,22 @@ export default function PhoneLinkPanel() {
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Card title="Find">
-                    <p className="text-xs text-[#8d8880]">Ring flashes the screen and plays a tone for 30 seconds. iOS Safari may ignore vibrate and the flashlight. The installed Android app can use both when Nexus is open.</p>
+                    <p className="text-xs text-[#8E8E93]">Ring flashes the screen and plays a tone for 30 seconds. iOS Safari may ignore vibrate and the flashlight. The installed Android app can use both when Nexus is open.</p>
                     {device.share_location && device.lat != null && device.lng != null && (
                       <p className="mt-2 font-mono text-sm">{fixLine(device.lat, device.lng, device.accuracy_m ?? null)}</p>
                     )}
                     {device.share_location && device.lat != null && device.lng != null && (
-                      <a className="mt-2 inline-block text-sm text-[#7ee0c6]" href={`https://maps.apple.com/?ll=${device.lat},${device.lng}&q=${encodeURIComponent(device.label)}`} target="_blank" rel="noreferrer">Open in Apple Maps</a>
+                      <a className="mt-2 inline-block text-sm text-[#B7A6FF]" href={`https://maps.apple.com/?ll=${device.lat},${device.lng}&q=${encodeURIComponent(device.label)}`} target="_blank" rel="noreferrer">Open in Apple Maps</a>
                     )}
-                    {!device.share_location && <p className="mt-2 text-xs text-[#8d8880]">Location is off on that phone. Phone Link does not turn it on by itself.</p>}
+                    {!device.share_location && <p className="mt-2 text-xs text-[#8E8E93]">Location is off on that phone. Phone Link does not turn it on by itself.</p>}
                     <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void setDeviceFlags(device.device_id, { lost: true, lost_message: lostNote || null }).then(() => toast("Marked lost", "success")).catch((err: Error) => toast(err.message, "error")); }}>
-                      <input value={lostNote} onChange={(e) => setLostNote(e.target.value)} placeholder="Lost-phone message" className="min-w-0 flex-1 rounded-xl bg-[#141414] px-3 py-2 text-sm outline-none" />
+                      <input value={lostNote} onChange={(e) => setLostNote(e.target.value)} placeholder="Lost-phone message" className="min-w-0 flex-1 rounded-xl bg-[#26262A] px-3 py-2 text-sm outline-none" />
                       <button className="rounded-full bg-white/10 px-3 text-sm">Mark lost</button>
                     </form>
-                    {device.lost && <button type="button" className="mt-2 text-xs text-[#7ee0c6]" onClick={() => void setDeviceFlags(device.device_id, { lost: false }).then(refresh)}>Clear lost mode</button>}
+                    {device.lost && <button type="button" className="mt-2 text-xs text-[#B7A6FF]" onClick={() => void setDeviceFlags(device.device_id, { lost: false }).then(refresh)}>Clear lost mode</button>}
                   </Card>
                   <Card title="Acetate on the phone">
-                    <p className="text-xs text-[#8d8880]">Play, seek, sleep, and crossfade change Acetate in Nexus. They do not change the system volume. This computer's player is at {Math.round(player.volume * 100)}%.</p>
+                    <p className="text-xs text-[#8E8E93]">Play, seek, sleep, and crossfade change Acetate in Nexus. They do not change the system volume. This computer's player is at {Math.round(player.volume * 100)}%.</p>
                     <div className="mt-2 flex flex-wrap gap-2 text-sm">
                       <button type="button" className="rounded-full bg-white/10 px-3 py-1" onClick={() => act("volume", { delta: -0.1 })}>Quieter</button>
                       <button type="button" className="rounded-full bg-white/10 px-3 py-1" onClick={() => act("volume", { delta: 0.1 })}>Louder</button>
@@ -256,9 +257,9 @@ export default function PhoneLinkPanel() {
                 <LocateSection device={device} remote canFind={!!rules.find && flagsOn} onRing={() => act("ring")} onLocate={() => act("locate")} />
 
                 <Card title="More phone actions">
-                  <p className="text-xs text-[#8d8880]">These run while Nexus is open or backgrounded on the phone. iOS Safari may ignore speech, vibration and keeping the screen awake.</p>
+                  <p className="text-xs text-[#8E8E93]">These run while Nexus is open or backgrounded on the phone. iOS Safari may ignore speech, vibration and keeping the screen awake.</p>
                   <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!shout.trim()) return; act("message", { text: shout }); setShout(""); }}>
-                    <input value={shout} onChange={(e) => setShout(e.target.value)} maxLength={240} placeholder="Message to show full-screen" aria-label="Message to show full-screen on the phone" className="min-w-0 flex-1 rounded-xl bg-[#141414] px-3 py-2 text-sm outline-none" />
+                    <input value={shout} onChange={(e) => setShout(e.target.value)} maxLength={240} placeholder="Message to show full-screen" aria-label="Message to show full-screen on the phone" className="min-w-0 flex-1 rounded-xl bg-[#26262A] px-3 py-2 text-sm outline-none" />
                     <button className="rounded-full bg-white/10 px-3 text-sm" disabled={!rules.chats}>Show</button>
                     <button type="button" className="rounded-full bg-white/10 px-3 text-sm" disabled={!rules.find || !shout.trim()} onClick={() => { act("speak", { text: shout }); setShout(""); }}>Speak</button>
                   </form>
@@ -268,8 +269,8 @@ export default function PhoneLinkPanel() {
                     ))}
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                    <label htmlFor="phone-timer-min" className="text-xs text-[#8d8880]">Timer</label>
-                    <select id="phone-timer-min" value={timerMin} onChange={(e) => setTimerMin(Number(e.target.value))} className="rounded-lg bg-[#141414] px-2 py-1">
+                    <label htmlFor="phone-timer-min" className="text-xs text-[#8E8E93]">Timer</label>
+                    <select id="phone-timer-min" value={timerMin} onChange={(e) => setTimerMin(Number(e.target.value))} className="rounded-lg bg-[#26262A] px-2 py-1">
                       {[1, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
                     </select>
                     <button type="button" className="rounded-full bg-white/10 px-3 py-1" disabled={!rules.find} onClick={() => act("timer", { minutes: timerMin })}>Start</button>
@@ -286,32 +287,32 @@ export default function PhoneLinkPanel() {
 
                 <Card title="Clipboard">
                   <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!rules.clipboard) return; act("clipboard", { text: clip }); setClip(""); }}>
-                    <input value={clip} onChange={(e) => setClip(e.target.value)} placeholder="Text for the phone clipboard" className="min-w-0 flex-1 rounded-xl bg-[#141414] px-3 py-2 text-sm outline-none" />
+                    <input value={clip} onChange={(e) => setClip(e.target.value)} placeholder="Text for the phone clipboard" className="min-w-0 flex-1 rounded-xl bg-[#26262A] px-3 py-2 text-sm outline-none" />
                     <button className="rounded-full bg-white/10 px-3 text-sm" disabled={!rules.clipboard}>Send</button>
                   </form>
-                  <button type="button" className="mt-2 text-xs text-[#7ee0c6]" disabled={!rules.clipboard} onClick={() => act("clipboard_pull")}>Ask the phone for its clipboard</button>
-                  <p className="mt-1 text-[11px] text-[#8d8880]">The phone must confirm a read. iOS will not hand over the clipboard silently.</p>
+                  <button type="button" className="mt-2 text-xs text-[#B7A6FF]" disabled={!rules.clipboard} onClick={() => act("clipboard_pull")}>Ask the phone for its clipboard</button>
+                  <p className="mt-1 text-[11px] text-[#8E8E93]">The phone must confirm a read. iOS will not hand over the clipboard silently.</p>
                 </Card>
 
                 <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); act("note", { text: note }); setNote(""); }}>
-                  <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the phone" className="min-w-0 flex-1 rounded-xl bg-[#141414] px-3 py-2 text-sm outline-none" />
+                  <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the phone" className="min-w-0 flex-1 rounded-xl bg-[#26262A] px-3 py-2 text-sm outline-none" />
                   <button className="rounded-full bg-white/10 px-3 text-sm">Send</button>
                 </form>
                 <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); act("open_url", { url: link }); setLink(""); }}>
-                  <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https:// link or a Nexus page" className="min-w-0 flex-1 rounded-xl bg-[#141414] px-3 py-2 text-sm outline-none" />
+                  <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https:// link or a Nexus page" className="min-w-0 flex-1 rounded-xl bg-[#26262A] px-3 py-2 text-sm outline-none" />
                   <button className="rounded-full bg-white/10 px-3 text-sm">Open</button>
                 </form>
 
                 <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <label className="text-xs text-[#8d8880]">Focus for</label>
-                  <select value={focusMin} onChange={(e) => setFocusMin(Number(e.target.value))} className="rounded-full bg-[#141414] px-3 py-1 text-sm">
+                  <label className="text-xs text-[#8E8E93]">Focus for</label>
+                  <select value={focusMin} onChange={(e) => setFocusMin(Number(e.target.value))} className="rounded-full bg-[#26262A] px-3 py-1 text-sm">
                     <option value={30}>30 min</option>
                     <option value={60}>1 hour</option>
                     <option value={480}>8 hours</option>
                   </select>
-                  <button type="button" className="text-xs text-[#8d8880]" onClick={() => device && void setDeviceFocus(device.device_id, 0).then(() => toast("Focus cleared", "success")).catch((e: Error) => toast(e.message, "error"))}>Clear focus</button>
+                  <button type="button" className="text-xs text-[#8E8E93]" onClick={() => device && void setDeviceFocus(device.device_id, 0).then(() => toast("Focus cleared", "success")).catch((e: Error) => toast(e.message, "error"))}>Clear focus</button>
                 </div>
-                <p className="text-[11px] text-[#8d8880]">Focus silences Nexus notifications on that phone. It does not change iOS Focus or the system Do Not Disturb switch.</p>
+                <p className="text-[11px] text-[#8E8E93]">Focus silences Nexus notifications on that phone. It does not change iOS Focus or the system Do Not Disturb switch.</p>
 
                 <div className="flex flex-wrap gap-2 text-sm">
                   <button type="button" className="rounded-full bg-white/10 px-3 py-1" onClick={() => act("camera")}>Ask for a photo</button>
@@ -320,7 +321,7 @@ export default function PhoneLinkPanel() {
                   <button type="button" className="rounded-full bg-white/10 px-3 py-1" onClick={() => act("voice")}>Ask for a voice memo</button>
                   <button type="button" className="rounded-full bg-white/10 px-3 py-1" onClick={() => { if (window.confirm("Ask this phone to sign out of Nexus?")) act("sign_out"); }}>Ask to sign out</button>
                 </div>
-                <p className="text-[11px] text-[#8d8880]">Screenshot means the person on the phone takes one and picks the image. Gallery means they pick photos. Neither reads the camera roll by itself. Turn screenshot and gallery on in Permissions first.</p>
+                <p className="text-[11px] text-[#8E8E93]">Screenshot means the person on the phone takes one and picks the image. Gallery means they pick photos. Neither reads the camera roll by itself. Turn screenshot and gallery on in Permissions first.</p>
 
                 <form className="text-sm" onSubmit={(e) => {
                   e.preventDefault();
@@ -330,8 +331,8 @@ export default function PhoneLinkPanel() {
                   e.currentTarget.reset();
                 }}>
                   <input name="file" type="file" multiple className="text-xs" disabled={!rules.files} />
-                  <button className="ml-2 rounded-full bg-[#f4f1ea] px-3 py-1 font-semibold text-[#070709]" disabled={!rules.files}>Send files</button>
-                  <p className="mt-1 text-[11px] text-[#8d8880]">Drop files anywhere on this card. Drops are limited to 100 MB and show up on your other signed-in screens.</p>
+                  <Button size="sm" className="ml-2" disabled={!rules.files}>Send files</Button>
+                  <p className="mt-1 text-[11px] text-[#8E8E93]">Drop files anywhere on this card. Drops are limited to 50 MB and show up on your other signed-in screens.</p>
                 </form>
               </div>
             )}
@@ -339,9 +340,9 @@ export default function PhoneLinkPanel() {
             {phone && self && <LocateSection device={self} remote={false} canFind onRing={() => undefined} onLocate={() => undefined} />}
             {phone && (
               <div className="mt-4 space-y-3">
-                <h2 className="font-serif text-2xl">From this phone</h2>
+                <h2 className="text-2xl font-semibold tracking-tight">From this phone</h2>
                 <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void sendToComputers("clipboard", clip).then(() => setClip("")).catch((err: Error) => toast(err.message, "error")); }}>
-                  <input value={clip} onChange={(e) => setClip(e.target.value)} placeholder="Send clipboard text to your computer" className="min-w-0 flex-1 rounded-xl bg-[#141414] px-3 py-2 text-sm outline-none" />
+                  <input value={clip} onChange={(e) => setClip(e.target.value)} placeholder="Send clipboard text to your computer" className="min-w-0 flex-1 rounded-xl bg-[#26262A] px-3 py-2 text-sm outline-none" />
                   <button className="rounded-full bg-white/10 px-3 text-sm">Send</button>
                 </form>
                 <form className="space-y-2 text-sm" onSubmit={(e) => {
@@ -355,10 +356,10 @@ export default function PhoneLinkPanel() {
                   };
                   void task().then(() => { toast("Sent to your computer", "success"); form.reset(); }).catch((err: Error) => toast(err.message, "error"));
                 }}>
-                  <input name="share" placeholder="Share text or a link to your computer" className="w-full rounded-xl bg-[#141414] px-3 py-2 text-sm outline-none" />
+                  <input name="share" placeholder="Share text or a link to your computer" className="w-full rounded-xl bg-[#26262A] px-3 py-2 text-sm outline-none" />
                   <input name="file" type="file" accept="image/*,*/*" className="text-xs" />
-                  <button className="rounded-full bg-[#f4f1ea] px-3 py-1 font-semibold text-[#070709]">Share to my computer</button>
-                  <p className="text-[11px] text-[#8d8880]">This is the in-app share. Nexus is not an iOS share extension, so the system share sheet of other apps cannot target it. You pick the file. The camera roll is not read in the background.</p>
+                  <Button size="sm">Share to my computer</Button>
+                  <p className="text-[11px] text-[#8E8E93]">This is the in-app share. Nexus is not an iOS share extension, so the system share sheet of other apps cannot target it. You pick the file. The camera roll is not read in the background.</p>
                 </form>
               </div>
             )}
@@ -369,46 +370,46 @@ export default function PhoneLinkPanel() {
           <Card title="Clipboard history">
             <ul className="space-y-2 text-sm">
               {clips.map((row) => (
-                <li key={row.id} className="rounded-2xl bg-[#141414] px-3 py-2">
-                  <div className="text-[10px] tracking-wide text-[#7ee0c6] uppercase">{row.direction === "to_phone" ? "To phone" : "From phone"}</div>
+                <li key={row.id} className="rounded-2xl bg-[#26262A] px-3 py-2">
+                  <div className="text-[10px] tracking-wide text-[#B7A6FF] uppercase">{row.direction === "to_phone" ? "To phone" : "From phone"}</div>
                   <p className="whitespace-pre-wrap">{row.body}</p>
-                  <button type="button" className="text-xs text-[#8d8880]" onClick={() => void navigator.clipboard.writeText(row.body).then(() => toast("Copied", "success"))}>Copy</button>
+                  <button type="button" className="text-xs text-[#8E8E93]" onClick={() => void navigator.clipboard.writeText(row.body).then(() => toast("Copied", "success"))}>Copy</button>
                 </li>
               ))}
-              {clips.length === 0 && <p className="text-sm text-[#8d8880]">Nothing copied between your devices yet.</p>}
+              {clips.length === 0 && <p className="text-sm text-[#8E8E93]">Nothing copied between your devices yet.</p>}
             </ul>
           </Card>
           <Card title="From your phone">
             <ul className="space-y-2 text-sm">
               {inbox.map((row) => (
-                <li key={row.id} className="rounded-2xl bg-[#141414] px-3 py-2">
-                  <div className="text-[10px] tracking-wide text-[#7ee0c6] uppercase">{row.kind}</div>
-                  {row.kind === "link" ? <a href={row.body} className="break-all text-[#7ee0c6]" target="_blank" rel="noreferrer">{row.body}</a> : <p className="whitespace-pre-wrap">{row.body}</p>}
-                  <button type="button" className="text-xs text-[#8d8880]" onClick={() => void navigator.clipboard.writeText(row.body).then(() => saveClipboard("to_computer", row.body))}>Copy</button>
+                <li key={row.id} className="rounded-2xl bg-[#26262A] px-3 py-2">
+                  <div className="text-[10px] tracking-wide text-[#B7A6FF] uppercase">{row.kind}</div>
+                  {row.kind === "link" ? <a href={row.body} className="break-all text-[#B7A6FF]" target="_blank" rel="noreferrer">{row.body}</a> : <p className="whitespace-pre-wrap">{row.body}</p>}
+                  <button type="button" className="text-xs text-[#8E8E93]" onClick={() => void navigator.clipboard.writeText(row.body).then(() => saveClipboard("to_computer", row.body))}>Copy</button>
                 </li>
               ))}
-              {inbox.length === 0 && <p className="text-sm text-[#8d8880]">Notes, links, and shares from the phone land here.</p>}
+              {inbox.length === 0 && <p className="text-sm text-[#8E8E93]">Notes, links, and shares from the phone land here.</p>}
             </ul>
           </Card>
         </section>
 
         <section className="mt-4">
           <Card title="Reply to Nexus chats">
-            <p className="text-xs text-[#8d8880]">These are Nexus messages, not the iOS notification shade. A reply is sent in the chat, so it shows on the phone the same way any other message does.</p>
-            {!rules.chats && <p className="mt-2 text-sm text-[#e4a15a]">Chat reply is off for the selected phone.</p>}
+            <p className="text-xs text-[#8E8E93]">These are Nexus messages, not the iOS notification shade. A reply is sent in the chat, so it shows on the phone the same way any other message does.</p>
+            {!rules.chats && <p className="mt-2 text-sm text-[#FFB59D]">Chat reply is off for the selected phone.</p>}
             <ul className="mt-2 space-y-2 text-sm">
               {notices.slice(0, 8).map((row) => (
-                <li key={row.id} className="rounded-2xl bg-[#141414] px-3 py-2">
+                <li key={row.id} className="rounded-2xl bg-[#26262A] px-3 py-2">
                   <div className="font-semibold">{row.title}</div>
-                  <p className="text-[#a39e96]">{row.body}</p>
+                  <p className="text-[#A7A7AD]">{row.body}</p>
                   {row.href?.includes("conv=") && (
-                    <button type="button" className="text-xs text-[#7ee0c6]" onClick={() => { setChatId(new URL(row.href || "/", "https://nexusproject.cc").searchParams.get("conv")); void markNoticeSeen(row.id); }}>Reply to this</button>
+                    <button type="button" className="text-xs text-[#B7A6FF]" onClick={() => { setChatId(new URL(row.href || "/", "https://nexusproject.cc").searchParams.get("conv")); void markNoticeSeen(row.id); }}>Reply to this</button>
                   )}
                 </li>
               ))}
             </ul>
-            <label className="mt-3 block text-xs text-[#8d8880]">Chat</label>
-            <select value={chatId ?? ""} onChange={(e) => setChatId(e.target.value || null)} className="mt-1 w-full rounded-xl bg-[#141414] px-3 py-2 text-sm">
+            <label className="mt-3 block text-xs text-[#8E8E93]">Chat</label>
+            <select value={chatId ?? ""} onChange={(e) => setChatId(e.target.value || null)} className="mt-1 w-full rounded-xl bg-[#26262A] px-3 py-2 text-sm">
               <option value="">Pick a chat</option>
               {chats.map((chat) => (
                 <option key={chat.id} value={chat.id}>{chat.name || profiles[chat.other_user_id || ""]?.display_name || "Chat"}</option>
@@ -421,8 +422,8 @@ export default function PhoneLinkPanel() {
               setReply("");
               toast("Reply sent in Nexus", "success");
             }}>
-              <input value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Reply" className="min-w-0 flex-1 rounded-xl bg-[#141414] px-3 py-2 text-sm outline-none" />
-              <button className="rounded-full bg-[#f4f1ea] px-3 text-sm font-semibold text-[#070709]">Send</button>
+              <input value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Reply" className="min-w-0 flex-1 rounded-xl bg-[#26262A] px-3 py-2 text-sm outline-none" />
+              <Button size="sm">Send</Button>
             </form>
           </Card>
         </section>
@@ -432,7 +433,7 @@ export default function PhoneLinkPanel() {
             <DropCenter showTitle={false} />
           </Card>
         </section>
-        <p className="mt-6 text-sm"><Link href="/locator" className="text-[#7ee0c6]">Open Locator</Link></p>
+        <p className="mt-6 text-sm"><Link href="/locator" className="text-[#B7A6FF]">Open Locator</Link></p>
         <HistoryHint deviceId={device && device.device_id !== mine ? device.device_id : null} />
       </main>
     </div>
@@ -441,14 +442,14 @@ export default function PhoneLinkPanel() {
 
 function Quick({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
   return (
-    <button type="button" disabled={disabled} onClick={onClick} className="rounded-2xl bg-[#f4f1ea] px-3 py-3 text-sm font-semibold text-[#070709] disabled:opacity-40">{label}</button>
+    <button type="button" disabled={disabled} onClick={onClick} className="rounded-2xl bg-[#2C2C2E] px-3 py-3 text-sm font-semibold text-white transition hover:bg-[#3A3A3C] disabled:opacity-40">{label}</button>
   );
 }
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="rounded-3xl border border-white/10 p-4">
-      <h2 className="font-serif text-2xl">{title}</h2>
+      <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
       <div className="mt-2">{children}</div>
     </section>
   );
@@ -461,5 +462,5 @@ function HistoryHint({ deviceId }: { deviceId: string | null }) {
     void deviceHistory(deviceId).then((rows) => setN(rows.length));
   }, [deviceId]);
   if (!deviceId || n == null) return null;
-  return <p className="mt-2 text-xs text-[#8d8880]">Locator has {n} saved points for this phone. Phone Link does not add points on its own.</p>;
+  return <p className="mt-2 text-xs text-[#8E8E93]">Locator has {n} saved points for this phone. Phone Link does not add points on its own.</p>;
 }

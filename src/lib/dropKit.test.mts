@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agoText, batchPercent, cleanUsername, dropKind, fmtSize, friendlyDropError, niceFileName, planBatch, timeLeft } from "./dropKit.ts";
+import { DROP_MAX_BYTES, agoText, batchPercent, cleanUsername, dropKind, etaText, fmtSize, formatRate, friendlyDropError, niceFileName, planBatch, timeLeft } from "./dropKit.ts";
 
 test("dropKind: mime first, extension fallback", () => {
   assert.equal(dropKind("image/heic", "a.bin"), "image");
@@ -30,7 +30,7 @@ test("friendlyDropError maps raw failures to actions", () => {
   assert.match(friendlyDropError(new Error("Object not found")), /removed/);
   assert.match(friendlyDropError("Only a pending, unexpired Drop can be claimed"), /expired/);
   assert.match(friendlyDropError(new Error("Failed to fetch")), /Connection/);
-  assert.match(friendlyDropError("The object exceeded the maximum allowed size"), /100 MB/);
+  assert.match(friendlyDropError("The object exceeded the maximum allowed size"), /50 MB/);
   assert.match(friendlyDropError("new row violates row-level security policy"), /permission/);
   assert.equal(friendlyDropError(undefined), "Something went wrong. Try again.");
   assert.ok(friendlyDropError("x".repeat(400)).length <= 140);
@@ -58,4 +58,19 @@ test("cleanUsername, batchPercent and niceFileName", () => {
   assert.equal(niceFileName("image.png", "image/png", d), "Nexus 2026-11-28 09.05.07.png");
   assert.equal(niceFileName("holiday.jpg", "image/jpeg", d), "holiday.jpg");
   assert.equal(niceFileName("", "image/jpeg", d), "Nexus 2026-11-28 09.05.07.jpg");
+});
+
+test("formatRate and etaText describe an in-flight transfer", () => {
+  assert.equal(formatRate(0), "");
+  assert.equal(formatRate(undefined), "");
+  assert.equal(formatRate(3.2 * 1024 * 1024), "3.2 MB/s");
+  assert.equal(formatRate(500 * 1024), "500 KB/s");
+  assert.equal(etaText(0, 1024), "");
+  assert.equal(etaText(10 * 1024, 0), "");
+  assert.equal(etaText(30 * 1024, 1024), "~30 sec left");
+  assert.equal(etaText(600 * 1024 * 1024, 1024 * 1024), "~10 min left");
+});
+
+test("the cloud cap matches the live storage ceiling", () => {
+  assert.equal(DROP_MAX_BYTES, 50 * 1024 * 1024);
 });
