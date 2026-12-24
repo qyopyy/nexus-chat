@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.72.0",
+  version: "1.72.1",
   items: [
+    {
+      title: "Hotfix: app crash on load fixed 🛠️",
+      body: "Some users hit a full-screen “Something went wrong” error (React error #185) the moment Nexus opened. The Home sidebar's “From announcements you follow” card read its follow list in a way that made React re-render forever. The list is now cached properly, so the app loads cleanly again — no features removed, your follows are untouched.",
+    },
     {
       title: "Drive ×50: folders, styled your way 🗂️",
       body: "Fifty Drive updates in one release. Folders get custom covers (pick any image inside the folder), colours and icons, and a proper folder-tree sidebar on wide screens. Smart collections surface Added this week, Big files, Audio projects and Unsorted with one tap. New folders can start from a template (Music project, Photo set, Docs pack), and your own auto-organize rules — extension or keyword → folder — file loose uploads before the built-in auto-sort. Folder styles and rules live on this device, and the sheets say so.",
