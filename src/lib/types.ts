@@ -226,6 +226,8 @@ export type SpaceRole = {
   position: number;
   perms: Record<string, boolean>;
   created_at: string;
+  /** role icon emoji (v1.70.0) — present once migration 20261227000000 is applied */
+  icon?: string | null;
 };
 
 export type ConversationKind = "dm" | "group" | "text" | "voice";

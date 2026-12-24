@@ -125,6 +125,13 @@ export type VoiceSettings = {
    * callBackground.ts for what each platform can and cannot do.
    */
   backgroundAudio: boolean;
+  /**
+   * Low-bandwidth mode (v1.70.0): one toggle for bad connections — audio
+   * keeps flowing, incoming video tiles pause (avatar shown instead).
+   * Honest scope: it stops rendering/decoding remote video on THIS
+   * client; it doesn't change what anyone sends.
+   */
+  lowBandwidth: boolean;
 };
 
 export type IncomingCall = { conversationId: string; callerId: string; at: number };
@@ -242,6 +249,7 @@ export const DEFAULT_SETTINGS: VoiceSettings = {
   micProfile: "auto",
   vocalPreset: "natural",
   backgroundAudio: true,
+  lowBandwidth: false,
 };
 
 export const useCall = create<CallState>(() => ({
@@ -2038,6 +2046,12 @@ export async function joinCall(conversationId: string, opts: { video?: boolean; 
 
 export async function leaveCall() {
   const { conversationId, outgoingRing } = get();
+  // Achievements (v1.70.0): a call that actually ran counts as a finished
+  // first call on this device.
+  const started = get().startedAt;
+  if (started && Date.now() - started > 5000) {
+    void import("./achievements").then(({ markFirstCallDone }) => markFirstCallDone()).catch(() => {});
+  }
   const cam = armedCam;
   armedCam = null;
   armedMic = null;
