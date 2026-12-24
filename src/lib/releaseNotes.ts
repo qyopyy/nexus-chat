@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.74.0",
+  version: "1.74.1",
   items: [
+    {
+      title: "Claim defense now syncs to your account ⚖️",
+      body: "Shield 360's Claim Defense (Studio → Takedowns) no longer keeps claims on one device: they live in your Nexus account now, so a claim you log on your phone is on your desktop too, deadlines and all. Claims you logged in 1.74.0 are imported automatically the first time you open the panel — nothing is lost, and if the server can't be reached the panel honestly falls back to the on-device copy until it can sync.",
+    },
     {
       title: "A more professional Nexus ✨",
       body: "The whole app gets a design pass: one button system everywhere (same heights, states and focus rings), proper vector icons replacing the emoji ones on feature cards and menus — the Wump card, Phone Link & Drop, plan badges, Shield switches and more — and cleaner cards, spacing and section headers across Home, You, Music, Gram, Videos, Servers and Settings. The Music tools grid no longer chops labels mid-word, and the Studio dashboard hero lays out properly on phones. Chat keeps the look you approved — this is polish, not a redesign.",
@@ -18,7 +22,7 @@ export const NEXUS_RELEASE: ReleaseNote = {
     },
     {
       title: "Shield 360: Claim defense ⚖️",
-      body: "New in Studio → Takedowns: log claims filed against YOUR songs — Content ID matches, strikes, wrongful takedowns — and Nexus tracks the response deadline for you (your notice's own date wins if you enter it). One tap writes a DMCA counter-notice (§512(g)) pre-filled from the song's Shield record: fingerprint registration date, metadata seal, ISRC/UPC and your contact details. You review, sign and send it to the platform yourself — Nexus prepares the document, it never files in your name. Claims are stored on this device for now.",
+      body: "New in Studio → Takedowns: log claims filed against YOUR songs — Content ID matches, strikes, wrongful takedowns — and Nexus tracks the response deadline for you (your notice's own date wins if you enter it). One tap writes a DMCA counter-notice (§512(g)) pre-filled from the song's Shield record: fingerprint registration date, metadata seal, ISRC/UPC and your contact details. You review, sign and send it to the platform yourself — Nexus prepares the document, it never files in your name. (Claims synced to your account in 1.74.1.)",
     },
     {
       title: "Shield 360: proof-of-ownership pack + pre-release check 📦",

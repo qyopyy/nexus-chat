@@ -6,7 +6,8 @@ import { toast, useApp } from "@/store/app";
 import { listWorks, type ShieldWork } from "@/lib/shield";
 import { SHIELD_PLATFORMS } from "@/lib/shieldPro";
 import { loadContact } from "@/lib/takedown";
-import { CLAIM_STATUSES, claimState, counterNoticeText, counterProblems, loadClaims, newClaim, saveClaims, summarizeClaims, type ClaimStatus, type ShieldClaim } from "@/lib/shieldClaims";
+import { CLAIM_STATUSES, claimState, counterNoticeText, counterProblems, newClaim, saveClaims, summarizeClaims, type ClaimStatus, type ShieldClaim } from "@/lib/shieldClaims";
+import { deleteServerClaim, insertServerClaim, syncClaims, updateServerClaim } from "@/lib/shieldClaimsServer";
 import { cn } from "@/lib/utils";
 import Button from "@/components/ui/Button";
 
@@ -16,13 +17,16 @@ const PLATFORM_OPTIONS = [...SHIELD_PLATFORMS.map((p) => ({ id: p.id, name: p.na
 /**
  * Claim defense (1.74.0) — claims filed AGAINST your own songs: log them,
  * watch the response deadline, and generate a DMCA counter-notice from the
- * song's Shield record. Claims are stored on this device (the server table
- * ships as a not-yet-applied migration); Nexus prepares documents, the user
- * sends them — nothing is filed automatically.
+ * song's Shield record. Since 1.74.1 claims persist in the shield_claims
+ * server table and sync to the account (device-local claims from 1.74.0
+ * are imported once, on first load); if the server can't be reached the
+ * panel falls back to the device-local copy and says so. Nexus prepares
+ * documents, the user sends them — nothing is filed automatically.
  */
 export default function ClaimDefense() {
   const me = useApp((s) => s.userId);
   const [claims, setClaims] = useState<ShieldClaim[]>([]);
+  const [synced, setSynced] = useState(true);
   const [works, setWorks] = useState<ShieldWork[]>([]);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<ShieldClaim>(() => newClaim());
@@ -30,21 +34,54 @@ export default function ClaimDefense() {
   const [signature, setSignature] = useState("");
 
   useEffect(() => {
-    setClaims(loadClaims());
+    let live = true;
+    void syncClaims().then((r) => {
+      if (!live) return;
+      setClaims(r.claims);
+      setSynced(r.synced);
+    });
     void listWorks().then((w) => setWorks(w.filter((x) => x.owner_id === me)));
+    return () => {
+      live = false;
+    };
   }, [me]);
 
-  const store = (next: ShieldClaim[]) => {
+  const storeLocal = (next: ShieldClaim[]) => {
     setClaims(next);
     saveClaims(next);
   };
-  const patch = (id: string, p: Partial<ShieldClaim>) => store(claims.map((c) => (c.id === id ? { ...c, ...p, updatedAt: new Date().toISOString() } : c)));
+  const patch = async (id: string, p: Partial<ShieldClaim>) => {
+    const cur = claims.find((c) => c.id === id);
+    if (!cur) return;
+    const next = { ...cur, ...p, updatedAt: new Date().toISOString() };
+    if (synced) {
+      if (!(await updateServerClaim(next))) return; // error already toasted; keep the old state
+      setClaims(claims.map((c) => (c.id === id ? next : c)));
+    } else {
+      storeLocal(claims.map((c) => (c.id === id ? next : c)));
+    }
+  };
+  const removeClaim = async (id: string) => {
+    if (synced) {
+      if (!(await deleteServerClaim(id))) return;
+      setClaims(claims.filter((x) => x.id !== id));
+    } else {
+      storeLocal(claims.filter((x) => x.id !== id));
+    }
+  };
   const sum = useMemo(() => summarizeClaims(claims), [claims]);
 
-  const addClaim = () => {
+  const addClaim = async () => {
     if (!draft.workTitle.trim()) return toast("Pick one of your songs (or type its title)", "error");
     if (!draft.claimant.trim()) return toast("Who filed the claim? (label, distributor, person…)", "error");
-    store([{ ...draft, workTitle: draft.workTitle.trim(), updatedAt: new Date().toISOString() }, ...claims]);
+    const claim = { ...draft, workTitle: draft.workTitle.trim(), updatedAt: new Date().toISOString() };
+    if (synced) {
+      const saved = await insertServerClaim(claim);
+      if (!saved) return; // error already toasted; keep the form open so nothing is lost
+      setClaims([saved, ...claims]);
+    } else {
+      storeLocal([claim, ...claims]);
+    }
     setDraft(newClaim());
     setAdding(false);
     toast("Claim logged — the deadline clock is running", "success");
@@ -73,7 +110,8 @@ export default function ClaimDefense() {
       </div>
       <p className="mt-2 text-xs text-sub">
         Someone claimed <b>your</b> song — a Content ID match, a strike, a wrongful takedown? Log it here: Nexus tracks the response deadline and writes your counter-notice from the song&apos;s Shield
-        record (fingerprint, seal, ISRC). <b>You send the counter-notice to the platform yourself</b> — Nexus never files anything in your name. Claims are stored on this device only.
+        record (fingerprint, seal, ISRC). <b>You send the counter-notice to the platform yourself</b> — Nexus never files anything in your name.{" "}
+        {synced ? "Claims sync to your Nexus account, so they're here on every device you sign in on." : "Couldn't reach the server, so for now claims are stored on this device only — they'll sync on a later visit."}
       </p>
 
       {adding && (
@@ -171,7 +209,7 @@ export default function ClaimDefense() {
                       Open claimed content
                     </a>
                   )}
-                  <button onClick={() => confirm(`Delete this claim record?`) && store(claims.filter((x) => x.id !== c.id))} className="ml-auto grid size-7 place-items-center rounded text-sub hover:text-dnd" aria-label="Delete claim">
+                  <button onClick={() => confirm(`Delete this claim record?`) && void removeClaim(c.id)} className="ml-auto grid size-7 place-items-center rounded text-sub hover:text-dnd" aria-label="Delete claim">
                     <Trash2 className="size-4" />
                   </button>
                 </div>

@@ -1,12 +1,14 @@
 // Shield 360 — Claim defense (1.74.0): log claims made AGAINST your own songs,
 // track their deadlines, and generate DMCA counter-notices you send yourself.
 //
-// Pure helpers + device-local storage (localStorage). Nexus does not file
+// Pure helpers + the shield_claims row mapping. Nexus does not file
 // counter-notices for you and does not talk to the platforms — it prepares
 // the document from the evidence Shield already holds (fingerprint record,
 // metadata seal, ISRC/UPC, credits) and keeps the deadline in front of you.
-// A server table (shield_claims) is written as a migration but NOT applied;
-// until it is, claims live on this device only and the UI says so.
+// Since 1.74.1 claims persist in the server table public.shield_claims
+// (owner-scoped, like takedown_notices) via shieldClaimsServer.ts; the
+// device-local copy below is only the pre-switch import source and the
+// honest offline fallback — it is never the primary store any more.
 
 export type ClaimStatus = "new" | "counter_sent" | "restored" | "upheld" | "closed";
 
@@ -175,8 +177,132 @@ export function counterProblems(claim: Pick<ShieldClaim, "url">, contact: Counte
   return p;
 }
 
-// ------------------------------------------------------------------ storage (device-local)
+// ------------------------------------------------------------------ server rows (public.shield_claims)
+/** A row of public.shield_claims, as PostgREST returns / accepts it. */
+export type ShieldClaimRow = {
+  id: string;
+  owner_id: string;
+  shield_work: string | null;
+  work_title: string;
+  work_artist: string | null;
+  isrc: string | null;
+  platform: string;
+  platform_label: string;
+  claimant: string;
+  url: string;
+  received_at: string;
+  reason: string;
+  status: ClaimStatus;
+  deadline: string | null;
+  note: string;
+  created_at: string;
+  updated_at: string;
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isUuid = (s: string | null | undefined): s is string => typeof s === "string" && UUID_RE.test(s);
+
+const clamp = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s);
+const ISRC_RE = /^[A-Z]{2}[A-Z0-9]{3}[0-9]{7}$/;
+
+/**
+ * Normalise an ISRC to the shape the table's check constraint accepts
+ * (uppercase, separators stripped). Returns null when the value cannot be a
+ * valid ISRC at all — the claim itself is still stored, just without it.
+ */
+export function normalizeIsrc(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const v = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return ISRC_RE.test(v) ? v : null;
+}
+
+/**
+ * Client claim → shield_claims row (insert shape). Field lengths are clamped
+ * to the table's check constraints so a long paste can never fail the write;
+ * a non-uuid id is left out so the database generates one.
+ */
+export function claimToRow(c: ShieldClaim, ownerId: string): Partial<ShieldClaimRow> & { owner_id: string } {
+  return {
+    ...(isUuid(c.id) ? { id: c.id } : {}),
+    owner_id: ownerId,
+    shield_work: isUuid(c.workId) ? c.workId : null,
+    work_title: clamp(c.workTitle.trim() || "Untitled claim", 300),
+    work_artist: c.workArtist?.trim() ? clamp(c.workArtist.trim(), 300) : null,
+    isrc: normalizeIsrc(c.isrc),
+    platform: clamp(c.platform || "other", 40),
+    platform_label: clamp(c.platformLabel || c.platform || "Other platform", 80),
+    claimant: clamp(c.claimant ?? "", 300),
+    url: clamp(c.url ?? "", 1000),
+    received_at: (c.receivedAt || new Date().toISOString().slice(0, 10)).slice(0, 10),
+    reason: clamp(c.reason ?? "", 2000),
+    status: c.status,
+    deadline: c.deadline ? c.deadline.slice(0, 10) : null,
+    note: clamp(c.note ?? "", 2000),
+    created_at: c.createdAt,
+    updated_at: c.updatedAt,
+  };
+}
+
+/** The mutable columns of a claim, for UPDATE — never id / owner / created_at. */
+export function claimPatch(c: ShieldClaim): Partial<ShieldClaimRow> {
+  const { id: _id, owner_id: _ownerId, created_at: _createdAt, ...rest } = claimToRow(c, "");
+  return rest;
+}
+
+/** shield_claims row → client claim. */
+export function rowToClaim(r: ShieldClaimRow): ShieldClaim {
+  return {
+    id: r.id,
+    workId: r.shield_work ?? null,
+    workTitle: r.work_title,
+    workArtist: r.work_artist ?? "",
+    isrc: r.isrc ?? null,
+    platform: r.platform,
+    platformLabel: r.platform_label,
+    claimant: r.claimant ?? "",
+    url: r.url ?? "",
+    receivedAt: (r.received_at ?? "").slice(0, 10),
+    reason: r.reason ?? "",
+    status: r.status,
+    deadline: r.deadline ? r.deadline.slice(0, 10) : null,
+    note: r.note ?? "",
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+/**
+ * Which device-local claims still need uploading: any whose id is not already
+ * on the server. Ids are preserved on insert, so a claim uploaded by an
+ * earlier (possibly interrupted) import is recognised and never duplicated.
+ */
+export function planClaimImport(local: ShieldClaim[], serverIds: ReadonlySet<string>): { toUpload: ShieldClaim[]; alreadyThere: number } {
+  const toUpload = local.filter((c) => !serverIds.has(c.id));
+  return { toUpload, alreadyThere: local.length - toUpload.length };
+}
+
+// ------------------------------------------------------------------ storage (device-local: import source + offline fallback)
 const KEY = "nexus:shield-claims:v1";
+const IMPORTED_KEY = "nexus:shield-claims:imported:v1";
+
+/** True once the one-time device-local → server import has completed. */
+export function claimsImported(): boolean {
+  try {
+    return localStorage.getItem(IMPORTED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Mark the import done and drop the local copy so it can never re-import. */
+export function markClaimsImported() {
+  try {
+    localStorage.setItem(IMPORTED_KEY, "1");
+    localStorage.removeItem(KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
 
 export function loadClaims(): ShieldClaim[] {
   try {
