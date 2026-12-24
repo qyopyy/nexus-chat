@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BadgeCheck, Camera, Copy, Heart, ImagePlus, MessageCircle, Play, UserPlus, X } from "lucide-react";
+import { Camera, Copy, Heart, ImagePlus, MessageCircle, Play, UserPlus, X } from "lucide-react";
 import { useApp, toast } from "@/store/app";
 import { openDM, sendFriendRequest, updateMyProfile, uploadAvatar, uploadProfileBackground } from "@/lib/data";
 import ProfileBackground from "@/components/profile/ProfileBackground";
@@ -10,7 +10,7 @@ import { useT } from "@/lib/i18n/store";
 import { changeUsername, coverPath, fmt, followList, gramGo, mediaUrl, profile, publicProfileUrl, setFollow, useGram, type GramProfile } from "@/lib/gram";
 import type { ProfileLink } from "@/lib/types";
 import Avatar from "@/components/ui/Avatar";
-import NameTag from "@/components/ui/NameTag";
+import NameTag, { VerifiedCheck } from "@/components/ui/NameTag";
 import { LinkRow } from "@/components/ui/ProfileCard";
 import { Ring } from "./Stories";
 import { CloseFriendsCard, HighlightsSection } from "./Highlights";
@@ -106,7 +106,7 @@ export default function Profile({ username }: { username: string }) {
         </div>
         <div className="mt-2 flex items-center gap-1.5 text-xl font-extrabold">
           {live?.display_name ?? p.display_name}
-          {p.verified && <BadgeCheck className="size-5 shrink-0 fill-[#1da1f2] text-white" aria-label="Verified" />}
+          {p.verified && <VerifiedCheck size={20} className="shrink-0" />}
         </div>
         <div className="flex items-center gap-1.5 text-[15px] text-[#536471]">
           @{live?.username ?? p.username}

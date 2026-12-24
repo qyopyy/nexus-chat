@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.78.0",
+  version: "1.79.0",
   items: [
+    {
+      title: "Founder powers in the Admin Panel 🛡️",
+      body: "The Admin Panel gains a Founder tab (founder accounts only): search any member and manage their profile in one place — grant or revoke the blue verified checkmark, set their username or display name, and suspend an account for an hour, a day, a week or a month, or ban it outright. Timed suspensions lift themselves when they expire. The checkmark is the same blue badge everywhere — profiles, chat and NexusGram — and it is a badge granted by the Nexus founder, not an outside platform's verification.",
+    },
     {
       title: "Low Season — a story game, playable with your Party 🌙",
       body: "A brand-new original Nexus game: an episodic choice-and-consequence adventure. You're Noor, 17, in the off-season lake town of Alder Cove — your best friend Cass, two months of silence, and one last night in the Gull Pavilion before it's demolished at dawn. Choices are remembered, your hand-written journal fills as you play, hidden snapshots wait in the scenery, and once per episode you can take a Second Thought: glimpse where a hinge choice leads, then choose again. Two endings. Play it solo — or open it with your Nexus Party and the whole party votes on every choice (20 seconds, majority wins, the party leader breaks ties and drives). Sound is off by default; Episode 2, “Thaw”, is in the works.",
