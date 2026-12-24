@@ -150,13 +150,18 @@ export function categoryOf(q: string): string | null {
   return PHRASE[words[0]] ?? null;
 }
 
-/** Chargers and fuel can be widened up to 8 km. Everything else stays at 1.2 km. */
+/**
+ * Search radius for a category. With no request, everything starts at 1.2 km.
+ * A requested radius is honoured for every category (the client widens
+ * 1.2 → 5 → 15 km until something turns up) and clamped to [400, 15000];
+ * chargers and fuel keep their 1.2 km floor. Before v1.85.0 every
+ * non-charging category was silently pinned to 1.2 km, so the chips could
+ * never find anything further away.
+ */
 export function nearbyRadius(cat: string, requested: number | null): number {
   const wide = cat === "charging" || cat === "fuel";
-  if (!wide) return 1200;
-  const n = requested ?? 1200;
-  if (!Number.isFinite(n)) return 1200;
-  return Math.max(1200, Math.min(8000, Math.round(n)));
+  if (requested == null || !Number.isFinite(requested) || requested <= 0) return 1200;
+  return Math.max(wide ? 1200 : 400, Math.min(15_000, Math.round(requested)));
 }
 
 /** Nominatim viewbox: left, top, right, bottom. */
@@ -203,12 +208,12 @@ function fromElements(elements: OverpassEl[], cat: string): NearbyPlace[] {
     .slice(0, 40);
 }
 
-async function overpass(url: string, ql: string, cat: string): Promise<NearbyPlace[]> {
+async function overpass(url: string, ql: string, cat: string, timeoutMs: number): Promise<NearbyPlace[]> {
   const r = await fetch(url, {
     method: "POST",
     headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
     body: `data=${encodeURIComponent(ql)}`,
-    signal: AbortSignal.timeout(8_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!r.ok) throw new Error(`overpass ${r.status}`);
   const text = await r.text();
@@ -240,7 +245,7 @@ async function fromNominatim(at: [number, number], cat: string, radius: number):
   u.searchParams.set("bounded", "1");
   u.searchParams.set("addressdetails", "1");
   u.searchParams.set("viewbox", nearbyViewBox(at[0], at[1], radius));
-  const r = await fetch(u, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(8_000) });
+  const r = await fetch(u, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
   if (!r.ok) throw new Error(`nominatim ${r.status}`);
   const rows = (await r.json()) as NominatimRow[];
   return rows
@@ -275,11 +280,16 @@ export async function placesNear(at: [number, number], cat: string, radius: numb
   const spec = CATS[cat];
   if (!spec) return [];
   const around = `(around:${Math.round(radius)},${at[0]},${at[1]})`;
-  const ql = `[out:json][timeout:12];(${spec.q.map((q) => `${q}${around};`).join("")});out center tags 40;`;
+  // Wider searches scan more data, so the query gets more time — and the
+  // fetch must outlive the query timeout. Before v1.85.0 the fetch aborted
+  // at 8 s while the query allowed itself 12 s, so slow mirrors were cut
+  // off mid-answer and the search fell through to the weaker fallback.
+  const qlTimeoutS = radius > 6000 ? 25 : 12;
+  const ql = `[out:json][timeout:${qlTimeoutS}];(${spec.q.map((q) => `${q}${around};`).join("")});out center tags 40;`;
   let last: unknown;
   for (const url of MIRRORS) {
     try {
-      return await overpass(url, ql, cat);
+      return await overpass(url, ql, cat, (qlTimeoutS + 8) * 1000);
     } catch (err) {
       last = err;
     }

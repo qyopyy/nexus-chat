@@ -23,6 +23,8 @@ import Avatar from "@/components/ui/Avatar";
 import { WumpTrackPlayer } from "./WumpProfileBits";
 import { CyberCatIcon, catMarkerSvg } from "./WumpCyberIcons";
 import { OFF_ROUTE_M, buildPath, hasArrived, offRouteDue, offRouteSince, pointAt, project, remaining, routeProgress, stepStarts, upcoming, type Path } from "@/lib/navCore";
+import { NAV_VIEW_OPTIONS, applyNavCamera, loadNavView, navCamera, saveNavView, smoothBearing, type NavView } from "@/lib/navCamera";
+import { searchNearbyExpanding } from "@/lib/wumpNearbySearch";
 import { loadRecentRoutes, rememberRecentRoute, type RecentRouteEntry } from "@/lib/wumpRecentRoutes";
 import { openStatus } from "@/lib/wumpHours";
 import { stepArrow } from "@/lib/wumpMega";
@@ -101,6 +103,11 @@ export default function WumpMapTools({
   const [cat, setCat] = useState<NearbyCat | null>(null);
   const [pois, setPois] = useState<WumpPoi[]>([]);
   const [catBusy, setCatBusy] = useState(false);
+  // v1.85.0: how the category search went (radius note + per-place distances).
+  const [catNote, setCatNote] = useState<string | null>(null);
+  const [catDistances, setCatDistances] = useState<Record<string, number>>({});
+  // v1.85.0: navigation camera view — POV follow by default, persisted.
+  const [navView, setNavView] = useState<NavView>(() => loadNavView());
   const [sel, setSel] = useState<MapPlace | null>(null);
   // v1.67.0: the travel mode defaults to DRIVE and persists. It used to
   // default to "walk", so a first tap on Directions silently sent mode=walk
@@ -172,6 +179,47 @@ export default function WumpMapTools({
   const lastRouteRef = useRef<{ coords: [number, number][]; mode: Mode; steps: WumpRoute["steps"] } | null>(null);
   const expandedRef = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const navViewRef = useRef<NavView>(navView);
+  const navBearingRef = useRef<number | null>(null);
+  const navCamOnRef = useRef(false);
+
+  /** Move the map to the navigation camera for the current view (v1.85.0). */
+  const engageNavCamera = (pos: [number, number], headingDeg: number | null, fly = false) => {
+    const cam = navCamera({ view: navViewRef.current, pos, headingDeg });
+    if (!cam) return;
+    navCamOnRef.current = true;
+    applyNavCamera(mapRef.current, cam, { fly });
+  };
+
+  /** Undo the nav camera when a trip ends: back to north-up and flat. */
+  const releaseNavCamera = () => {
+    if (!navCamOnRef.current) return;
+    navCamOnRef.current = false;
+    navBearingRef.current = null;
+    mapRef.current?.resetNorth?.();
+  };
+
+  /** Switch the nav view — persisted, and applied immediately mid-trip. */
+  const changeNavView = (v: NavView) => {
+    setNavView(v);
+    navViewRef.current = v;
+    saveNavView(v);
+    if (!route) return;
+    if (v === "overview") {
+      showOverview();
+      return;
+    }
+    navDrag.current = false;
+    setFollowPaused(false);
+    setPreviewStep(null);
+    if (me) {
+      const path = pathRef.current;
+      const here = path ? project(path, me, hintRef.current) : null;
+      const heading = v === "pov" && path && here ? pointAt(path, Math.min(here.dist + 55, path.total)).heading : navBearingRef.current;
+      navBearingRef.current = heading;
+      engageNavCamera(me, heading, true);
+    }
+  };
 
   const center = (): [number, number] | null => {
     const c = mapRef.current?.getCenter?.();
@@ -272,6 +320,7 @@ export default function WumpMapTools({
     setPreviewStep(null);
     setFollowPaused(false);
     setExpanded(true);
+    releaseNavCamera();
     window.dispatchEvent(new CustomEvent("wump-route-camera", { detail: { follow: true } }));
   };
 
@@ -322,6 +371,7 @@ export default function WumpMapTools({
     poiMarkers.current.forEach((m) => m.remove());
     poiMarkers.current = [];
     setPois([]);
+    setCatDistances({});
   };
 
   function select(p: MapPlace, fly = true) {
@@ -355,36 +405,73 @@ export default function WumpMapTools({
     onClearTap();
   };
 
+  const paintPois = (list: WumpPoi[], c: NearbyCat) => {
+    const L = LRef.current;
+    const map = mapRef.current;
+    if (!L || !map) return;
+    poiMarkers.current = list.map((p) => {
+      const m = L.marker([p.lat, p.lng], { icon: catDot(L, c), title: p.name }).addTo(map);
+      m.on("click", () => select({ ...p }, false));
+      return m;
+    });
+  };
+
+  const framePois = (at: [number, number], list: WumpPoi[]) => {
+    if (!list.length) return;
+    mapRef.current?.fitBounds([at, ...list.map((p) => [p.lat, p.lng] as [number, number])], { padding: [40, 40], maxZoom: 16 });
+  };
+
   const showCat = async (c: NearbyCat) => {
     if (cat === c) {
       setCat(null);
+      setCatNote(null);
       clearPois();
       return;
     }
     const fromTesla = (c === "charging" || c === "fuel") && tesla != null;
-    const at = fromTesla ? ([tesla.lat, tesla.lng] as [number, number]) : center();
-    if (!at) return;
-    const radius = fromTesla ? chargerRadiusMeters(tesla.rangeKm) : undefined;
+    // Categories mean "near me": search around the GPS position, not wherever
+    // the map happens to be centred (v1.85.0 — the old code searched the map
+    // centre, so a panned-away map silently searched the wrong place).
+    const at = fromTesla ? ([tesla.lat, tesla.lng] as [number, number]) : (me ?? center());
+    if (!at) {
+      setErr("Turn on location to search around you");
+      return;
+    }
     setCat(c);
     setCatBusy(true);
     setErr(null);
+    setCatNote(null);
     clearPois();
     try {
-      const list = await nearbyPlaces(at, c, radius);
-      const L = LRef.current;
-      const map = mapRef.current;
-      setPois(list);
-      if (L && map) {
-        poiMarkers.current = list.map((p) => {
-          const m = L.marker([p.lat, p.lng], { icon: catDot(L, c), title: p.name }).addTo(map);
-          m.on("click", () => select({ ...p }, false));
-          return m;
-        });
-        if (list.length) map.fitBounds([at, ...list.map((p) => [p.lat, p.lng] as [number, number])], { padding: [40, 40], maxZoom: 16 });
+      if (fromTesla) {
+        const radius = chargerRadiusMeters(tesla.rangeKm);
+        const list = await nearbyPlaces(at, c, radius);
+        setPois(list);
+        paintPois(list, c);
+        if (list.length) {
+          setCatNote(`Within ${(radius / 1000).toFixed(1)} km of the car`);
+          framePois(at, list);
+        } else setErr(`Nothing like that within ${(radius / 1000).toFixed(1)} km of the car`);
+      } else {
+        // Widen 1.2 → 5 → 15 km until something turns up. A search that
+        // could not be reached is a failure state of its own — it must
+        // never read as "nothing nearby".
+        const res = await searchNearbyExpanding(at, (r) => nearbyPlaces(at, c, r));
+        if (res.status === "failed") {
+          setErr("Nearby search couldn't be reached — check your connection and try again");
+        } else if (res.status === "empty") {
+          setErr(`Nothing like that within ${(res.radius / 1000).toFixed(0)} km of you`);
+        } else {
+          const list = res.places.map(({ distanceM: _distanceM, ...p }) => p);
+          setPois(list);
+          setCatDistances(Object.fromEntries(res.places.map((p) => [p.id, p.distanceM])));
+          paintPois(list, c);
+          setCatNote(res.radius > 1200 ? `Nothing within 1.2 km — widened the search to ${(res.radius / 1000).toFixed(0)} km` : "Within 1.2 km of you");
+          framePois(at, list);
+        }
       }
-      if (!list.length) setErr(radius ? `Nothing like that within ${(radius / 1000).toFixed(1)} km of the car` : "Nothing like that within 1.2 km");
-    } catch (e) {
-      setErr((e as Error).message);
+    } catch {
+      setErr("Nearby search couldn't be reached — check your connection and try again");
     }
     setCatBusy(false);
   };
@@ -481,8 +568,20 @@ export default function WumpMapTools({
           at: Date.now(),
         }),
       );
-      if (map) map.fitBounds(r.coords, { padding: { top: 168, bottom: 264, left: 36, right: 56 }, maxZoom: 16 });
       window.dispatchEvent(new CustomEvent("wump-route-camera", { detail: { follow: false } }));
+      // Start Trip camera (v1.85.0): fly to the driver in the chosen nav
+      // view — POV (tilted, road ahead up) by default — instead of framing
+      // the whole route. The Overview view keeps the fit-the-route framing.
+      if (navViewRef.current !== "overview" && from) {
+        navDrag.current = false;
+        setFollowPaused(false);
+        const pathNow = pathRef.current;
+        const ahead = pathNow ? pointAt(pathNow, Math.min(60, Math.max(10, pathNow.total / 4))).heading : null;
+        navBearingRef.current = ahead;
+        engageNavCamera(from, ahead, true);
+      } else if (map) {
+        map.fitBounds(r.coords, { padding: { top: 168, bottom: 264, left: 36, right: 56 }, maxZoom: 16 });
+      }
       speak(`Route to ${target.name}. ${fmtDuration(r.duration)}, ${fmtDistance(r.distance)}.`);
     } catch (e) {
       setErr((e as Error).message);
@@ -512,7 +611,11 @@ export default function WumpMapTools({
       setPreviewStep(null);
       navDrag.current = false;
       setFollowPaused(false);
-      if (me) (map.flyTo ? map.flyTo(me, Math.max(map.getZoom?.() ?? 15, 16), { duration: 0.5 }) : map.setView(me, 16));
+      if (me) {
+        if (navViewRef.current !== "overview") engageNavCamera(me, navBearingRef.current, true);
+        else if (map.flyTo) map.flyTo(me, Math.max(map.getZoom?.() ?? 15, 16), { duration: 0.5 });
+        else map.setView(me, 16);
+      }
       return;
     }
     setPreviewStep(i);
@@ -655,14 +758,20 @@ export default function WumpMapTools({
         setArrived(true);
         setExpanded(true);
         offSinceRef.current = null;
+        releaseNavCamera();
         window.dispatchEvent(new CustomEvent("wump-route-camera", { detail: { follow: false } }));
       }
       return;
     }
     const map = mapRef.current;
-    if (map && !navDrag.current && previewStep == null && here.dist > 25) {
-      const zoom = map.getZoom?.() ?? 15;
-      map.setView(me, zoom < 15 ? 16 : zoom);
+    if (map && !navDrag.current && previewStep == null && navViewRef.current !== "overview") {
+      // Follow with the nav camera (v1.85.0): POV turns and tilts with the
+      // road ahead (bearing read ~55 m up the route, smoothed so corners
+      // ease round); north-up follows flat. Before this, the camera only
+      // nudged north-up after 25 m travelled.
+      const aheadHeading = pointAt(path, Math.min(here.dist + 55, path.total)).heading;
+      navBearingRef.current = navViewRef.current === "pov" ? smoothBearing(navBearingRef.current, aheadHeading) : 0;
+      engageNavCamera(me, navBearingRef.current);
     }
     const limit = OFF_ROUTE_M[route.mode];
     const now = Date.now();
@@ -1011,6 +1120,24 @@ export default function WumpMapTools({
           ))}
         </div>
         {err && <div className="mt-1 inline-block rounded-xl bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold text-white">{err}</div>}
+        {/* Category results (v1.85.0): the radius the search reached, and the
+            places themselves with real distances — not just pins on the map. */}
+        {cat && !err && catNote && <div className="mt-1 inline-block rounded-xl bg-slate-950/70 px-2.5 py-1 text-[11px] font-semibold text-white/85">{catNote}</div>}
+        {cat && pois.length > 0 && (
+          <div className="mt-1.5 flex gap-1.5 overflow-x-auto pr-1 pb-1 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent_100%)]">
+            {pois.slice(0, 12).map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => select({ ...p })}
+                className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/92 px-2.5 py-1 text-[11px] font-bold text-slate-700 shadow ring-1 ring-black/5 backdrop-blur"
+              >
+                <span className="max-w-32 truncate">{p.name}</span>
+                {catDistances[p.id] != null && <span className="font-semibold whitespace-nowrap text-sky-600">{fmtDistance(catDistances[p.id])}</span>}
+              </button>
+            ))}
+          </div>
+        )}
         {/* Home / Work one-tap directions + recent places (v1.66.0) */}
         {(savedPlaces.some((p) => p.role === "home" || p.role === "work") || recent.some((r) => r.lat != null && r.lng != null)) && (
           <div className="mt-1.5 flex gap-1.5 overflow-x-auto pr-1 pb-1 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-1.25rem),transparent_100%)]">
@@ -1239,6 +1366,23 @@ export default function WumpMapTools({
                   </div>
                 </div>
               )}
+              {/* Navigation view (v1.85.0): POV follow / north-up follow / free
+                  overview — switchable mid-trip, remembered per user. */}
+              <div className="mb-2 flex flex-wrap items-center gap-1" role="group" aria-label="Navigation view">
+                <span className="mr-0.5 text-[10px] font-bold tracking-wide text-white/45 uppercase">View</span>
+                {NAV_VIEW_OPTIONS.map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    aria-pressed={navView === o.id}
+                    onClick={() => changeNavView(o.id)}
+                    className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold ring-1 transition", navView === o.id ? "bg-[#00e5ff] text-[#041018] ring-[#00e5ff]" : "bg-white/5 text-white/60 ring-white/15")}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+                <span className="text-[10px] font-semibold text-white/40">{navView === "pov" ? "Tilted — road ahead points up" : navView === "north" ? "Following with north up" : "Whole route — camera is yours"}</span>
+              </div>
               {!me && <p className="mb-2 text-[11px] font-semibold text-white/55">Waiting for GPS… the plan is ready — live guidance starts when your location lands.</p>}
               <div className="flex items-center gap-2">
                 <span className="text-lg font-black text-white">{fmtDuration(guide?.remainS ?? route.duration)}</span>
