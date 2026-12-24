@@ -1,5 +1,17 @@
 # Changelog
 
+## December 24, 2026 — Fix batch: download-page icon, thread exit, reorderable message actions (1.83.0)
+
+Three asks from Martin, each with a screenshot. Boundaries held: chat layout otherwise untouched, Gentle Updates stays, seasonal logic untouched, no new secrets, no migration needed.
+
+**Download page icon.** The "Get Nexus everywhere" page (`DownloadPage.tsx`) drew its hero from `/icon-512.png` — which is a teal game-controller glyph, not the Nexus mark (the same wrong glyph still backs push-notification icons and a few favicons; those are separate surfaces and were left alone). The hero now uses `/icon-1024.png`, which is byte-identical to `mobile/resources/icon-1024.png` — the real Nexus "N" artwork the app ships with — so no new or redrawn logo was introduced. The platform cards never used the glyph (they use per-OS lucide icons) and are unchanged.
+
+**Thread exit.** v1.82.0 portaled `ThreadPanel` and added Escape-to-close, but on touch devices there is no Escape — and the only close affordance was a 32px ✕ in a header with no safe-area inset, so in the installed app the header sat flush under the status bar/notch, where every other full-screen mobile surface in the app (AppFrame, UpdatesHub, AttachEditor) applies a `pt-safe` inset and this one didn't. The header now uses `pt-safe-3`, gains a prominent round Back button (ArrowLeft, 40px) on the left, and the ✕ becomes an equally large round button on the right. Backdrop tap (desktop dialog mode) and Escape still close it, and closing still clears the open state in `MessageBubble` (`setThreadOpen(false)`), returning to the conversation. The portal fix is untouched.
+
+**Reorderable message actions.** The long-press sheet's main group is now data-driven: each entry has a stable id (`src/lib/messageActions.ts`) and renders in the user's order. Settings → Chat → Messages gains "Customize message actions" — a list of all 15 main-group actions with up/down controls and a Reset-to-default button. The six "Remind me…" entries are a generated family and move as one block. Report and Delete keep their own trailing groups and are not reorderable (safety convention). The order persists per user on-device in the existing prefs store (`nexus.prefs`, new `messageActionOrder` field, store version 11 with migration; empty = default order). Ordering only — every action's behaviour is identical. Covered by 4 new unit tests for the sanitize/apply/move logic.
+
+**Tests.** Typecheck green, full suite 1,741/1,741 (baseline 1,737 + 4 new), production build green.
+
 ## December 24, 2026 — Hotfix: thread view fix + slowmode exemption for VIPs and staff (1.82.0)
 
 Two asks from Martin, marked asap: "fix the thread" (with a screenshot of the thread view smeared across a DM on mobile) and "disable typing text cooldown for admins and founders and moderators and VIP users". Boundaries held: chat layout otherwise untouched, Gentle Updates stays, seasonal logic untouched, no new secrets, and the cooldown for regular members is unchanged everywhere.

@@ -17,7 +17,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { MessagesSquare, Send, X } from "lucide-react";
+import { ArrowLeft, MessagesSquare, Send, X } from "lucide-react";
 import { toast } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { supabase } from "@/lib/supabase";
@@ -111,11 +111,14 @@ export default function ThreadPanel({ conversationId, rootId, onClose }: { conve
   return createPortal(
     <div className="fixed inset-0 z-[90] flex bg-black/60 sm:items-center sm:justify-center sm:p-6" onClick={onClose}>
       <div className="flex h-full w-full flex-col overflow-hidden bg-menu shadow-2xl sm:h-auto sm:max-h-[86dvh] sm:max-w-lg sm:rounded-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal aria-label="Thread">
-        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+        <div className="flex items-center gap-2 border-b border-line px-4 pt-safe-3 pb-3">
+          <button onClick={onClose} className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 transition active:scale-95" aria-label="Back to conversation">
+            <ArrowLeft className="size-5" />
+          </button>
           <MessagesSquare className="size-5 text-accent" />
           <div className="font-bold">Thread</div>
           <span className="text-xs text-sub">{replies.length} {replies.length === 1 ? "reply" : "replies"}</span>
-          <button onClick={onClose} className="ml-auto rounded-md p-1.5 hover:bg-hover" aria-label="Close thread">
+          <button onClick={onClose} className="ml-auto grid size-10 shrink-0 place-items-center rounded-full bg-white/10 transition active:scale-95" aria-label="Close thread">
             <X className="size-5" />
           </button>
         </div>

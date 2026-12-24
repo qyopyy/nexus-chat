@@ -56,6 +56,8 @@ export type Prefs = {
   linkPreviews: boolean;
   /** ask before deleting a message */
   confirmDelete: boolean;
+  /** user's order for the message long-press action menu (ids from src/lib/messageActions.ts); [] = default order */
+  messageActionOrder: string[];
   /** ask before opening links to sites outside Nexus (tricky-looking links always ask) */
   askBeforeLinks: boolean;
   /** blur message previews, emails and phone numbers — for streaming / screen sharing */
@@ -126,6 +128,7 @@ export const PREF_DEFAULTS: Prefs = {
   hideBlocked: true,
   linkPreviews: true,
   confirmDelete: true,
+  messageActionOrder: [],
   askBeforeLinks: false,
   streamerMode: false,
   sealPhotos: false,
@@ -152,7 +155,7 @@ export const PREF_DEFAULTS: Prefs = {
 export const usePrefs = create<Prefs>()(
   persist(() => ({ ...PREF_DEFAULTS }), {
     name: "nexus.prefs",
-    version: 10,
+    version: 11,
     migrate: (persisted, from) => {
       const p = { ...PREF_DEFAULTS, ...((persisted as object) ?? {}) };
       // v5: welcome splash off by default (Settings → Appearance / Chat)
@@ -166,6 +169,8 @@ export const usePrefs = create<Prefs>()(
       if (from != null && from < 9 && (typeof p.chatSounds !== "object" || p.chatSounds === null || Array.isArray(p.chatSounds))) p.chatSounds = {};
       // v10: per-chat notification modes arrive as an empty map for existing devices
       if (from != null && from < 10 && (typeof p.chatNotifyModes !== "object" || p.chatNotifyModes === null || Array.isArray(p.chatNotifyModes))) p.chatNotifyModes = {};
+      // v11: message action menu order arrives as an empty list (= default order) for existing devices
+      if (from != null && from < 11 && !Array.isArray(p.messageActionOrder)) p.messageActionOrder = [];
       return p;
     },
   }),

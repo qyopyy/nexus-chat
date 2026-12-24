@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Bold, Bookmark, Check, CheckCheck, Clock, Code, Copy, Download, FileText, Flag, Forward, HardDrive, Italic, Languages, Link2, Lock, MessagesSquare, Pencil, Pin, Reply, SmilePlus, Sparkles, SquareCode, Strikethrough, TextQuote, Trash2, Underline } from "lucide-react";
 import { copyFailedMessage } from "@/lib/hundred";
@@ -18,6 +18,7 @@ import { remindAboutMessage } from "@/lib/chatReminders";
 import { minutesUntilTomorrowMorning } from "@/lib/remindTomorrow";
 import { bumpEmojiUsage, frequentEmojis, loadEmojiUsage, minutesUntilWeekday, quoteCardText } from "@/lib/megaChat";
 import { openEditHistory, openReactionsPanel } from "./MegaChatModals";
+import { applyMessageActionOrder, type MessageActionId } from "@/lib/messageActions";
 import { refreshPins } from "./PinsBar";
 import { EFFECTS, isEffect, playEffect } from "@/lib/effects";
 import { haptic } from "@/lib/haptics";
@@ -377,6 +378,250 @@ function MessageBubbleImpl({
   };
   const forwarded = !deleted ? parseForwarded(m.content) : null;
   const displayContent = forwarded ? forwarded.body : m.content;
+
+  // Long-press action sheet: the main group's entries, rendered in the
+  // user's chosen order (Settings → Chat → Message actions). The six
+  // "Remind me…" entries move as one block; Report and Delete keep their
+  // own trailing groups below and are not reorderable.
+  const actionOrder = usePrefs((s) => s.messageActionOrder);
+  const mainActionEntries: { id: MessageActionId; node: React.ReactNode }[] = [
+    { id: "reply", node: <SheetItem icon={<Reply className="size-5" />} label="Reply" onClick={() => (setSheet(false), reply())} /> },
+    {
+      id: "thread",
+      node: (
+        <SheetItem
+          icon={<MessagesSquare className="size-5" />}
+          label="Reply in thread"
+          onClick={() => {
+            setSheet(false);
+            setThreadOpen(true);
+          }}
+        />
+      ),
+    },
+    {
+      id: "translate",
+      node: m.content ? (
+        <SheetItem
+          icon={<Languages className="size-5" />}
+          label="Translate"
+          onClick={() => {
+            setSheet(false);
+            if (!translateSupported()) {
+              toast("Translation isn't available in this browser", "error");
+              return;
+            }
+            void (async () => {
+              const target = myLanguage();
+              const detected = await detectLanguage(displayContent);
+              if (detected === target) {
+                toast("Already in your language", "success");
+                return;
+              }
+              const out = await translateText(displayContent, target, detected);
+              if (out && out !== displayContent) setForcedTr(out);
+              else toast("Couldn't translate this message", "error");
+            })();
+          }}
+        />
+      ) : null,
+    },
+    { id: "forward", node: <SheetItem icon={<Forward className="size-5" />} label="Forward" onClick={openForward} /> },
+    {
+      id: "save",
+      node: (
+        <SheetItem
+          icon={<Bookmark className="size-5" />}
+          label="Save message"
+          onClick={() => {
+            setSheet(false);
+            void toggleSaveMessage(m.id);
+          }}
+        />
+      ),
+    },
+    {
+      id: "saveDrive",
+      node:
+        m.attachment_url && m.attachment_type?.startsWith("image/") ? (
+          <SheetItem
+            icon={<HardDrive className="size-5" />}
+            label="Save to Drive"
+            onClick={() => {
+              setSheet(false);
+              setSaveDriveOpen(true);
+            }}
+          />
+        ) : null,
+    },
+    {
+      id: "remind",
+      node: (
+        <>
+          <SheetItem
+            icon={<Clock className="size-5" />}
+            label="Remind me in 1 hour"
+            onClick={() => {
+              setSheet(false);
+              void remindAboutMessage(m.id, m.conversation_id, 60).then(() => toast("Reminder set", "success"), (error: Error) => toast(error.message, "error"));
+            }}
+          />
+          <SheetItem
+            icon={<Clock className="size-5" />}
+            label="Remind me tomorrow"
+            onClick={() => {
+              setSheet(false);
+              void remindAboutMessage(m.id, m.conversation_id, minutesUntilTomorrowMorning()).then(() => toast("Reminder set for tomorrow morning", "success"), (error: Error) => toast(error.message, "error"));
+            }}
+          />
+          <SheetItem
+            icon={<Clock className="size-5" />}
+            label="Remind me in 3 hours"
+            onClick={() => {
+              setSheet(false);
+              void remindAboutMessage(m.id, m.conversation_id, 180).then(() => toast("Reminder set for 3 hours from now", "success"), (error: Error) => toast(error.message, "error"));
+            }}
+          />
+          <SheetItem
+            icon={<Clock className="size-5" />}
+            label="Remind me next week"
+            onClick={() => {
+              setSheet(false);
+              void remindAboutMessage(m.id, m.conversation_id, 10080).then(() => toast("Reminder set for next week", "success"), (error: Error) => toast(error.message, "error"));
+            }}
+          />
+          <SheetItem
+            icon={<Clock className="size-5" />}
+            label="Remind me in 2 days"
+            onClick={() => {
+              setSheet(false);
+              void remindAboutMessage(m.id, m.conversation_id, 2880).then(() => toast("Reminder set for in 2 days", "success"), (error: Error) => toast(error.message, "error"));
+            }}
+          />
+          <SheetItem
+            icon={<Clock className="size-5" />}
+            label="Remind me Monday 9:00"
+            onClick={() => {
+              setSheet(false);
+              void remindAboutMessage(m.id, m.conversation_id, minutesUntilWeekday(new Date(), 1, 9)).then(() => toast("Reminder set for Monday 9:00", "success"), (error: Error) => toast(error.message, "error"));
+            }}
+          />
+        </>
+      ),
+    },
+    {
+      id: "whoReacted",
+      node:
+        Object.keys(grouped).length > 0 ? (
+          <SheetItem
+            icon={<SmilePlus className="size-5" />}
+            label="Who reacted"
+            onClick={() => {
+              setSheet(false);
+              openReactionsPanel(m.id);
+            }}
+          />
+        ) : null,
+    },
+    {
+      id: "editHistory",
+      node: m.edited_at ? (
+        <SheetItem
+          icon={<Pencil className="size-5" />}
+          label="Edit history"
+          onClick={() => {
+            setSheet(false);
+            openEditHistory(m.id);
+          }}
+        />
+      ) : null,
+    },
+    {
+      id: "pin",
+      node: (
+        <SheetItem
+          icon={<Pin className="size-5" />}
+          label="Pin to chat"
+          onClick={() => {
+            setSheet(false);
+            void pinMessage(m.id).then((ok) => ok && refreshPins());
+          }}
+        />
+      ),
+    },
+    {
+      id: "quoteCard",
+      node: m.content ? (
+        <SheetItem
+          icon={<FileText className="size-5" />}
+          label="Copy as quote card"
+          onClick={() => {
+            const author = useApp.getState().profiles[m.author_id]?.display_name ?? "Someone";
+            void navigator.clipboard?.writeText(quoteCardText({ author, content: displayContent, when: formatTime(m.created_at) })).then(
+              () => {
+                haptic.success();
+                toast("Quote card copied", "success");
+              },
+              () => toast(copyFailedMessage(), "error"),
+            );
+            setSheet(false);
+          }}
+        />
+      ) : null,
+    },
+    {
+      id: "copyText",
+      node: m.content ? (
+        <SheetItem
+          icon={<Copy className="size-5" />}
+          label="Copy text"
+          onClick={() => {
+            void navigator.clipboard?.writeText(m.content).then(
+              () => {
+                haptic.success();
+                toast("Copied", "success");
+              },
+              () => toast(copyFailedMessage(), "error"),
+            );
+            setSheet(false);
+          }}
+        />
+      ) : null,
+    },
+    {
+      id: "copyLink",
+      node: (
+        <SheetItem
+          icon={<Link2 className="size-5" />}
+          label="Copy link to message"
+          onClick={() => {
+            setSheet(false);
+            void import("@/lib/messageLink").then(({ messageLink }) =>
+              navigator.clipboard?.writeText(messageLink(window.location.origin, m.conversation_id, m.id)).then(
+                () => { haptic.success(); toast("Link copied — anyone in this chat can open it", "success"); },
+                () => toast(copyFailedMessage(), "error"),
+              ),
+            );
+          }}
+        />
+      ),
+    },
+    {
+      id: "replayEffect",
+      node: effect ? <SheetItem icon={<Sparkles className="size-5" />} label={`Replay ${effect.label}`} onClick={() => (setSheet(false), playEffect(effect.id))} /> : null,
+    },
+    {
+      id: "edit",
+      node:
+        mine && !m.attachment_url ? (
+          <SheetItem icon={<Pencil className="size-5" />} label="Edit" onClick={() => (setSheet(false), useChat.setState({ editingId: m.id, replyTo: null }))} />
+        ) : null,
+    },
+  ];
+  const visibleActionEntries = applyMessageActionOrder(
+    mainActionEntries.filter((e) => e.node !== null).map((e) => e.id),
+    actionOrder,
+  ).map((id) => mainActionEntries.find((e) => e.id === id)!);
 
   if (deleted && !seeDeleted) return null;
 
@@ -779,182 +1024,9 @@ function MessageBubbleImpl({
           ))}
         </div>
         <SheetGroup>
-          <SheetItem icon={<Reply className="size-5" />} label="Reply" onClick={() => (setSheet(false), reply())} />
-          <SheetItem
-            icon={<MessagesSquare className="size-5" />}
-            label="Reply in thread"
-            onClick={() => {
-              setSheet(false);
-              setThreadOpen(true);
-            }}
-          />
-          {m.content && (
-            <SheetItem
-              icon={<Languages className="size-5" />}
-              label="Translate"
-              onClick={() => {
-                setSheet(false);
-                if (!translateSupported()) {
-                  toast("Translation isn't available in this browser", "error");
-                  return;
-                }
-                void (async () => {
-                  const target = myLanguage();
-                  const detected = await detectLanguage(displayContent);
-                  if (detected === target) {
-                    toast("Already in your language", "success");
-                    return;
-                  }
-                  const out = await translateText(displayContent, target, detected);
-                  if (out && out !== displayContent) setForcedTr(out);
-                  else toast("Couldn't translate this message", "error");
-                })();
-              }}
-            />
-          )}
-          <SheetItem icon={<Forward className="size-5" />} label="Forward" onClick={openForward} />
-          <SheetItem
-            icon={<Bookmark className="size-5" />}
-            label="Save message"
-            onClick={() => {
-              setSheet(false);
-              void toggleSaveMessage(m.id);
-            }}
-          />
-          {m.attachment_url && m.attachment_type?.startsWith("image/") && (
-            <SheetItem
-              icon={<HardDrive className="size-5" />}
-              label="Save to Drive"
-              onClick={() => {
-                setSheet(false);
-                setSaveDriveOpen(true);
-              }}
-            />
-          )}
-          <SheetItem
-            icon={<Clock className="size-5" />}
-            label="Remind me in 1 hour"
-            onClick={() => {
-              setSheet(false);
-              void remindAboutMessage(m.id, m.conversation_id, 60).then(() => toast("Reminder set", "success"), (error: Error) => toast(error.message, "error"));
-            }}
-          />
-          <SheetItem
-            icon={<Clock className="size-5" />}
-            label="Remind me tomorrow"
-            onClick={() => {
-              setSheet(false);
-              void remindAboutMessage(m.id, m.conversation_id, minutesUntilTomorrowMorning()).then(() => toast("Reminder set for tomorrow morning", "success"), (error: Error) => toast(error.message, "error"));
-            }}
-          />
-          <SheetItem
-            icon={<Clock className="size-5" />}
-            label="Remind me in 3 hours"
-            onClick={() => {
-              setSheet(false);
-              void remindAboutMessage(m.id, m.conversation_id, 180).then(() => toast("Reminder set for 3 hours from now", "success"), (error: Error) => toast(error.message, "error"));
-            }}
-          />
-          <SheetItem
-            icon={<Clock className="size-5" />}
-            label="Remind me next week"
-            onClick={() => {
-              setSheet(false);
-              void remindAboutMessage(m.id, m.conversation_id, 10080).then(() => toast("Reminder set for next week", "success"), (error: Error) => toast(error.message, "error"));
-            }}
-          />
-          <SheetItem
-            icon={<Clock className="size-5" />}
-            label="Remind me in 2 days"
-            onClick={() => {
-              setSheet(false);
-              void remindAboutMessage(m.id, m.conversation_id, 2880).then(() => toast("Reminder set for in 2 days", "success"), (error: Error) => toast(error.message, "error"));
-            }}
-          />
-          <SheetItem
-            icon={<Clock className="size-5" />}
-            label="Remind me Monday 9:00"
-            onClick={() => {
-              setSheet(false);
-              void remindAboutMessage(m.id, m.conversation_id, minutesUntilWeekday(new Date(), 1, 9)).then(() => toast("Reminder set for Monday 9:00", "success"), (error: Error) => toast(error.message, "error"));
-            }}
-          />
-          {Object.keys(grouped).length > 0 && (
-            <SheetItem
-              icon={<SmilePlus className="size-5" />}
-              label="Who reacted"
-              onClick={() => {
-                setSheet(false);
-                openReactionsPanel(m.id);
-              }}
-            />
-          )}
-          {m.edited_at && (
-            <SheetItem
-              icon={<Pencil className="size-5" />}
-              label="Edit history"
-              onClick={() => {
-                setSheet(false);
-                openEditHistory(m.id);
-              }}
-            />
-          )}
-          <SheetItem
-            icon={<Pin className="size-5" />}
-            label="Pin to chat"
-            onClick={() => {
-              setSheet(false);
-              void pinMessage(m.id).then((ok) => ok && refreshPins());
-            }}
-          />
-          {m.content && (
-            <SheetItem
-              icon={<FileText className="size-5" />}
-              label="Copy as quote card"
-              onClick={() => {
-                const author = useApp.getState().profiles[m.author_id]?.display_name ?? "Someone";
-                void navigator.clipboard?.writeText(quoteCardText({ author, content: displayContent, when: formatTime(m.created_at) })).then(
-                  () => {
-                    haptic.success();
-                    toast("Quote card copied", "success");
-                  },
-                  () => toast(copyFailedMessage(), "error"),
-                );
-                setSheet(false);
-              }}
-            />
-          )}
-          {m.content && (
-            <SheetItem
-              icon={<Copy className="size-5" />}
-              label="Copy text"
-              onClick={() => {
-                void navigator.clipboard?.writeText(m.content).then(
-                  () => {
-                    haptic.success();
-                    toast("Copied", "success");
-                  },
-                  () => toast(copyFailedMessage(), "error"),
-                );
-                setSheet(false);
-              }}
-            />
-          )}
-          <SheetItem
-            icon={<Link2 className="size-5" />}
-            label="Copy link to message"
-            onClick={() => {
-              setSheet(false);
-              void import("@/lib/messageLink").then(({ messageLink }) =>
-                navigator.clipboard?.writeText(messageLink(window.location.origin, m.conversation_id, m.id)).then(
-                  () => { haptic.success(); toast("Link copied — anyone in this chat can open it", "success"); },
-                  () => toast(copyFailedMessage(), "error"),
-                ),
-              );
-            }}
-          />
-          {effect && <SheetItem icon={<Sparkles className="size-5" />} label={`Replay ${effect.label}`} onClick={() => (setSheet(false), playEffect(effect.id))} />}
-          {mine && !m.attachment_url && <SheetItem icon={<Pencil className="size-5" />} label="Edit" onClick={() => (setSheet(false), useChat.setState({ editingId: m.id, replyTo: null }))} />}
+          {visibleActionEntries.map((e) => (
+            <Fragment key={e.id}>{e.node}</Fragment>
+          ))}
         </SheetGroup>
         {!mine && (
           <SheetGroup>

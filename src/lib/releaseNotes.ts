@@ -6,8 +6,20 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.82.0",
+  version: "1.83.0",
   items: [
+    {
+      title: "You can always leave a thread now 🚪",
+      body: "The thread view's only way out on a phone was a small ✕ tucked under the status bar — easy to miss, hard to tap. The thread header now clears the notch, carries a big round Back button on the left and an equally big close button on the right, so getting back to the conversation is one obvious tap.",
+    },
+    {
+      title: "Put the message menu in your order 🎛️",
+      body: "Long-press a message and the action menu now follows YOUR order: open Settings → Chat → Customize message actions and move Reply, Reply in thread, Translate, Forward, Save, the reminders, Pin, Copy and the rest up or down. The order is saved on your device, and Reset brings back the default. Report and Delete stay pinned at the bottom, as they should.",
+    },
+    {
+      title: "The download page wears the real Nexus icon 💠",
+      body: "The big app icon on the “Get Nexus everywhere” page was a stray game-controller glyph. It now shows the actual Nexus “N” — the same artwork as the app on your home screen.",
+    },
     {
       title: "Threads, fixed 🧵",
       body: "Opening a message thread on mobile could smear the thread across the chat — the conversation showed through and the reply box floated mid-list. The thread view now opens as a proper full-screen panel on phones (a tidy centered dialog on desktop): the original message at the top, its replies in their own list, and the reply box pinned at the bottom where it belongs.",
