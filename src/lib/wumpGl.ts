@@ -694,6 +694,18 @@ export async function newWumpGlMap(
   };
   mlMap.on("style.load", applyBuildings);
 
+  // Camera orientation passthrough (v1.85.0): flyTo/easeTo options may carry
+  // `bearing` (degrees, normalised to [0, 360)) and `pitch` (clamped to the
+  // map's maxPitch of 60). Until now both were silently dropped, which is
+  // why navigation could never turn or tilt the map. Absent/invalid values
+  // leave the current orientation untouched.
+  const orientationOf = (o?: Record<string, unknown>): { bearing?: number; pitch?: number } => {
+    const out: { bearing?: number; pitch?: number } = {};
+    if (typeof o?.bearing === "number" && Number.isFinite(o.bearing)) out.bearing = ((o.bearing % 360) + 360) % 360;
+    if (typeof o?.pitch === "number" && Number.isFinite(o.pitch)) out.pitch = Math.max(0, Math.min(60, o.pitch));
+    return out;
+  };
+
   const api: LMap = {
     setView(c, z) {
       mlMap.jumpTo({ center: [c[1], c[0]], zoom: z });
@@ -705,7 +717,7 @@ export async function newWumpGlMap(
     },
     easeTo(c, z, o) {
       const dur = typeof o?.duration === "number" ? o.duration : 0.45;
-      mlMap.easeTo({ center: [c[1], c[0]], zoom: z ?? mlMap.getZoom(), duration: dur > 20 ? dur : dur * 1000 });
+      mlMap.easeTo({ center: [c[1], c[0]], zoom: z ?? mlMap.getZoom(), duration: dur > 20 ? dur : dur * 1000, ...orientationOf(o) });
       return api;
     },
     on(ev, fn) {
@@ -751,7 +763,7 @@ export async function newWumpGlMap(
     },
     flyTo(c, z, o) {
       const dur = typeof o?.duration === "number" ? o.duration : 0.6;
-      mlMap.flyTo({ center: [c[1], c[0]], zoom: z ?? mlMap.getZoom(), duration: dur > 20 ? dur : dur * 1000 });
+      mlMap.flyTo({ center: [c[1], c[0]], zoom: z ?? mlMap.getZoom(), duration: dur > 20 ? dur : dur * 1000, ...orientationOf(o) });
       return api;
     },
     getCenter: () => {

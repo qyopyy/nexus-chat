@@ -5,6 +5,7 @@ import { useApp, toast } from "@/store/app";
 import { loadProfiles } from "./data";
 import { getWumpLocation, requestLocationPermission } from "./location";
 import { resetWumpFix, takeWumpFix } from "./wumpFix";
+import { bumpProfileArgs } from "./bumpRpc";
 import { carLocationKindFromMessage, carLocationNotice } from "./carMode";
 import { forgetPublishedPin, isPublishGateError, rememberPublishedPin } from "./wumpGate";
 import { publishCarLocation } from "./useCarMode";
@@ -442,9 +443,13 @@ export async function bumpRedeemInvite(code: string) {
 // ------------------------------------------------------------------ profiles / follow / messages
 
 export async function bumpGetProfile(userId: string, password?: string) {
-  const { data, error } = await supabase.rpc("bump_get_profile", password ? { p_user: userId, p_password: password } : { p_user: userId });
+  // Always send both arguments: the live database still carries a stale
+  // (p_user) overload next to the intended (p_user, p_password) one, and a
+  // call without p_password is ambiguous — PostgREST refuses it, which is
+  // what broke the People tab. See bumpRpc.ts.
+  const { data, error } = await supabase.rpc("bump_get_profile", bumpProfileArgs(userId, password));
   if (error) {
-    toast(errorText(error) || "Couldn't load Bump profile", "error");
+    toast("Couldn't load that profile — please try again", "error");
     return null;
   }
   const p = data as BumpProfile;

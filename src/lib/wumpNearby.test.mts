@@ -13,11 +13,18 @@ test("category words are nearby searches, place names are not", () => {
   assert.equal(categoryOf(""), null);
 });
 
-test("only chargers and fuel can widen the radius", () => {
-  assert.equal(nearbyRadius("coffee", 8000), 1200);
+test("any category can widen the radius now; chargers and fuel keep their floor", () => {
+  assert.equal(nearbyRadius("coffee", 8000), 8000);
+  assert.equal(nearbyRadius("coffee", 15000), 15000);
+  assert.equal(nearbyRadius("coffee", 99999), 15000);
+  assert.equal(nearbyRadius("coffee", 100), 400);
   assert.equal(nearbyRadius("charging", 5000), 5000);
   assert.equal(nearbyRadius("fuel", 99), 1200);
-  assert.equal(nearbyRadius("fuel", 20000), 8000);
+  assert.equal(nearbyRadius("fuel", 20000), 15000);
+  // No request (or a junk one) always means the 1.2 km starting radius.
+  assert.equal(nearbyRadius("coffee", null), 1200);
+  assert.equal(nearbyRadius("coffee", 0), 1200);
+  assert.equal(nearbyRadius("coffee", Number.NaN), 1200);
 });
 
 test("viewbox stays around the point", () => {

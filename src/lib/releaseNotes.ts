@@ -19,8 +19,32 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.84.1",
+  version: "1.85.0",
   items: [
+    {
+      title: "Share & Link is rebuilt around your devices 📱",
+      body: "The hub now opens with a live status strip — linked devices, how many are online right now, and how many drops are waiting — followed by a Your devices card with real battery readings (age-labelled when they're old, “—” when a device never reported) and one-tap Control. Fewer taps, no hunting: Drop, Phone Link and your AirPods all live on the one screen.",
+    },
+    {
+      title: "Wump: the People tab works again 👥",
+      body: "Opening a Wump profile could fail with a database error about choosing between two functions — the profile call is now unambiguous, and profile errors show a plain human message instead of the raw database text. A cleanup migration for the stale server-side function is written and waiting for a separate OK; the tab works fully without it.",
+    },
+    {
+      title: "Wump: Coffee, ATMs & co. now search around YOU ☕",
+      body: "The category chips used to search around wherever the map happened to be centred, inside a hard 1.2 km circle — and a failed search looked exactly like “nothing nearby”. They now search around your actual position, widening 1.2 → 5 → 15 km until something turns up, list the places with real distances (tap one to open it), and say honestly when the search itself couldn't be reached.",
+    },
+    {
+      title: "Wump: Start Trip flies you into a navigation POV 🧭",
+      body: "Starting a trip now flies the map to you, centres your arrow and tilts into a following, road-ahead-up view like Google/Apple navigation — the camera turns with the route as you drive. Prefer the old feel? The route card has a View switcher: POV, North-up follow, or Overview (whole route, camera yours). Your pick is remembered, you can change it mid-trip, and ending the trip restores the normal flat map.",
+    },
+    {
+      title: "Nexus Drop: pin drops, keep a history 📌",
+      body: "Drops in the Inbox and Sent lists can be pinned to the top (with a Pinned marker) so the one you need doesn't sink while it's live — a pin never extends the 24-hour life. A new History tab remembers what moved through Drop on this device — name, size, direction and outcome (saved, opened, or honestly “expired before it was saved”) — kept on this device only, clearable any time.",
+    },
+    {
+      title: "AirPods, with honest readings 🎧",
+      body: "The hub has a proper AirPods card: left, right and case battery rings fed by the same readings as the device sheet, labelled with when they were reported and flagged when they're stale. It also says plainly what Nexus can't do — no direct AirPods battery reads, no ringing the buds, no Apple Find My; “Play sound” plays on the linked phone. Details & controls opens the full device sheet.",
+    },
     {
       title: "What's New is now just the highlights ✨",
       body: "Opening the app on a new version no longer drops the whole change log on you: this sheet now shows only the top few highlights of the release. The full log — every item, in full — lives in the Updates tab (the rocket icon), and “See all changes” below takes you straight there.",

@@ -695,6 +695,12 @@ export default function WumpMap({
     const L = LRef.current;
     if (!map || !L || !ready) return;
 
+    // The map's own rotation, in the same 6° steps the icon keys use. DOM
+    // markers don't rotate with a GL map, so heading cones are drawn in
+    // screen space and must be corrected by this (v1.85.0) — otherwise a
+    // heading-up navigation camera makes every arrow point the wrong way.
+    const mapBearing = ((Math.round(bearing / 6) * 6) % 360 + 360) % 360;
+
     const want = new Set<string>();
     const upsert = (
       id: string,
@@ -722,8 +728,11 @@ export default function WumpMap({
     ) => {
       if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
       want.add(id);
-      // Heading jitter → only re-render the icon when it turns ≥ 6°
-      const heading = opts.heading != null && Number.isFinite(opts.heading) ? Math.round(opts.heading / 6) * 6 : null;
+      // Heading jitter → only re-render the icon when it turns ≥ 6°. The
+      // heading is first corrected by the map bearing (see above).
+      const rawHeading = opts.heading != null && Number.isFinite(opts.heading) ? opts.heading : null;
+      const effHeading = rawHeading != null ? (((rawHeading - mapBearing) % 360) + 360) % 360 : null;
+      const heading = effHeading != null ? Math.round(effHeading / 6) * 6 : null;
       const o = { ...opts, heading, large: opts.large || cyberA11y.large, contrast: cyberA11y.contrast };
       const key = JSON.stringify(o);
       const existing = markersRef.current.get(id);
@@ -1048,6 +1057,7 @@ export default function WumpMap({
     myMoji,
     shareMode,
     hiddenFriends,
+    bearing,
   ]);
 
   // Transit layer: fetch stops near the camera centre, refetch after the

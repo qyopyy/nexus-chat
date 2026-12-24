@@ -7,7 +7,7 @@ import { knownNearbyCat, nearbyCats, nearbyRadius, placesNear } from "@/lib/wump
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Nearby places — GET /api/wump/nearby?at=lat,lng&cat=coffee (OpenStreetMap, 1.2 km; &r= widens charging and fuel up to 8 km) */
+/** Nearby places — GET /api/wump/nearby?at=lat,lng&cat=coffee (OpenStreetMap; starts at 1.2 km, &r= widens any category up to 15 km) */
 export async function GET(req: NextRequest) {
   const limited = rateLimit(req, "wump-nearby", 20, 60_000);
   if (limited) return limited;

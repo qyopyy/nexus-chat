@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Archive, File, FileText, Film, Image as ImageIcon, Music2, Satellite, type LucideIcon } from "lucide-react";
+import { Archive, File, FileText, Film, Image as ImageIcon, Music2, Pin, PinOff, Satellite, type LucideIcon } from "lucide-react";
 import { useApp, toast } from "@/store/app";
 import { DROP_MAX_FILES, agoText, batchPercent, dropKind, etaText, fmtSize, formatRate, timeLeft, type DropKind } from "@/lib/dropKit";
 import Button from "@/components/ui/Button";
@@ -25,8 +25,17 @@ import {
 } from "@/lib/dropHub";
 import type { NexusDrop } from "@/lib/nexusDrop";
 import { expiringWithin } from "@/lib/pack35";
+import { clearDropLog, loadDropLog, loadDropPins, sortPinnedFirst, syncDropLog, toggleDropPin, type DropLogEntry } from "@/lib/dropLog";
 
-type Tab = "inbox" | "received" | "sent";
+type Tab = "inbox" | "received" | "sent" | "history";
+
+const HISTORY_STATUS: Record<DropLogEntry["status"], string> = {
+  waiting: "Waiting to be saved",
+  saved: "Saved",
+  sent: "Sent",
+  opened: "Opened by the receiver",
+  expired: "Expired before it was saved",
+};
 
 const KIND_ICON: Record<DropKind, LucideIcon> = { image: ImageIcon, video: Film, audio: Music2, pdf: FileText, archive: Archive, doc: FileText, file: File };
 
@@ -51,6 +60,21 @@ function Bar({ value, error }: { value: number; error?: boolean }) {
     <div className="h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}>
       <div className={`h-full rounded-full transition-[width] duration-200 ${error ? "bg-[#ff8a8a]" : "bg-[#7C5CFF]"}`} style={{ width: `${Math.max(3, Math.round(value * 100))}%` }} />
     </div>
+  );
+}
+
+function PinButton({ pinned, name, onToggle }: { pinned: boolean; name: string; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pinned}
+      aria-label={pinned ? `Unpin ${name}` : `Pin ${name} to the top`}
+      title={pinned ? "Pinned — tap to unpin" : "Pin to the top of this list"}
+      onClick={onToggle}
+      className={`grid size-9 shrink-0 place-items-center rounded-full ${pinned ? "bg-[#7C5CFF] text-white" : "bg-white/10 text-[#A7A7AD]"}`}
+    >
+      {pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />}
+    </button>
   );
 }
 
@@ -135,11 +159,21 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
   const [ready, setReady] = useState<Set<string>>(new Set());
   const [, tick] = useState(0);
   const pick = useRef<HTMLInputElement>(null);
+  // Pins + history are kept on this device only (dropLog.ts) — a pin keeps a
+  // live drop at the top of its list; it never extends the drop's 24 hours.
+  const [pins, setPins] = useState<string[]>(() => loadDropPins());
+  const [history, setHistory] = useState<DropLogEntry[]>(() => loadDropLog());
 
   useEffect(() => {
     if (!userId) return;
     return startDropHub(userId);
   }, [userId]);
+
+  useEffect(() => {
+    setHistory(syncDropLog({ incoming, received, sent }, Date.now()));
+  }, [incoming, received, sent]);
+
+  const togglePin = (id: string) => setPins(toggleDropPin(id));
 
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 30_000);
@@ -164,9 +198,10 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
 
   const needle = query.trim().toLowerCase();
   const matchDrop = (row: NexusDrop) => !needle || row.name.toLowerCase().includes(needle);
-  const inboxRows = incoming.filter(matchDrop);
-  const receivedRows = received.filter(matchDrop);
-  const sentRows = sent.filter(matchDrop);
+  const inboxRows = sortPinnedFirst(incoming.filter(matchDrop), pins);
+  const receivedRows = sortPinnedFirst(received.filter(matchDrop), pins);
+  const sentRows = sortPinnedFirst(sent.filter(matchDrop), pins);
+  const historyRows = history.filter((e) => !needle || e.name.toLowerCase().includes(needle));
   const active = queue.filter((q) => q.status === "sending" || q.status === "queued");
   const finished = queue.length - active.length;
   const overall = batchPercent(active.map((q) => (q.status === "sending" ? q.progress : 0)).concat(queue.filter((q) => q.status === "done").map(() => 1)));
@@ -237,6 +272,7 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
           {tabBtn("inbox", "Inbox", incoming.length)}
           {tabBtn("received", "Received", received.length)}
           {tabBtn("sent", "Sent", sent.length)}
+          {tabBtn("history", "History", history.length)}
           <button type="button" onClick={() => void refreshHub()} className="ml-auto text-xs text-[#8E8E93] underline">{loading ? "Refreshing…" : "Refresh"}</button>
         </div>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this list" className="mt-3 w-full rounded-2xl bg-[#26262A] px-4 py-2 text-sm outline-none" />
@@ -257,8 +293,9 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
                     <Thumb row={d} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-semibold">{d.name}</div>
-                      <div className="text-xs text-[#8E8E93]">{fmtSize(d.bytes)} · {agoText(d.created_at)} · {timeLeft(d.expires_at)}{integrity(d)}</div>
+                      <div className="text-xs text-[#8E8E93]">{fmtSize(d.bytes)} · {agoText(d.created_at)} · {timeLeft(d.expires_at)}{integrity(d)}{pins.includes(d.id) ? <span className="text-[#B7A6FF]"> · Pinned</span> : null}</div>
                     </div>
+                    <PinButton pinned={pins.includes(d.id)} name={d.name} onToggle={() => togglePin(d.id)} />
                     <Button size="sm" loading={busy === d.id} onClick={() => void save(d, true)}>
                       {ready.has(d.id) ? "Tap to save" : "Save"}
                     </Button>
@@ -291,6 +328,43 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
           </div>
         )}
 
+        {tab === "history" && (
+          <div className="mt-3">
+            <p className="text-xs text-[#8E8E93]">
+              Kept on this device only — a record of what moved through Drop here. The drops themselves still expire after 24 hours; history never brings a file back.
+            </p>
+            {historyRows.length === 0 ? (
+              <p className="mt-2 text-sm text-[#8E8E93]">{history.length === 0 ? "Nothing yet. Drops you send or receive will be remembered here." : "Nothing in this list matches."}</p>
+            ) : (
+              <>
+                <ul className="mt-2 space-y-2">
+                  {historyRows.map((e) => (
+                    <li key={e.id} className="flex items-center gap-3 rounded-2xl bg-[#26262A] p-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-semibold">{e.name}</div>
+                        <div className="text-xs text-[#8E8E93]">
+                          {e.dir === "in" ? "Received" : "Sent"} · {fmtSize(e.bytes)} · {new Date(e.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })} ·{" "}
+                          <span className={e.status === "expired" ? "text-[#ff8a8a]" : e.status === "saved" || e.status === "opened" ? "text-[#B7A6FF]" : ""}>{HISTORY_STATUS[e.status]}</span>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearDropLog();
+                    setHistory([]);
+                  }}
+                  className="mt-3 text-xs text-[#8E8E93] underline"
+                >
+                  Clear history on this device
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
         {tab === "sent" && (
           <div className="mt-3">
             {sentRows.length === 0 ? (
@@ -303,9 +377,10 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-semibold">{d.name}</div>
                       <div className="text-xs text-[#8E8E93]">
-                        {fmtSize(d.bytes)} · to {d.to_name ? `@${d.to_name}` : "your devices"} · <span className={d.claimed_at ? "text-[#B7A6FF]" : ""}>{d.claimed_at ? "Opened" : "Waiting"}</span> · {timeLeft(d.expires_at)}
+                        {fmtSize(d.bytes)} · to {d.to_name ? `@${d.to_name}` : "your devices"} · <span className={d.claimed_at ? "text-[#B7A6FF]" : ""}>{d.claimed_at ? "Opened" : "Waiting"}</span> · {timeLeft(d.expires_at)}{pins.includes(d.id) ? <span className="text-[#B7A6FF]"> · Pinned</span> : null}
                       </div>
                     </div>
+                    <PinButton pinned={pins.includes(d.id)} name={d.name} onToggle={() => togglePin(d.id)} />
                     {!d.claimed_at && (
                       <button type="button" disabled={busy === d.id} onClick={() => { if (!window.confirm("Unsend this file? It will be deleted and the receiver won't be able to open it.")) return; setBusy(d.id); void unsendDrop(d).then(() => toast("Unsent", "success")).catch((e: Error) => toast(e.message, "error")).finally(() => setBusy(null)); }} className="shrink-0 rounded-full bg-white/10 px-3 py-2 text-xs font-semibold disabled:opacity-50">Unsend</button>
                     )}
