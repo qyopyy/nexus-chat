@@ -1,5 +1,17 @@
 # Changelog
 
+## December 24, 2026 — Hotfix: React error #185 crash on app load (1.72.1)
+
+Users opening Nexus (screenshot: installed Chrome PWA, www.nexusproject.cc) hit the full-screen error boundary — "Minified React error #185" (maximum update depth exceeded) — before the app became usable. No migration, no new secrets/env; mobile shell untouched.
+
+**Root cause.** `FollowingCard` (`src/components/layout/HomeCards.tsx`, added in 1.70.0, mounted unconditionally in the Home sidebar at app entry) called `useSyncExternalStore(subscribeFollows, loadFollows, () => [])`. Its snapshot getter, `loadFollows` (`src/lib/announceFollow.ts`), parsed localStorage and returned a **brand-new array on every call** — including the empty case (`return []`). React compares `useSyncExternalStore` snapshots with `Object.is`, so every read looked like a change, forcing an endless render loop that React aborts with error #185. It fired for every user, followed channels or not, because even the empty list was a fresh reference per read. Same family as the 1.58.1/1.64.0 zustand-selector crashes, this time through a hand-rolled external store.
+
+**Fix.** `announceFollow.ts` now caches the parsed follow list at module level: `loadFollows()` returns the identical reference until the data actually changes — `save()` (via `setFollowing`) installs the new array, and a cross-tab `storage` listener drops the cache and notifies subscribers. The shared empty snapshot is the exported `EMPTY_FOLLOWS` constant, which `HomeCards` also uses as its `getServerSnapshot` (the old `() => []` was the same fresh-reference trap on the server snapshot). No feature behaviour changes; the follow list, storage key and card UI are untouched.
+
+**Audit.** Whole-tree scan for the same family: every other `useSyncExternalStore` getter returns a cached value or a primitive (`getChatWallpaper`, `cachedGroupPhoto`, `cachedRoleIcon`, chat-privacy booleans, drive/snap stores); every zustand selector in `src/` returns a stable slice or a primitive (`.join`/`.length`/`.includes` results); no dep-less `useEffect` calling a setter exists in any file changed by 1.70.0 or 1.72.0. One offender only.
+
+**Regression test.** `src/lib/announceFollow.test.mts` pins the snapshot contract: consecutive `loadFollows()` calls return the identical reference (and `EMPTY_FOLLOWS` when empty), a real follow/unfollow swaps the reference exactly once, and a redundant `setFollowing` does not churn it.
+
 ## December 24, 2026 — Drive ×50: folders, media studio, sharing, versions, admin+security (1.72.0)
 
 Martin asked for 50 more Drive updates (batch 3 of 3 in the Dec 24 mega queue). Existing APIs/data only — NO new migration, no new external services or keys. Pure logic lives in `src/lib/driveMega.ts` (unit-tested, 18 tests); UI in `src/components/drive/DriveMega.tsx`. Vibely stays the default theme; every 1.68/1.69 feature keeps working; the Private Vault blob format is untouched. Where the existing backend can't do what was asked, the UI ships an honest adaptation and says so — those are marked ADAPTED below.

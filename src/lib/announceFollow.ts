@@ -11,25 +11,54 @@ import { supabase } from "./supabase.ts";
 const KEY = "nexus.announceFollow.v1";
 const listeners = new Set<() => void>();
 
+/**
+ * Stable snapshots for useSyncExternalStore (hotfix 1.72.1): React compares
+ * getSnapshot results with Object.is, so the getter must return the SAME
+ * array reference until the data actually changes. The first version of
+ * loadFollows parsed localStorage fresh on every call — a new array
+ * identity per read — which looped FollowingCard's renders into React
+ * error #185 (maximum update depth) on the Home sidebar at app load.
+ * The parsed list is therefore cached at module level; save() and
+ * cross-tab storage events are the only ways the reference changes.
+ */
+export const EMPTY_FOLLOWS: string[] = [];
+let followsCache: string[] | null = null;
+
 export function loadFollows(): string[] {
-  if (typeof window === "undefined") return [];
+  if (followsCache) return followsCache;
+  if (typeof window === "undefined") return EMPTY_FOLLOWS;
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return [];
+    if (!raw) {
+      followsCache = EMPTY_FOLLOWS;
+      return followsCache;
+    }
     const p = JSON.parse(raw) as unknown;
-    return Array.isArray(p) ? p.filter((x): x is string => typeof x === "string") : [];
+    followsCache = Array.isArray(p) ? p.filter((x): x is string => typeof x === "string") : EMPTY_FOLLOWS;
+    return followsCache;
   } catch {
-    return [];
+    return EMPTY_FOLLOWS;
   }
 }
 
 function save(ids: string[]) {
+  followsCache = ids;
   try {
     localStorage.setItem(KEY, JSON.stringify(ids));
   } catch {
     /* private mode */
   }
   for (const cb of listeners) cb();
+}
+
+// Another tab changed the follow list: drop the cached snapshot and let
+// subscribers re-read, so the reference only changes when the data did.
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== KEY) return;
+    followsCache = null;
+    for (const cb of listeners) cb();
+  });
 }
 
 export function subscribeFollows(cb: () => void): () => void {

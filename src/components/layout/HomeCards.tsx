@@ -18,7 +18,7 @@ import {
   markChecklistCelebrated,
   type ChecklistSignals,
 } from "@/lib/onboardingChecklist";
-import { latestFollowedPosts, loadFollows, subscribeFollows, type FollowedPost } from "@/lib/announceFollow";
+import { EMPTY_FOLLOWS, latestFollowedPosts, loadFollows, subscribeFollows, type FollowedPost } from "@/lib/announceFollow";
 import { cn } from "@/lib/utils";
 
 export function ChecklistCard() {
@@ -115,7 +115,9 @@ export function ChecklistCard() {
 }
 
 export function FollowingCard() {
-  const follows = useSyncExternalStore(subscribeFollows, loadFollows, () => []);
+  // getServerSnapshot must also be a stable reference (EMPTY_FOLLOWS) —
+  // a fresh [] per call is the same #185 trap as an uncached getter.
+  const follows = useSyncExternalStore(subscribeFollows, loadFollows, () => EMPTY_FOLLOWS);
   const channels = useApp((s) => s.channels);
   const [posts, setPosts] = useState<FollowedPost[]>([]);
 
