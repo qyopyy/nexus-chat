@@ -62,6 +62,75 @@ test("counter-notice problems are specific", () => {
   assert.deepEqual(C.counterProblems(claim({ url: "https://x" }), { name: "A B", email: "a@b.co", phone: "1", address: "x", country: "HU" }, "A B"), []);
 });
 
+test("server mapping: claim → row keeps identity, status and deadline", () => {
+  const c = claim({ id: "11111111-2222-3333-4444-555555555555", workId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", workTitle: " Midnight Run ", workArtist: "qyopy", isrc: "QT6HV2600001", claimant: "Some Label", url: "https://youtube.com/watch?v=x", reason: "match", status: "counter_sent", deadline: "2027-01-15", note: "sent via form" });
+  const row = C.claimToRow(c, "99999999-8888-7777-6666-555555555555");
+  assert.equal(row.id, c.id);
+  assert.equal(row.owner_id, "99999999-8888-7777-6666-555555555555");
+  assert.equal(row.shield_work, c.workId);
+  assert.equal(row.work_title, "Midnight Run");
+  assert.equal(row.work_artist, "qyopy");
+  assert.equal(row.isrc, "QT6HV2600001");
+  assert.equal(row.received_at, "2026-12-01");
+  assert.equal(row.status, "counter_sent");
+  assert.equal(row.deadline, "2027-01-15");
+  assert.equal(row.note, "sent via form");
+  assert.equal(row.created_at, c.createdAt);
+});
+
+test("server mapping: row → claim round-trips the insert shape", () => {
+  const c = claim({ workTitle: "Round Trip", workArtist: "", isrc: null, deadline: null, status: "restored" });
+  const back = C.rowToClaim(C.claimToRow(c, "o") as C.ShieldClaimRow);
+  assert.deepEqual(back, c);
+});
+
+test("server mapping: non-uuid ids and work links are dropped, not failed", () => {
+  const row = C.claimToRow(claim({ id: "legacy-local-id", workId: "not-a-work" }), "o");
+  assert.equal("id" in row, false); // the database generates one
+  assert.equal(row.shield_work, null);
+  assert.equal(C.isUuid("11111111-2222-3333-4444-555555555555"), true);
+  assert.equal(C.isUuid("c1a2b3"), false);
+  assert.equal(C.isUuid(null), false);
+});
+
+test("server mapping: ISRC is normalised to the table's check shape", () => {
+  assert.equal(C.normalizeIsrc("qt6hv-26-00001"), "QT6HV2600001");
+  assert.equal(C.normalizeIsrc("QT6HV2600001"), "QT6HV2600001");
+  assert.equal(C.normalizeIsrc("not an isrc"), null);
+  assert.equal(C.normalizeIsrc(""), null);
+  assert.equal(C.normalizeIsrc(null), null);
+  assert.equal(C.claimToRow(claim({ isrc: "garbage" }), "o").isrc, null); // claim survives, ISRC doesn't
+});
+
+test("server mapping: fields are clamped to the table's length checks", () => {
+  const row = C.claimToRow(claim({ workTitle: "x".repeat(400), claimant: "y".repeat(400), reason: "z".repeat(3000), url: "u".repeat(1200) }), "o");
+  assert.equal(row.work_title!.length, 300);
+  assert.equal(row.claimant!.length, 300);
+  assert.equal(row.reason!.length, 2000);
+  assert.equal(row.url!.length, 1000);
+  assert.equal(C.claimToRow(claim({ workTitle: "   " }), "o").work_title, "Untitled claim");
+});
+
+test("server mapping: the update patch never carries id, owner or created_at", () => {
+  const patch = C.claimPatch(claim({ status: "closed" }));
+  assert.equal("id" in patch, false);
+  assert.equal("owner_id" in patch, false);
+  assert.equal("created_at" in patch, false);
+  assert.equal(patch.status, "closed");
+  assert.ok(patch.updated_at);
+});
+
+test("import planning: claims already on the server are never re-uploaded", () => {
+  const a = claim({ workTitle: "A" });
+  const b = claim({ workTitle: "B" });
+  const d = claim({ workTitle: "D" });
+  const plan = C.planClaimImport([a, b, d], new Set([b.id]));
+  assert.deepEqual(plan.toUpload.map((x) => x.id), [a.id, d.id]);
+  assert.equal(plan.alreadyThere, 1);
+  assert.deepEqual(C.planClaimImport([], new Set()).toUpload, []);
+  assert.equal(C.planClaimImport([a], new Set([a.id])).alreadyThere, 1);
+});
+
 test("release readiness: a fully protected song is ready", () => {
   const r = releaseReadiness({
     status: "locked",
