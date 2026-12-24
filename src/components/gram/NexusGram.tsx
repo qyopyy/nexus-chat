@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bell, Bookmark, Clapperboard, Compass, Heart, House, Megaphone, Play, Shield, Sparkles, SquarePlus, UserRound } from "lucide-react";
+import { ArrowLeft, Bell, Bookmark, Clapperboard, Compass, Feather, Heart, House, Loader2, Megaphone, Play, Plus, RotateCw, Search, Shield, Sparkles, UserRound } from "lucide-react";
 import { useApp } from "@/store/app";
 import { myRank } from "@/lib/admin";
 import { cn } from "@/lib/utils";
@@ -71,6 +71,29 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
     scheduleStoryRepair();
   }, []);
 
+  // Pull-to-refresh (1.77.0): pulling down at the top of the Gram scroller
+  // fires "nexus:gram-refresh"; the visible view reloads its data (Home does).
+  const pullStart = useRef<number | null>(null);
+  const [pullPx, setPullPx] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const onPullStart = (e: React.TouchEvent) => {
+    pullStart.current = scroller.current && scroller.current.scrollTop <= 0 ? e.touches[0].clientY : null;
+  };
+  const onPullMove = (e: React.TouchEvent) => {
+    if (pullStart.current === null || !scroller.current || scroller.current.scrollTop > 0) return;
+    const dy = e.touches[0].clientY - pullStart.current;
+    setPullPx(dy > 0 ? Math.min(dy * 0.5, 72) : 0);
+  };
+  const onPullEnd = () => {
+    if (pullPx > 52) {
+      setRefreshing(true);
+      window.dispatchEvent(new Event("nexus:gram-refresh"));
+      window.setTimeout(() => setRefreshing(false), 1500);
+    }
+    pullStart.current = null;
+    setPullPx(0);
+  };
+
   const nav: { id: string; label: string; icon: React.ReactNode; on: boolean; go: () => void }[] = [
     { id: "home", label: "Home", icon: <House className="size-[1.15rem]" />, on: r.view === "home", go: () => gramHome() },
     { id: "shorts", label: "Shorts", icon: <Clapperboard className="size-[1.15rem]" />, on: r.view === "shorts", go: () => gramHome({ view: "shorts" }) },
@@ -87,22 +110,22 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
   ];
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#0b0b0f] text-[#f5f5f7]">
-      <header className={cn("z-20 shrink-0 border-b border-white/8 bg-[#0b0b0f]", mobile ? "pt-safe" : "")}>
+    <div data-gram-theme="og" className="gram-scope relative flex h-full min-h-0 flex-col bg-white text-[#0f1419]">
+      <header className={cn("z-20 shrink-0 border-b border-[#eff3f4] bg-white", mobile ? "pt-safe" : "")}>
         <div className={cn("flex items-center gap-1.5", mobile ? "min-h-12 px-2.5 py-1.5" : "h-14 px-3")}>
           {stack.length > 1 ? (
-            <button onClick={gramBack} className="tap-target grid place-items-center rounded-full hover:bg-white/5" aria-label="Back">
+            <button onClick={gramBack} className="tap-target grid place-items-center rounded-full hover:bg-[#f7f9f9]" aria-label="Back">
               <ArrowLeft className="size-5" />
             </button>
           ) : null}
           <button onClick={() => gramHome()} className="flex min-w-0 items-center gap-2">
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white text-sm font-black text-black">N</span>
-            <span className={cn("truncate text-[16px] font-semibold tracking-tight", mobile && "max-[380px]:hidden")}>NexusGram</span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#1da1f2] text-sm font-black text-white">N</span>
+            <span className={cn("truncate text-[16px] font-bold tracking-tight", mobile && "max-[380px]:hidden")}>NexusGram</span>
           </button>
           {!mobile && (
             <nav className="ml-2 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
               {nav.map((n) => (
-                <button key={n.id} onClick={n.go} className={cn("flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium", n.on ? "bg-white/10 text-white" : "text-white/45 hover:bg-white/5 hover:text-white")} aria-label={t(n.label)} title={t(n.label)}>
+                <button key={n.id} onClick={n.go} className={cn("flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-sm", n.on ? "bg-[#eff3f4] font-bold text-[#0f1419]" : "font-medium text-[#536471] hover:bg-[#f7f9f9] hover:text-[#0f1419]")} aria-label={t(n.label)} title={t(n.label)}>
                   {n.icon}
                   <span className="hidden lg:inline">{t(n.label)}</span>
                 </button>
@@ -111,19 +134,21 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
           )}
           <div className={cn("flex shrink-0 items-center gap-0.5", mobile ? "ml-auto" : "ml-auto")}>
             {staff && (
-              <button onClick={() => gramHome({ view: "admin" })} className={cn("tap-target grid place-items-center rounded-lg", r.view === "admin" ? "bg-white/10 text-white" : "text-white/45 hover:bg-white/5")} aria-label={t("Admin")} title={t("Admin")}>
+              <button onClick={() => gramHome({ view: "admin" })} className={cn("tap-target grid place-items-center rounded-full", r.view === "admin" ? "bg-[#eff3f4] text-[#0f1419]" : "text-[#536471] hover:bg-[#f7f9f9]")} aria-label={t("Admin")} title={t("Admin")}>
                 <Shield className="size-5" />
               </button>
             )}
-            <button onClick={() => gramHome({ view: "activity" })} className={cn("tap-target grid place-items-center rounded-lg", r.view === "activity" ? "bg-white/10 text-white" : "text-white/45 hover:bg-white/5 hover:text-white")} aria-label={t("Activity")} title={t("Activity")}>
+            <button onClick={() => gramHome({ view: "activity" })} className={cn("tap-target grid place-items-center rounded-full", r.view === "activity" ? "bg-[#eff3f4] text-[#0f1419]" : "text-[#536471] hover:bg-[#f7f9f9] hover:text-[#0f1419]")} aria-label={t("Activity")} title={t("Activity")}>
               <Bell className="size-5" />
             </button>
-            <button onClick={() => openPulse()} className="tap-target grid place-items-center rounded-lg text-white/45 hover:bg-white/5 hover:text-white" aria-label={t("Pulse feed")} title={t("Pulse")}>
+            <button onClick={() => openPulse()} className="tap-target grid place-items-center rounded-full text-[#536471] hover:bg-[#f7f9f9] hover:text-[#0f1419]" aria-label={t("Pulse feed")} title={t("Pulse")}>
               <Megaphone className="size-5" />
             </button>
-            <button onClick={() => useGram.setState({ create: r.view === "shorts" ? "short" : "post", remixOf: null })} className="tap-target ml-0.5 grid place-items-center rounded-xl bg-white text-black" aria-label={t("Create")} title={t("Create")}>
-              <SquarePlus className="size-5" />
-            </button>
+            {!mobile && (
+              <button onClick={() => useGram.setState({ create: r.view === "shorts" ? "short" : "post", remixOf: null })} className="ml-1 shrink-0 rounded-full bg-[#1d9bf0] px-5 py-2 text-[15px] font-bold text-white shadow-sm transition hover:bg-[#1a8cd8]" aria-label={t("Create")} title={t("Create")}>
+                {t("Post")}
+              </button>
+            )}
           </div>
         </div>
         {mobile && (
@@ -134,7 +159,7 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
                 onClick={n.go}
                 className={cn(
                   "flex min-h-11 min-w-[3.1rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[10px] font-semibold leading-none tracking-wide",
-                  n.on ? "bg-white/10 text-white" : "text-white/45 active:bg-white/5",
+                  n.on ? "bg-[#eff3f4] text-[#0f1419]" : "text-[#536471] active:bg-[#f7f9f9]",
                 )}
                 aria-label={t(n.label)}
                 title={t(n.label)}
@@ -152,24 +177,47 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
           <Shorts key={r.start ?? "all"} start={r.start} mobile={mobile} />
         </div>
       ) : (
-        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <div className="mx-auto w-full max-w-[640px] pb-6">
-            {r.view === "home" && <Home />}
-            {r.view === "explore" && <Explore tag={r.tag} mood={r.mood} genre={r.genre} />}
-            {r.view === "saved" && <Saved />}
-            {r.view === "insights" && (
-              <>
-                <Insights />
-                <GramPlus />
-              </>
-            )}
-            {r.view === "memories" && <Memories />}
-            {r.view === "admin" && <GramAdmin />}
-            {r.view === "activity" && <GramActivity />}
-            {r.view === "profile" && <Profile key={r.username} username={r.username} />}
-            {r.view === "post" && <OnePost key={r.id} id={r.id} />}
+        <div className="relative min-h-0 flex-1">
+          {(pullPx > 0 || refreshing) && (
+            <div className="pointer-events-none absolute inset-x-0 top-2 z-30 flex justify-center" style={{ opacity: refreshing ? 1 : Math.min(1, pullPx / 52) }}>
+              <span className="grid size-9 place-items-center rounded-full border border-[#eff3f4] bg-white text-[#1d9bf0] shadow-md">
+                <Loader2 className={cn("size-5", refreshing && "animate-spin")} style={refreshing ? undefined : { transform: `rotate(${pullPx * 3}deg)` }} />
+              </span>
+            </div>
+          )}
+          <div ref={scroller} onTouchStart={onPullStart} onTouchMove={onPullMove} onTouchEnd={onPullEnd} className="h-full overflow-y-auto overscroll-contain">
+            <div className="mx-auto w-full max-w-[640px] pb-6">
+              {r.view === "home" && <Home mobile={mobile} />}
+              {r.view === "explore" && <Explore tag={r.tag} mood={r.mood} genre={r.genre} />}
+              {r.view === "saved" && <Saved />}
+              {r.view === "insights" && (
+                <>
+                  <Insights />
+                  <GramPlus />
+                </>
+              )}
+              {r.view === "memories" && <Memories />}
+              {r.view === "admin" && <GramAdmin />}
+              {r.view === "activity" && <GramActivity />}
+              {r.view === "profile" && <Profile key={r.username} username={r.username} />}
+              {r.view === "post" && <OnePost key={r.id} id={r.id} />}
+            </div>
           </div>
         </div>
+      )}
+
+      {mobile && r.view !== "shorts" && (
+        <button
+          onClick={() => useGram.setState({ create: "post", remixOf: null })}
+          className="absolute right-4 bottom-4 z-30 grid size-14 place-items-center rounded-full bg-[#1d9bf0] text-white shadow-lg shadow-[#1d9bf0]/30 transition hover:bg-[#1a8cd8] active:scale-95"
+          aria-label={t("Create")}
+          title={t("Create")}
+        >
+          <span className="relative">
+            <Feather className="size-6" />
+            <Plus className="absolute -top-1.5 -left-1.5 size-3.5" strokeWidth={3} />
+          </span>
+        </button>
       )}
 
       <Create />
@@ -233,55 +281,69 @@ function Sentinel({ onHit }: { onHit: () => void }) {
   return <div ref={ref} className="h-10" />;
 }
 
-function Home() {
+function Home({ mobile }: { mobile?: boolean }) {
   const t = useT();
   const [scope, setScope] = useState<"discover" | "following">("discover");
   const { rows: rawRows, setRows, done, error, more, reload } = useFeed(scope, null);
   const [training] = useState(() => loadNotInterested());
   const [density] = useState(() => loadGramSettings().density);
   const rows = rawRows && scope === "discover" ? applyFeedTraining(rawRows, training) : rawRows;
+  // Pull-to-refresh from the Gram shell (mobile gesture) reloads this feed.
+  useEffect(() => {
+    const h = () => reload();
+    window.addEventListener("nexus:gram-refresh", h);
+    return () => window.removeEventListener("nexus:gram-refresh", h);
+  }, [reload]);
   return (
     <div className={cn("pb-10", density === "compact" && "gram-compact")}>
       {density === "compact" && (
         <style>{`.gram-compact article img,.gram-compact article video{max-height:52dvh}`}</style>
       )}
-      <StoryTray />
-      <GramSuggest />
-      <div className="mx-3 mb-3 flex items-center gap-2">
-      <div className="flex min-w-0 flex-1 rounded-xl bg-white/5 p-1 text-sm font-semibold">
+      <div className="flex items-stretch border-b border-[#eff3f4]">
         {(
           [
             ["discover", "For you"],
             ["following", "Following"],
           ] as const
         ).map(([k, l]) => (
-          <button key={k} onClick={() => setScope(k)} className={cn("flex-1 rounded-lg py-1.5", scope === k ? "bg-white text-black" : "text-white/50")}>
-            {t(l)}
+          <button key={k} onClick={() => setScope(k)} className="relative flex-1 py-3.5 text-[15px] transition hover:bg-[#f7f9f9]" aria-pressed={scope === k}>
+            <span className={scope === k ? "font-bold text-[#0f1419]" : "font-medium text-[#536471]"}>{t(l)}</span>
+            {scope === k && <span className="absolute inset-x-0 bottom-0 mx-auto h-1 w-14 rounded-full bg-[#1d9bf0]" />}
           </button>
         ))}
+        {!mobile && (
+          <button onClick={reload} className="grid w-11 shrink-0 place-items-center text-[#536471] transition hover:bg-[#f7f9f9] hover:text-[#1d9bf0]" aria-label={t("Refresh")} title={t("Refresh")}>
+            <RotateCw className="size-4.5" />
+          </button>
+        )}
       </div>
-        <button onClick={reload} className="min-h-11 shrink-0 rounded-xl bg-white/5 px-3 text-xs font-semibold text-white/70 hover:bg-white/10" aria-label={t("Refresh")}>
-          {t("Refresh")}
-        </button>
-      </div>
+      <StoryTray />
+      <GramSuggest />
       {error && !rows?.length ? (
         <div className="px-6 py-16 text-center">
-          <p className="font-semibold">{t("Couldn't load the feed")}</p>
-          <p className="mt-1 text-sm text-white/45">{error}</p>
-          <button onClick={reload} className="mt-4 rounded-full bg-white px-5 py-2 font-semibold text-black">
+          <p className="font-bold">{t("Couldn't load the feed")}</p>
+          <p className="mt-1 text-sm text-[#536471]">{error}</p>
+          <button onClick={reload} className="mt-4 rounded-full bg-[#1d9bf0] px-5 py-2 font-bold text-white transition hover:bg-[#1a8cd8]">
             {t("Try again")}
           </button>
         </div>
       ) : rows === null ? (
-        <div className="space-y-4 px-3">
+        <div className="divide-y divide-[#eff3f4]">
           {[0, 1].map((k) => (
-            <div key={k} className="h-[420px] animate-pulse rounded-2xl bg-white/5" />
+            <div key={k} className="flex gap-3 px-4 py-3">
+              <div className="size-10 shrink-0 animate-pulse rounded-full bg-[#eff3f4]" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <div className="h-3.5 w-2/5 animate-pulse rounded bg-[#eff3f4]" />
+                <div className="h-3.5 w-full animate-pulse rounded bg-[#eff3f4]" />
+                <div className="h-44 w-full animate-pulse rounded-2xl bg-[#eff3f4]" />
+              </div>
+            </div>
           ))}
         </div>
       ) : rows.length === 0 ? (
         <Empty following={scope === "following"} />
       ) : (
-        <div className="space-y-2 sm:space-y-4 sm:px-3">
+        <div>
           {rows.map((p) =>
             p.kind === "short" ? (
               <ShortTeaser key={p.id} p={p} />
@@ -290,7 +352,7 @@ function Home() {
             ),
           )}
           {!done && <Sentinel onHit={more} />}
-          {done && <p className="py-6 text-center text-xs text-white/35">{t("You're all caught up")}</p>}
+          {done && <p className="py-6 text-center text-xs text-[#8899a6]">{t("You're all caught up")}</p>}
         </div>
       )}
     </div>
@@ -315,12 +377,12 @@ function Saved() {
   useEffect(() => {
     load();
   }, []);
-  if (rows === null) return <div className="grid h-48 place-items-center text-sm text-white/40">{t("Loading saved…")}</div>;
+  if (rows === null) return <div className="grid h-48 place-items-center text-sm text-[#536471]">{t("Loading saved…")}</div>;
   if (error)
     return (
       <div className="px-6 py-16 text-center">
-        <p className="font-semibold">{t("Couldn't load saved posts")}</p>
-        <button onClick={load} className="mt-4 rounded-full bg-white px-5 py-2 font-semibold text-black">
+        <p className="font-bold">{t("Couldn't load saved posts")}</p>
+        <button onClick={load} className="mt-4 rounded-full bg-[#1d9bf0] px-5 py-2 font-bold text-white transition hover:bg-[#1a8cd8]">
           {t("Try again")}
         </button>
       </div>
@@ -328,33 +390,35 @@ function Saved() {
   if (!rows.length)
     return (
       <div className="px-6 py-16 text-center">
-        <Bookmark className="mx-auto size-10 text-white/30" />
-        <p className="mt-3 font-semibold">{t("No saved posts yet")}</p>
-        <p className="mt-1 text-sm text-white/45">{t("Tap the bookmark on any post to keep it here.")}</p>
+        <Bookmark className="mx-auto size-10 text-[#cfd9de]" />
+        <p className="mt-3 font-bold">{t("No saved posts yet")}</p>
+        <p className="mt-1 text-sm text-[#536471]">{t("Tap the bookmark on any post to keep it here.")}</p>
       </div>
     );
   const shownRows = colFilter ? rows.filter((p) => collections.find((c) => c.id === colFilter)?.postIds.includes(p.id)) : rows;
   return (
-    <div className="space-y-2 pb-10 sm:space-y-4 sm:px-3">
+    <div className="pb-10">
       <div className="px-4 pt-4">
-        <h2 className="text-lg font-semibold">{t("Saved")}</h2>
-        <p className="text-sm text-white/45">{shownRows.length} {t("posts")}</p>
+        <h2 className="text-xl font-extrabold">{t("Saved")}</h2>
+        <p className="text-sm text-[#536471]">{shownRows.length} {t("posts")}</p>
       </div>
       {collections.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 px-4">
-          <button onClick={() => setColFilter(null)} className={cn("rounded-full px-3 py-1 text-xs font-bold", !colFilter ? "bg-white text-black" : "bg-white/10 text-white/70")}>
+        <div className="flex flex-wrap gap-1.5 px-4 pt-2">
+          <button onClick={() => setColFilter(null)} className={cn("rounded-full px-3 py-1 text-xs font-bold", !colFilter ? "bg-[#0f1419] text-white" : "border border-[#cfd9de] bg-white text-[#0f1419]")}>
             All saved
           </button>
           {collections.map((c) => (
-            <button key={c.id} onClick={() => setColFilter(c.id)} className={cn("rounded-full px-3 py-1 text-xs font-bold", colFilter === c.id ? "bg-white text-black" : "bg-white/10 text-white/70")}>
-              📁 {c.name} ({c.postIds.length})
+            <button key={c.id} onClick={() => setColFilter(c.id)} className={cn("rounded-full px-3 py-1 text-xs font-bold", colFilter === c.id ? "bg-[#0f1419] text-white" : "border border-[#cfd9de] bg-white text-[#0f1419]")}>
+              {c.name} ({c.postIds.length})
             </button>
           ))}
         </div>
       )}
-      {shownRows.map((p) => (
-        <PostCard key={p.id} post={p} onRemoved={() => setRows((r) => (r ?? []).filter((x) => x.id !== p.id))} />
-      ))}
+      <div className="mt-2">
+        {shownRows.map((p) => (
+          <PostCard key={p.id} post={p} onRemoved={() => setRows((r) => (r ?? []).filter((x) => x.id !== p.id))} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -362,11 +426,10 @@ function Saved() {
 function Empty({ following }: { following: boolean }) {
   const t = useT();
   return (
-    <div className="px-6 py-16 text-center">
-      <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-white/5 text-xl font-black">N</div>
-      <p className="mt-3 font-semibold">{following ? t("Nothing from people you follow yet") : t("No posts yet")}</p>
-      <p className="mt-1 text-sm text-white/45">{following ? t("Follow people from Explore or Shorts to fill your feed.") : t("Share a photo, Short, or story to get started.")}</p>
-      <button onClick={() => useGram.setState({ create: "post", remixOf: null })} className="mt-4 rounded-full bg-white px-5 py-2 font-semibold text-black">
+    <div className="mx-auto max-w-sm px-6 py-16">
+      <p className="text-[26px] leading-tight font-extrabold">{following ? t("Nothing from people you follow yet") : t("No posts yet")}</p>
+      <p className="mt-2 text-[15px] text-[#536471]">{following ? t("Follow people from Explore or Shorts to fill your feed.") : t("Share a photo, Short, or story to get started.")}</p>
+      <button onClick={() => useGram.setState({ create: "post", remixOf: null })} className="mt-5 rounded-full bg-[#1d9bf0] px-5 py-2.5 font-bold text-white transition hover:bg-[#1a8cd8]">
         {t("Create a post")}
       </button>
     </div>
@@ -380,7 +443,7 @@ function ShortTeaser({ p }: { p: Post }) {
   const m = p.media[0];
   if (!m) return null;
   return (
-    <button onClick={() => gramGo({ view: "shorts", start: p.id })} className="relative mx-auto block aspect-[9/14] w-full max-w-[380px] overflow-hidden bg-black sm:rounded-2xl">
+    <button onClick={() => gramGo({ view: "shorts", start: p.id })} className="relative mx-auto my-3 block aspect-[9/14] w-full max-w-[380px] overflow-hidden rounded-2xl border border-[#e1e8ed] bg-black">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={mediaUrl(coverPath(m))} alt="" loading="lazy" className="h-full w-full object-cover" />
       <span className="absolute top-3 left-3 flex items-center gap-1 rounded-md bg-black/55 px-2.5 py-1 text-xs font-semibold text-white">
@@ -457,8 +520,10 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
   }, [tag, mood, genre]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = tag || mood || genre ? filterRows : discover.rows;
-  const realTrending = trendingTags(discover.rows ?? []).map((x) => x.tag);
-  const trending = realTrending.length >= 3 ? realTrending : ["hiphop", "trap", "phonk", "electronic", "pop", "nexus", "shorts", "music", "live"];
+  const realTrending = trendingTags(discover.rows ?? []);
+  // Counts from trendingTags are feed-sample counts, not global totals, so
+  // the trending list shows rank + tag only — no invented global numbers.
+  const trending: { tag: string }[] = realTrending.length >= 3 ? realTrending : ["hiphop", "trap", "phonk", "electronic", "pop", "nexus", "shorts", "music", "live"].map((tag) => ({ tag }));
   const [history] = useState(() => loadSearchHistory());
 
   return (
@@ -481,28 +546,28 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
             const tagName = raw.replace(/^#/, "").trim().toLowerCase();
             if (tagName) gramHome({ view: "explore", tag: tagName });
           }}
-          className="flex gap-2"
+          className="flex"
         >
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={t("Search people or #hashtags")}
-            className="min-h-11 min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-white/25"
-          />
-          <button type="submit" className="min-h-11 shrink-0 rounded-xl bg-white px-4 text-sm font-semibold text-black">
-            {t("Go")}
-          </button>
+          <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-transparent bg-[#eff3f4] px-4 transition focus-within:border-[#1d9bf0] focus-within:bg-white">
+            <Search className="size-4.5 shrink-0 text-[#536471]" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t("Search NexusGram")}
+              className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[#536471]"
+            />
+          </label>
         </form>
         {history.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold tracking-wide text-white/40 uppercase">{t("Recent")}</span>
+            <span className="text-[11px] font-semibold tracking-wide text-[#8899a6] uppercase">{t("Recent")}</span>
             {history.slice(0, 8).map((h) => (
               <button
                 key={h}
                 onClick={() => (h.startsWith("#") || !h.includes(" ") ? gramHome({ view: "explore", tag: h.replace(/^#/, "").toLowerCase() }) : setQ(h))}
-                className="rounded-full bg-white/5 px-2.5 py-1 text-xs font-semibold text-white/70 hover:bg-white/10"
+                className="rounded-full border border-[#cfd9de] bg-white px-2.5 py-1 text-xs font-semibold text-[#0f1419] hover:bg-[#f7f9f9]"
               >
-                🕘 {h}
+                {h}
               </button>
             ))}
           </div>
@@ -510,17 +575,17 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
         {people.length > 0 && (
           <div className="space-y-1">
             {people.map((p) => (
-              <div key={p.id} className="flex items-center gap-2 rounded-xl bg-white/5 px-2 py-2">
+              <div key={p.id} className="flex items-center gap-2 rounded-xl px-2 py-2 transition hover:bg-[#f7f9f9]">
                 <button onClick={() => gramGo({ view: "profile", username: p.username })} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                  <Avatar userId={p.id} size={36} plain />
+                  <Avatar userId={p.id} size={40} plain />
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">{p.display_name || p.username}</span>
-                    <span className="block truncate text-xs text-white/40">@{p.username}</span>
+                    <span className="block truncate text-[15px] font-bold">{p.display_name || p.username}</span>
+                    <span className="block truncate text-sm text-[#536471]">@{p.username}</span>
                   </span>
                 </button>
                 <button
                   onClick={() => void setFollow(p.id, true).then((ok) => ok && setPeople((rows) => rows.filter((x) => x.id !== p.id)))}
-                  className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-black"
+                  className="rounded-full bg-[#0f1419] px-4 py-1.5 text-sm font-bold text-white transition hover:bg-[#272c30]"
                 >
                   {t("Follow")}
                 </button>
@@ -529,7 +594,7 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
           </div>
         )}
         <div>
-          <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-white/40 uppercase">{t("Music genres")}</p>
+          <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-[#8899a6] uppercase">{t("Music genres")}</p>
           <div className="flex flex-wrap gap-1.5">
             {GRAM_GENRES.map((g) => (
               <button
@@ -546,7 +611,7 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
                   e.currentTarget.addEventListener("pointerup", clear, { once: true });
                   e.currentTarget.addEventListener("pointerleave", clear, { once: true });
                 }}
-                className={cn("rounded-full px-3 py-1 text-xs font-semibold", genre === g.id ? "text-black" : prefs.includes(g.id) ? "ring-1 ring-white/40 bg-white/10 text-white" : "bg-white/5 text-white/60 hover:bg-white/10")}
+                className={cn("rounded-full px-3 py-1 text-xs font-semibold", genre === g.id ? "text-black" : prefs.includes(g.id) ? "bg-[#e8f5fe] text-[#0f1419] ring-1 ring-[#1d9bf0]" : "border border-[#cfd9de] bg-white text-[#536471] hover:bg-[#f7f9f9]")}
                 style={genre === g.id ? { background: g.hue } : undefined}
                 title={`Browse ${g.label} · hold or right-click to pin for For you`}
               >
@@ -554,21 +619,24 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
               </button>
             ))}
           </div>
-          {prefs.length > 0 && <p className="mt-1.5 text-[11px] text-white/35">Pinned for For you: {prefs.map((id) => GRAM_GENRES.find((g) => g.id === id)?.label).filter(Boolean).join(" · ")}</p>}
+          {prefs.length > 0 && <p className="mt-1.5 text-[11px] text-[#8899a6]">Pinned for For you: {prefs.map((id) => GRAM_GENRES.find((g) => g.id === id)?.label).filter(Boolean).join(" · ")}</p>}
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {trending.map((t) => (
-            <button key={t} onClick={() => gramHome({ view: "explore", tag: t })} className={cn("rounded-full px-3 py-1 text-xs font-semibold", tag === t ? "bg-white text-black" : "bg-white/5 text-white/60 hover:bg-white/10")}>
-              #{t}
+        <div className="overflow-hidden rounded-2xl bg-[#f7f9f9]">
+          <h3 className="px-4 pt-3 pb-1 text-lg font-extrabold">{t("What's happening")}</h3>
+          {trending.map((row, idx) => (
+            <button key={row.tag} onClick={() => gramHome({ view: "explore", tag: row.tag })} className={cn("block w-full px-4 py-2.5 text-left transition hover:bg-[#eff3f4]", tag === row.tag && "bg-[#e8f5fe]")}>
+              <span className="block text-[13px] text-[#536471]">{idx + 1} · {t("Trending in NexusGram")}</span>
+              <span className="block text-[15px] font-bold">#{row.tag}</span>
             </button>
           ))}
+          <div className="px-4 py-2.5 text-[13px] text-[#536471]">{t("Ranked from hashtags in recent posts")}</div>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {GRAM_MOODS.map((m) => (
             <button
               key={m.id}
               onClick={() => gramHome({ view: "explore", mood: m.id })}
-              className={cn("rounded-full px-3 py-1 text-xs font-semibold", mood === m.id ? "text-black" : "bg-white/5 text-white/60 hover:bg-white/10")}
+              className={cn("rounded-full px-3 py-1 text-xs font-semibold", mood === m.id ? "text-black" : "border border-[#cfd9de] bg-white text-[#536471] hover:bg-[#f7f9f9]")}
               style={mood === m.id ? { background: m.hue } : undefined}
             >
               {m.label}
@@ -577,21 +645,21 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
         </div>
         {(tag || mood || genre) && (
           <div className="flex items-center justify-between text-sm">
-            <p className="font-semibold">
+            <p className="font-bold">
               {genre
                 ? `Genre · ${GRAM_GENRES.find((x) => x.id === genre)?.label}`
                 : mood
                   ? `Mood · ${GRAM_MOODS.find((x) => x.id === mood)?.label}`
                   : `#${tag}`}
             </p>
-            <button onClick={() => gramHome({ view: "explore" })} className="text-white/45 hover:text-white">
+            <button onClick={() => gramHome({ view: "explore" })} className="font-medium text-[#1d9bf0] hover:underline">
               {t("Clear")}
             </button>
           </div>
         )}
       </div>
       {rows === null ? (
-        <div className="mt-3 grid grid-cols-3 gap-0.5">{Array.from({ length: 12 }, (_, k) => <div key={k} className="aspect-square animate-pulse bg-white/5" />)}</div>
+        <div className="mt-3 grid grid-cols-3 gap-0.5">{Array.from({ length: 12 }, (_, k) => <div key={k} className="aspect-square animate-pulse bg-[#eff3f4]" />)}</div>
       ) : !rows.length ? (
         <Empty following={false} />
       ) : (
@@ -602,7 +670,7 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
               if (!m) return null;
               const tall = p.kind === "short" && k % 5 === 2;
               return (
-                <button key={p.id} onClick={() => gramGo(p.kind === "short" ? { view: "shorts", start: p.id } : { view: "post", id: p.id })} className={cn("group relative overflow-hidden bg-black", tall ? "row-span-2 min-h-full" : "aspect-square")}>
+                <button key={p.id} onClick={() => gramGo(p.kind === "short" ? { view: "shorts", start: p.id } : { view: "post", id: p.id })} className={cn("group relative overflow-hidden bg-[#f7f9f9]", tall ? "row-span-2 min-h-full" : "aspect-square")}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={mediaUrl(coverPath(m))} alt={m.alt || p.caption || ""} loading="lazy" className="h-full w-full object-cover transition group-hover:scale-105" />
                   {p.kind === "short" && <Clapperboard className="absolute top-1.5 right-1.5 size-4 text-white drop-shadow" />}
@@ -628,16 +696,16 @@ function Insights() {
   useEffect(() => {
     void myCreatorInsights().then(setData);
   }, []);
-  if (!data) return <div className="grid h-48 place-items-center text-sm text-white/40">{t("Loading your pulse…")}</div>;
+  if (!data) return <div className="grid h-48 place-items-center text-sm text-[#536471]">{t("Loading your pulse…")}</div>;
   const { totals, top, posts, saves } = data;
   return (
     <div className="space-y-5 px-4 py-5 pb-12">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">{t("Creator Pulse")}</h2>
-          <p className="text-sm text-white/45">{t("How your posts are landing")}</p>
+          <h2 className="text-xl font-extrabold">{t("Creator Pulse")}</h2>
+          <p className="text-sm text-[#536471]">{t("How your posts are landing")}</p>
         </div>
-        <button onClick={() => gramHome({ view: "memories" })} className="rounded-full bg-white/8 px-3 py-1.5 text-xs font-semibold hover:bg-white/12">
+        <button onClick={() => gramHome({ view: "memories" })} className="rounded-full border border-[#cfd9de] px-3 py-1.5 text-xs font-bold hover:bg-[#f7f9f9]">
           {t("On this day")}
         </button>
       </div>
@@ -648,27 +716,27 @@ function Insights() {
           ["Comments", totals.comments],
           ["Saves", saves],
         ].map(([l, n]) => (
-          <div key={l as string} className="rounded-2xl bg-white/5 px-3 py-3">
-            <div className="text-xl font-semibold tabular-nums">{fmt(n as number)}</div>
-            <div className="text-xs text-white/45">{t(l as string)}</div>
+          <div key={l as string} className="rounded-2xl bg-[#f7f9f9] px-3 py-3">
+            <div className="text-xl font-extrabold tabular-nums">{fmt(n as number)}</div>
+            <div className="text-xs text-[#536471]">{t(l as string)}</div>
           </div>
         ))}
       </div>
       <div>
-        <h3 className="mb-2 text-sm font-semibold text-white/70">{t("Top posts")}</h3>
+        <h3 className="mb-2 text-sm font-bold text-[#0f1419]">{t("Top posts")}</h3>
         {!top.length ? (
-          <p className="text-sm text-white/40">Share something to see insights here.</p>
+          <p className="text-sm text-[#536471]">Share something to see insights here.</p>
         ) : (
           <div className="space-y-2">
             {top.map((p) => {
               const m = p.media[0];
               return (
-                <button key={p.id} onClick={() => gramGo(p.kind === "short" ? { view: "shorts", start: p.id } : { view: "post", id: p.id })} className="flex w-full items-center gap-3 rounded-xl bg-white/5 p-2 text-left hover:bg-white/8">
+                <button key={p.id} onClick={() => gramGo(p.kind === "short" ? { view: "shorts", start: p.id } : { view: "post", id: p.id })} className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-[#f7f9f9]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={mediaUrl(coverPath(m))} alt="" className="size-14 rounded-lg object-cover" />
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-1 text-sm font-medium">{p.caption || (p.kind === "short" ? "Short" : "Post")}</span>
-                    <span className="mt-0.5 block text-xs text-white/45">
+                    <span className="mt-0.5 block text-xs text-[#536471]">
                       {fmt(p.like_count)} likes · {fmt(p.view_count)} views
                     </span>
                   </span>
@@ -678,7 +746,7 @@ function Insights() {
           </div>
         )}
       </div>
-      <p className="text-center text-xs text-white/35">{posts.length} recent posts analyzed</p>
+      <p className="text-center text-xs text-[#8899a6]">{posts.length} recent posts analyzed</p>
     </div>
   );
 }
@@ -688,20 +756,20 @@ function Memories() {
   useEffect(() => {
     void memoryLane().then(setRows);
   }, []);
-  if (rows === null) return <div className="grid h-48 place-items-center text-sm text-white/40">Looking back…</div>;
+  if (rows === null) return <div className="grid h-48 place-items-center text-sm text-[#536471]">Looking back…</div>;
   return (
     <div className="pb-12">
       <div className="px-4 pt-5">
-        <button onClick={() => gramHome({ view: "insights" })} className="mb-2 text-xs font-semibold text-white/45 hover:text-white">
+        <button onClick={() => gramHome({ view: "insights" })} className="mb-2 text-xs font-semibold text-[#1d9bf0] hover:underline">
           ← Creator Pulse
         </button>
-        <h2 className="text-lg font-semibold">On this day</h2>
-        <p className="text-sm text-white/45">Posts you shared on this calendar day in past years</p>
+        <h2 className="text-xl font-extrabold">On this day</h2>
+        <p className="text-sm text-[#536471]">Posts you shared on this calendar day in past years</p>
       </div>
       {!rows.length ? (
-        <p className="px-6 py-16 text-center text-sm text-white/40">No memories for today yet — check back next year.</p>
+        <p className="px-6 py-16 text-center text-sm text-[#536471]">No memories for today yet — check back next year.</p>
       ) : (
-        <div className="mt-4 space-y-2 sm:space-y-4 sm:px-3">
+        <div className="mt-4">
           {rows.map((p) => (
             <PostCard key={p.id} post={p} />
           ))}
@@ -715,10 +783,10 @@ function OnePost({ id }: { id: string }) {
   const t = useT();
   const [p, setP] = useState<Post | null | undefined>(undefined);
   useEffect(() => void getPost(id).then(setP), [id]);
-  if (p === undefined) return <div className="m-3 h-[420px] animate-pulse rounded-2xl bg-white/5" />;
-  if (p === null) return <p className="py-16 text-center text-white/45">{t("This post was deleted.")}</p>;
+  if (p === undefined) return <div className="m-3 h-[420px] animate-pulse rounded-2xl bg-[#eff3f4]" />;
+  if (p === null) return <p className="py-16 text-center text-[#536471]">{t("This post was deleted.")}</p>;
   return (
-    <div className="py-3 sm:px-3">
+    <div>
       <PostCard post={p} onRemoved={gramBack} />
     </div>
   );

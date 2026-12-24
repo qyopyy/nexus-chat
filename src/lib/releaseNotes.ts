@@ -6,8 +6,28 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.76.0",
+  version: "1.77.0",
   items: [
+    {
+      title: "NexusGram goes classic ✨",
+      body: "NexusGram has a whole new look: the classic social timeline — clean white background, signature blue accents, hairline dividers and dark text. It's scoped to Gram only; chat and the rest of Nexus keep their own themes exactly as they were.",
+    },
+    {
+      title: "A timeline that reads like the originals 📰",
+      body: "Posts are now classic timeline rows: avatar on the left, name and @handle with the time, your text, media in a rounded frame, and an action row underneath — replies, likes (pink when liked), real view counts and share. Tap a photo to open the new full-screen viewer; double-tap still likes. No fake buttons: every count shown is real Gram data.",
+    },
+    {
+      title: "Profiles & notifications, classic style 👤",
+      body: "Gram profiles now open with a banner and overlapping avatar, bold name, bio, and Following / Followers counts, with Posts, Shorts and Media tabs. The bell is now Notifications with All and Mentions tabs — Mentions collects the comments that @mention you. Follow is a black pill, just like the classics.",
+    },
+    {
+      title: "Explore: What's happening 🔥",
+      body: "Explore leads with a proper search pill and a What's happening panel ranking the hashtags from recent Gram posts, above the people, genres and moods you already know.",
+    },
+    {
+      title: "Smoother Gram 📱",
+      body: "Pull down on the feed to refresh it, the composer now asks “What's happening?” with your avatar beside it (drafts still autosave as you type), the big blue Post button and the round blue compose button on mobile match the classic layout, and loading feeds show skeleton rows instead of a spinner.",
+    },
     {
       title: "Showcase your songs on your profile 🎵",
       body: "Your profile now has a Showcase: pin up to six songs — pulled straight from your Studio releases or added by hand — with cover art, playable audio and a store link, in the order you choose. Visitors see and play them right on your profile, above your Genius page. Set it up in Settings → Genius page → Profile showcase.",

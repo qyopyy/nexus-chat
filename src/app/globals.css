@@ -204,6 +204,34 @@
   [data-link-theme] .bg-accent { box-shadow: none !important; }
 }
 
+/* NexusGram OG (1.77.0) — NexusGram wears the classic light look: white
+   canvas, Twitter-era blue (#1DA1F2) accent, hairline dividers (#E1E8ED),
+   near-black text (#0F1419) and grey secondary text (#536471). Same trick as
+   Drive/Studio/Link: the Gram root carries data-gram-theme="og" and the
+   rules only re-point the --color-* tokens, so every token-based Gram
+   component (cards, sheets, menus) restyles inside the surface. The rest of
+   Nexus — chat included — is untouched, and no Twitter/X branding is used:
+   the name, logo tile and copy stay NexusGram's own. */
+[data-gram-theme="og"] {
+  --color-chat: #ffffff; --color-side: #ffffff; --color-panel: #f7f9f9;
+  --color-menu: #ffffff; --color-input: #eff3f4;
+  --color-hover: #f7f9f9; --color-active: #eff3f4; --color-line: #e1e8ed;
+  --color-txt: #0f1419; --color-sub: #536471; --color-faint: #8899a6;
+  --color-accent: #1da1f2; --color-accent-2: #1a8cd8;
+  --color-bubble: #eff3f4; --color-bubble-me: #1da1f2; --color-wall: #ffffff;
+}
+.gram-scope[data-gram-theme="og"] {
+  background: #ffffff;
+}
+/* popovers/menus sit on white now — give them the hairline edge they had
+   from contrast alone on the dark theme */
+.gram-scope[data-gram-theme="og"] .bg-menu {
+  border: 1px solid #eff3f4;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-gram-theme] .bg-accent { box-shadow: none !important; }
+}
+
 /* Professional polish (1.74.0): one visible keyboard focus ring everywhere,
    in the surface's own accent colour. Mouse/touch focus stays ring-free. */
 button:focus-visible, a:focus-visible, [role="button"]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {

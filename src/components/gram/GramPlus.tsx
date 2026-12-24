@@ -45,13 +45,13 @@ import {
   type StickerPreset,
 } from "@/lib/gramPlus";
 
-const inputCls = "w-full rounded-lg bg-white/5 px-2.5 py-1.5 text-sm text-white outline-none placeholder:text-white/35";
-const btnCls = "rounded-full bg-white/10 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-white/15";
-const sectionTitle = "text-[11px] font-bold tracking-wider text-white/40 uppercase";
+const inputCls = "w-full rounded-lg bg-[#eff3f4] px-2.5 py-1.5 text-sm text-[#0f1419] outline-none placeholder:text-[#8899a6]";
+const btnCls = "rounded-full bg-[#eff3f4] px-3 py-1.5 text-xs font-bold text-[#0f1419] transition hover:bg-[#e1e8ed]";
+const sectionTitle = "text-[11px] font-bold tracking-wider text-[#536471] uppercase";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mx-3 mt-4 rounded-2xl bg-white/[.04] p-3.5 ring-1 ring-white/5">
+    <section className="mx-3 mt-4 rounded-2xl border border-[#e1e8ed] bg-white p-3.5">
       <h3 className={sectionTitle}>{title}</h3>
       <div className="mt-2.5">{children}</div>
     </section>
@@ -97,17 +97,17 @@ export default function GramPlus() {
 
   return (
     <div className="pb-10">
-      <p className="mx-3 mt-4 text-xs leading-relaxed text-white/40">
-        <span className="font-bold text-white/70">Gram Plus tools</span> — collections, drafts, scheduling, history and display settings live on this device; your posts, saves and stats come from your account.
+      <p className="mx-3 mt-4 text-xs leading-relaxed text-[#536471]">
+        <span className="font-bold text-[#0f1419]">Gram Plus tools</span> — collections, drafts, scheduling, history and display settings live on this device; your posts, saves and stats come from your account.
       </p>
 
       <Section title="📁 Save collections (on this device)">
-        {collections.length === 0 && <p className="text-sm text-white/45">No collections yet. Create one, then use “Save to collection” on any post.</p>}
+        {collections.length === 0 && <p className="text-sm text-[#536471]">No collections yet. Create one, then use “Save to collection” on any post.</p>}
         <ul className="space-y-1.5">
           {collections.map((c) => (
-            <li key={c.id} className="flex items-center gap-2 rounded-xl bg-black/25 px-3 py-2 text-sm">
+            <li key={c.id} className="flex items-center gap-2 rounded-xl bg-[#f7f9f9] px-3 py-2 text-sm">
               <span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>
-              <span className="text-xs text-white/40">{c.postIds.length} posts</span>
+              <span className="text-xs text-[#536471]">{c.postIds.length} posts</span>
               <button
                 type="button"
                 className="text-xs font-bold text-sky-300"
@@ -156,12 +156,12 @@ export default function GramPlus() {
 
       <Section title="📝 Caption drafts (on this device)">
         {drafts.length === 0 ? (
-          <p className="text-sm text-white/45">Drafts you save from the Create screen appear here.</p>
+          <p className="text-sm text-[#536471]">Drafts you save from the Create screen appear here.</p>
         ) : (
           <ul className="space-y-1.5">
             {drafts.map((d) => (
-              <li key={d.id} className="rounded-xl bg-black/25 px-3 py-2 text-sm">
-                <span className="line-clamp-2">{d.caption || <em className="text-white/40">(empty caption)</em>}</span>
+              <li key={d.id} className="rounded-xl bg-[#f7f9f9] px-3 py-2 text-sm">
+                <span className="line-clamp-2">{d.caption || <em className="text-[#536471]">(empty caption)</em>}</span>
                 <span className="mt-1 flex gap-3 text-xs font-bold">
                   <button
                     type="button"
@@ -200,10 +200,10 @@ export default function GramPlus() {
         )}
         <ul className="space-y-1.5">
           {scheduled.map((s) => (
-            <li key={s.id} className="flex items-center gap-2 rounded-xl bg-black/25 px-3 py-2 text-sm">
+            <li key={s.id} className="flex items-center gap-2 rounded-xl bg-[#f7f9f9] px-3 py-2 text-sm">
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{s.caption || "(no caption)"}</span>
-                <span className="block text-xs text-white/40">{new Date(s.at).toLocaleString()} {s.at <= Date.now() ? "· due" : ""}</span>
+                <span className="block text-xs text-[#536471]">{new Date(s.at).toLocaleString()} {s.at <= Date.now() ? "· due" : ""}</span>
               </span>
               <button
                 type="button"
@@ -255,20 +255,20 @@ export default function GramPlus() {
               Schedule
             </button>
           </div>
-          <p className="text-[11px] text-white/35">Honest note: Nexus can't post while the app is closed, so this is a due-reminder queue — one tap finishes the post.</p>
+          <p className="text-[11px] text-[#8899a6]">Honest note: Nexus can't post while the app is closed, so this is a due-reminder queue — one tap finishes the post.</p>
         </div>
       </Section>
 
       <Section title="🎬 Shorts watch history (on this device)">
         {watch.length === 0 ? (
-          <p className="text-sm text-white/45">Shorts you watch will be listed here.</p>
+          <p className="text-sm text-[#536471]">Shorts you watch will be listed here.</p>
         ) : (
           <>
             <ul className="space-y-1">
               {watch.slice(0, 12).map((w) => (
                 <li key={w.id}>
-                  <button type="button" onClick={() => gramGo({ view: "shorts", start: w.id })} className="w-full truncate rounded-lg bg-black/25 px-3 py-2 text-left text-sm hover:bg-black/40">
-                    <span className="font-semibold">@{w.author || "…"}</span> <span className="text-white/60">{w.caption}</span>
+                  <button type="button" onClick={() => gramGo({ view: "shorts", start: w.id })} className="w-full truncate rounded-lg bg-[#f7f9f9] px-3 py-2 text-left text-sm hover:bg-[#eff3f4]">
+                    <span className="font-semibold">@{w.author || "…"}</span> <span className="text-[#536471]">{w.caption}</span>
                   </button>
                 </li>
               ))}
@@ -294,11 +294,11 @@ export default function GramPlus() {
 
       <Section title="🔎 Explore search history (on this device)">
         {searches.length === 0 ? (
-          <p className="text-sm text-white/45">Searches from Explore are remembered here.</p>
+          <p className="text-sm text-[#536471]">Searches from Explore are remembered here.</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {searches.map((s) => (
-              <button key={s} type="button" onClick={() => gramGo({ view: "explore", tag: s.replace(/^#/, "") })} className="rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
+              <button key={s} type="button" onClick={() => gramGo({ view: "explore", tag: s.replace(/^#/, "") })} className="rounded-full bg-[#eff3f4] px-3 py-1 text-xs font-bold">
                 {s}
               </button>
             ))}
@@ -315,14 +315,14 @@ export default function GramPlus() {
           </div>
         )}
         {trends.length > 0 && (
-          <p className="mt-2.5 text-xs text-white/45">
+          <p className="mt-2.5 text-xs text-[#536471]">
             Trending in your posts: {trends.map((t) => `#${t.tag} (${t.count}`).join(" · ")}
           </p>
         )}
       </Section>
 
       <Section title="🚫 Feed training">
-        <p className="text-sm text-white/55">
+        <p className="text-sm text-[#536471]">
           Hidden posts: <b>{ni.postIds.length}</b> · muted authors: <b>{ni.authors.length}</b> · muted tags: <b>{ni.tags.length}</b>. Use “Not interested” on a post to train this.
         </p>
         {(ni.postIds.length > 0 || ni.authors.length > 0 || ni.tags.length > 0) && (
@@ -342,26 +342,26 @@ export default function GramPlus() {
       </Section>
 
       <Section title="🎛️ Gram display settings">
-        <div className="grid grid-cols-2 gap-2 text-xs font-semibold text-white/60">
-          <label className="flex items-center justify-between gap-2 rounded-lg bg-black/25 px-2.5 py-2">
+        <div className="grid grid-cols-2 gap-2 text-xs font-semibold text-[#536471]">
+          <label className="flex items-center justify-between gap-2 rounded-lg bg-[#f7f9f9] px-2.5 py-2">
             Feed density
-            <select value={settings.density} onChange={(e) => updSettings({ density: e.target.value as GramSettings["density"] })} className="rounded-md bg-black/50 px-1.5 py-1 text-white outline-none" aria-label="Feed density">
+            <select value={settings.density} onChange={(e) => updSettings({ density: e.target.value as GramSettings["density"] })} className="rounded-md bg-[#eff3f4] px-1.5 py-1 text-[#0f1419] outline-none" aria-label="Feed density">
               <option value="comfortable">Comfortable</option>
               <option value="compact">Compact</option>
             </select>
           </label>
-          <label className="flex items-center justify-between gap-2 rounded-lg bg-black/25 px-2.5 py-2">
+          <label className="flex items-center justify-between gap-2 rounded-lg bg-[#f7f9f9] px-2.5 py-2">
             Video autoplay
-            <select value={settings.autoplay} onChange={(e) => updSettings({ autoplay: e.target.value as GramSettings["autoplay"] })} className="rounded-md bg-black/50 px-1.5 py-1 text-white outline-none" aria-label="Video autoplay">
+            <select value={settings.autoplay} onChange={(e) => updSettings({ autoplay: e.target.value as GramSettings["autoplay"] })} className="rounded-md bg-[#eff3f4] px-1.5 py-1 text-[#0f1419] outline-none" aria-label="Video autoplay">
               <option value="always">Always</option>
               <option value="wifi">Muted first</option>
               <option value="never">Tap to play</option>
             </select>
           </label>
-          <button type="button" onClick={() => updSettings({ loopShorts: !settings.loopShorts })} aria-pressed={settings.loopShorts} className={cn("rounded-lg px-2.5 py-2 text-left", settings.loopShorts ? "bg-sky-400/20 text-sky-100" : "bg-black/25")}>
+          <button type="button" onClick={() => updSettings({ loopShorts: !settings.loopShorts })} aria-pressed={settings.loopShorts} className={cn("rounded-lg px-2.5 py-2 text-left", settings.loopShorts ? "bg-[#1d9bf0]/15 font-bold text-[#1d9bf0]" : "bg-[#f7f9f9]")}>
             🔁 Loop Shorts {settings.loopShorts ? "on" : "off"}
           </button>
-          <label className="flex items-center gap-2 rounded-lg bg-black/25 px-2.5 py-2">
+          <label className="flex items-center gap-2 rounded-lg bg-[#f7f9f9] px-2.5 py-2">
             Shorts volume
             <input type="range" min={0} max={100} value={Math.round(settings.shortsVolume * 100)} onChange={(e) => updSettings({ shortsVolume: Number(e.target.value) / 100 })} className="min-w-0 flex-1" aria-label="Shorts volume" />
           </label>
@@ -371,9 +371,9 @@ export default function GramPlus() {
       <Section title="🔗 Quick links (personal bookmarks, this device)">
         <ul className="space-y-1.5">
           {links.map((l, i) => (
-            <li key={i} className="flex items-center gap-2 rounded-xl bg-black/25 px-3 py-2 text-sm">
+            <li key={i} className="flex items-center gap-2 rounded-xl bg-[#f7f9f9] px-3 py-2 text-sm">
               <span className="min-w-0 flex-1 truncate">
-                <b>{l.label}</b> <span className="text-white/40">{l.url}</span>
+                <b>{l.label}</b> <span className="text-[#536471]">{l.url}</span>
               </span>
               <button
                 type="button"
@@ -412,15 +412,15 @@ export default function GramPlus() {
       <Section title="✨ Story sticker presets (on this device)">
         <ul className="space-y-1.5">
           {stickers.map((s) => (
-            <li key={s.id} className="rounded-xl bg-black/25 px-3 py-2 text-sm">
-              <span className="font-bold">{STICKER_LABEL[s.kind]}</span> <span className="text-white/70">{s.text}</span>
+            <li key={s.id} className="rounded-xl bg-[#f7f9f9] px-3 py-2 text-sm">
+              <span className="font-bold">{STICKER_LABEL[s.kind]}</span> <span className="text-[#0f1419]">{s.text}</span>
               {s.kind === "poll" && s.options.length > 0 && (
                 <span className="mt-1.5 flex flex-wrap gap-1.5">
                   {s.options.map((o) => (
                     <button
                       key={o}
                       type="button"
-                      className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-bold"
+                      className="rounded-full bg-[#eff3f4] px-2.5 py-1 text-xs font-bold"
                       onClick={() => {
                         const next = { ...votes, [s.id]: tallyPoll(votes[s.id] ?? {}, o) };
                         saveVotes(next);
@@ -447,7 +447,7 @@ export default function GramPlus() {
           ))}
         </ul>
         <div className="mt-2 flex flex-wrap gap-2">
-          <select value={stkKind} onChange={(e) => setStkKind(e.target.value as StickerKind)} className="rounded-lg bg-black/40 px-2 py-1.5 text-sm text-white outline-none" aria-label="Sticker kind">
+          <select value={stkKind} onChange={(e) => setStkKind(e.target.value as StickerKind)} className="rounded-lg bg-[#eff3f4] px-2 py-1.5 text-sm text-[#0f1419] outline-none" aria-label="Sticker kind">
             {(Object.keys(STICKER_LABEL) as StickerKind[]).map((k) => (
               <option key={k} value={k}>{STICKER_LABEL[k]}</option>
             ))}
@@ -474,7 +474,7 @@ export default function GramPlus() {
             Save preset
           </button>
         </div>
-        <p className="mt-1.5 text-[11px] text-white/35">Presets are reusable sticker texts for your stories; poll votes above are a local preview tally on this device.</p>
+        <p className="mt-1.5 text-[11px] text-[#8899a6]">Presets are reusable sticker texts for your stories; poll votes above are a local preview tally on this device.</p>
       </Section>
 
       <Section title="💾 Gram Plus data (this device)">
@@ -530,37 +530,37 @@ export default function GramPlus() {
       {insights && (
         <Section title="📈 Creator extras (your account)">
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-xl bg-black/25 py-2.5">
+            <div className="rounded-xl bg-[#f7f9f9] py-2.5">
               <div className="text-lg font-extrabold">{insights.totals.likes.toLocaleString()}</div>
-              <div className="text-[10px] tracking-wider text-white/40 uppercase">Likes</div>
+              <div className="text-[10px] tracking-wider text-[#536471] uppercase">Likes</div>
             </div>
-            <div className="rounded-xl bg-black/25 py-2.5">
+            <div className="rounded-xl bg-[#f7f9f9] py-2.5">
               <div className="text-lg font-extrabold">{insights.totals.views.toLocaleString()}</div>
-              <div className="text-[10px] tracking-wider text-white/40 uppercase">Views</div>
+              <div className="text-[10px] tracking-wider text-[#536471] uppercase">Views</div>
             </div>
-            <div className="rounded-xl bg-black/25 py-2.5">
+            <div className="rounded-xl bg-[#f7f9f9] py-2.5">
               <div className="text-lg font-extrabold">{insights.saves.toLocaleString()}</div>
-              <div className="text-[10px] tracking-wider text-white/40 uppercase">Saves</div>
+              <div className="text-[10px] tracking-wider text-[#536471] uppercase">Saves</div>
             </div>
           </div>
           {milestone && (
             <div className="mt-2.5">
-              <div className="flex justify-between text-xs font-semibold text-white/60">
+              <div className="flex justify-between text-xs font-semibold text-[#536471]">
                 <span>Next like milestone: {milestone.next.toLocaleString()}</span>
                 <span>{milestone.pct}%</span>
               </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/10">
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#eff3f4]">
                 <div className="h-full rounded-full bg-gradient-to-r from-fuchsia-400 to-sky-400" style={{ width: `${milestone.pct}%` }} />
               </div>
             </div>
           )}
-          {bestHour && <p className="mt-2 text-xs text-white/55">🕗 Your best posting hour looks like <b className="text-white">{String(bestHour.hour).padStart(2, "0")}:00</b> (avg {bestHour.avgLikes} likes).</p>}
+          {bestHour && <p className="mt-2 text-xs text-[#536471]">Your best posting hour looks like <b className="text-[#0f1419]">{String(bestHour.hour).padStart(2, "0")}:00</b> (avg {bestHour.avgLikes} likes).</p>}
           {insights.top.length > 0 && (
             <ul className="mt-2 space-y-1">
               {insights.top.slice(0, 5).map((p) => (
                 <li key={p.id}>
-                  <button type="button" onClick={() => gramGo({ view: "post", id: p.id })} className="w-full rounded-lg bg-black/25 px-3 py-2 text-left text-xs hover:bg-black/40">
-                    <span className="font-bold">❤ {p.like_count}</span> · 👁 {p.view_count} · 💬 {p.comment_count} · engagement {engagementRate(p)}% — <span className="text-white/60">{p.caption?.slice(0, 60) || "(no caption)"}</span>
+                  <button type="button" onClick={() => gramGo({ view: "post", id: p.id })} className="w-full rounded-lg bg-[#f7f9f9] px-3 py-2 text-left text-xs hover:bg-[#eff3f4]">
+                    <span className="font-bold">{p.like_count} likes</span> · {p.view_count} views · {p.comment_count} comments · engagement {engagementRate(p)}% — <span className="text-[#536471]">{p.caption?.slice(0, 60) || "(no caption)"}</span>
                   </button>
                 </li>
               ))}

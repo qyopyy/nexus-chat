@@ -14,14 +14,14 @@ export default function GramSuggest() {
   if (!rows.length) return null;
   return (
     <div className="mx-3 mb-3">
-      <p className="mb-2 text-xs font-semibold tracking-wide text-white/40 uppercase">Suggested for you</p>
+      <p className="mb-2 text-xs font-semibold tracking-wide text-[#536471] uppercase">Suggested for you</p>
       <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
         {rows.map((p) => (
-          <div key={p.id} className="flex w-36 shrink-0 flex-col items-center rounded-2xl bg-white/5 px-3 py-3 text-center">
+          <div key={p.id} className="flex w-36 shrink-0 flex-col items-center rounded-2xl border border-[#e1e8ed] bg-white px-3 py-3 text-center">
             <button onClick={() => gramGo({ view: "profile", username: p.username })} className="flex flex-col items-center">
               <Avatar userId={p.id} size={52} plain />
               <span className="mt-2 w-full truncate text-sm font-semibold">{p.display_name || p.username}</span>
-              <span className="w-full truncate text-xs text-white/40">@{p.username}</span>
+              <span className="w-full truncate text-xs text-[#536471]">@{p.username}</span>
             </button>
             <button
               onClick={() => {
