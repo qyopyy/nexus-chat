@@ -2,7 +2,7 @@
 
 import { emojiPlain } from "@/lib/customEmoji";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Bot, CheckCheck, ChevronDown, ChevronUp, Disc3, Film, Gamepad2, Link2, Phone, Pin, Radio, Search, ShieldCheck, SquarePen, Users, Zap } from "lucide-react";
+import { Bot, CheckCheck, ChevronDown, ChevronUp, Clock, Disc3, Film, Gamepad2, Link2, Phone, Pin, Radio, Search, ShieldCheck, SquarePen, Users, Zap } from "lucide-react";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
@@ -453,13 +453,13 @@ export default function HomeSidebar() {
               </div>
               {recents.length > 0 && (
                 <div className="mb-1">
-                  <p className="px-3 pt-1 pb-0.5 text-[11px] font-bold tracking-wide text-sub uppercase">🕘 Recent</p>
+                  <p className="flex items-center gap-1.5 px-3 pt-1 pb-0.5 text-[11px] font-bold tracking-wide text-sub uppercase"><Clock className="size-3" /> Recent</p>
                   {recents.map(renderItem)}
                 </div>
               )}
               {pinned.length > 0 && (
                 <div className="mb-1">
-                  <p className="px-3 pt-1 pb-0.5 text-[11px] font-bold tracking-wide text-sub uppercase">📌 Pinned</p>
+                  <p className="flex items-center gap-1.5 px-3 pt-1 pb-0.5 text-[11px] font-bold tracking-wide text-sub uppercase"><Pin className="size-3" /> Pinned</p>
                   {pinned.map(renderItem)}
                 </div>
               )}

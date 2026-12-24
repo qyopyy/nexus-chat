@@ -29,7 +29,7 @@ import type { Split } from "@/lib/types";
 export type ToolId = "isrc" | "upc" | "takedown" | "protect" | "analyzer" | "copyright" | "splits" | "tempo" | "tuner" | "royalties" | "master" | "vibe" | "visualizer" | "beats" | "convert" | "karaoke" | "scales" | "downloader" | "chords" | "lyrics" | "beattag" | "lufs" | "coverart" | "eqshare" | "stemrename";
 
 export const TOOLS: { id: ToolId; label: string; sub: string; color: string; icon: React.ReactNode }[] = [
-  { id: "isrc", label: "Audia ISRC generator", sub: "Official QT6HV codes", color: "#1DB954", icon: <Barcode className="size-5" /> },
+  { id: "isrc", label: "ISRC generator", sub: "Official Audia QT6HV codes", color: "#1DB954", icon: <Barcode className="size-5" /> },
   { id: "upc", label: "UPC / EAN generator", sub: "GS1 barcodes for releases", color: "#22c55e", icon: <Barcode className="size-5" /> },
   { id: "protect", label: "Takedown protection", sub: "Keep your music live on every store", color: "#10B981", icon: <ShieldCheck className="size-5" /> },
   { id: "takedown", label: "Takedown notice", sub: "Spotify & Apple Music", color: "#E5484D", icon: <ShieldAlert className="size-5" /> },
@@ -41,12 +41,12 @@ export const TOOLS: { id: ToolId; label: string; sub: string; color: string; ico
   { id: "copyright", label: "Copyright check", sub: "Find copyrighted music", color: "#ED4245", icon: <Fingerprint className="size-5" /> },
   { id: "splits", label: "Split sheet", sub: "Who owns what %", color: "#9B59B6", icon: <Signature className="size-5" /> },
   { id: "royalties", label: "Royalty calculator", sub: "Streams → money", color: "#3BA55D", icon: <Calculator className="size-5" /> },
-  { id: "tempo", label: "Tap tempo & metronome", sub: "Tap or click along", color: "#2AABEE", icon: <Drum className="size-5" /> },
+  { id: "tempo", label: "Tap tempo", sub: "Metronome — tap or click along", color: "#2AABEE", icon: <Drum className="size-5" /> },
   { id: "tuner", label: "Tuner", sub: "Tune with your mic", color: "#EB459E", icon: <Mic className="size-5" /> },
   { id: "convert", label: "Trim & convert", sub: "Cut, fade, normalize → WAV", color: "#5865F2", icon: <Scissors className="size-5" /> },
   { id: "karaoke", label: "Vocal remover", sub: "Instrumental / a cappella", color: "#36D39A", icon: <MicVocal className="size-5" /> },
   { id: "downloader", label: "MP3 downloader", sub: "YouTube & SoundCloud → MP3", color: "#FF5500", icon: <Download className="size-5" /> },
-  { id: "chords", label: "Chord progression builder", sub: "Loops in any key → MIDI export", color: "#7C5CFF", icon: <Music2 className="size-5" /> },
+  { id: "chords", label: "Chord builder", sub: "Progressions in any key → MIDI", color: "#7C5CFF", icon: <Music2 className="size-5" /> },
   { id: "lyrics", label: "Lyric desk", sub: "Syllables + rhyme schemes", color: "#FF6B9D", icon: <PenLine className="size-5" /> },
   { id: "beattag", label: "Beat tag writer", sub: "Tag script + file naming", color: "#00C2A8", icon: <Tags className="size-5" /> },
   { id: "lufs", label: "LUFS checker", sub: "Loudness vs platform targets", color: "#F59E0B", icon: <Gauge className="size-5" /> },
@@ -63,14 +63,14 @@ export function ToolsGrid({ onPick, active }: { onPick?: (t: ToolId) => void; ac
         <button
           key={t.id}
           onClick={() => (onPick ? onPick(t.id) : musicGo({ view: "tool", tool: t.id }))}
-          data-active={active === t.id || undefined} className="flex items-center gap-3 rounded-2xl bg-side p-3 text-left ring-accent hover:bg-hover active:scale-[.98] data-[active]:ring-2"
+          data-active={active === t.id || undefined} className="flex min-h-[4.5rem] items-center gap-3 rounded-2xl bg-side p-3 text-left ring-accent hover:bg-hover active:scale-[.98] data-[active]:ring-2"
         >
           <span className="grid size-10 shrink-0 place-items-center rounded-xl text-white" style={{ background: t.color }}>
             {t.icon}
           </span>
           <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold">{t.label}</span>
-            <span className="block truncate text-xs text-sub">{t.sub}</span>
+            <span className="block text-sm leading-snug font-semibold text-balance">{t.label}</span>
+            <span className="mt-0.5 block text-xs leading-snug text-pretty text-sub">{t.sub}</span>
           </span>
         </button>
       ))}

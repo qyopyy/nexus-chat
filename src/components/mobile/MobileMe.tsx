@@ -2,7 +2,7 @@
 
 import ProfileBackground from "@/components/profile/ProfileBackground";
 import { useRef } from "react";
-import { AppWindow, Bell, ChevronRight, Copy, Crown, Disc3, Download, Gamepad2, Globe, Headphones, LayoutDashboard, Link2, LogOut, MapPin, Megaphone, Mic, Moon, Palette, Radio, Settings, Shield, Sparkles, Tv, UserPen, Users, Vault, Volume2, VolumeX, Gauge } from "lucide-react";
+import { AppWindow, Bell, ChevronRight, Copy, Crown, Disc3, Download, Flame, Gamepad2, Globe, Headphones, LayoutDashboard, Link2, LogOut, MapPin, Megaphone, Mic, Moon, Palette, Radio, Settings, Shield, Smartphone, Sparkles, Tv, UserPen, Users, Vault, Volume2, VolumeX, Gauge, Zap } from "lucide-react";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 import { useApp, openModal, toast } from "@/store/app";
@@ -130,7 +130,7 @@ export default function MobileMe() {
       {/* Phone Link + Drop — always visible, one tap */}
       <a href="/share" onClick={() => haptic.select()} className="mx-4 mt-4 block overflow-hidden rounded-3xl p-4 active:scale-[0.99]" style={{ background: "linear-gradient(135deg,#312e81,#1e1b4b 55%,#4c1d95)" }}>
         <div className="flex items-center gap-3">
-          <span className="grid size-12 place-items-center rounded-2xl bg-black/25 text-2xl ring-1 ring-white/10">📲</span>
+          <span className="grid size-12 place-items-center rounded-2xl bg-black/25 text-white ring-1 ring-white/10"><Smartphone className="size-6" /></span>
           <div className="min-w-0 flex-1">
             <div className="text-[20px] font-extrabold text-white">{t("Phone Link & Drop")}</div>
             <div className="truncate text-[13px] text-white/70">{t("Send files between devices · link your phone")}</div>
@@ -152,7 +152,7 @@ export default function MobileMe() {
         <div className="relative p-4">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_90%_10%,rgba(134,239,172,.28),transparent_45%)]" />
           <div className="relative flex items-center gap-3">
-            <span className="grid size-12 place-items-center rounded-2xl bg-black/25 text-2xl ring-1 ring-white/10">📍</span>
+            <span className="grid size-12 place-items-center rounded-2xl bg-black/25 text-[#86efac] ring-1 ring-white/10"><MapPin className="size-6" /></span>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="text-[11px] font-bold tracking-[0.12em] text-[#86efac] uppercase">Live</span>
@@ -227,7 +227,7 @@ export default function MobileMe() {
           useStudio.setState({ section: "vault", releaseId: null });
           useApp.setState({ hub: "studio" });
         })}
-        {row(<Crown className="size-[18px]" />, "#f0b232", "Nexus Premium ⚡", () => openModal("premium"))}
+        {row(<Crown className="size-[18px]" />, "#f0b232", "Nexus Premium", () => openModal("premium"), <Zap className="size-4 text-[#f0b232]" />)}
       </div>
 
       <div className="mx-4 mt-4 overflow-hidden rounded-2xl bg-side">
@@ -260,7 +260,7 @@ export default function MobileMe() {
         if (!now && !s.longest) return null;
         return (
           <div className="mx-4 mt-4 flex items-center gap-3 rounded-2xl bg-side p-4">
-            <span className="text-xl">🔥</span>
+            <span className="grid size-9 place-items-center rounded-xl bg-[#f97316]/15 text-[#fb923c]"><Flame className="size-5" /></span>
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-semibold">{now > 0 ? `${now}-day streak` : "Streak paused"}</span>
               <span className="block truncate text-xs text-sub">Open Nexus daily to keep it going · best {s.longest} {s.longest === 1 ? "day" : "days"}</span>

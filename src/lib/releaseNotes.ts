@@ -6,8 +6,24 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.73.0",
+  version: "1.74.0",
   items: [
+    {
+      title: "A more professional Nexus ✨",
+      body: "The whole app gets a design pass: one button system everywhere (same heights, states and focus rings), proper vector icons replacing the emoji ones on feature cards and menus — the Wump card, Phone Link & Drop, plan badges, Shield switches and more — and cleaner cards, spacing and section headers across Home, You, Music, Gram, Videos, Servers and Settings. The Music tools grid no longer chops labels mid-word, and the Studio dashboard hero lays out properly on phones. Chat keeps the look you approved — this is polish, not a redesign.",
+    },
+    {
+      title: "Studio, in Drive's Vibely black & violet 🎛️",
+      body: "Studio now wears the Nexus Drive Vibely language: pure-black canvas, #1C1C1E panels, one violet accent, pill actions and card grids — the same tokens Drive uses, applied across the dashboard, distribution, tools and protection sections. The mobile Studio drawer is fully opaque now, so the page never bleeds through it. Everything works exactly as before: uploads, releases, ISRC codes, royalties, claims, licenses, TikTok sounds, Instagram links and analytics.",
+    },
+    {
+      title: "Shield 360: Claim defense ⚖️",
+      body: "New in Studio → Takedowns: log claims filed against YOUR songs — Content ID matches, strikes, wrongful takedowns — and Nexus tracks the response deadline for you (your notice's own date wins if you enter it). One tap writes a DMCA counter-notice (§512(g)) pre-filled from the song's Shield record: fingerprint registration date, metadata seal, ISRC/UPC and your contact details. You review, sign and send it to the platform yourself — Nexus prepares the document, it never files in your name. Claims are stored on this device for now.",
+    },
+    {
+      title: "Shield 360: proof-of-ownership pack + pre-release check 📦",
+      body: "Every protected song (and the whole catalog from the Protection score card) now exports a Proof-of-ownership pack: one PDF bundling the registration record, file SHA-256, fingerprint, credits, the full metadata-seal history and blocked-upload counts — built to attach to a dispute or counter-notice. And each song's panel gains a Pre-release check: fingerprint registered, locked, sealed, ISRC/UPC and credits verified against what Nexus actually holds, with the exact gaps to fix before you submit to a distributor. The DMCA toolkit also covers Instagram now (Meta's copyright form or its DMCA agent at ip@instagram.com).",
+    },
     {
       title: "Wump ×30: transit layer, cycling & terrain maps, 3D buildings 🗺️",
       body: "Thirty Wump upgrades in one drop. A new Transit stops layer (Layers menu) plots the stops around you and refreshes as you pan — tap one for directions. Two new basemaps join the style menu: Cycling (CyclOSM, with cycle routes) and Terrain (Esri relief + labels). The 3D buildings toggle now raises real extruded buildings on the vector maps, not just a tilt. A scale bar and a tap-to-copy map-centre chip keep you oriented, and the compass can finally be calibrated (Wump settings → Compass calibration) when it drifts near metal.",

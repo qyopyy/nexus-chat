@@ -5,7 +5,7 @@
  *  and render nothing when there's nothing to show. */
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { Check, Megaphone, PartyPopper, X } from "lucide-react";
+import { Check, Megaphone, Paperclip, PartyPopper, X } from "lucide-react";
 import { useApp } from "@/store/app";
 import { friendIds, openConversation } from "@/lib/data";
 import {
@@ -161,7 +161,7 @@ export function FollowingCard() {
           <li key={p.messageId}>
             <button onClick={() => openConversation(p.conversationId, spaceOf(p.conversationId))} className="w-full rounded-lg px-1.5 py-1 text-left hover:bg-hover">
               <div className="truncate text-[12px] font-bold text-accent">#{channelName(p.conversationId)}</div>
-              <div className="truncate text-[13px]">{p.content || "📎 Attachment"}</div>
+              <div className="truncate text-[13px]">{p.content || <span className="inline-flex items-center gap-1 text-sub"><Paperclip className="size-3.5" /> Attachment</span>}</div>
             </button>
           </li>
         ))}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CloudUpload, Download, FileText, Lock, LockOpen, Paperclip, RefreshCw, ShieldCheck, Trash2, Upload, UserPlus, X } from "lucide-react";
+import { Bell, Cloud, CloudUpload, Dna, Download, FileText, Gem, Lock, LockOpen, MessageCircle, Music2, Package, Paperclip, Radio, RefreshCw, ScanSearch, ShieldCheck, SlidersHorizontal, Trash2, Truck, Upload, UserPlus, X } from "lucide-react";
 import { useApp, toast, openModal } from "@/store/app";
 import { friendIds } from "@/lib/data";
 import { myRank } from "@/lib/admin";
@@ -12,6 +12,7 @@ import {
   isLive,
   listDocs,
   listEvents,
+  listSeals,
   listWorks,
   addShieldPro,
   registerWork,
@@ -37,8 +38,9 @@ import {
 import { checkStatus, clipFromFile, copyrightCheck } from "@/lib/audio";
 import { cn } from "@/lib/utils";
 import { ProPanel, ShieldCommand } from "./ShieldPro";
+import Button from "@/components/ui/Button";
 import { cleanWhitelist, creditsFromArtist, releaseDetails, shieldProAllowed } from "@/lib/shieldPro";
-import { buildCertificate } from "@/lib/certificate";
+import { buildCertificate, buildOwnershipPack } from "@/lib/certificate";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import { Card, H } from "./Studio";
@@ -133,7 +135,7 @@ export default function ShieldStudio() {
         Shield 360
       </H>
 
-      <div className="mb-4 overflow-hidden rounded-3xl p-5 text-white" style={{ background: "linear-gradient(135deg,#0b3a5c,#1b0b5c 55%,#5c0b3a)" }}>
+      <div className="mb-4 overflow-hidden rounded-3xl p-5 text-white" style={{ background: "linear-gradient(135deg,#17131f,#241547 55%,#3b1d8f)" }}>
         <div className="flex items-center gap-2 text-xs font-bold tracking-widest text-white/70 uppercase">
           <ShieldCheck className="size-4" /> Content protection
         </div>
@@ -144,14 +146,14 @@ export default function ShieldStudio() {
         </p>
         {tier < NEED.shield && (
           <button onClick={() => openModal("premium", needPlan(NEED.shield).id)} className="mt-3 flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-black text-black">
-            💎 Shield 360 comes with Nexus Lighting Premium — $5.99/mo
+            <Gem className="size-4" /> Shield 360 comes with Nexus Lighting Premium — $5.99/mo
           </button>
         )}
         <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
-          <span className="rounded-full bg-white/15 px-3 py-1">🧬 Nexus fingerprint · on</span>
-          <span className="rounded-full bg-white/15 px-3 py-1">🎚 {tier >= 4 ? "Unlimited songs" : tier >= 3 ? "Up to 25 songs" : tier >= 2 ? "Up to 10 songs" : "Premium plan needed"}</span>
-          <span className={cn("rounded-full px-3 py-1", acr?.shieldBucket ? "bg-[#00ff9c]/25" : "bg-white/10 text-white/60")}>
-            ☁️ ACRCloud bucket · {acr?.shieldBucket ? "connected" : staffHint(staff)}
+          <span className="flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1"><Dna className="size-3.5" /> Nexus fingerprint · on</span>
+          <span className="flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1"><SlidersHorizontal className="size-3.5" /> {tier >= 4 ? "Unlimited songs" : tier >= 3 ? "Up to 25 songs" : tier >= 2 ? "Up to 10 songs" : "Premium plan needed"}</span>
+          <span className={cn("flex items-center gap-1.5 rounded-full px-3 py-1", acr?.shieldBucket ? "bg-[#00ff9c]/25" : "bg-white/10 text-white/60")}>
+            <Cloud className="size-3.5" /> ACRCloud bucket · {acr?.shieldBucket ? "connected" : staffHint(staff)}
           </span>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -169,7 +171,13 @@ export default function ShieldStudio() {
         </div>
       </div>
 
-      {works && works.some((x) => x.owner_id === me) && <ShieldCommand works={works.filter((x) => x.owner_id === me)} onChange={(x) => setWorks((ws) => (ws ?? []).map((y) => (y.id === x.id ? x : y)))} />}
+      {works && works.some((x) => x.owner_id === me) && (
+        <ShieldCommand
+          works={works.filter((x) => x.owner_id === me)}
+          onChange={(x) => setWorks((ws) => (ws ?? []).map((y) => (y.id === x.id ? x : y)))}
+          blockedByWork={Object.fromEntries(works.map((w) => [w.id, events.filter((e) => e.work_id === w.id).length]))}
+        />
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <div className="space-y-4">
@@ -193,9 +201,9 @@ export default function ShieldStudio() {
                 {drafts.map((d) => (
                   <DraftRow key={d.id} d={d} busy={busy} onPatch={(p) => patch(d.id, p)} onRemove={() => setDrafts((x) => x.filter((y) => y.id !== d.id))} />
                 ))}
-                <button disabled={busy} onClick={() => void protectAll()} className="flex w-full items-center justify-center gap-2 rounded-full bg-accent py-2.5 font-bold text-white disabled:opacity-50">
+                <Button size="lg" loading={busy} onClick={() => void protectAll()} className="w-full">
                   <Lock className="size-4" /> {busy ? "Protecting…" : `Protect ${drafts.length} song${drafts.length === 1 ? "" : "s"}`}
-                </button>
+                </Button>
               </div>
             )}
           </Card>
@@ -279,7 +287,7 @@ export default function ShieldStudio() {
                 if (!f) return;
                 setTest("Listening…");
                 const hit = await shieldCheck(f, "tool");
-                let line = hit ? `🛡️ Nexus fingerprint: “${hit.title}”${hit.artist ? ` by ${hit.artist}` : ""} (confidence ${Math.min(100, Math.round(hit.score / 3))}%)` : "✅ Nexus fingerprint: no protected song";
+                let line = hit ? `Nexus fingerprint: “${hit.title}”${hit.artist ? ` by ${hit.artist}` : ""} (confidence ${Math.min(100, Math.round(hit.score / 3))}%)` : "Nexus fingerprint: no protected song";
                 if (acr?.configured) {
                   try {
                     const c = await copyrightCheck(await clipFromFile(f), { kind: "tool" });
@@ -287,12 +295,12 @@ export default function ShieldStudio() {
                     const label = [acr.acrcloud !== false && "ACRCloud", acr.audibleMagic && "Audible Magic"].filter(Boolean).join(" + ") || "Copyright check";
                     const top = c.matches.find((m) => !m.shield);
                     line += sh
-                      ? `\n☁️ ${label}: protected “${sh.title}”`
+                      ? `\n${label}: protected “${sh.title}”`
                       : c.status === "match" || c.status === "blocked"
-                        ? `\n☁️ ${label}: released song “${top?.title ?? c.matches[0]?.title}” — ${(top ?? c.matches[0])?.artists.join(", ")}${top?.engines?.length ? ` (${top.engines.map((e) => (e === "audible_magic" ? "Audible Magic" : e === "acrcloud" ? "ACRCloud" : e)).join(" + ")})` : ""}`
-                        : `\n☁️ ${label}: no match`;
+                        ? `\n${label}: released song “${top?.title ?? c.matches[0]?.title}” — ${(top ?? c.matches[0])?.artists.join(", ")}${top?.engines?.length ? ` (${top.engines.map((e) => (e === "audible_magic" ? "Audible Magic" : e === "acrcloud" ? "ACRCloud" : e)).join(" + ")})` : ""}`
+                        : `\n${label}: no match`;
                   } catch (err) {
-                    line += `\n☁️ ACRCloud: ${(err as Error).message}`;
+                    line += `\nACRCloud: ${(err as Error).message}`;
                   }
                 }
                 setTest(line);
@@ -374,7 +382,7 @@ function DraftRow({ d, busy, onPatch, onRemove }: { d: Draft; busy: boolean; onP
           <input type="checkbox" checked={d.keep} onChange={(e) => onPatch({ keep: e.target.checked })} className="size-4" /> Keep the original in my private vault
         </label>
         <label className="flex items-center gap-2 text-sm sm:col-span-2">
-          <input type="checkbox" checked={d.tiktok} onChange={(e) => onPatch({ tiktok: e.target.checked })} className="size-4" /> 🎵 TikTok sound block — nobody can use it as a sound or in a short
+          <input type="checkbox" checked={d.tiktok} onChange={(e) => onPatch({ tiktok: e.target.checked })} className="size-4" /> <Music2 className="size-4 shrink-0 text-sub" /> TikTok sound block — nobody can use it as a sound or in a short
         </label>
         <div className="sm:col-span-2">
           <FriendPicker value={d.allow} onChange={(allow) => onPatch({ allow })} />
@@ -506,6 +514,24 @@ function WorkRow({ w, mine, blocked, onChange, onRemoved }: { w: ShieldWork; min
               >
                 <FileText className="size-4" /> Certificate
               </button>
+              <button
+                onClick={async () => {
+                  const st = useApp.getState();
+                  const p = st.profiles[w.owner_id];
+                  const seals = await listSeals(w.id);
+                  const bytes = buildOwnershipPack([{ work: w, seals, blocked }], { name: p?.display_name ?? p?.username ?? "Owner", username: p?.username ?? "user" });
+                  const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: "application/pdf" }));
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `Proof of ownership – ${w.title.replace(/[\\/:*?"<>|]+/g, "")}.pdf`;
+                  a.click();
+                  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                }}
+                className="flex items-center gap-1.5 rounded-full bg-hover px-4 py-2 text-sm font-semibold hover:bg-active"
+                title="Proof-of-ownership pack (PDF): registration, fingerprint, seal history, credits and blocked uploads — attach it to disputes and counter-notices"
+              >
+                <Package className="size-4" /> Ownership pack
+              </button>
             </div>
           )}
           {mine && <ProTrack w={w} onChange={onChange} />}
@@ -584,10 +610,10 @@ function DocPicker({ docs, onChange }: { docs: { file: File; kind: DocKind }[]; 
   );
 }
 
-function SwitchRow({ emoji, label, hint, on, busy, onClick }: { id: string; emoji: string; label: string; hint: string; on: boolean; busy: boolean; onClick: () => void }) {
+function SwitchRow({ icon, label, hint, on, busy, onClick }: { id: string; icon: React.ReactNode; label: string; hint: string; on: boolean; busy: boolean; onClick: () => void }) {
   return (
     <button type="button" disabled={busy} onClick={onClick} role="switch" aria-checked={on} className="flex w-full items-center gap-3 rounded-lg bg-black/20 px-3 py-2 text-left disabled:opacity-60">
-      <span className="text-lg">{emoji}</span>
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/[.07] text-sub">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-semibold">{label}</span>
         <span className="block text-xs text-sub">{hint}</span>
@@ -598,6 +624,13 @@ function SwitchRow({ emoji, label, hint, on, busy, onClick }: { id: string; emoj
     </button>
   );
 }
+
+const SWITCH_ICONS: Record<string, React.ReactNode> = {
+  tiktok: <Music2 className="size-4.5" />,
+  chat: <MessageCircle className="size-4.5" />,
+  space: <Radio className="size-4.5" />,
+  dist: <Truck className="size-4.5" />,
+};
 
 function Switches({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -612,10 +645,10 @@ function Switches({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork) =>
       <div className="mb-1 text-xs text-sub">Protection switches — what is blocked while this song is locked</div>
       <div className="space-y-1.5">
         {SWITCHES.map((sw) => (
-          <SwitchRow key={sw.id} busy={busy === sw.id} id={sw.id} emoji={sw.emoji} label={sw.label} hint={sw.hint} on={whereOn(w, sw.where)} onClick={() => void save(sw.id, { block_where: toggleWhere(w, sw.where) })} />
+          <SwitchRow key={sw.id} busy={busy === sw.id} id={sw.id} icon={SWITCH_ICONS[sw.id] ?? <ShieldCheck className="size-4.5" />} label={sw.label} hint={sw.hint} on={whereOn(w, sw.where)} onClick={() => void save(sw.id, { block_where: toggleWhere(w, sw.where) })} />
         ))}
-        <SwitchRow busy={busy === "strict"} id="strict" emoji="🔎" label="Strict matching" hint="Catches shorter cuts and rougher copies (may flag more look-alikes)." on={!!w.strict} onClick={() => void save("strict", { strict: !w.strict })} />
-        <SwitchRow busy={busy === "notify"} id="notify" emoji="🔔" label="Alert me" hint="Nexus bot messages you whenever someone is blocked." on={w.notify_owner !== false} onClick={() => void save("notify", { notify_owner: w.notify_owner === false })} />
+        <SwitchRow busy={busy === "strict"} id="strict" icon={<ScanSearch className="size-4.5" />} label="Strict matching" hint="Catches shorter cuts and rougher copies (may flag more look-alikes)." on={!!w.strict} onClick={() => void save("strict", { strict: !w.strict })} />
+        <SwitchRow busy={busy === "notify"} id="notify" icon={<Bell className="size-4.5" />} label="Alert me" hint="Nexus bot messages you whenever someone is blocked." on={w.notify_owner !== false} onClick={() => void save("notify", { notify_owner: w.notify_owner === false })} />
       </div>
     </div>
   );

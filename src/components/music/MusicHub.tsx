@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Barcode, BellRing, Headphones, Library as LibraryIcon, Radio, Scissors, Search, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Barcode, BellRing, Clapperboard, Gem, Headphones, Library as LibraryIcon, Music2, Radio, Rocket, Scissors, Search, Sparkles, X, Zap } from "lucide-react";
 import { useApp, openModal } from "@/store/app";
 import { activePlan } from "@/lib/premium";
 import { openUntitled } from "@/lib/untitled";
@@ -308,19 +308,28 @@ function Tool({ icon, label, onClick, color }: { icon: React.ReactNode; label: s
   );
 }
 
+/** plan mark as a vector icon (1.74.0) — no emoji in the pill */
+const PLAN_ICON: Record<string, React.ReactNode> = {
+  lighting: <Zap className="size-3.5 shrink-0" />,
+  premium: <Gem className="size-3.5 shrink-0" />,
+  dist: <Music2 className="size-3.5 shrink-0" />,
+  dist_pro: <Rocket className="size-3.5 shrink-0" />,
+  dist_video: <Clapperboard className="size-3.5 shrink-0" />,
+};
+
 function PremiumPill({ compact }: { compact?: boolean }) {
   const plan = useApp((s) => activePlan(s.userId ? s.profiles[s.userId] : null));
-  const full = plan ? `${plan.emoji} ${plan.short}` : "⚡ Premium";
-  const short = plan ? `${plan.emoji} ${plan.short.split("+")[0].trim()}` : "⚡";
+  const label = plan ? (compact ? plan.short.split("+")[0].trim() : plan.short) : "Premium";
   return (
     <button
       type="button"
       onClick={() => openModal("premium", plan?.id ?? null)}
       title={plan?.name ?? "Premium"}
-      className="flex max-w-[38vw] min-w-0 items-center rounded-full px-2.5 py-1 text-xs font-black whitespace-nowrap text-black active:scale-95 sm:max-w-none sm:px-3 sm:py-1.5 sm:text-sm"
+      className="flex max-w-[38vw] min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-black whitespace-nowrap text-black active:scale-95 sm:max-w-none sm:px-3 sm:py-1.5 sm:text-sm"
       style={{ background: plan?.color ?? "linear-gradient(90deg,#ffd400,#ffb000)" }}
     >
-      <span className="truncate">{compact ? short : full}</span>
+      {(plan && PLAN_ICON[plan.id]) ?? <Zap className="size-3.5 shrink-0" />}
+      <span className="truncate">{label}</span>
     </button>
   );
 }

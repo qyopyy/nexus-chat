@@ -131,7 +131,7 @@ export const SHIELD_PLATFORMS: ShieldPlatform[] = [
   { id: "youtube", name: "YouTube · Content ID", kind: "social", color: "#FF0000", modes: ["off", "watch", "block", "claim"], takedown: "youtube", search: (q) => `https://www.youtube.com/results?search_query=${enc(q)}`, hint: "Block or monetise re-uploads" },
   { id: "youtube_music", name: "YouTube Music", kind: "dsp", color: "#FF4E45", modes: ["off", "watch", "block"], takedown: "youtube_music", search: (q) => `https://music.youtube.com/search?q=${enc(q)}`, hint: "Topic channel & art-track copies" },
   { id: "tiktok", name: "TikTok", kind: "social", color: "#25F4EE", modes: ["off", "watch", "block"], takedown: "tiktok", search: (q) => `https://www.tiktok.com/search?q=${enc(q)}`, hint: "Sound-library & video copies" },
-  { id: "instagram", name: "Instagram / Reels", kind: "social", color: "#E1306C", modes: ["off", "watch", "block", "claim"], form: "https://help.instagram.com/contact/552695131608132", search: (q) => `https://www.instagram.com/explore/search/keyword/?q=${enc(q)}`, hint: "Reels audio & uploads · Meta Rights Manager for claims" },
+  { id: "instagram", name: "Instagram / Reels", kind: "social", color: "#E1306C", modes: ["off", "watch", "block", "claim"], takedown: "instagram", form: "https://help.instagram.com/contact/552695131608132", search: (q) => `https://www.instagram.com/explore/search/keyword/?q=${enc(q)}`, hint: "Reels audio & uploads · Meta Rights Manager for claims" },
   { id: "snapchat", name: "Snapchat", kind: "social", color: "#FFFC00", modes: ["off", "watch", "block"], takedown: "snapchat", search: (q) => `https://www.snapchat.com/search?q=${enc(q)}`, hint: "Sounds & Spotlight" },
   { id: "soundcloud", name: "SoundCloud", kind: "dsp", color: "#FF5500", modes: ["off", "watch", "block"], takedown: "soundcloud", search: (q) => `https://soundcloud.com/search?q=${enc(q)}`, hint: "Leaks & unauthorised uploads" },
   { id: "deezer", name: "Deezer", kind: "dsp", color: "#A238FF", modes: ["off", "watch", "block"], takedown: "deezer", search: (q) => `https://www.deezer.com/search/${enc(q)}`, hint: "Checked by ISRC" },
@@ -203,6 +203,73 @@ export function protectionScore(w: ScoreInput, now = Date.now()): { score: numbe
   s += Math.round(Math.min(1, n / 6) * 10);
   if (n < 6) todo.push("Protect 6+ platforms");
   return { score: Math.min(100, s), todo };
+}
+
+// ------------------------------------------------------------------ pre-release check
+export type ReadinessCheck = { id: string; label: string; state: "pass" | "warn" | "fail"; hint: string };
+export type ReadinessInput = ScoreInput & { hash_count?: number | null; upc?: string | null };
+
+/**
+ * Pre-release protection check (1.74.0): is this song actually safe to send
+ * to a distributor? Computed only from fields Nexus really holds — a check
+ * fails only when the underlying record says so, never on a guess.
+ * `ready` means no hard failures; warnings are worth fixing but don't block.
+ */
+export function releaseReadiness(w: ReadinessInput, now = Date.now()): { ready: boolean; checks: ReadinessCheck[] } {
+  const checks: ReadinessCheck[] = [];
+  const fingerprinted = (w.hash_count ?? 0) > 0;
+  checks.push({
+    id: "fingerprint",
+    label: "Audio fingerprint registered",
+    state: fingerprinted ? "pass" : "fail",
+    hint: fingerprinted ? `${(w.hash_count ?? 0).toLocaleString("en-US")} landmarks on file` : "Protect the song in Shield 360 first — without a fingerprint nothing can be recognised or blocked.",
+  });
+  const live = w.status === "locked" && (!w.unlock_at || new Date(w.unlock_at).getTime() > now);
+  checks.push({
+    id: "locked",
+    label: "Locked against leaks",
+    state: live ? "pass" : "fail",
+    hint: live ? "Uploads of this song are blocked across Nexus" : "The song is unlocked — anyone who gets the file can upload or send it before release day.",
+  });
+  checks.push({
+    id: "sealed",
+    label: "Metadata sealed",
+    state: w.meta_seal ? "pass" : "fail",
+    hint: w.meta_seal ? "Title, artists, codes and credits are locked into a timestamped seal" : "Seal the metadata — the seal is your timestamped proof of what the release was and who is on it.",
+  });
+  checks.push({
+    id: "isrc",
+    label: "ISRC assigned",
+    state: w.isrc ? "pass" : "fail",
+    hint: w.isrc ? w.isrc : "No ISRC on the song — stores and claim systems identify recordings by ISRC.",
+  });
+  checks.push({
+    id: "upc",
+    label: "UPC / EAN assigned",
+    state: w.upc ? "pass" : "warn",
+    hint: w.upc ? w.upc : "No UPC on the song — the release-level UPC can cover it, but having it here makes notices and claims exact.",
+  });
+  const issues = creditIssues(w.credits);
+  const hasCredits = cleanCredits(w.credits).length > 0;
+  checks.push({
+    id: "credits",
+    label: "Credits complete",
+    state: !hasCredits ? "fail" : issues.length ? "fail" : "pass",
+    hint: !hasCredits ? "Add every artist and contributor — claims and splits are fought over credits." : issues.length ? issues[0] : "Artists and splits recorded",
+  });
+  checks.push({
+    id: "vault",
+    label: "Original kept in your vault",
+    state: w.file_path ? "pass" : "warn",
+    hint: w.file_path ? "The exact registered file is stored as evidence" : "The original file wasn't kept — the fingerprint and seal still stand, but the file itself is stronger evidence.",
+  });
+  checks.push({
+    id: "acr",
+    label: "Registered with ACRCloud",
+    state: w.acr_status === "ready" ? "pass" : "warn",
+    hint: w.acr_status === "ready" ? "Recognised outside Nexus too" : "Not in the ACRCloud bucket yet — external recognition is off for this song.",
+  });
+  return { ready: checks.every((c) => c.state !== "fail"), checks };
 }
 
 // ------------------------------------------------------------------ Instagram links

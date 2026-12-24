@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Award, ExternalLink, FileText, Plus, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
-import { toast } from "@/store/app";
+import { Award, CheckCircle2, CircleAlert, ExternalLink, FileText, Globe, KeyRound, ListChecks, Lock, Music2, Package, Plus, ScanSearch, ShieldAlert, ShieldCheck, Siren, Stamp, Trash2, TriangleAlert, XCircle } from "lucide-react";
+import { toast, useApp } from "@/store/app";
 import { studioGo } from "@/store/studio";
 import { prefillTakedown, type Platform } from "@/lib/takedown";
 import { isLive, listSeals, saveCredits, sealConflicts, sealWork, updateWork, verifySeal, type SealRow, type ShieldWork } from "@/lib/shield";
+import { buildOwnershipPack } from "@/lib/certificate";
 import {
   MODE_LABEL,
   ROLES,
@@ -17,6 +18,7 @@ import {
   platformMode,
   platformsActive,
   protectionScore,
+  releaseReadiness,
   setPlatformMode,
   type Credit,
   type Mode,
@@ -28,8 +30,21 @@ const fmtDate = (s?: string | null) => (s ? new Date(s).toLocaleString([], { dat
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /* ───────────────────────── command center (all songs) ───────────────────────── */
-export function ShieldCommand({ works, onChange }: { works: ShieldWork[]; onChange: (w: ShieldWork) => void }) {
+export function ShieldCommand({ works, onChange, blockedByWork }: { works: ShieldWork[]; onChange: (w: ShieldWork) => void; blockedByWork?: Record<string, number> }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const me = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
+  const pack = async () => {
+    setBusy("pack");
+    const entries = await Promise.all(works.map(async (w) => ({ work: w, seals: await listSeals(w.id), blocked: blockedByWork?.[w.id] ?? 0 })));
+    setBusy(null);
+    const bytes = buildOwnershipPack(entries, { name: me?.display_name ?? me?.username ?? "Owner", username: me?.username ?? "user" });
+    const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: "application/pdf" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "Shield 360 — Proof of ownership pack.pdf";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
   const scored = useMemo(() => works.map((w) => ({ w, ...protectionScore(w) })), [works]);
   if (!works.length) return null;
   const avg = Math.round(scored.reduce((a, x) => a + x.score, 0) / scored.length);
@@ -94,19 +109,22 @@ export function ShieldCommand({ works, onChange }: { works: ShieldWork[]; onChan
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <button disabled={!!busy} className={act} onClick={() => void bulk("lock", "Lockdown", (w) => (isLive(w) ? null : { status: "locked", unlock_at: null }))}>
-          🔒 {busy === "lock" ? "Locking…" : "Lock everything"}
+          <Lock className="mr-1 inline size-3.5" /> {busy === "lock" ? "Locking…" : "Lock everything"}
         </button>
         <button disabled={!!busy} className={act} onClick={() => void bulk("tt", "TikTok block", (w) => ({ block_where: [...new Set([...(w.block_where ?? []), "sound", "short", "video"])] }))}>
-          🎵 TikTok block on all
+          <Music2 className="mr-1 inline size-3.5" /> TikTok block on all
         </button>
         <button disabled={!!busy} className={act} onClick={() => void bulk("strict", "Strict matching", (w) => (w.strict && w.notify_owner !== false ? null : { strict: true, notify_owner: true }))}>
-          🔎 Strict + alerts on all
+          <ScanSearch className="mr-1 inline size-3.5" /> Strict + alerts on all
         </button>
         <button disabled={!!busy} className={act} onClick={() => void bulk("plat", "Platform watch", (w) => ({ platforms: allPlatforms("block") }))}>
-          🌐 Protect every platform
+          <Globe className="mr-1 inline size-3.5" /> Protect every platform
         </button>
         <button disabled={!!busy} className={act} onClick={() => void sealAll()}>
-          🔏 {busy === "seal" ? "Sealing…" : "Seal all metadata"}
+          <Stamp className="mr-1 inline size-3.5" /> {busy === "seal" ? "Sealing…" : "Seal all metadata"}
+        </button>
+        <button disabled={!!busy} className={act} onClick={() => void pack()} title="One PDF with the registration, fingerprint, seal and credit evidence for every song — attach it to disputes">
+          <Package className="mr-1 inline size-3.5" /> {busy === "pack" ? "Building pack…" : "Ownership pack (PDF)"}
         </button>
       </div>
     </div>
@@ -130,8 +148,37 @@ export function ProPanel({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldW
       </div>
       <CreditsSeal w={w} onChange={onChange} />
       <PlatformMatrix w={w} onChange={onChange} />
+      <ReadinessPanel w={w} />
       <AccessExtras w={w} onChange={onChange} />
     </div>
+  );
+}
+
+/* ───────────────────────── pre-release protection check ───────────────────────── */
+function ReadinessPanel({ w }: { w: ShieldWork }) {
+  const { ready, checks } = releaseReadiness(w);
+  const fails = checks.filter((c) => c.state === "fail").length;
+  return (
+    <details className="rounded-xl bg-black/20 p-3" open={!ready}>
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold">
+        <ListChecks className="size-4" /> Pre-release check
+        <span className={cn("ml-auto rounded-full px-2 py-0.5 text-[11px] font-bold", ready ? "bg-emerald-500/20 text-emerald-300" : "bg-red-500/20 text-red-300")}>
+          {ready ? "Ready to release" : `${fails} to fix`}
+        </span>
+      </summary>
+      <div className="mt-3 space-y-1.5">
+        <p className="text-xs text-sub">Run this before you submit the song to a distributor. Every line is checked against what Nexus actually holds for this song — nothing is guessed.</p>
+        {checks.map((c) => (
+          <div key={c.id} className="flex items-start gap-2 rounded-lg bg-black/20 px-2.5 py-2">
+            {c.state === "pass" ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-400" /> : c.state === "warn" ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-300" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-red-400" />}
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold">{c.label}</span>
+              <span className="block text-xs text-sub">{c.hint}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -180,7 +227,7 @@ function CreditsSeal({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork)
     if (!r) return;
     onChange({ ...cur, meta_seal: r.seal, sealed_at: r.sealed_at });
     setSeals(null);
-    toast("Metadata sealed 🔏", "success");
+    toast("Metadata sealed", "success");
   };
   const showHistory = async () => setSeals(await listSeals(w.id));
   const certificate = async () => {
@@ -237,7 +284,9 @@ function CreditsSeal({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork)
         {issues.length > 0 && (
           <ul className="space-y-0.5 text-xs text-amber-300">
             {issues.map((t) => (
-              <li key={t}>⚠ {t}</li>
+              <li key={t} className="flex items-start gap-1.5">
+                <TriangleAlert className="mt-px size-3.5 shrink-0" /> {t}
+              </li>
             ))}
           </ul>
         )}
@@ -311,7 +360,7 @@ function PlatformMatrix({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWo
   return (
     <details className="rounded-xl bg-black/20 p-3">
       <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold">
-        🌐 Platform protection
+        <Globe className="size-4" /> Platform protection
         <span className="ml-auto rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-sub">{active}/{SHIELD_PLATFORMS.length} on</span>
       </summary>
       <div className="mt-3 space-y-3">
@@ -390,7 +439,7 @@ function AccessExtras({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork
   };
   return (
     <div className="space-y-2 rounded-xl bg-black/20 p-3">
-      <div className="text-sm font-semibold">🔑 Access controls</div>
+      <div className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="size-4" /> Access controls</div>
       {w.allow_users.length > 0 ? (
         <label className="block text-xs text-sub">
           Collaborator access ends
@@ -407,8 +456,8 @@ function AccessExtras({ w, onChange }: { w: ShieldWork; onChange: (w: ShieldWork
         <p className="text-xs text-sub">Allow someone above to set an expiry on their access.</p>
       )}
       {!isLive(w) && (
-        <button disabled={busy} onClick={() => void run({ status: "locked", unlock_at: null }, "Locked again 🔒")} className="rounded-full bg-red-500/20 px-4 py-2 text-sm font-bold text-red-200 disabled:opacity-50">
-          🚨 Panic lock — block it again now
+        <button disabled={busy} onClick={() => void run({ status: "locked", unlock_at: null }, "Locked again")} className="flex items-center gap-1.5 rounded-full bg-red-500/20 px-4 py-2 text-sm font-bold text-red-200 disabled:opacity-50">
+          <Siren className="size-4" /> Panic lock — block it again now
         </button>
       )}
     </div>
