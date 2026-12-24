@@ -151,6 +151,43 @@
   [data-drive-theme] .bg-accent { box-shadow: none !important; }
 }
 
+/* Nexus Studio Vibely (1.74.0) — Studio wears the Drive "Vibely" language:
+   pure-black canvas, #1C1C1E panels, one violet accent. Same trick as Drive:
+   the Studio root carries data-studio-theme="vibely" and the rules only
+   re-point the --color-* tokens, so every Studio component (and the tools
+   embedded in it) restyles without new classes. The rest of Nexus is
+   untouched. side/panel are the panel grey here (not black like Drive)
+   because Studio cards sit on bg-side while its canvas is bg-chat. */
+[data-studio-theme="vibely"] {
+  --color-chat: #000000; --color-side: #1c1c1e; --color-panel: #1c1c1e;
+  --color-menu: #131315; --color-input: #26262a;
+  --color-hover: #2c2c2e; --color-active: #3a3a3c; --color-line: rgba(255,255,255,.09);
+  --color-txt: #ffffff; --color-sub: #a7a7ad; --color-faint: #6e6e73;
+  --color-accent: #7c5cff; --color-accent-2: #5a3ee0;
+}
+.studio-scope[data-studio-theme="vibely"] {
+  background: #000000;
+}
+.studio-scope[data-studio-theme="vibely"] .bg-accent {
+  box-shadow: 0 6px 22px rgba(124,92,255,.38);
+}
+/* the mobile drawer is fully opaque — page content never bleeds through it,
+   whatever theme or glass background the rest of the app is running */
+.studio-scope .studio-drawer {
+  background: #101013;
+  box-shadow: 24px 0 64px rgba(0,0,0,.55);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-studio-theme] .bg-accent { box-shadow: none !important; }
+}
+
+/* Professional polish (1.74.0): one visible keyboard focus ring everywhere,
+   in the surface's own accent colour. Mouse/touch focus stays ring-free. */
+button:focus-visible, a:focus-visible, [role="button"]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--color-accent, #2aabee);
+  outline-offset: 1px;
+}
+
 html {
   height: 100%;
   background: var(--color-rail, #1e1f22);

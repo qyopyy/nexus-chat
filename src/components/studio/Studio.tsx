@@ -47,6 +47,7 @@ import { updateMyProfile, uploadBanner } from "@/lib/data";
 import { myRank } from "@/lib/admin";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
+import Button from "@/components/ui/Button";
 import NameTag from "@/components/ui/NameTag";
 import { Thumb } from "@/components/videos/VideoCard";
 import UploadDialog from "./UploadDialog";
@@ -58,6 +59,7 @@ import LiveCatalog from "./LiveCatalog";
 import OrdersAdmin from "./OrdersAdmin";
 import { NEED, gate, useCanReview } from "@/lib/premium";
 import ShieldStudio from "./ShieldStudio";
+import ClaimDefense from "./ClaimDefense";
 import TakedownTool from "@/components/music/Takedown";
 import SpotifyTakedown from "@/components/music/SpotifyTakedown";
 import BulkTakedown from "@/components/music/BulkTakedown";
@@ -182,14 +184,14 @@ export default function Studio() {
   );
 
   return (
-    <div className="flex h-full w-full flex-col bg-chat">
+    <div className="studio-scope flex h-full w-full flex-col bg-chat" data-studio-theme="vibely">
       {/* top bar */}
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-black/25 bg-side px-3 pt-safe md:pt-0">
+      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-side px-3 pt-safe md:pt-0">
         <button onClick={() => setNavOpen(true)} className="grid size-10 place-items-center rounded-full hover:bg-hover lg:hidden" aria-label="Menu">
           <Menu className="size-5" />
         </button>
         <button onClick={() => studioGo("dashboard")} className="flex items-center gap-2 font-black tracking-tight">
-          <span className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-accent to-[#eb459e] text-white">
+          <span className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-accent to-accent-2 text-white">
             <Music className="size-4" />
           </span>
           <span className="text-lg">Studio</span>
@@ -197,9 +199,9 @@ export default function Studio() {
         <div className="flex-1" />
         <UploadPill />
         <div className="relative">
-          <button onClick={() => setCreateOpen((v) => !v)} className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-semibold hover:bg-hover">
+          <Button size="sm" className="h-9 px-3.5" onClick={() => setCreateOpen((v) => !v)} aria-expanded={createOpen}>
             <Plus className="size-4" /> Create
-          </button>
+          </Button>
           {createOpen && (
             <>
               <div className="fixed inset-0 z-20" onClick={() => setCreateOpen(false)} />
@@ -237,7 +239,7 @@ export default function Studio() {
         {navOpen && (
           <div className="fixed inset-0 z-[65] lg:hidden" onClick={() => setNavOpen(false)} role="dialog" aria-modal="true" aria-label="Studio menu">
             <div className="absolute inset-0 animate-fade bg-black/50" />
-            <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] animate-push flex-col bg-side pt-safe shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <aside className="studio-drawer absolute inset-y-0 left-0 flex w-72 max-w-[85vw] animate-push flex-col pt-safe" onClick={(e) => e.stopPropagation()}>
               <button onClick={() => setNavOpen(false)} className="absolute top-3 right-3 z-10 grid size-9 place-items-center rounded-full hover:bg-hover" aria-label="Close menu">
                 <X className="size-5" />
               </button>
@@ -293,6 +295,9 @@ export default function Studio() {
                 </div>
                 <div className="mb-8">
                   <TakedownTracker />
+                </div>
+                <div className="mb-10">
+                  <ClaimDefense />
                 </div>
                 <H>Takedown notices</H>
                 <p className="-mt-3 mb-4 text-sm text-sub">
@@ -396,15 +401,19 @@ function Dashboard() {
   return (
     <>
       <H>Channel dashboard</H>
-      <section className="mb-5 flex flex-wrap items-center gap-4 rounded-2xl border border-line/70 bg-gradient-to-r from-accent/15 via-side to-[#eb459e]/10 p-4 sm:p-5">
-        <Avatar userId={me} size={56} plain />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-lg font-black"><NameTag userId={me} badges={false} /></div>
-          <p className="text-sm text-sub">Your creator home — videos, music distribution and protection in one place.</p>
+      <section className="mb-5 rounded-3xl border border-line/70 bg-gradient-to-r from-accent/15 via-side to-accent-2/10 p-4 sm:p-5">
+        <div className="flex items-center gap-4">
+          <Avatar userId={me} size={56} plain />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-lg font-black"><NameTag userId={me} badges={false} /></div>
+            <p className="text-sm text-pretty text-sub">Your creator home — videos, music distribution and protection in one place.</p>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button onClick={() => useStudio.setState({ uploadOpen: true })} className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white">Upload video</button>
-          <button onClick={() => studioGo("analytics")} className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold hover:bg-white/15">Analytics</button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button onClick={() => useStudio.setState({ uploadOpen: true })}>
+            <Upload className="size-4" /> Upload video
+          </Button>
+          <Button variant="secondary" onClick={() => studioGo("analytics")}>Analytics</Button>
         </div>
       </section>
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
@@ -425,11 +434,11 @@ function Dashboard() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {videos && videos.length === 0 ? (
           <Card className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-            <div className="grid size-28 place-items-center rounded-full bg-black/25 text-5xl">🎬</div>
+            <div className="grid size-28 place-items-center rounded-full bg-accent/15 text-accent">
+              <Clapperboard className="size-12" />
+            </div>
             <p className="text-sm text-sub">Want to see metrics on your recent video? Upload and publish a video to get started.</p>
-            <button onClick={() => useStudio.setState({ uploadOpen: true })} className="rounded-full bg-accent px-5 py-2 font-semibold text-white">
-              Upload videos
-            </button>
+            <Button onClick={() => useStudio.setState({ uploadOpen: true })}>Upload videos</Button>
           </Card>
         ) : (
           <Card title="Latest video performance">
@@ -611,7 +620,7 @@ function ContentRow({ v, onChange }: { v: Video; onChange: () => void }) {
         </button>
         <div className="min-w-0">
           <div className="line-clamp-2 text-sm font-semibold">{v.title}</div>
-          {v.mv_status && <div className="mt-0.5 text-[11px] font-semibold text-[#ff2bd6]">🎬 Music video · {v.mv_status}</div>}
+          {v.mv_status && <div className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-[#ff2bd6]"><Clapperboard className="size-3" /> Music video · {v.mv_status}</div>}
           <div className="mt-0.5 line-clamp-1 text-xs text-sub group-hover:hidden">{v.status === "uploading" ? "Uploading…" : v.status === "failed" ? "Upload failed" : v.description || "Add description"}</div>
           <div className="mt-0.5 hidden items-center gap-0.5 group-hover:flex">
             <IconBtn title="Details" onClick={() => useStudio.setState({ editVideoId: v.id })}>

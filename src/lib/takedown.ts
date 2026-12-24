@@ -7,7 +7,7 @@
 import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 
-export type Platform = "spotify" | "apple" | "deezer" | "youtube" | "youtube_music" | "soundcloud" | "tidal" | "amazon" | "tiktok" | "snapchat";
+export type Platform = "spotify" | "apple" | "deezer" | "youtube" | "youtube_music" | "soundcloud" | "tidal" | "amazon" | "tiktok" | "snapchat" | "instagram";
 export type TakedownStatus = "draft" | "sent" | "resolved" | "rejected";
 export type Contact = { name: string; company: string; role: "owner" | "agent"; email: string; phone: string; address: string; country: string };
 export type Takedown = {
@@ -48,7 +48,7 @@ export type PlatformInfo = {
   prefer: "email" | "form";
 };
 
-export const PLATFORMS: Platform[] = ["spotify", "apple", "deezer", "youtube", "youtube_music", "soundcloud", "tidal", "amazon", "tiktok", "snapchat"];
+export const PLATFORMS: Platform[] = ["spotify", "apple", "deezer", "youtube", "youtube_music", "soundcloud", "tidal", "amazon", "tiktok", "snapchat", "instagram"];
 
 export const PLATFORM: Record<Platform, PlatformInfo> = {
   spotify: {
@@ -169,6 +169,20 @@ export const PLATFORM: Record<Platform, PlatformInfo> = {
     link: /^https?:\/\/((www|story)\.)?(snapchat\.com|snap\.com)\//i,
     linkHint: "https://www.snapchat.com/add/… or Spotlight link",
     blurb: "Snapchat / Snap Inc. copyright report form",
+    prefer: "form",
+  },
+  instagram: {
+    name: "Instagram",
+    short: "Instagram",
+    color: "#E1306C",
+    // Instagram's DMCA designated agent (Meta Platforms, Inc.) — the online
+    // form is Meta's stated fastest route; the agent email is the slower one.
+    email: "ip@instagram.com",
+    form: "https://help.instagram.com/contact/552695131608132",
+    policy: "https://help.instagram.com/535503073130320",
+    link: /^https?:\/\/(www\.)?instagram\.com\//i,
+    linkHint: "https://www.instagram.com/reel/… or /p/…",
+    blurb: "Meta's copyright report form, or email Instagram's DMCA designated agent",
     prefer: "form",
   },
 };
