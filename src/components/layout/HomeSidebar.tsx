@@ -25,6 +25,7 @@ import type { ChatListItem } from "@/lib/types";
 import { emptySearchCopy, listPreviewAuthor } from "@/lib/hundred";
 import { CatchUpCard } from "@/components/round/DeskCards";
 import { ChecklistCard, FollowingCard } from "./HomeCards";
+import LobbyGiftCard from "./LobbyGiftCard";
 import DraftVaultCard from "@/components/chat/DraftVaultCard";
 import GlobalSearch from "@/components/chat/GlobalSearch";
 import { useStored } from "@/components/apps/pro/kit";
@@ -510,6 +511,7 @@ export default function HomeSidebar() {
         </div>
 
         <div className="car-extra">
+          <LobbyGiftCard />
           <ChecklistCard />
           <FollowingCard />
           <DraftVaultCard />

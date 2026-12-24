@@ -6,8 +6,20 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.78.0",
+  version: "1.79.0",
   items: [
+    {
+      title: "A Christmas present is waiting in your lobby 🎁",
+      body: "Every signed-in user now finds a wrapped present at the top of the Home lobby: “You've got a Christmas present — surprise!” Tap Open and it unwraps a song — “Main” by Martin — with a small player (play/pause and a seek bar) so you can listen right there and replay it whenever you like. Nothing plays before you open it. Close the player and it stays closed; leave it wrapped and it waits for you.",
+    },
+    {
+      title: "NexusGram after dark: midnight purple 🌌",
+      body: "Gram keeps the classic timeline layout from the last update — same rows, tabs, composer and profiles — but the light skin is replaced, as requested, by a dark purple midnight one: deep purple-black background, purple-tinted panels and dividers, light lavender text, and the classic blue kept for links, buttons and accents. Photos, Shorts and story viewers stay near-black, as media viewers should.",
+    },
+    {
+      title: "New theme: Ksubi Pulse 💜",
+      body: "A new entry in the Ksubi pack in Settings → Appearance: deep purple-black colours with a violet accent, a raw plus-cross pattern woven into the chat wallpaper, and the theme's signature — a slow purple glow that pulses behind the whole app. Don't want the movement? The same Appearance page has a “Background pulse” switch that turns the pulsing off and keeps the colours. Picking the theme is, as always, a choice that sticks — it never overrides a theme you picked yourself.",
+    },
     {
       title: "Low Season — a story game, playable with your Party 🌙",
       body: "A brand-new original Nexus game: an episodic choice-and-consequence adventure. You're Noor, 17, in the off-season lake town of Alder Cove — your best friend Cass, two months of silence, and one last night in the Gull Pavilion before it's demolished at dawn. Choices are remembered, your hand-written journal fills as you play, hidden snapshots wait in the scenery, and once per episode you can take a Second Thought: glimpse where a hinge choice leads, then choose again. Two endings. Play it solo — or open it with your Nexus Party and the whole party votes on every choice (20 seconds, majority wins, the party leader breaks ties and drives). Sound is off by default; Episode 2, “Thaw”, is in the works.",

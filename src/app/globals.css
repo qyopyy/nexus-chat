@@ -204,32 +204,62 @@
   [data-link-theme] .bg-accent { box-shadow: none !important; }
 }
 
-/* NexusGram OG (1.77.0) — NexusGram wears the classic light look: white
-   canvas, Twitter-era blue (#1DA1F2) accent, hairline dividers (#E1E8ED),
-   near-black text (#0F1419) and grey secondary text (#536471). Same trick as
-   Drive/Studio/Link: the Gram root carries data-gram-theme="og" and the
-   rules only re-point the --color-* tokens, so every token-based Gram
-   component (cards, sheets, menus) restyles inside the surface. The rest of
-   Nexus — chat included — is untouched, and no Twitter/X branding is used:
-   the name, logo tile and copy stay NexusGram's own. */
+/* NexusGram OG layout, midnight-purple skin — the OG Twitter-style
+   LAYOUT (timeline rows, tabs, composer, profiles) shipped in 1.77.0 with
+   a classic light look; at Martin's instruction (December 24) the light
+   skin is replaced by a dark purple midnight one: deep purple-black
+   canvas (#150A24), purple-tinted panels (#1E0F33) and hairlines
+   (#37215C), lavender-white text (#F3EFFF) with muted lavender secondary
+   text (#A794C9), and the OG blue (#1DA1F2) kept for accents and links.
+   Same trick as Drive/Studio/Link: the Gram root carries
+   data-gram-theme="og" and the rules only re-point the --color-* tokens,
+   so every token-based Gram component (cards, sheets, menus) restyles
+   inside the surface; the hardcoded OG hexes in the Gram components were
+   swapped to the same palette. The rest of Nexus — chat included — is
+   untouched, and no Twitter/X branding is used: the name, logo tile and
+   copy stay NexusGram's own. Fullscreen media surfaces (Shorts player,
+   story/highlight viewers, photo lightbox) stay near-black by design. */
 [data-gram-theme="og"] {
-  --color-chat: #ffffff; --color-side: #ffffff; --color-panel: #f7f9f9;
-  --color-menu: #ffffff; --color-input: #eff3f4;
-  --color-hover: #f7f9f9; --color-active: #eff3f4; --color-line: #e1e8ed;
-  --color-txt: #0f1419; --color-sub: #536471; --color-faint: #8899a6;
+  --color-chat: #150a24; --color-side: #150a24; --color-panel: #1e0f33;
+  --color-menu: #1a0c2c; --color-input: #25123f;
+  --color-hover: #1e0f33; --color-active: #2a1544; --color-line: #37215c;
+  --color-txt: #f3efff; --color-sub: #a794c9; --color-faint: #7e6fa3;
   --color-accent: #1da1f2; --color-accent-2: #1a8cd8;
-  --color-bubble: #eff3f4; --color-bubble-me: #1da1f2; --color-wall: #ffffff;
+  --color-bubble: #25123f; --color-bubble-me: #1d9bf0; --color-wall: #150a24;
 }
 .gram-scope[data-gram-theme="og"] {
-  background: #ffffff;
+  background: #150a24;
 }
-/* popovers/menus sit on white now — give them the hairline edge they had
-   from contrast alone on the dark theme */
+/* popovers/menus get a purple hairline edge so they read as surfaces
+   against the midnight canvas */
 .gram-scope[data-gram-theme="og"] .bg-menu {
-  border: 1px solid #eff3f4;
+  border: 1px solid #25123f;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-gram-theme] .bg-accent { box-shadow: none !important; }
+}
+
+/* Lobby Christmas gift (December 2026): the wrapped present gently
+   wiggles to invite a tap, then pops as it unwraps. Transform/opacity
+   only; the global reduce-motion rule and the media query below both
+   still it. */
+@keyframes giftwiggle {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(-7deg) scale(1.05); }
+  40% { transform: rotate(6deg); }
+  60% { transform: rotate(-4deg) scale(1.03); }
+  80% { transform: rotate(3deg); }
+}
+.gift-wiggle { animation: giftwiggle 1.6s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes giftunwrap {
+  0% { transform: scale(1); opacity: 1; }
+  35% { transform: scale(1.18) rotate(-4deg); opacity: 1; }
+  70% { transform: scale(.92) rotate(3deg); opacity: 1; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+.gift-unwrap { animation: giftunwrap .65s ease-in forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .gift-wiggle, .gift-unwrap { animation: none; }
 }
 
 /* Professional polish (1.74.0): one visible keyboard focus ring everywhere,
@@ -341,6 +371,19 @@ html[data-theme="light"] .chat-wallpaper {
 
 .hub-enter { animation: fade 180ms ease-out; }
 html.reduce-motion .hub-enter { animation: none; }
+
+/* Ksubi Pulse theme: a raw plus-cross pattern (generic shapes only,
+   drawn as an inline SVG background) layered over the chat wallpaper's
+   usual accent washes. Colours come from the theme itself; the pulsing
+   glow is the paired "Ksubi pulse" background animation (BG_ANIMS). */
+html[data-theme="ksubiPulse"] .chat-wallpaper {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Cpath d='M13 9v8M9 13h8' stroke='%23a855f7' stroke-opacity='.10' stroke-width='1.5'/%3E%3C/svg%3E"),
+    radial-gradient(circle at 20% 15%, color-mix(in srgb, var(--color-accent) 12%, transparent), transparent 40%),
+    radial-gradient(circle at 85% 70%, rgb(124 58 237 / .12), transparent 45%),
+    radial-gradient(circle at 50% 110%, rgb(88 28 135 / .10), transparent 50%);
+  background-size: 26px 26px, 100% 100%, 100% 100%, 100% 100%;
+}
 
 /* Telegram-style chat wallpaper */
 .chat-wallpaper {
