@@ -33,7 +33,7 @@ export default function DownloadPage() {
     <SiteFrame active="/download">
       <section className="mx-auto max-w-5xl px-4 pt-12 text-center sm:px-6 sm:pt-20">
         <div className="site-float mx-auto mb-6 size-24 overflow-hidden rounded-[1.8rem] shadow-[0_20px_60px_-15px_rgba(139,92,255,.7)]">
-          <img src="/icon-512.png" alt="Nexus" className="size-full" />
+          <img src="/icon-1024.png" alt="Nexus" className="size-full" />
         </div>
         <h1 className="site-rise text-4xl font-black tracking-tight sm:text-6xl">Get Nexus everywhere</h1>
         <p className="site-rise mx-auto mt-4 max-w-xl text-white/65 sm:text-lg" style={{ animationDelay: "100ms" }}>

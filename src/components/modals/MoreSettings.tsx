@@ -24,6 +24,7 @@ import { setChatFx, useChatFx } from "@/lib/chatFx";
 import { shareAppUrl } from "@/lib/seo";
 import { MESSAGE_SOUNDS, sfx } from "@/lib/sounds";
 import SoundSettings from "./SoundSettings";
+import MessageActionsEditor from "./MessageActionsEditor";
 import { MSG_LIMIT_FREE, MSG_LIMIT_PREMIUM, NEED, gate, useMyTier } from "@/lib/premium";
 import { CAMERA_QUALITY_OPTIONS, pickCameraQuality, useCall } from "@/lib/call";
 import { BlockedPeople, DeleteAccountBlock, MoreConnections, MutedWords } from "./ExtraSettings";
@@ -558,6 +559,7 @@ export function ChatPrefsBlock() {
       <Toggle label="Show link previews" hint="Cards for links in DMs and groups. Off saves data." checked={p.linkPreviews} onChange={(v) => setPref("linkPreviews", v)} />
       <Toggle label="Ask before opening links" hint="Asks before opening a link to a site outside Nexus. Tricky-looking links always ask, even when this is off." checked={p.askBeforeLinks} onChange={(v) => setPref("askBeforeLinks", v)} />
       <Toggle label="Ask before deleting a message" checked={p.confirmDelete} onChange={(v) => setPref("confirmDelete", v)} />
+      <MessageActionsEditor />
       <Hr />
       <PremiumQualityBlock />
       <Hr />
