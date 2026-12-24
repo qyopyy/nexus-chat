@@ -1,0 +1,6 @@
+NexusGram IPA — separate Sideloadly / AltStore build (bundle hu.qyopy.gram.B44X8B76QR).
+Loads https://nexusproject.cc/gram/app live: the OG light-blue/white Gram feed, Shorts, stories and profiles.
+Independent of the Nexus / Drive / Snap / Link / Browser IPAs. Rebuild only when the Capacitor config, permissions or icon change.
+
+Trigger: Actions → "NexusGram iOS app (.ipa)" → Run workflow, or push to mobile-gram/**.
+Icon: resources/icon-1024.png (expanded into a full AppIcon set by the workflow).
