@@ -11,17 +11,18 @@ import { supabase } from "@/lib/supabase";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 
-/** gradient ring: colourful when there's something unseen; green for close-friends stories (1.52.0) */
+/** ring: solid Twitter blue when there's something unseen; green for
+ * close-friends stories (1.52.0); light grey once seen. Gap + badge ring use
+ * Gram's own surface (white in the OG theme), not the chat theme colour, so
+ * the ring doesn't halo in a foreign colour (1.49.0) */
 export function Ring({ userId, size, unseen, onClick, add, close }: { userId: string; size: number; unseen: boolean; onClick?: () => void; add?: boolean; close?: boolean }) {
   return (
-    <button onClick={onClick} className="relative shrink-0 rounded-full p-[3px] active:scale-95" style={{ background: close ? "conic-gradient(from 200deg, #57f287, #1f9d55, #57f287)" : unseen ? "conic-gradient(from 200deg, #feda75, #fa7e1e, #d62976, #962fbf, #4f5bd5, #feda75)" : "rgba(255,255,255,.25)" }}>
-      {/* gap + badge ring use NexusGram's own surface (#0b0b0f), not the chat
-          theme colour, so the ring doesn't halo in a foreign colour (1.49.0) */}
-      <span className="block rounded-full bg-[#0b0b0f] p-[2px]">
+    <button onClick={onClick} className="relative shrink-0 rounded-full p-[3px] active:scale-95" style={{ background: close ? "conic-gradient(from 200deg, #57f287, #1f9d55, #57f287)" : unseen ? "#1da1f2" : "#cfd9de" }}>
+      <span className="block rounded-full bg-white p-[2px]">
         <Avatar userId={userId} size={size} plain />
       </span>
       {add && (
-        <span className="absolute right-0 bottom-0 grid size-6 place-items-center rounded-full bg-accent text-white ring-2 ring-[#0b0b0f]">
+        <span className="absolute right-0 bottom-0 grid size-6 place-items-center rounded-full bg-accent text-white ring-2 ring-white">
           <Plus className="size-4" />
         </span>
       )}
