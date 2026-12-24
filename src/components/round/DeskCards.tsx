@@ -93,9 +93,9 @@ export function DropBoard({ rows, now }: { rows: { id: string; name: string; exp
   const line = (label: string, items: { id: string; name: string }[]) => items.length ? <p key={label}>{label}: {items.map((item) => item.name).join(", ")}</p> : null;
   if (!board.within2h.length && !board.within24h.length && !board.expired.length && !board.badDate) return null;
   return (
-    <section className="rounded-3xl bg-[#111114] px-5 py-4 text-sm ring-1 ring-white/10">
+    <section className="rounded-3xl bg-[#1C1C1E] px-5 py-4 text-sm ring-1 ring-white/[.09]">
       <h2 className="font-semibold">Expiry board</h2>
-      <div className="mt-2 space-y-1 text-[#cfcac1]">
+      <div className="mt-2 space-y-1 text-[#D8D8DE]">
         {line("Within 2 hours", board.within2h)}
         {line("Within 24 hours", board.within24h)}
         {line("Already expired", board.expired)}
@@ -108,14 +108,14 @@ export function DropBoard({ rows, now }: { rows: { id: string; name: string; exp
 export function HandoffCard({ phones, now }: { phones: { label: string; battery: number | null; charging: boolean; lastSeen: string | null; platform?: string | null }[]; now: number }) {
   const brief = handoffBrief(phones, now);
   return (
-    <section className="mt-4 rounded-3xl bg-[#121212] px-4 py-3 text-sm ring-1 ring-white/10">
+    <section className="mt-4 rounded-3xl bg-[#1C1C1E] px-4 py-3 text-sm ring-1 ring-white/[.09]">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold">Handoff</h2>
-        <button type="button" className="text-xs text-[#7ee0c6]" onClick={() => copy(brief.text)}>Copy</button>
+        <button type="button" className="text-xs text-[#B7A6FF]" onClick={() => copy(brief.text)}>Copy</button>
       </div>
-      <p className="mt-1 text-[#8d8880]">Names, battery, and how long since each phone reported. Coordinates are not included.</p>
-      <pre className="mt-2 whitespace-pre-wrap font-sans text-[#f4f1ea]">{brief.text}</pre>
-      {brief.stale > 0 && <p className="mt-2 text-[#e4a15a]">{brief.stale} {brief.stale === 1 ? "phone has" : "phones have"} not reported for 6 hours, or never reported.</p>}
+      <p className="mt-1 text-[#8E8E93]">Names, battery, and how long since each phone reported. Coordinates are not included.</p>
+      <pre className="mt-2 whitespace-pre-wrap font-sans text-white">{brief.text}</pre>
+      {brief.stale > 0 && <p className="mt-2 text-[#FFB59D]">{brief.stale} {brief.stale === 1 ? "phone has" : "phones have"} not reported for 6 hours, or never reported.</p>}
     </section>
   );
 }

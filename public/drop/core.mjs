@@ -1,7 +1,15 @@
+/** Per-file cap. A received file is assembled in memory, so one file stays at
+ *  100 MB even though a whole transfer may now carry more than that. */
 export const MAX_BYTES = 100 * 1024 * 1024;
+/** Per-transfer total across all files. The transport (chunked SCTP) has no
+ *  such ceiling; this bound is the receiving tab's memory, and the UI says so. */
+export const MAX_TOTAL_BYTES = 250 * 1024 * 1024;
 export const MAX_FILES = 20;
 export const MAX_NOTE = 8000;
-export const CHUNK_BYTES = 16 * 1024;
+/** 64 KB chunks: big enough for full-speed local transfers, small enough that
+ *  a resumed transfer never re-sends more than one chunk of slack. */
+export const CHUNK_BYTES = 64 * 1024;
+const SHA256_HEX = /^[0-9a-f]{64}$/;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -59,6 +67,43 @@ export function fileManifest(files) {
   return validateManifest({ kind: 'files', files: list.map(file => ({ name: cleanName(file.name), size: file.size })) });
 }
 
+/** SHA-256 of a Blob as lowercase hex (the same digest Drive records). */
+export async function sha256OfBlob(blob) {
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** fileManifest + a SHA-256 per file, so the receiver can prove the bytes it
+ *  assembled are the bytes the sender offered. Hashing is the sender's cost;
+ *  an unreadable file simply travels without a hash and is never verified. */
+export async function fileManifestHashed(files) {
+  const list = Array.from(files ?? []);
+  const hashed = [];
+  for (const file of list) {
+    let sha256;
+    try { sha256 = await sha256OfBlob(file); } catch { sha256 = undefined; }
+    hashed.push({ name: cleanName(file.name), size: file.size, ...(sha256 ? { sha256 } : {}) });
+  }
+  return validateManifest({ kind: 'files', files: hashed });
+}
+
+/** Stable fingerprint of a manifest: two requests with the same key carry the
+ *  same content, which is what lets a receiver offer to resume one of them. */
+export function manifestKey(manifest) {
+  if (!manifest || typeof manifest !== 'object') return '';
+  if (manifest.kind === 'note') return `note:${manifest.length}`;
+  return `files:${(manifest.files ?? []).map(file => `${file.name}:${file.size}:${file.sha256 ?? ''}`).join('|')}`;
+}
+
+/** "~12s", "~1m 05s", "~1h 02m" — empty string when there is nothing honest to say. */
+export function formatEta(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return '';
+  const total = Math.round(seconds);
+  if (total < 60) return `~${total}s`;
+  if (total < 3600) return `~${Math.floor(total / 60)}m ${String(total % 60).padStart(2, '0')}s`;
+  return `~${Math.floor(total / 3600)}h ${String(Math.floor((total % 3600) / 60)).padStart(2, '0')}m`;
+}
+
 export function validateManifest(value) {
   if (!value || typeof value !== 'object') throw new Error('Invalid transfer request.');
   if (value.kind === 'note') {
@@ -72,10 +117,13 @@ export function validateManifest(value) {
     if (!file || typeof file.name !== 'string' || !Number.isSafeInteger(file.size) || file.size < 0 || file.size > MAX_BYTES) {
       throw new Error('Invalid file details.');
     }
-    return { name: cleanName(file.name), size: file.size };
+    // A malformed hash is dropped, not trusted: the file then travels
+    // unverified, exactly like one sent by an older peer.
+    const sha256 = typeof file.sha256 === 'string' && SHA256_HEX.test(file.sha256) ? file.sha256 : undefined;
+    return { name: cleanName(file.name), size: file.size, ...(sha256 ? { sha256 } : {}) };
   });
   const total = files.reduce((sum, file) => sum + file.size, 0);
-  if (total > MAX_BYTES) throw new Error('Send up to 100 MB per transfer.');
+  if (total > MAX_TOTAL_BYTES) throw new Error(`Send up to ${MAX_TOTAL_BYTES / (1024 * 1024)} MB per transfer.`);
   return { kind: 'files', files, total };
 }
 

@@ -33,10 +33,10 @@ export default function PhoneCommandHost() {
         </div>
       )}
       {agent.prompt && (
-        <div className="fixed inset-x-0 bottom-0 z-[70] mx-auto max-w-lg rounded-t-3xl bg-[#161616] p-4 text-[#f4f1ea] shadow-2xl">
+        <div className="fixed inset-x-0 bottom-0 z-[70] mx-auto max-w-lg rounded-t-3xl bg-[#26262A] p-4 text-[#FFFFFF] shadow-2xl">
           <p className="text-sm">{COPY[agent.prompt.kind] || "Your computer asked this phone to do something."}</p>
           <div className="mt-3 flex gap-2">
-            <button type="button" className="rounded-full bg-[#f4f1ea] px-4 py-2 text-sm font-semibold text-[#070709]" onClick={agent.allow}>Allow</button>
+            <button type="button" className="rounded-full bg-[#FFFFFF] px-4 py-2 text-sm font-semibold text-[#000000]" onClick={agent.allow}>Allow</button>
             <button type="button" className="rounded-full bg-white/10 px-4 py-2 text-sm" onClick={() => { stopFindEffects(); agent.deny(); }}>Not now</button>
           </div>
         </div>

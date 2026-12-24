@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Archive, File, FileText, Film, Image as ImageIcon, Music2, Satellite, type LucideIcon } from "lucide-react";
 import { useApp, toast } from "@/store/app";
-import { DROP_MAX_FILES, agoText, batchPercent, dropIcon, dropKind, fmtSize, timeLeft } from "@/lib/dropKit";
+import { DROP_MAX_FILES, agoText, batchPercent, dropKind, etaText, fmtSize, formatRate, timeLeft, type DropKind } from "@/lib/dropKit";
+import Button from "@/components/ui/Button";
 import { DropBoard } from "@/components/round/DeskCards";
 import {
   cancelItem,
@@ -26,17 +28,20 @@ import { expiringWithin } from "@/lib/pack35";
 
 type Tab = "inbox" | "received" | "sent";
 
+const KIND_ICON: Record<DropKind, LucideIcon> = { image: ImageIcon, video: Film, audio: Music2, pdf: FileText, archive: Archive, doc: FileText, file: File };
+
 function Thumb({ row }: { row: NexusDrop }) {
   const [url, setUrl] = useState<string | null>(null);
   const kind = dropKind(row.mime, row.name);
+  const Icon = KIND_ICON[kind];
   useEffect(() => {
     let live = true;
     if (kind === "image") void thumbUrl(row).then((u) => live && setUrl(u)).catch(() => undefined);
     return () => { live = false; };
   }, [row, kind]);
   return (
-    <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/[.06] text-2xl" aria-hidden>
-      {url ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={url} alt="" className="size-full object-cover" loading="lazy" onError={() => setUrl(null)} /> : dropIcon(kind)}
+    <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#26262A] text-[#A7A7AD]" aria-hidden>
+      {url ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={url} alt="" className="size-full object-cover" loading="lazy" onError={() => setUrl(null)} /> : <Icon className="size-6" strokeWidth={1.8} />}
     </div>
   );
 }
@@ -44,23 +49,25 @@ function Thumb({ row }: { row: NexusDrop }) {
 function Bar({ value, error }: { value: number; error?: boolean }) {
   return (
     <div className="h-1.5 overflow-hidden rounded-full bg-white/10" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value * 100)}>
-      <div className={`h-full rounded-full transition-[width] duration-200 ${error ? "bg-[#ff8a8a]" : "bg-[#7ee0c6]"}`} style={{ width: `${Math.max(3, Math.round(value * 100))}%` }} />
+      <div className={`h-full rounded-full transition-[width] duration-200 ${error ? "bg-[#ff8a8a]" : "bg-[#7C5CFF]"}`} style={{ width: `${Math.max(3, Math.round(value * 100))}%` }} />
     </div>
   );
 }
 
 function QueueRow({ item }: { item: QItem }) {
+  const rate = item.status === "sending" ? formatRate(item.rate) : "";
+  const eta = item.status === "sending" ? etaText(item.file.size * (1 - item.progress), item.rate) : "";
   const label =
     item.status === "queued" ? "Waiting…" :
-    item.status === "sending" ? `Sending ${Math.round(item.progress * 100)}%` :
+    item.status === "sending" ? `Sending ${Math.round(item.progress * 100)}%${rate ? ` · ${rate}` : ""}${eta ? ` · ${eta}` : ""}` :
     item.status === "done" ? "Sent ✓" :
     item.status === "cancelled" ? "Cancelled" : item.error || "Failed";
   return (
-    <li className="rounded-2xl bg-black/30 p-3">
+    <li className="rounded-2xl bg-[#26262A] p-3">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold">{item.file.name}</div>
-          <div className={`text-xs ${item.status === "error" ? "text-[#ff8a8a]" : "text-[#8d8880]"}`}>
+          <div className={`text-xs ${item.status === "error" ? "text-[#ff8a8a]" : "text-[#8E8E93]"}`}>
             {fmtSize(item.file.size)} · {item.to ? `to @${item.to}` : "to your other devices"} · {label}
           </div>
         </div>
@@ -68,7 +75,7 @@ function QueueRow({ item }: { item: QItem }) {
           <button type="button" onClick={() => cancelItem(item.id)} className="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold">Cancel</button>
         )}
         {(item.status === "error" || item.status === "cancelled") && (
-          <button type="button" onClick={() => retryItem(item.id)} className="shrink-0 rounded-full bg-[#f4f1ea] px-3 py-1.5 text-xs font-bold text-[#070709]">Retry</button>
+          <Button variant="white" size="sm" onClick={() => retryItem(item.id)}>Retry</Button>
         )}
       </div>
       {(item.status === "sending" || item.status === "done" || item.status === "error") && <div className="mt-2"><Bar value={item.progress} error={item.status === "error"} /></div>}
@@ -89,14 +96,14 @@ function Recipient({ value, onChange }: { value: string; onChange: (v: string) =
   return (
     <div>
       <div className="inline-flex rounded-full bg-white/[.07] p-1 text-sm" role="tablist" aria-label="Send to">
-        <button type="button" role="tab" aria-selected={mode === "mine"} onClick={() => { setMode("mine"); onChange(""); }} className={`rounded-full px-4 py-1.5 font-semibold ${mode === "mine" ? "bg-[#f4f1ea] text-[#070709]" : "text-[#cfcac1]"}`}>My devices</button>
-        <button type="button" role="tab" aria-selected={mode === "friend"} onClick={() => setMode("friend")} className={`rounded-full px-4 py-1.5 font-semibold ${mode === "friend" ? "bg-[#f4f1ea] text-[#070709]" : "text-[#cfcac1]"}`}>A friend</button>
+        <button type="button" role="tab" aria-selected={mode === "mine"} onClick={() => { setMode("mine"); onChange(""); }} className={`rounded-full px-4 py-1.5 font-semibold ${mode === "mine" ? "bg-[#7C5CFF] text-white" : "text-[#D8D8DE]"}`}>My devices</button>
+        <button type="button" role="tab" aria-selected={mode === "friend"} onClick={() => setMode("friend")} className={`rounded-full px-4 py-1.5 font-semibold ${mode === "friend" ? "bg-[#7C5CFF] text-white" : "text-[#D8D8DE]"}`}>A friend</button>
       </div>
       {mode === "friend" && (
         <div className="mt-2">
-          <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="@username" aria-label="Friend's username" autoCapitalize="none" autoCorrect="off" spellCheck={false} className="w-full rounded-full bg-[#141414] px-4 py-2.5 text-sm outline-none ring-1 ring-white/10 focus:ring-[#7ee0c6]" />
+          <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="@username" aria-label="Friend's username" autoCapitalize="none" autoCorrect="off" spellCheck={false} className="w-full rounded-full bg-[#26262A] px-4 py-2.5 text-sm outline-none ring-1 ring-white/10 focus:ring-[#7C5CFF]" />
           {hits.length > 0 && !exact && (
-            <ul className="mt-1 overflow-hidden rounded-2xl bg-[#141414] ring-1 ring-white/10">
+            <ul className="mt-1 overflow-hidden rounded-2xl bg-[#26262A] ring-1 ring-white/10">
               {hits.map((h) => (
                 <li key={h.id}>
                   <button type="button" onClick={() => { onChange(h.username); setHits([]); }} className="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-white/[.06]">
@@ -104,7 +111,7 @@ function Recipient({ value, onChange }: { value: string; onChange: (v: string) =
                       {h.avatar_url ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={h.avatar_url} alt="" className="size-full object-cover" /> : h.username.slice(0, 1).toUpperCase()}
                     </span>
                     <span className="min-w-0 flex-1 truncate">{h.display_name || h.username}</span>
-                    <span className="text-xs text-[#8d8880]">@{h.username}</span>
+                    <span className="text-xs text-[#8E8E93]">@{h.username}</span>
                   </button>
                 </li>
               ))}
@@ -119,7 +126,7 @@ function Recipient({ value, onChange }: { value: string; onChange: (v: string) =
 /** The whole Nexus Drop experience in one card: send (drag, paste or pick), queue with progress, live inbox, received, sent. */
 export default function DropCenter({ showTitle = true }: { showTitle?: boolean }) {
   const userId = useApp((s) => s.userId);
-  const { queue, incoming, received, sent, loading, error } = useDropHub();
+  const { queue, incoming, received, sent, loading, error, verified } = useDropHub();
   const [to, setTo] = useState("");
   const [tab, setTab] = useState<Tab>("inbox");
   const [query, setQuery] = useState("");
@@ -153,7 +160,7 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
     return () => document.removeEventListener("paste", onPaste);
   }, [to]);
 
-  if (!userId) return <p className="text-sm text-[#a39e96]">Sign in to send and receive drops.</p>;
+  if (!userId) return <p className="text-sm text-[#A7A7AD]">Sign in to send and receive drops.</p>;
 
   const needle = query.trim().toLowerCase();
   const matchDrop = (row: NexusDrop) => !needle || row.name.toLowerCase().includes(needle);
@@ -182,32 +189,39 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
   };
 
   const tabBtn = (id: Tab, label: string, n: number) => (
-    <button type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === id ? "bg-[#f4f1ea] text-[#070709]" : "bg-white/[.07] text-[#cfcac1]"}`}>
+    <button type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`rounded-full px-4 py-2 text-sm font-semibold ${tab === id ? "bg-[#7C5CFF] text-white" : "bg-white/[.07] text-[#D8D8DE]"}`}>
       {label}{n > 0 ? ` · ${n}` : ""}
     </button>
   );
 
+  const integrity = (row: NexusDrop) =>
+    verified[row.id] === true ? <span className="text-[#B7A6FF]"> · SHA-256 verified</span>
+    : verified[row.id] === false ? <span className="text-[#ff8a8a]"> · integrity check failed</span>
+    : null;
+
   return (
     <div className="space-y-4">
       <section
-        className={`rounded-3xl p-5 ring-1 transition ${over ? "bg-[#12201c] ring-[#7ee0c6]" : "bg-[#111114] ring-white/[.06]"}`}
+        className={`rounded-3xl p-5 ring-1 transition ${over ? "bg-[rgba(124,92,255,.12)] ring-[#7C5CFF]" : "bg-[#1C1C1E] ring-white/[.09]"}`}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); const files = [...e.dataTransfer.files]; if (files.length) enqueue(files, to); }}
       >
-        {showTitle && <h2 className="font-serif text-2xl">Send a drop</h2>}
-        <p className="mt-1 text-sm text-[#a39e96]">Works on any network. Up to 100 MB each, {DROP_MAX_FILES} files at a time, deleted after 24 hours. Drag files here, paste a screenshot, or pick them.</p>
+        {showTitle && <h2 className="text-2xl font-semibold tracking-tight">Send a drop</h2>}
+        <p className="mt-1 text-sm text-[#A7A7AD]">Works on any network. Up to 50 MB each, {DROP_MAX_FILES} files at a time, deleted after 24 hours. Files upload exactly as they are — never re-encoded. Drag files here, paste a screenshot, or pick them.</p>
         <input ref={pick} type="file" multiple className="hidden" onChange={(e) => { const files = [...(e.target.files ?? [])]; if (files.length) enqueue(files, to); e.target.value = ""; }} />
-        <button type="button" onClick={() => pick.current?.click()} className="mt-3 flex w-full flex-col items-center gap-1 rounded-2xl border border-dashed border-white/20 px-4 py-6 text-center active:bg-white/[.05]">
-          <span className="text-3xl" aria-hidden>🛰️</span>
+        <button type="button" onClick={() => pick.current?.click()} className="mt-3 flex w-full flex-col items-center gap-1.5 rounded-2xl border border-dashed border-white/20 px-4 py-6 text-center active:bg-white/[.05]">
+          <span className="grid size-11 place-items-center rounded-2xl bg-[rgba(56,189,248,.14)] text-[#7DD3FC]" aria-hidden>
+            <Satellite className="size-5" strokeWidth={1.9} />
+          </span>
           <span className="text-sm font-bold">{over ? "Release to send" : "Choose files or photos"}</span>
-          <span className="text-xs text-[#8d8880]">or drop them here</span>
+          <span className="text-xs text-[#8E8E93]">or drop them here</span>
         </button>
         <div className="mt-3"><Recipient value={to} onChange={setTo} /></div>
 
         {queue.length > 0 && (
           <div className="mt-4">
-            <div className="mb-2 flex items-center justify-between text-xs text-[#8d8880]">
+            <div className="mb-2 flex items-center justify-between text-xs text-[#8E8E93]">
               <span>{active.length ? `Sending ${active.length} · ${overall}%` : "All done"}</span>
               {finished > 0 && <button type="button" onClick={clearFinished} className="underline">Clear finished</button>}
             </div>
@@ -218,36 +232,36 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
 
       <DropBoard rows={[...incoming, ...sent].map((row) => ({ id: row.id, name: row.name, expiresAt: row.expires_at, claimedAt: row.claimed_at }))} now={Date.now()} />
 
-      <section className="rounded-3xl bg-[#111114] p-5 ring-1 ring-white/[.06]">
+      <section className="rounded-3xl bg-[#1C1C1E] p-5 ring-1 ring-white/[.09]">
         <div className="flex flex-wrap items-center gap-2" role="tablist">
           {tabBtn("inbox", "Inbox", incoming.length)}
           {tabBtn("received", "Received", received.length)}
           {tabBtn("sent", "Sent", sent.length)}
-          <button type="button" onClick={() => void refreshHub()} className="ml-auto text-xs text-[#8d8880] underline">{loading ? "Refreshing…" : "Refresh"}</button>
+          <button type="button" onClick={() => void refreshHub()} className="ml-auto text-xs text-[#8E8E93] underline">{loading ? "Refreshing…" : "Refresh"}</button>
         </div>
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this list" className="mt-3 w-full rounded-2xl bg-black/30 px-4 py-2 text-sm outline-none" />
-        <p className="mt-2 text-xs text-[#8d8880]">{expiringWithin([...incoming, ...received, ...sent].map((row) => row.expires_at), Date.now(), 2 * 60 * 60 * 1000)} expiring within 2 hours</p>
-        {error && <p role="alert" className="mt-3 rounded-2xl bg-[#3a2418] px-4 py-3 text-sm text-[#e4a15a]">{error}</p>}
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this list" className="mt-3 w-full rounded-2xl bg-[#26262A] px-4 py-2 text-sm outline-none" />
+        <p className="mt-2 text-xs text-[#8E8E93]">{expiringWithin([...incoming, ...received, ...sent].map((row) => row.expires_at), Date.now(), 2 * 60 * 60 * 1000)} expiring within 2 hours</p>
+        {error && <p role="alert" className="mt-3 rounded-2xl bg-[rgba(255,138,76,.13)] px-4 py-3 text-sm text-[#FFB59D]">{error}</p>}
 
         {tab === "inbox" && (
           <div className="mt-3">
             {inboxRows.length > 1 && !/iPhone|iPad|iPod/.test(typeof navigator === "undefined" ? "" : navigator.userAgent) && (
-              <button type="button" onClick={() => void saveAll(inboxRows)} className="mb-2 rounded-full bg-[#7ee0c6] px-4 py-2 text-sm font-bold text-[#06201a]">Save all {inboxRows.length}</button>
+              <Button size="sm" className="mb-2" onClick={() => void saveAll(inboxRows)}>Save all {inboxRows.length}</Button>
             )}
             {inboxRows.length === 0 ? (
-              <p className="text-sm text-[#8d8880]">{incoming.length === 0 ? "Nothing waiting. Files sent to this account appear here the moment they arrive." : "Nothing in this list matches."}</p>
+              <p className="text-sm text-[#8E8E93]">{incoming.length === 0 ? "Nothing waiting. Files sent to this account appear here the moment they arrive." : "Nothing in this list matches."}</p>
             ) : (
               <ul className="space-y-2">
                 {inboxRows.map((d) => (
-                  <li key={d.id} className="flex items-center gap-3 rounded-2xl bg-black/30 p-3">
+                  <li key={d.id} className="flex items-center gap-3 rounded-2xl bg-[#26262A] p-3">
                     <Thumb row={d} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-semibold">{d.name}</div>
-                      <div className="text-xs text-[#8d8880]">{fmtSize(d.bytes)} · {agoText(d.created_at)} · {timeLeft(d.expires_at)}</div>
+                      <div className="text-xs text-[#8E8E93]">{fmtSize(d.bytes)} · {agoText(d.created_at)} · {timeLeft(d.expires_at)}{integrity(d)}</div>
                     </div>
-                    <button type="button" disabled={busy === d.id} onClick={() => void save(d, true)} className="shrink-0 rounded-full bg-[#7ee0c6] px-4 py-2 text-sm font-bold text-[#06201a] disabled:opacity-50">
-                      {busy === d.id ? "…" : ready.has(d.id) ? "Tap to save" : "Save"}
-                    </button>
+                    <Button size="sm" loading={busy === d.id} onClick={() => void save(d, true)}>
+                      {ready.has(d.id) ? "Tap to save" : "Save"}
+                    </Button>
                     <button type="button" aria-label={`Dismiss ${d.name}`} onClick={() => void dismissDrop(d).catch((e: Error) => toast(e.message, "error"))} className="shrink-0 rounded-full bg-white/10 px-3 py-2 text-sm">✕</button>
                   </li>
                 ))}
@@ -259,15 +273,15 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
         {tab === "received" && (
           <div className="mt-3">
             {receivedRows.length === 0 ? (
-              <p className="text-sm text-[#8d8880]">{received.length === 0 ? "Drops you saved stay here until they expire, so you can download them again." : "Nothing in this list matches."}</p>
+              <p className="text-sm text-[#8E8E93]">{received.length === 0 ? "Drops you saved stay here until they expire, so you can download them again." : "Nothing in this list matches."}</p>
             ) : (
               <ul className="space-y-2">
                 {receivedRows.map((d) => (
-                  <li key={d.id} className="flex items-center gap-3 rounded-2xl bg-black/30 p-3">
+                  <li key={d.id} className="flex items-center gap-3 rounded-2xl bg-[#26262A] p-3">
                     <Thumb row={d} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-semibold">{d.name}</div>
-                      <div className="text-xs text-[#8d8880]">{fmtSize(d.bytes)} · taken {d.claimed_at ? agoText(d.claimed_at) : ""} · {timeLeft(d.expires_at)}</div>
+                      <div className="text-xs text-[#8E8E93]">{fmtSize(d.bytes)} · taken {d.claimed_at ? agoText(d.claimed_at) : ""} · {timeLeft(d.expires_at)}{integrity(d)}</div>
                     </div>
                     <button type="button" disabled={busy === d.id} onClick={() => void save(d, false)} className="shrink-0 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold disabled:opacity-50">{busy === d.id ? "…" : "Again"}</button>
                   </li>
@@ -280,16 +294,16 @@ export default function DropCenter({ showTitle = true }: { showTitle?: boolean }
         {tab === "sent" && (
           <div className="mt-3">
             {sentRows.length === 0 ? (
-              <p className="text-sm text-[#8d8880]">{sent.length === 0 ? "Drops you send show here with their status for 24 hours." : "Nothing in this list matches."}</p>
+              <p className="text-sm text-[#8E8E93]">{sent.length === 0 ? "Drops you send show here with their status for 24 hours." : "Nothing in this list matches."}</p>
             ) : (
               <ul className="space-y-2">
                 {sentRows.map((d) => (
-                  <li key={d.id} className="flex items-center gap-3 rounded-2xl bg-black/30 p-3">
+                  <li key={d.id} className="flex items-center gap-3 rounded-2xl bg-[#26262A] p-3">
                     <Thumb row={d} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-semibold">{d.name}</div>
-                      <div className="text-xs text-[#8d8880]">
-                        {fmtSize(d.bytes)} · to {d.to_name ? `@${d.to_name}` : "your devices"} · <span className={d.claimed_at ? "text-[#7ee0c6]" : ""}>{d.claimed_at ? "Opened" : "Waiting"}</span> · {timeLeft(d.expires_at)}
+                      <div className="text-xs text-[#8E8E93]">
+                        {fmtSize(d.bytes)} · to {d.to_name ? `@${d.to_name}` : "your devices"} · <span className={d.claimed_at ? "text-[#B7A6FF]" : ""}>{d.claimed_at ? "Opened" : "Waiting"}</span> · {timeLeft(d.expires_at)}
                       </div>
                     </div>
                     {!d.claimed_at && (

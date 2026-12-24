@@ -49,24 +49,24 @@ export default function PhonePermissions() {
   }
 
   return (
-    <div className="h-full overflow-y-auto bg-[#070709] text-[#f4f1ea]">
+    <div className="link-scope h-full overflow-y-auto bg-black text-white" data-link-theme="vibely">
       <main className="mx-auto max-w-3xl px-5 py-8 pb-24">
-        <Link href="/phone" className="text-sm text-[#8d8880]">Phone Link</Link>
+        <Link href="/phone" className="text-sm text-[#8E8E93]">Phone Link</Link>
         <h1 className="mt-3 font-serif text-4xl">Permissions</h1>
-        <p className="mt-2 text-sm text-[#a39e96]">Each phone decides what this account's computers can ask. Screenshot and gallery stay off until you turn them on, and the phone still confirms those actions. These switches do not grant access to SMS, iMessage, or the system notification shade.</p>
+        <p className="mt-2 text-sm text-[#A7A7AD]">Each phone decides what this account's computers can ask. Screenshot and gallery stay off until you turn them on, and the phone still confirms those actions. These switches do not grant access to SMS, iMessage, or the system notification shade.</p>
         <div className="mt-6 space-y-6">
           {rows.map((row) => {
             const grant = { ...DEFAULT_GRANT, ...grants[row.device_id] };
             return (
               <section key={row.device_id} className="rounded-3xl border border-white/10 p-4">
                 <h2 className="font-semibold">{row.label}</h2>
-                <p className="text-xs text-[#8d8880]">{platformLabel(row.platform)}{row.model ? ` · ${row.model}` : ""}</p>
+                <p className="text-xs text-[#8E8E93]">{platformLabel(row.platform)}{row.model ? ` · ${row.model}` : ""}</p>
                 <ul className="mt-3 space-y-3">
                   {FIELDS.map((field) => (
                     <li key={field.key} className="flex items-start justify-between gap-3">
                       <span>
                         <span className="block text-sm font-semibold">{field.label}</span>
-                        <span className="block text-xs text-[#8d8880]">{field.hint}</span>
+                        <span className="block text-xs text-[#8E8E93]">{field.hint}</span>
                       </span>
                       <input type="checkbox" checked={!!grant[field.key]} onChange={(e) => void toggle(row.device_id, field.key, e.target.checked)} />
                     </li>
@@ -75,7 +75,7 @@ export default function PhonePermissions() {
               </section>
             );
           })}
-          {rows.length === 0 && <p className="text-sm text-[#8d8880]">No phone has signed into this account yet.</p>}
+          {rows.length === 0 && <p className="text-sm text-[#8E8E93]">No phone has signed into this account yet.</p>}
         </div>
       </main>
     </div>

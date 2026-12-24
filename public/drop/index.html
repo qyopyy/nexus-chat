@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b0b12">
+  <meta name="theme-color" content="#000000">
   <meta name="description" content="A little less distance between your devices. Share files, links, and notes with Nexus Drop.">
   <meta name="referrer" content="no-referrer">
   <title>Nexus Drop — a little less distance</title>
@@ -39,14 +39,14 @@
       </section>
 
       <section class="panel send-panel" aria-labelledby="send-heading">
-        <div class="panel-heading"><span class="section-label">THE GOOD STUFF</span><span class="tag subtle">Up to 100 MB</span></div>
+        <div class="panel-heading"><span class="section-label">THE GOOD STUFF</span><span class="tag subtle">Up to 250 MB</span></div>
         <div class="heading-row"><h2 id="send-heading">What’s moving?</h2><div class="mode-switch" role="group" aria-label="Share type"><button id="files-mode" aria-pressed="true">Files</button><button id="note-mode" aria-pressed="false">Text & links</button></div></div>
-        <div id="files-content"><label class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose files to share"><input type="file" id="file-input" multiple class="sr-only"><span class="file-stack" aria-hidden="true"><span>♫</span><span>✧</span><span>▤</span></span><strong>Good things are worth sharing.</strong><span>Drop files here, or <em>browse files</em></span><small>Photos, demos, documents. Up to 20 files at a time.</small></label><div id="selected-files" class="selected-files" aria-live="polite"></div></div>
+        <div id="files-content"><label class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose files to share"><input type="file" id="file-input" multiple class="sr-only"><span class="file-stack" aria-hidden="true"><span>♫</span><span>✧</span><span>▤</span></span><strong>Good things are worth sharing.</strong><span>Drop files here, or <em>browse files</em></span><small>Photos, demos, documents — sent exactly as they are. Up to 20 files, 100 MB each, 250 MB per transfer.</small></label><div id="selected-files" class="selected-files" aria-live="polite"></div></div>
         <div id="note-content" hidden><label class="field" for="note-input">A note, a link, a spark of an idea<textarea id="note-input" rows="7" maxlength="8000" placeholder="Paste a link or write something worth passing along…"></textarea></label><div class="input-footer"><span>Only sent after the other device accepts.</span><span id="note-count">0 / 8,000</span></div></div>
         <div class="devices-heading"><h3>Send to a device</h3><span id="device-count" class="fine">Join a room to connect</span></div>
         <div id="devices" class="devices"><div class="empty-devices"><span aria-hidden="true">◎</span><p>A little quiet here.<br><span>Your connected devices will appear here.</span></p></div></div>
         <button id="send" class="button primary full" disabled>Choose a device to send</button>
-        <p class="privacy-note"><span aria-hidden="true">◇</span> Direct, encrypted transfer. You choose what to receive.</p>
+        <p class="privacy-note"><span aria-hidden="true">◇</span> Direct, encrypted transfer — original bytes, SHA-256 checked on arrival. You choose what to receive.</p>
       </section>
     </div>
 

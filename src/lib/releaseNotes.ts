@@ -6,8 +6,24 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.74.1",
+  version: "1.75.0",
   items: [
+    {
+      title: "Nexus Drop, at full quality 📡",
+      body: "Drop used to quietly shrink your videos: every MOV or HEVC clip sent through the cloud inbox was re-encoded for chat playback before it uploaded. No more — drops now travel byte-for-byte, exactly the file you picked. Local Drop (the direct device-to-device page) got faster too: bigger chunks, a live speed and time-left readout while a transfer runs, and an interrupted download now resumes where it stopped when you send the same files again, instead of starting over.",
+    },
+    {
+      title: "SHA-256 checked on arrival 🔐",
+      body: "Senders now stamp each cloud drop with the file's SHA-256, and the inbox verifies the download against it before saving — a corrupted or swapped file is refused, never saved, and the row says 'SHA-256 verified' when the check passes. Local Drop verifies the same way and only confirms delivery after every hashed file checks out. (Cloud verification switches on fully once the small database update for the hash column is applied; until then drops still send exactly as before.)",
+    },
+    {
+      title: "Honest limits, resumable uploads ☁️",
+      body: "The cloud inbox said '100 MB' but the storage plan actually stops uploads at 50 MB — big drops used to die halfway with nothing to show. The cap is now 50 MB and enforced before a byte is sent, with the reason stated up front. Files over 6 MB upload resumably, so a flaky connection picks up at the last whole chunk instead of restarting, and every queued file shows its live speed and time remaining. For bigger files, local Drop now carries up to 250 MB per transfer (100 MB per file) on the same Wi-Fi.",
+    },
+    {
+      title: "Share & Link, Phone Link and iPhone tools in Vibely 🟣",
+      body: "The Devices surfaces now wear the Nexus Drive Vibely language, like Studio did: pure-black canvas, #1C1C1E panels, one violet accent, pill actions and proper vector icons on the hub cards (the emoji are gone). One shared button system drives the main actions. Pairing, ringing, text & link sending, cloud drops and all 100 iPhone tools work exactly as before — this is the same tools in Drive's clothes.",
+    },
     {
       title: "Claim defense now syncs to your account ⚖️",
       body: "Shield 360's Claim Defense (Studio → Takedowns) no longer keeps claims on one device: they live in your Nexus account now, so a claim you log on your phone is on your desktop too, deadlines and all. Claims you logged in 1.74.0 are imported automatically the first time you open the panel — nothing is lost, and if the server can't be reached the panel honestly falls back to the on-device copy until it can sync.",

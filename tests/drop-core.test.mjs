@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  MAX_BYTES, MAX_FILES, MAX_NOTE, cleanName, createRoomToken, fileManifest,
-  invitationUrl, parseInvitation, roomCipher, SignalGuard, validateManifest,
+  MAX_BYTES, MAX_FILES, MAX_NOTE, MAX_TOTAL_BYTES, cleanName, createRoomToken, fileManifest,
+  fileManifestHashed, formatEta, invitationUrl, manifestKey, parseInvitation, roomCipher,
+  sha256OfBlob, SignalGuard, validateManifest,
 } from '../public/drop/core.mjs';
 
 const BASE = 'https://nexus.example/public/drop/index.html';
@@ -73,12 +74,16 @@ test('manifests enforce whole-transfer bounds while supporting empty files and n
   assert.equal(manifest.total, 3);
   assert.deepEqual(manifest.files.map(file => file.size), [3, 0]);
   assert.equal(validateManifest({ kind: 'files', files: [{ name: 'limit.bin', size: MAX_BYTES }] }).total, MAX_BYTES);
+  // The per-file cap and the per-transfer total are separate bounds now: two
+  // files may together exceed one file's cap, but never the transfer total.
+  assert.equal(validateManifest({ kind: 'files', files: [{ name: 'first', size: MAX_BYTES }, { name: 'second', size: 1 }] }).total, MAX_BYTES + 1);
   assert.equal(validateManifest({ kind: 'note', length: MAX_NOTE }).length, MAX_NOTE);
   for (const invalid of [
     null, {}, { kind: 'files', files: [] },
     { kind: 'files', files: Array.from({ length: MAX_FILES + 1 }, () => ({ name: 'file', size: 0 })) },
     { kind: 'files', files: [{ name: 'large', size: MAX_BYTES + 1 }] },
-    { kind: 'files', files: [{ name: 'first', size: MAX_BYTES }, { name: 'second', size: 1 }] },
+    { kind: 'files', files: [{ name: 'a', size: MAX_BYTES }, { name: 'b', size: MAX_BYTES }, { name: 'c', size: MAX_BYTES }] },
+    { kind: 'files', files: [{ name: 'a', size: MAX_TOTAL_BYTES }, { name: 'b', size: 1 }] },
     { kind: 'files', files: [{ name: 'bad', size: -1 }] },
     { kind: 'files', files: [{ name: 'bad', size: 0.5 }] },
     { kind: 'files', files: [{ name: 'bad', size: '5' }] },
@@ -108,4 +113,32 @@ test('signaling guard rejects duplicates, stale packets, unknown messages, and m
     assert.equal(guard.accepts(packet(changes), now), false);
   }
   assert.equal(guard.accepts(null, now), false);
+});
+
+test('file hashes ride the manifest only when well-formed, and keys identify content', async () => {
+  const ABC_SHA256 = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+  assert.equal(await sha256OfBlob(new Blob(['abc'])), ABC_SHA256);
+  const hashed = await fileManifestHashed([new File(['abc'], 'a.txt'), new File(['de'], 'b.txt')]);
+  assert.equal(hashed.files[0].sha256, ABC_SHA256);
+  assert.match(hashed.files[1].sha256, /^[0-9a-f]{64}$/);
+  // A well-formed hash survives manifest validation; a malformed one is
+  // dropped (the file then travels unverified) rather than trusted or fatal.
+  const kept = validateManifest({ kind: 'files', files: [{ name: 'a.txt', size: 3, sha256: ABC_SHA256 }] });
+  assert.equal(kept.files[0].sha256, ABC_SHA256);
+  const dropped = validateManifest({ kind: 'files', files: [{ name: 'a.txt', size: 3, sha256: 'ZZZ-not-hex' }] });
+  assert.equal('sha256' in dropped.files[0], false);
+  // The resume key is stable for identical content and changes with content.
+  assert.equal(manifestKey(hashed), manifestKey(await fileManifestHashed([new File(['abc'], 'a.txt'), new File(['de'], 'b.txt')])));
+  assert.notEqual(manifestKey(hashed), manifestKey(await fileManifestHashed([new File(['abd'], 'a.txt'), new File(['de'], 'b.txt')])));
+  assert.equal(manifestKey({ kind: 'note', length: 4 }), 'note:4');
+  assert.equal(manifestKey(null), '');
+});
+
+test('ETA formatting stays honest and compact', () => {
+  assert.equal(formatEta(0), '');
+  assert.equal(formatEta(-5), '');
+  assert.equal(formatEta(Number.NaN), '');
+  assert.equal(formatEta(9.2), '~9s');
+  assert.equal(formatEta(65), '~1m 05s');
+  assert.equal(formatEta(3725), '~1h 02m');
 });

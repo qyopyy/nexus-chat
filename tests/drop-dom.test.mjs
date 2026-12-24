@@ -181,7 +181,7 @@ test('keyboard focus stays on Cancel through transfer progress updates', { skip 
 test('received data stays bounded and object URLs are revoked when cleared', { skip }, async t => {
   const app = await harness(); t.after(app.close);
   const { transfer } = await app.create();
-  transfer.received({ files: [{ name: 'already-received.bin', size: core.MAX_BYTES, blob: new Blob(['small test adapter payload']) }] });
+  transfer.received({ files: [{ name: 'already-received.bin', size: core.MAX_TOTAL_BYTES, blob: new Blob(['small test adapter payload']) }] });
   transfer.offer(core.validateManifest({ kind: 'files', files: [{ name: 'next.bin', size: 1 }] }));
   await app.click('[data-action="accept"]');
   assert.equal(transfer.accepted, 0);

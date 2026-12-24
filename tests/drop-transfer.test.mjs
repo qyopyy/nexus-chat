@@ -205,7 +205,7 @@ test('backpressure bounds queued bytes and resumes when the channel drains', asy
   await left.request(RIGHT, { files: [new File([bytes], 'large.bin')] });
   await right.accept();
   await waitFor(() => left.active.channel?.bufferedAmount > 256 * 1024);
-  assert.ok(left.active.channel.bufferedAmount <= 256 * 1024 + CHUNK_BYTES + 100);
+  assert.ok(left.active.channel.bufferedAmount <= 1024 * 1024 + CHUNK_BYTES + 100);
   assert.ok(left.active.bytes < bytes.length);
   assert.equal(rightReceived.length, 0);
   network.hold = () => false;
@@ -383,4 +383,87 @@ test('oversized manifests are declined without allocating a peer connection', as
   assert.equal(transfer.active, null);
   assert.equal(network.peers.size, 0);
   assert.equal(signals[0].type, 'reject');
+});
+
+test('hashed files are verified on receipt and the counts are reported', async t => {
+  const { left, right, rightReceived } = pair(t);
+  const states = [];
+  right.onChange = state => states.push(state);
+  await left.request(RIGHT, { files: [new File(['first'], 'one.txt'), new File(['second'], 'two.txt')] });
+  await right.accept();
+  await waitFor(() => left.active.phase === 'complete' && right.active.phase === 'complete');
+  assert.equal(rightReceived.length, 1);
+  assert.equal(right.active.verified, 2);
+  assert.equal(right.active.hashed, 2);
+  const done = states.at(-1);
+  assert.equal(done.verified, 2);
+  assert.equal(done.hashed, 2);
+});
+
+test('bytes that do not match the offered hash fail integrity and are never delivered', async t => {
+  const ABC_SHA256 = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+  const { transfer, channel, received } = await inbound(t, { kind: 'files', files: [{ name: 'x.bin', size: 3, sha256: ABC_SHA256 }] });
+  channel.deliver(JSON.stringify({ type: 'file-start', index: 0 }));
+  channel.deliver(new TextEncoder().encode('xyz').buffer); // manifest promised sha256("abc")
+  channel.deliver(JSON.stringify({ type: 'file-end', index: 0 }));
+  channel.deliver(JSON.stringify({ type: 'complete' }));
+  await waitFor(() => transfer.active.phase === 'failed');
+  assert.match(transfer.active.error, /integrity check/);
+  assert.equal(received.length, 0);
+  assert.equal(channel.sent.some(item => typeof item === 'string' && item.includes('received')), false);
+  // An integrity failure must not seed a resume: those bytes are untrusted.
+  assert.equal(transfer.stash, null);
+});
+
+test('an interrupted download resumes from the received bytes instead of restarting', async t => {
+  const { left, right, network, rightReceived } = pair(t);
+  const bytes = new Uint8Array(CHUNK_BYTES * 6 + 123);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = i % 251;
+  const file = new File([bytes], 'movie.mov');
+  let binarySent = 0;
+  network.hold = (channel, data) => typeof data !== 'string' && ++binarySent > 2; // only two chunks get through
+  await left.request(RIGHT, { files: [file] });
+  await right.accept();
+  await waitFor(() => right.active.bytes >= CHUNK_BYTES * 2);
+  right.active.pc.close(); // the connection drops mid-transfer
+  await waitFor(() => right.active.phase === 'failed');
+  const stashedBytes = right.stash?.partialBytes ?? 0;
+  assert.ok(stashedBytes >= CHUNK_BYTES, `expected a partial stash, got ${stashedBytes}`);
+  right.dismiss();
+  left.dismiss();
+  assert.ok(right.stash, 'the stash survives dismissing the failed panel');
+  network.hold = () => false;
+  network.release();
+  await left.request(RIGHT, { files: [file] });
+  await right.accept();
+  await waitFor(() => left.active.phase === 'complete' && right.active.phase === 'complete');
+  assert.equal(rightReceived.length, 1);
+  assert.deepEqual(new Uint8Array(await rightReceived[0].files[0].blob.arrayBuffer()), bytes);
+  assert.equal(left.active.resumedBytes, stashedBytes);
+  assert.equal(right.active.resumedBytes, stashedBytes);
+  assert.equal(right.active.bytes, bytes.length);
+  assert.equal(right.active.verified, 1);
+  assert.equal(right.stash, null);
+});
+
+test('emitted states carry a rate and ETA while a transfer runs', async t => {
+  const { left, right, network } = pair(t);
+  const states = [];
+  left.onChange = state => states.push(state);
+  network.hold = () => true;
+  const bytes = new Uint8Array(CHUNK_BYTES * 40);
+  await left.request(RIGHT, { files: [new File([bytes], 'large.bin')] });
+  await right.accept();
+  await waitFor(() => left.active.channel?.bufferedAmount > 0);
+  const sending = states.filter(state => state?.phase === 'sending');
+  assert.ok(sending.length > 0);
+  for (const state of sending) {
+    assert.equal(typeof state.rate, 'number');
+    assert.ok(state.rate >= 0);
+    assert.ok(state.etaSeconds === null || state.etaSeconds > 0);
+    assert.equal(typeof state.resumed, 'number');
+  }
+  network.hold = () => false;
+  network.release();
+  await waitFor(() => left.active.phase === 'complete');
 });

@@ -1,9 +1,12 @@
-import { CHUNK_BYTES, MAX_NOTE, UUID, fileManifest, validateManifest } from './core.mjs';
+import { CHUNK_BYTES, MAX_NOTE, UUID, fileManifestHashed, manifestKey, sha256OfBlob, validateManifest } from './core.mjs';
 
 // One consented transfer per device bounds memory and makes simultaneous offers
 // deterministic. The reliable, ordered data channel carries bytes, not signaling.
 export class DropTransfer {
   active = null;
+  /** What a failed incoming transfer managed to receive, kept (in this page
+   *  only) so re-sending the identical files resumes instead of restarting. */
+  stash = null;
   constructor({ signal, onChange = () => {}, onReceived = () => {}, peerFactory = options => new RTCPeerConnection(options), rtcConfig = {} }) {
     this.signal = signal;
     this.onChange = onChange;
@@ -14,7 +17,17 @@ export class DropTransfer {
 
   emit() {
     const a = this.active;
-    this.onChange(a ? { id: a.id, peer: a.peer, direction: a.direction, manifest: a.manifest, phase: a.phase, bytes: a.bytes, progress: a.manifest.total ? Math.min(1, a.bytes / a.manifest.total) : a.phase === 'complete' ? 1 : 0, error: a.error ?? '' } : null);
+    if (!a) return this.onChange(null);
+    const remaining = Math.max(0, (a.manifest.total ?? 0) - a.bytes);
+    this.onChange({
+      id: a.id, peer: a.peer, direction: a.direction, manifest: a.manifest, phase: a.phase, bytes: a.bytes,
+      progress: a.manifest.total ? Math.min(1, a.bytes / a.manifest.total) : a.phase === 'complete' ? 1 : 0,
+      rate: a.rate ?? 0,
+      etaSeconds: a.rate > 0 && remaining > 0 && ['sending', 'receiving'].includes(a.phase) ? remaining / a.rate : null,
+      resumed: a.resumedBytes ?? 0,
+      verified: a.verified ?? 0, hashed: a.hashed ?? 0,
+      error: a.error ?? '',
+    });
   }
 
   deadline(ms, message) {
@@ -30,7 +43,7 @@ export class DropTransfer {
     if (!UUID.test(peer)) throw new Error('Choose a device in your room.');
     const files = Array.from(content.files ?? []);
     const text = String(content.text ?? '');
-    const manifest = files.length ? fileManifest(files) : validateManifest({ kind: 'note', length: text.length });
+    const manifest = files.length ? await fileManifestHashed(files) : validateManifest({ kind: 'note', length: text.length });
     const a = this.active = { id: crypto.randomUUID(), peer, direction: 'outgoing', manifest, files, text, bytes: 0, phase: 'waiting', candidates: [] };
     this.emit();
     this.deadline(60000, 'The other device did not respond. Try sending again.');
@@ -47,7 +60,7 @@ export class DropTransfer {
       }
       let manifest;
       try { manifest = validateManifest(payload.manifest); }
-      catch { await this.signal('reject', { transfer: payload.transfer, reason: 'The transfer request is invalid or exceeds 100 MB.' }, from); return; }
+      catch { await this.signal('reject', { transfer: payload.transfer, reason: 'The transfer request is invalid or exceeds the size limit.' }, from); return; }
       this.active = { id: payload.transfer, peer: from, direction: 'incoming', manifest, bytes: 0, phase: 'approval', candidates: [], received: [], nextIndex: 0 };
       this.emit();
       this.deadline(60000, 'This request expired. Ask the sender to try again.');
@@ -59,6 +72,17 @@ export class DropTransfer {
       if (type === 'reject' || type === 'cancel') {
         this.finish(type === 'cancel' ? 'cancelled' : 'failed', type === 'cancel' ? 'The other device cancelled this transfer.' : String(payload.reason ?? 'The transfer was declined.').slice(0, 160));
       } else if (type === 'accept' && a.direction === 'outgoing' && a.phase === 'waiting') {
+        // The receiver may already hold part of this exact transfer (same
+        // manifest, checked on its side). Skip what it has: whole files count
+        // as received, and the partial file resumes at a chunk boundary.
+        const resume = payload.resume;
+        if (resume && a.manifest.kind === 'files' && Number.isInteger(resume.index) && resume.index >= 0 && resume.index <= a.files.length && Number.isInteger(resume.bytes) && resume.bytes >= 0) {
+          const index = resume.index;
+          const bytes = index < a.files.length ? Math.min(resume.bytes, a.files[index].size) : 0;
+          a.resumeFrom = { index, bytes };
+          a.bytes = a.manifest.files.slice(0, index).reduce((sum, file) => sum + file.size, 0) + bytes;
+          a.resumedBytes = a.bytes;
+        }
         a.phase = 'connecting';
         const pc = this.connection(a);
         this.bindChannel(a, pc.createDataChannel('nexus-drop-v1', { ordered: true }));
@@ -91,10 +115,44 @@ export class DropTransfer {
     const a = this.active;
     if (!a || a.direction !== 'incoming' || a.phase !== 'approval') return;
     a.phase = 'connecting';
+    // Offer a resume when this page still holds part of the identical
+    // transfer from the same peer: completed files are not sent again, and
+    // the interrupted file continues at the byte the receiver reached.
+    let resume;
+    const stash = this.stash;
+    if (stash && a.manifest.kind === 'files' && stash.peer === a.peer && stash.key === manifestKey(a.manifest)) {
+      let { files, partialIndex, partialChunks, partialBytes } = stash;
+      // A file whose bytes all arrived but whose ending was lost counts whole.
+      if (partialIndex >= 0 && partialBytes === a.manifest.files[partialIndex]?.size) {
+        files = [...files, { ...a.manifest.files[partialIndex], blob: new Blob(partialChunks, { type: 'application/octet-stream' }) }];
+        partialIndex = -1; partialChunks = []; partialBytes = 0;
+      }
+      a.received = files;
+      a.nextIndex = files.length;
+      a.bytes = files.reduce((sum, file) => sum + file.size, 0) + partialBytes;
+      a.resumedBytes = a.bytes;
+      if (partialBytes > 0) a.resumePartial = { index: partialIndex, chunks: partialChunks, bytes: partialBytes };
+      resume = { index: files.length, bytes: partialBytes };
+      this.stash = null;
+    }
     this.emit();
     this.deadline(30000, 'Could not connect directly. Try the same Wi-Fi network, or use the cloud inbox in Phone Link.');
-    try { await this.signal('accept', { transfer: a.id }, a.peer); }
+    try { await this.signal('accept', { transfer: a.id, ...(resume ? { resume } : {}) }, a.peer); }
     catch (error) { if (this.active === a) this.fail(error.message); }
+  }
+
+  /** Keep what an interrupted incoming transfer received, for a later resume. */
+  saveStash(a) {
+    if (a.direction !== 'incoming' || a.manifest.kind !== 'files' || a.integrityFailed) return;
+    const files = (a.received ?? []).slice();
+    let partialIndex = -1, partialChunks = [], partialBytes = 0;
+    if (a.current && a.current.bytes > 0 && a.nextIndex < a.manifest.files.length) {
+      partialIndex = a.nextIndex;
+      partialChunks = a.current.chunks;
+      partialBytes = a.current.bytes;
+    }
+    if (!files.length && !partialBytes) return;
+    this.stash = { key: manifestKey(a.manifest), peer: a.peer, files, partialIndex, partialChunks, partialBytes };
   }
 
   connection(a) {
@@ -118,7 +176,7 @@ export class DropTransfer {
   bindChannel(a, channel) {
     a.channel = channel;
     channel.binaryType = 'arraybuffer';
-    channel.bufferedAmountLowThreshold = 64 * 1024;
+    channel.bufferedAmountLowThreshold = 256 * 1024;
     channel.onopen = () => {
       if (this.active !== a || a.phase !== 'connecting') return channel.close();
       a.phase = a.direction === 'outgoing' ? 'sending' : 'receiving';
@@ -137,7 +195,7 @@ export class DropTransfer {
 
   async writable(a) {
     if (this.active !== a || a.phase !== 'sending' || a.channel?.readyState !== 'open') throw new Error('The transfer is no longer connected.');
-    if (a.channel.bufferedAmount <= 256 * 1024) return;
+    if (a.channel.bufferedAmount <= 1024 * 1024) return;
     await new Promise((resolve, reject) => {
       const channel = a.channel;
       const cleanup = () => { clearTimeout(timer); channel.removeEventListener('bufferedamountlow', drained); channel.removeEventListener('close', closed); channel.removeEventListener('error', closed); };
@@ -155,9 +213,12 @@ export class DropTransfer {
     const control = async value => { await this.writable(a); a.channel.send(JSON.stringify(value)); };
     if (a.manifest.kind === 'note') await control({ type: 'note', text: a.text });
     else for (let i = 0; i < a.files.length; i++) {
-      await control({ type: 'file-start', index: i });
       const file = a.files[i];
-      for (let offset = 0; offset < file.size; offset += CHUNK_BYTES) {
+      const resume = a.resumeFrom;
+      if (resume && i < resume.index) continue; // the receiver already holds this file whole
+      const startAt = resume && i === resume.index ? Math.min(resume.bytes, file.size) : 0;
+      await control({ type: 'file-start', index: i, ...(startAt ? { offset: startAt } : {}) });
+      for (let offset = startAt; offset < file.size; offset += CHUNK_BYTES) {
         await this.writable(a);
         const buffer = await file.slice(offset, offset + CHUNK_BYTES).arrayBuffer();
         if (this.active !== a || a.phase !== 'sending') throw new Error('Transfer cancelled.');
@@ -176,6 +237,17 @@ export class DropTransfer {
 
   progress(a) {
     const now = Date.now();
+    // Smoothed transfer rate (bytes/sec) from the last sample window, so the
+    // UI can show a speed and an honest ETA instead of a bare percentage.
+    if (a.rateAt && now - a.rateAt >= 200) {
+      const inst = (a.bytes - (a.rateBytes ?? 0)) / ((now - a.rateAt) / 1000);
+      if (inst >= 0) a.rate = a.rate ? a.rate * 0.6 + inst * 0.4 : inst;
+      a.rateAt = now;
+      a.rateBytes = a.bytes;
+    } else if (!a.rateAt) {
+      a.rateAt = now;
+      a.rateBytes = a.bytes;
+    }
     if (!a.lastProgress || now - a.lastProgress > 100) {
       a.lastProgress = now;
       this.emit();
@@ -202,7 +274,15 @@ export class DropTransfer {
     }
     if (message.type === 'file-start') {
       if (a.manifest.kind !== 'files' || a.current || message.index !== a.nextIndex || a.nextIndex >= a.manifest.files.length) throw new Error('Invalid file order.');
-      a.current = { chunks: [], bytes: 0 };
+      const offset = message.offset ?? 0;
+      if (!Number.isInteger(offset) || offset < 0 || offset > a.manifest.files[a.nextIndex].size) throw new Error('Invalid file offset.');
+      if (offset > 0) {
+        // A resumed file may only continue from the exact bytes this page
+        // already holds for it — anything else is a fresh transfer in disguise.
+        if (!a.resumePartial || a.resumePartial.index !== message.index || a.resumePartial.bytes !== offset) throw new Error('Unexpected resumed file data.');
+        a.current = { chunks: a.resumePartial.chunks, bytes: offset };
+        a.resumePartial = null;
+      } else a.current = { chunks: [], bytes: 0 };
     } else if (message.type === 'file-end') {
       if (!a.current || message.index !== a.nextIndex || a.current.bytes !== a.manifest.files[a.nextIndex].size) throw new Error('The file was incomplete. Send it again.');
       a.received.push({ ...a.manifest.files[a.nextIndex], blob: new Blob(a.current.chunks, { type: 'application/octet-stream' }) });
@@ -213,11 +293,37 @@ export class DropTransfer {
       a.note = message.text;
     } else if (message.type === 'complete') {
       if (a.current || (a.manifest.kind === 'files' && a.nextIndex !== a.manifest.files.length) || (a.manifest.kind === 'note' && a.note === undefined)) throw new Error('The transfer is incomplete.');
-      this.onReceived({ id: a.id, peer: a.peer, files: a.received, text: a.note });
-      a.channel.send(JSON.stringify({ type: 'received' }));
-      this.finish('complete', '', false);
+      // Delivery is acknowledged only after every hashed file proves its
+      // bytes. Verification is async; the channel stays in 'receiving' until
+      // it settles, and a mismatch fails the transfer without an ack.
+      void this.completeReceive(a);
     } else throw new Error('Unknown transfer message.');
     this.emit();
+  }
+
+  async completeReceive(a) {
+    if (this.active !== a || a.phase !== 'receiving') return;
+    try {
+      let verified = 0, hashed = 0;
+      for (const file of a.received) {
+        if (!file.sha256) continue;
+        hashed++;
+        if (await sha256OfBlob(file.blob) !== file.sha256) {
+          a.integrityFailed = true;
+          throw new Error(`"${file.name}" failed its SHA-256 integrity check and was not saved. Send it again.`);
+        }
+        verified++;
+      }
+      a.verified = verified;
+      a.hashed = hashed;
+      if (this.active !== a) return;
+      this.onReceived({ id: a.id, peer: a.peer, files: a.received, text: a.note });
+      a.channel.send(JSON.stringify({ type: 'received' }));
+      this.stash = null;
+      this.finish('complete', '', false);
+    } catch (error) {
+      if (this.active === a) this.fail(error.message);
+    }
   }
 
   finish(phase, error = '', close = true) {
@@ -239,6 +345,9 @@ export class DropTransfer {
   fail(message) {
     const a = this.active;
     if (!a || ['complete', 'failed', 'cancelled'].includes(a.phase)) return;
+    // An interrupted download keeps what arrived (this page only), so sending
+    // the same files again resumes instead of starting over.
+    this.saveStash(a);
     this.signal('cancel', { transfer: a.id }, a.peer).catch(() => {});
     this.finish('failed', String(message || 'The transfer failed. Please try again.').slice(0, 200));
   }
@@ -246,12 +355,17 @@ export class DropTransfer {
   cancel() {
     const a = this.active;
     if (!a) return;
+    // Declining this exact content at approval throws its partial away; any
+    // other cancel leaves an earlier stash alone — it is not this transfer's.
+    if (a.phase === 'approval' && this.stash && this.stash.key === manifestKey(a.manifest) && this.stash.peer === a.peer) this.stash = null;
     if (!['complete', 'failed', 'cancelled'].includes(a.phase)) this.signal(a.phase === 'approval' ? 'reject' : 'cancel', { transfer: a.id, reason: 'The transfer was declined.' }, a.peer).catch(() => {});
     this.finish('cancelled', 'Transfer cancelled.');
   }
 
   dismiss() {
     if (this.active && !['complete', 'failed', 'cancelled'].includes(this.active.phase)) this.cancel();
+    // The stash survives dismiss: the failed panel's "Done" is exactly what a
+    // user taps before re-sending, and the re-send is what the stash is for.
     this.active?.channel?.close();
     this.active?.pc?.close();
     this.active = null;

@@ -9,6 +9,7 @@ import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { claimDrop, incomingDrops, openAndClaimDrop, openDrop, sendDrop, type NexusDrop } from "./nexusDrop";
 import { DROP_MAX_FILES, cleanUsername, dropKind, friendlyDropError, niceFileName, planBatch } from "./dropKit";
+import { sha256HexOfBlob } from "./sha256";
 
 export type QStatus = "queued" | "sending" | "done" | "error" | "cancelled";
 export type QItem = {
@@ -17,6 +18,10 @@ export type QItem = {
   to: string;
   status: QStatus;
   progress: number;
+  /** Smoothed upload rate in bytes/sec while sending. */
+  rate?: number;
+  /** Stable storage path, assigned on first send so retries resume in place. */
+  path?: string;
   error?: string;
 };
 export type SentDrop = NexusDrop & { to_name: string | null };
@@ -29,9 +34,11 @@ type HubState = {
   sent: SentDrop[];
   loading: boolean;
   error: string | null;
+  /** SHA-256 check outcome per drop id, for drops whose sender recorded a hash. */
+  verified: Record<string, boolean>;
 };
 
-export const useDropHub = create<HubState>(() => ({ queue: [], incoming: [], received: [], sent: [], loading: false, error: null }));
+export const useDropHub = create<HubState>(() => ({ queue: [], incoming: [], received: [], sent: [], loading: false, error: null, verified: {} }));
 const set = useDropHub.setState;
 const get = useDropHub.getState;
 
@@ -144,9 +151,23 @@ function pump() {
 async function run(item: QItem) {
   const ctrl = new AbortController();
   controllers.set(item.id, ctrl);
-  patch(item.id, { status: "sending", progress: 0, error: undefined });
+  // One stable path per queue item: a retry (or a resumable upload resuming
+  // itself) writes to the same object instead of orphaning a new one.
+  const me = meId();
+  const safe = item.file.name.replace(/[^\w.\- ]+/g, "_").slice(0, 120) || "drop";
+  const path = item.path ?? (me ? `${me}/${item.id}-${safe}` : undefined);
+  patch(item.id, { status: "sending", progress: 0, error: undefined, ...(path ? { path } : {}) });
+  let sample = { at: performance.now(), ratio: 0, rate: 0 };
+  const onProgress = (r: number) => {
+    const now = performance.now();
+    if (now - sample.at >= 250) {
+      const inst = ((r - sample.ratio) * item.file.size) / ((now - sample.at) / 1000);
+      if (inst >= 0) sample = { at: now, ratio: r, rate: sample.rate ? sample.rate * 0.6 + inst * 0.4 : inst };
+    }
+    patch(item.id, { progress: r, rate: sample.rate });
+  };
   try {
-    await sendDrop(item.file, item.to || undefined, { signal: ctrl.signal, onProgress: (r) => patch(item.id, { progress: r }) });
+    await sendDrop(item.file, item.to || undefined, { signal: ctrl.signal, onProgress, ...(path ? { path } : {}) });
     patch(item.id, { status: "done", progress: 1 });
     void refreshHub();
     setTimeout(() => set((s) => ({ queue: s.queue.filter((q) => !(q.id === item.id && q.status === "done")) })), 6000);
@@ -220,6 +241,14 @@ async function fetchBlob(row: NexusDrop): Promise<Blob> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(res.status === 400 || res.status === 404 ? "Object not found" : `Download failed (${res.status})`);
   const blob = await res.blob();
+  // Integrity: when the sender recorded a SHA-256, the bytes must match it
+  // before anything is cached, claimed or saved.
+  if (row.sha256) {
+    const digest = await sha256HexOfBlob(blob).catch(() => null);
+    const ok = digest === row.sha256;
+    set((s) => ({ verified: { ...s.verified, [row.id]: ok } }));
+    if (!ok) throw new Error("This file failed its SHA-256 integrity check, so it wasn't saved. Ask the sender to drop it again.");
+  }
   blobs.set(row.id, blob);
   while (blobs.size > 3) blobs.delete(blobs.keys().next().value as string);
   return blob;

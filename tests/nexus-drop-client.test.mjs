@@ -43,7 +43,9 @@ async function harness({ blocked = false, signedError = null, claimError = null,
     window: { open(...args) { events.push(['open', ...args]); return blocked ? null : tab; } },
     require(name) {
       if (name === './supabase') return { supabase, errorText: (error) => error?.message || 'Something went wrong' };
-      if (name === './storageUpload') return { xhrStorageUpload: async () => {} };
+      if (name === './storageUpload') return { xhrStorageUpload: async () => {}, resumableStorageUpload: async () => {} };
+      if (name === './storageLimit') return { LIVE_STORAGE_OBJECT_MAX: 50 * 1024 * 1024, storageCapMessage: () => 'That file is over the storage limit for one file (50 MB).' };
+      if (name === './sha256') return { sha256HexOfBlob: async () => '0'.repeat(64) };
       if (name === './malwareGuard') return { scanUpload: async () => ({ ok: true }) };
       if (name === '@/store/app') return { useApp: { getState: () => ({ userId: 'owner' }) } };
       if (name === './handset') return { thisDeviceId: () => 'this-device' };

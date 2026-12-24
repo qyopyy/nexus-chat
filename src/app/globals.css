@@ -181,6 +181,29 @@
   [data-studio-theme] .bg-accent { box-shadow: none !important; }
 }
 
+/* Share & Link Vibely (1.75.0) — the Devices surfaces (Share & Link hub,
+   Phone Link, the cloud Drop center, iPhone tools) wear the same Vibely
+   language as Drive and Studio: their roots carry data-link-theme="vibely"
+   and the rules only re-point the --color-* tokens, so the shared Button and
+   every token-based component restyles inside them. The rest of Nexus is
+   untouched. side is black like Drive — these are full-page canvases. */
+[data-link-theme="vibely"] {
+  --color-chat: #000000; --color-side: #000000; --color-panel: #1c1c1e;
+  --color-menu: #131315; --color-input: #26262a;
+  --color-hover: #2c2c2e; --color-active: #3a3a3c; --color-line: rgba(255,255,255,.09);
+  --color-txt: #ffffff; --color-sub: #a7a7ad; --color-faint: #6e6e73;
+  --color-accent: #7c5cff; --color-accent-2: #5a3ee0;
+}
+.link-scope[data-link-theme="vibely"] {
+  background: #000000;
+}
+.link-scope[data-link-theme="vibely"] .bg-accent {
+  box-shadow: 0 6px 22px rgba(124,92,255,.38);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-link-theme] .bg-accent { box-shadow: none !important; }
+}
+
 /* Professional polish (1.74.0): one visible keyboard focus ring everywhere,
    in the surface's own accent colour. Mouse/touch focus stays ring-free. */
 button:focus-visible, a:focus-visible, [role="button"]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
