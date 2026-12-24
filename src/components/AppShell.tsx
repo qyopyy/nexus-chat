@@ -475,7 +475,12 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
       <ReportDialog />
         <TermsGate />
       <UpdateReadyPill />
-      <WhatsNew release={NEXUS_RELEASE} storageKey="nexus.seenRelease" openEvent="nexus-whats-new" />
+      <WhatsNew
+        release={NEXUS_RELEASE}
+        storageKey="nexus.seenRelease"
+        openEvent="nexus-whats-new"
+        onSeeAll={() => useApp.setState({ hub: "updates" })}
+      />
       <Modals />
       <MessageBanner />
       <Toasts />

@@ -177,10 +177,11 @@ export default function UpdatesHub({ mobile }: { mobile?: boolean }) {
                   <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-white">Current</span>
                   {health?.at && <span className="text-xs text-sub">live since {relTime(health.at)}</span>}
                 </div>
-                <ul className="mt-2 space-y-1.5">
+                <ul className="mt-2 space-y-2.5">
                   {NEXUS_RELEASE.items.map((item) => (
                     <li key={item.title} className="text-sm">
                       <span className="font-semibold">{item.title}</span>
+                      <p className="mt-0.5 text-sub">{item.body}</p>
                     </li>
                   ))}
                 </ul>

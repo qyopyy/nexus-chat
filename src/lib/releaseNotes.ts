@@ -4,10 +4,27 @@ export type ReleaseNote = {
   items: { title: string; body: string }[];
 };
 
+/** How many items the on-open What's New sheet shows before "See all changes". */
+export const RELEASE_HIGHLIGHT_COUNT = 4;
+
+/** The showcase highlights for a release: its first items, in the notes' own order. */
+export function releaseHighlights(release: ReleaseNote): ReleaseNote["items"] {
+  return release.items.slice(0, RELEASE_HIGHLIGHT_COUNT);
+}
+
+/** True when the full log has more than the highlights show. */
+export function releaseHasMore(release: ReleaseNote): boolean {
+  return release.items.length > RELEASE_HIGHLIGHT_COUNT;
+}
+
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.84.0",
+  version: "1.84.1",
   items: [
+    {
+      title: "What's New is now just the highlights ✨",
+      body: "Opening the app on a new version no longer drops the whole change log on you: this sheet now shows only the top few highlights of the release. The full log — every item, in full — lives in the Updates tab (the rocket icon), and “See all changes” below takes you straight there.",
+    },
     {
       title: "NexusGram: Creator Studio 📈",
       body: "Stats gains a Creator Studio: a 14-day engagement sparkline, your best-performing hashtags with average likes and views, your best posting day, and a weekly posting goal with a progress bar you set yourself. Explore grows two rails — Trending now and Rising creators — and tapping a hashtag offers Follow tag, which floats that tag's posts up in your For You feed.",
