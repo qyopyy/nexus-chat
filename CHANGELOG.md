@@ -20,6 +20,51 @@ Martin asked for 50 more Drive updates (batch 3 of 3 in the Dec 24 mega queue). 
 (41) Storage alerts: a GB threshold (device-local setting) evaluated in the Admin Storage manager against the live user list; members over it are named in a banner — in-admin only, no push infra invented. (42) Suspend uploads: per-user Suspend/Unsuspend in the Storage manager via the existing quota RPCs (cap 0 with a SUSPENDED label; unsuspend restores the default), rank gates unchanged. (43) File-type watchlist: executable-type files filtered from the platform largest-files list, honestly labelled as drawn from that list rather than a full-platform scan. (44) New-device notice: device ids seen for the first time on this device (existing handset records) write an Activity entry + toast; labelled device-local in Drive settings. (45) Share access: counters + last-access per link in file details (see 32) — no per-visit log exists, so none is shown. (46) Vault backup reminder: monthly, dismissible banner in the Private Vault (passphrase unrecoverable warning) + "Export vault index" (names/sizes from the decrypted local view). (47) Encrypted share: per-file "share a decrypted copy" in the Vault — explicit confirm warning that the copy leaves the vault unencrypted, then the normal share dialog opens on the copy; the vault original is untouched and the blob format is unchanged. (48) Download-all-my-data also lands in Drive settings as a direct device download. (49) Session/device list in Drive settings (existing handset records, read-only, honest no-remote-sign-out note). (50) Standalone app polish: pull-to-refresh (a manual refresh — the only way updates apply), a Vibely loading skeleton on first paint, and an update-waiting banner that prompts only and never auto-reloads (Gentle Updates).
 
 `src/lib/exportMyData.ts` was refactored (assembly extracted, behaviour unchanged) so the backup helper reuses the exact same bundle. No migration ships with this batch.
+## December 24, 2026 — Nexus Chat ×20: threads, server identity, events, achievements, call upgrades (1.70.0)
+
+Martin asked for 20 more Nexus Chat updates (batch 1 of the mega queue, alongside Wump ×30 and Drive ×50). Client-side + existing APIs/data only; ONE migration file ships UNAPPLIED (item 4/11/6 notes); no new tables created by code, no new keys/services. Audit-first: 9 of the 20 already existed and were verified rather than rebuilt.
+
+**Threads (1) — NEW.** `src/lib/threads.ts` builds a thread graph over the existing `messages.reply_to_id` (roots = messages others replied to, one level flattened, cycle-safe). Message ⋯ menu gains "Reply in thread"; the parent bubble shows a thread chip (count + latest replier) opening `ThreadPanel` — a fixed-overlay panel listing the root + replies (older replies fetched level-by-level from the DB, capped) with its own composer that posts via the existing sendMessage with replyTo=root. 
+
+**Per-chat wallpaper (2) — VERIFIED EXISTING.** `chatWallpaper.ts` per-conversation local store + ChatHeader wallpaper menu + server-synced `set_conversation_wallpaper` RPC were already live.
+
+**Custom server emoji (3) — VERIFIED EXISTING.** `customEmoji.ts` + `EmojiManager` + picker integration (custom_emojis table, emojis bucket, add_custom_emoji RPC) already live.
+
+**Role icons (4) — NEW, migration-gated writes.** `roleIcons.ts` + `roleIconsCore.ts`: staff pick an emoji per role in Server → Roles (20 choices); the icon renders beside names in chat (RoleIconBadge in MessageBubble) and the ServerHub members list. Reads tolerate the missing `space_roles.icon` column (empty result); writes return "pending" and the panel shows an honest note until migration `20261227000000_mega_chat20.sql` is applied. NOT applied by this batch.
+
+**Server banner + About (5) — VERIFIED EXISTING.** ServerHub LookPanel (banner_url/icon/description via setSpaceAppearance) + welcome/rules already live.
+
+**Group DM identity (6) — PARTIAL NEW.** Rename existed in lib only — new `GroupInfoSheet` (header ⋯ menu + tappable group avatar) wires rename + photo. Photo needs a `conversations.photo_url` column + `set_group_photo` RPC (in the same unapplied migration); `groupPhoto.ts` probes quietly and the sheet shows a "needs the server update" state until then.
+
+**Snooze (7) — VERIFIED EXISTING.** conversation_snoozes + snoozeConversation + header presets (1h / tomorrow / 1 week) + LifeApps hub already live.
+
+**Per-chat hide-seen (8) — NEW.** `chatPrivacy.ts` device-local per-chat set; ChatHeader ⋯ toggle "Hide my seen here". Honest client-side semantics: `markRead` still zeroes the local unread but skips the `mark_read` RPC for that chat, so no seen state is sent. Other chats unaffected.
+
+**Typing toggle (9) — VERIFIED + SURFACED.** `chatFx.showTyping` already gated typing sends; Settings → Privacy now has the explicit "Typing indicators" toggle (MoreSettings PrivacySection) which also clears any live typing state when turned off.
+
+**Translate action (10) — EXTENDED.** Per-chat auto-translate existed; the message ⋯ menu now has a one-off "Translate" that detects the source language and shows the translation inline under the bubble (dismissible), riding the existing on-device Translator API with honest toasts when unavailable.
+
+**Poll upgrades (11) — VERIFIED EXISTING.** closes_at + auto-close, percentage bars + voter counts, closePoll, and CSV export-to-clipboard all already in Poll.tsx.
+
+**Server events RSVP "can't" (12) — EXTENDED, migration-gated.** Events/RSVP data + UI existed but the DB check allowed only going/maybe. The Events tab now offers "Can't go" with counts; `rsvp()` maps the constraint failure (pre-migration) to a plain "needs the latest server update" toast. Migration widens the check to include 'cant'.
+
+**Announcement follow (13) — NEW.** `announceFollow.ts` device-local follow set; announcement channels gain "Follow announcements" in the header ⋯ menu; Home gains a Following card listing the latest posts from followed channels (opens the channel on tap).
+
+**New-user checklist (14) — NEW.** `onboardingChecklist(Core).ts` + Home ChecklistCard: six items (avatar, join server, first message, friend, game, Gram post) detected from cheap account counts + store signals, 5-minute device cache, progress bar, completion state, dismissible. Actions route via the existing view router.
+
+**Achievements (15) — NEW.** `achievements(Core).ts` + profile AchievementsBlock (own profile): 8 badges from account counts (messages, game scores, Drive uploads) + passed-in friends/servers, plus two honestly-labelled device-local signals (first finished call — marked by leaveCall; 7-day streak from the existing activity-streak store).
+
+**Soundboard (16) — VERIFIED EXISTING.** Soundboard.tsx + soundboard.ts (builtins, uploads, pins, volume) already live.
+
+**Screen-share quality (17) — VERIFIED EXISTING.** ScreenQuality type + selector in call.ts already live.
+
+**Push-to-talk (18) — VERIFIED EXISTING.** VoiceSettings mode "ptt" + configurable key already live.
+
+**Call low-bandwidth mode (19) — NEW.** `VoiceSettings.lowBandwidth` + Settings → Voice & Video toggle. When on, remote video tiles don't attach streams and show a "VIDEO PAUSED · LOW DATA" chip; own camera/share and all audio untouched (honest scope: saves incoming video bandwidth).
+
+**DM folders (20) — VERIFIED EXISTING.** chatFolders.ts (account-synced with local fallback) already renders over the chat list including DMs in HomeSidebar + MobileChats.
+
+**Also:** Guide entries for threads, role icons, announcement follow, checklist, achievements, low-bandwidth, group info and hide-seen. New pure tests: threads graph (5) + role-icon/checklist/achievement logic (5). Migration `20261227000000_mega_chat20.sql` (space_roles.icon, event RSVP 'cant', conversations.photo_url + set_group_photo RPC) ships UNAPPLIED — Martin approves separately.
 
 ## December 23, 2026 — Drive round 2: search, bulk ops, playlists, Private Vault + security hardening (1.69.0)
 

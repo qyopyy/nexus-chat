@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { BadgeCheck, Bell, BellRing, Settings2, ShieldAlert, Smile, Sparkles, CalendarDays, CalendarPlus, Crown, Gauge, Hash, Image as ImageIcon, LayoutTemplate, Link2, MapPin, ScrollText, Shield, Trash2, Trophy, X } from "lucide-react";
 import { useApp, toast } from "@/store/app";
 import { createEvent, deleteEvent, events, icsFor, leaderboard, levelOf, rsvp, setInfo, setRole, setSlowmode, xpFor, type Rsvp, type SpaceEvent, type XpRow } from "@/lib/serverHub";
@@ -19,6 +19,7 @@ import VerifiedServerBadge from "@/components/ui/VerifiedServerBadge";
 import OnboardingPanel from "./OnboardingPanel";
 import { ServerTemplatesPanel } from "./MegaServerPanels";
 import { filterMembersByRole, roleCounts } from "@/lib/megaServer";
+import { cachedRoleIcon, loadRoleIcons, subscribeRoleIcons } from "@/lib/roleIcons";
 import type { Conversation, SpaceMember } from "@/lib/types";
 
 type Tab = "home" | "look" | "invites" | "emojis" | "verify" | "roles" | "events" | "levels" | "members" | "channels" | "automod" | "onboarding" | "settings" | "templates";
@@ -341,14 +342,15 @@ function Events({ spaceId, staff }: { spaceId: string; staff: boolean }) {
                     </span>
                     <span className="text-xs text-sub">
                       {rs.filter((x) => x.status === "going").length} going · {rs.filter((x) => x.status === "maybe").length} maybe
+                      {rs.some((x) => x.status === "cant") && <> · {rs.filter((x) => x.status === "cant").length} can&apos;t</>}
                     </span>
                   </div>
                 </div>
               </div>
               <div className="flex flex-wrap gap-1.5 border-t border-line/50 px-3 py-2">
-                {(["going", "maybe"] as const).map((st) => (
+                {(["going", "maybe", "cant"] as const).map((st) => (
                   <button key={st} onClick={async () => (await rsvp(e.id, mine === st ? null : st)) && load()} className={cn("rounded-full px-3 py-1 text-sm font-bold", mine === st ? "bg-accent text-white" : "bg-hover")}>
-                    {st === "going" ? "✅ Going" : "🤔 Maybe"}
+                    {st === "going" ? "✅ Going" : st === "maybe" ? "🤔 Maybe" : "🚫 Can't go"}
                   </button>
                 ))}
                 <button onClick={() => download(new Blob([icsFor(e, spaceName)], { type: "text/calendar" }), `${e.title}.ics`)} className="rounded-full bg-hover px-3 py-1 text-sm font-semibold">
@@ -432,6 +434,16 @@ function Levels({ spaceId }: { spaceId: string }) {
   );
 }
 
+/** Custom-role icon beside a member's name (v1.70.0). */
+function MemberRoleIcon({ spaceId, userId }: { spaceId: string; userId: string }) {
+  const icon = useSyncExternalStore(subscribeRoleIcons, () => cachedRoleIcon(spaceId, userId), () => null);
+  useEffect(() => {
+    void loadRoleIcons(spaceId);
+  }, [spaceId]);
+  if (!icon) return null;
+  return <span className="ml-1 align-[-1px] text-[13px] leading-none">{icon}</span>;
+}
+
 function Members({ spaceId, owner }: { spaceId: string; owner: boolean }) {
   const members = useApp((s) => s.spaceMembers[spaceId] ?? EMPTY_M);
   const presence = useApp((s) => s.presence);
@@ -456,6 +468,7 @@ function Members({ spaceId, owner }: { spaceId: string; owner: boolean }) {
           </div>
           <span className="min-w-0 flex-1 truncate">
             <NameTag userId={m.user_id} badges={false} />
+            <MemberRoleIcon spaceId={spaceId} userId={m.user_id} />
           </span>
           {m.role === "owner" ? (
             <span className="flex items-center gap-1 text-xs font-bold text-[#f0b232]">

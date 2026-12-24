@@ -41,6 +41,38 @@ export const NEXUS_RELEASE: ReleaseNote = {
       body: "The Private Vault now reminds you monthly that the passphrase is unrecoverable, can export its index (names and sizes only, from the decrypted view), and can share a file as a clearly-warned decrypted copy — the copy leaves the vault unencrypted, the original never does. Drive settings list your account's devices and offer Download all my data. Admins get storage alerts (set a GB threshold; who's over it is listed in the Storage manager), per-user suspend/unsuspend uploads via the quota system, and a file-type watchlist drawn from the platform's largest files. The standalone Drive app adds pull-to-refresh, a Vibely loading skeleton, and an update banner that only ever prompts — Gentle Updates still means nothing reloads until you tap.",
     },
     {
+      title: "Message threads are here 🧵",
+      body: "Long-press or right-click any message → Reply in thread to start a side-conversation that stays attached to the original message. The parent shows a thread chip with the reply count — tap it to open the thread panel and reply there without spamming the main chat. Works in channels, servers and DMs, using the same reply system Nexus already had.",
+    },
+    {
+      title: "Servers get an identity: role icons, banner & About ⭐",
+      body: "Staff can now give each custom role a small icon (⭐ 🛡️ 🔥 🎧 …) in Server → Roles — it appears beside members' names in chat and the members list. The server header also shows its banner and About text (set them in the server's Look panel). Role icons switch on with a small database update; until it's applied, the Roles panel says so and everything else keeps working.",
+    },
+    {
+      title: "Events: Going / Maybe / Can't go 🎟️",
+      body: "Server events now have a third RSVP: Can't go, next to Going and Maybe, with live counts for all three. (Can't-go also rides the same small database update — until then Nexus tells you plainly instead of failing silently.)",
+    },
+    {
+      title: "Groups get a name & photo 👥",
+      body: "Group chats can be renamed and given a photo from the header menu → Group info & photo (or tap the group avatar). Renaming works right away; the photo needs the same database update and the sheet says so until it's live.",
+    },
+    {
+      title: "Follow announcements + a getting-started checklist 🏠",
+      body: "Open any announcement channel → ⋯ → Follow announcements, and its newest posts land in the new Following card on Home. New accounts also get a Getting started checklist on Home — avatar, first server, first message, first friend, a game, a Gram post — with a progress bar and a little celebration when it's done. Both cards can be dismissed.",
+    },
+    {
+      title: "Achievements on your profile 🏆",
+      body: "Your profile now shows milestone badges: First steps, Chatterbox (100 messages), Voice on (first call), 7-day streak, Player one, Archivist (10 Drive uploads), Connector (5 friends) and Server explorer (3 servers) — each with live progress. Two of them (first call, streak) are tracked on this device and are labelled that way; the rest come from your account.",
+    },
+    {
+      title: "Call upgrades: low-bandwidth mode 📶",
+      body: "Settings → Voice & Video gains Low-bandwidth mode: one toggle that prioritises audio — incoming video tiles pause and show LOW DATA while your own camera and screen share keep working. Handy on hotel Wi-Fi and mobile data.",
+    },
+    {
+      title: "Privacy, per chat 👁️",
+      body: "Two new controls: hide your seen status in a single chat (chat ⋯ menu → Hide my seen here — your app simply stops sending the seen mark there), and a global typing-indicator toggle in Settings → Privacy (stop broadcasting 'typing…' everywhere). Both join the existing per-chat wallpapers, snooze timers, message Translate action and poll closing times — all in this release's round of polish.",
+    },
+    {
       title: "Private Vault: files only you can open 🔐",
       body: "Drive now has a Private Vault (card on the Drive home). Set a passphrase and files are encrypted on your device with AES-256 before they upload — names included — and decrypted only on your device while the vault is unlocked. The passphrase never leaves your device and is never stored; the key lives in memory only and the vault locks itself after 10 quiet minutes. Nexus cannot read these files, and a forgotten passphrase means the files are unrecoverable — the setup screen says so plainly before you start.",
     },

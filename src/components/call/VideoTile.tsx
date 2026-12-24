@@ -40,6 +40,7 @@ export default function VideoTile({
   const volume = useCall((s) => s.userVolumes[tile.userId] ?? 1);
   const stat = useCall((s) => s.peerStats[tile.userId]);
   const screenAdjusted = useCall((s) => (s.screenVolumes[tile.userId] ?? 1) !== 1 || !!s.screenMutes[tile.userId]);
+  const lowBandwidth = useCall((s) => s.settings.lowBandwidth);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [screenZoom, setScreenZoom] = useState(1);
   const pipOk = typeof document !== "undefined" && "pictureInPictureEnabled" in document && !!document.pictureInPictureEnabled;
@@ -47,11 +48,16 @@ export default function VideoTile({
   useEffect(() => {
     const el = video.current;
     if (!el) return;
-    if (el.srcObject !== tile.stream) el.srcObject = tile.stream;
-    if (tile.stream) void el.play().catch(() => {});
-  }, [tile.stream]);
+    // low-bandwidth: don't attach remote streams at all, so nothing decodes
+    const stream = lowBandwidth && !tile.isMe ? null : tile.stream;
+    if (el.srcObject !== stream) el.srcObject = stream;
+    if (stream) void el.play().catch(() => {});
+  }, [tile.stream, lowBandwidth, tile.isMe]);
 
-  const hasVideo = !!tile.stream;
+  // Low-bandwidth mode (v1.70.0): remote video isn't rendered on this
+  // client (avatar instead) — audio keeps flowing through the call graph.
+  const videoPaused = lowBandwidth && !tile.isMe;
+  const hasVideo = !!tile.stream && !videoPaused;
   const avatarOn = useCall((s) => s.avatarOn);
   const mirrorSelf = useCall((s) => s.settings.mirrorSelf !== false);
   const hand = useCall((s) => (tile.kind !== "cam" ? false : tile.isMe ? s.myHand : !!s.participants[tile.userId]?.hand));
@@ -109,6 +115,7 @@ export default function VideoTile({
       <div className={cn("absolute bottom-2 left-2 flex max-w-[85%] items-center gap-1.5 rounded-md bg-black/60 px-2 py-1 text-white backdrop-blur", compact ? "text-[11px]" : "text-xs sm:text-sm")}>
         {tile.kind === "screen" && <Monitor className="size-3.5 shrink-0" />}
         <span className="truncate font-medium">{tile.kind === "screen" ? `${name}'s screen` : name}</span>
+        {videoPaused && <span className="shrink-0 rounded bg-white/15 px-1 text-[9px] font-black tracking-wide">VIDEO PAUSED · LOW DATA</span>}
         {tile.kind === "cam" && tile.deafened && <HeadphoneOff className="size-3.5 shrink-0 text-dnd" />}
         {tile.kind === "cam" && !tile.deafened && tile.muted && <MicOff className="size-3.5 shrink-0 text-dnd" />}
         {!tile.isMe && localMuted && <VolumeX className="size-3.5 shrink-0 text-dnd" />}
