@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
+  Archive,
   BarChart3,
+  Briefcase,
   Check,
   CheckSquare,
   ChevronLeft,
@@ -30,6 +32,9 @@ import {
   Lock,
   Mail,
   MoreVertical,
+  Music2,
+  Palette,
+  Pin,
   Star,
   Pause,
   Pencil,
@@ -41,6 +46,7 @@ import {
   Share2,
   Trash2,
   Upload,
+  Wand2,
   X,
 } from "lucide-react";
 import { CoverEditor, DriveDetailsSheet, DriveMenu, DriveThumb, type DriveMenuItem } from "@/components/drive/DrivePieces";
@@ -75,7 +81,7 @@ import { effectiveDataSaver, connectionHints } from "@/lib/dataSaver";
 import { useAppearance } from "@/store/appearance";
 import { toast, useApp } from "@/store/app";
 import { cn } from "@/lib/utils";
-import { createShare, fmtBytes, fmtDuration, listShares, listVault, removeVault, setVaultTrashed, shareLink, trashSupported, updateVault, VAULT_UNLIMITED_BYTES, vaultUsageFull, type VaultFile, type VaultShare } from "@/lib/protect";
+import { createShare, fmtBytes, fmtDuration, listShares, listVault, removeVault, setVaultTrashed, shareLink, trashSupported, updateVault, uploadVault, vaultUrl, VAULT_UNLIMITED_BYTES, vaultUsageFull, type VaultFile, type VaultShare } from "@/lib/protect";
 import { baseName, breadcrumbs, childFolders, cleanFolder, filesIn, folderBytes, isLossless, joinPath, matchDriveFile, parseStreamUrl, playableKind, sameFolder, type DriveFilter } from "@/lib/driveFolders";
 import { dedupeName } from "@/lib/uploadQueue";
 import { planRootSort, routeUploadFolder, type SortMove } from "@/lib/driveAutoSort";
@@ -87,19 +93,30 @@ import { EMAIL_ATTACH_MAX_BYTES, deliveryModeFor, validateEmail, type EmailCopyE
 import { DriveEmailSetupPending, emailHistoryFor, recordEmailCopy, sendEmailCopy } from "@/lib/driveEmailClient";
 import { ShareDialog } from "@/components/protect/Vault";
 import { DrivePlayer, type PlayItem } from "./DrivePlayer";
+import {
+  BulkRenameSheet, CsvSheet, FileDetailsExtras, FolderShareSheet, FolderStyleSheet, FolderTreeNav,
+  HomeShelves, ImageEditorSheet, LyricsEditSheet, MetadataEditSheet, MoreTab, OrganizeRulesSheet,
+  RequestFilesSheet, SmartChips, TemplatesSheet, TextEditSheet, VersionsPanel, ZipSheet,
+  extractAudioToDrive, makeWatermarkedCopy,
+} from "@/components/drive/DriveMega";
+import {
+  folderGradient, isVersionFile, loadFolderStyles, loadOrganizeRules, loadPins, organizeFolderFor,
+  savePins, smartCollectionFiles, togglePin as togglePinInList, versionsOf, versionsToPrune,
+  versionFolderFor, type FolderStyle, type SmartId,
+} from "@/lib/driveMega";
 
 const input = "w-full rounded-xl bg-menu px-3 py-2.5 text-sm outline-none ring-1 ring-black/20 placeholder:text-sub focus:ring-accent";
 const btn = "rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-50";
 const primary = `${btn} bg-accent text-white`;
 const quiet = `${btn} bg-hover`;
 
-type Tab = "files" | "transfers" | "offline" | "stream" | "sync" | "activity" | "shares" | "insights" | "trash";
+type Tab = "files" | "transfers" | "offline" | "stream" | "sync" | "activity" | "shares" | "insights" | "trash" | "more";
 type Sort = DriveSortKey;
 /** Vibely filter pills (1.68.0): the DriveFilter kinds plus two global views. */
 type Pill = DriveFilter | "folders" | "shared" | "docs";
 
 /** Everything a Vibely folder card needs, computed over the folder's subtree. */
-type FolderInfo = { name: string; path: string; count: number; bytes: number; durationMs: number; coverFile: VaultFile | null; audios: VaultFile[] };
+type FolderInfo = { name: string; path: string; count: number; bytes: number; durationMs: number; coverFile: VaultFile | null; audios: VaultFile[]; style?: FolderStyle };
 
 function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
@@ -155,9 +172,18 @@ async function readDropped(dt: DataTransfer, base: string): Promise<{ file: File
  */
 function FolderCard({ info, coverSidecar, onOpen, onPlay, onMenu, dropActive, onDragOver, onDragLeave, onDrop }: { info: FolderInfo; coverSidecar?: VaultFile | null; onOpen: () => void; onPlay: () => void; onMenu: (anchor: HTMLElement) => void; dropActive?: boolean; onDragOver?: () => void; onDragLeave?: () => void; onDrop?: (fileId: string) => void }) {
   const cover = info.coverFile;
+  const FolderGlyph =
+    info.style?.icon === "music" ? Music2
+    : info.style?.icon === "image" ? ImageIcon
+    : info.style?.icon === "video" ? FileVideo
+    : info.style?.icon === "doc" ? FileText
+    : info.style?.icon === "star" ? Star
+    : info.style?.icon === "briefcase" ? Briefcase
+    : info.style?.icon === "archive" ? Archive
+    : Folder;
   const gradient = (
-    <span className="grid size-full place-items-center bg-gradient-to-br from-[#7c5cff]/45 via-[#241447]/70 to-black">
-      <Folder className="size-12 text-white/70" />
+    <span className="grid size-full place-items-center" style={{ background: folderGradient(info.style) }}>
+      <FolderGlyph className="size-12 text-white/70" />
     </span>
   );
   return (
@@ -250,6 +276,30 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     }
   });
   const [made, setMade] = useState<string[]>([]);
+  // ---- Drive ×50 (v1.72.0) state ----
+  const [folderStyles, setFolderStyles] = useState<Record<string, FolderStyle>>(() => loadFolderStyles());
+  const refreshFolderStyles = useCallback(() => setFolderStyles(loadFolderStyles()), []);
+  const [smart, setSmart] = useState<SmartId | null>(null);
+  const [pins, setPins] = useState<string[]>(() => loadPins());
+  const togglePinFile = (f: VaultFile) =>
+    setPins((prev) => {
+      const next = togglePinInList(prev, f.id);
+      savePins(next);
+      toast(next.includes(f.id) ? "Pinned to Drive Home" : "Unpinned", "success");
+      return next;
+    });
+  const [styleFor, setStyleFor] = useState<string | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [renameFor, setRenameFor] = useState<VaultFile[] | null>(null);
+  const [lyricsFor, setLyricsFor] = useState<VaultFile | null>(null);
+  const [metaFor, setMetaFor] = useState<VaultFile | null>(null);
+  const [textFor, setTextFor] = useState<VaultFile | null>(null);
+  const [csvFor, setCsvFor] = useState<VaultFile | null>(null);
+  const [zipFor, setZipFor] = useState<VaultFile | null>(null);
+  const [imgEditFor, setImgEditFor] = useState<VaultFile | null>(null);
+  const [folderShareFor, setFolderShareFor] = useState<FolderInfo | null>(null);
+  const [requestOpen, setRequestOpen] = useState(false);
   // Auto-sort (1.56.0): loose files added at the Drive root are filed by
   // type (Music / Stems / Photos / Media / Docs). Shared with Studio Drive;
   // since 1.58.0 it lives in the Drive settings store.
@@ -258,6 +308,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const [play, setPlay] = useState<PlayItem | null>(null);
   const [shareFor, setShareFor] = useState<VaultFile | null>(null);
   const [shares, setShares] = useState<VaultShare[]>([]);
+  const [allShares, setAllShares] = useState<VaultShare[]>([]);
   const [editFor, setEditFor] = useState<VaultFile | null>(null);
   const [emailFor, setEmailFor] = useState<VaultFile | null>(null);
   const [delFor, setDelFor] = useState<VaultFile | null>(null);
@@ -283,6 +334,9 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     // Private Vault blobs (1.69.0) live in the hidden ".vault" folder — kept
     // out of the normal lists, surfaced only inside the Vault sheet.
     setVaultRows(f.filter((x) => cleanFolder(x.folder) === ".vault"));
+    // Archived versions (v1.72.0) live under ".versions/<fileId>" — hidden
+    // from lists, surfaced only in a file's Versions panel.
+    setVersionRows(f.filter((x) => isVersionFile(x)));
     setFiles(f.filter((x) => !isHiddenDriveFile(x)));
     setUsage(u);
   }, []);
@@ -293,6 +347,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const loadSharedIds = useCallback(async () => {
     const sh = await listShares();
     setSharedIds(new Set(sh.filter((x) => !x.revoked).map((x) => x.file_id)));
+    setAllShares(sh);
   }, []);
   useEffect(() => {
     if (userId) void loadSharedIds();
@@ -312,6 +367,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [moveTarget, setMoveTarget] = useState<{ files: VaultFile[] } | { folderPath: string } | null>(null);
   const [vaultRows, setVaultRows] = useState<VaultFile[]>([]);
+  const [versionRows, setVersionRows] = useState<VaultFile[]>([]);
   const [vaultOpen, setVaultOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [bulkLinks, setBulkLinks] = useState<string[] | null>(null);
@@ -343,8 +399,12 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
 
   const upload = (list: { file: File; folder: string }[], dupMode: "ask" | "keep" | "replace" | "skip" = "ask") => {
     // Resolve destinations first so duplicates can be detected honestly.
+    // Custom organize rules (v1.72.0) run ahead of auto-sort for uploads
+    // aimed at the root; uploads aimed at a specific folder stay put.
+    const orgRules = loadOrganizeRules();
     const routed = list.map(({ file, folder }) => {
-      const dest = routeUploadFolder({ name: file.name, mime: file.type }, { targetFolder: folder || settings.defaultFolder, autoSort });
+      const routedDest = routeUploadFolder({ name: file.name, mime: file.type }, { targetFolder: folder || settings.defaultFolder, autoSort });
+      const dest = cleanFolder(folder) === "" ? (organizeFolderFor(file.name, orgRules) ?? routedDest) : routedDest;
       return { file, folder, dest, clean: cleanFolder(dest) };
     });
     const dups = routed
@@ -357,7 +417,8 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     const dupKeys = new Set(dups.map((d) => d.key));
     const effective = dupMode === "skip" ? routed.filter((r) => !dupKeys.has(`${r.clean}::${r.file.name}`)) : routed;
     if (dupMode === "replace" && dups.length) {
-      void Promise.all(dups.map((d) => removeVault(d.existing))).then(() => void load());
+      // Replace archives the old copy as a restorable version first (v1.72.0).
+      void Promise.all(dups.map((d) => archiveVersionOf(d.existing, versionRows))).then(() => void load());
     }
     // duplicate names in the target folder (or earlier in this batch) get a (1) suffix
     const takenByFolder = new Map<string, Set<string>>();
@@ -385,6 +446,22 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
       toast(`${n} file${n > 1 ? "s" : ""} added to the upload queue`, "success");
       setTab("transfers");
     }
+  };
+
+  /** Archive a file's current bytes as a restorable version, then remove the original (v1.72.0). */
+  const archiveVersionOf = async (existing: VaultFile, all: VaultFile[]) => {
+    try {
+      const url = await vaultUrl(existing);
+      if (url) {
+        const blob = await (await fetch(url)).blob();
+        for (const old of versionsToPrune(versionsOf(all, existing.id))) await removeVault(old);
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        await uploadVault(new File([blob], `${stamp} — ${existing.name}`, { type: existing.mime || "application/octet-stream" }), versionFolderFor(existing.id));
+      }
+    } catch {
+      /* archiving is best-effort; the replace still proceeds */
+    }
+    await removeVault(existing);
   };
 
   /** Delete for good (cover sidecar + offline copy go too). */
@@ -502,7 +579,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const folders = useMemo(() => childFolders(files ?? [], path, made), [files, path, made]);
   const here = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const globalScope = !!s || pill === "starred" || pill === "shared" || pill === "folders";
+    const globalScope = !!s || pill === "starred" || pill === "shared" || pill === "folders" || !!smart;
     let base = globalScope ? (files ?? []).filter((f) => `${f.name} ${f.title ?? ""} ${f.folder}`.toLowerCase().includes(s)) : filesIn(files ?? [], path);
     if (pill === "shared") base = base.filter((f) => sharedIds.has(f.id));
     let matched = base.filter((f) => {
@@ -515,8 +592,10 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     });
     // Search facets (1.69.0): type / size / date narrowing on top of the text match.
     if (s) matched = searchDriveFiles(matched, "", facets);
+    // Smart collections (v1.72.0): a global view over the whole Drive.
+    if (smart) matched = smartCollectionFiles(matched, smart);
     return sortDriveFiles(matched, sort);
-  }, [files, path, q, sort, filter, pill, sharedIds, stars, facets]);
+  }, [files, path, q, sort, filter, pill, sharedIds, stars, facets, smart]);
   // Desktop keyboard shortcuts (1.69.0): files tab only, never while typing.
   useEffect(() => {
     if (tab !== "files") return;
@@ -610,6 +689,51 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     ];
     if (playableKind(f.name, f.mime) === "audio")
       items.push({ icon: <ImagePlus className="size-4" />, label: coverMap.has(f.id) ? "Cover art…" : "Add cover art…", onClick: () => setDetailsFor(f) });
+    // ---- Drive ×50 (v1.72.0) menu additions ----
+    items.push({
+      icon: <Pin className={cn("size-4", pins.includes(f.id) && "fill-current text-accent")} />,
+      label: pins.includes(f.id) ? "Unpin from Home" : "Pin to Home",
+      onClick: () => togglePinFile(f),
+    });
+    const kind50 = playableKind(f.name, f.mime);
+    if (kind50 === "audio") {
+      items.push({ icon: <FileText className="size-4" />, label: "Lyrics editor…", onClick: () => setLyricsFor(f) });
+      items.push({ icon: <FileAudio className="size-4" />, label: "Metadata editor…", onClick: () => setMetaFor(f) });
+    }
+    if (kind50 === "image") {
+      items.push({ icon: <ImageIcon className="size-4" />, label: "Edit image / convert…", onClick: () => setImgEditFor(f) });
+      items.push({
+        icon: <Share2 className="size-4" />,
+        label: "Share watermarked copy…",
+        onClick: () => {
+          toast("Preparing the watermarked copy…", "info");
+          void makeWatermarkedCopy(f)
+            .then((copy) => {
+              void load();
+              void openShare(copy);
+            })
+            .catch((e) => toast((e as Error).message || "Could not make the watermarked copy", "error"));
+        },
+      });
+    }
+    if (kind50 === "video")
+      items.push({
+        icon: <FileAudio className="size-4" />,
+        label: "Extract audio to Drive",
+        onClick: () => {
+          toast("Extracting audio — this can take a moment…", "info");
+          void extractAudioToDrive(f)
+            .then(() => {
+              toast("Audio track saved to Drive", "success");
+              void load();
+            })
+            .catch((e) => toast((e as Error).message || "Could not extract the audio", "error"));
+        },
+      });
+    if (/\.txt$|\.md$/i.test(f.name)) items.push({ icon: <FileText className="size-4" />, label: "Edit text…", onClick: () => setTextFor(f) });
+    if (/\.csv$/i.test(f.name)) items.push({ icon: <FileText className="size-4" />, label: "View as table…", onClick: () => setCsvFor(f) });
+    if (/\.zip$/i.test(f.name)) items.push({ icon: <Archive className="size-4" />, label: "View contents…", onClick: () => setZipFor(f) });
+    items.push({ icon: <Pencil className="size-4" />, label: "Bulk rename…", onClick: () => setRenameFor([f]) });
     items.push({
       icon: <Trash2 className="size-4" />,
       label: trashOk ? "Move to trash" : "Delete",
@@ -638,7 +762,9 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
         return fo === d.path || fo.startsWith(`${d.path}/`);
       });
       const audios = sub.filter((f) => playableKind(f.name, f.mime) === "audio").sort((a, b) => (a.title || a.name).localeCompare(b.title || b.name, undefined, { numeric: true }));
-      const coverFile = sub.find((f) => playableKind(f.name, f.mime) === "image") ?? audios[0] ?? sub[0] ?? null;
+      const style = folderStyles[cleanFolder(d.path)];
+      const styledCover = style?.coverFileId ? sub.find((f) => f.id === style.coverFileId) : undefined;
+      const coverFile = styledCover ?? sub.find((f) => playableKind(f.name, f.mime) === "image") ?? audios[0] ?? sub[0] ?? null;
       return {
         name: d.name,
         path: d.path,
@@ -647,14 +773,28 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
         durationMs: sub.reduce((n, f) => n + (f.duration_ms ?? 0), 0),
         coverFile,
         audios,
+        style,
       };
     },
-    [files],
+    [files, folderStyles],
   );
   const folderInfos = useMemo(() => folders.map(infoFor), [folders, infoFor]);
   const allFolderInfos = useMemo(() => childFolders(files ?? [], "", made).map(infoFor), [files, made, infoFor]);
+  /** Every folder path at any depth (made folders + file folder ancestors) — feeds the folder tree (v1.72.0). */
+  const allFolderPaths = useMemo(() => {
+    const set = new Set<string>(made.map((p) => cleanFolder(p)).filter(Boolean));
+    for (const f of files ?? []) {
+      let p = cleanFolder(f.folder);
+      while (p) {
+        set.add(p);
+        const i = p.lastIndexOf("/");
+        p = i > 0 ? p.slice(0, i) : "";
+      }
+    }
+    return [...set].sort();
+  }, [files, made]);
   const visibleFolderInfos = pill === "folders" ? allFolderInfos : folderInfos;
-  const showFolders = files !== null && !q.trim() && (pill === "all" || pill === "folders") && visibleFolderInfos.length > 0;
+  const showFolders = files !== null && !q.trim() && !smart && (pill === "all" || pill === "folders") && visibleFolderInfos.length > 0;
   const [folderMenu, setFolderMenu] = useState<{ info: FolderInfo; anchor: HTMLElement } | null>(null);
   const folderMenuItems = (info: FolderInfo): DriveMenuItem[] => {
     const items: DriveMenuItem[] = [{ icon: <Folder className="size-4" />, label: "Open", onClick: () => (setPath(info.path), setPill("all")) }];
@@ -670,6 +810,29 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
       },
     });
     items.push({ icon: <FolderInput className="size-4" />, label: "Move folder…", onClick: () => setMoveTarget({ folderPath: info.path }) });
+    // ---- Drive ×50 (v1.72.0) folder actions ----
+    items.push({ icon: <Palette className="size-4" />, label: "Folder style…", onClick: () => setStyleFor(info.path) });
+    items.push({ icon: <Share2 className="size-4" />, label: "Share folder…", onClick: () => setFolderShareFor(info) });
+    items.push({
+      icon: <Download className="size-4" />,
+      label: "Download folder",
+      onClick: () => {
+        const sub = (files ?? []).filter((f) => {
+          const fo = cleanFolder(f.folder);
+          return fo === info.path || fo.startsWith(`${info.path}/`);
+        });
+        toast(`Downloading ${sub.length} file${sub.length === 1 ? "" : "s"} one by one — Drive has no zip bundling, so keep this tab open`, "info");
+        void (async () => {
+          const { downloadVaultFile } = await import("@/lib/protect");
+          for (const f of sub) await downloadVaultFile(f);
+        })();
+      },
+    });
+    items.push({
+      icon: <Pencil className="size-4" />,
+      label: "Bulk rename in folder…",
+      onClick: () => setRenameFor((files ?? []).filter((f) => cleanFolder(f.folder) === cleanFolder(info.path))),
+    });
     return items;
   };
   const currentFolderInfo = useMemo(() => {
@@ -799,6 +962,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
               ["activity", "Activity"],
               ["shares", "Shared by me"],
               ["insights", "Insights"],
+              ["more", "More"],
               ["trash", "Trash"],
               ["stream", "Stream a link"],
               ["sync", "Folder sync"],
@@ -811,8 +975,10 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
         </nav>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
-        <div className={cn("mx-auto max-w-3xl space-y-3", tab === "files" && "pb-20")}>
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5" data-drive-scroll>
+        <div className={cn("mx-auto space-y-3", tab === "files" ? "flex max-w-5xl items-start gap-4 pb-20 max-lg:block" : "max-w-3xl")}>
+          {tab === "files" && <FolderTreeNav folders={allFolderPaths} path={path} onGo={(p) => (setPath(p), setPill("all"), setSmart(null))} />}
+          <div className={cn(tab === "files" && "min-w-0 flex-1 space-y-3")}>
           {tab === "files" && (
             <>
               <div className="flex flex-wrap items-center gap-2">
@@ -969,6 +1135,14 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                 ))}
               </div>
 
+              <SmartChips
+                active={smart}
+                onPick={(id) => {
+                  setSmart((cur) => (cur === id ? null : id));
+                  if (id) setPill("all");
+                }}
+              />
+
               <div className="flex flex-wrap items-center gap-1 text-sm" aria-label="Folder path">
                 <button onClick={() => (setPath(""), setQ(""))} className={cn("rounded-full px-2.5 py-1 font-semibold", !path ? "bg-hover" : "text-sub hover:bg-hover")}>
                   Drive
@@ -1016,6 +1190,8 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                   </div>
                 </div>
               )}
+
+              {!path && !q.trim() && pill === "all" && !smart && files !== null && <HomeShelves files={files ?? []} pins={pins} onOpen={openFile} />}
 
               {!path && !q.trim() && pill === "all" && files !== null && (
                 <>
@@ -1222,7 +1398,9 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
           {tab === "activity" && <ActivityTab files={files ?? []} />}
           {tab === "shares" && <SharesTab files={files ?? []} onChanged={() => void loadSharedIds()} />}
           {tab === "insights" && <InsightsTab files={files ?? []} onOpen={openFile} onDetails={(f) => setDetailsFor(f)} onDelete={(f) => void doDelete(f)} />}
+          {tab === "more" && <MoreTab files={files ?? []} shares={allShares} usedBytes={usage.used} onOpen={openFile} onDelete={(f) => void doDelete(f)} onChanged={() => void load()} />}
           {tab === "trash" && <TrashTab onChanged={() => void load()} />}
+          </div>
         </div>
       </div>
 
@@ -1253,6 +1431,9 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
               { icon: <FolderPlus className="size-5" />, label: "New Folder", sub: path ? `Inside ${path}` : "At the Drive root", run: () => setNewFolder("") },
               { icon: <Upload className="size-5" />, label: "Upload Files", sub: "Photos, music, documents — anything", run: () => pick.current?.click() },
               { icon: <FolderSync className="size-5" />, label: "Upload Folder", sub: "Keep its folder structure", run: () => pickDir.current?.click() },
+              { icon: <LayoutGrid className="size-5" />, label: "New Folder from Template", sub: "Music project, photo set or docs pack, pre-structured", run: () => setTemplatesOpen(true) },
+              { icon: <Wand2 className="size-5" />, label: "Auto-Organize Rules", sub: "File uploads by extension or keyword automatically", run: () => setRulesOpen(true) },
+              { icon: <Mail className="size-5" />, label: "Request Files", sub: "A ready-to-send message asking someone to send you files", run: () => setRequestOpen(true) },
               { icon: <Link2 className="size-5" />, label: "Stream a Link", sub: "Play a direct media URL", run: () => setTab("stream") },
             ] as { icon: React.ReactNode; label: string; sub: string; run: () => void }[]
           ).map((row) => (
@@ -1295,6 +1476,8 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
       {play && <DrivePlayer key={play.kind === "file" ? play.f.id : play.url} onSavedCopy={() => void load()} item={play} list={playQueue.length ? playQueue : queue} onPick={pickFromPlayer} onClose={() => setPlay(null)} onShare={(f) => void openShare(f)} coverUrl={playCover} allFiles={files ?? []} />}
       {detailsFor && (
         <DriveDetailsSheet f={detailsFor} cover={coverMap.get(detailsFor.id)} onClose={() => setDetailsFor(null)}>
+          <FileDetailsExtras f={detailsFor} shares={allShares.filter((s) => s.file_id === detailsFor.id)} />
+          <VersionsPanel f={detailsFor} files={versionRows} onChanged={() => void load()} />
           <div className="mt-5 flex flex-wrap gap-2">
             <button onClick={() => { setDetailsFor(null); openFile(detailsFor); }} className="rounded-full bg-accent px-4 py-2 text-xs font-bold text-white">
               Open / play
@@ -1447,10 +1630,51 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
             setVaultOpen(false);
             setPlay({ kind: "url", url, name, media });
           }}
+          onShareCopy={(copy) => {
+            setVaultOpen(false);
+            void openShare(copy);
+          }}
         />
       )}
 
       {shortcutsOpen && <ShortcutsSheet onClose={() => setShortcutsOpen(false)} />}
+
+      {/* ---- Drive ×50 (v1.72.0) sheets ---- */}
+      {styleFor !== null && (
+        <FolderStyleSheet
+          path={styleFor}
+          files={(files ?? []).filter((f) => {
+            const fo = cleanFolder(f.folder);
+            return fo === cleanFolder(styleFor) || fo.startsWith(`${cleanFolder(styleFor)}/`);
+          })}
+          onClose={() => setStyleFor(null)}
+          onChanged={() => {
+            refreshFolderStyles();
+            setStyleFor(null);
+          }}
+        />
+      )}
+      {rulesOpen && <OrganizeRulesSheet onClose={() => setRulesOpen(false)} />}
+      {templatesOpen && (
+        <TemplatesSheet
+          base={path}
+          onClose={() => setTemplatesOpen(false)}
+          onCreate={(paths) => {
+            setMade((m) => [...m, ...paths.filter((p) => !m.includes(p))]);
+            setTemplatesOpen(false);
+            if (paths[0]) setPath(paths[0]);
+          }}
+        />
+      )}
+      {renameFor && <BulkRenameSheet files={renameFor} onClose={() => setRenameFor(null)} onChanged={() => { setRenameFor(null); void load(); }} />}
+      {lyricsFor && <LyricsEditSheet f={lyricsFor} files={files ?? []} onClose={() => setLyricsFor(null)} onChanged={() => { setLyricsFor(null); void load(); }} />}
+      {metaFor && <MetadataEditSheet f={metaFor} onClose={() => setMetaFor(null)} onChanged={() => { setMetaFor(null); void load(); }} />}
+      {textFor && <TextEditSheet f={textFor} onClose={() => setTextFor(null)} onChanged={() => { setTextFor(null); void load(); }} />}
+      {csvFor && <CsvSheet f={csvFor} onClose={() => setCsvFor(null)} />}
+      {zipFor && <ZipSheet f={zipFor} onClose={() => setZipFor(null)} />}
+      {imgEditFor && <ImageEditorSheet f={imgEditFor} onClose={() => setImgEditFor(null)} onChanged={() => { setImgEditFor(null); void load(); }} />}
+      {folderShareFor && <FolderShareSheet info={folderShareFor} files={files ?? []} onClose={() => setFolderShareFor(null)} />}
+      {requestOpen && <RequestFilesSheet folders={allFolderPaths} onClose={() => setRequestOpen(false)} />}
 
       {bulkLinks && (
         <Sheet title="Share links created" onClose={() => setBulkLinks(null)}>

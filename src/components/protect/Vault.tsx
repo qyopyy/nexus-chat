@@ -1379,6 +1379,9 @@ export function ShareDialog({ f, shares, onClose, onChange }: { f: VaultFile; sh
             <label className="block">
               <span className="mb-1 block text-xs text-sub">Max downloads (empty = unlimited)</span>
               <input value={max} onChange={(e) => setMax(e.target.value.replace(/\D/g, "").slice(0, 5))} inputMode="numeric" className="w-full rounded-lg border border-line bg-transparent px-3 py-2 outline-none focus:border-accent" />
+              <button type="button" onClick={() => setMax("1")} className={cn("mt-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold", max === "1" ? "bg-accent text-white" : "bg-hover hover:bg-active")}>
+                One-time link — dies after the first download
+              </button>
             </label>
             <label className="block">
               <span className="mb-1 block text-xs text-sub">Password (optional)</span>
