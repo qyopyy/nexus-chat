@@ -3,7 +3,7 @@
 import { usePrefs } from "@/lib/prefs";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { Bold, Camera, FileText, Mic, Paperclip, Pencil, Reply, SendHorizontal, Smile, Sparkles, Strikethrough, Timer, Type, Underline, Wand2, X } from "lucide-react";
+import { Bold, Camera, Code, FileText, Italic, Link2, Mic, Paperclip, Pencil, Reply, SendHorizontal, Smile, Sparkles, SquareCode, Strikethrough, TextQuote, Timer, Type, Underline, Wand2, X } from "lucide-react";
 import { useApp, conversationTitle, toast } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { TTL_OPTIONS, runBotCommand, sendMessage, setTtl, type SendMode } from "@/lib/data";
@@ -24,7 +24,8 @@ import { ComposerPlus } from "./Extras";
 import { DictateButton, ScheduledBar } from "./ScheduleMessage";
 import { cameraPreset } from "@/lib/cameraPreset";
 import AttachEditor, { shouldOpenAttachEditor } from "./AttachEditor";
-import { FORMAT_COLORS, VANISH_PICKS, wrapSelection } from "@/lib/chatFormat";
+import { FORMAT_COLORS, FORMAT_HINT, VANISH_PICKS, wrapSelection } from "@/lib/chatFormat";
+import { applyLinePrefix, insertLinkMarkup, wrapCodeBlock, type EditResult } from "@/lib/chatMarkup";
 import { charCountLabel, composerPlaceholder, editingEscape, extraFilesNote, firstDroppedFile, limitTone, overLimit, safeDraft, trimDraft } from "@/lib/hundred";
 import { QUICK_KEY, insertPhrase, loadQuickReplies, nextQuickReplies } from "@/lib/quickReplies";
 import { useCarMode } from "@/lib/useCarMode";
@@ -298,12 +299,33 @@ export default function Composer({
     const start = el?.selectionStart ?? text.length;
     const end = el?.selectionEnd ?? text.length;
     const next = wrapSelection(text, start, end, open, close);
+    applyEdit({ text: next.text, selStart: next.cursor, selEnd: next.cursor });
+  }
+
+  /** Apply a chatMarkup edit result (link insert, quote prefix, code fence…) and restore the selection */
+  function applyEdit(next: EditResult) {
+    const el = area.current;
     setText(next.text);
     requestAnimationFrame(() => {
       el?.focus();
-      el?.setSelectionRange(next.cursor, next.cursor);
+      el?.setSelectionRange(next.selStart, next.selEnd);
     });
     haptic.select();
+  }
+
+  function applyLink() {
+    const el = area.current;
+    applyEdit(insertLinkMarkup(text, el?.selectionStart ?? text.length, el?.selectionEnd ?? text.length));
+  }
+
+  function applyQuote() {
+    const el = area.current;
+    applyEdit(applyLinePrefix(text, el?.selectionStart ?? text.length, el?.selectionEnd ?? text.length, "> "));
+  }
+
+  function applyCodeBlock() {
+    const el = area.current;
+    applyEdit(wrapCodeBlock(text, el?.selectionStart ?? text.length, el?.selectionEnd ?? text.length));
   }
 
   // ---------------------------------------------------------------- voice messages
@@ -551,13 +573,19 @@ export default function Composer({
               {fmtOpen && (
                 <div className="flex flex-wrap items-center gap-0.5 border-b border-white/[.06] px-1.5 pt-1.5 pb-1">
                   <FmtBtn title="Bold ** **" onClick={() => applyWrap("**", "**")}><Bold className="size-3.5" /></FmtBtn>
+                  <FmtBtn title="Italic * *" onClick={() => applyWrap("*", "*")}><Italic className="size-3.5" /></FmtBtn>
                   <FmtBtn title="Underline __ __" onClick={() => applyWrap("__", "__")}><Underline className="size-3.5" /></FmtBtn>
                   <FmtBtn title="Strike ~~ ~~" onClick={() => applyWrap("~~", "~~")}><Strikethrough className="size-3.5" /></FmtBtn>
                   <FmtBtn title="Spoiler || ||" onClick={() => applyWrap("||", "||")}><span className="text-[11px] font-black">||</span></FmtBtn>
+                  <FmtBtn title="Code ` `" onClick={() => applyWrap("`", "`")}><Code className="size-3.5" /></FmtBtn>
+                  <FmtBtn title="Code block ``` ```" onClick={applyCodeBlock}><SquareCode className="size-3.5" /></FmtBtn>
+                  <FmtBtn title="Quote >" onClick={applyQuote}><TextQuote className="size-3.5" /></FmtBtn>
+                  <FmtBtn title="Link [text](url)" onClick={applyLink}><Link2 className="size-3.5" /></FmtBtn>
                   <FmtBtn title="Color" onClick={() => setColorOpen(true)}><span className="size-3.5 rounded-full bg-[linear-gradient(135deg,#ef4444,#3b82f6,#22c55e)]" /></FmtBtn>
                   <FmtBtn title="Rainbow" onClick={() => applyWrap("{rainbow}", "{/rainbow}")}><span className="text-[11px] font-black">🌈</span></FmtBtn>
                   <FmtBtn title="Vanish selection" onClick={() => setVanishOpen(true)}><Timer className="size-3.5" /></FmtBtn>
                   <FmtBtn title="Ghost" onClick={() => applyWrap("{ghost}", "{/ghost}")}><span className="text-[11px] opacity-50">Aa</span></FmtBtn>
+                  <span className="w-full px-1 pt-0.5 pb-1 text-[11px] text-sub/80">{FORMAT_HINT}</span>
                 </div>
               )}
               <div className="flex min-h-11 min-w-0 flex-1 items-end pr-1">
@@ -614,6 +642,11 @@ export default function Composer({
                     if (mod && e.key.toLowerCase() === "b") {
                       e.preventDefault();
                       applyWrap("**", "**");
+                      return;
+                    }
+                    if (mod && e.key.toLowerCase() === "i") {
+                      e.preventDefault();
+                      applyWrap("*", "*");
                       return;
                     }
                     if (mod && e.key.toLowerCase() === "u") {

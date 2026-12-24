@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.78.0",
+  version: "1.79.0",
   items: [
+    {
+      title: "Rich text in chat ✍️",
+      body: "Messages now speak markdown: **bold**, *italic*, __underline__, ~~strike~~, `code`, code blocks in triple backticks, > quotes and [links with labels](https://nexusproject.cc). The composer’s Format bar has buttons for all of it (plus Ctrl/Cmd+B and Ctrl/Cmd+I), and spoilers still hide until tapped. Everything renders safely in the app — formatting never carries raw HTML.",
+    },
+    {
+      title: "A real editor for edited messages 📝",
+      body: "Editing a message no longer opens a cramped one-line box: the editor grows with your text and carries the same formatting toolbar as the composer, a live character count, and a Preview toggle so you can see the formatted result before saving. Enter still saves, Shift+Enter still makes a new line, Esc still cancels.",
+    },
     {
       title: "Low Season — a story game, playable with your Party 🌙",
       body: "A brand-new original Nexus game: an episodic choice-and-consequence adventure. You're Noor, 17, in the off-season lake town of Alder Cove — your best friend Cass, two months of silence, and one last night in the Gull Pavilion before it's demolished at dawn. Choices are remembered, your hand-written journal fills as you play, hidden snapshots wait in the scenery, and once per episode you can take a Second Thought: glimpse where a hinge choice leads, then choose again. Two endings. Play it solo — or open it with your Nexus Party and the whole party votes on every choice (20 seconds, majority wins, the party leader breaks ties and drives). Sound is off by default; Episode 2, “Thaw”, is in the works.",

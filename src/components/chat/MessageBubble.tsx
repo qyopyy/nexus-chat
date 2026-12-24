@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Bookmark, Check, CheckCheck, Clock, Copy, Download, FileText, Flag, Forward, HardDrive, Languages, Link2, Lock, MessagesSquare, Pencil, Pin, Reply, SmilePlus, Sparkles, Trash2 } from "lucide-react";
+import { Bold, Bookmark, Check, CheckCheck, Clock, Code, Copy, Download, FileText, Flag, Forward, HardDrive, Italic, Languages, Link2, Lock, MessagesSquare, Pencil, Pin, Reply, SmilePlus, Sparkles, SquareCode, Strikethrough, TextQuote, Trash2, Underline } from "lucide-react";
 import { copyFailedMessage } from "@/lib/hundred";
 import { openReport } from "@/lib/adminTools";
 import { usePrefs } from "@/lib/prefs";
@@ -40,7 +40,8 @@ import CreationCard from "./CreationCard";
 import { useSignedUrl } from "@/lib/storage";
 import { downloadAttachment } from "@/lib/downloadAttachment";
 import { saveResultMessage } from "@/lib/saveFile";
-import { FormattedText } from "@/lib/chatFormat";
+import { FormattedText, wrapSelection } from "@/lib/chatFormat";
+import { applyLinePrefix, insertLinkMarkup, wrapCodeBlock, type EditResult } from "@/lib/chatMarkup";
 import { shortenUrlForDisplay } from "@/lib/linkDisplay";
 import { buildThreads, threadRootOf, type ThreadInfo } from "@/lib/threads";
 import RoleIconBadge from "@/components/ui/RoleIconBadge";
@@ -1012,8 +1013,24 @@ function ToolBtn({ children, label, onClick, danger }: { children: React.ReactNo
   );
 }
 
+function EditFmtBtn({ title, onApply, children }: { title: string; onApply: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onApply}
+      className="grid size-7 place-items-center rounded-md text-sub transition hover:bg-white/10 hover:text-txt active:scale-90"
+    >
+      {children}
+    </button>
+  );
+}
+
 function InlineEditor({ message }: { message: Message }) {
   const [value, setValue] = useState(message.content);
+  const [preview, setPreview] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -1021,27 +1038,83 @@ function InlineEditor({ message }: { message: Message }) {
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
   }, []);
+  // auto-grow with the content (capped — the box scrolls past that)
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || preview) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
+  }, [value, preview]);
+  const applyEdit = (next: EditResult) => {
+    setValue(next.text);
+    requestAnimationFrame(() => {
+      const el = ref.current;
+      el?.focus();
+      el?.setSelectionRange(next.selStart, next.selEnd);
+    });
+  };
+  const selection = () => {
+    const el = ref.current;
+    return { s: el?.selectionStart ?? value.length, e: el?.selectionEnd ?? value.length };
+  };
+  const wrap = (open: string, close: string) => {
+    const { s, e } = selection();
+    const next = wrapSelection(value, s, e, open, close);
+    applyEdit({ text: next.text, selStart: next.cursor, selEnd: next.cursor });
+  };
   const save = () => {
     if (value.trim() && value !== message.content) void editMessage(message.id, value);
     else useChat.setState({ editingId: null });
   };
   return (
     <div className="min-w-[220px]">
-      <textarea
-        ref={ref}
-        value={value}
-        rows={Math.min(8, value.split("\n").length)}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
-            e.preventDefault();
-            save();
-          }
-          if (e.key === "Escape") useChat.setState({ editingId: null });
-        }}
-        className="w-full resize-none rounded-md bg-black/25 px-2 py-1 text-[16px] outline-none md:text-[15px]"
-      />
-      <div className="mt-1 flex items-center justify-end gap-3 text-[12px]">
+      <div className="mb-1 flex flex-wrap items-center gap-0.5">
+        <EditFmtBtn title="Bold ** **" onApply={() => wrap("**", "**")}><Bold className="size-3.5" /></EditFmtBtn>
+        <EditFmtBtn title="Italic * *" onApply={() => wrap("*", "*")}><Italic className="size-3.5" /></EditFmtBtn>
+        <EditFmtBtn title="Underline __ __" onApply={() => wrap("__", "__")}><Underline className="size-3.5" /></EditFmtBtn>
+        <EditFmtBtn title="Strike ~~ ~~" onApply={() => wrap("~~", "~~")}><Strikethrough className="size-3.5" /></EditFmtBtn>
+        <EditFmtBtn title="Code ` `" onApply={() => wrap("`", "`")}><Code className="size-3.5" /></EditFmtBtn>
+        <EditFmtBtn title="Code block ``` ```" onApply={() => { const { s, e } = selection(); applyEdit(wrapCodeBlock(value, s, e)); }}><SquareCode className="size-3.5" /></EditFmtBtn>
+        <EditFmtBtn title="Quote >" onApply={() => { const { s, e } = selection(); applyEdit(applyLinePrefix(value, s, e, "> ")); }}><TextQuote className="size-3.5" /></EditFmtBtn>
+        <EditFmtBtn title="Spoiler || ||" onApply={() => wrap("||", "||")}><span className="text-[11px] font-black">||</span></EditFmtBtn>
+        <EditFmtBtn title="Link [text](url)" onApply={() => { const { s, e } = selection(); applyEdit(insertLinkMarkup(value, s, e)); }}><Link2 className="size-3.5" /></EditFmtBtn>
+      </div>
+      {preview ? (
+        <div className="msg-text max-h-[240px] overflow-y-auto rounded-md bg-black/25 px-2 py-1.5 whitespace-pre-wrap">
+          {value.trim() ? <FormattedText text={value} createdAt={message.created_at} /> : <span className="opacity-50">Nothing to preview</span>}
+        </div>
+      ) : (
+        <textarea
+          ref={ref}
+          value={value}
+          rows={2}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            const mod = e.metaKey || e.ctrlKey;
+            if (mod && e.key.toLowerCase() === "b") {
+              e.preventDefault();
+              wrap("**", "**");
+              return;
+            }
+            if (mod && e.key.toLowerCase() === "i") {
+              e.preventDefault();
+              wrap("*", "*");
+              return;
+            }
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              save();
+            }
+            if (e.key === "Escape") useChat.setState({ editingId: null });
+          }}
+          className="max-h-[240px] w-full resize-none overflow-y-auto rounded-md bg-black/25 px-2 py-1 text-[16px] outline-none md:text-[15px]"
+        />
+      )}
+      <div className="mt-1 flex items-center gap-3 text-[12px]">
+        <span className="mr-auto tabular-nums opacity-60">{value.length.toLocaleString()} characters</span>
+        <button onClick={() => setPreview((v) => !v)} className="opacity-70 hover:opacity-100">
+          {preview ? "Edit" : "Preview"}
+        </button>
         <button onClick={() => useChat.setState({ editingId: null })} className="opacity-70">
           Cancel
         </button>
@@ -1049,6 +1122,7 @@ function InlineEditor({ message }: { message: Message }) {
           Save
         </button>
       </div>
+      <div className="mt-0.5 text-[11px] opacity-50">Enter to save · Shift+Enter for a new line · Esc to cancel</div>
     </div>
   );
 }
