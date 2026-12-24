@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.80.0",
+  version: "1.81.0",
   items: [
+    {
+      title: "Founder powers in the Admin Panel 🛡️",
+      body: "The Admin Panel gains a Founder tab (founder accounts only): search any member and manage their profile in one place — grant or revoke the blue verified checkmark, set their username or display name, and suspend an account for an hour, a day, a week or a month, or ban it outright. Timed suspensions lift themselves when they expire. The checkmark is the same blue badge everywhere — profiles, chat and NexusGram — and it is a badge granted by the Nexus founder, not an outside platform's verification.",
+    },
     {
       title: "Rich text in chat ✍️",
       body: "Messages now speak markdown: **bold**, *italic*, __underline__, ~~strike~~, `code`, code blocks in triple backticks, > quotes and [links with labels](https://nexusproject.cc). The composer’s Format bar has buttons for all of it (plus Ctrl/Cmd+B and Ctrl/Cmd+I), and spoilers still hide until tapped. Everything renders safely in the app — formatting never carries raw HTML.",
