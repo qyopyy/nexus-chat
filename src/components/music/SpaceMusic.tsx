@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Headphones, Pause, Play, Plus, Repeat, Shuffle, SkipBack, SkipForward, Trash2, Volume2 } from "lucide-react";
-import { useApp } from "@/store/app";
+import { Headphones, Link2, Music2, Pause, Play, Plus, Repeat, Shuffle, SkipBack, SkipForward, Trash2, Volume2 } from "lucide-react";
+import { toast, useApp } from "@/store/app";
+import { parseMusicLink, trackSource } from "@/lib/musicBot";
+import { queueMusicLink } from "@/lib/musicBotActions";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
 import {
@@ -40,6 +42,8 @@ export default function SpaceMusic({ spaceId }: { spaceId: string }) {
   const repeat = useSpaceMusic((s) => s.repeat);
   const [uploading, setUploading] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
+  const [link, setLink] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const [, force] = useState(0);
 
@@ -56,6 +60,21 @@ export default function SpaceMusic({ spaceId }: { spaceId: string }) {
   const enabled = space.music_enabled !== false;
   const isOwner = space.owner_id === me;
   const current = tracks.find((t) => t.id === player?.track_id);
+  const currentSource = current ? trackSource(current.url) : null;
+  const queueLink = async () => {
+    const parsed = parseMusicLink(link);
+    if (!parsed || linkBusy) return;
+    setLinkBusy(true);
+    try {
+      await queueMusicLink(spaceId, parsed.url);
+      setLink("");
+      setShowQueue(true);
+      toast("Music Bot queued it", "success");
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Music Bot couldn't queue that link.", "error");
+    }
+    setLinkBusy(false);
+  };
   const pos = listening ? progress : expectedPosition(player);
   const dur = listening ? duration : current?.duration ?? 0;
   const playing = !!player?.is_playing && !!current;
@@ -93,12 +112,16 @@ export default function SpaceMusic({ spaceId }: { spaceId: string }) {
                   <span className="eq" />
                 </span>
               ) : (
-                "♫"
+                <Music2 className="size-4" />
               )}
             </div>
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold">{current ? current.title : tracks.length ? "Nothing playing" : "Queue is empty"}</div>
-              <div className="truncate text-xs text-sub">{current ? current.artist ?? "Uploaded track" : "Upload audio to start a session"}</div>
+              <div className="truncate text-xs text-sub">
+                {current
+                  ? `${current.artist ?? "Uploaded track"}${currentSource ? ` · via Music Bot (${currentSource === "youtube" ? "YouTube" : "SoundCloud"})` : ""}`
+                  : "Upload audio to start a session"}
+              </div>
             </div>
             {player?.updated_by && current && (
               <span title="Last controlled by">
@@ -175,6 +198,11 @@ export default function SpaceMusic({ spaceId }: { spaceId: string }) {
                   <button onClick={() => playTrack(t.id)} className="min-w-0 flex-1 truncate text-left">
                     {t.title}
                     {t.artist && <span className="text-sub"> · {t.artist}</span>}
+                    {trackSource(t.url) && (
+                      <span className="ml-1.5 rounded-full bg-white/10 px-1.5 py-0.5 align-middle text-[9px] font-bold tracking-wide text-sub uppercase">
+                        {trackSource(t.url) === "youtube" ? "YouTube" : "SoundCloud"} · Bot
+                      </span>
+                    )}
                   </button>
                   {(t.added_by === me || isOwner) && (
                     <button onClick={() => void removeTrack(t.id)} className="text-sub opacity-60 hover:text-dnd md:opacity-0 md:group-hover:opacity-100" aria-label="Remove">
@@ -209,6 +237,32 @@ export default function SpaceMusic({ spaceId }: { spaceId: string }) {
           >
             <Plus className="size-3.5" /> {uploading ? "Uploading…" : "Add songs (private to this space)"}
           </button>
+          {/* Music Bot: paste a YouTube / SoundCloud link and it queues here */}
+          <div className="border-t border-white/5 px-2.5 py-2">
+            <div className="flex items-center gap-1.5">
+              <Link2 className="size-3.5 shrink-0 text-sub" />
+              <input
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void queueLink();
+                }}
+                placeholder="Paste a YouTube or SoundCloud link"
+                className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-faint"
+                aria-label="YouTube or SoundCloud link"
+              />
+              <button
+                onClick={() => void queueLink()}
+                disabled={linkBusy || !parseMusicLink(link)}
+                className="shrink-0 rounded-full bg-[#1DB954] px-3 py-1.5 text-xs font-bold text-black transition hover:brightness-110 disabled:opacity-40"
+              >
+                {linkBusy ? "Fetching…" : "Play"}
+              </button>
+            </div>
+            <p className="mt-1.5 text-[10px] leading-snug text-faint">
+              Music Bot queues it for everyone here. YouTube needs the server extractor switched on; SoundCloud uses your connected account and only tracks with downloads on.
+            </p>
+          </div>
         </div>
       )}
     </div>
@@ -217,7 +271,7 @@ export default function SpaceMusic({ spaceId }: { spaceId: string }) {
 
 function IconBtn({ children, onClick, label }: { children: React.ReactNode; onClick: () => void; label: string }) {
   return (
-    <button onClick={onClick} className="grid size-9 place-items-center rounded-full text-sub hover:bg-white/10 hover:text-txt active:scale-90" aria-label={label}>
+    <button onClick={onClick} className="grid size-10 place-items-center rounded-full text-sub hover:bg-white/10 hover:text-txt active:scale-90" aria-label={label}>
       {children}
     </button>
   );

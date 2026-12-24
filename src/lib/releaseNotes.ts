@@ -19,8 +19,24 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.85.0",
+  version: "1.86.0",
   items: [
+    {
+      title: "Music Bot: paste a link, hear it together 🎵",
+      body: "In any server channel, type /play with a YouTube or SoundCloud link — or long-press a message containing one and tap “Play in Listen Together”, or paste the link into the Listen Together panel. Music Bot resolves the audio and queues it in the shared Listen Together player so everyone tuned in hears it in sync. /np shows what's playing, /queue lists the queue, and /skip / /stop are there for whoever queued the track (and server admins). Honest limits, in the open: playback runs through Listen Together, not inside voice channels (calls are peer-to-peer, so there's nowhere for a bot to plug in); YouTube needs the server's extractor switched on; SoundCloud uses your own connected account and only plays tracks the artist enabled downloads for — the bot never rips streams.",
+    },
+    {
+      title: "One-letter usernames are here 🔤",
+      body: "Usernames can now be a single character — @a is a valid Nexus name. Every place that checks a name (sign-up, renaming, claiming an extra username, the founder rename tools) now agrees on 1–24 characters, with all the old protections untouched: a taken name is still taken, reserved names stay reserved, and the character rules are unchanged. One honest footnote: the very first 1-letter sign-up or rename also needs a small database update that's written and ready — until it's applied, the app shows the database's real answer instead of pretending it worked.",
+    },
+    {
+      title: "Sharper icons across the app ✨",
+      body: "The last emoji doing duty as interface icons have been replaced with the app's proper icon set: the music note in Listen Together, the people icon on the admin user directory, real check/cross marks in the admin checklists, the microphone placeholder on artist claims, paperclips on admin message attachments, headphones on the Drive player's empty cover art, and a proper map pin (with your ETA bubble) on Wump. The Listen Together transport buttons also got slightly larger touch targets. Your chat layout is exactly as it was — this pass only swapped the glyphs.",
+    },
+    {
+      title: "Listen Together shows where tracks came from 🏷️",
+      body: "Tracks the Music Bot queued now carry a small YouTube / SoundCloud badge in the queue, and the now-playing line says “via Music Bot” with the source — so it's always clear what a person added themselves and what the bot fetched.",
+    },
     {
       title: "Share & Link is rebuilt around your devices 📱",
       body: "The hub now opens with a live status strip — linked devices, how many are online right now, and how many drops are waiting — followed by a Your devices card with real battery readings (age-labelled when they're old, “—” when a device never reported) and one-tap Control. Fewer taps, no hunting: Drop, Phone Link and your AirPods all live on the one screen.",

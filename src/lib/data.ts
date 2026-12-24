@@ -528,8 +528,8 @@ export function openConversation(convId: string | null, spaceId: string | null) 
 
 // ------------------------------------------------------------------ bots
 /** slash commands (/help, /roll, /isrc …) — the matching bot replies in the chat */
-export async function runBotCommand(convId: string, text: string) {
-  const { data, error } = await supabase.functions.invoke("bots", { body: { action: "cmd", conversation_id: convId, text } });
+export async function runBotCommand(convId: string, text: string, action: "cmd" | "music-say" = "cmd", extra?: Record<string, unknown>) {
+  const { data, error } = await supabase.functions.invoke("bots", { body: { action, conversation_id: convId, text, ...extra } });
   if (error) toast("The bot couldn't answer right now", "error");
   return data as { ok: boolean } | null;
 }

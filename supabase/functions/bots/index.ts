@@ -350,6 +350,33 @@ async function tryCommunityCommand(conv: string, cmd: string, arg: string, userN
   return false;
 }
 
+// ------------------------------------------------- music bot announcements
+/**
+ * {action:"music-say", conversation_id, track_id} — the DJ bot announces a
+ * track the client just queued via /api/music/bot-queue. The text is built
+ * here from the track row (never from client-supplied text), and the track
+ * must belong to the conversation's own space, so this can't be used to
+ * make the bot say arbitrary things.
+ */
+async function musicSay(req: Request, b: any) {
+  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: u } = await admin.auth.getUser(jwt);
+  if (!u?.user) return json({ error: "Sign in first" }, 401);
+  const conv = String(b.conversation_id ?? "");
+  const trackId = String(b.track_id ?? "");
+  const asUser = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: `Bearer ${jwt}` } }, auth: { persistSession: false } });
+  const { data: member } = await asUser.rpc("is_conversation_member", { p_conv: conv });
+  if (!member) return json({ error: "Not in this chat" }, 403);
+  const { data: channel } = await admin.from("conversations").select("space_id").eq("id", conv).maybeSingle();
+  if (!channel?.space_id) return json({ error: "Music Bot plays in server channels" }, 400);
+  const { data: track } = await admin.from("space_tracks").select("id, title, artist, url, space_id").eq("id", trackId).maybeSingle();
+  if (!track || track.space_id !== channel.space_id) return json({ error: "Unknown track" }, 404);
+  const fileName = String(track.url ?? "").split("/").pop() ?? "";
+  const source = fileName.startsWith("bot-yt-") ? "YouTube" : fileName.startsWith("bot-sc-") ? "SoundCloud" : null;
+  await say(BOT.dj, conv, `🎵 Queued **${track.title}**${track.artist ? ` — ${track.artist}` : ""}${source ? ` (${source})` : ""} in Listen Together — tune in to hear it with everyone.`);
+  return json({ ok: true });
+}
+
 // ---------------------------------------------------------------- commands
 async function command(req: Request, b: any) {
   const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -386,7 +413,7 @@ async function command(req: Request, b: any) {
           "👋 Welcome — /welcome · /serverinfo",
           "⭐ Levels — /rank · /leaderboard",
           "📊 Poll — /poll Question | A | B",
-          "🎧 DJ — /nowplaying · /queue",
+          "🎧 DJ — /play <YouTube or SoundCloud link> · /np · /queue · /skip · /stop (Listen Together)",
           "🌐 Translate — /translate hu Hello",
           "Make your own bot in the Bots panel.",
         ].join("\n"),
@@ -772,7 +799,11 @@ async function command(req: Request, b: any) {
     case "/leaderboard":
     case "/poll":
     case "/nowplaying":
+    case "/np":
     case "/queue":
+    case "/skip":
+    case "/stop":
+    case "/play":
     case "/translate": {
       const { data: channel } = await admin.from("conversations").select("space_id").eq("id", conv).maybeSingle();
       const spaceId = channel?.space_id as string | null;
@@ -863,11 +894,60 @@ async function command(req: Request, b: any) {
         await say(BOT.poll, conv, `📊 ${question}\n[poll:${poll.id}]`);
         break;
       }
-      if (cmd.toLowerCase() === "/nowplaying" || cmd.toLowerCase() === "/queue") {
+      if (cmd.toLowerCase() === "/play") {
+        // A /play with a resolvable link is intercepted client-side and queued
+        // via /api/music/bot-queue before it ever reaches this function; what
+        // lands here is /play with no link (usage) or a link the client-side
+        // parser rejected (honest failure, never a fake queue).
+        const looksLink = /(youtube\.com|youtu\.be|soundcloud\.com)/i.test(arg);
+        await say(
+          BOT.dj,
+          conv,
+          looksLink
+            ? "🎧 I couldn't queue that one — paste a full YouTube or SoundCloud track link, or drop it in the link box in the Listen Together panel."
+            : "🎵 Usage: /play <YouTube or SoundCloud link> — Music Bot resolves it and queues it in Listen Together for everyone tuned in. You can also paste the link straight into the Listen Together panel.",
+        );
+        break;
+      }
+      if (cmd.toLowerCase() === "/skip" || cmd.toLowerCase() === "/stop") {
+        const { data: player } = await admin.from("space_player").select("track_id, is_playing, updated_by").eq("space_id", spaceId).maybeSingle();
+        const { data: tracks } = await admin.from("space_tracks").select("id, title, artist, added_by").eq("space_id", spaceId).is("removed_at", null).order("created_at");
+        const list = tracks ?? [];
+        const current = list.find((t) => t.id === player?.track_id);
+        if (!current) {
+          await say(BOT.dj, conv, "🎧 Nothing is playing in Listen Together right now.");
+          break;
+        }
+        // Playback control: whoever queued the track, whoever last controlled
+        // the player, or a server owner/admin.
+        const { data: myMember } = await admin.from("space_members").select("role").eq("space_id", spaceId).eq("user_id", u.user.id).maybeSingle();
+        const { data: spaceRow } = await admin.from("spaces").select("owner_id").eq("id", spaceId).maybeSingle();
+        const canControl =
+          current.added_by === u.user.id || player?.updated_by === u.user.id || myMember?.role === "owner" || myMember?.role === "admin" || spaceRow?.owner_id === u.user.id;
+        if (!canControl) {
+          await say(BOT.dj, conv, "🎧 Only the person who queued this track, whoever last controlled the player, or a server admin can skip or stop it.");
+          break;
+        }
+        if (cmd.toLowerCase() === "/stop") {
+          await admin.from("space_player").update({ track_id: null, is_playing: false, position: 0, updated_by: u.user.id, updated_at: new Date().toISOString() }).eq("space_id", spaceId);
+          await say(BOT.dj, conv, "⏹ Stopped. The queue is still here whenever you want it back on.");
+          break;
+        }
+        const idx = list.findIndex((t) => t.id === current.id);
+        const nxt = list[idx + 1];
+        if (!nxt) {
+          await say(BOT.dj, conv, "🎧 That's the end of the queue — /play a link to add more.");
+          break;
+        }
+        await admin.from("space_player").update({ track_id: nxt.id, is_playing: true, position: 0, updated_by: u.user.id, updated_at: new Date().toISOString() }).eq("space_id", spaceId);
+        await say(BOT.dj, conv, `⏭ Skipped to **${nxt.title}**${nxt.artist ? ` — ${nxt.artist}` : ""}`);
+        break;
+      }
+      if (cmd.toLowerCase() === "/nowplaying" || cmd.toLowerCase() === "/np" || cmd.toLowerCase() === "/queue") {
         const { data: player } = await admin.from("space_player").select("track_id, is_playing").eq("space_id", spaceId).maybeSingle();
         const { data: tracks } = await admin.from("space_tracks").select("id, title, artist").eq("space_id", spaceId).is("removed_at", null).order("created_at").limit(12);
         const current = (tracks ?? []).find((t) => t.id === player?.track_id);
-        if (cmd.toLowerCase() === "/nowplaying") {
+        if (cmd.toLowerCase() === "/nowplaying" || cmd.toLowerCase() === "/np") {
           await say(BOT.dj, conv, current ? `🎧 ${player?.is_playing ? "Playing" : "Paused"}: ${current.title}${current.artist ? ` — ${current.artist}` : ""}` : "Nothing is playing in Listen together.");
         } else {
           await say(BOT.dj, conv, (tracks ?? []).length ? `🎧 **Queue**\n${(tracks ?? []).map((t, i) => `${i + 1}. ${t.title}${t.artist ? ` — ${t.artist}` : ""}`).join("\n")}` : "The queue is empty.");
@@ -897,6 +977,7 @@ Deno.serve(async (req: Request) => {
     if (id && token) return await webhook(req, id, token);
     const b = await req.json().catch(() => ({}));
     if (b.action === "cmd") return await command(req, b);
+    if (b.action === "music-say") return await musicSay(req, b);
     return json({ error: "Unknown action" }, 400);
   } catch (e) {
     return json({ error: String((e as Error).message ?? e) }, 500);

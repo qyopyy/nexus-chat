@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, FileText, Gauge, ListMusic, Maximize2, Pause, Play, Printer, Repeat, Repeat1, Share2, Shuffle, SlidersHorizontal, Timer, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileText, Gauge, Headphones, ListMusic, Maximize2, Pause, Play, Printer, Repeat, Repeat1, Share2, Shuffle, SlidersHorizontal, Timer, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { fmtBytes, type VaultFile } from "@/lib/protect";
@@ -640,7 +640,7 @@ export function DrivePlayer({ item, list, onPick, onClose, onShare, onSavedCopy,
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={coverUrl} alt={`Cover art for ${name}`} className="mx-auto aspect-square w-full max-w-[300px] rounded-3xl object-cover shadow-2xl" />
                   ) : (
-                    <div className="mx-auto grid aspect-square w-full max-w-[300px] place-items-center rounded-3xl bg-gradient-to-br from-[#7c5cff]/70 via-[#3a2a7a]/60 to-black text-7xl shadow-2xl">🎧</div>
+                    <div className="mx-auto grid aspect-square w-full max-w-[300px] place-items-center rounded-3xl bg-gradient-to-br from-[#7c5cff]/70 via-[#3a2a7a]/60 to-black shadow-2xl"><Headphones className="size-24 text-white/85" /></div>
                   )}
                   <div className="mx-auto mt-5 w-full max-w-[430px]">
                     <div className="truncate text-lg font-bold" data-testid="player-track-title">

@@ -25,6 +25,7 @@ export type MessageActionId =
   | "copyText"
   | "copyLink"
   | "replayEffect"
+  | "playTogether"
   | "edit";
 
 export const MESSAGE_ACTIONS: { id: MessageActionId; label: string }[] = [
@@ -42,6 +43,7 @@ export const MESSAGE_ACTIONS: { id: MessageActionId; label: string }[] = [
   { id: "copyText", label: "Copy text" },
   { id: "copyLink", label: "Copy link to message" },
   { id: "replayEffect", label: "Replay effect" },
+  { id: "playTogether", label: "Play in Listen Together" },
   { id: "edit", label: "Edit" },
 ];
 

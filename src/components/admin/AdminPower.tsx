@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, DatabaseBackup, Gauge, Megaphone, Rocket } from "lucide-react";
+import { AlertTriangle, Check, DatabaseBackup, Gauge, Megaphone, Rocket, Square, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/store/app";
 import { cn } from "@/lib/utils";
@@ -189,7 +189,7 @@ function BackupChecker() {
       <ul className="mt-2 space-y-1">
         {checks.map((c) => (
           <li key={c.id} className="flex items-baseline gap-2 text-sm">
-            <span>{c.ok ? "✅" : "❌"}</span>
+            <span className={c.ok ? "text-emerald-400" : "text-rose-400"}>{c.ok ? <Check className="size-4" /> : <X className="size-4" />}</span>
             <span className="font-semibold">{c.label}</span>
             <span className="text-xs text-sub">{c.detail}</span>
           </li>
@@ -247,7 +247,7 @@ function ReleaseDayChecklist() {
           return (
             <li key={item.id}>
               <button onClick={() => toggle(item.id)} className="flex w-full items-baseline gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-hover">
-                <span>{effective[item.id] ? "✅" : "⬜"}</span>
+                <span className={effective[item.id] ? "text-emerald-400" : "text-sub"}>{effective[item.id] ? <Check className="size-4" /> : <Square className="size-4" />}</span>
                 <span className="text-sm font-semibold">{item.label}{auto !== null && <span className="ml-2 rounded-full bg-black/30 px-2 py-0.5 text-[10px] font-bold text-sub">AUTO</span>}</span>
                 <span className="ml-auto hidden text-xs text-sub sm:block">{item.hint}</span>
               </button>

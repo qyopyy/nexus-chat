@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ExternalLink, File, Folder, Lock, LockOpen } from "lucide-react";
+import { ArrowLeft, ExternalLink, File, Folder, Lock, LockOpen, Mic } from "lucide-react";
 import { useApp, toast } from "@/store/app";
 import { lockVault, reviewClaim, unlockVault, vaultList, vaultSign, vaultSignUrl, vaultUnlocked, type VaultItem } from "@/lib/admin";
 import { pendingClaims } from "@/lib/music";
@@ -21,7 +21,7 @@ export function ClaimsTab() {
       {rows.map((c) => (
         <div key={c.id} className="rounded-xl bg-side p-3">
           <div className="flex items-center gap-3">
-            {c.artist_image ? <img src={c.artist_image} alt="" className="size-12 rounded-full object-cover" /> : <div className="grid size-12 place-items-center rounded-full bg-rail">🎤</div>}
+            {c.artist_image ? <img src={c.artist_image} alt="" className="size-12 rounded-full object-cover" /> : <div className="grid size-12 place-items-center rounded-full bg-rail text-sub"><Mic className="size-5" /></div>}
             <div className="min-w-0 flex-1">
               <div className="font-bold">
                 {c.artist_name} <span className="font-normal text-sub">→ @{c.requested_handle}</span>

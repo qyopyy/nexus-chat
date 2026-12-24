@@ -42,14 +42,14 @@ export type NameCheck = { ok: true; value: string } | { ok: false; error: string
  * Mirror of the server path for admin_set_username: the RPC lowercases and
  * trims; claim_username additionally strips leading "@"s, so the panel
  * accepts what a founder would naturally type. Rules mirror
- * check_username_rules exactly: 3–24 chars of [a-z0-9_.], never starting or
+ * check_username_rules exactly: 1–24 chars of [a-z0-9_.], never starting or
  * ending with . or _, never two dots in a row. Collision and reserved-name
  * checks stay server-side (the panel surfaces the server's answer).
  */
 export function normalizeUsernameInput(raw: string): NameCheck {
   const v = (raw ?? "").trim().replace(/^@+/, "").trim().toLowerCase();
   if (!v) return { ok: false, error: "Enter a username first." };
-  if (!/^[a-z0-9_.]{3,24}$/.test(v)) return { ok: false, error: "Usernames are 3–24 characters: letters, numbers, _ and ." };
+  if (!/^[a-z0-9_.]{1,24}$/.test(v)) return { ok: false, error: "Usernames are 1–24 characters: letters, numbers, _ and ." };
   if (/^[._]|[._]$|\.\./.test(v)) return { ok: false, error: "A username can't start or end with . or _, or have two dots in a row" };
   return { ok: true, value: v };
 }
