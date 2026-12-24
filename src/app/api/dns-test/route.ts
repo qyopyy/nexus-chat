@@ -1,6 +1,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { resolvePreset } from "@/lib/netPrefs";
+import { rateLimit } from "@/lib/apiGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -62,6 +63,8 @@ async function publicHost(h: string) {
 
 /** GET /api/dns-test?p=adguard | ?p=nextdns&id=abc123 | ?p=custom&doh=https://… → does this resolver block ads? */
 export async function GET(req: Request) {
+  const limited = rateLimit(req, "dns-test", 30, 60_000);
+  if (limited) return limited;
   const sp = new URL(req.url).searchParams;
   const p = sp.get("p") ?? "";
   let endpoint: string | null = null;

@@ -15,6 +15,13 @@ import { createOnceGuard } from "@/lib/profileClean";
 // A manual refresh is a new page load and may show it once again.
 const welcomeGuard = createOnceGuard();
 
+/**
+ * How long the splash holds before it fades out on its own (1.76.0):
+ * a full 3 s on screen — fade-in (.35 s) + hold + fade-out (.28 s) —
+ * instead of flashing past. Continue / Enter / Escape still skip it.
+ */
+export const WELCOME_HOLD_MS = 3000;
+
 type Props = {
   /** Display name under the greeting */
   name?: string | null;
@@ -43,6 +50,14 @@ export default function WelcomeSplash({ name, force }: Props) {
     }, 180);
     return () => clearTimeout(t);
   }, [enabled, force]);
+
+  // Auto-dismiss after the hold so the splash lingers ~3 s, then fades.
+  useEffect(() => {
+    if (!show) return;
+    const t = window.setTimeout(() => dismiss(), WELCOME_HOLD_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show]);
 
   useEffect(() => {
     if (!show) return;

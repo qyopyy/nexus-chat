@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { rateLimit } from "@/lib/apiGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -152,6 +153,8 @@ async function searchShorts(q: string): Promise<{ videos: YtVideo[]; source: str
 }
 
 export async function GET(req: NextRequest) {
+  const limited = rateLimit(req, "youtube", 60, 60_000);
+  if (limited) return limited;
   try {
     const action = req.nextUrl.searchParams.get("action") || "feed";
     if (action === "resolve") {

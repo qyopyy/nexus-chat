@@ -1,4 +1,5 @@
 import { safePublicUrl } from "@/lib/netGuard";
+import { rateLimit } from "@/lib/apiGuard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,6 +10,10 @@ const safeUrl = (raw: string) => safePublicUrl(raw);
 
 /** Privacy image proxy for link previews: GET /api/img?u=<image url>. Images only, 8 MB max. */
 export async function GET(req: Request) {
+  // Rate-limited like the other proxy routes (1.76.0): an open image proxy
+  // is otherwise free bandwidth for third parties.
+  const limited = rateLimit(req, "img", 180, 60_000);
+  if (limited) return limited;
   const raw = new URL(req.url).searchParams.get("u") ?? "";
   let url = await safeUrl(raw);
   if (!url) return new Response("Blocked", { status: 400 });

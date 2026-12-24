@@ -228,3 +228,49 @@ test("new styles + genius frame exist; style fallback is minimal by id", () => {
   assert.equal(p.frame, "genius");
   assert.equal(p.style, "angel");
 });
+
+test("sanitizeGenius: showcase, credits, claim and releases survive, clamped and cleaned (1.76.0)", () => {
+  const p = sanitizeGenius({
+    showcase: [
+      { id: "a", title: "Song A", artist: "qyopy", coverUrl: "https://cdn.example/a.jpg", audioUrl: "https://cdn.example/a.mp3", releaseId: "r1", storeUrl: "https://open.spotify.com/track/1" },
+      { id: "b", title: "", artist: "x" }, // dropped: no title
+      { id: "c", title: "Song C", artist: "qyopy", coverUrl: "javascript:alert(1)", audioUrl: "http://insecure.example/x.mp3" },
+    ],
+    aboutSong: "  written in one night  ",
+    credits: [
+      { name: "Martin", role: "Producer" },
+      { name: "", role: "Ghost" }, // dropped: no name
+    ],
+    claim: { artistName: "qyopy", releaseId: "r1", claimedAt: "2026-12-24" },
+    releases: [
+      { id: "r1", title: "Rel", artist: "qyopy", type: "Single", date: "2026-01-01", status: "live", artworkUrl: "https://img.example/r.jpg", storeLinks: { spotify: "https://open.spotify.com/album/1", bad: "notaurl" } },
+    ],
+  });
+  assert.equal(p.showcase.length, 2);
+  assert.equal(p.showcase[0].title, "Song A");
+  assert.equal(p.showcase[1].coverUrl, null); // non-https dropped
+  assert.equal(p.showcase[1].audioUrl, null);
+  assert.equal(p.aboutSong, "written in one night");
+  assert.deepEqual(p.credits, [{ name: "Martin", role: "Producer" }]);
+  assert.deepEqual(p.claim, { artistName: "qyopy", releaseId: "r1", claimedAt: "2026-12-24" });
+  assert.equal(p.releases.length, 1);
+  assert.deepEqual(p.releases[0].storeLinks, { spotify: "https://open.spotify.com/album/1" });
+  assert.equal(hasGeniusContent(p), true);
+});
+
+test("sanitizeGenius: empty-state payload has no showcase, claim or releases", () => {
+  const p = sanitizeGenius(null);
+  assert.deepEqual(p.showcase, []);
+  assert.deepEqual(p.credits, []);
+  assert.deepEqual(p.releases, []);
+  assert.equal(p.claim, null);
+  assert.equal(p.aboutSong, "");
+  assert.equal(hasGeniusContent(sanitizeGenius({ showcase: [{ title: "Only Showcase" }] })), true);
+  assert.equal(hasGeniusContent(EMPTY_GENIUS), false);
+});
+
+test("sanitizeGenius: a claim without a backing release id is dropped", () => {
+  assert.equal(sanitizeGenius({ claim: { artistName: "qyopy", releaseId: "" } }).claim, null);
+  assert.equal(sanitizeGenius({ claim: { artistName: "", releaseId: "r1" } }).claim, null);
+  assert.equal(sanitizeGenius({ claim: "qyopy" }).claim, null);
+});

@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Music2, Search, X } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { searchAllMessages, type GlobalSearchKind } from "@/lib/chatDelight";
 import { hasActiveFilters, parseSearchQuery } from "@/lib/searchFilters";
 import { openConversation } from "@/lib/data";
-import { useApp } from "@/store/app";
+import { searchGeniusProfiles } from "@/lib/geniusTools";
+import { openProfileCard, useApp } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { formatTime } from "@/lib/utils";
 import type { Message } from "@/lib/types";
@@ -85,6 +86,11 @@ export default function GlobalSearch({ open, onClose, initialQuery }: { open: bo
           .filter((p) => p.username.toLowerCase().includes(needle) || p.display_name.toLowerCase().includes(needle))
           .slice(0, 5)
       : [];
+  // Genius pages of the profiles loaded on this device (1.76.0).
+  const geniusHits = useMemo(
+    () => searchGeniusProfiles(Object.values(profiles), parsed.text, 6),
+    [profiles, parsed.text],
+  );
 
   function openPerson(userId: string) {
     const dm = chatList.find((c) => c.kind === "dm" && c.other_user_id === userId);
@@ -180,6 +186,31 @@ export default function GlobalSearch({ open, onClose, initialQuery }: { open: bo
               <span className="shrink-0 text-xs text-sub">@{p.username}</span>
             </button>
           ))}
+        </div>
+      )}
+      {geniusHits.length > 0 && (
+        <div className="mb-3 space-y-1">
+          <p className="px-1 text-[11px] font-bold tracking-wide text-sub uppercase">Genius — songs & lyrics</p>
+          {geniusHits.map((h, i) => (
+            <button
+              key={`${h.userId}-${h.kind}-${i}`}
+              onClick={(e) => {
+                onClose();
+                openProfileCard(h.userId, e);
+              }}
+              className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-hover"
+            >
+              <Music2 className="size-4 shrink-0 text-sub" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{h.title}{h.artist ? ` — ${h.artist}` : ""}</span>
+                <span className="block truncate text-xs text-sub">
+                  {h.kind === "lyric" ? `“${h.line}” · ` : h.kind === "showcase" ? "Showcase · " : "Profile song · "}
+                  {profiles[h.userId]?.display_name ?? "Someone"}
+                </span>
+              </span>
+            </button>
+          ))}
+          <p className="px-1 text-[11px] text-sub">Searches the Genius pages of people loaded on this device.</p>
         </div>
       )}
       <div className="max-h-[50dvh] space-y-1 overflow-y-auto">
