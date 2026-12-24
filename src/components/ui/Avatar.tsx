@@ -4,6 +4,8 @@ import { memo, useEffect, useState } from "react";
 import { useApp } from "@/store/app";
 import { profilePhotoUrl } from "@/lib/imageFit";
 import { cn, initials } from "@/lib/utils";
+import { usePrefs } from "@/lib/prefs";
+import { avatarShapeStyle } from "@/lib/nightly25Profile";
 
 const STATUS_COLOR: Record<string, string> = {
   online: "bg-ok",
@@ -55,6 +57,11 @@ function Avatar({
   }, [img]);
   const dot = Math.max(10, Math.round(size * 0.3));
   const deco = plain ? null : decoration !== undefined ? decoration : profile?.avatar_decoration;
+  // Avatar frame shapes (v1.87.0): your own avatar renders in your picked
+  // shape on this device; everyone else keeps the classic circle.
+  const myId = useApp((s) => s.userId);
+  const myShape = usePrefs((s) => s.avatarShape);
+  const shapeStyle = userId && userId === myId && !square ? avatarShapeStyle(myShape) : undefined;
 
   return (
     <div
@@ -64,10 +71,10 @@ function Avatar({
       <div
         className={cn(
           "grid size-full select-none place-items-center overflow-hidden font-semibold text-white transition-shadow",
-          square ? "rounded-2xl" : "rounded-full",
+          square ? "rounded-2xl" : shapeStyle ? "" : "rounded-full",
           speaking && "speaking-ring",
         )}
-        style={{ background: img && !broken ? undefined : `linear-gradient(135deg, ${bg}, ${bg}cc)`, fontSize: size * 0.38 }}
+        style={{ background: img && !broken ? undefined : `linear-gradient(135deg, ${bg}, ${bg}cc)`, fontSize: size * 0.38, ...shapeStyle }}
       >
         {img && !broken ? (
           <img src={img} alt="" width={size} height={size} loading={size >= 64 ? "eager" : "lazy"} decoding="async" fetchPriority={size >= 64 ? "high" : "low"} className="size-full object-cover" onError={() => setBroken(true)} />

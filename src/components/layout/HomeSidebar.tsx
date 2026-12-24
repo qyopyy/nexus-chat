@@ -27,6 +27,7 @@ import { CatchUpCard } from "@/components/round/DeskCards";
 import { ChecklistCard, FollowingCard } from "./HomeCards";
 import LobbyGiftCard from "./LobbyGiftCard";
 import DraftVaultCard from "@/components/chat/DraftVaultCard";
+import NightlyChatTools from "@/components/chat/NightlyChatTools";
 import GlobalSearch from "@/components/chat/GlobalSearch";
 import { useStored } from "@/components/apps/pro/kit";
 import { filterMenuItems, groupMenuItems, pinnedFirst, pushRecent, recentItems, togglePin, type MenuItemDef } from "@/lib/menuClean";
@@ -515,6 +516,7 @@ export default function HomeSidebar() {
           <ChecklistCard />
           <FollowingCard />
           <DraftVaultCard />
+          <NightlyChatTools />
           <CatchUpCard
             chats={chatList.map((chat) => ({ id: chat.id, kind: chat.kind, name: chat.name, lastAt: chat.last_message_at }))}
             unread={unread}

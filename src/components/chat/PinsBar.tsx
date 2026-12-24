@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pin, StickyNote, X } from "lucide-react";
 import { listPins, unpinMessage, type PinRow } from "@/lib/chatDelight";
+import { PIN_HISTORY_KEY, mergePinHistory, parsePinHistory } from "@/lib/nightly25Chat";
 import { loadPinNotes, savePinNote, type PinNotes } from "@/lib/megaChat";
 import { useApp } from "@/store/app";
 import { useChat } from "@/store/chat";
@@ -15,8 +16,23 @@ export default function PinsBar({ conversationId }: { conversationId: string }) 
   const [i, setI] = useState(0);
 
   const load = useCallback(async () => {
-    setPins(await listPins(conversationId));
+    const rows = await listPins(conversationId);
+    setPins(rows);
     setI(0);
+    // Pin History (v1.87.0): remember every pin this device sees, so pins
+    // stay findable after they're unpinned. Device-local only.
+    try {
+      const seen = rows.flatMap((pin) => {
+        const msg = Array.isArray(pin.messages) ? pin.messages[0] : pin.messages;
+        return msg ? [{ messageId: pin.message_id, conversationId, author: msg.author_id, preview: msg.content || msg.attachment_name || "Attachment" }] : [];
+      });
+      if (seen.length) {
+        const merged = mergePinHistory(parsePinHistory(localStorage.getItem(PIN_HISTORY_KEY)), seen, new Date().toISOString());
+        localStorage.setItem(PIN_HISTORY_KEY, JSON.stringify(merged));
+      }
+    } catch {
+      /* private mode — history just won't persist */
+    }
   }, [conversationId]);
 
   useEffect(() => {

@@ -5,6 +5,7 @@
 //   has:link|image|video|file|audio|gif
 //   before:YYYY-MM-DD        messages before that day
 //   after:YYYY-MM-DD         messages on/after that day
+//   on:YYYY-MM-DD            messages on exactly that day (v1.87.0)
 // Anything else (including malformed filter tokens) stays in the text.
 
 export type HasKind = "link" | "image" | "video" | "file" | "audio" | "gif";
@@ -15,6 +16,7 @@ export type SearchFilters = {
   has?: HasKind[];
   before?: string;
   after?: string;
+  on?: string;
 };
 
 const HAS_KINDS: readonly string[] = ["link", "image", "video", "file", "audio", "gif"];
@@ -56,6 +58,11 @@ export function parseSearchQuery(raw: string): SearchFilters {
       out.after = after[1];
       continue;
     }
+    const on = /^on:(.+)$/i.exec(token);
+    if (on && isValidDay(on[1])) {
+      out.on = on[1];
+      continue;
+    }
     words.push(token);
   }
   if (has.length) out.has = has;
@@ -65,7 +72,7 @@ export function parseSearchQuery(raw: string): SearchFilters {
 
 /** True when the parsed query carries any structured filter. */
 export function hasActiveFilters(f: SearchFilters): boolean {
-  return !!(f.from || f.has?.length || f.before || f.after);
+  return !!(f.from || f.has?.length || f.before || f.after || f.on);
 }
 
 export type FilterableMessage = {
@@ -117,6 +124,7 @@ export function messageMatchesFilters(
     for (const k of filters.has) if (!kinds.includes(k)) return false;
   }
   const day = (m.created_at ?? "").slice(0, 10);
+  if (filters.on && day !== filters.on) return false;
   if (filters.before && (!day || day >= filters.before)) return false;
   if (filters.after && (!day || day < filters.after)) return false;
   return true;

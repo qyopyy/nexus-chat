@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AudioWaveform, Barcode, Calculator, Clapperboard, Copy, Download, Drum, Fingerprint, Gauge, Grid3x3, ImageIcon, Mic, MicVocal, Music2, PenLine, Piano, Printer, Scissors, ShieldAlert, ShieldCheck, Signature, SlidersHorizontal, Tags, Upload, Waves } from "lucide-react";
+import { AudioWaveform, Barcode, Calculator, Clapperboard, Copy, Disc3, Download, Drum, Fingerprint, Gauge, Grid3x3, ImageIcon, Mic, MicVocal, Music2, PenLine, Piano, Printer, Scissors, ShieldAlert, ShieldCheck, Signature, SlidersHorizontal, Tags, Upload, Waves } from "lucide-react";
 import { BeatTool, ConvertTool, KaraokeTool, MasterTool, ScaleTool } from "./Tools2";
 import VibeStudio from "./VibeStudio";
 import VisualizerMaker from "@/components/media/VisualizerMaker";
@@ -11,6 +11,7 @@ import Mp3Downloader from "./Mp3Downloader";
 import { EqCodeTool, StemRenameTool } from "./MegaMusicTools";
 import { loadTunerHistory, pushTunerEntry, saveTunerHistory, tunerStats, type TunerEntry } from "@/lib/megaMusic";
 import { BeatTagTool, ChordBuilderTool, CoverArtTool, LufsTool, LyricDeskTool } from "./NightlyMusicTools";
+import { LyricTransposerTool, PolyrhythmTool, VinylPlannerTool } from "./Nightly25MusicTools";
 import TakedownShield from "./TakedownShield";
 import { supabase, errorText } from "@/lib/supabase";
 import { NEED, gate, useMyTier } from "@/lib/premium";
@@ -26,7 +27,7 @@ import { completeCode, drawUpcBars, sequentialBody, validateCode, type UpcMode }
 import { CheckView, ReportView, SplitEditor, printSplitSheet } from "./AudioBits";
 import type { Split } from "@/lib/types";
 
-export type ToolId = "isrc" | "upc" | "takedown" | "protect" | "analyzer" | "copyright" | "splits" | "tempo" | "tuner" | "royalties" | "master" | "vibe" | "visualizer" | "beats" | "convert" | "karaoke" | "scales" | "downloader" | "chords" | "lyrics" | "beattag" | "lufs" | "coverart" | "eqshare" | "stemrename";
+export type ToolId = "isrc" | "upc" | "takedown" | "protect" | "analyzer" | "copyright" | "splits" | "tempo" | "tuner" | "royalties" | "master" | "vibe" | "visualizer" | "beats" | "convert" | "karaoke" | "scales" | "downloader" | "chords" | "lyrics" | "beattag" | "lufs" | "coverart" | "eqshare" | "stemrename" | "polyrhythm" | "transpose" | "vinyl";
 
 export const TOOLS: { id: ToolId; label: string; sub: string; color: string; icon: React.ReactNode }[] = [
   { id: "isrc", label: "ISRC generator", sub: "Official Audia QT6HV codes", color: "#1DB954", icon: <Barcode className="size-5" /> },
@@ -54,6 +55,9 @@ export const TOOLS: { id: ToolId; label: string; sub: string; color: string; ico
   { id: "scales", label: "Scales & chords", sub: "Find chords in any key", color: "#C9B8FF", icon: <Piano className="size-5" /> },
   { id: "eqshare", label: "EQ preset codes", sub: "Share / import 10-band EQ as text", color: "#14B8A6", icon: <SlidersHorizontal className="size-5" /> },
   { id: "stemrename", label: "Stem batch rename", sub: "Rename a whole stem pack at once", color: "#F97316", icon: <Tags className="size-5" /> },
+  { id: "polyrhythm", label: "Polyrhythm explorer", sub: "3 over 4, 5 over 4 — see & hear the grid", color: "#0EA5E9", icon: <Grid3x3 className="size-5" /> },
+  { id: "transpose", label: "Lyric sheet transposer", sub: "Move every chord, keep every word", color: "#F43F5E", icon: <PenLine className="size-5" /> },
+  { id: "vinyl", label: "Vinyl side planner", sub: "Fit tracks to LP sides ≤ 22 min", color: "#A3A380", icon: <Disc3 className="size-5" /> },
 ];
 
 export function ToolsGrid({ onPick, active }: { onPick?: (t: ToolId) => void; active?: ToolId | null }) {
@@ -121,6 +125,9 @@ export default function ToolView({ tool }: { tool: ToolId }) {
       {tool === "coverart" && <CoverArtTool />}
       {tool === "eqshare" && <EqCodeTool />}
       {tool === "stemrename" && <StemRenameTool />}
+      {tool === "polyrhythm" && <PolyrhythmTool />}
+      {tool === "transpose" && <LyricTransposerTool />}
+      {tool === "vinyl" && <VinylPlannerTool />}
     </div>
   );
 }

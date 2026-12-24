@@ -53,6 +53,10 @@ export type GameId =
   | "picross"
   | "flood"
   | "typerush"
+  | "sokoban"
+  | "slidepuzzle"
+  | "codebreaker"
+  | "hanoi"
   | "lowseason";
 export type Row = { user_id: string; best: number; at: string };
 
@@ -92,6 +96,10 @@ export const SOLO_SCORE_GAMES = [
   "picross",
   "flood",
   "typerush",
+  "sokoban",
+  "slidepuzzle",
+  "codebreaker",
+  "hanoi",
 ] as const satisfies readonly GameId[];
 
 export type SoloScoreGame = (typeof SOLO_SCORE_GAMES)[number];
@@ -126,6 +134,10 @@ export const SOLO_GAME_META: Record<SoloScoreGame, { name: string; emoji: string
   bubbles: { name: "Bubble Pop", emoji: "🫧", bg: "linear-gradient(135deg,#0369a1,#1e1b4b)" },
   checkers: { name: "Checkers", emoji: "🔴", bg: "linear-gradient(135deg,#881337,#1c1917)" },
   circuit: { name: "Nexus Circuit", emoji: "⚡", bg: "linear-gradient(135deg,#b45309,#111827)" },
+  sokoban: { name: "Nexus Sokoban", emoji: "📦", bg: "linear-gradient(135deg,#b45309,#451a03)" },
+  slidepuzzle: { name: "Slide Puzzle", emoji: "🔢", bg: "linear-gradient(135deg,#0369a1,#1e1b4b)" },
+  codebreaker: { name: "Code Breaker", emoji: "🔐", bg: "linear-gradient(135deg,#7c3aed,#111827)" },
+  hanoi: { name: "Tower of Hanoi", emoji: "🗼", bg: "linear-gradient(135deg,#0f766e,#134e4a)" },
   reversi: { name: "Reversi", emoji: "⚫", bg: "linear-gradient(135deg,#166534,#052e16)" },
   hangman: { name: "Word Vault", emoji: "🔤", bg: "linear-gradient(135deg,#7c2d12,#1c1917)" },
   stacker: { name: "Stack Tower", emoji: "🏗️", bg: "linear-gradient(135deg,#0e7490,#164e63)" },
