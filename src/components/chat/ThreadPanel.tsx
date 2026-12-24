@@ -54,6 +54,26 @@ async function fetchThread(conversationId: string, rootId: string): Promise<Mess
   return [...found.values()];
 }
 
+function ThreadMessageRow({ message, isRoot = false }: { message: Message; isRoot?: boolean }) {
+  return (
+    <div className={cn("flex gap-2.5", isRoot && "p-2.5")}>
+      <Avatar userId={message.author_id} size={32} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline gap-2">
+          <NameTag userId={message.author_id} />
+          <span className="shrink-0 text-[11px] text-sub">
+            {new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+          </span>
+          {isRoot && <span className="shrink-0 rounded bg-accent/25 px-1 text-[9px] font-black text-accent">START</span>}
+        </div>
+        <div className="text-sm break-words whitespace-pre-wrap">
+          {message.deleted_at ? <span className="italic opacity-60">Message deleted</span> : message.content || (message.attachment_name ?? "Attachment")}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ThreadPanel({ conversationId, rootId, onClose }: { conversationId: string; rootId: string; onClose: () => void }) {
   const storeMessages = useChat((s) => s.messages);
   const [fetched, setFetched] = useState<Message[]>([]);
@@ -109,43 +129,34 @@ export default function ThreadPanel({ conversationId, rootId, onClose }: { conve
   if (typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex bg-black/60 sm:items-center sm:justify-center sm:p-6" onClick={onClose}>
-      <div className="flex h-full w-full flex-col overflow-hidden bg-menu shadow-2xl sm:h-auto sm:max-h-[86dvh] sm:max-w-lg sm:rounded-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal aria-label="Thread">
-        <div className="flex items-center gap-2 border-b border-line px-4 pt-safe-3 pb-3">
-          <button onClick={onClose} className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 transition active:scale-95" aria-label="Back to conversation">
+    <div className="fixed inset-x-0 top-0 z-[90] flex h-dvh max-h-dvh bg-black/60 sm:items-center sm:justify-center sm:p-6" onClick={onClose}>
+      <div className="flex h-full max-h-dvh w-full min-w-0 flex-col overflow-hidden bg-menu shadow-2xl sm:h-auto sm:max-h-[min(86dvh,calc(100dvh-3rem))] sm:max-w-lg sm:rounded-2xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal aria-label="Thread">
+        <header data-thread-panel-header className="flex shrink-0 items-center gap-1.5 border-b border-line px-3 pt-[max(3.5rem,env(safe-area-inset-top,0px))] pb-3 min-[400px]:gap-2 min-[400px]:px-4 sm:pt-3">
+          <button type="button" onClick={onClose} className="grid size-10 shrink-0 place-items-center rounded-full bg-white/10 transition active:scale-95" aria-label="Back to conversation">
             <ArrowLeft className="size-5" />
           </button>
-          <MessagesSquare className="size-5 text-accent" />
-          <div className="font-bold">Thread</div>
-          <span className="text-xs text-sub">{replies.length} {replies.length === 1 ? "reply" : "replies"}</span>
-          <button onClick={onClose} className="ml-auto grid size-10 shrink-0 place-items-center rounded-full bg-white/10 transition active:scale-95" aria-label="Close thread">
+          <MessagesSquare className="hidden size-5 shrink-0 text-accent min-[360px]:block" />
+          <div className="min-w-0 truncate font-bold">Thread</div>
+          <span className="shrink-0 text-xs text-sub">{replies.length} {replies.length === 1 ? "reply" : "replies"}</span>
+          <button type="button" onClick={onClose} className="ml-auto grid size-10 shrink-0 place-items-center rounded-full bg-white/10 transition active:scale-95" aria-label="Close thread">
             <X className="size-5" />
           </button>
-        </div>
+        </header>
 
-        <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+        <div ref={scrollRef} data-thread-scroll-region className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 min-[400px]:p-4">
           {!root && <p className="py-6 text-center text-sm text-sub">This thread isn't loaded anymore.</p>}
-          {thread.map((m, i) => (
-            <div key={m.id} className={cn("flex gap-2.5", i === 0 && "rounded-xl bg-accent/10 p-2.5 ring-1 ring-accent/30")}>
-              <Avatar userId={m.author_id} size={32} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-2">
-                  <NameTag userId={m.author_id} />
-                  <span className="text-[11px] text-sub">
-                    {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                  </span>
-                  {i === 0 && <span className="rounded bg-accent/25 px-1 text-[9px] font-black text-accent">START</span>}
-                </div>
-                <div className="text-sm break-words whitespace-pre-wrap">
-                  {m.deleted_at ? <span className="italic opacity-60">Message deleted</span> : m.content || (m.attachment_name ?? "Attachment")}
-                </div>
-              </div>
+          {root && (
+            <div data-thread-root-card className="max-h-[34dvh] overflow-y-auto overscroll-contain rounded-xl bg-accent/10 ring-1 ring-accent/30 max-lg:landscape:max-h-[48dvh] sm:max-h-[30dvh]">
+              <ThreadMessageRow message={root} isRoot />
             </div>
+          )}
+          {replies.map((m) => (
+            <ThreadMessageRow key={m.id} message={m} />
           ))}
           {root && replies.length === 0 && <p className="text-center text-xs text-sub">No replies yet — start the thread below.</p>}
         </div>
 
-        <div className="flex items-center gap-2 border-t border-line px-3 pt-3 pb-safe-3">
+        <div data-thread-composer className="flex shrink-0 items-center gap-2 border-t border-line px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]">
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -156,10 +167,11 @@ export default function ThreadPanel({ conversationId, rootId, onClose }: { conve
               }
             }}
             placeholder="Reply in thread…"
-            className="min-w-0 flex-1 rounded-xl bg-black/25 px-3 py-2.5 text-sm outline-none placeholder:text-sub"
+            className="min-w-0 flex-1 rounded-xl bg-black/25 px-3 py-2.5 text-base outline-none placeholder:text-sub sm:text-sm"
             aria-label="Reply in thread"
           />
           <button
+            type="button"
             onClick={() => void send()}
             disabled={!draft.trim() || sending}
             className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-white transition active:scale-95 disabled:opacity-40"
