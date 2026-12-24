@@ -16,5 +16,5 @@ alter table public.game_scores add constraint game_scores_game_check
     'globalstrike', 'beat', 'heroes', 'riftforge', 'harbor', 'yard', 'pier',
     'southpark', 'sudoku', 'wordforge', 'gems', 'echo', 'lander', 'defense',
     'bubbles', 'checkers', 'circuit', 'reversi', 'hangman', 'stacker', 'flowlink',
-    'snowball', 'wordgrid', 'picross', 'flood', 'typerush'
+    'snowball', 'wordgrid', 'picross', 'flood', 'typerush', 'lowseason'
   ])) not valid;

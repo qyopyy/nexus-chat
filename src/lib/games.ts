@@ -52,7 +52,8 @@ export type GameId =
   | "wordgrid"
   | "picross"
   | "flood"
-  | "typerush";
+  | "typerush"
+  | "lowseason";
 export type Row = { user_id: string; best: number; at: string };
 
 /** Solo arcade titles that track scores via submitScore / GameScreen (not room multiplayer). */
