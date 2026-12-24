@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, Award, BadgeCheck, Ban, Bell, Bike, ChevronRight, Clock, Construction, Download, Eraser, Flag, Gauge, Gift, LayoutDashboard, LifeBuoy, Lock, MessageSquare, Mic, RotateCcw, Search, Settings2, Shield, Trash2, Users } from "lucide-react";
+import { Activity, Award, BadgeCheck, Ban, Bell, Bike, ChevronRight, Clock, Construction, Crown, Download, Eraser, Flag, Gauge, Gift, LayoutDashboard, LifeBuoy, Lock, MessageSquare, Mic, RotateCcw, Search, Settings2, Shield, Trash2, Users } from "lucide-react";
 import TicketsTab from "@/components/admin/TicketsTab";
 import ServerVerifyTab from "@/components/admin/ServerVerifyTab";
 import { ActivityChart, MemberAdminExtras, MessageSearchTab, ReportsTab, SiteSettingsTab } from "@/components/admin/AdminTools";
@@ -18,6 +18,7 @@ import RiderDesk from "@/components/admin/RiderDesk";
 import AdminSafety from "@/components/admin/AdminSafety";
 import AdminDesk from "@/components/admin/AdminDesk";
 import AdminManage from "@/components/admin/AdminManage";
+import FounderPowers from "@/components/admin/FounderPowers";
 import AdminOps from "@/components/admin/AdminOps";
 import NexusHealth from "@/components/admin/NexusHealth";
 import AdminPresents from "@/components/admin/AdminPresents";
@@ -42,7 +43,7 @@ import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import type { AdminAction, AdminUserRow, Profile } from "@/lib/types";
 
-type Tab = "overview" | "desk" | "ops" | "health" | "members" | "manage" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev" | "developers" | "rider";
+type Tab = "overview" | "desk" | "ops" | "health" | "members" | "manage" | "founder" | "safety" | "tickets" | "reports" | "servers" | "messages" | "site" | "gifts" | "badges" | "claims" | "vault" | "audit" | "dev" | "developers" | "rider";
 const EMPTY: string[] = [];
 
 export default function AdminPanel({ focusUser }: { focusUser: string | null }) {
@@ -64,6 +65,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
     { id: "health", label: "Health", icon: <Activity className="size-4" />, min: 2 },
     { id: "members", label: "Members", icon: <Users className="size-4" />, min: 2 },
     { id: "manage", label: "Manage", icon: <Users className="size-4" />, min: 2 },
+    { id: "founder", label: "Founder", icon: <Crown className="size-4" />, min: 5 },
     { id: "safety", label: "Safety", icon: <Ban className="size-4" />, min: 2 },
     { id: "tickets", label: "Tickets", icon: <LifeBuoy className="size-4" />, min: 2 },
     { id: "reports", label: openReports ? `Reports (${openReports})` : "Reports", icon: <Flag className="size-4" />, min: 2 },
@@ -124,6 +126,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
       {tab === "health" && rank >= 2 && <NexusHealth />}
       {tab === "members" && <Members key={jump?.n ?? 0} rank={rank} focusUser={jump?.id ?? focusUser} initialQuery={jump?.q ?? ""} />}
       {tab === "manage" && <AdminManage me={me?.id ?? ""} rank={rank} />}
+      {tab === "founder" && rank >= 5 && <FounderPowers me={me?.id ?? ""} rank={rank} />}
       {tab === "safety" && <AdminSafety />}
       {tab === "reports" && (
         <ReportsTab
