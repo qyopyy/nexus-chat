@@ -6,8 +6,12 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.76.0",
+  version: "1.78.0",
   items: [
+    {
+      title: "Low Season — a story game, playable with your Party 🌙",
+      body: "A brand-new original Nexus game: an episodic choice-and-consequence adventure. You're Noor, 17, in the off-season lake town of Alder Cove — your best friend Cass, two months of silence, and one last night in the Gull Pavilion before it's demolished at dawn. Choices are remembered, your hand-written journal fills as you play, hidden snapshots wait in the scenery, and once per episode you can take a Second Thought: glimpse where a hinge choice leads, then choose again. Two endings. Play it solo — or open it with your Nexus Party and the whole party votes on every choice (20 seconds, majority wins, the party leader breaks ties and drives). Sound is off by default; Episode 2, “Thaw”, is in the works.",
+    },
     {
       title: "Showcase your songs on your profile 🎵",
       body: "Your profile now has a Showcase: pin up to six songs — pulled straight from your Studio releases or added by hand — with cover art, playable audio and a store link, in the order you choose. Visitors see and play them right on your profile, above your Genius page. Set it up in Settings → Genius page → Profile showcase.",
