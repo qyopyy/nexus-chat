@@ -12,11 +12,23 @@ import {
   parseTemplates,
   readableTextOn,
   roleCounts,
+  slowmodeExempt,
   slowmodeRemaining,
   summariseInvites,
   templateCode,
   templatePlan,
 } from "./megaServer.ts";
+
+test("slowmodeExempt covers VIP and every staff rank, never regular members", () => {
+  for (const role of ["vip", "moderator", "admin", "owner", "founder"]) {
+    assert.equal(slowmodeExempt(role), true, role);
+  }
+  assert.equal(slowmodeExempt("member"), false);
+  assert.equal(slowmodeExempt(null), false);
+  assert.equal(slowmodeExempt(undefined), false);
+  assert.equal(slowmodeExempt(""), false);
+  assert.equal(slowmodeExempt("superuser"), false);
+});
 
 test("slowmodeRemaining counts down and floors at zero", () => {
   const t0 = 1_000_000;

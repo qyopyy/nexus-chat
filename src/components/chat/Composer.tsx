@@ -30,7 +30,7 @@ import { charCountLabel, composerPlaceholder, editingEscape, extraFilesNote, fir
 import { QUICK_KEY, insertPhrase, loadQuickReplies, nextQuickReplies } from "@/lib/quickReplies";
 import { useCarMode } from "@/lib/useCarMode";
 import { duplicateSend, looksHeated } from "@/lib/chatStudio";
-import { saveSlowmodeLast } from "@/lib/megaServer";
+import { saveSlowmodeLast, slowmodeExempt } from "@/lib/megaServer";
 import SlowmodeCountdown from "./SlowmodeCountdown";
 import { chatAttachmentBlock } from "@/lib/attachmentLimit";
 import { shouldPersistDraft } from "@/lib/profileClean";
@@ -81,6 +81,9 @@ export default function Composer({
     }
     return 0;
   });
+  // VIPs and staff (moderator+) have no send cooldown — the server trigger
+  // exempts them too, so they never see the slowmode banner/countdown.
+  const slowExempt = useApp((s) => slowmodeExempt(s.userId ? s.profiles[s.userId]?.site_role : null));
   const timerAllowed = kind === "dm" || kind === "group";
   const [effect, setEffect] = useState<EffectKind | null>(null);
   const [mode, setMode] = useState<SendMode>(null);
@@ -272,7 +275,7 @@ export default function Composer({
     // `:name:` typed by hand → your custom emoji (personal first, then this server's / any server you're in)
     const outText = isCmd ? text : withCustomEmojis(text);
     void sendMessage(conversationId, outText, file, withEffect, mode).then(() => {
-      saveSlowmodeLast(conversationId, Date.now());
+      if (!slowExempt) saveSlowmodeLast(conversationId, Date.now());
       if (isCmd) void runBotCommand(conversationId, t);
     });
     setText("");
@@ -385,7 +388,7 @@ export default function Composer({
             ))}
           </div>
         )}
-        {slow > 0 && (
+        {slow > 0 && !slowExempt && (
           <div className="mb-1 flex items-center gap-1.5 px-2 text-xs font-semibold text-sub">
             <span className="animate-pulse">🐢</span> Slow mode is on · one message every {slow >= 60 ? `${Math.round(slow / 60)} min` : `${slow}s`}
             <SlowmodeCountdown conversationId={conversationId} slow={slow} />

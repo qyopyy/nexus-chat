@@ -6,8 +6,16 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.81.0",
+  version: "1.82.0",
   items: [
+    {
+      title: "Threads, fixed 🧵",
+      body: "Opening a message thread on mobile could smear the thread across the chat — the conversation showed through and the reply box floated mid-list. The thread view now opens as a proper full-screen panel on phones (a tidy centered dialog on desktop): the original message at the top, its replies in their own list, and the reply box pinned at the bottom where it belongs.",
+    },
+    {
+      title: "No slowmode cooldown for VIPs and staff 🐢",
+      body: "In channels with slow mode on, VIP members and the staff team (moderators, admins, owners, founder) no longer wait between messages — the cooldown is for regular members, as it should be. If you're neither, nothing changes: your timer works exactly as before.",
+    },
     {
       title: "Founder powers in the Admin Panel 🛡️",
       body: "The Admin Panel gains a Founder tab (founder accounts only): search any member and manage their profile in one place — grant or revoke the blue verified checkmark, set their username or display name, and suspend an account for an hour, a day, a week or a month, or ban it outright. Timed suspensions lift themselves when they expire. The checkmark is the same blue badge everywhere — profiles, chat and NexusGram — and it is a badge granted by the Nexus founder, not an outside platform's verification.",
