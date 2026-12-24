@@ -6,8 +6,36 @@ export type ReleaseNote = {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.83.1",
+  version: "1.84.0",
   items: [
+    {
+      title: "NexusGram: Creator Studio 📈",
+      body: "Stats gains a Creator Studio: a 14-day engagement sparkline, your best-performing hashtags with average likes and views, your best posting day, and a weekly posting goal with a progress bar you set yourself. Explore grows two rails — Trending now and Rising creators — and tapping a hashtag offers Follow tag, which floats that tag's posts up in your For You feed.",
+    },
+    {
+      title: "NexusGram: your feed, your rules 🎛️",
+      body: "Mute words or hashtags (Stats → Gram Trio) and posts carrying them never reach your feed. Every post menu now answers “Why am I seeing this?” with the real scoring factors. The feed ends with an honest “You're all caught up” digest, stories get quick emoji reactions and segmented rings that show how many are unseen, and Shorts get a playback-speed button plus Watch Later, which waits for you in the Saved tab.",
+    },
+    {
+      title: "NexusGram: calmer and clearer 🌙",
+      body: "Quiet hours put a calm banner over Gram and stop autoplay, notifications group into Today / Yesterday / Earlier under a summary strip, profiles show full grid totals, and the composer gains a caption assistant — live character/word/hashtag counts, suggested hashtags, and saveable caption templates. Accessibility options (high contrast, larger text, reduce motion) live in Stats → Gram Trio.",
+    },
+    {
+      title: "Nexus Snap: the Lab 🧪",
+      body: "A new flask button opens the Snap Lab: hands-free video (tap the shutter in photo mode to start a video, tap again to stop), a horizon level guide that turns green when you're straight, a custom self-timer up to 60 seconds, a daily photo challenge with its own streak, and streak freezes — earned every 7-day best streak, spent to bridge one missed day. Effects gain six Midnight looks (Noir, Ultraviolet, VHS, Ember, Ghost, Acid), two pixel effects (Glitch, Duotone) and a Nexus sticker pack.",
+    },
+    {
+      title: "Nexus Snap: Memories, organised 🗂️",
+      body: "Memories gain favourites (star any snap, filter by them), name search, four sort orders, month albums, a duplicates finder that reclaims wasted space, bulk select with delete/collage, and a slideshow mode in the viewer. The editor learns Neon and Marker brushes and 90° rotation, message threads get one-tap quick replies, and your profile shows Snap Wrapped plus best friends and per-friend streak flames (counted on your device).",
+    },
+    {
+      title: "Nexus Drive: real ZIP downloads 📦",
+      body: "“Download folder” is now “Download folder as ZIP” — one proper archive with the folder structure inside, built in your browser from the original bytes — and bulk download zips your selection the same way. Files gain tags (in the file menu) with one-tap tag filters, and search learns smart operators: type:audio, >100mb, after:2026-01-01, “last week”. Batch share links can be copied as plain text, Markdown or HTML.",
+    },
+    {
+      title: "Nexus Drive: the Lab tab 🔬",
+      body: "A new Lab tab holds a storage forecast from your daily usage snapshots, a per-folder breakdown, your transfer history, pinned searches, an offline space planner that trims oldest-first to a size budget, and a Wrapped share card you can save as a PNG. The vault can re-lock itself when Drive is hidden (Lab toggle) and rates your new passphrase as you type it; CSV files get sortable columns with totals, Markdown files get a formatting toolbar, recently opened files wait on a Jump-back-in shelf, folders badge what's new inside, and player speed now remembers itself.",
+    },
     {
       title: "Thread exit, hardened for every screen 🚪",
       body: "The thread header is now pinned outside the scrolling messages, with a guaranteed clear space above it even if a phone shell reports the notch inset incorrectly. Dynamic viewport sizing keeps the Back button, close button and reply box visible when the keyboard opens, and a very long opening message is capped so it cannot push the rest of the thread off the screen.",

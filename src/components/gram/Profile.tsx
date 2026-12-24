@@ -13,6 +13,7 @@ import Avatar from "@/components/ui/Avatar";
 import NameTag, { VerifiedCheck } from "@/components/ui/NameTag";
 import { LinkRow } from "@/components/ui/ProfileCard";
 import { Ring } from "./Stories";
+import { profileTotals } from "@/lib/gramTrio";
 import { CloseFriendsCard, HighlightsSection } from "./Highlights";
 import { detectPlatform } from "@/lib/links";
 
@@ -138,6 +139,15 @@ export default function Profile({ username }: { username: string }) {
             <b className="font-bold">{fmt(p.likes)}</b> <span className="text-[#a794c9]">{t("likes")}</span>
           </span>
         </div>
+        {(() => {
+          const tot = profileTotals(p.grid);
+          if (!tot.posts) return null;
+          return (
+            <p className="mt-2 text-xs text-[#a794c9]" aria-label="Profile totals">
+              {tot.posts} posts · {tot.shorts} Shorts · {fmt(tot.views)} views · {fmt(tot.comments)} comments across the grid
+            </p>
+          );
+        })()}
       </div>
 
       {/* 1.52.0 — story highlights archive + close-friends manager */}

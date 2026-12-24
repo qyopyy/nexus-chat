@@ -20,6 +20,7 @@ import { cleanFolder, joinPath, playableKind } from "@/lib/driveFolders";
 import { ACTIVITY_LABEL, buildActivity, duplicateGroups, trashDaysLeft, type ActivityEvent } from "@/lib/driveRound2";
 import { loadDownloadHistory } from "@/lib/downloadHistory";
 import { loadLocalActivity, recordLocalActivity } from "@/lib/driveActivity";
+import { PassStrengthMeter } from "./DriveTrio";
 import { decryptFromVault, encryptForVault, readVaultMeta, type VaultMeta } from "@/lib/driveVaultCrypto";
 import { lockVault, setupVault, subscribeVault, touchVaultActivity, unlockVault, vaultIdleLock, vaultIsSetUp, vaultKey, vaultUnlocked, VAULT_FOLDER } from "@/lib/driveVaultKey";
 import { saveBlob, saveResultMessage } from "@/lib/saveFile";
@@ -649,6 +650,7 @@ export function VaultSheet({ rows, onClose, onChanged, onPlayUrl, onShareCopy }:
             <b>Read this first:</b> if you forget the passphrase, these files can never be recovered — not by Nexus, not by anyone. That&apos;s what real encryption means. Use at least 8 characters, and keep it somewhere safe.
           </p>
           <input className={input} type="password" placeholder="New vault passphrase" aria-label="New vault passphrase" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="new-password" />
+          <PassStrengthMeter pw={pass} />
           <input className={input} type="password" placeholder="Repeat it" aria-label="Repeat vault passphrase" value={pass2} onChange={(e) => setPass2(e.target.value)} autoComplete="new-password" />
           <button
             className={`${btn} w-full bg-accent text-white`}

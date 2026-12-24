@@ -10,6 +10,7 @@ import { blockUser, changePicture, followUser, loadBlocks, loadSnapProfile, mark
 import type { SnapUser } from "@/lib/snapShare";
 import SnapFace from "./SnapFace";
 import { Sheet } from "./SnapUi";
+import { FreezeCard, QuickReplyChips } from "./SnapTrio";
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
 
@@ -209,6 +210,7 @@ export default function SnapPerson({ username, onClose, onSnapTo }: { username: 
                 )}
                 {msgOpen && (
                   <div className="space-y-2 rounded-2xl bg-white/5 p-3">
+                    <QuickReplyChips onPick={(t) => setText((cur) => (cur.trim() ? `${cur} ${t}` : t).slice(0, MESSAGE_MAX))} />
                     <textarea
                       value={text}
                       onChange={(e) => setText(e.target.value.slice(0, MESSAGE_MAX))}
@@ -358,6 +360,7 @@ export function ReminderPanel() {
           <input type="time" value={timeText(r.hour, r.minute)} onChange={(e) => void time(e.target.value)} aria-label="Reminder time" className="rounded-lg bg-white/10 px-2 py-1 text-sm text-white" />
         </label>
       </div>
+      <FreezeCard />
     </section>
   );
 }

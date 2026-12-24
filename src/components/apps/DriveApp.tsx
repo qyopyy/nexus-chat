@@ -44,6 +44,7 @@ import {
   Search,
   Settings2,
   Share2,
+  Tag,
   Trash2,
   Upload,
   Wand2,
@@ -104,13 +105,22 @@ import {
   savePins, smartCollectionFiles, togglePin as togglePinInList, versionsOf, versionsToPrune,
   versionFolderFor, type FolderStyle, type SmartId,
 } from "@/lib/driveMega";
+import { DriveLabTab, TagEditor } from "@/components/drive/DriveTrio";
+import {
+  applySmartQuery, buildStoredZip, filesWithTag, loadDriveTrioSettings, loadFileTags, loadPinnedSearches,
+  loadRecentOpens, loadSeenMap, loadTransferLog, markFolderSeen, parseSmartQuery, pushRecentOpen,
+  pushTransferLog, saveFileTags, savePinnedSearches, saveRecentOpens, saveSeenMap, saveTransferLog,
+  shareLinksText, smartQueryActive, tagCounts, toggleFileTag, togglePinnedSearch, unseenCounts, zipNameFor,
+  type FileTags,
+} from "@/lib/driveTrio";
+import { lockVault, vaultUnlocked } from "@/lib/driveVaultKey";
 
 const input = "w-full rounded-xl bg-menu px-3 py-2.5 text-sm outline-none ring-1 ring-black/20 placeholder:text-sub focus:ring-accent";
 const btn = "rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-50";
 const primary = `${btn} bg-accent text-white`;
 const quiet = `${btn} bg-hover`;
 
-type Tab = "files" | "transfers" | "offline" | "stream" | "sync" | "activity" | "shares" | "insights" | "trash" | "more";
+type Tab = "files" | "transfers" | "offline" | "stream" | "sync" | "activity" | "shares" | "insights" | "trash" | "more" | "lab";
 type Sort = DriveSortKey;
 /** Vibely filter pills (1.68.0): the DriveFilter kinds plus two global views. */
 type Pill = DriveFilter | "folders" | "shared" | "docs";
@@ -170,7 +180,7 @@ async function readDropped(dt: DataTransfer, base: string): Promise<{ file: File
  * audio — the violet play button overlaid on the cover's bottom-right,
  * which plays the folder's tracks through the Drive player.
  */
-function FolderCard({ info, coverSidecar, onOpen, onPlay, onMenu, dropActive, onDragOver, onDragLeave, onDrop }: { info: FolderInfo; coverSidecar?: VaultFile | null; onOpen: () => void; onPlay: () => void; onMenu: (anchor: HTMLElement) => void; dropActive?: boolean; onDragOver?: () => void; onDragLeave?: () => void; onDrop?: (fileId: string) => void }) {
+function FolderCard({ info, coverSidecar, onOpen, onPlay, onMenu, dropActive, onDragOver, onDragLeave, onDrop, unseen }: { info: FolderInfo; coverSidecar?: VaultFile | null; onOpen: () => void; onPlay: () => void; onMenu: (anchor: HTMLElement) => void; dropActive?: boolean; onDragOver?: () => void; onDragLeave?: () => void; onDrop?: (fileId: string) => void; unseen?: number }) {
   const cover = info.coverFile;
   const FolderGlyph =
     info.style?.icon === "music" ? Music2
@@ -233,6 +243,11 @@ function FolderCard({ info, coverSidecar, onOpen, onPlay, onMenu, dropActive, on
       >
         <MoreVertical className="size-4" />
       </button>
+      {!!unseen && (
+        <span className="absolute top-2 left-2 z-10 rounded-full bg-accent px-2 py-0.5 text-[11px] font-black text-white shadow" aria-label={`${unseen} new files`}>
+          {unseen} new
+        </span>
+      )}
       <button onClick={onOpen} className="block w-full px-3.5 pt-2.5 pb-3.5 text-left" aria-label={`Open folder ${info.name}`}>
         <b className="block truncate text-[15px] font-bold">{info.name}</b>
         <span className="mt-0.5 block text-xs text-sub">
@@ -371,6 +386,48 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   const [vaultOpen, setVaultOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [bulkLinks, setBulkLinks] = useState<string[] | null>(null);
+  const [bulkLinkItems, setBulkLinkItems] = useState<{ name: string; url: string }[] | null>(null);
+  // ---- trio (1.84.0): file tags, smart query, recents, folder seen, lab ----
+  const [fileTags, setFileTags] = useState<FileTags>(() => loadFileTags());
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [tagFor, setTagFor] = useState<VaultFile | null>(null);
+  const [seenMap, setSeenMap] = useState(() => loadSeenMap());
+  const [recentOpens, setRecentOpens] = useState(() => loadRecentOpens());
+  const saveTags = (next: FileTags) => {
+    saveFileTags(next);
+    setFileTags(next);
+  };
+  const logTransfer = (name: string, bytes: number, kind: "upload" | "download", ok: boolean) =>
+    saveTransferLog(pushTransferLog(loadTransferLog(), { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name, bytes, kind, at: Date.now(), ok }));
+  // Transfer history: watch the upload queue for finished/failed items.
+  useEffect(() => {
+    const seen = new Set<string>();
+    return useDrive.subscribe((s) => {
+      for (const t of s.items) {
+        if ((t.state === "done" || t.state === "error") && !seen.has(t.key)) {
+          seen.add(t.key);
+          logTransfer(t.name, t.size, "upload", t.state === "done");
+        }
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Lock-on-hide: re-lock the Private Vault when the tab goes hidden (opt-in).
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === "hidden" && loadDriveTrioSettings().lockOnHide && vaultUnlocked()) lockVault();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+  // Opening a folder marks its current contents as seen (unseen badges).
+  useEffect(() => {
+    setSeenMap((prev) => {
+      const next = markFolderSeen(prev, path);
+      saveSeenMap(next);
+      return next;
+    });
+  }, [path]);
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
   const [trashOk, setTrashOk] = useState(false);
   useEffect(() => {
@@ -503,22 +560,63 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     toast(moved ? `Folder moved to ${dest}` : "Folder moved", "success");
     void load();
   };
+  // Trio (1.84.0): real ZIP downloads — one stored-method archive built in
+  // the browser from the original bytes (no re-encoding), replacing the old
+  // one-by-one downloads.
+  const downloadZip = async (list: VaultFile[], label: string, nameFor?: (f: VaultFile) => string) => {
+    if (!list.length) return;
+    if (list.length === 1) {
+      const { downloadVaultFile } = await import("@/lib/protect");
+      await downloadVaultFile(list[0]);
+      logTransfer(list[0].title || list[0].name, list[0].bytes, "download", true);
+      return;
+    }
+    toast(`Building a ZIP of ${list.length} files…`, "info");
+    const entries: { name: string; data: Uint8Array }[] = [];
+    const usedNames = new Set<string>();
+    for (const f of list) {
+      try {
+        const u = await vaultUrl(f);
+        if (!u) continue;
+        const r = await fetch(u);
+        if (!r.ok) continue;
+        let name = nameFor ? nameFor(f) : f.name;
+        let n = 2;
+        while (usedNames.has(name.toLowerCase())) name = (nameFor ? nameFor(f) : f.name).replace(/(\.[a-z0-9]+)?$/i, ` (${n++})$1`);
+        usedNames.add(name.toLowerCase());
+        entries.push({ name, data: new Uint8Array(await r.arrayBuffer()) });
+      } catch {
+        /* skip unreadable files; the toast below reports the count */
+      }
+    }
+    if (!entries.length) return toast("Couldn't read those files to zip them", "error");
+    const zip = buildStoredZip(entries);
+    const name = zipNameFor(label, entries.length);
+    const { saveBlob, saveResultMessage } = await import("@/lib/saveFile");
+    const res = await saveBlob(new Blob([zip as BlobPart], { type: "application/zip" }), name);
+    toast(saveResultMessage(res), res === "cancelled" ? "info" : "success");
+    logTransfer(name, zip.length, "download", res !== "cancelled");
+    if (entries.length < list.length) toast(`${list.length - entries.length} file(s) couldn't be read and were left out`, "info");
+  };
   const bulkDownload = async () => {
-    const { downloadVaultFile } = await import("@/lib/protect");
-    for (const f of selectedFiles) await downloadVaultFile(f);
+    await downloadZip(selectedFiles, "nexus-drive-selection");
+    exitSelect();
   };
   const bulkShare = async () => {
     const links: string[] = [];
+    const items: { name: string; url: string }[] = [];
     for (const f of selectedFiles) {
       try {
         const s = await createShare(f.id, { expiresInHours: 168, maxDownloads: null, password: "", download: true });
         links.push(`${f.title || f.name}: ${shareLink(s)}`);
+        items.push({ name: f.title || f.name, url: shareLink(s) });
       } catch {
         /* skip the ones that fail; the sheet lists what was created */
       }
     }
     if (links.length) {
       setBulkLinks(links);
+      setBulkLinkItems(items);
       void loadSharedIds();
     } else toast("Could not create share links", "error");
     exitSelect();
@@ -578,8 +676,12 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
 
   const folders = useMemo(() => childFolders(files ?? [], path, made), [files, path, made]);
   const here = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const globalScope = !!s || pill === "starred" || pill === "shared" || pill === "folders" || !!smart;
+    // Trio (1.84.0): smart query operators (type:, >100mb, after:, "last week"…)
+    // take over the text match when present; the plain text part still applies.
+    const sq = parseSmartQuery(q);
+    const sqActive = smartQueryActive(sq);
+    const s = (sqActive ? sq.text : q).trim().toLowerCase();
+    const globalScope = !!q.trim() || pill === "starred" || pill === "shared" || pill === "folders" || !!smart || !!tagFilter;
     let base = globalScope ? (files ?? []).filter((f) => `${f.name} ${f.title ?? ""} ${f.folder}`.toLowerCase().includes(s)) : filesIn(files ?? [], path);
     if (pill === "shared") base = base.filter((f) => sharedIds.has(f.id));
     let matched = base.filter((f) => {
@@ -592,10 +694,13 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     });
     // Search facets (1.69.0): type / size / date narrowing on top of the text match.
     if (s) matched = searchDriveFiles(matched, "", facets);
+    if (sqActive) matched = applySmartQuery(matched, sq);
+    // Trio: tag filter (device-local tags).
+    if (tagFilter) matched = filesWithTag(matched, fileTags, tagFilter);
     // Smart collections (v1.72.0): a global view over the whole Drive.
     if (smart) matched = smartCollectionFiles(matched, smart);
     return sortDriveFiles(matched, sort);
-  }, [files, path, q, sort, filter, pill, sharedIds, stars, facets, smart]);
+  }, [files, path, q, sort, filter, pill, sharedIds, stars, facets, smart, tagFilter, fileTags]);
   // Desktop keyboard shortcuts (1.69.0): files tab only, never while typing.
   useEffect(() => {
     if (tab !== "files") return;
@@ -635,6 +740,10 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     else setPlayCover(null);
   };
   const openFile = (f: VaultFile) => {
+    // Trio: remember the open for the Jump-back-in shelf (device-local).
+    const next = pushRecentOpen(loadRecentOpens(), f.id);
+    saveRecentOpens(next);
+    setRecentOpens(next);
     setPlayQueue(queue);
     startPlay(f);
   };
@@ -686,6 +795,11 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
       },
       { icon: <Pencil className="size-4" />, label: "Rename / move", onClick: () => setEditFor(f) },
       { icon: <FolderInput className="size-4" />, label: "Move to…", onClick: () => setMoveTarget({ files: [f] }) },
+      {
+        icon: <Tag className="size-4" />,
+        label: (fileTags[f.id]?.length ?? 0) > 0 ? `Tags (${fileTags[f.id].length})…` : "Add tags…",
+        onClick: () => setTagFor(f),
+      },
     ];
     if (playableKind(f.name, f.mime) === "audio")
       items.push({ icon: <ImagePlus className="size-4" />, label: coverMap.has(f.id) ? "Cover art…" : "Add cover art…", onClick: () => setDetailsFor(f) });
@@ -795,6 +909,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
   }, [files, made]);
   const visibleFolderInfos = pill === "folders" ? allFolderInfos : folderInfos;
   const showFolders = files !== null && !q.trim() && !smart && (pill === "all" || pill === "folders") && visibleFolderInfos.length > 0;
+  const unseenPerFolder = useMemo(() => unseenCounts(files ?? [], seenMap).perFolder, [files, seenMap]);
   const [folderMenu, setFolderMenu] = useState<{ info: FolderInfo; anchor: HTMLElement } | null>(null);
   const folderMenuItems = (info: FolderInfo): DriveMenuItem[] => {
     const items: DriveMenuItem[] = [{ icon: <Folder className="size-4" />, label: "Open", onClick: () => (setPath(info.path), setPill("all")) }];
@@ -815,17 +930,17 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     items.push({ icon: <Share2 className="size-4" />, label: "Share folder…", onClick: () => setFolderShareFor(info) });
     items.push({
       icon: <Download className="size-4" />,
-      label: "Download folder",
+      label: "Download folder as ZIP",
       onClick: () => {
         const sub = (files ?? []).filter((f) => {
           const fo = cleanFolder(f.folder);
           return fo === info.path || fo.startsWith(`${info.path}/`);
         });
-        toast(`Downloading ${sub.length} file${sub.length === 1 ? "" : "s"} one by one — Drive has no zip bundling, so keep this tab open`, "info");
-        void (async () => {
-          const { downloadVaultFile } = await import("@/lib/protect");
-          for (const f of sub) await downloadVaultFile(f);
-        })();
+        void downloadZip(sub, info.name || "folder", (f) => {
+          const fo = cleanFolder(f.folder);
+          const rel = fo === info.path ? "" : fo.startsWith(`${info.path}/`) ? fo.slice(info.path.length + 1) : fo;
+          return rel ? `${rel}/${f.name}` : f.name;
+        });
       },
     });
     items.push({
@@ -962,6 +1077,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
               ["activity", "Activity"],
               ["shares", "Shared by me"],
               ["insights", "Insights"],
+              ["lab", "Lab"],
               ["more", "More"],
               ["trash", "Trash"],
               ["stream", "Stream a link"],
@@ -1043,6 +1159,39 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                   </button>
                 )}
               </div>
+
+              {(q.trim() || tagCounts(fileTags).length > 0 || tagFilter) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {q.trim() && (
+                    <button
+                      onClick={() => {
+                        const next = togglePinnedSearch(loadPinnedSearches(), q.trim());
+                        savePinnedSearches(next);
+                        toast(loadPinnedSearches().includes(q.trim()) ? "Search pinned — find it in the Lab tab" : "Search unpinned", "success");
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full bg-menu px-3 py-1.5 text-xs font-bold"
+                    >
+                      <Pin className="size-3" /> {loadPinnedSearches().includes(q.trim()) ? "Pinned" : "Pin search"}
+                    </button>
+                  )}
+                  {smartQueryActive(parseSmartQuery(q)) && <span className="rounded-full bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent">Smart search on — try type:audio, &gt;100mb, after:2026-01-01, “last week”</span>}
+                  {tagCounts(fileTags).slice(0, 10).map((c) => (
+                    <button
+                      key={c.tag}
+                      onClick={() => setTagFilter((cur) => (cur === c.tag ? null : c.tag))}
+                      aria-pressed={tagFilter === c.tag}
+                      className={cn("inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold", tagFilter === c.tag ? "bg-accent text-white" : "bg-menu")}
+                    >
+                      <Tag className="size-3" /> {c.tag} · {c.count}
+                    </button>
+                  ))}
+                  {tagFilter && (
+                    <button onClick={() => setTagFilter(null)} className="rounded-full bg-hover px-3 py-1.5 text-xs font-bold">
+                      Clear tag ✕
+                    </button>
+                  )}
+                </div>
+              )}
 
               {sortUndo && (
                 <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-menu px-3 py-2 text-sm">
@@ -1193,6 +1342,30 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
 
               {!path && !q.trim() && pill === "all" && !smart && files !== null && <HomeShelves files={files ?? []} pins={pins} onOpen={openFile} />}
 
+              {!path && !q.trim() && pill === "all" && !smart && files !== null && recentOpens.length > 0 && (
+                <div>
+                  <div className="mb-1.5 flex items-center gap-1.5 px-1 text-sm font-bold">
+                    <RefreshCw className="size-4 text-accent" /> Jump back in
+                    <span className="text-[11px] font-normal text-sub">recently opened, on this device</span>
+                  </div>
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {recentOpens
+                      .map((r) => (files ?? []).find((f) => f.id === r.id))
+                      .filter((f): f is VaultFile => !!f)
+                      .slice(0, 8)
+                      .map((f) => (
+                        <button key={f.id} onClick={() => openFile(f)} className="flex w-44 shrink-0 items-center gap-2 rounded-2xl bg-menu px-3 py-2 text-left">
+                          <DriveThumb f={f} cover={coverMap.get(f.id)} fallback={<KindIcon f={f} className="size-5 text-sky-300" />} />
+                          <span className="min-w-0">
+                            <span className="block truncate text-xs font-bold">{f.title || f.name}</span>
+                            <span className="block text-[10px] text-sub">{fmtBytes(f.bytes)}</span>
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+
               {!path && !q.trim() && pill === "all" && files !== null && (
                 <>
                   {(files ?? []).some((f) => stars.has(f.id)) && (
@@ -1247,6 +1420,7 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                     <FolderCard
                       key={info.path}
                       info={info}
+                      unseen={unseenPerFolder[info.path] ?? 0}
                       coverSidecar={info.coverFile ? coverMap.get(info.coverFile.id) : undefined}
                       onOpen={() => (setPath(info.path), setPill("all"))}
                       onPlay={() => playAudios(info.audios)}
@@ -1399,6 +1573,18 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
           {tab === "shares" && <SharesTab files={files ?? []} onChanged={() => void loadSharedIds()} />}
           {tab === "insights" && <InsightsTab files={files ?? []} onOpen={openFile} onDetails={(f) => setDetailsFor(f)} onDelete={(f) => void doDelete(f)} />}
           {tab === "more" && <MoreTab files={files ?? []} shares={allShares} usedBytes={usage.used} onOpen={openFile} onDelete={(f) => void doDelete(f)} onChanged={() => void load()} />}
+          {tab === "lab" && (
+            <DriveLabTab
+              files={files ?? []}
+              usedBytes={usage.used}
+              sharesCount={allShares.length}
+              onRunSearch={(query) => {
+                setQ(query);
+                setTab("files");
+              }}
+              onOpenFile={openFile}
+            />
+          )}
           {tab === "trash" && <TrashTab onChanged={() => void load()} />}
           </div>
         </div>
@@ -1672,6 +1858,11 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
       {textFor && <TextEditSheet f={textFor} onClose={() => setTextFor(null)} onChanged={() => { setTextFor(null); void load(); }} />}
       {csvFor && <CsvSheet f={csvFor} onClose={() => setCsvFor(null)} />}
       {zipFor && <ZipSheet f={zipFor} onClose={() => setZipFor(null)} />}
+      {tagFor && (
+        <Sheet title={`Tags — ${tagFor.title || tagFor.name}`} onClose={() => setTagFor(null)}>
+          <TagEditor file={tagFor} all={fileTags} onSave={saveTags} />
+        </Sheet>
+      )}
       {imgEditFor && <ImageEditorSheet f={imgEditFor} onClose={() => setImgEditFor(null)} onChanged={() => { setImgEditFor(null); void load(); }} />}
       {folderShareFor && <FolderShareSheet info={folderShareFor} files={files ?? []} onClose={() => setFolderShareFor(null)} />}
       {requestOpen && <RequestFilesSheet folders={allFolderPaths} onClose={() => setRequestOpen(false)} />}
@@ -1686,14 +1877,26 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
               </li>
             ))}
           </ul>
-          <button
-            className={cn(btn, "w-full bg-accent font-bold text-white")}
-            onClick={() => {
-              void navigator.clipboard.writeText(bulkLinks.join("\n")).then(() => toast("Links copied", "success"));
-            }}
-          >
-            Copy all
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ["plain", "Copy plain"],
+                ["markdown", "Copy Markdown"],
+                ["html", "Copy HTML"],
+              ] as const
+            ).map(([format, label]) => (
+              <button
+                key={format}
+                className={cn(btn, "flex-1 bg-accent font-bold text-white")}
+                onClick={() => {
+                  const text = bulkLinkItems ? shareLinksText(bulkLinkItems, format) : bulkLinks.join("\n");
+                  void navigator.clipboard.writeText(text).then(() => toast(`Links copied as ${format}`, "success"));
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </Sheet>
       )}
 
@@ -1728,7 +1931,9 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
 
 async function dl(f: VaultFile) {
   const { downloadVaultFile } = await import("@/lib/protect");
-  await downloadVaultFile(f);
+  const res = await downloadVaultFile(f);
+  // Trio transfer history (device-local).
+  saveTransferLog(pushTransferLog(loadTransferLog(), { id: `${Date.now()}-${f.id.slice(0, 6)}`, name: f.title || f.name, bytes: f.bytes, kind: "download", at: Date.now(), ok: res !== "cancelled" }));
 }
 
 // ------------------------------------------------------------------ keep offline

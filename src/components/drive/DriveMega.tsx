@@ -31,6 +31,7 @@ import {
   versionFolderFor, type FolderStyle, type OrganizeRule, type RenamePattern, type SmartId,
 } from "@/lib/driveMega";
 import { Round2Sheet } from "./DriveRound2";
+import { csvColumnTotals, mdTransform, sortCsvRows, type MdKind } from "@/lib/driveTrio";
 import { DriveThumb } from "./DrivePieces";
 
 export const inputCls = "w-full rounded-xl border border-line bg-black/25 px-3 py-2 text-sm outline-none placeholder:text-faint focus:border-accent";
@@ -429,6 +430,18 @@ export function TextEditSheet({ f, onClose, onChanged }: { f: VaultFile; onClose
   const [text, setText] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [busy, setBusy] = useState(false);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  // Trio (1.84.0): markdown toolbar — wraps/prefixes the current selection.
+  const applyMd = (kind: MdKind) => {
+    const el = areaRef.current;
+    if (text === null || !el) return;
+    const r = mdTransform(text, el.selectionStart ?? 0, el.selectionEnd ?? 0, kind);
+    setText(r.text);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(r.selStart, r.selEnd);
+    });
+  };
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -468,12 +481,33 @@ export function TextEditSheet({ f, onClose, onChanged }: { f: VaultFile; onClose
           ))}
         </div>
       )}
+      {isMd && !preview && (
+        <div className="flex flex-wrap gap-1" role="toolbar" aria-label="Markdown formatting">
+          {(
+            [
+              ["bold", "B"],
+              ["italic", "I"],
+              ["code", "</>"],
+              ["h1", "H1"],
+              ["h2", "H2"],
+              ["quote", "❝"],
+              ["link", "Link"],
+              ["list", "• List"],
+              ["codeblock", "{ }"],
+            ] as [MdKind, string][]
+          ).map(([k, label]) => (
+            <button key={k} onClick={() => applyMd(k)} className="rounded-full bg-hover px-2.5 py-1 text-xs font-bold hover:bg-menu" aria-label={`Markdown ${k}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {preview && isMd ? (
         <div className="max-h-[50dvh] overflow-y-auto rounded-xl bg-black/20 p-3">
           <MdPreview text={text ?? ""} />
         </div>
       ) : (
-        <textarea className={cn(inputCls, "min-h-64 font-mono text-xs")} value={text ?? ""} onChange={(e) => setText(e.target.value)} disabled={text === null} aria-label="File contents" placeholder={text === null ? "Loading…" : ""} />
+        <textarea ref={areaRef} className={cn(inputCls, "min-h-64 font-mono text-xs")} value={text ?? ""} onChange={(e) => setText(e.target.value)} disabled={text === null} aria-label="File contents" placeholder={text === null ? "Loading…" : ""} />
       )}
       <button className={primaryBtn} disabled={busy || text === null} onClick={() => void save()}>
         {busy ? "Saving…" : "Save"}
@@ -486,6 +520,7 @@ export function TextEditSheet({ f, onClose, onChanged }: { f: VaultFile; onClose
 // ---------------------------------------------------------------- CSV + zip viewers
 export function CsvSheet({ f, onClose }: { f: VaultFile; onClose: () => void }) {
   const [rows, setRows] = useState<string[][] | null>(null);
+  const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -509,19 +544,46 @@ export function CsvSheet({ f, onClose }: { f: VaultFile; onClose: () => void }) 
       ) : (
         <div className="max-h-[55dvh] overflow-auto rounded-xl bg-black/20">
           <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-white/10 font-bold text-txt">
+                {rows[0].map((c, j) => (
+                  <th key={j} className="max-w-44 px-2.5 py-1.5">
+                    <button
+                      className="flex max-w-full items-center gap-1 truncate hover:text-accent"
+                      aria-label={`Sort by ${c || `column ${j + 1}`}`}
+                      onClick={() => setSort((s) => (s?.col === j ? { col: j, dir: s.dir === 1 ? -1 : 1 } : { col: j, dir: 1 }))}
+                    >
+                      <span className="truncate">{c}</span>
+                      {sort?.col === j && <span aria-hidden>{sort.dir === 1 ? "↑" : "↓"}</span>}
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
             <tbody>
-              {rows.map((r, i) => (
-                <tr key={i} className={cn(i === 0 && "font-bold text-txt", "border-b border-white/5 text-sub")}>
+              {(sort ? sortCsvRows(rows.slice(1), sort.col, sort.dir) : rows.slice(1)).map((r, i) => (
+                <tr key={i} className="border-b border-white/5 text-sub">
                   {r.map((c, j) => (
                     <td key={j} className="max-w-44 truncate px-2.5 py-1.5">{c}</td>
                   ))}
                 </tr>
               ))}
+              {(() => {
+                const totals = csvColumnTotals(rows.slice(1));
+                if (!totals.some((t) => t !== null)) return null;
+                return (
+                  <tr className="font-bold text-txt">
+                    {totals.map((t, j) => (
+                      <td key={j} className="max-w-44 truncate px-2.5 py-1.5">{j === 0 && t === null ? "Total" : t !== null ? (Math.round(t * 100) / 100).toLocaleString() : ""}</td>
+                    ))}
+                  </tr>
+                );
+              })()}
             </tbody>
           </table>
         </div>
       )}
-      <p className="text-[11px] text-faint">First 200 rows.</p>
+      <p className="text-[11px] text-faint">First 200 rows. Tap a column header to sort; totals sum the mostly-numeric columns.</p>
     </Round2Sheet>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BarChart3, Bookmark, ChevronLeft, ChevronRight, Download, EyeOff, Flag, HardDrive, Heart, Link2, MessageCircle, Ellipsis, Pencil, Pin, Repeat2, Rocket, Send, Share2, Trash2, X } from "lucide-react";
+import { BarChart3, Bookmark, ChevronLeft, ChevronRight, Download, EyeOff, Flag, HardDrive, Heart, Link2, MessageCircle, Ellipsis, Pencil, Pin, Repeat2, Rocket, Send, Share2, Sparkles, Trash2, X } from "lucide-react";
 import SaveToDriveSheet from "@/components/chat/SaveToDriveSheet";
 import { useApp, toast } from "@/store/app";
 import { myRank } from "@/lib/admin";
@@ -11,6 +11,7 @@ import { boostGramPost, can, isBoosted } from "@/lib/privileges";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { addComment, ago, comments, countView, coverPath, extractHashtags, fmt, GRAM_GENRES, GRAM_MOODS, gramGo, mediaUrl, publicContentUrl, publicProfileUrl, removeComment, removePost, reportPost, resolvePostGenre, setLike, setSave, shareLink, useGram, type Comment, type Post } from "@/lib/gram";
+import { WhyPost } from "./GramTrio";
 import { editGramCaption, hideGramPost } from "@/lib/gramSocial";
 import { threadComments } from "@/lib/gramSocialCore";
 import { collectionsWithPost, loadCollections, loadCommentOverlay, loadGramSettings, loadNotInterested, saveCollections, saveCommentOverlay, saveNotInterested, toggleInCollection, type Collection } from "@/lib/gramPlus";
@@ -62,6 +63,7 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
   const [draft, setDraft] = useState(post.caption);
   const [share, setShare] = useState(false);
   const [colPick, setColPick] = useState(false);
+  const [whyOpen, setWhyOpen] = useState(false);
   const [altOpen, setAltOpen] = useState(false);
   const [collections, setCollections] = useState<Collection[]>(() => loadCollections());
   const [commentCount, setCommentCount] = useState(post.comment_count);
@@ -232,6 +234,14 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
               >
                 <Bookmark className="size-4" /> Save to collection
               </button>
+              <button
+                onClick={() => setWhyOpen((v) => !v)}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-hover"
+                aria-expanded={whyOpen}
+              >
+                <Sparkles className="size-4" /> Why am I seeing this?
+              </button>
+              {whyOpen && <WhyPost post={post} />}
               {colPick && (
                 <div className="border-t border-[#37215c] px-1 py-1">
                   {collections.length === 0 && <p className="px-2 py-1 text-xs text-sub">No collections yet — create one in Gram → Stats → Gram Plus.</p>}

@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { ago, gramGo, likeStory, mediaUrl, myStoryState, publicContentUrl, removeStory, shareLink, storiesOf, storyTray, storyViewers, useGram, viewStory, type Story, type TrayItem } from "@/lib/gram";
 import { openConversation, sendMessage } from "@/lib/data";
 import { supabase } from "@/lib/supabase";
+import { StoryReactionBar } from "./GramTrio";
+import { ringSegments } from "@/lib/gramTrio";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 
@@ -15,10 +17,18 @@ import NameTag from "@/components/ui/NameTag";
  * close-friends stories (1.52.0); light grey once seen. Gap + badge ring use
  * Gram's own surface (white in the OG theme), not the chat theme colour, so
  * the ring doesn't halo in a foreign colour (1.49.0) */
-export function Ring({ userId, size, unseen, onClick, add, close }: { userId: string; size: number; unseen: boolean; onClick?: () => void; add?: boolean; close?: boolean }) {
+export function Ring({ userId, size, unseen, onClick, add, close, segments }: { userId: string; size: number; unseen: boolean; onClick?: () => void; add?: boolean; close?: boolean; segments?: { count: number; unseen: number } }) {
+  const segmented = !!segments && segments.count > 1;
   return (
-    <button onClick={onClick} className="relative shrink-0 rounded-full p-[3px] active:scale-95" style={{ background: close ? "conic-gradient(from 200deg, #57f287, #1f9d55, #57f287)" : unseen ? "#1da1f2" : "#463070" }}>
-      <span className="block rounded-full bg-[#150a24] p-[2px]">
+    <button onClick={onClick} className="relative shrink-0 rounded-full p-[3px] active:scale-95" style={{ background: segmented ? "transparent" : close ? "conic-gradient(from 200deg, #57f287, #1f9d55, #57f287)" : unseen ? "#1da1f2" : "#463070" }}>
+      {segmented && (
+        <svg className="absolute inset-0 size-full -rotate-90" viewBox="0 0 100 100" aria-hidden>
+          {ringSegments(segments.count, segments.unseen, 46).map((seg, k) => (
+            <circle key={k} cx="50" cy="50" r="46" fill="none" strokeWidth="6" stroke={seg.unseen ? (close ? "#57f287" : "#1da1f2") : "#463070"} strokeDasharray={`${seg.dash} ${seg.gap}`} strokeDashoffset={-seg.offset} strokeLinecap="round" />
+          ))}
+        </svg>
+      )}
+      <span className="relative block rounded-full bg-[#150a24] p-[2px]">
         <Avatar userId={userId} size={size} plain />
       </span>
       {add && (
@@ -59,7 +69,7 @@ function TrayItemView({ t, onOpen }: { t: TrayItem; onOpen: () => void }) {
   const p = useApp((s) => s.profiles[t.author_id]);
   return (
     <div className="flex w-[74px] shrink-0 flex-col items-center gap-1">
-      <Ring userId={t.author_id} size={62} unseen={t.unseen > 0} close={!!t.close} onClick={onOpen} />
+      <Ring userId={t.author_id} size={62} unseen={t.unseen > 0} close={!!t.close} onClick={onOpen} segments={{ count: t.count, unseen: t.unseen }} />
       <span className={cn("w-full truncate text-center text-xs", t.unseen ? "" : "text-sub")}>{p?.username ?? "…"}{t.close ? " 💚" : ""}</span>
     </div>
   );
@@ -301,6 +311,13 @@ export function StoryViewer() {
         </div>
 
         {s?.caption && <div className="pointer-events-none absolute inset-x-0 bottom-28 px-4 text-center text-base font-semibold text-white drop-shadow-[0_2px_6px_rgba(0,0,0,.8)] sm:bottom-24 sm:px-6 sm:text-lg">{s.caption}</div>}
+
+        {/* Trio story reactions (device-local) */}
+        {s && !mine && (
+          <div className="absolute inset-x-0 bottom-[4.75rem] flex justify-center">
+            <StoryReactionBar storyId={s.id} />
+          </div>
+        )}
 
         {/* bottom actions */}
         {s && (

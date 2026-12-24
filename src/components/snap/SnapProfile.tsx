@@ -9,6 +9,7 @@ import type { GramProfile } from "@/lib/gram";
 import { loadSnapProfile } from "@/lib/snapSocialNet";
 import { cleanBio } from "@/lib/snapSocial";
 import { Counts, PeopleListSheet, PictureEditor, ReminderPanel } from "./SnapSocial";
+import { SnapTrioProfile } from "./SnapTrio";
 import SnapPerson from "./SnapSocial";
 import { Sheet } from "./SnapUi";
 
@@ -111,6 +112,8 @@ export default function SnapProfile({ onClose }: { onClose: () => void }) {
         <Counts posts={mine?.posts} followers={mine?.followers ?? 0} following={mine?.following ?? 0} onFollowers={() => setList("followers")} onFollowing={() => setList("following")} />
 
         <ReminderPanel />
+
+        <SnapTrioProfile />
 
         <section className="space-y-2">
           <h3 className="text-[11px] font-bold uppercase tracking-widest text-white/45">Sound on your profile</h3>
