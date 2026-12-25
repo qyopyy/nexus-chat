@@ -179,6 +179,81 @@ export function geniusVfxName(id: GeniusVfxId): string {
   return geniusVfxScene(id)?.name ?? "Off";
 }
 
+/* ── Highlight bar (1.92.0) ─────────────────────────────────────────── */
+
+/**
+ * The custom highlight bar the active lyric line sits on in the
+ * Musixmatch-style showcase: a rounded bar behind the line being sung.
+ * `color: "match"` follows the page's Genius frame accent; any other
+ * value is one of the GENIUS_BAR_COLORS palette ids. This is ONE new
+ * optional payload field — pages saved before 1.92.0 sanitize to the
+ * default (pill, match frame) and immediately get the new look.
+ */
+export type GeniusBarStyleId = "pill" | "bar" | "glow" | "none";
+
+export type GeniusHighlightBar = {
+  style: GeniusBarStyleId;
+  /** "match" (follow the frame accent) or a GENIUS_BAR_COLORS id. */
+  color: string;
+};
+
+export const GENIUS_BAR_STYLES: { id: GeniusBarStyleId; name: string; blurb: string }[] = [
+  { id: "pill", name: "Pill", blurb: "A soft rounded pill hugs the line being sung." },
+  { id: "bar", name: "Bar", blurb: "A full-width bar with a bright leading edge spans the stage." },
+  { id: "glow", name: "Glow", blurb: "No solid bar — the line floats in a coloured glow." },
+  { id: "none", name: "None", blurb: "No bar; the lyric style's own highlight is all you get." },
+];
+
+export const GENIUS_BAR_COLORS: { id: string; name: string; css: string }[] = [
+  { id: "violet", name: "Violet", css: "#8b5cf6" },
+  { id: "cyan", name: "Cyan", css: "#22d3ee" },
+  { id: "pink", name: "Pink", css: "#f472b6" },
+  { id: "red", name: "Red", css: "#ef4444" },
+  { id: "gold", name: "Gold", css: "#f4c542" },
+  { id: "green", name: "Green", css: "#22c55e" },
+  { id: "white", name: "White", css: "#f8fafc" },
+];
+
+/** The colour id that means "follow the Genius frame accent". */
+export const GENIUS_BAR_MATCH = "match";
+
+export const DEFAULT_GENIUS_BAR: GeniusHighlightBar = { style: "pill", color: GENIUS_BAR_MATCH };
+
+/** Accent colour each Genius frame lends to a "match frame" highlight bar. */
+export const GENIUS_FRAME_ACCENTS: Record<GeniusFrameId, string> = {
+  none: "#8b5cf6",
+  neon: "#00e5ff",
+  gold: "#f4c542",
+  blood: "#dc2626",
+  ice: "#67e8f9",
+  lights: "#f4c542",
+  genius: "#ffff64",
+};
+
+export function isGeniusBarStyleId(v: unknown): v is GeniusBarStyleId {
+  return GENIUS_BAR_STYLES.some((s) => s.id === v);
+}
+
+export function isGeniusBarColorId(v: unknown): boolean {
+  return v === GENIUS_BAR_MATCH || GENIUS_BAR_COLORS.some((c) => c.id === v);
+}
+
+/** Validate an untrusted highlight-bar value; anything junk gets the default. */
+export function sanitizeGeniusBar(raw: unknown): GeniusHighlightBar {
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_GENIUS_BAR };
+  const r = raw as Record<string, unknown>;
+  return {
+    style: isGeniusBarStyleId(r.style) ? r.style : DEFAULT_GENIUS_BAR.style,
+    color: isGeniusBarColorId(r.color) ? (r.color as string) : DEFAULT_GENIUS_BAR.color,
+  };
+}
+
+/** The concrete CSS colour a highlight bar renders in, for a given frame. */
+export function geniusBarColorCss(bar: GeniusHighlightBar, frame: GeniusFrameId): string {
+  if (bar.color === GENIUS_BAR_MATCH) return GENIUS_FRAME_ACCENTS[frame] ?? GENIUS_FRAME_ACCENTS.none;
+  return GENIUS_BAR_COLORS.find((c) => c.id === bar.color)?.css ?? GENIUS_FRAME_ACCENTS.none;
+}
+
 /** Genius page frame (border treatment around the whole Genius panel). */
 export const GENIUS_FRAMES = [
   { id: "none", name: "No frame" },
@@ -251,6 +326,8 @@ export type GeniusPayload = {
   frame: GeniusFrameId;
   /** Audio-reactive VFX scene for the player (1.90.0); absent on older pages = "off". */
   vfx: GeniusVfxId;
+  /** Highlight bar behind the active lyric line (1.92.0); absent on older pages = the default pill. */
+  highlightBar: GeniusHighlightBar;
   lines: LyricLine[];
   /** Short line under the name (emoji + text), e.g. "🎧 mixing the next tape". */
   statusSong: string;
@@ -278,6 +355,7 @@ export const EMPTY_GENIUS: GeniusPayload = {
   style: "neon",
   frame: "none",
   vfx: "off",
+  highlightBar: { ...DEFAULT_GENIUS_BAR },
   lines: [],
   statusSong: "",
   featuredBadges: [],
@@ -512,6 +590,23 @@ export function activeLineIndex(lines: LyricLine[], timeSec: number): number {
     else if (t != null && t > timeSec) break;
   }
   return idx;
+}
+
+/**
+ * Musixmatch-style depth fade (1.92.0): opacity for a lyric line `distance`
+ * lines away from the active one. The active line is full strength; the
+ * neighbours fall off quickly so the eye locks onto what's being sung.
+ * A null distance (nothing active — unsynced lyrics, or before the first
+ * synced line) keeps every line at a calm reading opacity.
+ */
+export function geniusLineOpacity(distance: number | null): number {
+  if (distance == null || !Number.isFinite(distance)) return 0.85;
+  const d = Math.abs(Math.floor(distance));
+  if (d === 0) return 1;
+  if (d === 1) return 0.6;
+  if (d === 2) return 0.42;
+  if (d === 3) return 0.3;
+  return 0.24;
 }
 
 /** Stamp line `index` with the current playback time (tap-to-sync), keeping lines sorted. */
@@ -754,6 +849,7 @@ export function sanitizeGenius(raw: unknown): GeniusPayload {
     style,
     frame,
     vfx,
+    highlightBar: sanitizeGeniusBar(r.highlightBar),
     lines: sortLyricLines(lines),
     statusSong: cleanStr(r.statusSong, GENIUS_LIMITS.statusSongChars),
     featuredBadges,

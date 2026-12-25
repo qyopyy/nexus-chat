@@ -10,7 +10,14 @@ import {
   countSyncedLines,
   effectiveGeniusStyle,
   formatLrcTime,
+  GENIUS_BAR_COLORS,
+  GENIUS_BAR_MATCH,
+  DEFAULT_GENIUS_BAR,
+  geniusBarColorCss,
   geniusFromAppearance,
+  geniusLineOpacity,
+  isGeniusBarColorId,
+  sanitizeGeniusBar,
   geniusPayloadTooBig,
   geniusPulse,
   geniusStyle,
@@ -390,4 +397,60 @@ test("sanitizeGenius: a claim without a backing release id is dropped", () => {
   assert.equal(sanitizeGenius({ claim: { artistName: "qyopy", releaseId: "" } }).claim, null);
   assert.equal(sanitizeGenius({ claim: { artistName: "", releaseId: "r1" } }).claim, null);
   assert.equal(sanitizeGenius({ claim: "qyopy" }).claim, null);
+});
+
+test("highlight bar (1.92.0): absent on older pages → the default pill, match frame", () => {
+  // A pre-1.92.0 payload has no highlightBar key at all.
+  const old = sanitizeGenius({ songTitle: "Song", lines: [{ t: 1, text: "la" }] });
+  assert.deepEqual(old.highlightBar, DEFAULT_GENIUS_BAR);
+  assert.equal(old.highlightBar.style, "pill");
+  assert.equal(old.highlightBar.color, GENIUS_BAR_MATCH);
+  assert.deepEqual(sanitizeGenius(null).highlightBar, DEFAULT_GENIUS_BAR);
+  assert.deepEqual(EMPTY_GENIUS.highlightBar, DEFAULT_GENIUS_BAR);
+});
+
+test("highlight bar (1.92.0): sanitize keeps valid choices, drops junk field-by-field", () => {
+  assert.deepEqual(sanitizeGeniusBar({ style: "glow", color: "red" }), { style: "glow", color: "red" });
+  assert.deepEqual(sanitizeGeniusBar({ style: "bar", color: "match" }), { style: "bar", color: "match" });
+  assert.deepEqual(sanitizeGeniusBar({ style: "sparkle", color: "red" }), { style: "pill", color: "red" });
+  assert.deepEqual(sanitizeGeniusBar({ style: "none", color: "chartreuse" }), { style: "none", color: "match" });
+  assert.deepEqual(sanitizeGeniusBar("pill"), DEFAULT_GENIUS_BAR);
+  assert.deepEqual(sanitizeGeniusBar(undefined), DEFAULT_GENIUS_BAR);
+  assert.ok(GENIUS_BAR_COLORS.every((c) => isGeniusBarColorId(c.id)));
+  assert.ok(isGeniusBarColorId("match"));
+  assert.ok(!isGeniusBarColorId("chartreuse"));
+});
+
+test("highlight bar (1.92.0): colour resolves — match follows the frame, palette wins otherwise", () => {
+  assert.equal(geniusBarColorCss({ style: "pill", color: "match" }, "blood"), "#dc2626");
+  assert.equal(geniusBarColorCss({ style: "pill", color: "match" }, "genius"), "#ffff64");
+  assert.equal(geniusBarColorCss({ style: "pill", color: "match" }, "none"), "#8b5cf6");
+  assert.equal(geniusBarColorCss({ style: "bar", color: "cyan" }, "blood"), "#22d3ee");
+  assert.equal(geniusBarColorCss({ style: "glow", color: "gold" }, "neon"), "#f4c542");
+});
+
+test("highlight bar (1.92.0): round-trips through appearance JSON and the save payload", () => {
+  const draft = sanitizeGenius({
+    songTitle: "T",
+    highlightBar: { style: "bar", color: "pink" },
+    lines: [{ t: 0, text: "first" }],
+  });
+  const viaAppearance = geniusFromAppearance({ genius: JSON.parse(JSON.stringify(draft)) as unknown });
+  assert.deepEqual(viaAppearance.highlightBar, { style: "bar", color: "pink" });
+  const saved = buildGeniusSavePayload(draft, "");
+  assert.deepEqual(saved.highlightBar, { style: "bar", color: "pink" });
+  // …and the rest of the page is untouched by the new field.
+  assert.equal(saved.songTitle, "T");
+  assert.equal(saved.lines.length, 1);
+});
+
+test("geniusLineOpacity (1.92.0): Musixmatch depth fade by distance from the active line", () => {
+  assert.equal(geniusLineOpacity(0), 1);
+  assert.ok(geniusLineOpacity(1) < geniusLineOpacity(0));
+  assert.ok(geniusLineOpacity(2) < geniusLineOpacity(1));
+  assert.ok(geniusLineOpacity(3) < geniusLineOpacity(2));
+  assert.equal(geniusLineOpacity(9), geniusLineOpacity(4));
+  assert.equal(geniusLineOpacity(-2), geniusLineOpacity(2));
+  // Nothing active (unsynced / before the first line): calm reading opacity.
+  assert.equal(geniusLineOpacity(null), 0.85);
 });

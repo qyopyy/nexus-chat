@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { VoiceLangPref } from "@/lib/voiceTyping";
 
 // Device-level user preferences (accessibility, chat behaviour, time format, sounds, advanced).
 
@@ -40,6 +41,10 @@ export type Prefs = {
   autoReconnect: boolean;
   // chat
   enterToSend: boolean;
+  /** Voice typing (1.92.0): show the dictation mic next to the voice-message mic in the composer. Default ON. */
+  voiceTyping: boolean;
+  /** Voice typing language (1.92.0): auto follows the device locale; the Web Speech API cannot truly auto-detect. */
+  voiceLang: VoiceLangPref;
   /** tighter gaps between chat messages */
   chatDensity: "cozy" | "compact";
   /** chat message text size */
@@ -124,6 +129,8 @@ export const PREF_DEFAULTS: Prefs = {
   avatarShape: "circle",
   autoReconnect: true,
   enterToSend: true,
+  voiceTyping: true,
+  voiceLang: "auto",
   chatDensity: "cozy",
   chatTextSize: "default",
   clock: "auto",
@@ -164,7 +171,7 @@ export const PREF_DEFAULTS: Prefs = {
 export const usePrefs = create<Prefs>()(
   persist(() => ({ ...PREF_DEFAULTS }), {
     name: "nexus.prefs",
-    version: 11,
+    version: 12,
     migrate: (persisted, from) => {
       const p = { ...PREF_DEFAULTS, ...((persisted as object) ?? {}) };
       // v5: welcome splash off by default (Settings → Appearance / Chat)
@@ -180,6 +187,12 @@ export const usePrefs = create<Prefs>()(
       if (from != null && from < 10 && (typeof p.chatNotifyModes !== "object" || p.chatNotifyModes === null || Array.isArray(p.chatNotifyModes))) p.chatNotifyModes = {};
       // v11: message action menu order arrives as an empty list (= default order) for existing devices
       if (from != null && from < 11 && !Array.isArray(p.messageActionOrder)) p.messageActionOrder = [];
+      // v12: voice typing arrives ON by default (Martin's ask) with language on Auto, unless a device already chose
+      if (from != null && from < 12) {
+        if (typeof (persisted as { voiceTyping?: unknown })?.voiceTyping !== "boolean") p.voiceTyping = true;
+        const vl = (persisted as { voiceLang?: unknown })?.voiceLang;
+        if (vl !== "auto" && vl !== "en" && vl !== "hu") p.voiceLang = "auto";
+      }
       return p;
     },
   }),

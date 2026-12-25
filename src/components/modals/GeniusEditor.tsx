@@ -9,10 +9,14 @@ import { mergeProfiles } from "@/lib/data";
 import { useAppearance } from "@/store/appearance";
 import { appearanceForServer } from "@/lib/profileStyle";
 import {
+  GENIUS_BAR_COLORS,
+  GENIUS_BAR_MATCH,
+  GENIUS_BAR_STYLES,
   GENIUS_FRAMES,
   GENIUS_LIMITS,
   GENIUS_STYLES,
   GENIUS_VFX_OPTIONS,
+  geniusBarColorCss,
   buildGeniusSavePayload,
   countSyncedLines,
   formatLrcTime,
@@ -297,7 +301,7 @@ export default function GeniusEditor() {
       setDraft(payload);
       setLyricsText(toLrc(payload.lines, { title: payload.songTitle, artist: payload.songArtist }));
       setSavedJson(JSON.stringify(payload));
-      toast("Genius page saved — song, lyrics, sync, style, frame & VFX are live on your profile", "success");
+      toast("Genius page saved — song, lyrics, sync, style, frame, VFX & highlight bar are live on your profile", "success");
       return true;
     } catch (e) {
       toast(`Couldn't save: ${e instanceof Error ? e.message : "unknown error"}`, "error");
@@ -613,6 +617,52 @@ export default function GeniusEditor() {
             your sync before saving.
           </p>
         </div>
+        <div className="mt-4">
+          <Label>Highlight bar — behind the line being sung</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {GENIUS_BAR_STYLES.map((b) => (
+              <button key={b.id} type="button" title={b.blurb} onClick={() => set({ highlightBar: { ...draft.highlightBar, style: b.id } })} className={cn("rounded-full px-3 py-1.5 text-xs font-bold transition", draft.highlightBar.style === b.id ? "bg-accent text-white" : "bg-rail text-sub hover:text-txt")}>
+                {b.name}
+              </button>
+            ))}
+          </div>
+          {draft.highlightBar.style !== "none" && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => set({ highlightBar: { ...draft.highlightBar, color: GENIUS_BAR_MATCH } })}
+                className={cn("rounded-full px-3 py-1.5 text-xs font-bold transition", draft.highlightBar.color === GENIUS_BAR_MATCH ? "bg-accent text-white" : "bg-rail text-sub hover:text-txt")}
+              >
+                Match frame
+              </button>
+              {GENIUS_BAR_COLORS.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  title={c.name}
+                  aria-label={`Highlight bar colour: ${c.name}`}
+                  aria-pressed={draft.highlightBar.color === c.id}
+                  onClick={() => set({ highlightBar: { ...draft.highlightBar, color: c.id } })}
+                  className={cn("size-7 rounded-full ring-2 ring-offset-2 ring-offset-transparent transition", draft.highlightBar.color === c.id ? "ring-white" : "ring-white/20 hover:ring-white/50")}
+                  style={{ background: c.css }}
+                />
+              ))}
+            </div>
+          )}
+          <p className="mt-1.5 text-[11px] text-sub">
+            {GENIUS_BAR_STYLES.find((b) => b.id === draft.highlightBar.style)?.blurb} The bar sits behind the active
+            lyric line on your profile showcase
+            {draft.highlightBar.style !== "none" && (
+              <>
+                {" "}in{" "}
+                <span className="font-semibold" style={{ color: geniusBarColorCss(draft.highlightBar, draft.frame) }}>
+                  {draft.highlightBar.color === GENIUS_BAR_MATCH ? "your frame's accent colour" : (GENIUS_BAR_COLORS.find((c) => c.id === draft.highlightBar.color)?.name.toLowerCase() ?? "your colour")}
+                </span>
+              </>
+            )}
+            . Use Preview to see it with your sync before saving.
+          </p>
+        </div>
       </div>
 
       <div>
@@ -881,8 +931,8 @@ export default function GeniusEditor() {
             {saving
               ? "Saving everything on this tab…"
               : dirty
-                ? "Unsaved changes — song, lyrics, sync times, style, frame & VFX all save together."
-                : "All changes saved — your profile shows the song, the synced animated lyrics, the style and the VFX above."}
+                ? "Unsaved changes — song, lyrics, sync times, style, frame, VFX & highlight bar all save together."
+                : "All changes saved — your profile shows the song, the synced animated lyrics, the style, the VFX and the highlight bar above."}
           </span>
           <button
             type="button"

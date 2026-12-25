@@ -23,7 +23,9 @@ import { isVoice } from "./MessageBubble";
 import VoiceRecorder from "./VoiceRecorder";
 import { stashPendingTranscript } from "@/lib/voiceTranscript";
 import { ComposerPlus } from "./Extras";
-import { DictateButton, ScheduledBar } from "./ScheduleMessage";
+import { ScheduledBar } from "./ScheduleMessage";
+import VoiceTypeButton from "./VoiceTypeButton";
+import { mergeDictation } from "@/lib/voiceTyping";
 import { cameraPreset } from "@/lib/cameraPreset";
 import AttachEditor, { shouldOpenAttachEditor } from "./AttachEditor";
 import { FORMAT_COLORS, FORMAT_HINT, VANISH_PICKS, wrapSelection } from "@/lib/chatFormat";
@@ -103,6 +105,9 @@ export default function Composer({
   const [vanishOpen, setVanishOpen] = useState(false);
   const [deskOpen, setDeskOpen] = useState(false);
   const [polishOpen, setPolishOpen] = useState(false);
+  // Voice typing (1.92.0): bumped on every send so a running dictation
+  // session stops the moment the message goes out.
+  const [sendTick, setSendTick] = useState(0);
   const cool = useRef<{ text: string; until: number } | null>(null);
   const lastSent = useRef<{ text: string; at: number } | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -241,6 +246,7 @@ export default function Composer({
 
   function submit(withEffect: EffectKind | null = effect) {
     if (presetOpen || (!text.trim() && !file)) return;
+    setSendTick((n) => n + 1);
     const t = text.trim();
     if (!editingId && cameraPreset(t)) {
       if (!file?.type.startsWith("image/")) {
@@ -693,14 +699,6 @@ export default function Composer({
                   }}
                   className="max-h-[180px] min-h-11 min-w-0 flex-1 resize-none bg-transparent py-[11px] pl-4 text-[16px] leading-[22px] outline-none placeholder:text-sub md:text-[15px]"
                 />
-                <div className="contents max-[520px]:hidden">
-                  <DictateButton
-                    onText={(t) => {
-                      setText((x) => (x.trim() ? `${x.trimEnd()} ${t}` : t));
-                      area.current?.focus();
-                    }}
-                  />
-                </div>
                 {limitTone(text.length, limit) !== "ok" && (
                   <span className={cn("mb-2 shrink-0 text-[10px] font-semibold tabular-nums", limitTone(text.length, limit) === "over" ? "text-dnd" : "text-sub")} aria-live="polite">
                     {charCountLabel(text.length, limit)}
@@ -761,6 +759,24 @@ export default function Composer({
               </div>
             </div>
 
+            {/* Voice typing (1.92.0): the second mic, right beside the
+                voice-message mic / Send. Dictated words land in the draft
+                at the caret — never auto-sent. Remounts per chat so a
+                session can never leak across conversations. */}
+            <VoiceTypeButton
+              key={conversationId}
+              stopSignal={sendTick}
+              onFinal={(spoken) => {
+                const out = mergeDictation(text, caret, spoken);
+                if (out.text === text) return;
+                setText(out.text);
+                setCaret(out.caret);
+                requestAnimationFrame(() => {
+                  area.current?.focus();
+                  area.current?.setSelectionRange(out.caret, out.caret);
+                });
+              }}
+            />
             {canSend ? (
               <button
                 onPointerDown={() => {

@@ -13,7 +13,9 @@ import {
   countSyncedLines,
   effectiveGeniusStyle,
   formatLrcTime,
+  geniusBarColorCss,
   geniusFromAppearance,
+  geniusLineOpacity,
   geniusPulse,
   geniusVfxName,
   hasGeniusContent,
@@ -50,6 +52,15 @@ const FONT_KEY = "genius.fontSize";
  * when WebAudio is allowed, timed line-change pulses otherwise);
  * reduced motion / Data Saver collapse to the static Minimal style.
  * Plays / views / hearts are device-local (geniusStats).
+ *
+ * 1.92.0 — Musixmatch-style showcase: a sleeker player card with a
+ * seekable progress bar, larger lyric lines that fade with distance
+ * from the active line (geniusLineOpacity), a word-by-word karaoke
+ * sweep on word-timed lines, and the owner's custom highlight bar
+ * (genius.highlightBar) behind the active line. Presentation only —
+ * the saved payload's meaning is unchanged, so every existing page
+ * renders in the new look with its lyrics, sync, style, frame and VFX
+ * intact.
  */
 export default function GeniusPanel({ userId, previewGenius }: { userId: string; previewGenius?: GeniusPayload }) {
   const p = useApp((s) => s.profiles[userId]);
@@ -321,7 +332,15 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
       return (
         <>
           {l.words.map((w, wi) => (
-            <span key={wi} className={cn("genius-word", aw >= 0 && wi > aw && "genius-word-upcoming")}>
+            <span
+              key={wi}
+              className={cn(
+                "genius-word",
+                aw >= 0 && wi < aw && "genius-word-sung",
+                aw >= 0 && wi === aw && "genius-word-now",
+                aw >= 0 && wi > aw && "genius-word-upcoming",
+              )}
+            >
               {w.w}
               {wi < (l.words?.length ?? 0) - 1 ? " " : ""}
             </span>
@@ -330,6 +349,22 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
       );
     }
     return l.text;
+  };
+
+  // Musixmatch-style showcase (1.92.0): the highlight bar behind the
+  // active line wears the owner's chosen colour — the frame accent when
+  // set to "match frame", else the palette colour they picked.
+  const barCss = geniusBarColorCss(genius.highlightBar, genius.frame);
+  const barStyle = genius.highlightBar.style;
+
+  const seekBar = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = audioRef.current;
+    if (!el || !(duration > 0)) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    if (r.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    el.currentTime = ratio * duration;
+    setTime(el.currentTime);
   };
 
   return (
@@ -365,7 +400,11 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
           )}
         </span>
       </div>
-      <div ref={stageRef} className={cn("genius-stage", style.stageClass, FRAME_CLASS[genius.frame], fsFallback && "genius-stage-fs-fallback")}>
+      <div
+        ref={stageRef}
+        className={cn("genius-stage genius-showcase", style.stageClass, FRAME_CLASS[genius.frame], fsFallback && "genius-stage-fs-fallback")}
+        style={{ "--genius-bar": barCss } as React.CSSProperties}
+      >
         {vfxId !== "off" && genius.songUrl && (
           <GeniusVfx
             vfx={vfxId}
@@ -376,28 +415,38 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
           />
         )}
         {(genius.songTitle || genius.songArtist) && (
-          <div className="mb-2 px-0.5">
+          <div className="mb-3 px-0.5">
             {genius.songTitle && (
-              <div className="truncate text-lg leading-tight font-extrabold" style={genius.frame === "genius" ? { color: "#ffff64" } : undefined}>
+              <div className="truncate text-xl leading-tight font-extrabold tracking-tight" style={genius.frame === "genius" ? { color: "#ffff64" } : undefined}>
                 {genius.songTitle}
               </div>
             )}
-            {genius.songArtist && <div className="truncate text-xs opacity-75">{genius.songArtist}</div>}
+            {genius.songArtist && <div className="truncate text-sm opacity-75">{genius.songArtist}</div>}
           </div>
         )}
         {genius.songUrl && (
-          <div className="mb-2 flex items-center gap-2.5">
+          <div className="mb-3 flex items-center gap-3">
             <button
               type="button"
               onClick={toggle}
               aria-label={playing ? "Pause profile song" : "Play profile song"}
-              className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-black shadow transition hover:scale-105 active:scale-95"
+              className="grid size-12 shrink-0 place-items-center rounded-full bg-white text-black shadow-lg transition hover:scale-105 active:scale-95"
             >
-              {playing ? <Pause className="size-5 fill-current" /> : <Play className="ml-0.5 size-5 fill-current" />}
+              {playing ? <Pause className="size-6 fill-current" /> : <Play className="ml-0.5 size-6 fill-current" />}
             </button>
             <div className="min-w-0 flex-1">
-              <div className="h-1.5 overflow-hidden rounded-full bg-white/15" aria-hidden>
-                <div className="h-full rounded-full bg-white/85 transition-[width] duration-150" style={{ width: `${duration > 0 ? Math.round((time / duration) * 100) : Math.round(level * 100)}%` }} />
+              <div
+                className="group/bar flex h-4 cursor-pointer items-center"
+                role="slider"
+                aria-label="Seek in the song"
+                aria-valuemin={0}
+                aria-valuemax={Math.round(duration)}
+                aria-valuenow={Math.round(time)}
+                onClick={seekBar}
+              >
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15 transition group-hover/bar:h-2">
+                  <div className="h-full rounded-full bg-white/90 transition-[width] duration-150" style={{ width: `${duration > 0 ? Math.round((time / duration) * 100) : Math.round(level * 100)}%` }} />
+                </div>
               </div>
               <div className="mt-1 text-[11px] opacity-75">
                 <span className="font-mono tabular-nums">{formatLrcTime(time).slice(1, -1)}{duration > 0 ? ` / ${formatLrcTime(duration).slice(1, -1)}` : ""}</span>
@@ -457,8 +506,8 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
             onScroll={() => {
               if (Date.now() - autoScrollAt.current > 250) manualScrollAt.current = Date.now();
             }}
-            className="max-h-64 overflow-y-auto overscroll-contain pr-1"
-            style={{ fontSize: FONT_SIZES[fontIdx] }}
+            className="genius-lyrics max-h-72 overflow-y-auto overscroll-contain pr-1"
+            style={{ fontSize: FONT_SIZES[fontIdx] + 2 }}
           >
             {genius.lines.map((l, i) => (
               <div
@@ -467,10 +516,12 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
                   lineRefs.current[i] = el;
                 }}
                 onClick={() => seek(l.t)}
-                className={cn("genius-line leading-snug", i === active && style.activeClass, i !== active && "opacity-75")}
+                className={cn("genius-line py-1 leading-snug", i === active && "genius-line-active", i === active && style.activeClass)}
+                style={{ opacity: geniusLineOpacity(active >= 0 ? Math.abs(i - active) : null) }}
                 title={l.t != null ? "Tap to play from here" : undefined}
               >
-                <span className="flex items-start gap-1">
+                {i === active && barStyle !== "none" && <span aria-hidden className={cn("genius-bar", `genius-bar-${barStyle}`)} />}
+                <span className="genius-line-content flex items-start gap-1">
                   <span className="min-w-0 flex-1">{renderLineBody(l, i === active)}</span>
                   <button
                     type="button"
