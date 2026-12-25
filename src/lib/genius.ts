@@ -109,6 +109,55 @@ export function geniusStyle(id: string | null | undefined): GeniusStyle {
   return GENIUS_STYLES.find((s) => s.id === id) ?? GENIUS_STYLES.find((s) => s.id === "minimal") ?? GENIUS_STYLES[0];
 }
 
+/* ── Song VFX (1.90.0) ──────────────────────────────────────────────── */
+
+/**
+ * Audio-reactive VFX scenes for the Genius player. The effects are drawn
+ * live on a canvas under the lyrics and are driven by real analysis of
+ * the playing song (frequency-band energy + beat detection — see
+ * geniusVfx.ts); "auto" lets that analysis direct the show, rotating
+ * scenes with the song's sections. No pre-rendered animation and no
+ * machine-learning model is involved — the UI says "reacts to your
+ * song's beat & energy", never "AI".
+ */
+export type GeniusVfxSceneId = "inferno" | "ember" | "neon" | "aurora" | "starfall" | "glitch";
+
+/** What the owner picks: a fixed scene, "auto" (analysis directs), or "off". */
+export type GeniusVfxId = "off" | "auto" | GeniusVfxSceneId;
+
+export type GeniusVfxScene = { id: GeniusVfxSceneId; name: string; blurb: string };
+
+export const GENIUS_VFX_SCENES: GeniusVfxScene[] = [
+  { id: "inferno", name: "Inferno", blurb: "Molten wisps, lava waves and rising embers in red and orange — glitch bursts land on the heavy beats." },
+  { id: "ember", name: "Ember Drift", blurb: "The calm fire: slow sparks and warm bokeh drifting up, swelling gently with the song." },
+  { id: "neon", name: "Neon Pulse", blurb: "Shockwave rings fire on every beat over a violet-and-cyan EQ halo." },
+  { id: "aurora", name: "Aurora", blurb: "Flowing northern-light ribbons that breathe with the mids and highs." },
+  { id: "starfall", name: "Starfall", blurb: "A deep-blue starfield; shooting stars streak on the hits." },
+  { id: "glitch", name: "Glitch Storm", blurb: "RGB-split slices, static and scanlines driven by the treble and the drops." },
+];
+
+/** The full picker list for the editor: Off, Auto, then the scenes. */
+export const GENIUS_VFX_OPTIONS: { id: GeniusVfxId; name: string; blurb: string }[] = [
+  { id: "off", name: "Off", blurb: "No effects — just the lyric style." },
+  { id: "auto", name: "Auto", blurb: "Suggested: the song directs the show — calm scenes in quiet parts, heavy scenes when the energy peaks." },
+  ...GENIUS_VFX_SCENES,
+];
+
+export function isGeniusVfxId(v: unknown): v is GeniusVfxId {
+  return v === "off" || v === "auto" || GENIUS_VFX_SCENES.some((s) => s.id === v);
+}
+
+export function geniusVfxScene(id: string | null | undefined): GeniusVfxScene | null {
+  return GENIUS_VFX_SCENES.find((s) => s.id === id) ?? null;
+}
+
+/** Display name for a VFX choice ("Off" / "Auto" / the scene's name). */
+export function geniusVfxName(id: GeniusVfxId): string {
+  if (id === "off") return "Off";
+  if (id === "auto") return "Auto";
+  return geniusVfxScene(id)?.name ?? "Off";
+}
+
 /** Genius page frame (border treatment around the whole Genius panel). */
 export const GENIUS_FRAMES = [
   { id: "none", name: "No frame" },
@@ -179,6 +228,8 @@ export type GeniusPayload = {
   songArtist: string;
   style: GeniusStyleId;
   frame: GeniusFrameId;
+  /** Audio-reactive VFX scene for the player (1.90.0); absent on older pages = "off". */
+  vfx: GeniusVfxId;
   lines: LyricLine[];
   /** Short line under the name (emoji + text), e.g. "🎧 mixing the next tape". */
   statusSong: string;
@@ -205,6 +256,7 @@ export const EMPTY_GENIUS: GeniusPayload = {
   songArtist: "",
   style: "neon",
   frame: "none",
+  vfx: "off",
   lines: [],
   statusSong: "",
   featuredBadges: [],
@@ -569,6 +621,7 @@ export function sanitizeGenius(raw: unknown): GeniusPayload {
   const r = raw as Record<string, unknown>;
   const style = GENIUS_STYLES.some((s) => s.id === r.style) ? (r.style as GeniusStyleId) : "neon";
   const frame = GENIUS_FRAMES.some((f) => f.id === r.frame) ? (r.frame as GeniusFrameId) : "none";
+  const vfx = isGeniusVfxId(r.vfx) ? r.vfx : "off";
   const rawLines = Array.isArray(r.lines) ? r.lines : [];
   const lines: LyricLine[] = [];
   for (const item of rawLines.slice(0, GENIUS_LIMITS.lines)) {
@@ -679,6 +732,7 @@ export function sanitizeGenius(raw: unknown): GeniusPayload {
     songArtist: cleanStr(r.songArtist, GENIUS_LIMITS.titleChars),
     style,
     frame,
+    vfx,
     lines: sortLyricLines(lines),
     statusSong: cleanStr(r.statusSong, GENIUS_LIMITS.statusSongChars),
     featuredBadges,
