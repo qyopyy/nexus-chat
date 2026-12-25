@@ -19,6 +19,7 @@ import {
   Binary,
   Braces,
   CaseSensitive,
+  SpellCheck,
   CheckSquare,
   FileDigit,
   FilePen,
@@ -88,6 +89,7 @@ import MusicCheck from "./MusicCheck";
 import QrMaker from "./QrMaker";
 import ColorStudio from "./ColorStudio";
 import TextLab from "./TextLab";
+import WriteApp from "./WriteApp";
 import Checksum from "./Checksum";
 import Metronome from "./Metronome";
 import BpmTap from "./BpmTap";
@@ -182,6 +184,7 @@ type ToolId =
   | "qr"
   | "color"
   | "text"
+  | "write"
   | "checksum"
   | "metronome"
   | "bpm"
@@ -634,6 +637,15 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#5865f2,#1b1f5c)",
     emoji: "Aa",
     Icon: CaseSensitive,
+  },
+  {
+    id: "write",
+    name: "Nexus Write",
+    tag: "Grammar · tone · polish",
+    desc: "A professional writing assistant: on-device grammar, spelling and clarity checks with one-tap fixes, tone rewrites and an AI deep review when the server has Nexus AI configured, readability insights, email templates, and a Polish button right in the chat composer.",
+    bg: "linear-gradient(135deg,#57f287,#0b3d24)",
+    emoji: "✍️",
+    Icon: SpellCheck,
   },
   {
     id: "checksum",
@@ -1465,6 +1477,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "qr") return <QrMaker mobile={mobile} onBack={backToGrid} />;
   if (tool === "color") return <ColorStudio mobile={mobile} onBack={backToGrid} />;
   if (tool === "text") return <TextLab mobile={mobile} onBack={backToGrid} />;
+  if (tool === "write") return <WriteApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "checksum") return <Checksum mobile={mobile} onBack={backToGrid} />;
   if (tool === "metronome") return <Metronome mobile={mobile} onBack={backToGrid} />;
   if (tool === "bpm") return <BpmTap mobile={mobile} onBack={backToGrid} />;
