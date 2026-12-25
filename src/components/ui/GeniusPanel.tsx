@@ -10,7 +10,9 @@ import {
   activeLineIndex,
   activeWordIndex,
   buildGeniusLineToken,
+  countSyncedLines,
   effectiveGeniusStyle,
+  formatLrcTime,
   geniusFromAppearance,
   geniusPulse,
   hasGeniusContent,
@@ -63,6 +65,7 @@ export default function GeniusPanel({ userId }: { userId: string }) {
   const playedRef = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
   const [level, setLevel] = useState(0);
   const [lineChangedAt, setLineChangedAt] = useState(0);
   const [loopIdx, setLoopIdx] = useState<number | null>(null);
@@ -109,7 +112,16 @@ export default function GeniusPanel({ userId }: { userId: string }) {
       setLineChangedAt(performance.now());
       if (active >= 0 && Date.now() - manualScrollAt.current > 4000) {
         autoScrollAt.current = Date.now();
-        lineRefs.current[active]?.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+        // Scroll ONLY the lyrics box: scrollIntoView also scrolls every
+        // scrollable ancestor, which yanked the whole profile page/modal
+        // around on phones while a song played. Centre the active line
+        // inside the container directly.
+        const scroller = scrollRef.current;
+        const el = lineRefs.current[active];
+        if (scroller && el) {
+          const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - scroller.clientHeight / 2 + el.clientHeight / 2;
+          scroller.scrollTo({ top: Math.max(0, top), behavior: reduceMotion ? "auto" : "smooth" });
+        }
       }
     }
   }, [active, reduceMotion]);
@@ -247,7 +259,9 @@ export default function GeniusPanel({ userId }: { userId: string }) {
 
   const copyLrc = async () => {
     try {
-      await navigator.clipboard.writeText(toLrc(genius.lines));
+      // Headers included ([ti:]/[ar:]/[length:]) so the copy is a complete
+      // LRC file that re-imports in the editor with metadata + sync intact.
+      await navigator.clipboard.writeText(toLrc(genius.lines, { title: genius.songTitle, artist: genius.songArtist }));
       toast("Lyrics copied as LRC", "success");
     } catch {
       toast("Couldn't copy the lyrics", "error");
@@ -353,9 +367,13 @@ export default function GeniusPanel({ userId }: { userId: string }) {
             </button>
             <div className="min-w-0 flex-1">
               <div className="h-1.5 overflow-hidden rounded-full bg-white/15" aria-hidden>
-                <div className="h-full rounded-full bg-white/85 transition-[width] duration-150" style={{ width: `${Math.round(level * 100)}%` }} />
+                <div className="h-full rounded-full bg-white/85 transition-[width] duration-150" style={{ width: `${duration > 0 ? Math.round((time / duration) * 100) : Math.round(level * 100)}%` }} />
               </div>
-              <div className="mt-1 text-[11px] opacity-75">{style.name} · lyrics sync to the song</div>
+              <div className="mt-1 text-[11px] opacity-75">
+                <span className="font-mono tabular-nums">{formatLrcTime(time).slice(1, -1)}{duration > 0 ? ` / ${formatLrcTime(duration).slice(1, -1)}` : ""}</span>
+                {" · "}{style.name}
+                {countSyncedLines(genius.lines) > 0 ? " · lyrics sync to the song — tap a line to play from there" : genius.lines.length > 0 ? " · lyrics aren't synced to the song yet" : ""}
+              </div>
             </div>
             <button
               type="button"
@@ -376,6 +394,7 @@ export default function GeniusPanel({ userId }: { userId: string }) {
               preload="metadata"
               onPlay={onPlay}
               onPause={() => setPlaying(false)}
+              onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
               onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
               onEnded={() => {
                 if (loopIdx != null && genius.lines[loopIdx]?.t != null) seek(genius.lines[loopIdx].t);

@@ -19,8 +19,24 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.88.0",
+  version: "1.89.0",
   items: [
+    {
+      title: "Genius lyrics sync, fixed end to end 🎤",
+      body: "The Settings → My Account Genius tab's sync flow was rebuilt where it actually broke. The tap-to-sync list no longer re-renders several times a second while the song plays (that churn made taps and typing janky on phones and could drop focus mid-edit) — the list now only updates when the lines themselves change, and the stamp buttons read the live playback time directly. A line's time can finally be CLEARED: empty the time field and tap away. Manual time edits re-sort the list the way playback expects, and the “N lines · M synced” counter is exact.",
+    },
+    {
+      title: "LRC is a first-class format 📄",
+      body: "Pasting or importing a full LRC file now works the way it should: the [ti:] / [ar:] / [length:] header tags are read as metadata — they prefill the song title and artist (never overwriting ones you typed) and never show up as junk lyric lines — and every timestamped line arrives already synced with its time kept. Copying lyrics from a profile now exports a complete LRC with headers included, and the export re-imports identically, headers and sync times intact. A real 56-line LRC loads as exactly 56 synced lines.",
+    },
+    {
+      title: "One Save button for the whole Genius tab 💾",
+      body: "There is now a single Save Genius page button that sticks to the bottom of the tab — reachable on mobile and desktop without scrolling to the end of Settings — and it saves EVERYTHING in one write: the attached song, title, artist, lyrics and sync times, lyric style, frame, showcase, credits and claim. Lyrics still sitting in the paste box are folded in on Save even if you never pressed “Load into sync list”. A status line shows “Unsaved changes” vs “All changes saved”, errors are reported honestly, and unsaved edits are backed up on your device — switching Settings sections or closing Settings no longer silently throws them away.",
+    },
+    {
+      title: "Profile lyrics animate without moving your page 🎶",
+      body: "On profiles, the Genius section still plays the attached song with karaoke-animated synced lyrics in your chosen style — active line highlighted (word-by-word when word timings exist) — but the auto-scroll now moves only the lyrics box instead of yanking the whole profile page around on phones. The player shows the real playback position and total length, tapping a line still seeks the song to that line, and pages whose lyrics aren't synced yet say so plainly instead of pretending.",
+    },
     {
       title: "Nexus Write: a professional writing assistant ✍️",
       body: "Apps gains Nexus Write — a Grammarly-style writing workspace. Type or paste any text and it checks grammar, spelling, punctuation, capitalization and clarity as you type, with every issue explained and a one-tap fix (or Apply all). Issues are marked right in the text. The insights panel reads the text honestly: word/sentence counts, reading time, a Flesch readability score, a clarity estimate and a tone readout with the signals behind it.",
