@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AlarmClock, Mic, Square, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { AlarmClock, Trash2, X } from "lucide-react";
 import { supabase, errorText } from "@/lib/supabase";
 import { toast } from "@/store/app";
 import { msgLimit, useMyTier } from "@/lib/premium";
@@ -137,57 +137,3 @@ export function ScheduledBar({ conversationId }: { conversationId: string }) {
   );
 }
 
-// ───────────────────────── dictation ─────────────────────────
-type SR = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((e: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
-  onend: (() => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  start(): void;
-  stop(): void;
-};
-const SRCtor = (): (new () => SR) | null => {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-};
-
-/** Speak instead of typing — words go straight into the message box. Hidden where the browser can't do it. */
-export function DictateButton({ onText }: { onText: (t: string) => void }) {
-  const [on, setOn] = useState(false);
-  const [supported, setSupported] = useState(false);
-  const rec = useRef<SR | null>(null);
-  useEffect(() => setSupported(!!SRCtor()), []);
-  useEffect(() => () => rec.current?.stop(), []);
-  if (!supported) return null;
-  const toggle = () => {
-    if (on) return rec.current?.stop();
-    const C = SRCtor();
-    if (!C) return;
-    const r = new C();
-    r.lang = navigator.language || "en-US";
-    r.continuous = true;
-    r.interimResults = false;
-    r.onresult = (e) => {
-      for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) onText(e.results[i][0].transcript.trim());
-    };
-    r.onerror = (e) => {
-      if (e.error === "not-allowed") toast("Allow microphone access to dictate", "error");
-    };
-    r.onend = () => setOn(false);
-    rec.current = r;
-    try {
-      r.start();
-      setOn(true);
-    } catch {
-      setOn(false);
-    }
-  };
-  return (
-    <button type="button" onClick={toggle} className={cn("mb-1 grid size-9 shrink-0 place-items-center rounded-full transition active:scale-90", on ? "animate-pulse bg-dnd/20 text-dnd" : "text-sub hover:text-accent")} title={on ? "Stop dictation" : "Dictate (speech to text)"} aria-label={on ? "Stop dictation" : "Dictate"}>
-      {on ? <Square className="size-4 fill-current" /> : <Mic className="size-5" />}
-    </button>
-  );
-}

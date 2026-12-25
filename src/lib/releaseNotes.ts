@@ -19,8 +19,20 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.91.0",
+  version: "1.92.0",
   items: [
+    {
+      title: "Voice typing: speak, and it types 🎙️",
+      body: "The composer gains a SECOND microphone, right beside the voice-message mic (which keeps its job): tap the waveform mic, speak, and your words are typed into the message box at the cursor — live interim words show in the listening popover, final words land in the draft, and nothing is ever sent until you tap Send. English and Hungarian are both supported: pick Auto / English / Hungarian in Settings → Chat, or flip EN/HU mid-flow from the popover. (Honest detail: speech recognition can't detect the language by itself, so it listens in the language you pick — Auto follows your device.) Voice typing is on by default; turn it off in Settings → Chat and the button disappears. Where a browser or app shell provides no speech recognition at all, the button stays hidden and Settings says why, instead of showing a dead mic.",
+    },
+    {
+      title: "Genius showcase, Musixmatch-style 🎤",
+      body: "The profile Genius section is revamped into a proper synced-lyrics player card: bigger title and play button, a progress bar you can tap to seek, and a lyrics stage with larger lines that fade the further they sit from the line being sung — the active line stands full-weight and bright, and on word-timed songs it fills word by word, with the word being sung lit in your highlight colour. Your saved songs, lyrics, sync times, styles, frames and VFX are all untouched — this is a new stage for the same page, and the Settings Preview shows it exactly as visitors see it.",
+    },
+    {
+      title: "Your own highlight bar ✨",
+      body: "The line being sung now sits on a custom highlight bar. In Settings → Genius, pick the bar style — Pill, Bar, Glow or None — and its colour: a palette of seven, or Match frame to borrow your Genius frame's accent (gold trim, blood red, Genius yellow…). Pages saved before this update get the default look automatically (a pill in your frame's colour), and the choice saves with everything else in the one Save — and previews live before you commit.",
+    },
     {
       title: "Pentagram VFX: a red sigil that turns with your song 🔥",
       body: "The Genius VFX shelf goes dark. Pentagram draws a great red pentagram inside a double rune ring — original procedural art, glyphs and all — slowly rotating the whole time, swelling in scale and glow on every detected beat, turning a little faster as the song's energy climbs, with embers drifting up around it. Three more scenes join it: Hellgate, a spiral of fire winding into a burning portal that flares on the hits; Blood Moon, a huge pulsing red moon over a silhouette horizon with shadow-bats crossing on the heavy beats; and Ritual Circle, two rune rings — outer violet, inner gold — turning against each other around a soft sigil glow, for the calmer dark songs. Pick them in Settings → Genius next to the other scenes, and Preview them with your sync before saving.",

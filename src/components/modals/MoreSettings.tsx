@@ -30,6 +30,7 @@ import { CAMERA_QUALITY_OPTIONS, pickCameraQuality, useCall } from "@/lib/call";
 import { BlockedPeople, DeleteAccountBlock, MoreConnections, MutedWords } from "./ExtraSettings";
 import DeveloperSettings from "./DeveloperSettings";
 import { fetchShield } from "@/lib/privileges";
+import { VOICE_LANG_PREFS, speechRecognitionSupported, type VoiceLangPref } from "@/lib/voiceTyping";
 import { parseSettingsBackup, serializeSettingsBackup } from "@/lib/nightly25Menu";
 import { shieldIsOn } from "@/lib/trafficShield";
 
@@ -611,6 +612,32 @@ export function ChatPrefsBlock() {
       <Hr />
       <Label>Messages</Label>
       <Toggle label="Enter sends the message" hint={p.enterToSend ? "Shift + Enter makes a new line." : "Enter makes a new line — press Ctrl/⌘ + Enter to send."} checked={p.enterToSend} onChange={(v) => setPref("enterToSend", v)} />
+      <Toggle
+        label="Voice typing"
+        hint="A second mic beside the voice-message mic: speak and your words are typed into the message box (never sent automatically). On by default."
+        checked={p.voiceTyping}
+        onChange={(v) => setPref("voiceTyping", v)}
+      />
+      {p.voiceTyping &&
+        (speechRecognitionSupported(typeof window !== "undefined" ? window : null) ? (
+          <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
+            <span>
+              <span className="block font-medium">Voice typing language</span>
+              <span className="block text-sm text-sub">Speech recognition can&apos;t detect the language by itself, so it listens in the one you pick. Auto follows your device language; you can also switch EN/HU from the listening popover while you dictate.</span>
+            </span>
+            <div className="w-44 shrink-0">
+              <Select
+                value={p.voiceLang}
+                onChange={(v) => setPref("voiceLang", v as VoiceLangPref)}
+                options={VOICE_LANG_PREFS.map((l) => ({ value: l.id, label: l.name }))}
+              />
+            </div>
+          </div>
+        ) : (
+          <p className="border-b border-line/60 py-3 text-sm text-sub">
+            Voice typing isn&apos;t available in this browser or app shell — it doesn&apos;t provide speech recognition, so the dictation mic stays hidden here. Try Nexus in Chrome, Edge or Safari instead.
+          </p>
+        ))}
       <Toggle label="Compact messages" hint="Less space between chat bubbles so more of the conversation fits on screen." checked={p.chatDensity === "compact"} onChange={(v) => setPref("chatDensity", v ? "compact" : "cozy")} />
       <div className="py-3">
         <div className="mb-1 text-sm font-medium">Message text size</div>
