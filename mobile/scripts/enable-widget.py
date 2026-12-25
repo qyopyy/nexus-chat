@@ -59,6 +59,17 @@ privacy_ref = wgroup.files.find { |f| f.path.to_s.end_with?('PrivacyInfo.xcpriva
 widget.resources_build_phase.add_file_reference(privacy_ref) if privacy_ref
 widget.build_configurations.each do |cfg|
   cfg.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'WIDGET_BUNDLE_ID'
+  # xcodeproj's new_target does NOT write PRODUCT_NAME (Xcode's GUI templates
+  # always set it explicitly). Without it the build system resolves the
+  # extension product to a bare ".appex" and aborts with
+  # "Multiple commands produce '.../UninstalledProducts/iphoneos/.appex'"
+  # (create-directory + link tasks claiming the same nameless output).
+  # Pin it to the product reference's name (NexusWidget.appex).
+  cfg.build_settings['PRODUCT_NAME'] = 'NexusWidget'
+  # Extension products are embedded in the app, never installed standalone;
+  # Xcode's extension templates set this too. Without it the archive build
+  # also tries to install the .appex on its own.
+  cfg.build_settings['SKIP_INSTALL'] = 'YES'
   cfg.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'NexusWidget/NexusWidget.entitlements'
   cfg.build_settings['INFOPLIST_FILE'] = 'NexusWidget/Info.plist'
   cfg.build_settings['MARKETING_VERSION'] = version
