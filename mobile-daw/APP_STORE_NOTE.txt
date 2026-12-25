@@ -1,0 +1,19 @@
+999 Studio — signed/App Store build notes
+==========================================
+
+The unsigned IPA (daw-ipa.yml) works today: it publishes daw-ios-<run>
+releases with NexusDaw.ipa (bundle hu.qyopy.daw.B44X8B76QR) for
+Sideloadly / AltStore.
+
+For a SIGNED App Store / TestFlight build of 999 Studio, Martin needs to:
+1. Register the bundle id hu.qyopy.daw.B44X8B76QR in the Apple Developer
+   portal and create the "999 Studio" app in App Store Connect.
+2. Generate an App Store provisioning profile for that bundle id against
+   the Dec 1 2026 distribution certificate, base64 it, and save it as the
+   GitHub secret APPLE_PROVISION_PROFILE_BASE64_DAW.
+3. Add a `daw` entry to .github/workflows/ipa-appstore-apps.yml (dispatch
+   option + `daw)` case branch pointing at mobile-daw/ + the PROFILE_DAW
+   check line), mirroring the existing per-app entries.
+
+Shared cert / team / App Store Connect API-key secrets already exist.
+The microphone usage string is set by daw-ipa.yml (vocal recording).
