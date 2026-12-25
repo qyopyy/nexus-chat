@@ -1,9 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  classifyMicError,
   isVoiceLangPref,
   mergeDictation,
+  micCheckMessage,
   otherVoiceLang,
+  recognitionBlockedMessage,
   resolveVoiceLang,
   speechRecognitionSupported,
   voiceErrorIsFatal,
@@ -61,6 +64,46 @@ test("mergeDictation: whitespace in the result collapses; empty results change n
   // Out-of-range carets are clamped, never crash.
   assert.deepEqual(mergeDictation("hi", 99, "yo"), { text: "hi yo", caret: 5 });
   assert.deepEqual(mergeDictation("hi", -3, "yo"), { text: "yo hi", caret: 3 });
+});
+
+test("classifyMicError: every getUserMedia failure name lands on its true outcome", () => {
+  assert.equal(classifyMicError("NotAllowedError"), "denied");
+  assert.equal(classifyMicError("PermissionDeniedError"), "denied");
+  assert.equal(classifyMicError("NotFoundError"), "no-device");
+  assert.equal(classifyMicError("DevicesNotFoundError"), "no-device");
+  assert.equal(classifyMicError("OverconstrainedError"), "no-device");
+  assert.equal(classifyMicError("NotReadableError"), "busy");
+  assert.equal(classifyMicError("TrackStartError"), "busy");
+  assert.equal(classifyMicError("AbortError"), "busy");
+  assert.equal(classifyMicError("SecurityError"), "insecure");
+  assert.equal(classifyMicError("NotSupportedError"), "unsupported");
+  assert.equal(classifyMicError("TypeError"), "unsupported");
+  assert.equal(classifyMicError("SomethingElse"), "unknown");
+  assert.equal(classifyMicError(null), "unknown");
+  assert.equal(classifyMicError(undefined), "unknown");
+});
+
+test("micCheckMessage: distinct honest wording per outcome, silence when the mic is fine", () => {
+  assert.equal(micCheckMessage("ok"), null);
+  assert.match(micCheckMessage("denied") ?? "", /permission is off/i);
+  assert.match(micCheckMessage("no-device") ?? "", /No microphone was found/i);
+  assert.match(micCheckMessage("busy") ?? "", /busy/i);
+  assert.match(micCheckMessage("insecure") ?? "", /secure/i);
+  assert.match(micCheckMessage("unsupported") ?? "", /can't share the microphone/i);
+  assert.match(micCheckMessage("unknown") ?? "", /Couldn't reach the microphone/i);
+  // The old vague bucket is gone: denied and no-device never share a message.
+  assert.notEqual(micCheckMessage("denied"), micCheckMessage("no-device"));
+});
+
+test("recognitionBlockedMessage: mic works, recognition is the blocker — shell copy names the iOS switch", () => {
+  const shell = recognitionBlockedMessage(true);
+  assert.match(shell, /microphone works/i);
+  assert.match(shell, /Speech Recognition/);
+  assert.match(shell, /Safari/);
+  const browser = recognitionBlockedMessage(false);
+  assert.match(browser, /microphone works/i);
+  assert.match(browser, /site settings/i);
+  assert.notEqual(shell, browser);
 });
 
 test("voiceErrorMessage: real reasons per code, silence for a deliberate stop", () => {

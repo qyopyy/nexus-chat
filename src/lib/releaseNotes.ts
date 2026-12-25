@@ -19,8 +19,24 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.93.0",
+  version: "1.94.0",
   items: [
+    {
+      title: "Voice typing fixed on iPhone 🎙️",
+      body: "Dictation in the chat composer was failing on iPhone with a vague microphone error — the real cause was in the app shell, not your mic: the iOS app was missing its speech-recognition permission description, so iOS refused recognition outright no matter what. The shell is fixed (new app build), and the web side now checks the microphone first, fires the real permission prompt, and names the actual problem when something's wrong — permission off, no microphone, mic busy, or recognition unavailable — instead of one vague message. If you're on an older app build, Settings → Chat now explains exactly that, and dictation works in Safari meanwhile.",
+    },
+    {
+      title: "Chat Lock actually locks — everywhere 🔒",
+      body: "A privacy audit of Chat Lock found the desktop chat list was the only place locked chats were truly hidden. They could still surface — with their last message — in phone folders, the mobile chat list, the quick switcher, the mail view, and even the home-screen widget. All of those now respect the lock: locked chats hide everywhere except the Locked filter behind your PIN, the mobile list gains the Locked filter and PIN pad, and the mobile chat menu gains Lock/Unlock. The catch-up card no longer names locked chats either.",
+    },
+    {
+      title: "Genius sync editor: typing is smooth now 🎯",
+      body: "Editing one line in a long sync list used to re-render every row on each keystroke, which made typing in a 100+ line list sluggish on phones. Rows are now memoized with stable handlers, so only the row you're editing redraws. The seek bar on profile songs is also keyboard-operable now (arrow keys seek ±5 seconds), and the panel's small icon buttons got proper touch targets and labels.",
+    },
+    {
+      title: "Games & polish pass 🧹",
+      body: "Lights Out, Peg Solitaire and Color Lines had a quiet bug: win once, hit New game, and the second game could never be scored — the finish guard never re-armed. Fixed in all three. The Savings Goal Planner no longer claims a 100-year saving horizon for goals that can never grow. Radio sleep-timer chips are easier to tap, and Genius VFX now renders at a slightly lower resolution on phones (the soft scenes hide it; your frame rate won't).",
+    },
     {
       title: "Nexus Radio accepts your files again 📻",
       body: "Radio uploads were quietly broken two ways, and both are fixed. On iPhone, the file picker threw your selection away before the upload even started (a WebKit quirk the other uploaders already guarded against) — picking an mp3 looked like nothing happened. And Radio was still sending files over an old transport that can hang on phones and dies on big tracks; uploads now ride the same proven path as chat and Drive — small files direct, big files resumable — up to the full 1 GB the station allows. If a file genuinely can't go up, you now get the real reason (wrong type, empty file, too large, permission) instead of silence.",

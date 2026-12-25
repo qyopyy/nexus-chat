@@ -5,7 +5,10 @@ import { AudioLines, Square } from "lucide-react";
 import { toast } from "@/store/app";
 import { usePrefs } from "@/lib/prefs";
 import {
+  classifyMicError,
+  micCheckMessage,
   otherVoiceLang,
+  recognitionBlockedMessage,
   resolveVoiceLang,
   speechRecognitionSupported,
   voiceErrorIsFatal,
@@ -13,6 +16,7 @@ import {
   voiceLangShort,
   type VoiceLang,
 } from "@/lib/voiceTyping";
+import { isNativeApp } from "@/lib/useMobile";
 import { cn } from "@/lib/utils";
 
 /**
@@ -27,6 +31,12 @@ import { cn } from "@/lib/utils";
  * popover carries a one-tap EN/HU switch. Where the platform exposes no
  * SpeechRecognition at all (some in-app web views), the button renders
  * nothing and Settings → Chat says why — never a dead button.
+ *
+ * 1.94.0: starting dictation first runs a getUserMedia preflight (see
+ * preflightMic below) so the mic prompt fires and failures are named
+ * exactly. In the iOS shell, recognition additionally needs the app's
+ * NSSpeechRecognitionUsageDescription — shells built before 1.94.0 lack
+ * it and iOS refuses recognition no matter what the web side does.
  */
 
 type SRResultItem = { isFinal: boolean; 0: { transcript: string } };
@@ -69,6 +79,12 @@ export default function VoiceTypeButton({
   );
   const recRef = useRef<SR | null>(null);
   const wantRef = useRef(false);
+  // 1.94.0: the mic preflight (getUserMedia) result. When it passed but
+  // recognition still refuses, the blocker is speech-recognition
+  // permission, not the microphone — the error copy says so.
+  const micOkRef = useRef(false);
+  const startingRef = useRef(false);
+  const [starting, setStarting] = useState(false);
   const langRef = useRef(lang);
   langRef.current = lang;
   const onFinalRef = useRef(onFinal);
@@ -110,7 +126,12 @@ export default function VoiceTypeButton({
         setInterim(interimText);
       };
       rec.onerror = (e) => {
-        const message = voiceErrorMessage(e.error);
+        // Mic verified working but recognition refuses → the blocker is
+        // speech-recognition permission/service, not the microphone.
+        const message =
+          (e.error === "not-allowed" || e.error === "service-not-allowed") && micOkRef.current
+            ? recognitionBlockedMessage(isNativeApp())
+            : voiceErrorMessage(e.error);
         if (voiceErrorIsFatal(e.error) || e.error === "no-speech" || e.error === "network") {
           // End the session: a fatal error won't fix itself, and riding
           // through no-speech/network by restarting would spam toasts.
@@ -142,13 +163,51 @@ export default function VoiceTypeButton({
     }
   };
 
-  const toggle = () => {
+  /**
+   * Microphone preflight (1.94.0): ask getUserMedia for the mic BEFORE
+   * recognition starts. This fires the native permission prompt (in the
+   * iOS shell it never fired when recognition was started cold, so the
+   * first tap just failed), proves a microphone actually exists, and
+   * lets every failure be named precisely instead of "denied or not
+   * detected". The tracks are stopped immediately — recognition opens
+   * its own stream. Returns true when dictation may proceed.
+   */
+  const preflightMic = async (): Promise<boolean> => {
+    const md = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+    if (!md?.getUserMedia) {
+      // No media-devices API at all (insecure context / very old shell):
+      // let recognition try anyway rather than blocking a working setup.
+      return true;
+    }
+    try {
+      const stream = await md.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+      micOkRef.current = true;
+      return true;
+    } catch (err) {
+      const name = err && typeof err === "object" && "name" in err ? String((err as { name: unknown }).name) : null;
+      const message = micCheckMessage(classifyMicError(name));
+      if (message) toast(message, "error");
+      return false;
+    }
+  };
+
+  const toggle = async () => {
     if (listening || wantRef.current) {
       stop();
       return;
     }
-    wantRef.current = true;
-    start();
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setStarting(true);
+    try {
+      if (!(await preflightMic())) return;
+      wantRef.current = true;
+      start();
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
+    }
   };
 
   const switchLang = () => {
@@ -237,11 +296,13 @@ export default function VoiceTypeButton({
         type="button"
         onClick={toggle}
         aria-pressed={listening}
+        aria-busy={starting}
         aria-label={listening ? "Stop voice typing" : "Voice typing — speak and it types into the message box"}
         title={listening ? "Stop voice typing" : "Voice typing (speech to text)"}
         className={cn(
           "grid size-11 place-items-center rounded-full transition active:scale-90",
           listening ? "animate-pulse bg-dnd text-white" : "bg-side text-sub hover:text-accent",
+          starting && "animate-pulse opacity-70",
         )}
       >
         <AudioLines className="size-[22px]" />

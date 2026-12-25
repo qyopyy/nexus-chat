@@ -235,6 +235,12 @@ export default function HomeSidebar() {
       if (chatFolderId) {
         const folder = chatFolders.find((f) => f.id === chatFolderId);
         if (!folder?.itemIds.includes(c.id)) return false;
+        // Chat Lock (1.94.0 fix): the folder branch used to skip the lock
+        // check entirely, so a locked chat sitting in a custom folder
+        // stayed fully visible — title and last message — with no PIN.
+        // Locked chats hide in folders too; the Locked filter is the
+        // only way in, exactly like the main list.
+        if (lockedChats.includes(c.id)) return false;
         if (q) {
           const p = c.other_user_id ? profiles[c.other_user_id] : undefined;
           return `${titleOf(c)} ${p?.username ?? ""} ${c.last_message ?? ""}`.toLowerCase().includes(q);
@@ -529,7 +535,7 @@ export default function HomeSidebar() {
           <DraftVaultCard />
           <NightlyChatTools />
           <CatchUpCard
-            chats={chatList.map((chat) => ({ id: chat.id, kind: chat.kind, name: chat.name, lastAt: chat.last_message_at }))}
+            chats={chatList.filter((chat) => !lockedChats.includes(chat.id)).map((chat) => ({ id: chat.id, kind: chat.kind, name: chat.name, lastAt: chat.last_message_at }))}
             unread={unread}
           />
         </div>

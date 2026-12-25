@@ -35,7 +35,16 @@ STRING_KEYS: dict[str, str] = {
         "Nexus uses Bluetooth to connect your AirPods and headsets for calls "
         "and to show their battery level in Devices."
     ),
-    "NSMicrophoneUsageDescription": "Nexus uses your microphone for voice calls.",
+    "NSMicrophoneUsageDescription": (
+        "Nexus uses your microphone for voice calls, voice messages and voice typing."
+    ),
+    # Voice typing (Web Speech in the shell) is refused by iOS outright when
+    # this string is missing — the web view only ever sees "not-allowed",
+    # which reads as a broken microphone (1.94.0 root cause).
+    "NSSpeechRecognitionUsageDescription": (
+        "Nexus uses speech recognition for voice typing, so you can speak "
+        "and have your words typed into messages."
+    ),
     "NSCameraUsageDescription": "Nexus uses your camera for video calls.",
     "NSPhotoLibraryUsageDescription": "Choose photos and videos to send in chats.",
     "NSPhotoLibraryAddUsageDescription": "Save photos and videos from chats.",
@@ -122,6 +131,14 @@ def main() -> int:
             print(f"ERROR: UIBackgroundModes missing {mode}", file=sys.stderr)
             return 1
         print(f"OK UIBackgroundModes:{mode}")
+    # Voice typing (1.94.0): without the speech-recognition purpose string
+    # iOS refuses recognition in the shell and dictation looks like a dead
+    # microphone — fail loudly instead of shipping that again.
+    for key in ("NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"):
+        if not data.get(key):
+            print(f"ERROR: missing {key}", file=sys.stderr)
+            return 1
+        print(f"OK {key}")
     return 0
 
 

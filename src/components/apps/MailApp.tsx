@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, Mail, PenLine, Search, Send } from "lucide-react";
 import { useApp } from "@/store/app";
+import { usePrefs } from "@/store/prefs";
 import { openConversation, refreshChatList, sendMessage } from "@/lib/data";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
@@ -49,9 +50,12 @@ export default function MailApp({ onBack }: { onBack: () => void; mobile?: boole
     if (userId) void refreshChatList();
   }, [userId]);
 
+  // Chat Lock (1.94.0 fix): locked DMs must not surface here as letters
+  // (subject + body are the last message) — same rule as the chat list.
+  const lockedChats = usePrefs((s) => s.locked);
   const inboxFromChats: Letter[] = useMemo(() => {
     return chats
-      .filter((c) => c.kind === "dm" && c.last_message)
+      .filter((c) => c.kind === "dm" && c.last_message && !(lockedChats ?? []).includes(c.id))
       .map((c) => {
         const other = c.other_user_id ? profiles[c.other_user_id] : undefined;
         const name = other?.username || other?.display_name || "Nexus";
@@ -68,7 +72,7 @@ export default function MailApp({ onBack }: { onBack: () => void; mobile?: boole
           conv: c.id,
         };
       });
-  }, [chats, profiles, userId, me?.username]);
+  }, [chats, profiles, userId, me?.username, lockedChats]);
 
   const local = searchLetters(box.filter((l) => l.folder === folder), q);
   const live = folder === "inbox" ? searchLetters(inboxFromChats, q) : [];

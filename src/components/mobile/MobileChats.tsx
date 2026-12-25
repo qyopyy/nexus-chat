@@ -2,9 +2,9 @@
 
 import { emojiPlain } from "@/lib/customEmoji";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Archive, ArchiveRestore, BellOff, Bell, CheckCheck, Mail, Mic, Phone, Pin, PinOff, Search, Settings, SquarePen, Users, X } from "lucide-react";
-import { useApp, openModal } from "@/store/app";
-import { usePrefs, toggleArchive, toggleMute, togglePin } from "@/store/prefs";
+import { Archive, ArchiveRestore, BellOff, Bell, CheckCheck, Lock, LockOpen, Mail, Mic, Phone, Pin, PinOff, Search, Settings, SquarePen, Users, X } from "lucide-react";
+import { useApp, openModal, toast } from "@/store/app";
+import { usePrefs, toggleArchive, toggleLock, toggleMute, togglePin } from "@/store/prefs";
 import { createNestFolder, useSpacePrefs } from "@/lib/spacePrefs";
 import NestFolderEditor from "@/components/layout/NestFolderEditor";
 import { friendIds, markRead, openConversation, openDM } from "@/lib/data";
@@ -23,6 +23,8 @@ import NotificationPanel, { NotificationBellButton } from "@/components/chat/Not
 import type { ChatListItem } from "@/lib/types";
 import EmptyState from "@/components/ui/EmptyState";
 import { textMentionsUser } from "@/components/layout/HomeSidebar";
+import { isChatLockUnlocked } from "@/lib/chatLock";
+import ChatLockGate from "@/components/chat/ChatLockGate";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -33,6 +35,7 @@ const FILTERS = [
   { id: "pinned", label: "Pinned" },
   { id: "muted", label: "Muted" },
   { id: "archived", label: "Archived" },
+  { id: "locked", label: "Locked" },
 ] as const;
 
 export default function MobileChats() {
@@ -48,7 +51,13 @@ export default function MobileChats() {
   const chatFolders = useMemo(() => nestFolders.filter((f) => f.kind === "chat"), [nestFolders]);
   const [editFolder, setEditFolder] = useState<string | null>(null);
   const me = useApp((s) => s.userId);
-  const { pinned, muted, archived } = usePrefs();
+  const { pinned, muted, archived, locked } = usePrefs();
+  // Chat Lock gate (1.94.0): the mobile list shipped without any lock
+  // handling in 1.93.0 — locked chats stayed fully visible here. Mirror
+  // the desktop sidebar: hidden everywhere except the Locked filter,
+  // which is gated by the PIN pad until the session unlock.
+  const [lockTick, setLockTick] = useState(0);
+  const lockUnlocked = lockTick > -1 && isChatLockUnlocked();
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
   const [menu, setMenu] = useState<ChatListItem | null>(null);
@@ -73,9 +82,11 @@ export default function MobileChats() {
   const list = useMemo(() => {
     const filtered = chatList.filter((c) => {
       const isArchived = (archived ?? []).includes(c.id);
+      const isLocked = (locked ?? []).includes(c.id);
       if (chatFolderId) {
         const folder = chatFolders.find((f) => f.id === chatFolderId);
         if (!folder?.itemIds.includes(c.id)) return false;
+        if (isLocked) return false;
       } else if (filter === "archived") return isArchived;
       if (!chatFolderId && filter !== "archived" && isArchived) return false;
       if (chatFolderId) {
@@ -87,6 +98,8 @@ export default function MobileChats() {
       }
       if (filter === "archived") return true;
       if (isArchived) return false;
+      if (filter === "locked") return isLocked;
+      if (isLocked) return false;
       if (filter === "pinned" && !pinned.includes(c.id)) return false;
       if (filter === "muted" && !muted.includes(c.id)) return false;
       if (filter === "dm" && c.kind !== "dm") return false;
@@ -104,7 +117,7 @@ export default function MobileChats() {
       return i === -1 ? Infinity : i;
     };
     return filtered.sort((a, b) => pin(a.id) - pin(b.id));
-  }, [chatList, filter, unread, query, profiles, pinned, muted, archived, chatFolderId, chatFolders]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chatList, filter, unread, query, profiles, pinned, muted, archived, locked, chatFolderId, chatFolders]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dmPartners = new Set(chatList.filter((c) => c.kind === "dm").map((c) => c.other_user_id));
   const newContacts = query
@@ -228,11 +241,15 @@ export default function MobileChats() {
         )}
 
         <div className="pb-4">
+          {filter === "locked" && !lockUnlocked ? (
+            <ChatLockGate onUnlocked={() => setLockTick((t) => t + 1)} />
+          ) : (
+            <>
           {list.length === 0 && newContacts.length === 0 && (
             <EmptyState
               icon={query ? "🔎" : filter === "unread" ? "✨" : "💬"}
-              title={query ? "Nothing found" : filter === "unread" ? "All caught up" : filter === "archived" ? "Nothing archived" : filter === "pinned" ? "No pinned chats" : filter === "muted" ? "No muted chats" : "No chats yet"}
-              body={query ? "Try another name." : "Add a friend from the Friends tab and say hi."}
+              title={query ? "Nothing found" : filter === "unread" ? "All caught up" : filter === "archived" ? "Nothing archived" : filter === "pinned" ? "No pinned chats" : filter === "muted" ? "No muted chats" : filter === "locked" ? "No locked chats" : "No chats yet"}
+              body={query ? "Try another name." : filter === "locked" ? "Chats you lock from a chat's menu wait here, behind your PIN." : "Add a friend from the Friends tab and say hi."}
             />
           )}
 
@@ -304,7 +321,7 @@ export default function MobileChats() {
             );
           })}
 
-          {newContacts.length > 0 && (
+          {filter !== "locked" && newContacts.length > 0 && (
             <>
               <p className="px-4 pt-4 pb-1 text-[13px] font-semibold text-sub uppercase">Friends</p>
               {newContacts.map((p) => (
@@ -316,6 +333,8 @@ export default function MobileChats() {
                   </div>
                 </button>
               ))}
+            </>
+          )}
             </>
           )}
         </div>
@@ -336,6 +355,16 @@ export default function MobileChats() {
             <SheetItem icon={<CheckCheck className="size-5" />} label="Mark as read" onClick={() => (void markRead(menu.id), setMenu(null))} />
             <SheetItem icon={<Mail className="size-5" />} label="Mark as unread" onClick={() => (useApp.setState((s) => ({ unread: { ...s.unread, [menu.id]: Math.max(1, s.unread[menu.id] ?? 0) } })), setMenu(null))} />
             <SheetItem icon={(archived ?? []).includes(menu.id) ? <ArchiveRestore className="size-5" /> : <Archive className="size-5" />} label={(archived ?? []).includes(menu.id) ? "Unarchive" : "Archive"} onClick={() => (toggleArchive(menu.id), setMenu(null))} />
+            <SheetItem
+              icon={(locked ?? []).includes(menu.id) ? <LockOpen className="size-5" /> : <Lock className="size-5" />}
+              label={(locked ?? []).includes(menu.id) ? "Unlock chat" : "Lock chat"}
+              onClick={() => {
+                const wasLocked = (locked ?? []).includes(menu.id);
+                toggleLock(menu.id);
+                setMenu(null);
+                toast(wasLocked ? "Chat unlocked" : "Chat locked — find it under Locked in your chat list", "success");
+              }}
+            />
           </SheetGroup>
         )}
       </Sheet>

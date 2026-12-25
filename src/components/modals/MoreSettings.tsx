@@ -31,6 +31,7 @@ import { BlockedPeople, DeleteAccountBlock, MoreConnections, MutedWords } from "
 import DeveloperSettings from "./DeveloperSettings";
 import { fetchShield } from "@/lib/privileges";
 import { VOICE_LANG_PREFS, speechRecognitionSupported, type VoiceLangPref } from "@/lib/voiceTyping";
+import { isNativeApp } from "@/lib/useMobile";
 import { STARTUP_PAGE_PREFS, type StartupPagePref } from "@/lib/prefs";
 import { clearChatLockPin, hasChatLockPin } from "@/lib/chatLock";
 import { clearAllLocks } from "@/store/prefs";
@@ -639,7 +640,9 @@ export function ChatPrefsBlock() {
           </div>
         ) : (
           <p className="border-b border-line/60 py-3 text-sm text-sub">
-            Voice typing isn&apos;t available in this browser or app shell — it doesn&apos;t provide speech recognition, so the dictation mic stays hidden here. Try Nexus in Chrome, Edge or Safari instead.
+            {isNativeApp()
+              ? "Voice typing isn't available in this Nexus app build — the shell doesn't provide speech recognition, so the dictation mic stays hidden here. It works in Safari, and an app update can enable it here."
+              : "Voice typing isn't available in this browser — it doesn't provide speech recognition, so the dictation mic stays hidden here. Try Nexus in Chrome, Edge or Safari instead."}
           </p>
         ))}
       <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">

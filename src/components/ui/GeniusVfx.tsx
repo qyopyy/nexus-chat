@@ -1225,7 +1225,10 @@ export default function GeniusVfx(props: GeniusVfxProps) {
     let size = { w: 0, h: 0, dpr: 1 };
     const resize = () => {
       const rect = wrap.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      // Coarse pointers (phones) cap at 1.5 (1.94.0): full-stage gradient
+      // fills are the frame budget on low-end GPUs, and the softness of
+      // these scenes hides the difference; desktops keep 1.75.
+      const dpr = Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 1.75);
       size = { w: Math.max(1, rect.width), h: Math.max(1, rect.height), dpr };
       canvas.width = Math.round(size.w * dpr);
       canvas.height = Math.round(size.h * dpr);

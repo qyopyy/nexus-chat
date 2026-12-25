@@ -15,6 +15,12 @@ Also set by the same patcher:
   NSPhotoLibraryUsageDescription, NSPhotoLibraryAddUsageDescription,
   UIBackgroundModes: audio, voip, remote-notification, fetch, location
 
+NSSpeechRecognitionUsageDescription (added 1.94.0):
+  Nexus uses speech recognition for voice typing, so you can speak and
+  have your words typed into messages.
+  Without this key iOS refuses SpeechRecognition in the shell outright
+  and dictation fails looking like a microphone problem.
+
 Apply / refresh:
   cd mobile && npm run patch:ios-plist
   # or after regenerating the native project:

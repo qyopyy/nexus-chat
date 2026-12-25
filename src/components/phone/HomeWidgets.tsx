@@ -9,6 +9,7 @@ import { myRank } from "@/lib/admin";
 import { isFounderRank } from "@/lib/theme";
 import { founderStatRows, type AdminHealth } from "@/lib/homeWidgets";
 import { publishWidgetSnapshot } from "@/lib/widgetBridge";
+import { usePrefs } from "@/store/prefs";
 import { challengeFor, challengeStreak, playedToday } from "@/lib/dailyChallenge";
 import { loadPlayStreaks, type PlayStreakMap } from "@/lib/megaTools";
 import { Flame, Gamepad2 } from "lucide-react";
@@ -26,6 +27,12 @@ export default function HomeWidgets() {
   const chatList = useApp((s) => s.chatList);
   const profiles = useApp((s) => s.profiles);
   const unread = useApp((s) => s.unread);
+  // Chat Lock (1.94.0 fix): locked chats are filtered out of everything
+  // this component publishes or renders — the snapshot goes to the
+  // phone's HOME-SCREEN widget (title + message preview), so a locked
+  // chat leaking here put its last message on the lock screen's widget.
+  const lockedChats = usePrefs((s) => s.locked);
+  const widgetChats = chatList.filter((c) => !(lockedChats ?? []).includes(c.id));
   const founder = isFounderRank(myRank());
   const [health, setHealth] = useState<AdminHealth | null>(null);
   // Games streak widget (1.61.0): daily-challenge days + per-game play streaks, both device-local.
@@ -42,9 +49,9 @@ export default function HomeWidgets() {
 
   useEffect(() => {
     if (!userId) return;
-    publishWidgetSnapshot(chatList, unread, (c) => titleOf(c as (typeof chatList)[number]));
+    publishWidgetSnapshot(widgetChats, unread, (c) => titleOf(c as (typeof chatList)[number]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, chatList, unread]);
+  }, [userId, widgetChats, unread]);
 
   useEffect(() => {
     if (!userId || !founder) return;
@@ -68,7 +75,7 @@ export default function HomeWidgets() {
   }, [userId, founder]);
 
   if (!userId) return null;
-  const snapChats = chatList
+  const snapChats = widgetChats
     .filter((c) => c.last_message_at || (unread[c.id] ?? 0) > 0)
     .slice()
     .sort((a, b) => Date.parse(b.last_message_at ?? "") - Date.parse(a.last_message_at ?? ""))

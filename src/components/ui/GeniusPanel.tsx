@@ -398,6 +398,23 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
     setTime(el.currentTime);
   };
 
+  // Keyboard seeking for the slider (1.94.0): a role="slider" element
+  // must be focusable and arrow-key operable — before this it was
+  // mouse/tap only and unreachable by keyboard.
+  const seekBarKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const el = audioRef.current;
+    if (!el || !(duration > 0)) return;
+    let next: number | null = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowUp") next = Math.min(duration, el.currentTime + 5);
+    else if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = Math.max(0, el.currentTime - 5);
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = duration;
+    if (next == null) return;
+    e.preventDefault();
+    el.currentTime = next;
+    setTime(next);
+  };
+
   return (
     <div className="mb-3">
       <div className="mb-1 flex items-center gap-1.5 text-xs font-bold tracking-wide text-sub uppercase">
@@ -420,13 +437,13 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
           </button>
           )}
           {genius.lines.length > 0 && (
-            <button type="button" onClick={() => void copyLrc()} aria-label="Copy lyrics as LRC" title="Copy LRC" className="rounded-full p-1 text-sub hover:text-txt">
-              <Copy className="size-3.5" />
+            <button type="button" onClick={() => void copyLrc()} aria-label="Copy lyrics as LRC" title="Copy LRC" className="grid size-9 touch-manipulation place-items-center rounded-full text-sub hover:text-txt">
+              <Copy className="size-4" />
             </button>
           )}
           {genius.lines.length > 0 && (
-            <button type="button" onClick={downloadCard} aria-label="Download a lyrics share card" title="Lyrics share card (PNG)" className="rounded-full p-1 text-sub hover:text-txt">
-              <ImageDown className="size-3.5" />
+            <button type="button" onClick={downloadCard} aria-label="Download a lyrics share card" title="Lyrics share card (PNG)" className="grid size-9 touch-manipulation place-items-center rounded-full text-sub hover:text-txt">
+              <ImageDown className="size-4" />
             </button>
           )}
         </span>
@@ -467,13 +484,16 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
             </button>
             <div className="min-w-0 flex-1">
               <div
-                className="group/bar flex h-4 cursor-pointer items-center"
+                className="group/bar flex h-7 cursor-pointer items-center outline-none focus-visible:ring-2 focus-visible:ring-white/70 rounded-full"
                 role="slider"
+                tabIndex={0}
                 aria-label="Seek in the song"
                 aria-valuemin={0}
                 aria-valuemax={Math.round(duration)}
                 aria-valuenow={Math.round(time)}
+                aria-valuetext={`${formatLrcTime(time).slice(1, -1)} of ${formatLrcTime(duration).slice(1, -1)}`}
                 onClick={seekBar}
+                onKeyDown={seekBarKeys}
               >
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15 transition group-hover/bar:h-2">
                   <div className="h-full rounded-full bg-white/90 transition-[width] duration-150" style={{ width: `${duration > 0 ? Math.round((time / duration) * 100) : Math.round(level * 100)}%` }} />
@@ -490,12 +510,13 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
               type="button"
               onClick={() => setLoopIdx((cur) => (cur != null ? null : active >= 0 ? active : null))}
               aria-pressed={loopIdx != null}
+              aria-label="Loop the current line"
               title="Loop the current line"
-              className={cn("rounded-full p-1.5", loopIdx != null ? "bg-white text-black" : "opacity-70 hover:opacity-100")}
+              className={cn("grid size-10 shrink-0 touch-manipulation place-items-center rounded-full", loopIdx != null ? "bg-white text-black" : "opacity-70 hover:opacity-100")}
             >
               <Repeat className="size-4" />
             </button>
-            <button type="button" onClick={() => void toggleFullscreen()} aria-label="Fullscreen stage" title="Fullscreen" className="rounded-full p-1.5 opacity-70 hover:opacity-100">
+            <button type="button" onClick={() => void toggleFullscreen()} aria-label="Fullscreen stage" title="Fullscreen" className="grid size-10 shrink-0 touch-manipulation place-items-center rounded-full opacity-70 hover:opacity-100">
               <Maximize2 className="size-4" />
             </button>
             <audio
@@ -523,7 +544,8 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
                 type="button"
                 onClick={() => setFontIdx(i)}
                 aria-pressed={fontIdx === i}
-                className={cn("rounded px-1 leading-none", fontIdx === i ? "bg-white text-black" : "opacity-60 hover:opacity-100")}
+                aria-label={`Lyric text size ${i + 1} of ${FONT_SIZES.length}`}
+                className={cn("grid size-8 touch-manipulation place-items-center rounded", fontIdx === i ? "bg-white text-black" : "opacity-60 hover:opacity-100")}
                 style={{ fontSize: 10 + i * 3 }}
               >
                 A
@@ -562,9 +584,9 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
                       e.stopPropagation();
                       void shareLine(l);
                     }}
-                    className="mt-0.5 shrink-0 rounded p-0.5 opacity-50 hover:opacity-100"
+                    className="shrink-0 touch-manipulation rounded-md p-2 opacity-50 hover:opacity-100"
                   >
-                    <Share2 className="size-3.5" />
+                    <Share2 className="size-4" />
                   </button>
                 </span>
                 {l.alt && <div className="text-[0.82em] italic opacity-70">{l.alt}</div>}

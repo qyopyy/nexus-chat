@@ -130,6 +130,9 @@ test("savings plan: reaches the goal, interest adds up", () => {
   assert.ok(withRate.interestEarned > 0);
   const never = savingsPlan({ target: 1000, monthly: 0 });
   assert.equal(never.reached, false);
+  // No deposits + no interest: the simulation stops immediately, and the
+  // reported month count must say so (1), not the 100-year cap (1.94.0).
+  assert.equal(never.months, 1);
 });
 
 test("team picker: balanced snake draft", () => {
