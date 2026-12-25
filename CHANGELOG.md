@@ -1,5 +1,19 @@
 # Changelog
 
+## December 25, 2026 — Genius page Preview: see it on your profile before saving (1.89.1)
+
+Requested by Martin: a Preview button in the Settings → Genius editor so he can look at exactly how the Genius page will look on his profile — with the synced lyrics playing — BEFORE saving. Client-side only: **no migration, no new secrets, no new env vars**.
+
+**The button.** A clearly labelled **Preview** button now sits in the Genius tab's sticky save bar (v1.89.0), next to Save Genius page — reachable on mobile and desktop wherever you are in the long tab, never buried at the bottom of the page.
+
+**The preview itself.** Tapping it freezes the payload Save *would* write — the new snapshot is `buildGeniusSavePayload(draft, lyricsText)`, the exact same assembly Save uses, so lyrics still sitting in the paste box are folded in with their sync times, LRC headers prefill as they would on save, and the song (attached in the editor, already uploaded at attach time), title, artist, lyric style and frame all ride along. That snapshot is rendered by the **real profile `GeniusPanel`** (new optional `previewGenius` prop) — not a lookalike — inside a top-level portaled overlay (full-screen on mobile, centred card on desktop, Escape / ✕ / Back to editing all close it). It genuinely plays: the song plays and the synced lyrics karaoke-highlight and auto-scroll with tap-a-line seek, word timings included; unsynced lyrics render statically, exactly as on the profile. The header says **“Preview — not saved yet”**, and the footer carries the same Save action as the sticky bar, so the flow preview → save works in one go (the preview only closes when the save actually succeeds).
+
+**Strictly read-only.** Preview mode in `GeniusPanel` records nothing: the view bump and play bump are skipped, the heart toggle is hidden (it writes device-local stats), and the owner's device-local stats line is not shown. Opening or closing the preview never saves, never marks the draft clean and never touches the saved profile payload; closing returns to the editor with the draft intact. The editor's own sync player is paused when the preview opens so the two never play over each other; closing the preview unmounts its player, stopping its audio.
+
+**Edge cases.** No song attached yet: the preview shows the Genius section as it will look without audio (lyrics static) plus a plain note — “No song attached yet — attach one above to hear the sync play”. A completely empty draft shows an honest empty state (“Your Genius page is empty right now…”) instead of a blank panel. A title/artist-only draft still previews (the panel's saved-data empty guard is bypassed only in preview mode, under the editor's own content check).
+
+**Tests.** One new test in `genius.test.mts` (22 total there) pins the draft→preview path: the preview payload is the save payload (song URL, style, frame, folded synced lines, `hasGeniusContent`) and stays frozen against later immutable line edits. Typecheck, the full suite and the production build are green on the final tree (counts in the PR). Snapshot-stability rules respected: no new `useSyncExternalStore` sites, no fabricating selectors; Gentle Updates, the protected chat look and seasonal logic untouched.
+
 ## December 25, 2026 — Genius lyrics: sync fixed, LRC first-class, one Save for the whole tab (1.89.0)
 
 Requested by Martin: fix the Genius lyrics sync feature in Settings, "approve" LRC as a real sync format, play the synced lyrics animated on the profile with the attached song, and add ONE Save button that saves everything on the Genius tab — on mobile and PC (he could not save on mobile). Client-side only: **no migration, no new secrets, no new env vars** — the payload still rides the profile `appearance` JSON under the `genius` key.

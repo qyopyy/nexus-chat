@@ -353,6 +353,24 @@ test("buildGeniusSavePayload: one payload carries the whole tab, incl. un-loaded
   assert.deepEqual(plain.lines.map((l) => [l.t, l.text]), [[null, "brand new"], [null, "lyrics here"]]);
 });
 
+test("preview snapshot: the payload the Genius preview renders is the save payload, frozen against later edits", () => {
+  const draft = sanitizeGenius({ songUrl: "https://cdn.example/s.mp3", style: "neon", frame: "ice", lines: [] });
+  // The preview is fed buildGeniusSavePayload(draft, lyricsText) — the very
+  // payload Save writes — so what Martin sees (song, style, frame, folded
+  // paste-box lines with their sync times) is what he gets.
+  const preview = buildGeniusSavePayload(draft, "[00:02.00]one\n[00:04.00]two");
+  assert.equal(preview.songUrl, "https://cdn.example/s.mp3");
+  assert.equal(preview.style, "neon");
+  assert.equal(preview.frame, "ice");
+  assert.equal(countSyncedLines(preview.lines), 2);
+  assert.ok(hasGeniusContent(preview));
+  // Later edits go through the immutable line helpers (new arrays), so an
+  // already-frozen preview snapshot never moves under the viewer.
+  const edited = setLineTime(preview.lines, 0, 9);
+  assert.equal(preview.lines[0].t, 2);
+  assert.equal(edited.find((l) => l.text === "one")?.t, 9);
+});
+
 test("sanitizeGenius: a claim without a backing release id is dropped", () => {
   assert.equal(sanitizeGenius({ claim: { artistName: "qyopy", releaseId: "" } }).claim, null);
   assert.equal(sanitizeGenius({ claim: { artistName: "", releaseId: "r1" } }).claim, null);

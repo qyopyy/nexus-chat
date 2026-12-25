@@ -19,8 +19,12 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.89.0",
+  version: "1.89.1",
   items: [
+    {
+      title: "Preview your Genius page before you save 👁️",
+      body: "The Genius tab in Settings gains a Preview button right next to Save in the sticky bar. It opens your profile's Genius section exactly as visitors will see it — the real profile panel, not a mock-up — fed with everything you have edited but NOT saved yet: the attached song, title, artist, lyrics and sync times (including whatever is still sitting in the paste box), lyric style and frame. Press play and the synced lyrics animate and auto-scroll with tap-a-line seek, so you can check your sync timing before publishing. It is labelled “Preview — not saved yet”, records no plays or views, and closing it changes nothing — your draft and dirty state are exactly as you left them. Happy with it? Save straight from the preview.",
+    },
     {
       title: "Genius lyrics sync, fixed end to end 🎤",
       body: "The Settings → My Account Genius tab's sync flow was rebuilt where it actually broke. The tap-to-sync list no longer re-renders several times a second while the song plays (that churn made taps and typing janky on phones and could drop focus mid-edit) — the list now only updates when the lines themselves change, and the stamp buttons read the live playback time directly. A line's time can finally be CLEARED: empty the time field and tap away. Manual time edits re-sort the list the way playback expects, and the “N lines · M synced” counter is exact.",

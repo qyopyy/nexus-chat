@@ -18,6 +18,7 @@ import {
   hasGeniusContent,
   toLrc,
   type GeniusFrameId,
+  type GeniusPayload,
   type LyricLine,
 } from "@/lib/genius";
 import { bumpPlays, bumpViews, emptyStats, loadGeniusStats, saveGeniusStats, toggleHeart, type GeniusStatsMap } from "@/lib/geniusStats";
@@ -47,12 +48,17 @@ const FONT_KEY = "genius.fontSize";
  * reduced motion / Data Saver collapse to the static Minimal style.
  * Plays / views / hearts are device-local (geniusStats).
  */
-export default function GeniusPanel({ userId }: { userId: string }) {
+export default function GeniusPanel({ userId, previewGenius }: { userId: string; previewGenius?: GeniusPayload }) {
   const p = useApp((s) => s.profiles[userId]);
   const myId = useApp((s) => s.userId);
   const reduceMotion = usePrefs((s) => s.reduceMotion);
   const saver = useAppearance((s) => effectiveDataSaver(s.dataSaverChoice, connectionHints()));
-  const genius = geniusFromAppearance(p?.appearance);
+  // Preview mode (Settings → Genius editor): render an UNSAVED draft
+  // payload instead of the saved profile one. Strictly read-only against
+  // saved data — no view/play stats are recorded and the heart toggle is
+  // hidden, so previewing can never touch the device-local stats either.
+  const preview = previewGenius != null;
+  const genius = previewGenius ?? geniusFromAppearance(p?.appearance);
   const style = effectiveGeniusStyle(genius.style, { reduceMotion, dataSaver: saver });
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const analyserRef = useRef<{ ctx: AudioContext; node: AnalyserNode } | null>(null);
@@ -94,7 +100,7 @@ export default function GeniusPanel({ userId }: { userId: string }) {
   // One lyric view per mount (per profile), once content is actually shown.
   const hasContent = hasGeniusContent(genius);
   useEffect(() => {
-    if (!hasContent || viewedFor.current === userId) return;
+    if (preview || !hasContent || viewedFor.current === userId) return;
     viewedFor.current = userId;
     updateStats((m) => bumpViews(m, userId));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -160,7 +166,7 @@ export default function GeniusPanel({ userId }: { userId: string }) {
     return () => cancelAnimationFrame(raf);
   }, [playing, lineChangedAt]);
 
-  if (!p || !hasGeniusContent(genius)) return null;
+  if (!p || (!preview && !hasGeniusContent(genius))) return null;
 
   const hookAnalyser = () => {
     const el = audioRef.current;
@@ -201,6 +207,7 @@ export default function GeniusPanel({ userId }: { userId: string }) {
 
   const onPlay = () => {
     setPlaying(true);
+    if (preview) return;
     if (!playedRef.current) {
       playedRef.current = true;
       updateStats((m) => bumpPlays(m, userId));
@@ -323,6 +330,7 @@ export default function GeniusPanel({ userId }: { userId: string }) {
           </span>
         )}
         <span className="ml-auto flex items-center gap-1">
+          {!preview && (
           <button
             type="button"
             onClick={() => updateStats((m) => toggleHeart(m, userId))}
@@ -332,6 +340,7 @@ export default function GeniusPanel({ userId }: { userId: string }) {
           >
             <Heart className={cn("size-3.5", myStats.hearted && "fill-current")} /> {myStats.hearts}
           </button>
+          )}
           {genius.lines.length > 0 && (
             <button type="button" onClick={() => void copyLrc()} aria-label="Copy lyrics as LRC" title="Copy LRC" className="rounded-full p-1 text-sub hover:text-txt">
               <Copy className="size-3.5" />
@@ -461,7 +470,7 @@ export default function GeniusPanel({ userId }: { userId: string }) {
         ) : (
           <p className="text-sm opacity-75">No lyrics yet.</p>
         )}
-        {isOwner && (
+        {isOwner && !preview && (
           <div className="mt-2 px-0.5 text-[11px] opacity-70">
             ▶ {myStats.plays} plays · 👁 {myStats.views} lyric views · ❤ {myStats.hearts} — on this device
           </div>
