@@ -71,7 +71,11 @@ jobs:
             grep -q "android.permission.$p\"" "$MANIFEST" || sed -i "s#<application#<uses-permission android:name=\"android.permission.$p\" />\n    <application#" "$MANIFEST"
           done
           grep -q 'android.hardware.camera"' "$MANIFEST" || sed -i 's#<application#<uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' "$MANIFEST"
-          grep -n "uses-" "$MANIFEST"
+          # Native speech recognition (1.95.0): Android 11+ package visibility —
+          # without this <queries> entry the RecognitionService is invisible to
+          # the @capacitor-community/speech-recognition plugin on many builds.
+          grep -q "android.speech.RecognitionService" "$MANIFEST" || sed -i 's#<application#<queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>\n    <application#' "$MANIFEST"
+          grep -n "uses-\|queries" "$MANIFEST"
 
           # app icon (legacy PNGs everywhere; drop adaptive XML so ours is used)
           test -f resources/icon-1024.png
