@@ -31,6 +31,9 @@ import { BlockedPeople, DeleteAccountBlock, MoreConnections, MutedWords } from "
 import DeveloperSettings from "./DeveloperSettings";
 import { fetchShield } from "@/lib/privileges";
 import { VOICE_LANG_PREFS, speechRecognitionSupported, type VoiceLangPref } from "@/lib/voiceTyping";
+import { STARTUP_PAGE_PREFS, type StartupPagePref } from "@/lib/prefs";
+import { clearChatLockPin, hasChatLockPin } from "@/lib/chatLock";
+import { clearAllLocks } from "@/store/prefs";
 import { parseSettingsBackup, serializeSettingsBackup } from "@/lib/nightly25Menu";
 import { shieldIsOn } from "@/lib/trafficShield";
 
@@ -604,6 +607,7 @@ function PremiumQualityBlock() {
 export function ChatPrefsBlock() {
   const p = usePrefs();
   const now = new Date();
+  const [lockPinSet, setLockPinSet] = useState(() => hasChatLockPin());
   return (
     <>
       <Hr />
@@ -638,6 +642,38 @@ export function ChatPrefsBlock() {
             Voice typing isn&apos;t available in this browser or app shell — it doesn&apos;t provide speech recognition, so the dictation mic stays hidden here. Try Nexus in Chrome, Edge or Safari instead.
           </p>
         ))}
+      <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
+        <span>
+          <span className="block font-medium">Startup page</span>
+          <span className="block text-sm text-sub">Where Nexus opens on a fresh load when no link brought you here. Last place reopens the hub you left.</span>
+        </span>
+        <div className="w-44 shrink-0">
+          <Select
+            value={p.startupPage}
+            onChange={(v) => setPref("startupPage", v as StartupPagePref)}
+            options={STARTUP_PAGE_PREFS.map((l) => ({ value: l.id, label: l.name }))}
+          />
+        </div>
+      </div>
+      {lockPinSet && (
+        <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
+          <span>
+            <span className="block font-medium">Chat lock PIN</span>
+            <span className="block text-sm text-sub">Forgot the PIN for locked chats? Removing it unlocks every locked chat on this device.</span>
+          </span>
+          <button
+            type="button"
+            className="shrink-0 rounded-full bg-side px-3 py-1.5 text-xs font-bold"
+            onClick={() => {
+              clearChatLockPin();
+              clearAllLocks();
+              setLockPinSet(false);
+            }}
+          >
+            Remove PIN & unlock all
+          </button>
+        </div>
+      )}
       <Toggle label="Compact messages" hint="Less space between chat bubbles so more of the conversation fits on screen." checked={p.chatDensity === "compact"} onChange={(v) => setPref("chatDensity", v ? "compact" : "cozy")} />
       <div className="py-3">
         <div className="mb-1 text-sm font-medium">Message text size</div>

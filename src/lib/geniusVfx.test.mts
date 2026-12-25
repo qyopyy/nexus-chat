@@ -34,7 +34,7 @@ test("vfx payload: default off, valid ids survive sanitize, junk degrades to off
     assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, vfx: opt.id }).vfx, opt.id, `option ${opt.id}`);
     assert.ok(isGeniusVfxId(opt.id));
   }
-  assert.equal(GENIUS_VFX_SCENES.length, 10);
+  assert.equal(GENIUS_VFX_SCENES.length, 14);
   assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, vfx: "laser-show" }).vfx, "off");
   assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, vfx: 42 }).vfx, "off");
   assert.equal(sanitizeGenius(null).vfx, "off");
@@ -47,7 +47,7 @@ test("vfx payload: default off, valid ids survive sanitize, junk degrades to off
 test("occult scenes (1.91.0): picker order is Off/Auto then the shelf, names resolve", () => {
   assert.deepEqual(
     GENIUS_VFX_OPTIONS.map((o) => o.id),
-    ["off", "auto", "inferno", "pentagram", "hellgate", "bloodmoon", "ritual", "ember", "neon", "aurora", "starfall", "glitch"],
+    ["off", "auto", "inferno", "pentagram", "hellgate", "bloodmoon", "ritual", "ember", "neon", "aurora", "starfall", "glitch", "neonrain", "glyphrain", "fireflies", "lightning"],
   );
   assert.equal(geniusVfxName("pentagram"), "Pentagram");
   assert.equal(geniusVfxName("hellgate"), "Hellgate");
@@ -74,6 +74,10 @@ test("vfx payload round-trips through appearance JSON and the save payload", () 
     "aurora",
     "starfall",
     "glitch",
+    "neonrain",
+    "glyphrain",
+    "fireflies",
+    "lightning",
   ];
   for (const vfx of vfxIds) {
     const payload = { ...EMPTY_GENIUS, songTitle: "Song", vfx };
@@ -213,6 +217,14 @@ test("section levels and pools", () => {
   assert.ok(AUTO_POOLS.rising.includes("ritual"));
   assert.ok(!AUTO_POOLS.calm.includes("pentagram"));
   assert.ok(!AUTO_POOLS.calm.includes("bloodmoon"));
+  // Deep-pass scenes (1.93.0) sit in the pools by temperament too.
+  assert.ok(AUTO_POOLS.calm.includes("fireflies"));
+  assert.ok(AUTO_POOLS.rising.includes("neonrain"));
+  assert.ok(AUTO_POOLS.rising.includes("fireflies"));
+  assert.ok(AUTO_POOLS.peak.includes("lightning"));
+  assert.ok(AUTO_POOLS.peak.includes("glyphrain"));
+  assert.ok(!AUTO_POOLS.calm.includes("lightning"));
+  assert.ok(!AUTO_POOLS.calm.includes("glyphrain"));
   // Every pooled scene is a real, pickable scene id.
   for (const level of ["calm", "rising", "peak"] as const) {
     for (const id of AUTO_POOLS[level]) assert.ok(isGeniusVfxId(id) && GENIUS_VFX_SCENES.some((s) => s.id === id), `${level}:${id}`);

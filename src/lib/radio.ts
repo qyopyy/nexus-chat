@@ -46,6 +46,7 @@ type State = {
   player: RadioPlayer | null;
   jam: RadioJam | null;
   listening: boolean;
+  sleepEndsAt: number | null;
   volume: number;
   progress: number;
   duration: number;
@@ -59,6 +60,7 @@ export const useRadio = create<State>(() => ({
   player: null,
   jam: null,
   listening: false,
+  sleepEndsAt: null,
   volume: 0.85,
   progress: 0,
   duration: 0,
@@ -67,7 +69,6 @@ export const useRadio = create<State>(() => ({
   listeners: [],
 }));
 
-const MAX = 1024 * 1024 * 1024;
 let audio: HTMLAudioElement | null = null;
 let channel: RealtimeChannel | null = null;
 let currentSrcKey = "";
@@ -242,6 +243,35 @@ export function setRadioVolume(v: number) {
   if (audio) audio.volume = v;
 }
 
+/* ── Sleep timer (1.93.0) ─────────────────────────────────────────────
+ * Listening is per-device, so the sleep timer is too: it only stops
+ * THIS device's playback after the chosen minutes (or at the end of
+ * the current track) — the shared station clock keeps running for
+ * everyone else. Pure deadline math lives in radioSleepDeadline so
+ * the behaviour is testable without timers. */
+let sleepTimer: ReturnType<typeof setTimeout> | null = null;
+let sleepEndsAt: number | null = null;
+
+export function setRadioSleepTimer(minutes: number | null) {
+  if (sleepTimer) clearTimeout(sleepTimer);
+  sleepTimer = null;
+  sleepEndsAt = minutes == null ? null : radioSleepDeadline(Date.now(), minutes);
+  useRadio.setState({ sleepEndsAt });
+  if (sleepEndsAt != null) {
+    sleepTimer = setTimeout(() => {
+      sleepTimer = null;
+      sleepEndsAt = null;
+      useRadio.setState({ sleepEndsAt: null });
+      setRadioListening(false);
+      toast("Radio sleep timer — playback stopped on this device", "info");
+    }, Math.max(0, sleepEndsAt - Date.now()));
+  }
+}
+
+export function radioSleepEndsAt() {
+  return sleepEndsAt;
+}
+
 async function writePlayer(patch: Partial<RadioPlayer>) {
   const { player } = useRadio.getState();
   const me = useApp.getState().userId;
@@ -325,16 +355,10 @@ async function audioDuration(file: File): Promise<number | null> {
   }
 }
 
-const RADIO_EXT = /\.(mp3|wav|flac|m4a|aac|ogg|opus|webm|mp4|m4b|aiff?|caf)$/i;
-
-/** Phones often send M4A/MP4 as video/mp4 and WAV without a useful type — accept those. */
-export function isRadioAudioFile(f: File): boolean {
-  const t = (f.type || "").toLowerCase().trim();
-  if (t.startsWith("audio/")) return true;
-  if (t === "video/mp4" || t === "video/quicktime" || t === "application/mp4" || t === "audio/mp4") return true;
-  if (t === "application/octet-stream" || t === "binary/octet-stream" || !t) return RADIO_EXT.test(f.name) || !f.name.includes(".");
-  return RADIO_EXT.test(f.name);
-}
+// Upload validation + sleep-timer math live in radioCore.ts (pure and
+// unit-tested); re-exported here so existing imports keep working.
+export { isRadioAudioFile, validateRadioFile, radioSleepDeadline, radioSleepRemaining, RADIO_MAX_BYTES, type RadioFileCheck } from "./radioCore";
+import { validateRadioFile, radioSleepDeadline } from "./radioCore";
 
 /** Map extension / odd browser types onto a stable content-type for upload. */
 function radioContentType(file: File): string {
@@ -424,11 +448,8 @@ export async function radioUpload(file: File) {
   try {
     const me = useApp.getState().userId;
     if (!me) return toast("Sign in to upload", "error");
-    if (!isRadioAudioFile(file)) {
-      return toast("Pick an audio file (mp3, wav, m4a, mp4…)", "error");
-    }
-    if (file.size <= 0) return toast("That file is empty", "error");
-    if (file.size > MAX) return toast("Tracks can be up to 1 GB", "error");
+    const check = validateRadioFile(file);
+    if (!check.ok) return toast(check.reason, "error");
     const { malwareGate } = await import("./malwareGuard");
     if (await malwareGate(file, { fileName: file.name, context: "audio" })) return;
     if (!(await radioShieldOk(file))) return;
@@ -442,17 +463,28 @@ export async function radioUpload(file: File) {
     const body = radioUploadBody(file, safeName, contentType);
 
     const duration = await audioDuration(file);
-    const { error } = await supabase.storage.from("nexus-radio").upload(path, body, {
-      contentType,
-      upsert: false,
-      cacheControl: "3600",
-    });
-    if (error) {
-      const msg = errorText(error);
+    // Transport (1.93.0 fix): Radio was the last surface still sending
+    // files through the fetch-based supabase.storage.upload(), which
+    // hangs after the CORS preflight on iOS / the app shell and dies on
+    // the platform's per-request size cap for big tracks. Chat, Drive
+    // and Acetate all moved to the shared XHR / TUS-resumable helpers —
+    // Radio now rides the same rails: XHR up to 6 MB, resumable above.
+    try {
+      const { xhrStorageUpload, resumableStorageUpload } = await import("./storageUpload");
+      const send = body.size > 6 * 1024 * 1024 ? resumableStorageUpload : xhrStorageUpload;
+      await send({
+        bucket: "nexus-radio",
+        path,
+        blob: body,
+        contentType,
+        timeoutMs: body.size > 6 * 1024 * 1024 ? 30 * 60 * 1000 : 5 * 60 * 1000,
+      });
+    } catch (e) {
+      const msg = errorText(e);
       if (/mime|not supported|invalid/i.test(msg)) {
         return toast(`Upload failed: file type blocked (${contentType || file.type || "unknown"}). Try MP3 or WAV.`, "error");
       }
-      if (/row-level security|policy|authorized|permission|jwt|session/i.test(msg)) {
+      if (/row-level security|policy|authorized|permission|jwt|session|sign in/i.test(msg)) {
         return toast("Upload failed: storage permission denied. Re-sign in and try again.", "error");
       }
       if (/payload|too large|entity too large|413/i.test(msg)) {

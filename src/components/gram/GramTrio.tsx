@@ -287,7 +287,7 @@ export function TrioSettingsPanel() {
   const [word, setWord] = useState("");
   const [tag, setTag] = useState("");
   const upd = (patch: Partial<GramTrioSettings>) => { const next = { ...s, ...patch }; saveTrioSettings(next); setS(next); };
-  const Toggle = ({ k, label, hint }: { k: "contrast" | "bigText" | "reduceMotion" | "quietOn"; label: string; hint: string }) => (
+  const Toggle = ({ k, label, hint }: { k: "contrast" | "bigText" | "reduceMotion" | "hideLikeCounts" | "quietOn"; label: string; hint: string }) => (
     <div className="flex items-center justify-between gap-3 py-2">
       <div className="min-w-0">
         <p className="text-sm font-semibold">{label}</p>
@@ -305,6 +305,7 @@ export function TrioSettingsPanel() {
         <Toggle k="contrast" label="High contrast" hint="Stronger text and panel contrast across Gram" />
         <Toggle k="bigText" label="Larger text" hint="Bumps Gram's text size up a step" />
         <Toggle k="reduceMotion" label="Reduce motion" hint="Calms animations in Gram" />
+        <Toggle k="hideLikeCounts" label="Hide like counts" hint="Hides like numbers in the feed and on profile grids — liking still works. This device only." />
       </div>
       <div className={`${panel} px-4 py-3`}>
         <h3 className="flex items-center gap-1.5 text-sm font-bold"><Moon className="size-4 text-[#1d9bf0]" /> Quiet hours</h3>

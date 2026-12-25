@@ -220,9 +220,9 @@ export function sectionLevel(rollingEnergy: number): SectionLevel {
  *  The dark/occult scenes (1.91.0) slot in by temperament: Ritual Circle
  *  is the calm one, Blood Moon rises, Pentagram and Hellgate are peak. */
 export const AUTO_POOLS: Record<SectionLevel, GeniusVfxSceneId[]> = {
-  calm: ["ember", "aurora", "ritual"],
-  rising: ["aurora", "neon", "starfall", "bloodmoon", "ritual"],
-  peak: ["inferno", "glitch", "neon", "pentagram", "hellgate"],
+  calm: ["ember", "aurora", "ritual", "fireflies"],
+  rising: ["aurora", "neon", "starfall", "bloodmoon", "ritual", "neonrain", "fireflies"],
+  peak: ["inferno", "glitch", "neon", "pentagram", "hellgate", "lightning", "glyphrain"],
 };
 
 export type AutoState = {

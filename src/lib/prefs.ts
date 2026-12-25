@@ -2,6 +2,15 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { VoiceLangPref } from "@/lib/voiceTyping";
 
+/** Startup page choices (1.93.0). "last" reopens the hub you left. */
+export type StartupPagePref = "home" | "last" | "music" | "games";
+export const STARTUP_PAGE_PREFS: { id: StartupPagePref; name: string }[] = [
+  { id: "home", name: "Home" },
+  { id: "last", name: "Last place" },
+  { id: "music", name: "Music" },
+  { id: "games", name: "Games" },
+];
+
 // Device-level user preferences (accessibility, chat behaviour, time format, sounds, advanced).
 
 export type MessageSoundId =
@@ -43,6 +52,8 @@ export type Prefs = {
   enterToSend: boolean;
   /** Voice typing (1.92.0): show the dictation mic next to the voice-message mic in the composer. Default ON. */
   voiceTyping: boolean;
+  /** Startup page (1.93.0): where Nexus opens on a fresh load */
+  startupPage: StartupPagePref;
   /** Voice typing language (1.92.0): auto follows the device locale; the Web Speech API cannot truly auto-detect. */
   voiceLang: VoiceLangPref;
   /** tighter gaps between chat messages */
@@ -131,6 +142,7 @@ export const PREF_DEFAULTS: Prefs = {
   enterToSend: true,
   voiceTyping: true,
   voiceLang: "auto",
+  startupPage: "home",
   chatDensity: "cozy",
   chatTextSize: "default",
   clock: "auto",
@@ -171,7 +183,7 @@ export const PREF_DEFAULTS: Prefs = {
 export const usePrefs = create<Prefs>()(
   persist(() => ({ ...PREF_DEFAULTS }), {
     name: "nexus.prefs",
-    version: 12,
+    version: 13,
     migrate: (persisted, from) => {
       const p = { ...PREF_DEFAULTS, ...((persisted as object) ?? {}) };
       // v5: welcome splash off by default (Settings → Appearance / Chat)
@@ -192,6 +204,11 @@ export const usePrefs = create<Prefs>()(
         if (typeof (persisted as { voiceTyping?: unknown })?.voiceTyping !== "boolean") p.voiceTyping = true;
         const vl = (persisted as { voiceLang?: unknown })?.voiceLang;
         if (vl !== "auto" && vl !== "en" && vl !== "hu") p.voiceLang = "auto";
+      }
+      // v13: startup page arrives on Home for existing devices unless already chosen
+      if (from != null && from < 13) {
+        const sp = (persisted as { startupPage?: unknown })?.startupPage;
+        if (sp !== "home" && sp !== "last" && sp !== "music" && sp !== "games") p.startupPage = "home";
       }
       return p;
     },

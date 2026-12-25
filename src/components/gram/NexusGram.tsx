@@ -47,7 +47,7 @@ import GramActivity from "./GramActivity";
 import GramSuggest from "./GramSuggest";
 import GramPlus from "./GramPlus";
 import { CaughtUpCard, CreatorStudio, ExploreRails, FollowTagButton, QuietBanner, TrioSettingsPanel, WatchLaterSection } from "./GramTrio";
-import { applyMutedWords, boostFollowedTags, loadFollowedTags, loadMutedWords, loadTrioSettings } from "@/lib/gramTrio";
+import { applyMutedWords, boostFollowedTags, loadFollowedTags, loadMutedWords, loadTrioSettings , gramHideLikeCounts} from "@/lib/gramTrio";
 import { addSearchTerm, applyFeedTraining, loadCollections, loadGramSettings, loadNotInterested, loadSearchHistory, saveSearchHistory, trendingTags } from "@/lib/gramPlus";
 import { searchGramPeople, type GramPerson } from "@/lib/gramSocial";
 
@@ -481,7 +481,7 @@ function ShortTeaser({ p }: { p: Post }) {
         {p.caption && <span className="line-clamp-2 text-sm text-white/85">{p.caption}</span>}
         <span className="mt-1 flex items-center gap-3 text-xs text-white/70">
           <span className="flex items-center gap-1">
-            <Heart className="size-3.5" /> {fmt(p.like_count)}
+            <Heart className="size-3.5" /> {gramHideLikeCounts() ? "" : fmt(p.like_count)}
           </span>
           <span className="flex items-center gap-1">
             <Play className="size-3.5" /> {fmt(p.view_count)}
@@ -702,7 +702,7 @@ function Explore({ tag, mood, genre }: { tag?: string; mood?: GramMood; genre?: 
                   {p.kind === "short" && <Clapperboard className="absolute top-1.5 right-1.5 size-4 text-white drop-shadow" />}
                   {p.kind === "post" && p.media.length > 1 && <span className="absolute top-1.5 right-1.5 rounded bg-black/50 px-1 text-[10px] font-bold text-white">{p.media.length}</span>}
                   <span className="absolute inset-0 hidden items-center justify-center gap-1 bg-black/40 text-sm font-bold text-white group-hover:flex">
-                    <Heart className="size-4 fill-white" /> {fmt(p.like_count)}
+                    <Heart className="size-4 fill-white" /> {gramHideLikeCounts() ? "" : fmt(p.like_count)}
                   </span>
                 </button>
               );
@@ -763,7 +763,7 @@ function Insights() {
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-1 text-sm font-medium">{p.caption || (p.kind === "short" ? "Short" : "Post")}</span>
                     <span className="mt-0.5 block text-xs text-[#a794c9]">
-                      {fmt(p.like_count)} likes · {fmt(p.view_count)} views
+                      {gramHideLikeCounts() ? "" : `${fmt(p.like_count)} likes · `}{fmt(p.view_count)} views
                     </span>
                   </span>
                 </button>

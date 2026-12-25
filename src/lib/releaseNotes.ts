@@ -19,8 +19,40 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.92.0",
+  version: "1.93.0",
   items: [
+    {
+      title: "Nexus Radio accepts your files again 📻",
+      body: "Radio uploads were quietly broken two ways, and both are fixed. On iPhone, the file picker threw your selection away before the upload even started (a WebKit quirk the other uploaders already guarded against) — picking an mp3 looked like nothing happened. And Radio was still sending files over an old transport that can hang on phones and dies on big tracks; uploads now ride the same proven path as chat and Drive — small files direct, big files resumable — up to the full 1 GB the station allows. If a file genuinely can't go up, you now get the real reason (wrong type, empty file, too large, permission) instead of silence.",
+    },
+    {
+      title: "Four new Genius lyric styles 🌊",
+      body: "The Genius lyric-style picker grows four new looks, all living happily alongside your saved pages: Wave rolls a per-word wave through the active line; Neon Flicker signs in with a buzzing neon hum; Pop bounces each word in on the karaoke sweep; and Gradient Flow runs a warm gradient through the line being sung. They sanitize, preview and save exactly like the existing styles, and reduced-motion / Data Saver still calm them down to Minimal. (Typewriter fans: that one's been in the picker all along — it now has company.)",
+    },
+    {
+      title: "Four new VFX scenes — and lyrics that pulse on the beat ⚡",
+      body: "The Genius VFX shelf gains Neon Rain (streaks that thicken on the hits), Glyph Rain (a cascade of original glyphs — no real alphabet, drawn from scratch), Fireflies (a calm drift of warm sparks for quiet songs) and Lightning Storm (forked bolts that strike on the strongest beats). Auto choreography weaves them in by temperament. And new in the engine room: when a VFX scene is running, the active lyric line itself now glows and swells subtly on detected beats, and the highlight bar breathes with it — with VFX off, everything is exactly as still as before.",
+    },
+    {
+      title: "Sync editor: undo, insert lines, honest paused stamping 🎯",
+      body: "The Genius sync list learns the edits it was missing. Undo (button or Ctrl/⌘+Z) steps back through this session's sync edits; a + on any row inserts a fresh line below it, ready to stamp; and tap-to-sync while the song is PAUSED now stamps the exact paused time instead of wherever the playhead last reported. The per-line ±0.10s nudge buttons, the global shift-all offset, delete and resync-from-here were already there — they now have the full set around them.",
+    },
+    {
+      title: "Four new games: Lights Out, Peg Solitaire, Color Lines, Dice Poker 🎲",
+      body: "Lights Out: flip a light and its neighbours flip too — clear the 5×5 grid in as few moves as you can (every board is generated solvable). Peg Solitaire: the classic English board — jump pegs until one remains, ideally in the centre. Color Lines: slide balls along open paths, line up five of a colour, and don't let the three incoming balls fill the board. Dice Poker: a 13-box scorecard — roll, hold, re-roll, commit — with the 63-point upper bonus and the 50-point Nexus roll. All four keep local bests; online leaderboards follow once the scores list update is applied on the server.",
+    },
+    {
+      title: "Ten new Power Desk tools 🧰",
+      body: "Money & focus gains a Savings Goal Planner (the month you hit your goal, and what interest contributed), Unit-Price Compare (which pack is really cheaper, per 100 g/ml), a stacked Discount Calculator (10% then 20% is 28%, not 30%), a VAT Calculator (net ↔ gross at EU rates or your own) and a Meeting Cost Calculator with a live burn meter. Chat & people gains a balanced Team Picker (snake draft by skill). Everyday gains Number Lab (words, Roman numerals, the three percent questions), Base Lab (binary/octal/hex + text↔binary) and a Time & Date Calculator (days between, business days, exact age, durations). Create gains Aspect Ratio Studio for resizing frames without distortion.",
+    },
+    {
+      title: "Chat Lock: hide chats behind a PIN 🔒",
+      body: "Any chat can now be locked from its menu: it leaves your chat list and waits under the new Locked filter, behind a 4–6 digit PIN you set once. Honest scope, stated in the app too: the PIN lives only on this device (salted hash, never sent anywhere), it only hides chats from this device's list, and messages still arrive — it's privacy from prying eyes, not account security. Unlocking lasts for the session; a reload locks the list again. Forgot the PIN? Settings → Chat can remove it and unlock everything on the device.",
+    },
+    {
+      title: "And the rest of the deep pass ✨",
+      body: "Nexus opens where you want it: Settings → Chat gains a Startup page choice — Home, Last place, Music or Games (deep links still win). Gram gains a Hide like counts toggle (this device only; liking still works). The Radio player gains a sleep timer (15/30/60 minutes — it stops playback on your device; the shared station plays on for everyone else). Nexus Write gains a Listen button that reads your draft aloud in English or Hungarian. And the Games hub gains a 🎲 Surprise me button that drops you into a random game.",
+    },
     {
       title: "Voice typing: speak, and it types 🎙️",
       body: "The composer gains a SECOND microphone, right beside the voice-message mic (which keeps its job): tap the waveform mic, speak, and your words are typed into the message box at the cursor — live interim words show in the listening popover, final words land in the draft, and nothing is ever sent until you tap Send. English and Hungarian are both supported: pick Auto / English / Hungarian in Settings → Chat, or flip EN/HU mid-flow from the popover. (Honest detail: speech recognition can't detect the language by itself, so it listens in the language you pick — Auto follows your device.) Voice typing is on by default; turn it off in Settings → Chat and the button disappears. Where a browser or app shell provides no speech recognition at all, the button stays hidden and Settings says why, instead of showing a dead mic.",

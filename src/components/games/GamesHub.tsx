@@ -48,6 +48,7 @@ import { CheckersGame, CircuitGame } from "./power/PowerGames3";
 import { FlowLinkGame, HangmanGame, ReversiGame, StackerGame } from "./power/PowerGames4";
 import { ColorFloodGame, PicrossGame, TypeRushGame, WordGridGame } from "./power/PowerGames5";
 import { CodeBreakerGame, HanoiGame, SlidePuzzleGame, SokobanGame } from "./power/PowerGames6";
+import { ColorLinesGame, DicePokerGame, LightsOutGame, PegSolitaireGame } from "./power/PowerGames7";
 import { challengeFor, challengeStreak, markPlayed, playedToday } from "@/lib/dailyChallenge";
 import SnowballFight from "./SnowballFight";
 import { filterGames, pushRecent, sortGames, toggleFavorite, type GameSortMode } from "@/lib/gamesHub";
@@ -143,6 +144,10 @@ const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; 
   { id: "slidepuzzle", name: "Slide Puzzle", tag: "Puzzle · fifteen", desc: "The classic fifteen puzzle: slide the tiles back into order 1–15. Every shuffle is guaranteed solvable — the clock and your move count set the score.", bg: "linear-gradient(135deg,#0369a1,#1e1b4b)", emoji: "🔢", C: SlidePuzzleGame, isNew: true },
   { id: "codebreaker", name: "Code Breaker", tag: "Logic · crack the code", desc: "Mastermind rules: guess the secret colour code, read the exact/partial pegs, and crack it before your tries run out. Three difficulties up to 6 pegs.", bg: "linear-gradient(135deg,#7c3aed,#111827)", emoji: "🔐", C: CodeBreakerGame, isNew: true },
   { id: "hanoi", name: "Tower of Hanoi", tag: "Puzzle · classic", desc: "Move the whole tower to the third peg, one disk at a time, never stacking big on small. Par is 2ⁿ−1 moves — hit it for a perfect run.", bg: "linear-gradient(135deg,#0f766e,#134e4a)", emoji: "🗼", C: HanoiGame, isNew: true },
+  { id: "lightsout", name: "Lights Out", tag: "Puzzle · toggle grid", desc: "Every tap flips a light and its neighbours. Work the grid until it's all dark — every board is generated solvable, fewer moves score more.", bg: "linear-gradient(135deg,#facc15,#3b0764)", emoji: "💡", C: LightsOutGame, isNew: true },
+  { id: "pegsolo", name: "Peg Solitaire", tag: "Puzzle · classic board", desc: "Jump pegs over pegs to clear the English board. One peg left — ideally in the centre — is the perfect finish.", bg: "linear-gradient(135deg,#92400e,#1c1917)", emoji: "🪵", C: PegSolitaireGame, isNew: true },
+  { id: "colorlines", name: "Color Lines", tag: "Puzzle · line of five", desc: "Slide balls along open paths and line up five of a colour to clear them. Three new balls land after every non-clearing move — don't let the board fill.", bg: "linear-gradient(135deg,#0ea5e9,#831843)", emoji: "🔴", C: ColorLinesGame, isNew: true },
+  { id: "dicey", name: "Dice Poker", tag: "Dice · 13 rounds", desc: "Yahtzee-style scorecard: roll five dice, hold, re-roll twice, then commit to a category. Chase the 63-point upper bonus and the 50-point Nexus roll.", bg: "linear-gradient(135deg,#16a34a,#052e16)", emoji: "🎲", C: DicePokerGame, isNew: true },
   { id: "orbit", name: "Orbit Strike", tag: "AAA arcade · space", desc: "Pilot a neon interceptor — aim with your finger, hold to unleash a particle cannon across endless waves.", bg: "linear-gradient(135deg,#0ea5e9,#312e81 55%,#020617)", emoji: "🚀", C: OrbitStrike, isNew: true },
   { id: "drift", name: "Drift Rush", tag: "AAA arcade · racing", desc: "Three-lane night freeway. Tap left/right to weave traffic, bank near-misses, chase distance records.", bg: "linear-gradient(135deg,#22c55a,#0f172a)", emoji: "🏎️", C: DriftRush, isNew: true },
   { id: "runner", name: "Neon Runner", tag: "Endless · jump", desc: "Sprint the neon strip — tap to jump the blocks before they hit you.", bg: "linear-gradient(135deg,#ff2bd6,#0b0b2a)", emoji: "🏃", C: Runner, isNew: true },
@@ -445,6 +450,17 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
                   {label}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => {
+                  // Surprise me (1.93.0): jump straight into a random game.
+                  const pick = GAMES[Math.floor(Math.random() * GAMES.length)];
+                  if (pick) openGame(pick.id);
+                }}
+                className="rounded-full bg-accent px-3 py-2 text-sm font-semibold text-white"
+              >
+                🎲 Surprise me
+              </button>
             </div>
             {visibleGames.length === 0 && (
               <p className="rounded-2xl bg-side px-4 py-6 text-center text-sm text-sub">

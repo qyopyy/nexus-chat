@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Copy, Eraser, History, Lightbulb, Mail, PenLine, Sparkles, SpellCheck, Trash2, Wand2 } from "lucide-react";
+import { Check, Copy, Eraser, History, Lightbulb, Mail, PenLine, Sparkles, SpellCheck, Square, Trash2, Volume2, Wand2 } from "lucide-react";
 import AppFrame from "./AppFrame";
 import {
   addWriteHistory,
@@ -20,6 +20,8 @@ import {
 import { reviewWithAi, rewriteWithAi, type AiReviewIssue } from "@/lib/writeAi";
 import { templateText, WRITE_TEMPLATES } from "@/lib/writeTemplates";
 import { cn } from "@/lib/utils";
+import { usePrefs } from "@/lib/prefs";
+import { resolveVoiceLang } from "@/lib/voiceTyping";
 
 const KIND_STYLES: Record<WriteIssue["kind"], string> = {
   spelling: "bg-red-500/15 text-red-300",
@@ -41,6 +43,34 @@ export default function WriteApp({ onBack, mobile }: { onBack: () => void; mobil
   const [aiIssues, setAiIssues] = useState<AiReviewIssue[] | null>(null);
   const [history, setHistory] = useState<WriteHistoryEntry[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
+  // Read aloud (1.93.0): the device's own speech synthesis reads the
+  // draft back — handy for catching what your eyes skip. Hidden where
+  // the browser/shell has no speechSynthesis at all.
+  const voiceLang = usePrefs((s) => s.voiceLang);
+  const [speaking, setSpeaking] = useState(false);
+  const ttsSupported = typeof window !== "undefined" && "speechSynthesis" in window;
+  useEffect(() => () => {
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      /* noop */
+    }
+  }, []);
+  const toggleSpeak = () => {
+    if (!ttsSupported) return;
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = resolveVoiceLang(voiceLang, typeof navigator !== "undefined" ? navigator.language : null);
+    u.onend = () => setSpeaking(false);
+    u.onerror = () => setSpeaking(false);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+    setSpeaking(true);
+  };
 
   const issues = useMemo(() => checkText(text), [text]);
   const fixable = useMemo(() => issues.filter((i) => i.suggestion !== null), [issues]);
@@ -190,6 +220,11 @@ export default function WriteApp({ onBack, mobile }: { onBack: () => void; mobil
             <button onClick={() => void copyOut(text, "editor")} disabled={!text} className="flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold hover:bg-white/15 disabled:opacity-40">
               {copied === "editor" ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} Copy
             </button>
+            {ttsSupported && (
+              <button onClick={toggleSpeak} disabled={!text.trim()} className="flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold hover:bg-white/15 disabled:opacity-40" aria-label={speaking ? "Stop reading aloud" : "Read my draft aloud"}>
+                {speaking ? <Square className="size-3.5" /> : <Volume2 className="size-3.5" />} {speaking ? "Stop" : "Listen"}
+              </button>
+            )}
             <button onClick={() => { setText(""); setResult(null); setAiIssues(null); setAiNote(null); }} disabled={!text} className="flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-dnd hover:bg-white/15 disabled:opacity-40">
               <Eraser className="size-3.5" /> Clear
             </button>
