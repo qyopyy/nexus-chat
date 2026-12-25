@@ -45,6 +45,7 @@ const SnapCamera = dynamic(() => import("@/components/snap/SnapCamera"), { ssr: 
 const EmojiPicker = dynamic(() => import("@/components/ui/EmojiPicker"), { ssr: false });
 const GifPicker = dynamic(() => import("./Gif").then((m) => m.GifPicker), { ssr: false });
 const ChatDesk = dynamic(() => import("./ChatDesk"), { ssr: false });
+const PolishSheet = dynamic(() => import("./PolishSheet"), { ssr: false });
 const PresetImageEdit = dynamic(() => import("../snap/PresetImageEdit"), { ssr: false });
 
 export default function Composer({
@@ -101,6 +102,7 @@ export default function Composer({
   const [colorOpen, setColorOpen] = useState(false);
   const [vanishOpen, setVanishOpen] = useState(false);
   const [deskOpen, setDeskOpen] = useState(false);
+  const [polishOpen, setPolishOpen] = useState(false);
   const cool = useRef<{ text: string; until: number } | null>(null);
   const lastSent = useRef<{ text: string; at: number } | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -604,6 +606,7 @@ export default function Composer({
                   <FmtBtn title="Rainbow" onClick={() => applyWrap("{rainbow}", "{/rainbow}")}><span className="text-[11px] font-black">🌈</span></FmtBtn>
                   <FmtBtn title="Vanish selection" onClick={() => setVanishOpen(true)}><Timer className="size-3.5" /></FmtBtn>
                   <FmtBtn title="Ghost" onClick={() => applyWrap("{ghost}", "{/ghost}")}><span className="text-[11px] opacity-50">Aa</span></FmtBtn>
+                  <FmtBtn title="Polish — grammar & tone check (Nexus Write)" onClick={() => setPolishOpen(true)}><Wand2 className="size-3.5" /></FmtBtn>
                   <span className="w-full px-1 pt-0.5 pb-1 text-[11px] text-sub/80">{FORMAT_HINT}</span>
                 </div>
               )}
@@ -815,6 +818,16 @@ export default function Composer({
           </div>
         )}
       </div>
+
+      <PolishSheet
+        open={polishOpen}
+        draft={text}
+        onClose={() => setPolishOpen(false)}
+        onAccept={(t) => {
+          setText(t);
+          setPolishOpen(false);
+        }}
+      />
 
       <Sheet open={timerOpen} onClose={() => setTimerOpen(false)} title="Disappearing messages">
         <p className="mb-3 text-sm text-sub">

@@ -19,8 +19,24 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.87.0",
+  version: "1.88.0",
   items: [
+    {
+      title: "Nexus Write: a professional writing assistant ✍️",
+      body: "Apps gains Nexus Write — a Grammarly-style writing workspace. Type or paste any text and it checks grammar, spelling, punctuation, capitalization and clarity as you type, with every issue explained and a one-tap fix (or Apply all). Issues are marked right in the text. The insights panel reads the text honestly: word/sentence counts, reading time, a Flesch readability score, a clarity estimate and a tone readout with the signals behind it.",
+    },
+    {
+      title: "Tone rewrites & AI deep review 🤖",
+      body: "Nexus Write can rewrite your text as Professional, Formal, Friendly, Casual, Concise, Confident or Simplified — plus a meaning-preserving Fix grammar only — and shows the result as a diff you can replace or copy. An AI deep review adds quote-exact suggestions for subtler problems. Honest limits, in the open: rewrites and the deep review run on the same Nexus AI plumbing as translation, so they work when the server has it configured; the on-device checker (spelling, double words, a/an, punctuation spacing, capitalization and more) always works, and the app says plainly which mode you're in.",
+    },
+    {
+      title: "Polish, right in the chat composer 🪄",
+      body: "The composer's Format bar gains a Polish wand: it runs the Nexus Write checker over your current draft, shows the corrected text, and — when Nexus AI is available — offers a Make it professional pass. Accept and the polished text lands back in your draft; nothing is sent until you hit send. Accepted polishes are kept in Nexus Write's history.",
+    },
+    {
+      title: "Professional templates & on-device history 📧",
+      body: "Nexus Write ships ten professional starters — meeting requests, follow-ups, thank-you notes, delay apologies, status updates, polite declines, introductions, feedback requests, out-of-office and rescheduling — each with a subject line and fill-in brackets, ready to polish. Your recent polished texts are kept in a history stored on this device only, so you can re-copy a good one any time.",
+    },
     {
       title: "Four new games: Sokoban, Slide Puzzle, Code Breaker & Hanoi 📦",
       body: "The Games tab grows four classics, all with real scoring on the shared leaderboards. Nexus Sokoban: push every crate onto a target across three warehouses, with free undo, push/move counts and a warning when a crate is wedged in a corner. Slide Puzzle: the fifteen puzzle with shuffles that are guaranteed solvable. Code Breaker: Mastermind rules — crack the secret colour code from exact/partial peg feedback across three difficulties, up to 6 pegs. Tower of Hanoi: move the tower in the perfect 2ⁿ−1 moves for a flawless run.",

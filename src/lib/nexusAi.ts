@@ -51,6 +51,7 @@ const OPEN_BOTS = /\b(bot builder|build a bot|create a bot|make a bot|my bots|cu
 const APP_OPENS: { re: RegExp; tool: string; label: string }[] = [
   { re: /\b(creations|create (an? )?(theme|quiz|sticker|sound pack)|community creations)\b/, tool: "creations", label: "Open Community Creations" },
   { re: /\bnexus ai\b/, tool: "nexusai", label: "Open Nexus AI" },
+  { re: /\b(nexus write|grammar|grammarly|spell ?check|proofread|polish (my|this|the) (message|text|email|writing)|writing assistant)\b/, tool: "write", label: "Open Nexus Write" },
 ];
 
 /** Bare search phrases with no actual query ("search", "search messages for"). */
