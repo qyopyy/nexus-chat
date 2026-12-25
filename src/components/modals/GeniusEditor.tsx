@@ -1,7 +1,8 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, BadgeCheck, FileUp, Music2, Pause, PenLine, Play, Plus, Repeat, Save, Timer, Trash2, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ArrowDown, ArrowUp, BadgeCheck, Eye, FileUp, Music2, Pause, PenLine, Play, Plus, Repeat, Save, Timer, Trash2, X } from "lucide-react";
 import { selectMyBadgeIds, useApp, toast } from "@/store/app";
 import { supabase } from "@/lib/supabase";
 import { mergeProfiles } from "@/lib/data";
@@ -16,6 +17,7 @@ import {
   formatLrcTime,
   geniusFromAppearance,
   geniusPayloadTooBig,
+  hasGeniusContent,
   isGeniusSongFile,
   activeLineIndex,
   nudgeLine,
@@ -38,6 +40,7 @@ import { distFileUrl, listReleases } from "@/lib/dist";
 import type { DistRelease } from "@/lib/types";
 import { listWorks, type ShieldWork } from "@/lib/shield";
 import BadgeIcon from "@/components/ui/BadgeIcon";
+import GeniusPanel from "@/components/ui/GeniusPanel";
 import { cn } from "@/lib/utils";
 
 const Label = ({ children }: { children: React.ReactNode }) => (
@@ -74,6 +77,10 @@ export default function GeniusEditor() {
   const [hydrated, setHydrated] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Preview snapshot: the payload Save WOULD write, frozen at open time
+  // and rendered through the real profile GeniusPanel. Purely local —
+  // opening/closing it never saves and never touches the dirty state.
+  const [previewPayload, setPreviewPayload] = useState<GeniusPayload | null>(null);
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -143,6 +150,14 @@ export default function GeniusEditor() {
     if (restored) toast("Restored your unsaved Genius edits — press Save to publish them", "success");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me]);
+
+  // Escape closes the preview (the ✕ / Back buttons cover touch).
+  useEffect(() => {
+    if (!previewPayload) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setPreviewPayload(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [previewPayload]);
 
   // Keep the device-local backup current (only after hydration, so the
   // pre-hydration empty state can never overwrite a stored draft).
@@ -258,13 +273,14 @@ export default function GeniusEditor() {
     setLines(stampWord(draft.lines, wordLineIdx, wi, now));
   };
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     // ONE save for the whole tab: buildGeniusSavePayload folds in the
     // lyrics box too (even if "Load into sync list" was never pressed),
     // alongside the song, title, artist, style, frame and everything else.
     const payload = buildGeniusSavePayload(draftRef.current, lyricsText);
     if (geniusPayloadTooBig(payload)) {
-      return toast("That's too much lyric data — trim the lyrics a little and save again.", "error");
+      toast("That's too much lyric data — trim the lyrics a little and save again.", "error");
+      return false;
     }
     setSaving(true);
     try {
@@ -281,12 +297,24 @@ export default function GeniusEditor() {
       setLyricsText(toLrc(payload.lines, { title: payload.songTitle, artist: payload.songArtist }));
       setSavedJson(JSON.stringify(payload));
       toast("Genius page saved — song, lyrics, sync, style & frame are live on your profile", "success");
+      return true;
     } catch (e) {
       toast(`Couldn't save: ${e instanceof Error ? e.message : "unknown error"}`, "error");
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  // Freeze the would-be-saved payload and show it through the real
+  // profile panel. The editor's own sync player is paused first so the
+  // two never play over each other.
+  const openPreview = () => {
+    audioRef.current?.pause();
+    setPreviewPayload(buildGeniusSavePayload(draftRef.current, lyricsText));
+  };
+
+
 
   const toggleBadge = (id: string) => {
     const cur = draft.featuredBadges;
@@ -840,6 +868,13 @@ export default function GeniusEditor() {
           </span>
           <button
             type="button"
+            onClick={openPreview}
+            className="flex shrink-0 touch-manipulation items-center gap-1.5 rounded-lg bg-hover px-3.5 py-2.5 text-sm font-bold hover:bg-active"
+          >
+            <Eye className="size-4" /> Preview
+          </button>
+          <button
+            type="button"
             disabled={!dirty || saving}
             onClick={() => void save()}
             className="flex shrink-0 touch-manipulation items-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-2 disabled:opacity-40"
@@ -848,6 +883,74 @@ export default function GeniusEditor() {
           </button>
         </div>
       </div>
+
+      {/* Preview — the REAL profile GeniusPanel fed with the unsaved
+          draft (exactly the payload Save would write, paste box folded
+          in). Portaled to the top level so no Settings ancestor can clip
+          it; full-screen on mobile. Closing it changes nothing: the
+          draft, the dirty state and the saved profile are all untouched,
+          and the panel records no stats while previewing. */}
+      {previewPayload &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[90] animate-fade bg-black/70 backdrop-blur-[2px]" role="dialog" aria-modal="true" aria-label="Genius page preview — not saved yet">
+            <div className="mx-auto flex h-full w-full max-w-lg flex-col bg-chat shadow-2xl sm:my-6 sm:h-auto sm:max-h-[92dvh] sm:rounded-3xl sm:border sm:border-line">
+              <div className="flex items-center gap-2 border-b border-line px-4 pt-safe-3 pb-3 sm:pt-3">
+                <span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-bold">
+                  <Eye className="size-4 shrink-0 text-accent" />
+                  <span className="truncate">Preview — not saved yet</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewPayload(null)}
+                  aria-label="Close preview"
+                  className="grid size-10 shrink-0 touch-manipulation place-items-center rounded-full bg-hover text-txt hover:bg-active"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+                <p className="mb-3 text-xs text-sub">
+                  This is exactly how your Genius page will look on your profile — press play and watch the lyrics sync. Nothing here is saved until you press Save.
+                </p>
+                {!previewPayload.songUrl && (
+                  <p className="mb-3 rounded-xl bg-rail px-3 py-2 text-xs text-sub">
+                    No song attached yet — attach one above to hear the sync play; until then the lyrics below show exactly as visitors see them without audio.
+                  </p>
+                )}
+                {hasGeniusContent(previewPayload) || previewPayload.songTitle || previewPayload.songArtist || previewPayload.aboutSong ? (
+                  <GeniusPanel userId={me.id} previewGenius={previewPayload} />
+                ) : (
+                  <p className="rounded-xl bg-rail px-3 py-6 text-center text-sm text-sub">
+                    Your Genius page is empty right now — add a song, a title or some lyrics and the preview will show them here, exactly as your profile will.
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 border-t border-line px-4 pt-3 pb-safe-3 sm:pb-3">
+                <button
+                  type="button"
+                  onClick={() => setPreviewPayload(null)}
+                  className="flex shrink-0 touch-manipulation items-center gap-1.5 rounded-lg bg-hover px-4 py-2.5 text-sm font-bold hover:bg-active"
+                >
+                  Back to editing
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    void save().then((ok) => {
+                      if (ok) setPreviewPayload(null);
+                    });
+                  }}
+                  className="flex flex-1 touch-manipulation items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-2 disabled:opacity-40"
+                >
+                  <Save className="size-4" /> {saving ? "Saving…" : "Save Genius page"}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
