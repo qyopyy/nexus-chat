@@ -12,6 +12,7 @@ import {
   GENIUS_FRAMES,
   GENIUS_LIMITS,
   GENIUS_STYLES,
+  GENIUS_VFX_OPTIONS,
   buildGeniusSavePayload,
   countSyncedLines,
   formatLrcTime,
@@ -296,7 +297,7 @@ export default function GeniusEditor() {
       setDraft(payload);
       setLyricsText(toLrc(payload.lines, { title: payload.songTitle, artist: payload.songArtist }));
       setSavedJson(JSON.stringify(payload));
-      toast("Genius page saved — song, lyrics, sync, style & frame are live on your profile", "success");
+      toast("Genius page saved — song, lyrics, sync, style, frame & VFX are live on your profile", "success");
       return true;
     } catch (e) {
       toast(`Couldn't save: ${e instanceof Error ? e.message : "unknown error"}`, "error");
@@ -595,6 +596,23 @@ export default function GeniusEditor() {
             </button>
           ))}
         </div>
+        <div className="mt-4">
+          <Label>Song VFX — synced to the music</Label>
+          <div className="flex flex-wrap gap-1.5">
+            {GENIUS_VFX_OPTIONS.map((v) => (
+              <button key={v.id} type="button" title={v.blurb} onClick={() => set({ vfx: v.id })} className={cn("rounded-full px-3 py-1.5 text-xs font-bold transition", draft.vfx === v.id ? "bg-accent text-white" : "bg-rail text-sub hover:text-txt")}>
+                {v.name}
+                {v.id === "auto" && <span className="ml-1 font-semibold opacity-75">· suggested</span>}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-[11px] text-sub">
+            {GENIUS_VFX_OPTIONS.find((v) => v.id === draft.vfx)?.blurb} Effects are drawn live behind the lyrics on your
+            profile and react to your song&apos;s beat &amp; energy as it plays — Auto lets the song direct the show.
+            Reduced motion and Data Saver turn them off for visitors who ask for that. Use Preview to watch them with
+            your sync before saving.
+          </p>
+        </div>
       </div>
 
       <div>
@@ -863,8 +881,8 @@ export default function GeniusEditor() {
             {saving
               ? "Saving everything on this tab…"
               : dirty
-                ? "Unsaved changes — song, lyrics, sync times, style & frame all save together."
-                : "All changes saved — your profile shows the song, the synced animated lyrics and the style above."}
+                ? "Unsaved changes — song, lyrics, sync times, style, frame & VFX all save together."
+                : "All changes saved — your profile shows the song, the synced animated lyrics, the style and the VFX above."}
           </span>
           <button
             type="button"

@@ -19,8 +19,16 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.89.1",
+  version: "1.90.0",
   items: [
+    {
+      title: "Song VFX that move with your music 🔥",
+      body: "Your Genius page can now perform. Pick a VFX scene in Settings → Genius — Inferno (molten wisps, lava waves and rising embers, with glitch bursts on the heavy beats), Ember Drift, Neon Pulse, Aurora, Starfall or Glitch Storm — and the effects are drawn live behind your lyrics, driven by real analysis of your song as it plays: bass, mids and treble energy plus beat detection, so bursts land on the hits and the show swells with the chorus. Choose Auto and the song directs the show itself, rotating calm scenes in quiet parts and heavy ones when the energy peaks. No canned loops and no fake AI — the player caption says it plainly: “reacts to the beat & energy”. Preview shows the effects with your unsaved draft before you save, exactly like the profile.",
+    },
+    {
+      title: "VFX that respect your visitors 🎛️",
+      body: "Effects only run while the song is actually playing and the profile is on screen, particle counts scale down on phones, and reduced motion or Data Saver turns them off completely — the same rule the lyric styles already follow. If a browser can't tap the audio, the scenes fall back to pulses driven by your lyric timestamps, so the show still follows the song. Pages that never pick a VFX stay exactly as they were: Off is the default, Auto is only the suggested starting point for new pages.",
+    },
     {
       title: "Preview your Genius page before you save 👁️",
       body: "The Genius tab in Settings gains a Preview button right next to Save in the sticky bar. It opens your profile's Genius section exactly as visitors will see it — the real profile panel, not a mock-up — fed with everything you have edited but NOT saved yet: the attached song, title, artist, lyrics and sync times (including whatever is still sitting in the paste box), lyric style and frame. Press play and the synced lyrics animate and auto-scroll with tap-a-line seek, so you can check your sync timing before publishing. It is labelled “Preview — not saved yet”, records no plays or views, and closing it changes nothing — your draft and dirty state are exactly as you left them. Happy with it? Save straight from the preview.",

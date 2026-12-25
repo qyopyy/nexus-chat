@@ -15,12 +15,15 @@ import {
   formatLrcTime,
   geniusFromAppearance,
   geniusPulse,
+  geniusVfxName,
   hasGeniusContent,
   toLrc,
   type GeniusFrameId,
   type GeniusPayload,
   type LyricLine,
 } from "@/lib/genius";
+import { effectiveGeniusVfx } from "@/lib/geniusVfx";
+import GeniusVfx from "@/components/ui/GeniusVfx";
 import { bumpPlays, bumpViews, emptyStats, loadGeniusStats, saveGeniusStats, toggleHeart, type GeniusStatsMap } from "@/lib/geniusStats";
 import { lyricsCardModel } from "@/lib/geniusTools";
 import { cn } from "@/lib/utils";
@@ -60,6 +63,9 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
   const preview = previewGenius != null;
   const genius = previewGenius ?? geniusFromAppearance(p?.appearance);
   const style = effectiveGeniusStyle(genius.style, { reduceMotion, dataSaver: saver });
+  // Song VFX (1.90.0): reduced motion / Data Saver force effects off,
+  // exactly like the lyric styles; older pages carry no vfx key → off.
+  const vfxId = effectiveGeniusVfx(genius.vfx, { reduceMotion, dataSaver: saver });
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const analyserRef = useRef<{ ctx: AudioContext; node: AnalyserNode } | null>(null);
   const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -202,7 +208,13 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
     if (!el || t == null) return;
     el.currentTime = t;
     setTime(t);
-    if (el.paused) void el.play().catch(() => {});
+    if (el.paused) {
+      // Starting playback from a line tap hooks the analyser too, so the
+      // energy meter and the VFX get the live signal whoever pressed play.
+      hookAnalyser();
+      void analyserRef.current?.ctx.resume().catch(() => {});
+      void el.play().catch(() => {});
+    }
   };
 
   const onPlay = () => {
@@ -354,6 +366,15 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
         </span>
       </div>
       <div ref={stageRef} className={cn("genius-stage", style.stageClass, FRAME_CLASS[genius.frame], fsFallback && "genius-stage-fs-fallback")}>
+        {vfxId !== "off" && genius.songUrl && (
+          <GeniusVfx
+            vfx={vfxId}
+            playing={playing}
+            getAnalyser={() => analyserRef.current?.node ?? null}
+            getTime={() => audioRef.current?.currentTime ?? 0}
+            lines={genius.lines}
+          />
+        )}
         {(genius.songTitle || genius.songArtist) && (
           <div className="mb-2 px-0.5">
             {genius.songTitle && (
@@ -381,6 +402,7 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
               <div className="mt-1 text-[11px] opacity-75">
                 <span className="font-mono tabular-nums">{formatLrcTime(time).slice(1, -1)}{duration > 0 ? ` / ${formatLrcTime(duration).slice(1, -1)}` : ""}</span>
                 {" · "}{style.name}
+                {vfxId !== "off" ? ` · ${geniusVfxName(vfxId)} VFX — reacts to the beat & energy` : ""}
                 {countSyncedLines(genius.lines) > 0 ? " · lyrics sync to the song — tap a line to play from there" : genius.lines.length > 0 ? " · lyrics aren't synced to the song yet" : ""}
               </div>
             </div>
