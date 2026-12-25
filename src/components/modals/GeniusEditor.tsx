@@ -232,6 +232,26 @@ export default function GeniusEditor() {
   // paused position could land on the last timeupdate's stale time.
   const getNow = useCallback(() => audioRef.current?.currentTime ?? nowRef.current, []);
 
+  // Stable per-row sync handlers (1.94.0): each reads the CURRENT lines
+  // from draftRef at event time and writes through setLines, so the
+  // handler identities never change and memoized SyncRows only re-render
+  // when their own line object changes. Before this, every keystroke in
+  // one row re-rendered all ~120 rows (each row received the whole new
+  // lines array as a prop).
+  const rowHandlers = useMemo<SyncRowHandlers>(
+    () => ({
+      setText: (i, text) => setLines(draftRef.current.lines.map((x, j) => (j === i ? { ...x, text } : x))),
+      setAlt: (i, alt) => setLines(draftRef.current.lines.map((x, j) => (j === i ? { ...x, alt: alt || undefined } : x))),
+      stamp: (i) => setLines(stampLine(draftRef.current.lines, i, getNow())),
+      nudge: (i, d) => setLines(nudgeLine(draftRef.current.lines, i, d)),
+      resync: (i) => setLines(resyncFrom(draftRef.current.lines, i, getNow())),
+      setTime: (i, t) => setLines(setLineTime(draftRef.current.lines, i, t)),
+      insert: (i) => setLines(insertLineAfter(draftRef.current.lines, i)),
+      remove: (i) => setLines(draftRef.current.lines.filter((_, j) => j !== i)),
+    }),
+    [setLines, getNow],
+  );
+
   /** Enter word-sync for a line, splitting it into word chips if needed. */
   const pickWordLine = useCallback(
     (i: number) => {
@@ -629,7 +649,7 @@ export default function GeniusEditor() {
         )}
         {draft.lines.length > 0 && (
           <>
-            <SyncList lines={draft.lines} wordMode={wordMode} wordLineIdx={wordLineIdx} onLines={setLines} onPickWordLine={pickWordLine} getNow={getNow} />
+            <SyncList lines={draft.lines} wordMode={wordMode} wordLineIdx={wordLineIdx} handlers={rowHandlers} onPickWordLine={pickWordLine} />
             <p className="mt-1 text-[11px] text-sub">Tap the timer to stamp a line at the current playback time. Empty a line&apos;s time field to clear its sync.</p>
           </>
         )}
@@ -1076,13 +1096,27 @@ export default function GeniusEditor() {
 
 /* ── sync list ──────────────────────────────────────────────────────── */
 
+/** Index-based row operations, all routed through the editor's setLines
+ *  (so undo + the lyrics-box serialization stay in one place). Stable
+ *  identities — see rowHandlers in the editor — so memoized rows can
+ *  skip re-rendering when a sibling row changes. */
+type SyncRowHandlers = {
+  setText: (i: number, text: string) => void;
+  setAlt: (i: number, alt: string) => void;
+  stamp: (i: number) => void;
+  nudge: (i: number, delta: number) => void;
+  resync: (i: number) => void;
+  setTime: (i: number, t: number | null) => void;
+  insert: (i: number) => void;
+  remove: (i: number) => void;
+};
+
 type SyncListProps = {
   lines: LyricLine[];
   wordMode: boolean;
   wordLineIdx: number | null;
-  onLines: (lines: LyricLine[]) => void;
+  handlers: SyncRowHandlers;
   onPickWordLine: (i: number) => void;
-  getNow: () => number;
 };
 
 /**
@@ -1090,37 +1124,33 @@ type SyncListProps = {
  * the editor several times a second while the song plays, and re-rendering
  * ~120 rows with it made taps and typing in the list janky on phones (and
  * could drop focus mid-edit). The list now only re-renders when the lines
- * themselves change; the stamp buttons read the live playback time through
- * getNow() instead of a re-rendered prop.
+ * themselves change; rows are memoized too (1.94.0) and receive stable
+ * index-based handlers, so editing one row no longer re-renders the rest.
  */
-const SyncList = memo(function SyncList({ lines, wordMode, wordLineIdx, onLines, onPickWordLine, getNow }: SyncListProps) {
+const SyncList = memo(function SyncList({ lines, wordMode, wordLineIdx, handlers, onPickWordLine }: SyncListProps) {
   return (
     <div className="mt-2 max-h-56 space-y-1 overflow-y-auto pr-1">
       {lines.map((l, i) => (
-        <SyncRow key={i} line={l} index={i} lines={lines} wordMode={wordMode} wordTarget={wordLineIdx === i} onLines={onLines} onPickWordLine={onPickWordLine} getNow={getNow} />
+        <SyncRow key={i} line={l} index={i} wordMode={wordMode} wordTarget={wordLineIdx === i} handlers={handlers} onPickWordLine={onPickWordLine} />
       ))}
     </div>
   );
 });
 
-function SyncRow({
+const SyncRow = memo(function SyncRow({
   line: l,
   index: i,
-  lines,
   wordMode,
   wordTarget,
-  onLines,
+  handlers,
   onPickWordLine,
-  getNow,
 }: {
   line: LyricLine;
   index: number;
-  lines: LyricLine[];
   wordMode: boolean;
   wordTarget: boolean;
-  onLines: (lines: LyricLine[]) => void;
+  handlers: SyncRowHandlers;
   onPickWordLine: (i: number) => void;
-  getNow: () => number;
 }) {
   // The time field is locally editable text: it mirrors the line's stamp
   // when that changes from outside (stamp/nudge/resync), commits on blur or
@@ -1136,7 +1166,7 @@ function SyncRow({
   const commitTime = () => {
     const v = timeText.trim();
     if (v === "") {
-      if (l.t != null) onLines(setLineTime(lines, i, null));
+      if (l.t != null) handlers.setTime(i, null);
       return;
     }
     const t = parseManualTime(v);
@@ -1145,7 +1175,7 @@ function SyncRow({
       setTimeText(l.t == null ? "" : formatLrcTime(l.t).slice(1, -1));
       return;
     }
-    if (t !== l.t) onLines(setLineTime(lines, i, t));
+    if (t !== l.t) handlers.setTime(i, t);
   };
   return (
     <div className={cn("rounded-lg p-1", wordMode && wordTarget && "bg-accent/10")}>
@@ -1164,16 +1194,16 @@ function SyncRow({
         />
         <input
           value={l.text}
-          onChange={(e) => onLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
+          onChange={(e) => handlers.setText(i, e.target.value)}
           aria-label={`Lyric line ${i + 1}`}
           className="min-w-0 flex-1 rounded-md bg-rail px-2 py-2 text-sm outline-none ring-accent/60 focus:ring-2"
         />
-        <button type="button" title="Stamp with the current playback time" aria-label={`Stamp line ${i + 1} at the current playback time`} onClick={() => onLines(stampLine(lines, i, getNow()))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2.5 py-2 text-xs hover:bg-black/60">
+        <button type="button" title="Stamp with the current playback time" aria-label={`Stamp line ${i + 1} at the current playback time`} onClick={() => handlers.stamp(i)} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2.5 py-2 text-xs hover:bg-black/60">
           <Timer className="size-4" />
         </button>
-        <button type="button" title="Nudge 0.1s earlier" onClick={() => onLines(nudgeLine(lines, i, -0.1))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-[11px] font-semibold hover:bg-black/60">−0.1</button>
-        <button type="button" title="Nudge 0.1s later" onClick={() => onLines(nudgeLine(lines, i, 0.1))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-[11px] font-semibold hover:bg-black/60">+0.1</button>
-        <button type="button" title="Set this line to the current time and shift every line after it by the same amount" onClick={() => onLines(resyncFrom(lines, i, getNow()))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-[11px] font-semibold hover:bg-black/60">
+        <button type="button" title="Nudge 0.1s earlier" aria-label={`Nudge line ${i + 1} 0.1 seconds earlier`} onClick={() => handlers.nudge(i, -0.1)} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-[11px] font-semibold hover:bg-black/60">−0.1</button>
+        <button type="button" title="Nudge 0.1s later" aria-label={`Nudge line ${i + 1} 0.1 seconds later`} onClick={() => handlers.nudge(i, 0.1)} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-[11px] font-semibold hover:bg-black/60">+0.1</button>
+        <button type="button" title="Set this line to the current time and shift every line after it by the same amount" onClick={() => handlers.resync(i)} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-[11px] font-semibold hover:bg-black/60">
           Resync from here
         </button>
         {wordMode && (
@@ -1181,16 +1211,16 @@ function SyncRow({
             Words
           </button>
         )}
-        <button type="button" title="Insert a new line below this one" aria-label={`Insert line below line ${i + 1}`} onClick={() => onLines(insertLineAfter(lines, i))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-xs hover:bg-black/60">
+        <button type="button" title="Insert a new line below this one" aria-label={`Insert line below line ${i + 1}`} onClick={() => handlers.insert(i)} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-xs hover:bg-black/60">
           <Plus className="size-4" />
         </button>
-        <button type="button" title="Delete line" onClick={() => onLines(lines.filter((_, j) => j !== i))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-xs hover:bg-black/60">
+        <button type="button" title="Delete line" aria-label={`Delete line ${i + 1}`} onClick={() => handlers.remove(i)} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-xs hover:bg-black/60">
           <Trash2 className="size-4" />
         </button>
       </div>
       <input
         value={l.alt ?? ""}
-        onChange={(e) => onLines(lines.map((x, j) => (j === i ? { ...x, alt: e.target.value || undefined } : x)))}
+        onChange={(e) => handlers.setAlt(i, e.target.value)}
         placeholder="Translation / alt line (optional)"
         aria-label={`Translation for line ${i + 1}`}
         maxLength={200}
@@ -1198,4 +1228,4 @@ function SyncRow({
       />
     </div>
   );
-}
+});

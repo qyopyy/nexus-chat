@@ -6,6 +6,7 @@ import Modal from "@/components/ui/Modal";
 import { filterSwitchItems, SWITCH_PLACES, type SwitchItem } from "@/lib/quickSwitch";
 import { openConversation, openDM } from "@/lib/data";
 import { openModal, useApp } from "@/store/app";
+import { usePrefs } from "@/store/prefs";
 
 export default function QuickSwitcher() {
   const [open, setOpen] = useState(false);
@@ -16,6 +17,9 @@ export default function QuickSwitcher() {
   const channels = useApp((s) => s.channels);
   const friendships = useApp((s) => s.friendships);
   const me = useApp((s) => s.userId);
+  // Chat Lock (1.94.0 fix): locked chats (and their last messages) used
+  // to surface here — the switcher now skips them like the chat list.
+  const lockedChats = usePrefs((s) => s.locked);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -40,6 +44,7 @@ export default function QuickSwitcher() {
   const items = useMemo(() => {
     const rows: SwitchItem[] = [];
     for (const chat of chatList) {
+      if ((lockedChats ?? []).includes(chat.id)) continue;
       const title = chat.kind === "dm" ? profiles[chat.other_user_id ?? ""]?.display_name ?? "Direct message" : chat.name ?? "Group";
       rows.push({
         id: `chat:${chat.id}`,
@@ -81,7 +86,7 @@ export default function QuickSwitcher() {
       ...SWITCH_PLACES,
     );
     return rows;
-  }, [chatList, profiles, spaces, channels, friendships, me]);
+  }, [chatList, profiles, spaces, channels, friendships, me, lockedChats]);
 
   const hits = filterSwitchItems(items, q, 14);
 

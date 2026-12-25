@@ -236,11 +236,11 @@ export default function RadioHub({ mobile }: { mobile?: boolean }) {
                 {sleepEndsAt ? (
                   <>
                     <span className="tabular-nums">Stops in {fmt(radioSleepRemaining(sleepEndsAt, Date.now()))}</span>
-                    <button onClick={() => setRadioSleepTimer(null)} className="rounded-full bg-white/10 px-2 py-0.5 font-semibold text-white/80">Cancel</button>
+                    <button onClick={() => setRadioSleepTimer(null)} className="rounded-full bg-white/10 px-2.5 py-1.5 font-semibold text-white/80">Cancel</button>
                   </>
                 ) : (
                   [15, 30, 60].map((m) => (
-                    <button key={m} onClick={() => setRadioSleepTimer(m)} className="rounded-full px-2 py-0.5 font-semibold hover:bg-white/10" aria-label={`Sleep timer ${m} minutes`}>
+                    <button key={m} onClick={() => setRadioSleepTimer(m)} className="rounded-full px-2.5 py-1.5 font-semibold hover:bg-white/10" aria-label={`Sleep timer ${m} minutes`}>
                       {m}m
                     </button>
                   ))

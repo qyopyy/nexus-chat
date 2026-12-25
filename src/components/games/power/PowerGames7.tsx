@@ -24,7 +24,7 @@ const hud = "flex items-center justify-between gap-2 text-sm text-white/70";
 
 function useFinish(id: GameId, onOver: GameProps["onOver"], onScore: GameProps["onScore"]) {
   const doneRef = useRef(false);
-  return useCallback(
+  const finish = useCallback(
     (score: number, won: boolean) => {
       if (doneRef.current) return;
       doneRef.current = true;
@@ -35,6 +35,13 @@ function useFinish(id: GameId, onOver: GameProps["onOver"], onScore: GameProps["
     },
     [id, onOver, onScore],
   );
+  // 1.94.0 bug fix: the in-place Restart / New game buttons reset the
+  // board but never re-armed this guard, so a second game in the same
+  // mount could never be scored. Restart handlers call reset() too.
+  const reset = useCallback(() => {
+    doneRef.current = false;
+  }, []);
+  return { finish, reset };
 }
 
 /* ── Lights Out ─────────────────────────────────────────────────────── */
@@ -43,7 +50,7 @@ export function LightsOutGame({ onOver, onScore }: GameProps) {
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e9));
   const [board, setBoard] = useState<boolean[]>(() => lightsOutNew(seed, 5));
   const [moves, setMoves] = useState(0);
-  const finish = useFinish("lightsout", onOver, onScore);
+  const { finish, reset } = useFinish("lightsout", onOver, onScore);
   const best = localBest("lightsout");
 
   const press = (i: number) => {
@@ -59,6 +66,7 @@ export function LightsOutGame({ onOver, onScore }: GameProps) {
     setSeed(s);
     setBoard(lightsOutNew(s, 5));
     setMoves(0);
+    reset();
   };
 
   return (
@@ -96,7 +104,7 @@ export function PegSolitaireGame({ onOver, onScore }: GameProps) {
   const [board, setBoard] = useState<PegCell[]>(() => pegStart());
   const [history, setHistory] = useState<PegCell[][]>([]);
   const [selected, setSelected] = useState<number | null>(null);
-  const finish = useFinish("pegsolo", onOver, onScore);
+  const { finish, reset } = useFinish("pegsolo", onOver, onScore);
   const best = localBest("pegsolo");
   const moves = useMemo(() => pegMoves(board), [board]);
   const targets = useMemo(() => (selected == null ? [] : moves.filter((m) => m.from === selected)), [moves, selected]);
@@ -163,7 +171,7 @@ export function PegSolitaireGame({ onOver, onScore }: GameProps) {
       )}
       <div className="mt-3 flex justify-center gap-2">
         <button type="button" className={ghost} onClick={undo} disabled={!history.length}>Undo</button>
-        <button type="button" className={ghost} onClick={() => { setBoard(pegStart()); setHistory([]); setSelected(null); }}>Restart</button>
+        <button type="button" className={ghost} onClick={() => { setBoard(pegStart()); setHistory([]); setSelected(null); reset(); }}>Restart</button>
       </div>
     </div>
   );
@@ -177,7 +185,7 @@ export function ColorLinesGame({ onOver, onScore }: GameProps) {
   const [game, setGame] = useState(() => linesNewGame(Math.floor(Math.random() * 1e9)));
   const [selected, setSelected] = useState<number | null>(null);
   const [score, setScore] = useState(0);
-  const finish = useFinish("colorlines", onOver, onScore);
+  const { finish, reset } = useFinish("colorlines", onOver, onScore);
   const best = localBest("colorlines");
   const board = game.board;
   const full = board.every((c) => c != null);
@@ -250,7 +258,7 @@ export function ColorLinesGame({ onOver, onScore }: GameProps) {
         </div>
       )}
       <div className="mt-3 flex justify-center">
-        <button type="button" className={ghost} onClick={() => { setGame(linesNewGame(Math.floor(Math.random() * 1e9))); setSelected(null); setScore(0); }}>New game</button>
+        <button type="button" className={ghost} onClick={() => { setGame(linesNewGame(Math.floor(Math.random() * 1e9))); setSelected(null); setScore(0); reset(); }}>New game</button>
       </div>
     </div>
   );
@@ -266,7 +274,7 @@ export function DicePokerGame({ onOver, onScore }: GameProps) {
   const [rollsLeft, setRollsLeft] = useState(2);
   const [card, setCard] = useState<Record<string, number | null>>({});
   const [started, setStarted] = useState(false);
-  const finish = useFinish("dicey", onOver, onScore);
+  const { finish } = useFinish("dicey", onOver, onScore);
   const best = localBest("dicey");
   const totals = diceTotal(card);
   const roundsDone = Object.keys(card).length;

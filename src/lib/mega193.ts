@@ -326,7 +326,10 @@ export function savingsPlan(opts: { target: number; monthly: number; annualRateP
   }
   const reached = balance >= target;
   return {
-    months: reached ? months : cap,
+    // Actual simulated months (1.94.0): an unreachable goal with no
+    // deposits and no interest stops after month 1 — reporting the
+    // 100-year cap there claimed a century of saving that never happens.
+    months,
     totalDeposited: Math.round(deposited * 100) / 100,
     interestEarned: Math.round((balance - (opts.startBalance ?? 0) - deposited) * 100) / 100,
     finalBalance: Math.round(balance * 100) / 100,
