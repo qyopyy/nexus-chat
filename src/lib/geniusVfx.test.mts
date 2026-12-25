@@ -15,12 +15,14 @@ import {
   AUTO_MIN_DWELL_MS,
   AUTO_POOLS,
   AUTO_ROTATE_MS,
+  FLASH_BEAT_MIN_STRENGTH,
   bandEnergies,
   createBeatDetector,
   createFallbackSignal,
   createSectionTracker,
   createSignalProcessor,
   effectiveGeniusVfx,
+  flashStep,
   initialAutoState,
   nextAutoScene,
   sectionLevel,
@@ -34,7 +36,7 @@ test("vfx payload: default off, valid ids survive sanitize, junk degrades to off
     assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, vfx: opt.id }).vfx, opt.id, `option ${opt.id}`);
     assert.ok(isGeniusVfxId(opt.id));
   }
-  assert.equal(GENIUS_VFX_SCENES.length, 16);
+  assert.equal(GENIUS_VFX_SCENES.length, 20);
   assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, vfx: "laser-show" }).vfx, "off");
   assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, vfx: 42 }).vfx, "off");
   assert.equal(sanitizeGenius(null).vfx, "off");
@@ -47,7 +49,7 @@ test("vfx payload: default off, valid ids survive sanitize, junk degrades to off
 test("occult scenes (1.91.0): picker order is Off/Auto then the shelf, names resolve", () => {
   assert.deepEqual(
     GENIUS_VFX_OPTIONS.map((o) => o.id),
-    ["off", "auto", "inferno", "pentagram", "hellgate", "bloodmoon", "ritual", "ember", "neon", "aurora", "starfall", "glitch", "neonrain", "glyphrain", "fireflies", "lightning", "ocean", "petals"],
+    ["off", "auto", "inferno", "pentagram", "hellgate", "bloodmoon", "ritual", "ghost", "apparition", "poltergeist", "jacklantern", "ember", "neon", "aurora", "starfall", "glitch", "neonrain", "glyphrain", "fireflies", "lightning", "ocean", "petals"],
   );
   // 1.95.0 scenes resolve by name and sit in Auto's calm/rising pools.
   assert.equal(geniusVfxName("ocean"), "Ocean");
@@ -63,6 +65,27 @@ test("occult scenes (1.91.0): picker order is Off/Auto then the shelf, names res
     assert.equal(effectiveGeniusVfx(id, {}), id);
     assert.equal(effectiveGeniusVfx(id, { reduceMotion: true }), "off");
   }
+});
+
+test("flashing scenes (1.96.0): names resolve, reduced motion still forces off, pools are rising/peak", () => {
+  assert.equal(geniusVfxName("ghost"), "Flashing Ghost");
+  assert.equal(geniusVfxName("apparition"), "Apparition");
+  assert.equal(geniusVfxName("poltergeist"), "Poltergeist");
+  assert.equal(geniusVfxName("jacklantern"), "Jack-o'-Lantern");
+  for (const id of ["ghost", "apparition", "poltergeist", "jacklantern"] as const) {
+    assert.ok(isGeniusVfxId(id));
+    assert.equal(effectiveGeniusVfx(id, {}), id);
+    assert.equal(effectiveGeniusVfx(id, { reduceMotion: true }), "off");
+    assert.equal(effectiveGeniusVfx(id, { dataSaver: true }), "off");
+    // Flashing scenes feed on hits — Auto never parks them in calm.
+    assert.ok(!AUTO_POOLS.calm.includes(id), `${id} must not be in the calm pool`);
+    assert.ok(AUTO_POOLS.peak.includes(id), `${id} belongs in the peak pool`);
+  }
+  assert.ok(AUTO_POOLS.rising.includes("ghost"));
+  assert.ok(AUTO_POOLS.rising.includes("apparition"));
+  assert.ok(AUTO_POOLS.rising.includes("jacklantern"));
+  // Poltergeist is the most chaotic — peak only.
+  assert.ok(!AUTO_POOLS.rising.includes("poltergeist"));
 });
 
 test("vfx payload round-trips through appearance JSON and the save payload", () => {
@@ -83,6 +106,12 @@ test("vfx payload round-trips through appearance JSON and the save payload", () 
     "glyphrain",
     "fireflies",
     "lightning",
+    "ocean",
+    "petals",
+    "ghost",
+    "apparition",
+    "poltergeist",
+    "jacklantern",
   ];
   for (const vfx of vfxIds) {
     const payload = { ...EMPTY_GENIUS, songTitle: "Song", vfx };
@@ -164,6 +193,53 @@ test("beat detector: fires on a bass spike, respects refractory, ignores steady 
   for (let i = 0; i < 60; i++) assert.equal(det3.update(0, i * 16).beat, false);
 });
 
+/* ── flash pulse (1.96.0) ───────────────────────────────────────────── */
+
+test("flashStep: strong beats and onsets fire it, weak beats don't, and it decays smoothly", () => {
+  // A full-strength beat flashes near the top of the range.
+  const hit = flashStep(0, { beat: true, strength: 1, onset: false }, 16);
+  assert.ok(hit > 0.85, `strong beat flash ${hit}`);
+  // A beat under the strength floor is background thump — no flash.
+  const weak = flashStep(0, { beat: true, strength: FLASH_BEAT_MIN_STRENGTH - 0.05, onset: false }, 16);
+  assert.equal(weak, 0);
+  // A bare onset (hat/snare spike) flashes on its own.
+  const onset = flashStep(0, { beat: false, strength: 0, onset: true }, 16);
+  assert.ok(onset > 0.6, `onset flash ${onset}`);
+  // Nothing firing: the value only ever decays, monotonically.
+  let v = flashStep(0, { beat: true, strength: 0.9, onset: false }, 0);
+  assert.ok(v > 0.9, `attack ${v}`);
+  let prev = v;
+  for (let i = 0; i < 40; i++) {
+    v = flashStep(v, { beat: false, strength: 0, onset: false }, 16);
+    assert.ok(v < prev, `decay step ${i}: ${v} !< ${prev}`);
+    assert.ok(v >= 0 && v <= 1, `flash ${v} out of range`);
+    prev = v;
+  }
+  // ~640 ms of quiet leaves essentially nothing.
+  assert.ok(v < 0.05, `settled flash ${v}`);
+  // A fresh hit mid-decay re-attacks instantly (no ramp-up).
+  const reHit = flashStep(0.3, { beat: true, strength: 0.8, onset: false }, 16);
+  assert.ok(reHit > 0.8, `re-attack ${reHit}`);
+  // Junk inputs stay clamped.
+  assert.equal(flashStep(2, { beat: false, strength: 0, onset: false }, 0), 1);
+  assert.equal(flashStep(-1, { beat: false, strength: 0, onset: false }, 16), 0);
+});
+
+test("signal processor: a kick fires the flash channel, quiet passages don't", () => {
+  const proc = createSignalProcessor();
+  let t = 0;
+  const quiet = frame((hz) => (hz < 200 ? 30 : 8));
+  const kick = frame((hz) => (hz < 200 ? 255 : 8));
+  let sig = proc.push(quiet, SR, FFT, (t += 16));
+  for (let i = 0; i < 40; i++) sig = proc.push(quiet, SR, FFT, (t += 16));
+  assert.ok(sig.flashPulse < 0.1, `quiet flash ${sig.flashPulse}`);
+  sig = proc.push(kick, SR, FFT, (t += 16));
+  assert.ok(sig.flashPulse > 0.5, `kick flash ${sig.flashPulse}`);
+  const peak = sig.flashPulse;
+  for (let i = 0; i < 30; i++) sig = proc.push(quiet, SR, FFT, (t += 16));
+  assert.ok(sig.flashPulse < peak * 0.35, `flash decayed ${sig.flashPulse} vs peak ${peak}`);
+});
+
 test("signal processor: pulses on a beat then decays; output stays in 0..1", () => {
   const proc = createSignalProcessor();
   let t = 0;
@@ -178,7 +254,7 @@ test("signal processor: pulses on a beat then decays; output stays in 0..1", () 
   const peak = sig.beatPulse;
   for (let i = 0; i < 30; i++) sig = proc.push(quiet, SR, FFT, (t += 16));
   assert.ok(sig.beatPulse < peak * 0.4, `decayed ${sig.beatPulse} vs peak ${peak}`);
-  for (const v of [sig.bass, sig.mid, sig.treble, sig.energy, sig.beatPulse, sig.onsetPulse]) {
+  for (const v of [sig.bass, sig.mid, sig.treble, sig.energy, sig.beatPulse, sig.onsetPulse, sig.flashPulse]) {
     assert.ok(v >= 0 && v <= 1, `signal value ${v} out of range`);
   }
 });
@@ -193,6 +269,8 @@ test("fallback signal: pulses on line changes, settles while a line plays", () =
   ]);
   const atStart = fb.push(0.05);
   assert.ok(atStart.beatPulse > 0.8, `line-start pulse ${atStart.beatPulse}`);
+  // A line change is the fallback's strong hit — it flashes too (1.96.0).
+  assert.ok(atStart.flashPulse > 0.5, `line-start flash ${atStart.flashPulse}`);
   const settled = fb.push(5);
   assert.ok(settled.beatPulse < atStart.beatPulse * 0.3, `settled ${settled.beatPulse}`);
   assert.ok(settled.energy >= 0.15 && settled.energy <= 0.3, `idle energy ${settled.energy}`);
@@ -202,6 +280,7 @@ test("fallback signal: pulses on line changes, settles while a line plays", () =
   const fbPlain = createFallbackSignal([{ t: null, text: "plain" }]);
   const plain = fbPlain.push(3);
   assert.equal(plain.beatPulse, 0);
+  assert.equal(plain.flashPulse, 0);
   assert.ok(plain.energy > 0);
 });
 

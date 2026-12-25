@@ -16,7 +16,10 @@ import {
 /**
  * Audio-reactive VFX backdrop for the Genius player (1.90.0; the four
  * dark/occult scenes — Pentagram, Hellgate, Blood Moon, Ritual Circle —
- * were added in 1.91.0 on the same engine signal).
+ * were added in 1.91.0 on the same engine signal; 1.96.0 adds the
+ * engine's flash pulse — strong beats/onsets strobing scene cores —
+ * and four flashing-element scenes: Flashing Ghost, Apparition,
+ * Poltergeist and Jack-o'-Lantern).
  *
  * A canvas layered UNDER the lyrics inside the Genius stage. The signal
  * comes from the panel's single Web Audio analyser (the panel owns the
@@ -247,8 +250,17 @@ function createInferno(q: number): SceneDraw {
       ctx.fill();
     }
     drawEmbers(f, embers, sig.energy > 0.55 ? hotSprite : sprite, sig.energy, 0.75);
+    // Flash wash (1.96.0): a hot breath of light rolls up from the lava
+    // floor on strong hits.
+    if (sig.flashPulse > 0.03) {
+      const fg = ctx.createLinearGradient(0, h, 0, h * 0.2);
+      fg.addColorStop(0, `rgba(255,196,110,${sig.flashPulse * 0.22})`);
+      fg.addColorStop(1, "rgba(255,196,110,0)");
+      ctx.fillStyle = fg;
+      ctx.fillRect(0, 0, w, h);
+    }
     // Glitch burst on the heavy beats: slice the frame against itself.
-    if (sig.beatPulse > 0.82 && t - lastGlitch > 0.3) {
+    if ((sig.beatPulse > 0.82 || sig.flashPulse > 0.85) && t - lastGlitch > 0.3) {
       glitchUntil = t + 0.13;
       lastGlitch = t;
     }
@@ -324,12 +336,12 @@ function createNeonPulse(q: number): SceneDraw {
     const cx = w / 2;
     const cy = h * 0.5;
     const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, w * 0.55);
-    halo.addColorStop(0, `rgba(139,92,255,${0.07 + sig.beatPulse * 0.13})`);
+    halo.addColorStop(0, `rgba(139,92,255,${0.07 + sig.beatPulse * 0.13 + sig.flashPulse * 0.15})`);
     halo.addColorStop(1, "rgba(139,92,255,0)");
     ctx.fillStyle = halo;
     ctx.fillRect(0, 0, w, h);
-    // Shockwave rings on beats.
-    if (sig.beatPulse > 0.72 && t - lastRing > 0.14) {
+    // Shockwave rings on beats — strong flashes fire one too (1.96.0).
+    if ((sig.beatPulse > 0.72 || sig.flashPulse > 0.8) && t - lastRing > 0.14) {
       rings.push({ r: 8, a: 0.85, cyan: rings.length % 2 === 0 });
       lastRing = t;
       if (rings.length > 7) rings.shift();
@@ -353,9 +365,9 @@ function createNeonPulse(q: number): SceneDraw {
     for (let i = 0; i < bars; i++) {
       const pos = i / (bars - 1);
       const band = pos < 0.4 ? sig.bass + (sig.mid - sig.bass) * (pos / 0.4) : sig.mid + (sig.treble - sig.mid) * ((pos - 0.4) / 0.6);
-      const v = clamp01(band * (0.75 + 0.25 * Math.sin(t * 3.1 + i * 1.3)) + sig.beatPulse * 0.12);
+      const v = clamp01(band * (0.75 + 0.25 * Math.sin(t * 3.1 + i * 1.3)) + sig.beatPulse * 0.12 + sig.flashPulse * 0.1);
       const bh = (0.05 + v * 0.42) * h;
-      ctx.fillStyle = `hsla(${262 + pos * 68}, 95%, 62%, ${0.34 + v * 0.3})`;
+      ctx.fillStyle = `hsla(${262 + pos * 68}, 95%, ${62 + sig.flashPulse * 14}%, ${0.34 + v * 0.3})`;
       ctx.fillRect(i * barW + 1.5, h - bh, barW - 3, bh);
     }
     void q;
@@ -388,7 +400,7 @@ function createAurora(q: number): SceneDraw {
       const c = curtains[k];
       const baseY = h * c.base;
       const grad = ctx.createLinearGradient(0, 0, 0, baseY + h * 0.42);
-      const a = 0.1 + sig.energy * 0.11;
+      const a = 0.1 + sig.energy * 0.11 + sig.flashPulse * 0.05;
       grad.addColorStop(0, `rgba(${c.color},${a})`);
       grad.addColorStop(1, `rgba(${c.color},0)`);
       ctx.fillStyle = grad;
@@ -439,7 +451,7 @@ function createStarfall(q: number): SceneDraw {
       ctx.fillRect(0, 0, w, h);
     }
     for (const s of stars) {
-      ctx.globalAlpha = 0.22 + 0.55 * Math.abs(Math.sin(t * s.speed + s.phase));
+      ctx.globalAlpha = Math.min(1, 0.22 + 0.55 * Math.abs(Math.sin(t * s.speed + s.phase)) + sig.flashPulse * 0.2);
       ctx.fillStyle = "#dbeafe";
       ctx.fillRect(s.x * w, s.y * h, s.r, s.r);
     }
@@ -539,6 +551,7 @@ function createGlitchStorm(q: number): SceneDraw {
       ctx.fillRect(0, y, w, sh);
     }
     if (sig.beatPulse > 0.8) flash = Math.max(flash, sig.beatPulse);
+    if (sig.flashPulse > 0.6) flash = Math.max(flash, sig.flashPulse);
     flash *= Math.exp(-f.dt / 0.09);
     if (flash > 0.03) {
       ctx.fillStyle = `rgba(255,255,255,${flash * 0.06})`;
@@ -582,11 +595,12 @@ function createPentagram(q: number): SceneDraw {
     fillBg(ctx, w, h, "#050101", "#120202");
     const cx = w / 2;
     const cy = h * 0.52;
+    const flash = sig.flashPulse;
     // The whole sigil breathes: scale + glow swell on detected beats.
-    const pulse = 1 + sig.beatPulse * 0.055 + sig.bass * 0.03;
+    const pulse = 1 + sig.beatPulse * 0.055 + sig.bass * 0.03 + flash * 0.02;
     const R = Math.min(w, h) * 0.37 * pulse;
     const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.7);
-    glow.addColorStop(0, `rgba(220,30,20,${0.1 + sig.energy * 0.1 + sig.beatPulse * 0.09})`);
+    glow.addColorStop(0, `rgba(220,30,20,${0.1 + sig.energy * 0.1 + sig.beatPulse * 0.09 + flash * 0.13})`);
     glow.addColorStop(1, "rgba(220,30,20,0)");
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, w, h);
@@ -599,7 +613,7 @@ function createPentagram(q: number): SceneDraw {
       [R * 0.9, 0.55, 1.4],
     ] as const) {
       ctx.beginPath();
-      ctx.strokeStyle = `rgba(255,45,32,${a * (0.75 + sig.beatPulse * 0.35)})`;
+      ctx.strokeStyle = `rgba(255,45,32,${a * Math.min(1.3, 0.75 + sig.beatPulse * 0.35 + flash * 0.3)})`;
       ctx.lineWidth = lw;
       ctx.arc(0, 0, rr, 0, Math.PI * 2);
       ctx.stroke();
@@ -623,6 +637,14 @@ function createPentagram(q: number): SceneDraw {
     ctx.strokeStyle = "rgba(255,96,64,0.92)";
     ctx.lineWidth = 2;
     ctx.stroke();
+    // The flash (1.96.0): on a strong hit the same star path is struck
+    // once more in near-white — the sigil strobes white-hot, then the
+    // red takes back over as the flash decays.
+    if (flash > 0.03) {
+      ctx.strokeStyle = `rgba(255,244,235,${flash * 0.85})`;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
     // Inner circle.
     ctx.beginPath();
     ctx.strokeStyle = "rgba(255,45,32,0.5)";
@@ -630,8 +652,16 @@ function createPentagram(q: number): SceneDraw {
     ctx.arc(0, 0, R * 0.36, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
+    // White-hot core flash behind the sigil's heart.
+    if (flash > 0.03) {
+      const coreFlash = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.6);
+      coreFlash.addColorStop(0, `rgba(255,246,238,${flash * 0.5})`);
+      coreFlash.addColorStop(1, "rgba(255,246,238,0)");
+      ctx.fillStyle = coreFlash;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+    }
     // Rune glyphs ride between the two rings, turning with the sigil.
-    drawRuneRing(ctx, cx, cy, R * 0.95, rot, glyphs, "255,120,90", R * 0.075, 0.5 + sig.energy * 0.3 + sig.beatPulse * 0.15);
+    drawRuneRing(ctx, cx, cy, R * 0.95, rot, glyphs, "255,120,90", R * 0.075, 0.5 + sig.energy * 0.3 + sig.beatPulse * 0.15 + flash * 0.25);
     drawEmbers(f, embers, sprite, sig.energy, 0.55);
   };
 }
@@ -661,13 +691,22 @@ function createHellgate(q: number): SceneDraw {
     const R = Math.min(w, h) * 0.46;
     if (sig.onsetPulse > 0.75) flare = Math.max(flare, sig.onsetPulse);
     flare *= Math.exp(-dt / 0.28);
-    // Burning core, flaring on onsets.
-    const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * (1 + flare * 0.25));
-    core.addColorStop(0, `rgba(255,170,60,${0.2 + sig.energy * 0.15 + flare * 0.25})`);
-    core.addColorStop(0.45, `rgba(255,80,10,${0.12 + flare * 0.12})`);
+    const flash = sig.flashPulse;
+    // Burning core, flaring on onsets — and flashing white-orange at
+    // its heart on strong hits (1.96.0).
+    const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * (1 + flare * 0.25 + flash * 0.12));
+    core.addColorStop(0, `rgba(255,170,60,${0.2 + sig.energy * 0.15 + flare * 0.25 + flash * 0.28})`);
+    core.addColorStop(0.45, `rgba(255,80,10,${0.12 + flare * 0.12 + flash * 0.1})`);
     core.addColorStop(1, "rgba(255,60,0,0)");
     ctx.fillStyle = core;
     ctx.fillRect(0, 0, w, h);
+    if (flash > 0.03) {
+      const heart = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.3);
+      heart.addColorStop(0, `rgba(255,250,240,${flash * 0.55})`);
+      heart.addColorStop(1, "rgba(255,250,240,0)");
+      ctx.fillStyle = heart;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+    }
     // Concentric fire rings: dashed arcs turning in alternating
     // directions, radii breathing with the bass.
     for (let i = 0; i < 4; i++) {
@@ -677,7 +716,7 @@ function createHellgate(q: number): SceneDraw {
       ctx.rotate(spin * (i % 2 === 0 ? 1 : -0.7) * (0.5 + i * 0.16));
       ctx.beginPath();
       ctx.setLineDash([R * 0.22, R * 0.13]);
-      ctx.strokeStyle = `rgba(255,${90 + i * 28},20,${0.34 + sig.energy * 0.25})`;
+      ctx.strokeStyle = `rgba(255,${90 + i * 28},20,${0.34 + sig.energy * 0.25 + flash * 0.22})`;
       ctx.lineWidth = 3.5 - i * 0.5;
       ctx.arc(0, 0, rr, 0, Math.PI * 2);
       ctx.stroke();
@@ -737,9 +776,9 @@ function createBloodMoon(q: number): SceneDraw {
     const cx = w / 2;
     const cy = h * 0.44;
     const R = Math.min(w, h) * 0.31 * (1 + sig.beatPulse * 0.045 + sig.bass * 0.02);
-    // Corona swelling on the beats.
-    const corona = ctx.createRadialGradient(cx, cy, R * 0.8, cx, cy, R * (1.9 + sig.beatPulse * 0.5));
-    corona.addColorStop(0, `rgba(230,40,30,${0.3 + sig.beatPulse * 0.18})`);
+    // Corona swelling on the beats, flashing brighter on strong hits.
+    const corona = ctx.createRadialGradient(cx, cy, R * 0.8, cx, cy, R * (1.9 + sig.beatPulse * 0.5 + sig.flashPulse * 0.35));
+    corona.addColorStop(0, `rgba(230,40,30,${0.3 + sig.beatPulse * 0.18 + sig.flashPulse * 0.22})`);
     corona.addColorStop(1, "rgba(230,40,30,0)");
     ctx.fillStyle = corona;
     ctx.fillRect(0, 0, w, h);
@@ -752,6 +791,14 @@ function createBloodMoon(q: number): SceneDraw {
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
     ctx.fillStyle = disc;
     ctx.fill();
+    // A hot rim flashes around the moon's edge on strong hits (1.96.0).
+    if (sig.flashPulse > 0.03) {
+      ctx.beginPath();
+      ctx.strokeStyle = `rgba(255,205,175,${sig.flashPulse * 0.55})`;
+      ctx.lineWidth = 2;
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // Surface mottling, clipped to the disc.
     ctx.save();
     ctx.beginPath();
@@ -836,7 +883,7 @@ function createRitualCircle(q: number): SceneDraw {
     const R = Math.min(w, h) * 0.38 * (1 + sig.beatPulse * 0.03);
     // Soft sigil glow in the centre, breathing with the beats.
     const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.15);
-    glow.addColorStop(0, `rgba(150,110,255,${0.12 + sig.energy * 0.08 + sig.beatPulse * 0.07})`);
+    glow.addColorStop(0, `rgba(150,110,255,${0.12 + sig.energy * 0.08 + sig.beatPulse * 0.07 + sig.flashPulse * 0.08})`);
     glow.addColorStop(0.6, `rgba(240,190,80,${0.05 + sig.beatPulse * 0.04})`);
     glow.addColorStop(1, "rgba(150,110,255,0)");
     ctx.fillStyle = glow;
@@ -846,6 +893,15 @@ function createRitualCircle(q: number): SceneDraw {
     ctx.lineWidth = 1.6;
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
     ctx.stroke();
+    // The flash (1.96.0): the outer ring is struck in pale gold on
+    // strong hits, a brief halo over the violet.
+    if (sig.flashPulse > 0.03) {
+      ctx.beginPath();
+      ctx.strokeStyle = `rgba(255,240,205,${sig.flashPulse * 0.4})`;
+      ctx.lineWidth = 2.4;
+      ctx.arc(cx, cy, R, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.beginPath();
     ctx.strokeStyle = "rgba(168,130,255,0.3)";
     ctx.lineWidth = 1;
@@ -871,13 +927,13 @@ function createRitualCircle(q: number): SceneDraw {
       else ctx.lineTo(x, y);
     }
     ctx.closePath();
-    ctx.strokeStyle = `rgba(255,225,150,${0.55 + sig.beatPulse * 0.3})`;
+    ctx.strokeStyle = `rgba(255,225,150,${0.55 + sig.beatPulse * 0.3 + sig.flashPulse * 0.3})`;
     ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.restore();
     ctx.beginPath();
-    ctx.fillStyle = `rgba(255,235,180,${0.5 + sig.beatPulse * 0.4})`;
-    ctx.arc(cx, cy, 2.4 + sig.beatPulse * 2, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,246,220,${0.5 + sig.beatPulse * 0.4 + sig.flashPulse * 0.45})`;
+    ctx.arc(cx, cy, 2.4 + sig.beatPulse * 2 + sig.flashPulse * 2.5, 0, Math.PI * 2);
     ctx.fill();
     // Slow violet dust motes.
     ctx.save();
@@ -929,7 +985,7 @@ function createNeonRain(q: number): SceneDraw {
       const x = d.x * w;
       const y = d.y * h;
       const lenPx = d.len * h * (0.8 + sig.treble * 0.5);
-      ctx.strokeStyle = d.hue > 0.5 ? `rgba(103,232,249,${0.34 + sig.beatPulse * 0.3})` : `rgba(167,139,250,${0.34 + sig.beatPulse * 0.3})`;
+      ctx.strokeStyle = d.hue > 0.5 ? `rgba(103,232,249,${0.34 + sig.beatPulse * 0.3 + sig.flashPulse * 0.18})` : `rgba(167,139,250,${0.34 + sig.beatPulse * 0.3 + sig.flashPulse * 0.18})`;
       ctx.lineWidth = d.w;
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -994,7 +1050,7 @@ function createGlyphRain(q: number): SceneDraw {
         ctx.strokeStyle =
           k === 0
             ? `rgba(190,255,215,${0.85})`
-            : `rgba(34,220,120,${(0.1 + fade * 0.5) * (0.6 + sig.treble * 0.6)})`;
+            : `rgba(34,220,120,${(0.1 + fade * 0.5) * (0.6 + sig.treble * 0.6 + sig.flashPulse * 0.3)})`;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         for (const st of strokes) {
@@ -1033,7 +1089,7 @@ function createFireflies(q: number): SceneDraw {
       if (fl.y < -0.04) fl.y = 1.03;
       if (fl.y > 1.04) fl.y = -0.03;
       const blink = Math.pow(Math.max(0, Math.sin(t * fl.blink + fl.phase * 5)), 3);
-      const a = blink * (0.35 + sig.energy * 0.3 + sig.beatPulse * 0.25);
+      const a = blink * (0.35 + sig.energy * 0.3 + sig.beatPulse * 0.25 + sig.flashPulse * 0.2);
       if (a < 0.02) continue;
       const size = fl.r * (1 + sig.beatPulse * 0.2);
       ctx.globalAlpha = Math.min(1, a);
@@ -1094,6 +1150,7 @@ function createLightning(q: number): SceneDraw {
     const { ctx, w, h, sig, dt, t } = f;
     fillBg(ctx, w, h, "#05060d", "#0a0d1d");
     if (sig.beatPulse > 0.8) flash = Math.max(flash, sig.beatPulse);
+    if (sig.flashPulse > 0.6) flash = Math.max(flash, sig.flashPulse);
     flash = Math.max(0, flash - dt * 3.2);
     if ((sig.onsetPulse > 0.66 || sig.beatPulse > 0.86) && t - lastBolt > 0.35 && bolts.length < 2) {
       bolts.push(makeBolt(w, h));
@@ -1206,7 +1263,7 @@ function createOcean(q: number): SceneDraw {
       p.x += p.drift * dt * (0.6 + sig.energy * 0.8);
       if (p.x > 1.03) p.x = -0.02;
       const bob = Math.sin(t * 1.3 + p.phase) * 0.012;
-      const a = 0.16 + 0.3 * Math.max(0, Math.sin(t * 0.9 + p.phase * 3)) + sig.beatPulse * 0.3;
+      const a = 0.16 + 0.3 * Math.max(0, Math.sin(t * 0.9 + p.phase * 3)) + sig.beatPulse * 0.3 + sig.flashPulse * 0.22;
       ctx.globalAlpha = Math.min(0.85, a);
       const size = p.r * (1 + sig.beatPulse * 0.3);
       ctx.drawImage(sprite, p.x * w - size, (p.y + bob) * h - size, size * 2, size * 2);
@@ -1264,6 +1321,536 @@ function createPetals(q: number): SceneDraw {
   };
 }
 
+/* ── Flashing Ghost (1.96.0) ────────────────────────────────────────── */
+
+/** Trace a classic sheet-ghost silhouette: a rounded head dome, straight
+ *  sides and a wavy scalloped hem. `s` is the ghost's height and (x, y)
+ *  its centre; `sway` animates the hem. Path only — callers fill/stroke. */
+function ghostPath(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, sway: number) {
+  const gw = s * 0.72;
+  const left = x - gw / 2;
+  const top = y - s / 2;
+  const shoulder = top + s * 0.3;
+  const bottom = y + s / 2;
+  ctx.beginPath();
+  ctx.moveTo(left, bottom);
+  ctx.lineTo(left, shoulder);
+  ctx.arc(x, shoulder, gw / 2, Math.PI, 0);
+  ctx.lineTo(left + gw, bottom);
+  const seg = gw / 4;
+  for (let i = 0; i < 4; i++) {
+    const x0 = left + gw - seg * i;
+    const dip = Math.sin(sway + i * 1.4) * s * 0.025;
+    ctx.quadraticCurveTo(x0 - seg / 2, bottom - s * 0.075 + dip, x0 - seg, bottom);
+  }
+  ctx.closePath();
+}
+
+/** Two dark eyes (they blink, slowly) and a small round mouth. */
+function ghostFace(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, alpha: number, t: number) {
+  const gw = s * 0.72;
+  const top = y - s / 2;
+  const blink = Math.pow(Math.max(0, Math.sin(t * 0.53 + 2)), 24);
+  const eyeH = Math.max(0.6, s * 0.07 * (1 - blink * 0.85));
+  ctx.fillStyle = `rgba(8,8,26,${alpha})`;
+  for (const dx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(x + dx * gw * 0.18, top + s * 0.32, s * 0.045, eyeH, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.ellipse(x, top + s * 0.52, s * 0.05, s * 0.07, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function createFlashingGhost(q: number): SceneDraw {
+  const sprite = glowSprite(190, 215, 255);
+  const rand = mulberry32(60606);
+  const stars = Array.from({ length: Math.round(50 * q) }, () => ({
+    x: rand(),
+    y: rand() * 0.75,
+    r: 0.5 + rand() * 1.1,
+    phase: rand() * 6,
+  }));
+  type Wisp = { x: number; y: number; life: number; ttl: number; s: number };
+  const wisps: Wisp[] = [];
+  let lastWisp = -1;
+  type Print = { x: number; y: number; s: number; a: number };
+  const prints: Print[] = [];
+  let vis = 0;
+  let lastFlashAt = -1;
+  return (f) => {
+    const { ctx, w, h, sig, dt, t } = f;
+    fillBg(ctx, w, h, "#020208", "#070514");
+    for (const st of stars) {
+      ctx.globalAlpha = 0.06 + 0.14 * Math.abs(Math.sin(t * 0.6 + st.phase));
+      ctx.fillStyle = "#cfd8ff";
+      ctx.fillRect(st.x * w, st.y * h, st.r, st.r);
+    }
+    ctx.globalAlpha = 1;
+    // The ghost drifts on slow crossed sines, never sitting still.
+    const gx = w * (0.5 + Math.sin(t * 0.11) * 0.17 + Math.sin(t * 0.043 + 1.7) * 0.05);
+    const gy = h * (0.47 + Math.cos(t * 0.09 + 0.6) * 0.08);
+    const gs = Math.min(w, h) * 0.36;
+    // Visibility: fast attack onto the flash, then a slow melt away.
+    if (sig.flashPulse > vis) vis = sig.flashPulse;
+    else vis *= Math.exp(-dt / 0.5);
+    // A fresh strong flash stamps a fading outline where the ghost was.
+    if (sig.flashPulse > 0.78 && t - lastFlashAt > 0.3) {
+      prints.push({ x: gx, y: gy, s: gs, a: 0.5 });
+      if (prints.length > 3) prints.shift();
+      lastFlashAt = t;
+    }
+    // Low mist crawling along the floor.
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const [mx, ms, ma] of [
+      [0.3 + Math.sin(t * 0.05) * 0.05, 0.55, 0.05],
+      [0.72 + Math.cos(t * 0.04) * 0.05, 0.45, 0.04],
+    ] as const) {
+      ctx.globalAlpha = ma + sig.energy * 0.02;
+      ctx.drawImage(sprite, (mx - ms / 2) * w, h * 0.74, ms * w, h * 0.32);
+    }
+    ctx.restore();
+    // Afterimage outlines, fading where the ghost flashed.
+    for (let i = prints.length - 1; i >= 0; i--) {
+      const p = prints[i]!;
+      p.a -= dt * 0.55;
+      if (p.a <= 0) {
+        prints.splice(i, 1);
+        continue;
+      }
+      ghostPath(ctx, p.x, p.y, p.s * 1.06, t * 2.2);
+      ctx.strokeStyle = `rgba(170,205,255,${p.a * 0.6})`;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+    // The ghost itself: a whisper of presence while the song is quiet,
+    // a full glowing apparition the moment a strong hit lands.
+    const presence = 0.045 + vis * 0.92;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = vis * 0.5;
+    const glowS = gs * (1.15 + vis * 0.35);
+    ctx.drawImage(sprite, gx - glowS, gy - glowS, glowS * 2, glowS * 2);
+    ctx.restore();
+    const body = ctx.createLinearGradient(0, gy - gs / 2, 0, gy + gs / 2);
+    body.addColorStop(0, `rgba(228,240,255,${presence})`);
+    body.addColorStop(1, `rgba(165,195,255,${presence * 0.72})`);
+    ghostPath(ctx, gx, gy, gs, t * 2.2);
+    ctx.fillStyle = body;
+    ctx.fill();
+    ghostFace(ctx, gx, gy, gs, Math.min(1, presence + 0.15), t);
+    // Wisps: baby ghosts that flicker in and out on treble onsets.
+    if (sig.onsetPulse > 0.6 && t - lastWisp > 0.18 && wisps.length < Math.round(6 * q) + 1) {
+      wisps.push({
+        x: 0.08 + Math.random() * 0.84,
+        y: 0.12 + Math.random() * 0.7,
+        life: 0,
+        ttl: 0.5 + Math.random() * 0.45,
+        s: Math.min(w, h) * (0.06 + Math.random() * 0.05),
+      });
+      lastWisp = t;
+    }
+    for (let i = wisps.length - 1; i >= 0; i--) {
+      const wp = wisps[i]!;
+      wp.life += dt;
+      if (wp.life >= wp.ttl) {
+        wisps.splice(i, 1);
+        continue;
+      }
+      const a = Math.sin((wp.life / wp.ttl) * Math.PI) * 0.8;
+      ghostPath(ctx, wp.x * w, wp.y * h, wp.s, t * 3 + i);
+      ctx.fillStyle = `rgba(215,232,255,${a})`;
+      ctx.fill();
+      ghostFace(ctx, wp.x * w, wp.y * h, wp.s, a, t + i * 1.3);
+    }
+  };
+}
+
+/* ── Apparition (1.96.0) ────────────────────────────────────────────── */
+
+function createApparition(q: number): SceneDraw {
+  const sprite = glowSprite(200, 215, 255);
+  // Each face wakes at its own flash threshold: a soft hit surfaces the
+  // big face; only a real slam brings all three out of the dark.
+  const faces = [
+    { x: 0.3, y: 0.42, s: 0.32, thresh: 0.3, vis: 0, phase: 0.7 },
+    { x: 0.69, y: 0.37, s: 0.25, thresh: 0.52, vis: 0, phase: 1.9 },
+    { x: 0.52, y: 0.58, s: 0.2, thresh: 0.72, vis: 0, phase: 3.1 },
+  ];
+  return (f) => {
+    const { ctx, w, h, sig, dt, t } = f;
+    fillBg(ctx, w, h, "#02030a", "#060312");
+    void q;
+    for (const face of faces) {
+      if (sig.flashPulse >= face.thresh) face.vis = Math.max(face.vis, sig.flashPulse);
+      face.vis *= Math.exp(-dt / 0.8);
+      const a = 0.035 + face.vis * 0.92;
+      const fx = (face.x + Math.sin(t * 0.09 + face.phase * 3) * 0.018) * w;
+      const fy = (face.y + Math.cos(t * 0.07 + face.phase * 2) * 0.012 - face.vis * 0.012) * h;
+      const s = Math.min(w, h) * face.s * (1 + face.vis * 0.07);
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = face.vis * 0.32;
+      ctx.drawImage(sprite, fx - s, fy - s, s * 2, s * 2);
+      ctx.restore();
+      const drawHead = (yy: number, alpha: number) => {
+        ctx.save();
+        ctx.translate(fx, yy);
+        ctx.scale(1 + Math.sin(t * 0.9 + face.phase) * 0.03, 1);
+        const head = ctx.createRadialGradient(0, -s * 0.2, s * 0.05, 0, 0, s * 0.55);
+        head.addColorStop(0, `rgba(233,240,255,${alpha})`);
+        head.addColorStop(0.7, `rgba(190,205,245,${alpha * 0.75})`);
+        head.addColorStop(1, "rgba(190,205,245,0)");
+        ctx.beginPath();
+        ctx.ellipse(0, 0, s * 0.33, s * 0.5, 0, 0, Math.PI * 2);
+        ctx.fillStyle = head;
+        ctx.fill();
+        // Hollow sockets, and a mouth that opens as the face surfaces.
+        ctx.fillStyle = `rgba(4,4,14,${Math.min(1, alpha + 0.1)})`;
+        for (const dx of [-1, 1]) {
+          ctx.beginPath();
+          ctx.ellipse(dx * s * 0.13, -s * 0.1, s * 0.055, s * 0.105, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.beginPath();
+        ctx.ellipse(0, s * 0.2, s * 0.07, s * (0.1 + face.vis * 0.07), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+      drawHead(fy + s * 0.07, a * 0.35); // spectral smear trailing below
+      drawHead(fy, a);
+    }
+    // The flash itself veils the whole stage for a breath.
+    if (sig.flashPulse > 0.03) {
+      ctx.fillStyle = `rgba(190,210,255,${sig.flashPulse * 0.05})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+  };
+}
+
+/* ── Poltergeist (1.96.0) ───────────────────────────────────────────── */
+
+function createPoltergeist(q: number): SceneDraw {
+  const sprite = glowSprite(190, 170, 255);
+  const flameSprite = glowSprite(255, 170, 60);
+  type Obj = {
+    kind: "frame" | "books" | "plate" | "chair" | "bottle" | "candle";
+    hx: number;
+    hy: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    rot: number;
+    vrot: number;
+    flash: number;
+    s: number;
+  };
+  const defs: [Obj["kind"], number, number, number][] = [
+    ["frame", 0.15, 0.2, 0.17],
+    ["bottle", 0.55, 0.3, 0.13],
+    ["books", 0.78, 0.68, 0.15],
+    ["chair", 0.26, 0.68, 0.19],
+    ["plate", 0.47, 0.74, 0.12],
+    ["candle", 0.87, 0.42, 0.12],
+  ];
+  const objs: Obj[] = defs.map(([kind, hx, hy, s]) => ({ kind, hx, hy, x: hx, y: hy, vx: 0, vy: 0, rot: 0, vrot: 0, flash: 0, s }));
+  const rand = mulberry32(24601);
+  const dust = Array.from({ length: Math.round(22 * q) }, () => ({ x: rand(), y: rand(), r: 2 + rand() * 4, phase: rand() * 6 }));
+  let lastJerk = -1;
+  return (f) => {
+    const { ctx, w, h, sig, dt, t } = f;
+    fillBg(ctx, w, h, "#040310", "#0a0618");
+    const S = Math.min(w, h);
+    // A window of cold moonlight, back right.
+    const winX = w * 0.66;
+    const winY = h * 0.08;
+    const winW = w * 0.2;
+    const winH = h * 0.3;
+    const win = ctx.createLinearGradient(0, winY, 0, winY + winH);
+    win.addColorStop(0, `rgba(90,110,190,${0.14 + sig.flashPulse * 0.1})`);
+    win.addColorStop(1, "rgba(90,110,190,0.03)");
+    ctx.fillStyle = win;
+    ctx.fillRect(winX, winY, winW, winH);
+    ctx.strokeStyle = "rgba(150,160,220,0.25)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(winX, winY, winW, winH);
+    ctx.beginPath();
+    ctx.moveTo(winX + winW / 2, winY);
+    ctx.lineTo(winX + winW / 2, winY + winH);
+    ctx.stroke();
+    // Floor.
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.fillRect(0, h * 0.82, w, h * 0.18);
+    ctx.strokeStyle = "rgba(140,130,200,0.14)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.82);
+    ctx.lineTo(w, h * 0.82);
+    ctx.stroke();
+    // The haunting: beats throw the furniture around; a full flash
+    // throws everything at once.
+    if (sig.beatPulse > 0.72 && t - lastJerk > 0.16) {
+      const n = sig.flashPulse > 0.8 ? 3 : 1 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < n; i++) {
+        const o = objs[Math.floor(Math.random() * objs.length)]!;
+        o.vx += (Math.random() - 0.5) * 1.1;
+        o.vy -= 0.25 + Math.random() * 0.55;
+        o.vrot += (Math.random() - 0.5) * 7;
+        o.flash = Math.max(o.flash, sig.flashPulse, 0.6);
+      }
+      lastJerk = t;
+    }
+    if (sig.flashPulse > 0.85) for (const o of objs) o.flash = Math.max(o.flash, sig.flashPulse * 0.8);
+    // Dust hanging in the moonlight.
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const d of dust) {
+      ctx.globalAlpha = 0.05 + 0.07 * Math.abs(Math.sin(t * 0.5 + d.phase));
+      ctx.drawImage(sprite, d.x * w - d.r, d.y * h - d.r, d.r * 2, d.r * 2);
+    }
+    ctx.restore();
+    for (const o of objs) {
+      // Spring home: the room keeps trying to put things back.
+      o.vx += (-(o.x - o.hx) * 26 - o.vx * 6.5) * dt;
+      o.vy += (-(o.y - o.hy) * 26 - o.vy * 6.5) * dt;
+      o.x += o.vx * dt;
+      o.y += o.vy * dt;
+      o.vrot += (-o.rot * 30 - o.vrot * 7) * dt;
+      o.rot += o.vrot * dt;
+      o.flash *= Math.exp(-dt / 0.25);
+      const px = o.x * w;
+      const py = o.y * h;
+      const s = o.s * S;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(o.rot);
+      const rim = `rgba(196,180,255,${0.3 + o.flash * 0.6})`;
+      const wash = `rgba(226,220,255,${o.flash * 0.16})`;
+      const paint = () => {
+        ctx.fillStyle = "rgba(10,8,22,0.92)";
+        ctx.fill();
+        if (o.flash > 0.02) {
+          ctx.fillStyle = wash;
+          ctx.fill();
+        }
+        ctx.strokeStyle = rim;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      };
+      switch (o.kind) {
+        case "frame": {
+          ctx.beginPath();
+          ctx.rect(-s * 0.5, -s * 0.42, s, s * 0.84);
+          paint();
+          ctx.beginPath();
+          ctx.rect(-s * 0.34, -s * 0.26, s * 0.68, s * 0.52);
+          ctx.strokeStyle = `rgba(196,180,255,${0.16 + o.flash * 0.35})`;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(s * 0.08, -s * 0.06, s * 0.11, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(220,225,255,${0.25 + o.flash * 0.4})`;
+          ctx.fill();
+          break;
+        }
+        case "books": {
+          [0.92, 0.76, 0.58].forEach((wf, i) => {
+            ctx.beginPath();
+            ctx.rect((-s * wf) / 2 + i * s * 0.02, s * (0.15 - i * 0.15), s * wf, s * 0.15);
+            paint();
+          });
+          break;
+        }
+        case "plate": {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, s * 0.5, s * 0.21, 0, 0, Math.PI * 2);
+          paint();
+          ctx.beginPath();
+          ctx.ellipse(0, 0, s * 0.3, s * 0.12, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(196,180,255,${0.16 + o.flash * 0.35})`;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          break;
+        }
+        case "chair": {
+          ctx.lineCap = "round";
+          ctx.lineWidth = Math.max(2, s * 0.07);
+          ctx.strokeStyle = rim;
+          ctx.beginPath();
+          ctx.moveTo(-s * 0.34, -s * 0.52);
+          ctx.lineTo(-s * 0.34, s * 0.46);
+          ctx.moveTo(-s * 0.34, -s * 0.32);
+          ctx.lineTo(-s * 0.04, -s * 0.32);
+          ctx.moveTo(-s * 0.34, -s * 0.08);
+          ctx.lineTo(s * 0.38, -s * 0.08);
+          ctx.moveTo(s * 0.32, -s * 0.08);
+          ctx.lineTo(s * 0.32, s * 0.46);
+          ctx.stroke();
+          break;
+        }
+        case "bottle": {
+          ctx.beginPath();
+          ctx.moveTo(-s * 0.22, s * 0.42);
+          ctx.lineTo(-s * 0.22, -s * 0.02);
+          ctx.quadraticCurveTo(-s * 0.22, -s * 0.22, -s * 0.07, -s * 0.3);
+          ctx.lineTo(-s * 0.07, -s * 0.44);
+          ctx.lineTo(s * 0.07, -s * 0.44);
+          ctx.lineTo(s * 0.07, -s * 0.3);
+          ctx.quadraticCurveTo(s * 0.22, -s * 0.22, s * 0.22, -s * 0.02);
+          ctx.lineTo(s * 0.22, s * 0.42);
+          ctx.closePath();
+          paint();
+          break;
+        }
+        case "candle": {
+          const flick = 0.5 + 0.5 * Math.sin(t * 13 + px * 0.05);
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.18 + flick * 0.12 + o.flash * 0.45;
+          const fs = s * 1.5;
+          ctx.drawImage(flameSprite, -fs, -s * 0.3 - fs, fs * 2, fs * 2);
+          ctx.restore();
+          ctx.beginPath();
+          ctx.rect(-s * 0.1, -s * 0.02, s * 0.2, s * 0.46);
+          paint();
+          ctx.beginPath();
+          ctx.moveTo(0, -s * 0.5 - flick * s * 0.05);
+          ctx.quadraticCurveTo(s * 0.1, -s * 0.18, 0, -s * 0.1);
+          ctx.quadraticCurveTo(-s * 0.1, -s * 0.18, 0, -s * 0.5 - flick * s * 0.05);
+          const fg = ctx.createLinearGradient(0, -s * 0.5, 0, -s * 0.08);
+          fg.addColorStop(0, `rgba(255,230,150,${0.5 + o.flash * 0.5})`);
+          fg.addColorStop(1, `rgba(255,130,30,${0.45 + o.flash * 0.45})`);
+          ctx.fillStyle = fg;
+          ctx.fill();
+          break;
+        }
+      }
+      ctx.restore();
+    }
+  };
+}
+
+/* ── Jack-o'-Lantern (1.96.0) ───────────────────────────────────────── */
+
+function createJackLantern(q: number): SceneDraw {
+  const embers = risingEmbers(Math.round(42 * q), 1313, [0.01, 0.045]);
+  const sprite = glowSprite(255, 150, 40);
+  const faceSprite = glowSprite(255, 175, 70);
+  /** The carved face as one path: two triangle eyes, a triangle nose
+   *  and a jagged grin. (cx, cy) is the pumpkin's centre, R its radius. */
+  const facePath = (ctx: CanvasRenderingContext2D, cx: number, cy: number, R: number) => {
+    const tri = (x: number, y: number, s: number) => {
+      ctx.moveTo(x - s / 2, y + s * 0.42);
+      ctx.lineTo(x + s / 2, y + s * 0.42);
+      ctx.lineTo(x, y - s * 0.58);
+      ctx.closePath();
+    };
+    ctx.beginPath();
+    tri(cx - R * 0.34, cy - R * 0.16, R * 0.3);
+    tri(cx + R * 0.34, cy - R * 0.16, R * 0.3);
+    tri(cx, cy + R * 0.08, R * 0.17);
+    const gx0 = cx - R * 0.56;
+    const gx1 = cx + R * 0.56;
+    const gy = cy + R * 0.24;
+    const teeth = 6;
+    ctx.moveTo(gx0, gy);
+    for (let i = 1; i <= teeth; i++) {
+      const x = gx0 + ((gx1 - gx0) * i) / teeth;
+      ctx.lineTo(x, gy + (i % 2 === 1 ? R * 0.09 : -R * 0.015));
+    }
+    ctx.quadraticCurveTo(cx, cy + R * 0.62, gx0, gy);
+    ctx.closePath();
+  };
+  const miniPumpkin = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number, light: number) => {
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * 0.82, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#5c2a06";
+    ctx.fill();
+    facePath(ctx, x, y, r * 0.95);
+    ctx.fillStyle = light > 0.04 ? `rgba(255,170,60,${light})` : "rgba(12,5,0,0.85)";
+    ctx.fill();
+  };
+  return (f) => {
+    const { ctx, w, h, sig, t } = f;
+    fillBg(ctx, w, h, "#030202", "#0c0403");
+    const cx = w / 2;
+    const cy = h * 0.56;
+    const R = Math.min(w, h) * 0.3;
+    // Candle gutter: layered sines make the flame-light breathe and
+    // sputter with the mids; strong hits blaze it up.
+    const gutter = (Math.sin(t * 11) + Math.sin(t * 7.3 + 1.3) + Math.sin(t * 23 + 0.5)) / 3;
+    const light = clamp01(0.2 + gutter * 0.1 * (0.5 + sig.mid) + sig.beatPulse * 0.3 + sig.flashPulse * 0.9 + sig.energy * 0.12);
+    // Ground and the pool of light the pumpkin spills.
+    ctx.fillStyle = "rgba(0,0,0,0.4)";
+    ctx.fillRect(0, h * 0.84, w, h * 0.16);
+    const spill = ctx.createRadialGradient(cx, h * 0.86, 0, cx, h * 0.86, R * 2.2);
+    spill.addColorStop(0, `rgba(255,140,40,${light * 0.16})`);
+    spill.addColorStop(1, "rgba(255,140,40,0)");
+    ctx.fillStyle = spill;
+    ctx.fillRect(0, 0, w, h);
+    // Halo behind the pumpkin.
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = light * 0.4;
+    const hs = R * (2.1 + light * 0.5);
+    ctx.drawImage(sprite, cx - hs, cy - hs, hs * 2, hs * 2);
+    ctx.restore();
+    // Body: one broad ellipse, ribbed with darker arcs.
+    const bodyGrad = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.35, R * 0.2, cx, cy, R * 1.05);
+    bodyGrad.addColorStop(0, "#a34d12");
+    bodyGrad.addColorStop(0.6, "#7c3608");
+    bodyGrad.addColorStop(1, "#4a1e04");
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, R, R * 0.86, 0, 0, Math.PI * 2);
+    ctx.fillStyle = bodyGrad;
+    ctx.fill();
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, R, R * 0.86, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.strokeStyle = "rgba(40,16,2,0.35)";
+    ctx.lineWidth = 2;
+    for (const fx of [-0.62, -0.32, 0.32, 0.62]) {
+      ctx.beginPath();
+      ctx.ellipse(cx + fx * R, cy, R * 0.34, R * 0.88, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // Stem.
+    ctx.save();
+    ctx.translate(cx, cy - R * 0.84);
+    ctx.rotate(0.18);
+    ctx.fillStyle = "#2e4416";
+    ctx.fillRect(-R * 0.05, -R * 0.16, R * 0.1, R * 0.18);
+    ctx.restore();
+    // The face: dark carved holes, lit from inside by the candle.
+    facePath(ctx, cx, cy, R);
+    ctx.fillStyle = "rgba(16,6,0,0.88)";
+    ctx.fill();
+    if (light > 0.03) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = light * 0.55;
+      const fs = R * 1.5;
+      ctx.drawImage(faceSprite, cx - fs, cy - fs * 0.6, fs * 2, fs * 1.2);
+      ctx.restore();
+      facePath(ctx, cx, cy, R);
+      const flame = ctx.createLinearGradient(0, cy - R * 0.3, 0, cy + R * 0.45);
+      flame.addColorStop(0, `rgba(255,225,140,${light})`);
+      flame.addColorStop(1, `rgba(255,120,20,${light * 0.9})`);
+      ctx.fillStyle = flame;
+      ctx.fill();
+    }
+    // Two little pumpkins in the dark, blinking alight on onsets.
+    miniPumpkin(ctx, w * 0.13, h * 0.8, Math.min(w, h) * 0.075, sig.onsetPulse);
+    miniPumpkin(ctx, w * 0.87, h * 0.82, Math.min(w, h) * 0.06, sig.onsetPulse * 0.8);
+    drawEmbers(f, embers, sprite, sig.energy, 0.5);
+  };
+}
+
 /* ── component ──────────────────────────────────────────────────────── */
 
 const SCENE_FACTORIES: Record<GeniusVfxSceneId, (q: number) => SceneDraw> = {
@@ -1272,6 +1859,10 @@ const SCENE_FACTORIES: Record<GeniusVfxSceneId, (q: number) => SceneDraw> = {
   hellgate: createHellgate,
   bloodmoon: createBloodMoon,
   ritual: createRitualCircle,
+  ghost: createFlashingGhost,
+  apparition: createApparition,
+  poltergeist: createPoltergeist,
+  jacklantern: createJackLantern,
   ember: createEmberDrift,
   neon: createNeonPulse,
   aurora: createAurora,
@@ -1444,7 +2035,7 @@ export default function GeniusVfx(props: GeniusVfxProps) {
         running = false;
         cancelAnimationFrame(raf);
         // One calm static frame so the backdrop never freezes mid-burst.
-        const calm: VfxSignal = { ...lastSignal, beatPulse: 0, onsetPulse: 0, energy: lastSignal.energy * 0.4 };
+        const calm: VfxSignal = { ...lastSignal, beatPulse: 0, onsetPulse: 0, flashPulse: 0, energy: lastSignal.energy * 0.4 };
         const keep = lastSignal;
         lastSignal = calm;
         ctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);

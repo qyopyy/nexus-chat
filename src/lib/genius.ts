@@ -144,7 +144,7 @@ export function geniusStyle(id: string | null | undefined): GeniusStyle {
   return GENIUS_STYLES.find((s) => s.id === id) ?? GENIUS_STYLES.find((s) => s.id === "minimal") ?? GENIUS_STYLES[0];
 }
 
-/* ── Song VFX (1.90.0; dark/occult scenes 1.91.0) ───────────────────── */
+/* ── Song VFX (1.90.0; dark/occult scenes 1.91.0; flashing scenes 1.96.0) ── */
 
 /**
  * Audio-reactive VFX scenes for the Genius player. The effects are drawn
@@ -161,6 +161,10 @@ export type GeniusVfxSceneId =
   | "hellgate"
   | "bloodmoon"
   | "ritual"
+  | "ghost"
+  | "apparition"
+  | "poltergeist"
+  | "jacklantern"
   | "ember"
   | "neon"
   | "aurora"
@@ -180,10 +184,14 @@ export type GeniusVfxScene = { id: GeniusVfxSceneId; name: string; blurb: string
 
 export const GENIUS_VFX_SCENES: GeniusVfxScene[] = [
   { id: "inferno", name: "Inferno", blurb: "Molten wisps, lava waves and rising embers in red and orange — glitch bursts land on the heavy beats." },
-  { id: "pentagram", name: "Pentagram", blurb: "A great red pentagram turning slowly inside a double rune ring, swelling and glowing on every beat while embers drift up around it. It turns faster as the song heats up." },
+  { id: "pentagram", name: "Pentagram", blurb: "A great red pentagram turning slowly inside a double rune ring, swelling on every beat while embers drift up around it — and on the heavy hits it FLASHES white-hot. It turns faster as the song heats up." },
   { id: "hellgate", name: "Hellgate", blurb: "A spiral of fire winding into a burning portal — concentric fire rings and sparks pulled into the centre, flaring on the hits." },
   { id: "bloodmoon", name: "Blood Moon", blurb: "A huge red moon pulsing over a dark horizon, its corona swelling on the beats; embers drift and shadow-bats cross on the heavy hits." },
   { id: "ritual", name: "Ritual Circle", blurb: "Two rune rings — outer violet, inner gold — turning against each other around a soft sigil glow. The calm dark one; it pulses on the beats." },
+  { id: "ghost", name: "Flashing Ghost", blurb: "A ghost that isn't there — until a beat lands and it FLASHES into view, glowing, then melts away again. Little wisps flicker in and out on the high hits." },
+  { id: "apparition", name: "Apparition", blurb: "Pale faces hang in the dark, barely there. The stronger the hit, the more of them flash into view before dissolving back into the black." },
+  { id: "poltergeist", name: "Poltergeist", blurb: "A dark room where nothing sits still: books, frames, plates and a candle jerk, hover and flash on every beat — and fly on the drops." },
+  { id: "jacklantern", name: "Jack-o'-Lantern", blurb: "A carved pumpkin grinning in the dark, its face guttering like a candle with the music — and blazing alight on the heavy beats." },
   { id: "ember", name: "Ember Drift", blurb: "The calm fire: slow sparks and warm bokeh drifting up, swelling gently with the song." },
   { id: "neon", name: "Neon Pulse", blurb: "Shockwave rings fire on every beat over a violet-and-cyan EQ halo." },
   { id: "aurora", name: "Aurora", blurb: "Flowing northern-light ribbons that breathe with the mids and highs." },

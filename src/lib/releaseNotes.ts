@@ -19,8 +19,20 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.95.0",
+  version: "1.96.0",
   items: [
+    {
+      title: "Genius VFX: the Pentagram FLASHES now ⚡",
+      body: "The Genius stage learned to flash. A new flash channel in the effects engine fires only on the song's strongest hits — never a free-running strobe — and the scenes spend it differently: the Pentagram strobes white-hot at its core, Hellgate's heart flares white-orange, the Blood Moon grows a hot rim, the Ritual Circle's sigil is struck in pale gold, and Inferno breathes a wash of hot light up from the lava floor. Glitch Storm and Lightning Storm feed on the same signal. Reduced motion and Data Saver still switch every effect off, exactly as before.",
+    },
+    {
+      title: "Four new flashing scenes: Flashing Ghost, Apparition, Poltergeist, Jack-o'-Lantern 👻",
+      body: "Flashing Ghost: a ghost that isn't there — until a beat lands and it flashes into view, glowing, stamps a fading outline where it stood, then melts away; little wisps flicker in on the high hits. Apparition: pale faces hang in the dark, and the stronger the hit the more of them surface before dissolving. Poltergeist: a dark room where the furniture won't sit still — books, frames, plates and a candle jerk and flash on the beats and fly on the drops. Jack-o'-Lantern: a carved grin guttering like a candle, blazing alight on the heavy beats. Auto choreography deals the new scenes into rising and peak sections.",
+    },
+    {
+      title: "Every scene got a little more alive ✨",
+      body: "The same pass sharpened the rest of the shelf: Neon Pulse's halo and EQ bars surge on the flash, Starfall's stars flare, Aurora's curtains brighten, Neon Rain and Glyph Rain streak hotter, Ocean's foam sparkles harder and the Fireflies glow bolder on the big hits. The lyric legibility scrim is untouched — the words still win.",
+    },
     {
       title: "Voice typing, fixed for real: native speech recognition 🎙️",
       body: "Dictation inside the app now runs on a native speech-recognition engine instead of the web view's — and that changes everything. The first time you tap the dictation mic in the new app build, iOS itself asks for speech permission, and from then on Nexus is properly listed under iOS Settings → Privacy & Security → Speech Recognition, where you can allow or revoke it any time. Partial words stream into the message box exactly as before (same popover, same EN/HU setting, never auto-sent), and browsers keep using Web Speech. Settings → Chat now shows which engine you're on. Needs the new app build (TestFlight / latest IPA) — the web half is live on refresh.",
