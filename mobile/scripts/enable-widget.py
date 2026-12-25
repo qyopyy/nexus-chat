@@ -70,6 +70,16 @@ widget.build_configurations.each do |cfg|
   # Xcode's extension templates set this too. Without it the archive build
   # also tries to install the .appex on its own.
   cfg.build_settings['SKIP_INSTALL'] = 'YES'
+  # Match the rest of an Xcode-template extension target, which new_target
+  # also leaves unset: manual signing (the workflows pin profiles/teams
+  # themselves; an Automatic extension target demands a development team
+  # even in unsigned archives), the standard extension runpath (the widget
+  # would fail to launch without it), extension-API-only, and an explicit
+  # no-generated-Info.plist (INFOPLIST_FILE below is authoritative).
+  cfg.build_settings['CODE_SIGN_STYLE'] = 'Manual'
+  cfg.build_settings['LD_RUNPATH_SEARCH_PATHS'] = '$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks'
+  cfg.build_settings['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
+  cfg.build_settings['GENERATE_INFOPLIST_FILE'] = 'NO'
   cfg.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'NexusWidget/NexusWidget.entitlements'
   cfg.build_settings['INFOPLIST_FILE'] = 'NexusWidget/Info.plist'
   cfg.build_settings['MARKETING_VERSION'] = version
