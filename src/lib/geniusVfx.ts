@@ -5,8 +5,9 @@
  * The Genius player taps the playing <audio> element with a Web Audio
  * AnalyserNode (owned by GeniusPanel — one graph per element, created
  * there). This module turns the analyser's byte-frequency frames into a
- * per-frame signal — bass / mid / treble band energies, overall energy
- * and a beat pulse from an energy-spike onset detector — and decides,
+ * per-frame signal — bass / mid / treble band energies, overall energy,
+ * a beat pulse from an energy-spike onset detector, and (1.96.0) a
+ * flash pulse fired only by strong beats and onsets — and decides,
  * for the "Auto" VFX choice, which scene the song's current section
  * calls for. Everything here is deterministic signal processing over the
  * real audio: no pre-baked animation, no ML model, and the UI copy says
@@ -114,6 +115,40 @@ export function createBeatDetector(opts?: { history?: number; ratio?: number; mi
   };
 }
 
+/* ── flash pulse (1.96.0) ───────────────────────────────────────────── */
+
+export type FlashInput = {
+  /** A detected beat fired this frame. */
+  beat: boolean;
+  /** 0..1 — how far the beat's spike cleared the local average. */
+  strength: number;
+  /** A strong treble onset fired this frame (hats, snares, drops). */
+  onset: boolean;
+};
+
+/** A beat only flashes when it is a real hit, not background thump. */
+export const FLASH_BEAT_MIN_STRENGTH = 0.35;
+/** Flash decay horizon: bright attack, gone in a few hundred ms. */
+export const FLASH_DECAY_MS = 170;
+
+/**
+ * One step of the shared flash pulse: fast attack, smooth exponential
+ * decay. Pure — (current value, what fired this frame, frame dt) → next
+ * value, always in 0..1. Scenes read `sig.flashPulse` to strobe their
+ * cores, sigils and apparitions; because the only inputs are detected
+ * beats (refractory-bounded) and treble onsets, the flash rate can
+ * never exceed the music's own hit rate.
+ */
+export function flashStep(current: number, input: FlashInput, dtMs: number): number {
+  let v = clamp01(current);
+  if (input.beat && input.strength >= FLASH_BEAT_MIN_STRENGTH) {
+    v = Math.max(v, 0.55 + clamp01(input.strength) * 0.45);
+  }
+  if (input.onset) v = Math.max(v, 0.75);
+  const dt = Number.isFinite(dtMs) ? Math.min(100, Math.max(0, dtMs)) : 0;
+  return clamp01(v * Math.exp(-dt / FLASH_DECAY_MS));
+}
+
 /* ── per-frame signal ───────────────────────────────────────────────── */
 
 export type VfxSignal = BandEnergies & {
@@ -121,9 +156,17 @@ export type VfxSignal = BandEnergies & {
   beatPulse: number;
   /** 1 on any sharp onset (beat or treble spike), decaying faster. */
   onsetPulse: number;
+  /**
+   * 1 on a STRONG beat or onset only, decaying over ~170 ms — the
+   * flashing channel (1.96.0). Fires far more selectively than the beat
+   * pulse, and because it is driven by the beat detector its rate is
+   * bounded by the detector's refractory window: it can never become a
+   * free-running strobe.
+   */
+  flashPulse: number;
 };
 
-const ZERO_SIGNAL: VfxSignal = { bass: 0, mid: 0, treble: 0, energy: 0, beatPulse: 0, onsetPulse: 0 };
+const ZERO_SIGNAL: VfxSignal = { bass: 0, mid: 0, treble: 0, energy: 0, beatPulse: 0, onsetPulse: 0, flashPulse: 0 };
 export const zeroSignal = (): VfxSignal => ({ ...ZERO_SIGNAL });
 
 /**
@@ -136,6 +179,7 @@ export function createSignalProcessor() {
   let smooth: BandEnergies = { bass: 0, mid: 0, treble: 0, energy: 0 };
   let beatPulse = 0;
   let onsetPulse = 0;
+  let flashPulse = 0;
   let prevTreble = 0;
   let lastMs: number | null = null;
   const smoothBand = (cur: number, next: number, dt: number) => {
@@ -156,17 +200,22 @@ export function createSignalProcessor() {
       const ev = detector.update(raw.bass, nowMs);
       if (ev.beat) beatPulse = Math.max(beatPulse, 0.45 + ev.strength * 0.55);
       // Treble onsets (hats, snares, drops) get their own faster pulse.
-      if (raw.treble - prevTreble > 0.16 && raw.treble > 0.3) onsetPulse = Math.max(onsetPulse, 0.7);
+      const trebleJump = raw.treble - prevTreble;
+      if (trebleJump > 0.16 && raw.treble > 0.3) onsetPulse = Math.max(onsetPulse, 0.7);
+      // The flash channel (1.96.0): only strong beats and hard onsets.
+      const strongOnset = trebleJump > 0.22 && raw.treble > 0.45;
+      flashPulse = flashStep(flashPulse, { beat: ev.beat, strength: ev.strength, onset: strongOnset }, dt);
       prevTreble = raw.treble;
       beatPulse *= Math.exp(-dt / 240);
       onsetPulse *= Math.exp(-dt / 130);
-      return { ...smooth, beatPulse: clamp01(beatPulse), onsetPulse: clamp01(onsetPulse) };
+      return { ...smooth, beatPulse: clamp01(beatPulse), onsetPulse: clamp01(onsetPulse), flashPulse };
     },
     reset() {
       detector.reset();
       smooth = { bass: 0, mid: 0, treble: 0, energy: 0 };
       beatPulse = 0;
       onsetPulse = 0;
+      flashPulse = 0;
       prevTreble = 0;
       lastMs = null;
     },
@@ -200,6 +249,9 @@ export function createFallbackSignal(lines: LyricLine[]) {
         energy,
         beatPulse: clamp01(pulse * pulse),
         onsetPulse: clamp01(pulse),
+        // A line change is the fallback's strong hit — it flashes too,
+        // with a slightly steeper falloff than the onset pulse.
+        flashPulse: clamp01(Math.pow(pulse, 1.5)),
       };
     },
   };
@@ -218,11 +270,13 @@ export function sectionLevel(rollingEnergy: number): SectionLevel {
 
 /** Which scenes fit each section intensity — calm verses, heavy choruses.
  *  The dark/occult scenes (1.91.0) slot in by temperament: Ritual Circle
- *  is the calm one, Blood Moon rises, Pentagram and Hellgate are peak. */
+ *  is the calm one, Blood Moon rises, Pentagram and Hellgate are peak.
+ *  The flashing scenes (1.96.0) need hits to feed on, so they live in
+ *  rising and peak only — Poltergeist, the most chaotic, is peak-only. */
 export const AUTO_POOLS: Record<SectionLevel, GeniusVfxSceneId[]> = {
   calm: ["ember", "aurora", "ritual", "fireflies", "ocean", "petals"],
-  rising: ["aurora", "neon", "starfall", "bloodmoon", "ritual", "neonrain", "fireflies", "ocean"],
-  peak: ["inferno", "glitch", "neon", "pentagram", "hellgate", "lightning", "glyphrain"],
+  rising: ["aurora", "neon", "starfall", "bloodmoon", "ritual", "neonrain", "fireflies", "ocean", "ghost", "apparition", "jacklantern"],
+  peak: ["inferno", "glitch", "neon", "pentagram", "hellgate", "lightning", "glyphrain", "ghost", "apparition", "poltergeist", "jacklantern"],
 };
 
 export type AutoState = {
