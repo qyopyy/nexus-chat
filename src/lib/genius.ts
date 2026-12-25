@@ -27,7 +27,7 @@ export type LyricLine = {
   alt?: string;
 };
 
-export type GeniusStyleId = "luci4" | "neon" | "typewriter" | "vhs" | "minimal" | "christmas" | "sigilx" | "angel" | "rage";
+export type GeniusStyleId = "luci4" | "neon" | "typewriter" | "vhs" | "minimal" | "christmas" | "sigilx" | "angel" | "rage" | "spin";
 
 export type GeniusStyle = {
   id: GeniusStyleId;
@@ -103,13 +103,20 @@ export const GENIUS_STYLES: GeniusStyle[] = [
     stageClass: "genius-stage-rage",
     activeClass: "genius-line-rage",
   },
+  {
+    id: "spin",
+    name: "Spin",
+    blurb: "Each line spins in as it lands, a slow halo ring turns behind the active line, and the rest of the block sways gently. Reduced motion turns it into a plain fade.",
+    stageClass: "genius-stage-spin",
+    activeClass: "genius-line-spin",
+  },
 ];
 
 export function geniusStyle(id: string | null | undefined): GeniusStyle {
   return GENIUS_STYLES.find((s) => s.id === id) ?? GENIUS_STYLES.find((s) => s.id === "minimal") ?? GENIUS_STYLES[0];
 }
 
-/* ── Song VFX (1.90.0) ──────────────────────────────────────────────── */
+/* ── Song VFX (1.90.0; dark/occult scenes 1.91.0) ───────────────────── */
 
 /**
  * Audio-reactive VFX scenes for the Genius player. The effects are drawn
@@ -120,7 +127,17 @@ export function geniusStyle(id: string | null | undefined): GeniusStyle {
  * machine-learning model is involved — the UI says "reacts to your
  * song's beat & energy", never "AI".
  */
-export type GeniusVfxSceneId = "inferno" | "ember" | "neon" | "aurora" | "starfall" | "glitch";
+export type GeniusVfxSceneId =
+  | "inferno"
+  | "pentagram"
+  | "hellgate"
+  | "bloodmoon"
+  | "ritual"
+  | "ember"
+  | "neon"
+  | "aurora"
+  | "starfall"
+  | "glitch";
 
 /** What the owner picks: a fixed scene, "auto" (analysis directs), or "off". */
 export type GeniusVfxId = "off" | "auto" | GeniusVfxSceneId;
@@ -129,6 +146,10 @@ export type GeniusVfxScene = { id: GeniusVfxSceneId; name: string; blurb: string
 
 export const GENIUS_VFX_SCENES: GeniusVfxScene[] = [
   { id: "inferno", name: "Inferno", blurb: "Molten wisps, lava waves and rising embers in red and orange — glitch bursts land on the heavy beats." },
+  { id: "pentagram", name: "Pentagram", blurb: "A great red pentagram turning slowly inside a double rune ring, swelling and glowing on every beat while embers drift up around it. It turns faster as the song heats up." },
+  { id: "hellgate", name: "Hellgate", blurb: "A spiral of fire winding into a burning portal — concentric fire rings and sparks pulled into the centre, flaring on the hits." },
+  { id: "bloodmoon", name: "Blood Moon", blurb: "A huge red moon pulsing over a dark horizon, its corona swelling on the beats; embers drift and shadow-bats cross on the heavy hits." },
+  { id: "ritual", name: "Ritual Circle", blurb: "Two rune rings — outer violet, inner gold — turning against each other around a soft sigil glow. The calm dark one; it pulses on the beats." },
   { id: "ember", name: "Ember Drift", blurb: "The calm fire: slow sparks and warm bokeh drifting up, swelling gently with the song." },
   { id: "neon", name: "Neon Pulse", blurb: "Shockwave rings fire on every beat over a violet-and-cyan EQ halo." },
   { id: "aurora", name: "Aurora", blurb: "Flowing northern-light ribbons that breathe with the mids and highs." },

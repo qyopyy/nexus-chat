@@ -19,8 +19,20 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.90.0",
+  version: "1.91.0",
   items: [
+    {
+      title: "Pentagram VFX: a red sigil that turns with your song 🔥",
+      body: "The Genius VFX shelf goes dark. Pentagram draws a great red pentagram inside a double rune ring — original procedural art, glyphs and all — slowly rotating the whole time, swelling in scale and glow on every detected beat, turning a little faster as the song's energy climbs, with embers drifting up around it. Three more scenes join it: Hellgate, a spiral of fire winding into a burning portal that flares on the hits; Blood Moon, a huge pulsing red moon over a silhouette horizon with shadow-bats crossing on the heavy beats; and Ritual Circle, two rune rings — outer violet, inner gold — turning against each other around a soft sigil glow, for the calmer dark songs. Pick them in Settings → Genius next to the other scenes, and Preview them with your sync before saving.",
+    },
+    {
+      title: "Lyrics that spin in 🌀",
+      body: "A new lyric style, Spin: each line spins in as it lands — rotating and scaling up into place in a quick ease-out — then settles level and readable (the words never keep rotating). Behind the active line a halo ring turns slowly, and between lines the whole block sways almost imperceptibly. It runs on the same active-line logic as every other style, so karaoke word highlighting, auto-scroll and tap-to-seek all work exactly as before, on profiles and in the editor Preview. Reduced motion turns the spin-in into a plain fade.",
+    },
+    {
+      title: "Auto directs the dark show too 🎛️",
+      body: "Choose Auto and the song's own analysis — bass, mid and treble energy plus beat detection, the same signal as before — now rotates the new scenes in by temperament: Ritual Circle in the calm sections, Blood Moon as things rise, and Pentagram and Hellgate when the energy peaks, alongside the original scenes. Nothing about the deal changed: effects are drawn live behind the lyrics, they only run while the song plays and the page is on screen, reduced motion and Data Saver turn them off, and pages that never picked a VFX are still Off by default. No canned loops, no fake AI — the caption still says it plainly: “reacts to the beat & energy”.",
+    },
     {
       title: "Song VFX that move with your music 🔥",
       body: "Your Genius page can now perform. Pick a VFX scene in Settings → Genius — Inferno (molten wisps, lava waves and rising embers, with glitch bursts on the heavy beats), Ember Drift, Neon Pulse, Aurora, Starfall or Glitch Storm — and the effects are drawn live behind your lyrics, driven by real analysis of your song as it plays: bass, mids and treble energy plus beat detection, so bursts land on the hits and the show swells with the chorus. Choose Auto and the song directs the show itself, rotating calm scenes in quiet parts and heavy ones when the energy peaks. No canned loops and no fake AI — the player caption says it plainly: “reacts to the beat & energy”. Preview shows the effects with your unsaved draft before you save, exactly like the profile.",

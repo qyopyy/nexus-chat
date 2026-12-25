@@ -127,6 +127,21 @@ test("appearance accessor, size guard, song file rules", () => {
   assert.equal(isGeniusSongFile("track.wav", 13 * 1024 * 1024).ok, false);
 });
 
+test("spin style (1.91.0): registered, survives sanitize, collapses under reduced motion", () => {
+  const spin = geniusStyle("spin");
+  assert.equal(spin.id, "spin");
+  assert.equal(spin.name, "Spin");
+  assert.equal(spin.stageClass, "genius-stage-spin");
+  assert.equal(spin.activeClass, "genius-line-spin");
+  assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, style: "spin" }).style, "spin");
+  // Same rule as every style: reduced motion / Data Saver → static Minimal
+  // (the CSS additionally degrades the spin-in to a plain fade for the OS
+  // setting, where the style itself still applies).
+  assert.equal(effectiveGeniusStyle("spin", {}).id, "spin");
+  assert.equal(effectiveGeniusStyle("spin", { reduceMotion: true }).id, "minimal");
+  assert.equal(effectiveGeniusStyle("spin", { dataSaver: true }).id, "minimal");
+});
+
 test("styles collapse to minimal under reduced motion / data saver; pulse decays", () => {
   assert.equal(effectiveGeniusStyle("luci4", {}).id, "luci4");
   assert.equal(effectiveGeniusStyle("luci4", { reduceMotion: true }).id, "minimal");

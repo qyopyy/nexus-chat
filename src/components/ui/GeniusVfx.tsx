@@ -14,7 +14,9 @@ import {
 } from "@/lib/geniusVfx";
 
 /**
- * Audio-reactive VFX backdrop for the Genius player (1.90.0).
+ * Audio-reactive VFX backdrop for the Genius player (1.90.0; the four
+ * dark/occult scenes — Pentagram, Hellgate, Blood Moon, Ritual Circle —
+ * were added in 1.91.0 on the same engine signal).
  *
  * A canvas layered UNDER the lyrics inside the Genius stage. The signal
  * comes from the panel's single Web Audio analyser (the panel owns the
@@ -117,6 +119,65 @@ function drawEmbers(f: Frame, parts: Particle[], sprite: HTMLCanvasElement, ener
     const size = p.r * (1 + sig.beatPulse * 0.25);
     ctx.globalAlpha = baseAlpha * flicker * (0.55 + energy * 0.65);
     ctx.drawImage(sprite, p.x * w - size, p.y * h - size, size * 2, size * 2);
+  }
+  ctx.restore();
+}
+
+/* ── rune rings (Pentagram / Ritual Circle) ─────────────────────────── */
+
+/** One generic rune-like glyph: a stem plus 2–3 branch strokes, in a unit
+ *  box. Original procedural marks — no real alphabet, no copied sigils. */
+type RuneGlyph = { segs: [number, number, number, number][] };
+
+function runeGlyphs(count: number, seed: number): RuneGlyph[] {
+  const rand = mulberry32(seed);
+  return Array.from({ length: count }, () => {
+    const segs: [number, number, number, number][] = [[0.5, 0.08, 0.5, 0.92]];
+    const branches = 2 + Math.floor(rand() * 2);
+    for (let i = 0; i < branches; i++) {
+      const y = 0.15 + rand() * 0.55;
+      const dir = rand() > 0.5 ? 1 : -1;
+      segs.push([0.5, y, 0.5 + dir * (0.18 + rand() * 0.22), y + (rand() - 0.5) * 0.42]);
+    }
+    return { segs };
+  });
+}
+
+/** Draw `glyphs` evenly around a circle of radius `r`, rotated by `rot`
+ *  (radians) so the whole ring turns as one piece. `rgb` is an "r,g,b"
+ *  triplet; the glyphs stand upright relative to the radius. */
+function drawRuneRing(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  rot: number,
+  glyphs: RuneGlyph[],
+  rgb: string,
+  glyphSize: number,
+  alpha: number,
+) {
+  const n = glyphs.length;
+  if (!n || r <= 0) return;
+  ctx.save();
+  ctx.strokeStyle = `rgba(${rgb},1)`;
+  ctx.globalAlpha = Math.min(1, Math.max(0, alpha));
+  ctx.lineWidth = Math.max(1, glyphSize * 0.16);
+  ctx.lineCap = "round";
+  for (let i = 0; i < n; i++) {
+    const a = rot + (i / n) * Math.PI * 2;
+    ctx.save();
+    ctx.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    ctx.rotate(a + Math.PI / 2);
+    ctx.scale(glyphSize, glyphSize);
+    ctx.translate(-0.5, -0.5);
+    ctx.beginPath();
+    for (const [x1, y1, x2, y2] of glyphs[i].segs) {
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -507,10 +568,338 @@ function createGlitchStorm(q: number): SceneDraw {
   };
 }
 
+/* ── Pentagram (1.91.0) ─────────────────────────────────────────────── */
+
+function createPentagram(q: number): SceneDraw {
+  const embers = risingEmbers(Math.round(70 * q), 555, [0.015, 0.06]);
+  const sprite = glowSprite(255, 60, 30);
+  const glyphs = runeGlyphs(24, 909);
+  let rot = 0;
+  return (f) => {
+    const { ctx, w, h, sig, dt } = f;
+    // Slow continuous turn that eases up with the song's energy.
+    rot += dt * (0.1 + sig.energy * 0.3);
+    fillBg(ctx, w, h, "#050101", "#120202");
+    const cx = w / 2;
+    const cy = h * 0.52;
+    // The whole sigil breathes: scale + glow swell on detected beats.
+    const pulse = 1 + sig.beatPulse * 0.055 + sig.bass * 0.03;
+    const R = Math.min(w, h) * 0.37 * pulse;
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.7);
+    glow.addColorStop(0, `rgba(220,30,20,${0.1 + sig.energy * 0.1 + sig.beatPulse * 0.09})`);
+    glow.addColorStop(1, "rgba(220,30,20,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    // Double ring.
+    for (const [rr, a, lw] of [
+      [R, 0.8, 2.2],
+      [R * 0.9, 0.55, 1.4],
+    ] as const) {
+      ctx.beginPath();
+      ctx.strokeStyle = `rgba(255,45,32,${a * (0.75 + sig.beatPulse * 0.35)})`;
+      ctx.lineWidth = lw;
+      ctx.arc(0, 0, rr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // The star polygon {5/2}: vertices on the inner ring, every second
+    // point connected — wide soft pass under a thin bright pass.
+    const pts: [number, number][] = [];
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      pts.push([Math.cos(a) * R * 0.9, Math.sin(a) * R * 0.9]);
+    }
+    ctx.beginPath();
+    [0, 2, 4, 1, 3, 0].forEach((pi, i) => {
+      const [x, y] = pts[pi];
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = `rgba(255,60,40,${0.26 + sig.beatPulse * 0.22})`;
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,96,64,0.92)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Inner circle.
+    ctx.beginPath();
+    ctx.strokeStyle = "rgba(255,45,32,0.5)";
+    ctx.lineWidth = 1.2;
+    ctx.arc(0, 0, R * 0.36, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    // Rune glyphs ride between the two rings, turning with the sigil.
+    drawRuneRing(ctx, cx, cy, R * 0.95, rot, glyphs, "255,120,90", R * 0.075, 0.5 + sig.energy * 0.3 + sig.beatPulse * 0.15);
+    drawEmbers(f, embers, sprite, sig.energy, 0.55);
+  };
+}
+
+/* ── Hellgate (1.91.0) ──────────────────────────────────────────────── */
+
+function createHellgate(q: number): SceneDraw {
+  const rand = mulberry32(2024);
+  type Swirl = { ang: number; rad: number; speed: number; size: number; hot: boolean };
+  const parts: Swirl[] = Array.from({ length: Math.round(130 * q) }, () => ({
+    ang: rand() * Math.PI * 2,
+    rad: 0.25 + rand() * 0.75,
+    speed: 0.6 + rand() * 0.9,
+    size: 2 + rand() * 5,
+    hot: rand() > 0.7,
+  }));
+  const sprite = glowSprite(255, 120, 30);
+  const hotSprite = glowSprite(255, 190, 80);
+  let spin = 0;
+  let flare = 0;
+  return (f) => {
+    const { ctx, w, h, sig, dt } = f;
+    spin += dt * (0.5 + sig.energy * 1.6);
+    fillBg(ctx, w, h, "#060101", "#160302");
+    const cx = w / 2;
+    const cy = h * 0.5;
+    const R = Math.min(w, h) * 0.46;
+    if (sig.onsetPulse > 0.75) flare = Math.max(flare, sig.onsetPulse);
+    flare *= Math.exp(-dt / 0.28);
+    // Burning core, flaring on onsets.
+    const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * (1 + flare * 0.25));
+    core.addColorStop(0, `rgba(255,170,60,${0.2 + sig.energy * 0.15 + flare * 0.25})`);
+    core.addColorStop(0.45, `rgba(255,80,10,${0.12 + flare * 0.12})`);
+    core.addColorStop(1, "rgba(255,60,0,0)");
+    ctx.fillStyle = core;
+    ctx.fillRect(0, 0, w, h);
+    // Concentric fire rings: dashed arcs turning in alternating
+    // directions, radii breathing with the bass.
+    for (let i = 0; i < 4; i++) {
+      const rr = R * (0.34 + i * 0.19) * (1 + sig.bass * 0.03);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(spin * (i % 2 === 0 ? 1 : -0.7) * (0.5 + i * 0.16));
+      ctx.beginPath();
+      ctx.setLineDash([R * 0.22, R * 0.13]);
+      ctx.strokeStyle = `rgba(255,${90 + i * 28},20,${0.34 + sig.energy * 0.25})`;
+      ctx.lineWidth = 3.5 - i * 0.5;
+      ctx.arc(0, 0, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Sparks spiralling inward — the pull strengthens toward the centre,
+    // so the vortex visibly winds up as particles fall in.
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const p of parts) {
+      p.rad -= dt * (0.05 + sig.energy * 0.13) * p.speed;
+      p.ang += dt * (1.1 + sig.energy * 2.4) * (0.7 + (1 - p.rad) * 1.3);
+      if (p.rad < 0.05) {
+        p.rad = 0.85 + Math.random() * 0.2;
+        p.ang = Math.random() * Math.PI * 2;
+      }
+      const x = cx + Math.cos(p.ang) * p.rad * R;
+      const y = cy + Math.sin(p.ang) * p.rad * R * 0.92;
+      const s = p.size * (0.5 + (1 - p.rad) * 1.1) * (1 + flare * 0.4);
+      ctx.globalAlpha = 0.25 + (1 - p.rad) * 0.6;
+      ctx.drawImage(p.hot ? hotSprite : sprite, x - s, y - s, s * 2, s * 2);
+    }
+    ctx.restore();
+  };
+}
+
+/* ── Blood Moon (1.91.0) ────────────────────────────────────────────── */
+
+function createBloodMoon(q: number): SceneDraw {
+  const embers = risingEmbers(Math.round(45 * q), 314, [0.008, 0.03]);
+  const sprite = glowSprite(255, 70, 40);
+  const rand = mulberry32(2718);
+  const stars = Array.from({ length: Math.round(60 * q) }, () => ({
+    x: rand(),
+    y: rand() * 0.55,
+    r: 0.5 + rand(),
+    phase: rand() * 6,
+  }));
+  const blotches = Array.from({ length: 7 }, () => ({
+    x: (rand() - 0.5) * 1.1,
+    y: (rand() - 0.5) * 1.1,
+    r: 0.14 + rand() * 0.3,
+    a: 0.05 + rand() * 0.08,
+  }));
+  type Bat = { x: number; y: number; vx: number; flap: number; scale: number };
+  const bats: Bat[] = [];
+  let lastBat = -1;
+  return (f) => {
+    const { ctx, w, h, sig, dt, t } = f;
+    fillBg(ctx, w, h, "#030105", "#0d0208");
+    for (const s of stars) {
+      ctx.globalAlpha = 0.08 + 0.16 * Math.abs(Math.sin(t * 0.6 + s.phase));
+      ctx.fillStyle = "#e8d5ff";
+      ctx.fillRect(s.x * w, s.y * h, s.r, s.r);
+    }
+    ctx.globalAlpha = 1;
+    const cx = w / 2;
+    const cy = h * 0.44;
+    const R = Math.min(w, h) * 0.31 * (1 + sig.beatPulse * 0.045 + sig.bass * 0.02);
+    // Corona swelling on the beats.
+    const corona = ctx.createRadialGradient(cx, cy, R * 0.8, cx, cy, R * (1.9 + sig.beatPulse * 0.5));
+    corona.addColorStop(0, `rgba(230,40,30,${0.3 + sig.beatPulse * 0.18})`);
+    corona.addColorStop(1, "rgba(230,40,30,0)");
+    ctx.fillStyle = corona;
+    ctx.fillRect(0, 0, w, h);
+    // The moon itself.
+    const disc = ctx.createRadialGradient(cx - R * 0.3, cy - R * 0.3, R * 0.1, cx, cy, R);
+    disc.addColorStop(0, "#ff7a50");
+    disc.addColorStop(0.55, "#e53224");
+    disc.addColorStop(1, "#8f0f14");
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fillStyle = disc;
+    ctx.fill();
+    // Surface mottling, clipped to the disc.
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.clip();
+    for (const b of blotches) {
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(60,0,10,${b.a})`;
+      ctx.arc(cx + b.x * R, cy + b.y * R, b.r * R, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    // Silhouette horizon: two rolling ridges.
+    for (const [base, amp, color] of [
+      [0.88, 0.03, "#07020d"],
+      [0.94, 0.018, "#030108"],
+    ] as const) {
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let x = 0; x <= w; x += 12) {
+        ctx.lineTo(x, h * base + Math.sin(x * 0.008 + base * 40) * h * amp + Math.sin(x * 0.021 + base * 9) * h * amp * 0.5);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+    // Bat silhouettes cross on strong onsets — simple flapping shapes.
+    if ((sig.onsetPulse > 0.7 || sig.beatPulse > 0.85) && t - lastBat > 1.1 && bats.length < 3) {
+      const dir = Math.random() > 0.5 ? 1 : -1;
+      bats.push({ x: dir > 0 ? -0.06 : 1.06, y: 0.12 + Math.random() * 0.25, vx: dir * (0.2 + Math.random() * 0.14), flap: Math.random() * 6, scale: 0.7 + Math.random() * 0.7 });
+      lastBat = t;
+    }
+    ctx.fillStyle = "rgba(5,0,5,0.92)";
+    for (let i = bats.length - 1; i >= 0; i--) {
+      const b = bats[i];
+      b.x += b.vx * dt;
+      if (b.x < -0.14 || b.x > 1.14) {
+        bats.splice(i, 1);
+        continue;
+      }
+      const px = b.x * w;
+      const py = b.y * h + Math.sin(t * 2 + b.flap) * 4;
+      const s = 24 * b.scale;
+      const flapY = Math.sin(t * 10 + b.flap) * s * 0.3;
+      ctx.beginPath();
+      ctx.moveTo(px - s, py + flapY);
+      ctx.quadraticCurveTo(px - s * 0.45, py - s * 0.45 - flapY * 0.4, px, py + s * 0.08);
+      ctx.quadraticCurveTo(px + s * 0.45, py - s * 0.45 - flapY * 0.4, px + s, py + flapY);
+      ctx.quadraticCurveTo(px + s * 0.4, py + s * 0.36, px, py + s * 0.22);
+      ctx.quadraticCurveTo(px - s * 0.4, py + s * 0.36, px - s, py + flapY);
+      ctx.fill();
+    }
+    drawEmbers(f, embers, sprite, sig.energy, 0.5);
+  };
+}
+
+/* ── Ritual Circle (1.91.0) ─────────────────────────────────────────── */
+
+function createRitualCircle(q: number): SceneDraw {
+  const outerGlyphs = runeGlyphs(28, 4711);
+  const innerGlyphs = runeGlyphs(18, 811);
+  const rand = mulberry32(99);
+  const dust = Array.from({ length: Math.round(36 * q) }, () => ({
+    x: rand(),
+    y: rand(),
+    r: 2 + rand() * 5,
+    phase: rand() * 6,
+    speed: 0.1 + rand() * 0.25,
+  }));
+  const sprite = glowSprite(168, 130, 255);
+  let rotA = 0;
+  let rotB = 0;
+  return (f) => {
+    const { ctx, w, h, sig, dt, t } = f;
+    // Counter-rotation: the violet ring one way, the gold ring the other.
+    rotA += dt * (0.07 + sig.energy * 0.1);
+    rotB -= dt * (0.1 + sig.energy * 0.14);
+    fillBg(ctx, w, h, "#04020a", "#0a0518");
+    const cx = w / 2;
+    const cy = h * 0.52;
+    const R = Math.min(w, h) * 0.38 * (1 + sig.beatPulse * 0.03);
+    // Soft sigil glow in the centre, breathing with the beats.
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.15);
+    glow.addColorStop(0, `rgba(150,110,255,${0.12 + sig.energy * 0.08 + sig.beatPulse * 0.07})`);
+    glow.addColorStop(0.6, `rgba(240,190,80,${0.05 + sig.beatPulse * 0.04})`);
+    glow.addColorStop(1, "rgba(150,110,255,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+    ctx.beginPath();
+    ctx.strokeStyle = `rgba(168,130,255,${0.65 + sig.beatPulse * 0.25})`;
+    ctx.lineWidth = 1.6;
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.strokeStyle = "rgba(168,130,255,0.3)";
+    ctx.lineWidth = 1;
+    ctx.arc(cx, cy, R * 0.9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.strokeStyle = `rgba(240,190,80,${0.6 + sig.beatPulse * 0.25})`;
+    ctx.lineWidth = 1.4;
+    ctx.arc(cx, cy, R * 0.68, 0, Math.PI * 2);
+    ctx.stroke();
+    drawRuneRing(ctx, cx, cy, R * 0.95, rotA, outerGlyphs, "196,160,255", R * 0.062, 0.5 + sig.energy * 0.3);
+    drawRuneRing(ctx, cx, cy, R * 0.79, rotB, innerGlyphs, "255,214,120", R * 0.055, 0.5 + sig.energy * 0.3);
+    // Centre sigil: a triangle turning with the inner ring, over a core dot.
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rotB);
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 3;
+      const x = Math.cos(a) * R * 0.3;
+      const y = Math.sin(a) * R * 0.3;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = `rgba(255,225,150,${0.55 + sig.beatPulse * 0.3})`;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.fillStyle = `rgba(255,235,180,${0.5 + sig.beatPulse * 0.4})`;
+    ctx.arc(cx, cy, 2.4 + sig.beatPulse * 2, 0, Math.PI * 2);
+    ctx.fill();
+    // Slow violet dust motes.
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const d of dust) {
+      const x = (d.x + Math.sin(t * d.speed + d.phase) * 0.012) * w;
+      const y = (d.y + Math.cos(t * d.speed * 0.8 + d.phase) * 0.012) * h;
+      ctx.globalAlpha = 0.1 + 0.12 * Math.abs(Math.sin(t * 0.7 + d.phase));
+      ctx.drawImage(sprite, x - d.r, y - d.r, d.r * 2, d.r * 2);
+    }
+    ctx.restore();
+  };
+}
+
 /* ── component ──────────────────────────────────────────────────────── */
 
 const SCENE_FACTORIES: Record<GeniusVfxSceneId, (q: number) => SceneDraw> = {
   inferno: createInferno,
+  pentagram: createPentagram,
+  hellgate: createHellgate,
+  bloodmoon: createBloodMoon,
+  ritual: createRitualCircle,
   ember: createEmberDrift,
   neon: createNeonPulse,
   aurora: createAurora,
