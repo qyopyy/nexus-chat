@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import SpotifyConnect from "@/components/music/SpotifyConnect";
 import CustomDomain from "./CustomDomain";
 import NightlyProfileTools from "./NightlyProfileTools";
+import ProfileCompletion from "./ProfileCompletion";
 import GeniusEditor from "./GeniusEditor";
 import { BORDERS, BorderRing, EFFECTS, EffectCanvas, THEMES, themeBg } from "@/components/profile/ProfileFx";
 
@@ -49,6 +50,7 @@ export default function ProfileExtras() {
 
   return (
     <div className="space-y-6">
+      <ProfileCompletion />
       <ProfileStyle />
       <NightlyProfileTools />
       {/* profile background: color / gradient / GIF / MP4 (<= 15s) */}

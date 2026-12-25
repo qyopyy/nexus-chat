@@ -393,7 +393,52 @@ export type GeniusPayload = {
   claim: GeniusClaim | null;
   /** Snapshots of the claimed artist's own releases (1.76.0). */
   releases: GeniusReleaseSnap[];
+  /** Next-release countdown shown on the profile (1.98.0); null = hidden. */
+  releaseCountdown: GeniusReleaseCountdown | null;
 };
+
+export type GeniusReleaseCountdown = {
+  /** Release title, e.g. "Midnight Tape". */
+  title: string;
+  /** Release date as an ISO date/datetime string. */
+  date: string;
+};
+
+/** Sanitize a stored release countdown: a short title + a parseable ISO date, else null. */
+export function sanitizeReleaseCountdown(raw: unknown): GeniusReleaseCountdown | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const title = typeof r.title === "string" ? r.title.trim().slice(0, 80) : "";
+  const date = typeof r.date === "string" ? r.date.trim().slice(0, 40) : "";
+  if (!title || !date || !/^\d{4}-\d{2}-\d{2}/.test(date) || Number.isNaN(Date.parse(date))) return null;
+  return { title, date };
+}
+
+export type ReleaseCountdownState =
+  | { kind: "upcoming"; days: number; hours: number; minutes: number; label: string }
+  | { kind: "outnow"; label: string }
+  | null;
+
+/**
+ * Where a release countdown stands at `now`: upcoming with a
+ * "12d 04h" style label, "Out now" for the first 24h after the date,
+ * and null once it's old news (the card hides itself).
+ */
+export function releaseCountdownState(rc: GeniusReleaseCountdown | null, now: number = Date.now()): ReleaseCountdownState {
+  if (!rc) return null;
+  const at = Date.parse(rc.date);
+  if (Number.isNaN(at)) return null;
+  const diff = at - now;
+  if (diff > 0) {
+    const days = Math.floor(diff / 86_400_000);
+    const hours = Math.floor((diff % 86_400_000) / 3_600_000);
+    const minutes = Math.floor((diff % 3_600_000) / 60_000);
+    const label = days > 0 ? `${days}d ${String(hours).padStart(2, "0")}h` : hours > 0 ? `${hours}h ${String(minutes).padStart(2, "0")}m` : `${minutes}m`;
+    return { kind: "upcoming", days, hours, minutes, label };
+  }
+  if (now - at < 86_400_000) return { kind: "outnow", label: "Out now" };
+  return null;
+}
 
 export const EMPTY_GENIUS: GeniusPayload = {
   v: 1,
@@ -413,6 +458,7 @@ export const EMPTY_GENIUS: GeniusPayload = {
   credits: [],
   claim: null,
   releases: [],
+  releaseCountdown: null,
 };
 
 export const GENIUS_LIMITS = {
@@ -927,6 +973,7 @@ export function sanitizeGenius(raw: unknown): GeniusPayload {
     credits,
     claim,
     releases,
+    releaseCountdown: sanitizeReleaseCountdown(r.releaseCountdown),
   };
 }
 

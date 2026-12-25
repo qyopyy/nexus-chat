@@ -8,6 +8,7 @@ import { auditSummary, growthPulse, memberRisk, triageQueue, usageWatch } from "
 import { shiftBrief } from "@/lib/adminBrief";
 import { dormantMembers, dormantSummary } from "@/lib/dormantWatch";
 import { addShiftNote, parseShiftNotes, shiftNotesDigest, type ShiftNote } from "@/lib/shiftNotes";
+import { addWatch, loadWatchlist, removeWatch, saveWatchlist, type WatchEntry } from "@/lib/watchlist";
 import { supabase } from "@/lib/supabase";
 import { useApp } from "@/store/app";
 import AdminOpsExtra from "./AdminOpsExtra";
@@ -57,6 +58,20 @@ export default function AdminOps({ rank, onOpen }: { rank: number; onOpen: (tab:
     try { localStorage.setItem("nexus.shiftNotes.v1", JSON.stringify(next)); } catch { /* ignore */ }
   };
   const notesDigest = useMemo(() => shiftNotesDigest(notes, Date.now()), [notes]);
+
+  // 1.98.0 — staff watchlist (device-local): members to keep an eye on,
+  // with open-report counts from the live queue.
+  const [watch, setWatch] = useState<WatchEntry[]>(() => loadWatchlist());
+  const [watchQuery, setWatchQuery] = useState("");
+  const saveWatch = (next: WatchEntry[]) => {
+    setWatch(next);
+    saveWatchlist(next);
+  };
+  const watchMatches = useMemo(() => {
+    const q = watchQuery.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return members.filter((m) => m.username.toLowerCase().includes(q) || (m.display_name ?? "").toLowerCase().includes(q)).slice(0, 6);
+  }, [watchQuery, members]);
 
   // 1.42.0 — dormant members watch: directory + presence heartbeats.
   const [presence, setPresence] = useState<Map<string, number> | null>(null);
@@ -160,6 +175,58 @@ export default function AdminOps({ rank, onOpen }: { rank: number; onOpen: (tab:
             </li>
           ))}
           {!notes.length && <li className="text-sm text-sub">No notes yet this shift.</li>}
+        </ul>
+      </section>
+
+      {/* 0b2. Staff watchlist (1.98.0) */}
+      <section className={section}>
+        {head(<ShieldAlert className="size-4 text-sub" />, "Staff watchlist", "Members to keep an eye on — open-report counts update with the live queue. Kept on this device only.")}
+        <div className="relative">
+          <input
+            value={watchQuery}
+            onChange={(e) => setWatchQuery(e.target.value)}
+            placeholder="Add a member — search by name or @username…"
+            className="w-full rounded-lg bg-rail px-3 py-2 text-sm"
+            aria-label="Search members to watch"
+          />
+          {watchMatches.length > 0 && (
+            <div className="absolute inset-x-0 top-full z-10 mt-1 overflow-hidden rounded-xl bg-menu shadow-2xl ring-1 ring-white/10">
+              {watchMatches.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-hover"
+                  onClick={() => {
+                    saveWatch(addWatch(watch, { userId: m.id, note: "", at: Date.now() }));
+                    setWatchQuery("");
+                  }}
+                >
+                  <span className="font-semibold">{m.display_name ?? m.username}</span>
+                  <span className="text-sub">@{m.username}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <ul className="mt-3 space-y-1.5">
+          {watch.map((w) => {
+            const m = members.find((x) => x.id === w.userId);
+            const open = reports.filter((r) => r.target_user === w.userId).length;
+            const seen = presence?.get(w.userId);
+            return (
+              <li key={w.userId} className="flex items-center gap-2 rounded-lg bg-rail px-3 py-2 text-sm">
+                <span className="font-semibold">{m ? `@${m.username}` : w.userId.slice(0, 8)}</span>
+                {open > 0 ? (
+                  <span className="rounded bg-dnd px-1.5 py-0.5 text-[11px] font-bold text-white">{open} open report{open === 1 ? "" : "s"}</span>
+                ) : (
+                  <span className="text-sub">no open reports</span>
+                )}
+                <span className="ml-auto text-sub">{seen ? `last seen ${new Date(seen).toLocaleDateString()}` : "no presence record"}</span>
+                <button type="button" className="shrink-0 text-sub hover:text-white" onClick={() => saveWatch(removeWatch(watch, w.userId))} aria-label="Remove from watchlist">✕</button>
+              </li>
+            );
+          })}
+          {!watch.length && <li className="text-sm text-sub">Nobody on the watchlist yet.</li>}
         </ul>
       </section>
 

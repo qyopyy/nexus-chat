@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  isHexColor, normalizeHex, clampAngle, bannerGradient, parseBannerGradient, GRADIENT_PRESETS,
-  isAvatarShape, avatarShapeStyle, shareInitials, buildShareCard,
+  isHexColor, normalizeHex, clampAngle, bannerGradient, bannerGradient3, parseBannerGradient, GRADIENT_PRESETS,
+  GRADIENT_PRESETS_PACK2, isAvatarShape, avatarShapeStyle, shareInitials, buildShareCard,
 } from "./nightly25Profile.ts";
 
 test("banner gradient: builds a safe CSS gradient from validated colours only", () => {
@@ -18,10 +18,25 @@ test("banner gradient: builds a safe CSS gradient from validated colours only", 
 
 test("banner gradient: stored gradients round-trip for re-editing, presets are valid", () => {
   const g = bannerGradient("#ff7a59", "#7c3aed", 120);
-  assert.deepEqual(parseBannerGradient(g), { from: "#ff7a59", to: "#7c3aed", angle: 120 });
+  assert.deepEqual(parseBannerGradient(g), { from: "#ff7a59", to: "#7c3aed", angle: 120, mid: null });
   assert.equal(parseBannerGradient("#5865f2"), null);
   assert.equal(parseBannerGradient(null), null);
   for (const p of GRADIENT_PRESETS) assert.ok(parseBannerGradient(bannerGradient(p.from, p.to, p.angle)), p.name);
+});
+
+test("banner gradient pack 2: three-stop gradients build, parse and round-trip", () => {
+  const g3 = bannerGradient3("#e10600", "#7a0c1e", "#0a0505", 140);
+  assert.equal(g3, "linear-gradient(140deg, #e10600, #7a0c1e 50%, #0a0505)");
+  assert.deepEqual(parseBannerGradient(g3), { from: "#e10600", mid: "#7a0c1e", to: "#0a0505", angle: 140 });
+  assert.equal(GRADIENT_PRESETS_PACK2.length, 6);
+  for (const p of GRADIENT_PRESETS_PACK2) {
+    const built = p.mid ? bannerGradient3(p.from, p.mid, p.to, p.angle) : bannerGradient(p.from, p.to, p.angle);
+    const parsed = parseBannerGradient(built);
+    assert.ok(parsed, p.name);
+    assert.equal(parsed!.from, p.from, p.name);
+    assert.equal(parsed!.to, p.to, p.name);
+    assert.equal(parsed!.mid, p.mid ?? null, p.name);
+  }
 });
 
 test("avatar shapes: style map covers every shape and validates input", () => {

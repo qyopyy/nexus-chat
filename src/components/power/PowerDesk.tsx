@@ -12,14 +12,15 @@ import { CountdownsTool, DebtPayoffTool, DecisionTool, PracticeTool, SongStructu
 import { FreelanceRateTool, SplitCalculatorTool, SubscriptionTrackerTool } from "./NightlyDeskTools";
 import { AspectTool, BaseLabTool, DiscountTool, MeetingCostTool, NumberLabTool, SavingsGoalTool, TeamPickerTool, TimeDateTool, UnitPriceTool, VatTool } from "./MegaTools";
 import { BmiTdeeTool, BreathingTool, DownloadTimeTool, FuelCostTool, LoanPlannerTool, ScreenPpiTool, StopwatchTool } from "./MegaTools2";
+import { EnergyCostTool, PaycheckLabTool } from "./MegaTools3";
 import { useStored } from "@/components/apps/pro/kit";
 import { toggleId } from "@/lib/mega195";
 
 export const POWER_SECTIONS = [
   { id: "plan", label: "Plan & organise", tools: ["kanban", "meeting", "event", "packing", "flashcards", "countdowns"] },
   { id: "create", label: "Create & perform", tools: ["setlist", "tempo", "key", "rollout", "songstructure", "practice", "aspect"] },
-  { id: "money", label: "Money & focus", tools: ["budget", "habits", "focus", "invoice", "debtpayoff", "splitcalc", "ratecalc", "subs", "savings", "unitprice", "discount", "vat", "meetingcost", "loan", "fuel"] },
-  { id: "life", label: "Everyday", tools: ["password", "text", "worldclock", "contrast", "statuswidget", "dataexport", "decision", "numberlab", "baselab", "timedate", "bmi", "dltime", "screenppi", "stopwatch", "breathing"] },
+  { id: "money", label: "Money & focus", tools: ["budget", "habits", "focus", "invoice", "debtpayoff", "splitcalc", "ratecalc", "subs", "savings", "unitprice", "discount", "vat", "meetingcost", "loan", "fuel", "paycheck"] },
+  { id: "life", label: "Everyday", tools: ["password", "text", "worldclock", "contrast", "statuswidget", "dataexport", "decision", "numberlab", "baselab", "timedate", "bmi", "dltime", "screenppi", "stopwatch", "breathing", "energy"] },
   { id: "social", label: "Chat & people", tools: ["scheduled", "guestbook", "mood", "polls", "birthdays", "teampicker"] },
 ] as const;
 
@@ -53,6 +54,8 @@ const TOOL_INDEX: { id: string; emoji: string; title: string; section: string }[
   { id: "meetingcost", emoji: "💸", title: "Meeting Cost Calculator", section: "money" },
   { id: "loan", emoji: "🏠", title: "Loan & Mortgage Planner", section: "money" },
   { id: "fuel", emoji: "⛽", title: "Fuel Cost Calculator", section: "money" },
+  { id: "paycheck", emoji: "💼", title: "Paycheck Lab", section: "money" },
+  { id: "energy", emoji: "🔌", title: "Energy Cost Lab", section: "life" },
   { id: "password", emoji: "🔐", title: "Password lab", section: "life" },
   { id: "text", emoji: "✍️", title: "Text toolkit", section: "life" },
   { id: "contrast", emoji: "🎨", title: "Contrast & palette studio", section: "life" },
@@ -137,8 +140,8 @@ export default function PowerDesk() {
       <main className="mx-auto grid max-w-6xl gap-4 px-3 py-4 sm:px-5">
         {section === "plan" && (<><KanbanTool /><MeetingTool /><EventTool /><PackingTool /><FlashcardsTool /><CountdownsTool /></>)}
         {section === "create" && (<><SetlistTool /><TempoTool /><KeyTool /><RolloutTool /><SongStructureTool /><PracticeTool /><AspectTool /></>)}
-        {section === "money" && (<><BudgetTool /><HabitsTool /><FocusTool /><InvoiceTool /><DebtPayoffTool /><SplitCalculatorTool /><FreelanceRateTool /><SubscriptionTrackerTool /><SavingsGoalTool /><UnitPriceTool /><DiscountTool /><VatTool /><MeetingCostTool /><LoanPlannerTool /><FuelCostTool /></>)}
-        {section === "life" && (<><PasswordTool /><TextTool /><WorldClockTool /><ContrastTool /><StatusWidgetTool /><DataExportTool /><DecisionTool /><NumberLabTool /><BaseLabTool /><TimeDateTool /><BmiTdeeTool /><DownloadTimeTool /><ScreenPpiTool /><StopwatchTool /><BreathingTool /></>)}
+        {section === "money" && (<><BudgetTool /><HabitsTool /><FocusTool /><InvoiceTool /><DebtPayoffTool /><SplitCalculatorTool /><FreelanceRateTool /><SubscriptionTrackerTool /><SavingsGoalTool /><UnitPriceTool /><DiscountTool /><VatTool /><MeetingCostTool /><LoanPlannerTool /><FuelCostTool /><PaycheckLabTool /></>)}
+        {section === "life" && (<><PasswordTool /><TextTool /><WorldClockTool /><ContrastTool /><StatusWidgetTool /><DataExportTool /><DecisionTool /><NumberLabTool /><BaseLabTool /><TimeDateTool /><BmiTdeeTool /><DownloadTimeTool /><ScreenPpiTool /><StopwatchTool /><BreathingTool /><EnergyCostTool /></>)}
         {section === "social" && (<><ScheduledTool /><GuestbookTool /><MoodTool /><PollTemplatesTool /><BirthdaysTool /><TeamPickerTool /></>)}
       </main>
     </div>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ShieldAlert, Trash2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/store/app";
+import { AUTOMOD_PACKS, mergeAutomodPack } from "@/lib/nightly198";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
@@ -105,6 +106,32 @@ export default function AutoModPanel({ spaceId }: { spaceId: string }) {
               {m === "block" ? "Block the message" : "Allow, but log for staff"}
             </button>
           ))}
+        </div>
+
+        <div className="rounded-2xl bg-side p-3">
+          <div className="mb-1 font-semibold">Preset packs (1.98.0)</div>
+          <div className="mb-2 text-xs text-sub">One tap adds a curated word list. Pack domains are removed from your allowed sites and link blocking turns on, so links to them get blocked too. Review the words below before saving.</div>
+          <div className="flex flex-wrap gap-2">
+            {AUTOMOD_PACKS.map((pack) => (
+              <button
+                key={pack.id}
+                type="button"
+                onClick={() => {
+                  const merged = mergeAutomodPack(cfg, pack);
+                  const unAllowed = cfg.allow_domains.filter((d) => pack.domains.includes(d)).length;
+                  set({
+                    words: merged.words,
+                    block_links: pack.domains.length > 0 ? true : cfg.block_links,
+                    allow_domains: cfg.allow_domains.filter((d) => !pack.domains.includes(d)),
+                  });
+                  toast(`${pack.name} added — ${merged.addedWords} new words${unAllowed ? `, ${unAllowed} allowed domains removed` : ""}. Press Save to apply.`, "success");
+                }}
+                className="rounded-full bg-accent/15 px-3 py-1.5 text-xs font-bold text-accent hover:bg-accent/25"
+              >
+                + {pack.name}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="rounded-2xl bg-side p-3">

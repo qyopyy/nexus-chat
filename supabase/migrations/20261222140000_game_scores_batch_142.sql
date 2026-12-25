@@ -7,7 +7,9 @@
 -- 'dicey') join the list the same way — restated in place; re-running
 -- this file is what extends the live constraint (idempotent). 1.95.0:
 -- the four new games ('battleship', 'kakuro', 'archery', 'dominoes')
--- join the same way (60 ids total).
+-- join the same way (60 ids total). 1.98.0: the four new games
+-- ('blackjack', 'wordladder', 'wordsearch', 'crossword') join the same
+-- way (64 ids total).
 -- Replaces the game_scores check constraint with the
 -- full current game id list from src/lib/games.ts. Idempotent: safe to run
 -- more than once. NOT VALID so existing rows can never block it; new
@@ -27,5 +29,6 @@ alter table public.game_scores add constraint game_scores_game_check
     'snowball', 'wordgrid', 'picross', 'flood', 'typerush', 'lowseason',
     'sokoban', 'slidepuzzle', 'codebreaker', 'hanoi',
     'lightsout', 'pegsolo', 'colorlines', 'dicey',
-    'battleship', 'kakuro', 'archery', 'dominoes'
+    'battleship', 'kakuro', 'archery', 'dominoes',
+    'blackjack', 'wordladder', 'wordsearch', 'crossword'
   ])) not valid;

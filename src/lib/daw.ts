@@ -478,6 +478,58 @@ export function parseProject(json: string): DawProject | null {
   }
 }
 
+/* ── Project export / import (1.98.0) ─────────────────────────────────
+ * A bundle is a small JSON envelope around one or more projects, for
+ * moving work between devices or sharing a beat with a friend. Audio
+ * takes are NOT in the bundle — their blobs live in the device's
+ * IndexedDB — so an imported project keeps its patterns, notes and
+ * mixer, and its audio clips show as silent placeholders until the
+ * take exists on that device. The UI says exactly that. */
+
+export type DawBundle = { app: "999-studio"; version: 1; exportedAt: number; projects: DawProject[] };
+
+export function exportProjectsBundle(projects: readonly DawProject[]): string {
+  const bundle: DawBundle = { app: "999-studio", version: 1, exportedAt: Date.now(), projects: projects.map((p) => JSON.parse(serializeProject(p)) as DawProject) };
+  return JSON.stringify(bundle, null, 2);
+}
+
+/**
+ * Parse an exported bundle (or a bare single project) back into clean
+ * projects. Imported projects get FRESH ids so an import can never
+ * overwrite a project already on the device. Returns null when the
+ * text isn't a bundle/project at all; `skipped` counts entries that
+ * failed sanitizing.
+ */
+export function parseProjectsBundle(json: string): { projects: DawProject[]; skipped: number } | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  let list: unknown[] | null = null;
+  if (raw && typeof raw === "object" && "app" in raw && (raw as DawBundle).app !== "999-studio") return null;
+  if (raw && typeof raw === "object" && (raw as DawBundle).app === "999-studio" && Array.isArray((raw as DawBundle).projects)) {
+    list = (raw as DawBundle).projects;
+  } else if (raw && typeof raw === "object" && Array.isArray(raw)) {
+    list = raw;
+  } else if (raw && typeof raw === "object") {
+    list = [raw];
+  }
+  if (!list) return null;
+  const projects: DawProject[] = [];
+  let skipped = 0;
+  for (const item of list.slice(0, 100)) {
+    const p = sanitizeProject(item);
+    if (!p) {
+      skipped++;
+      continue;
+    }
+    projects.push({ ...p, id: uid("prj"), updatedAt: Date.now() });
+  }
+  return { projects, skipped };
+}
+
 /** Changing the bar count resizes drum rows and drops out-of-range notes/clips. */
 export function resizeProject(p: DawProject, bars: number): DawProject {
   const next: DawProject = { ...p, bars: clamp(Math.round(bars) || 1, 1, 8) };

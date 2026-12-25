@@ -19,27 +19,39 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.97.0",
+  version: "1.98.0",
   items: [
     {
-      title: "999 Studio is here — a pocket DAW in the dark 🩸",
-      body: "A whole new app joins the family: 999 Studio, a mobile-first DAW in near-black and red. Sign in with your Nexus account at nexusproject.cc/daw/app (or in its own app) and you're in a real studio: multi-track timeline, synthesized drum machine, playable synth keys, a piano-roll editor, a mixer with live meters, per-track effects and vocal recording. It opens with a seeded demo loop so there's something playing the second you arrive.",
+      title: "Four new games: Blackjack, Word Ladder, Word Search & Mini Crossword 🃏",
+      body: "Blackjack deals you against the dealer with a 100-chip bankroll, doubling down and proper 3:2 blackjack payouts. Word Ladder climbs from COLD to WARM one letter at a time against par. Word Search hides ten words in a letter grid — drag to find them. Mini Crossword brings three small themed grids with a check button. All four keep local bests and join the online leaderboards.",
     },
     {
-      title: "Drums, keys and a piano roll that actually edits 🥁",
-      body: "Eight synthesized drums (kick, snare, clap, hats, rim, tom, crash — no sample files, all Web Audio) on chunky pads plus a 16-step-per-bar sequencer. Keys tracks get five original synth presets (Chrome Pluck, Glass Keys, Satin Pad, 808 Sub, Velvet Bass) with Tone/Attack/Release/Detune knobs and a four-octave playable piano that marks your project's scale. The Editor is a true piano roll: tap to add notes, drag to move, stretch the right edge, set velocity.",
+      title: "Star messages and mark chats as unread ⭐",
+      body: "Long-press any message and tap Star to keep it — your starred messages for a chat live in the chat header's menu, one tap jumps straight to them. And when you want a reminder to come back to a chat, mark it as unread: right-click it on desktop or use the long-press menu on mobile. The badge stays until you open the chat.",
     },
     {
-      title: "Mixer, effects and honest vocal Tune 🎚️",
-      body: "Every track gets a channel strip (fader, pan, mute/solo, live level meter) and an effects chain: BPM-synced dotted-8th delay, generated-impulse reverb, waveshaper drive, chorus and a filter sweep. Audio tracks record straight from the mic onto the timeline with a drawn waveform. The Tune panel is honest about what it is: a presence-EQ + chorus polish that makes a take sit in the mix — plus a real per-take transpose stepper that genuinely re-pitches your recording.",
+      title: "Ban appeals are real now ⚖️",
+      body: "Permanently banned accounts get an appeal form right on the banned screen — explain your side, staff read it in the new Admin → Appeals inbox and mark it reviewed or dismissed. One open appeal at a time, and reviewing never unbans by itself: staff still unban from Members when an appeal convinces them.",
     },
     {
-      title: "Your projects, on your device — and a WAV export 💾",
-      body: "Projects (patterns, notes, mixer, effects) save on the device you're using, recordings live in the browser's local database, and the home screen labels it exactly that way — no fake cloud. Hit Export WAV in the studio menu and the loop renders offline, drums, keys and takes included, and downloads as a proper .wav named after your project.",
+      title: "999 Studio projects travel + Genius release countdowns 🎛️",
+      body: "999 Studio can now export projects (one or all) as JSON and import them on another device — patterns, notes and mixer settings travel; recorded takes stay on the device that recorded them, and the screen says so. Genius pages gain a release countdown: set a title and date in the editor and your profile shows a live countdown card that flips to OUT NOW on release day.",
     },
     {
-      title: "999 Studio gets its own app 📱",
-      body: "Like Gram and Drive before it, 999 Studio ships as its own standalone app — its own black-and-red 999 icon, name and start screen, booting straight into the studio and staying there. The unsigned IPA pipeline is prepared with this release; the build publishes to the GitHub releases page as soon as its workflow and icon are uploaded.",
+      title: "Import .lrc files into Genius 🎤",
+      body: "The Genius editor takes .lrc and .txt files now — pick one or drop it on the lyrics box. Timed lines arrive already synced and the file's title/artist headers fill the song fields, exactly like pasting LRC text.",
+    },
+    {
+      title: "Profile glow-up: gradient Pack 2, Sparkle & Outline names, completion meter 🎨",
+      body: "Banners get a second gradient pack with three-stop gradients (plus a mid-colour picker for your own blends). Names get two new effects — Sparkle, an animated glitter clipped to your letters, and Outline, a clean hollow stroke. And Settings → My Account now shows a profile completion meter with a hint for every missing piece.",
+    },
+    {
+      title: "Staff tools: AutoMod packs, note templates, bulk reports, watchlist 🛡️",
+      body: "Server AutoMod gains one-tap preset packs (Scam & phishing, Spam classics, Slurs & harassment) that merge into your word list. Staff notes get six one-tap templates, the report queue gets checkboxes with bulk resolve/dismiss, and Ops gains a staff watchlist with live open-report counts per watched member.",
+    },
+    {
+      title: "Power Desk: Paycheck Lab, Energy Cost Lab, invoice PDFs 💸",
+      body: "Paycheck Lab turns an hourly rate and schedule into weekly, monthly and yearly take-home estimates with an overtime split. Energy Cost Lab prices any appliance from watts and hours. And Studio invoices can now be downloaded as a proper PDF with your business name on it.",
     },
   ],
 };

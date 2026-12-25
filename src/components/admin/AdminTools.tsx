@@ -24,6 +24,7 @@ import {
   type SiteSettings,
 } from "@/lib/adminTools";
 import { banUser } from "@/lib/admin";
+import { listBanAppeals, reviewBanAppeal, type BanAppealRow } from "@/lib/banAppeals";
 import { formatAge, openCountsByTarget, queueHealth, REPEAT_OFFENDER_THRESHOLD } from "@/lib/reportQueue";
 import { Toggle } from "@/components/modals/settingsUi";
 import { cn } from "@/lib/utils";
@@ -124,6 +125,31 @@ export function ReportsTab({ onModerate }: { onModerate?: (userId: string, usern
     if (await resolveReport(r.id, next, note)) setRows((rs) => (rs ?? []).filter((x) => status === "all" || x.id !== r.id).map((x) => (x.id === r.id ? { ...x, status: next } : x)));
   };
 
+  // Bulk actions (1.98.0): tick several open reports, then resolve or
+  // dismiss them in one pass through the same resolveReport RPC.
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const toggleSel = (id: number) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const bulkAct = async (next: Report["status"]) => {
+    const targets = (rows ?? []).filter((r) => selected.has(r.id) && r.status === "open");
+    if (!targets.length || bulkBusy) return;
+    setBulkBusy(true);
+    let done = 0;
+    for (const r of targets) {
+      if (await resolveReport(r.id, next, next === "resolved" ? "Bulk resolved" : "Bulk dismissed")) done++;
+    }
+    setBulkBusy(false);
+    setSelected(new Set());
+    toast(`${done} report${done === 1 ? "" : "s"} ${next === "resolved" ? "resolved" : "dismissed"}`, done ? "success" : "error");
+    await load();
+  };
+
   // group repeat reports about the same message so the busiest show first
   const counts = useMemo(() => {
     const m: Record<string, number> = {};
@@ -173,6 +199,20 @@ export function ReportsTab({ onModerate }: { onModerate?: (userId: string, usern
         </span>
         <span>Target: act within 24h{health.breached ? " — BREACHED" : health.msToBreach !== null ? ` · ${formatAge(health.msToBreach)} left` : ""}</span>
       </div>
+      {selected.size > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-accent/10 px-3 py-2 text-xs font-semibold">
+          <span>{selected.size} selected</span>
+          <button disabled={bulkBusy} onClick={() => void bulkAct("resolved")} className="rounded-full bg-ok px-3 py-1 font-bold text-white disabled:opacity-50">
+            Resolve all
+          </button>
+          <button disabled={bulkBusy} onClick={() => void bulkAct("dismissed")} className="rounded-full bg-hover px-3 py-1 font-bold disabled:opacity-50">
+            Dismiss all
+          </button>
+          <button disabled={bulkBusy} onClick={() => setSelected(new Set())} className="rounded-full px-3 py-1 text-sub hover:text-txt">
+            Clear
+          </button>
+        </div>
+      )}
       {!rows ? (
         <p className="py-6 text-center text-sub">Loading…</p>
       ) : rows.length === 0 ? (
@@ -187,6 +227,15 @@ export function ReportsTab({ onModerate }: { onModerate?: (userId: string, usern
             return (
               <div key={r.id} className="rounded-xl bg-side p-3">
                 <div className="flex items-start gap-3">
+                  {r.status === "open" && (
+                    <input
+                      type="checkbox"
+                      checked={selected.has(r.id)}
+                      onChange={() => toggleSel(r.id)}
+                      aria-label={`Select report ${r.id} for bulk actions`}
+                      className="mt-2.5 size-4 shrink-0 accent-[#5865f2]"
+                    />
+                  )}
                   {r.target_user ? <Avatar userId={r.target_user} size={36} plain /> : <span className="grid size-9 place-items-center rounded-full bg-rail">?</span>}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 text-sm">
@@ -261,6 +310,74 @@ export function ReportsTab({ onModerate }: { onModerate?: (userId: string, usern
               </div>
             );
           })}
+        </div>
+      )}
+    </>
+  );
+}
+
+/* ───────────────────────── ban appeals inbox (1.98.0) ───────────────────────── */
+export function AppealsTab() {
+  const [status, setStatus] = useState<"open" | "reviewed" | "dismissed" | "all">("open");
+  const [rows, setRows] = useState<BanAppealRow[] | null>(null);
+  const load = useCallback(async () => {
+    setRows(null);
+    setRows(await listBanAppeals(status));
+  }, [status]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const review = async (r: BanAppealRow, next: "reviewed" | "dismissed") => {
+    if (await reviewBanAppeal(r.id, next)) {
+      toast(`Appeal ${next}`, "success");
+      await load();
+    } else {
+      toast("Couldn't update that appeal", "error");
+    }
+  };
+  return (
+    <>
+      <div className="mb-3 flex items-center gap-2">
+        <div className="flex rounded-lg bg-side p-0.5 text-sm font-semibold">
+          {(["open", "reviewed", "dismissed", "all"] as const).map((s) => (
+            <button key={s} onClick={() => setStatus(s)} className={cn("rounded-md px-3 py-1 capitalize", status === s ? "bg-accent text-white" : "text-sub hover:text-txt")}>
+              {s}
+            </button>
+          ))}
+        </div>
+        <button onClick={() => void load()} className="ml-auto text-sm text-sub hover:text-txt">
+          Refresh
+        </button>
+      </div>
+      <p className="mb-3 text-xs text-faint">
+        Appeals filed from the banned screen. Marking one reviewed or dismissed does NOT unban the account — unban from Members if the appeal convinces you.
+      </p>
+      {!rows ? (
+        <p className="py-6 text-center text-sub">Loading…</p>
+      ) : rows.length === 0 ? (
+        <div className="rounded-xl bg-side py-10 text-center text-sub">No {status === "all" ? "" : `${status} `}appeals.</div>
+      ) : (
+        <div className="space-y-2">
+          {rows.map((r) => (
+            <div key={r.id} className="rounded-xl bg-side p-3">
+              <div className="flex flex-wrap items-center gap-x-2 text-sm">
+                <b>@{r.username}</b>
+                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-semibold text-sub capitalize">{r.status}</span>
+                <span className="text-xs text-faint">{when(r.created_at)}{r.handled_at ? ` · handled ${when(r.handled_at)}` : ""}</span>
+              </div>
+              <p className="mt-1.5 text-sm whitespace-pre-wrap">“{r.reason}”</p>
+              {r.status === "open" && (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  <button onClick={() => void review(r, "reviewed")} className="rounded-full bg-ok px-3 py-1 text-xs font-bold text-white hover:bg-ok/85">
+                    Mark reviewed
+                  </button>
+                  <button onClick={() => void review(r, "dismissed")} className="rounded-full bg-hover px-3 py-1 text-xs font-semibold hover:bg-white/15">
+                    Dismiss
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </>

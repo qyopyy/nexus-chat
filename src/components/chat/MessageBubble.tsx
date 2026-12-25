@@ -2,7 +2,7 @@
 
 import { Fragment, memo, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Bold, Bookmark, Check, CheckCheck, Clock, Code, Copy, Download, FileText, Flag, Forward, HardDrive, Italic, Languages, Link2, ListMusic, Lock, MessagesSquare, Pencil, Pin, Reply, SmilePlus, Sparkles, SquareCode, Strikethrough, TextQuote, Trash2, Underline } from "lucide-react";
+import { Bold, Bookmark, Check, CheckCheck, Clock, Code, Copy, Download, FileText, Flag, Forward, HardDrive, Italic, Languages, Link2, ListMusic, Lock, MessagesSquare, Pencil, Pin, Reply, SmilePlus, Sparkles, SquareCode, Star, Strikethrough, TextQuote, Trash2, Underline } from "lucide-react";
 import { copyFailedMessage } from "@/lib/hundred";
 import { openReport } from "@/lib/adminTools";
 import { usePrefs } from "@/lib/prefs";
@@ -449,6 +449,32 @@ function MessageBubbleImpl({
           onClick={() => {
             setSheet(false);
             void toggleSaveMessage(m.id);
+          }}
+        />
+      ),
+    },
+    {
+      id: "star",
+      node: (
+        <SheetItem
+          icon={<Star className="size-5" />}
+          label="Star message"
+          onClick={() => {
+            setSheet(false);
+            void import("@/lib/nightly198").then(({ loadStarred, saveStarred, toggleStar, isStarred }) => {
+              const list = loadStarred();
+              const was = isStarred(list, m.id);
+              saveStarred(
+                toggleStar(list, {
+                  messageId: m.id,
+                  conversationId: m.conversation_id,
+                  author: author?.display_name ?? author?.username ?? "Someone",
+                  preview: (displayContent || "Attachment").slice(0, 140),
+                  at: Date.now(),
+                }),
+              );
+              toast(was ? "Star removed" : "Starred — find it in the chat header", "success");
+            });
           }}
         />
       ),

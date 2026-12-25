@@ -5,7 +5,7 @@ import { useStored, uid } from "@/components/apps/pro/kit";
 import {
   BUDGET_CATEGORIES, FOCUS_PRESETS, NOTE_NAMES, addDays, bpmFromTaps, budgetStats, budgetText,
   delayText, delayTimes, fmtMoney, focusStats, formatClock, habitStats, habitsSummary,
-  invoiceCalc, invoiceText, keyInfo, keyText, lastNDays, nextTaps, remainingSeconds,
+  buildInvoicePdf, invoiceCalc, invoiceText, keyInfo, keyText, lastNDays, nextTaps, remainingSeconds,
   rolloutPlan, rolloutStats, rolloutText, todayIso, toggleHabitDay,
   type BudgetEntry, type BudgetKind, type FocusKind, type FocusSession, type Habit,
   type InvoiceInput, type KeyMode,
@@ -294,6 +294,16 @@ export function InvoiceTool() {
   });
   const set = (patch: Partial<InvoiceInput>) => setInput({ ...input, ...patch });
   const c = invoiceCalc(input);
+  const [issuer, setIssuer] = useStored("power.invoice.issuer", "");
+  const downloadPdf = async () => {
+    const bytes = await buildInvoicePdf(input, issuer.trim());
+    const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer], { type: "application/pdf" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `invoice-${input.date || "draft"}${input.client.trim() ? `-${input.client.trim().replace(/[^\w-]+/g, "-")}` : ""}.pdf`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
   return (
     <Tool id="invoice" emoji="🧾" title="Gig invoice calculator" blurb="Fee + travel, tax set-aside, deposit and your real per-hour rate — with a copy-ready invoice for the promoter.">
       <div className="grid gap-2 sm:grid-cols-2">
@@ -318,6 +328,11 @@ export function InvoiceTool() {
         ["Deposit / balance", `${fmtMoney(c.deposit)} / ${fmtMoney(c.balanceDue)}`],
       ]} />
       <p className="mt-2 text-sm text-sub">Put {fmtMoney(c.taxSetAside)} aside for tax ({c.taxPct}%) — the invoice below only shows what the client owes.</p>
+      <div className="mt-2 flex flex-wrap items-end gap-2">
+        <label className="block min-w-52 flex-1"><span className={label}>Your name / act (for the PDF)</span>
+          <input value={issuer} onChange={(e) => setIssuer(e.target.value)} placeholder="DJ name or your name…" className={field} /></label>
+        <button onClick={downloadPdf} className={btn}>Download invoice PDF</button>
+      </div>
       <ExportBox title="Invoice (copy & send)" text={invoiceText(input)} />
     </Tool>
   );
