@@ -1,0 +1,177 @@
+name: 999 Studio iOS app (.ipa)
+
+# Standalone NexusDaw.ipa (bundle hu.qyopy.daw.B44X8B76QR) — Sideloadly / AltStore.
+# Opens https://nexusproject.cc/daw/app — the standalone 999 Studio DAW
+# (drums, keys, piano roll, mixer, effects, vocal takes). Root.tsx keeps
+# the NexusDaw user agent on /daw/*.
+# Independent of Nexus / Gram / Drive / Snap / Link / Browser IPA workflows.
+# PREPARED 2026-12-25 (v1.97.0 batch): workflow files cannot ride the GitHub
+# connector push, so this file is landed via the GitHub web upload UI onto
+# .github/workflows/daw-ipa.yml — everything else it needs (mobile-daw/
+# shell, the /daw/app route + UA guard) is already on main, EXCEPT
+# mobile-daw/resources/icon-1024.png, which is a binary and must be web
+# uploaded to that path BEFORE this workflow's first run (the icon step
+# hard-fails without it).
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "999 Studio web entry URL (leave empty for production /daw/app)"
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - "mobile-daw/**"
+      - ".github/workflows/daw-ipa.yml"
+      - ".github/scripts/fix-ios-framework-ids.sh"
+  pull_request:
+    paths:
+      - "mobile-daw/**"
+      - ".github/workflows/daw-ipa.yml"
+      - ".github/scripts/fix-ios-framework-ids.sh"
+
+permissions:
+  contents: write
+
+jobs:
+  daw-ipa:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: mobile-daw
+    env:
+      DAW_URL: ${{ github.event.inputs.url || vars.DAW_URL || 'https://nexusproject.cc/daw/app' }}
+      NEXUS_URL: ${{ github.event.inputs.url || vars.DAW_URL || 'https://nexusproject.cc/daw/app' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
+
+      - name: Create iOS project
+        run: |
+          echo "999 Studio app will open: $DAW_URL"
+          npx cap add ios
+          npx cap sync ios
+          ls ios/App
+
+      - name: Icon and app settings
+        run: |
+          PLIST=ios/App/App/Info.plist
+          pb() { /usr/libexec/PlistBuddy -c "$1" "$PLIST" 2>/dev/null || true; }
+          pb "Set :CFBundleDisplayName 999 Studio"
+          pb "Add :CFBundleDisplayName string 999 Studio"
+          pb "Add :ITSAppUsesNonExemptEncryption bool false"
+          pb "Add :UIStatusBarStyle string UIStatusBarStyleLightContent"
+          pb "Add :UIViewControllerBasedStatusBarAppearance bool false"
+          pb "Add :NSMicrophoneUsageDescription string 999 Studio uses the microphone only when you record vocals onto an audio track."
+          pb "Set :NSMicrophoneUsageDescription 999 Studio uses the microphone only when you record vocals onto an audio track."
+          pb "Set :UIUserInterfaceStyle Dark"
+          pb "Add :UIUserInterfaceStyle string Dark"
+          pb "Set :CFBundleShortVersionString 1.${GITHUB_RUN_NUMBER}"
+          pb "Add :CFBundleShortVersionString string 1.${GITHUB_RUN_NUMBER}"
+          pb "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}"
+          pb "Add :CFBundleVersion string ${GITHUB_RUN_NUMBER}"
+
+          test -f resources/icon-1024.png
+          ICONSET=ios/App/App/Assets.xcassets/AppIcon.appiconset
+          mkdir -p "$ICONSET"
+          cp resources/AppIcon.Contents.json "$ICONSET/Contents.json"
+          python3 - <<'PY'
+          import json, subprocess, sys
+          from pathlib import Path
+          src = Path("resources/icon-1024.png")
+          if not src.is_file():
+              sys.exit("missing resources/icon-1024.png")
+          iconset = Path("ios/App/App/Assets.xcassets/AppIcon.appiconset")
+          # Drop Capacitor/default placeholders so only our generated icons remain
+          for old in iconset.glob("*.png"):
+              old.unlink()
+          data = json.loads((iconset / "Contents.json").read_text())
+          for img in data["images"]:
+              w, h = img["size"].split("x")
+              scale = int(img["scale"].replace("x", ""))
+              px = int(round(float(w) * scale))
+              out = iconset / img["filename"]
+              subprocess.check_call(["sips", "-z", str(px), str(px), str(src), "--out", str(out)], stdout=subprocess.DEVNULL)
+              print(out.name, px)
+          missing = [i["filename"] for i in data["images"] if not (iconset / i["filename"]).is_file()]
+          if missing:
+              sys.exit(f"icon generation incomplete: {missing}")
+          print(f"AppIcon set ready ({len(data['images'])} sizes) from {src}")
+          PY
+          # Keep www splash/icon in sync for Cap web assets
+          cp resources/icon-1024.png www/icon-512.png 2>/dev/null || true
+          ls -la ios/App/App/Assets.xcassets/AppIcon.appiconset | head -30
+
+      - name: Build (unsigned)
+        run: |
+          cd ios/App
+          # Do NOT pass PRODUCT_BUNDLE_IDENTIFIER — it stamps every framework with the
+          # same id (Sideloadly DuplicateIdentifier). Capacitor appId sets the App target.
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          # SwiftPM sometimes leaves a half-written xcframework zip and then refuses to replace it.
+          set -o pipefail
+          ok=0
+          for attempt in 1 2 3; do
+            rm -rf "$PWD/build/App.xcarchive"
+            rm -rf "$HOME/Library/Caches/org.swift.swiftpm/artifacts" || true
+            if xcodebuild $TARGET -scheme App -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' \
+              -archivePath "$PWD/build/App.xcarchive" archive \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+              MARKETING_VERSION="1.${GITHUB_RUN_NUMBER}" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+              | tail -40; then
+              ok=1
+              break
+            fi
+            echo "xcodebuild attempt ${attempt} failed"
+            sleep $((attempt * 20))
+          done
+          test "$ok" = 1
+          test -d build/App.xcarchive/Products/Applications/App.app
+
+      - name: Package IPA
+        run: |
+          cd ios/App
+          APP=build/App.xcarchive/Products/Applications/App.app
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier hu.qyopy.daw.B44X8B76QR" "$APP/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string hu.qyopy.daw.B44X8B76QR" "$APP/Info.plist"
+          # Confirm home-screen icon assets were compiled into the .app
+          if ! find "$APP" -iname '*AppIcon*' | head -5 | grep -q .; then
+            echo "::warning::No AppIcon assets found inside .app — icon may show blank on device"
+            find "$APP" -name '*.png' | head -20 || true
+          else
+            echo "AppIcon present in .app:"
+            find "$APP" -iname '*AppIcon*' | head -10
+          fi
+          bash "$GITHUB_WORKSPACE/.github/scripts/fix-ios-framework-ids.sh" "$APP"
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry ../../NexusDaw.ipa Payload
+          ls -lh ../../NexusDaw.ipa
+          unzip -l ../../NexusDaw.ipa | grep -i 'AppIcon\|Payload/App.app' | head -20
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NexusDaw-ipa
+          path: mobile-daw/NexusDaw.ipa
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="daw-ios-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" NexusDaw.ipa --repo "$GITHUB_REPOSITORY" \
+            --title "999 Studio iOS build ${GITHUB_RUN_NUMBER}" \
+            --notes "Standalone **999 Studio** IPA (bundle \`hu.qyopy.daw.B44X8B76QR\`).
+
+          Install with Sideloadly / AltStore using your Apple ID.
+          Opens: ${DAW_URL}
+
+          Separate from Nexus / Gram / Drive / Snap / Link / Browser. The studio UI updates on web deploy. Made with love by Nexus Project Team."
