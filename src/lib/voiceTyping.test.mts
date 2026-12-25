@@ -2,13 +2,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   classifyMicError,
+  dictationAvailable,
+  dictationEngine,
   isVoiceLangPref,
   mergeDictation,
   micCheckMessage,
+  nativeDeniedMessage,
+  nativePermissionGranted,
+  nativeSpeechPlugin,
+  nativeUnavailableMessage,
   otherVoiceLang,
   recognitionBlockedMessage,
   resolveVoiceLang,
   speechRecognitionSupported,
+  utteranceStep,
   voiceErrorIsFatal,
   voiceErrorMessage,
   voiceLangShort,
@@ -119,4 +126,78 @@ test("voiceErrorMessage: real reasons per code, silence for a deliberate stop", 
   assert.ok(voiceErrorIsFatal("audio-capture"));
   assert.ok(!voiceErrorIsFatal("no-speech"));
   assert.ok(!voiceErrorIsFatal("aborted"));
+});
+
+test("nativeSpeechPlugin: only a fully-shaped Capacitor plugin counts", () => {
+  const good = {
+    Capacitor: {
+      Plugins: {
+        SpeechRecognition: {
+          start: async () => ({}),
+          stop: async () => undefined,
+          checkPermissions: async () => ({ speechRecognition: "granted" }),
+          requestPermissions: async () => ({ speechRecognition: "granted" }),
+          addListener: async () => ({ remove: async () => undefined }),
+        },
+      },
+    },
+  };
+  assert.ok(nativeSpeechPlugin(good));
+  assert.equal(nativeSpeechPlugin(null), null);
+  assert.equal(nativeSpeechPlugin({}), null);
+  assert.equal(nativeSpeechPlugin({ Capacitor: { Plugins: {} } }), null);
+  assert.equal(nativeSpeechPlugin({ Capacitor: { Plugins: { SpeechRecognition: { start: async () => ({}) } } } }), null);
+});
+
+test("dictationEngine: native plugin wins, web is the fallback, none hides", () => {
+  const nativeWin = {
+    Capacitor: {
+      Plugins: {
+        SpeechRecognition: {
+          start: async () => ({}),
+          stop: async () => undefined,
+          checkPermissions: async () => ({ speechRecognition: "granted" }),
+          requestPermissions: async () => ({ speechRecognition: "granted" }),
+          addListener: async () => ({ remove: async () => undefined }),
+        },
+      },
+    },
+    webkitSpeechRecognition: class {},
+  };
+  assert.equal(dictationEngine(nativeWin), "native");
+  assert.equal(dictationEngine({ webkitSpeechRecognition: class {} }), "web");
+  assert.equal(dictationEngine({ SpeechRecognition: class {} }), "web");
+  assert.equal(dictationEngine({}), "none");
+  assert.equal(dictationEngine(null), "none");
+  assert.ok(dictationAvailable(nativeWin));
+  assert.ok(!dictationAvailable({}));
+});
+
+test("nativePermissionGranted: only the literal granted state passes", () => {
+  assert.ok(nativePermissionGranted({ speechRecognition: "granted" }));
+  assert.ok(!nativePermissionGranted({ speechRecognition: "denied" }));
+  assert.ok(!nativePermissionGranted({ speechRecognition: "prompt" }));
+  assert.ok(!nativePermissionGranted(null));
+  assert.ok(!nativePermissionGranted(undefined));
+  assert.ok(!nativePermissionGranted({}));
+});
+
+test("utteranceStep: partial growth stays live, resets commit the finished utterance", () => {
+  assert.deepEqual(utteranceStep("", "hello"), { commit: null, current: "hello" });
+  assert.deepEqual(utteranceStep("hello", "hello world"), { commit: null, current: "hello world" });
+  // Engine ended the utterance (empty next) → previous text is final.
+  assert.deepEqual(utteranceStep("hello world", ""), { commit: "hello world", current: "" });
+  // New utterance that doesn't continue the old text → old one commits.
+  const step = utteranceStep("hello world this is a long one", "something else entirely");
+  assert.equal(step.commit, "hello world this is a long one");
+  assert.equal(step.current, "something else entirely");
+  assert.deepEqual(utteranceStep("", ""), { commit: null, current: "" });
+  // Whitespace collapses.
+  assert.deepEqual(utteranceStep("  spaced   out ", "spaced out now"), { commit: null, current: "spaced out now" });
+});
+
+test("native copy: denied names the Settings switches, unavailable stays honest", () => {
+  assert.match(nativeDeniedMessage(), /Speech Recognition/);
+  assert.match(nativeDeniedMessage(), /Microphone/);
+  assert.match(nativeUnavailableMessage(), /isn't available/i);
 });

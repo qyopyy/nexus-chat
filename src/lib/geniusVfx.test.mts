@@ -34,7 +34,7 @@ test("vfx payload: default off, valid ids survive sanitize, junk degrades to off
     assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, vfx: opt.id }).vfx, opt.id, `option ${opt.id}`);
     assert.ok(isGeniusVfxId(opt.id));
   }
-  assert.equal(GENIUS_VFX_SCENES.length, 14);
+  assert.equal(GENIUS_VFX_SCENES.length, 16);
   assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, vfx: "laser-show" }).vfx, "off");
   assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, vfx: 42 }).vfx, "off");
   assert.equal(sanitizeGenius(null).vfx, "off");
@@ -47,8 +47,13 @@ test("vfx payload: default off, valid ids survive sanitize, junk degrades to off
 test("occult scenes (1.91.0): picker order is Off/Auto then the shelf, names resolve", () => {
   assert.deepEqual(
     GENIUS_VFX_OPTIONS.map((o) => o.id),
-    ["off", "auto", "inferno", "pentagram", "hellgate", "bloodmoon", "ritual", "ember", "neon", "aurora", "starfall", "glitch", "neonrain", "glyphrain", "fireflies", "lightning"],
+    ["off", "auto", "inferno", "pentagram", "hellgate", "bloodmoon", "ritual", "ember", "neon", "aurora", "starfall", "glitch", "neonrain", "glyphrain", "fireflies", "lightning", "ocean", "petals"],
   );
+  // 1.95.0 scenes resolve by name and sit in Auto's calm/rising pools.
+  assert.equal(geniusVfxName("ocean"), "Ocean");
+  assert.equal(geniusVfxName("petals"), "Petal Drift");
+  assert.ok(AUTO_POOLS.calm.includes("ocean") && AUTO_POOLS.calm.includes("petals"));
+  assert.ok(AUTO_POOLS.rising.includes("ocean"));
   assert.equal(geniusVfxName("pentagram"), "Pentagram");
   assert.equal(geniusVfxName("hellgate"), "Hellgate");
   assert.equal(geniusVfxName("bloodmoon"), "Blood Moon");

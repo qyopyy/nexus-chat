@@ -13,7 +13,7 @@ const config: CapacitorConfig = {
   appId: "hu.qyopy.drive.B44X8B76QR",
   appName: "Nexus Drive",
   webDir: "www",
-  backgroundColor: "#1e1f22",
+  backgroundColor: "#000000",
   appendUserAgent: "NexusDrive NexusApp",
   server: {
     url,
@@ -33,13 +33,13 @@ const config: CapacitorConfig = {
   },
   ios: {
     contentInset: "never",
-    backgroundColor: "#1e1f22",
+    backgroundColor: "#000000",
     allowsLinkPreview: false,
     scrollEnabled: false,
     limitsNavigationsToAppBoundDomains: false,
   },
   android: {
-    backgroundColor: "#1e1f22",
+    backgroundColor: "#000000",
     allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled: false,

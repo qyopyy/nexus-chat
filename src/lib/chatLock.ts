@@ -10,6 +10,36 @@
 
 const PIN_KEY = "nexus.chatlock.pin.v1";
 const SESSION_KEY = "nexus.chatlock.unlocked";
+const UNLOCKED_AT_KEY = "nexus.chatlock.unlockedAt";
+const AUTOLOCK_KEY = "nexus.chatlock.autolockMin";
+
+/** Pure session-expiry check (1.95.0): 0 minutes = session-only (never
+ *  expires mid-session); otherwise the unlock dies `minutes` after it
+ *  was stamped. A missing stamp counts as expired when a limit is set. */
+export function lockSessionValid(unlockedAtMs: number | null, autoLockMinutes: number, nowMs: number): boolean {
+  if (!autoLockMinutes || autoLockMinutes <= 0) return true;
+  if (unlockedAtMs === null || !Number.isFinite(unlockedAtMs)) return false;
+  return nowMs - unlockedAtMs < autoLockMinutes * 60_000;
+}
+
+/** Auto-relock delay in minutes (0 = stay unlocked for the session). */
+export function chatLockAutoLockMinutes(): number {
+  try {
+    const n = Number(localStorage.getItem(AUTOLOCK_KEY));
+    return [1, 5, 15].includes(n) ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function setChatLockAutoLockMinutes(minutes: number): void {
+  try {
+    if ([1, 5, 15].includes(minutes)) localStorage.setItem(AUTOLOCK_KEY, String(minutes));
+    else localStorage.removeItem(AUTOLOCK_KEY);
+  } catch {
+    /* private mode */
+  }
+}
 
 /** A lock PIN is 4–6 digits. */
 export function validPinFormat(pin: string): boolean {
@@ -71,15 +101,26 @@ export function clearChatLockPin(): void {
   try {
     localStorage.removeItem(PIN_KEY);
     sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(UNLOCKED_AT_KEY);
   } catch {
     /* private mode */
   }
 }
 
-/** Session-only unlock: a full app reload locks the list again. */
+/** Session unlock: a full app reload locks the list again — and with an
+ *  auto-relock delay set (1.95.0), the unlock also expires that many
+ *  minutes after it was granted. */
 export function isChatLockUnlocked(): boolean {
   try {
-    return sessionStorage.getItem(SESSION_KEY) === "1";
+    if (sessionStorage.getItem(SESSION_KEY) !== "1") return false;
+    const raw = sessionStorage.getItem(UNLOCKED_AT_KEY);
+    const at = raw === null ? null : Number(raw);
+    if (!lockSessionValid(at, chatLockAutoLockMinutes(), Date.now())) {
+      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(UNLOCKED_AT_KEY);
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
@@ -87,8 +128,13 @@ export function isChatLockUnlocked(): boolean {
 
 export function setChatLockUnlocked(v: boolean): void {
   try {
-    if (v) sessionStorage.setItem(SESSION_KEY, "1");
-    else sessionStorage.removeItem(SESSION_KEY);
+    if (v) {
+      sessionStorage.setItem(SESSION_KEY, "1");
+      sessionStorage.setItem(UNLOCKED_AT_KEY, String(Date.now()));
+    } else {
+      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(UNLOCKED_AT_KEY);
+    }
   } catch {
     /* private mode */
   }
