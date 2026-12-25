@@ -83,6 +83,15 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
     window.location.replace("/drive/app" + window.location.search);
   }, []);
 
+  // Standalone 999 Studio IPA stays on /daw/app (never the main chat shell)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!/NexusDaw/i.test(navigator.userAgent)) return;
+    const p = window.location.pathname;
+    if (p === "/daw" || p.startsWith("/daw/")) return;
+    window.location.replace("/daw/app" + window.location.search);
+  }, []);
+
   useEffect(() => {
     if (!isConfigured) return;
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -127,7 +136,7 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
 function showLanding() {
   if (typeof window === "undefined") return false;
   if (window.location.pathname !== "/") return false;
-  if (/NexusApp|NexusDesktop|Electron|BumpApp|WumpApp|LinkBioApp|NexusLink|NexusGram|NexusDrive/i.test(navigator.userAgent)) return false;
+  if (/NexusApp|NexusDesktop|Electron|BumpApp|WumpApp|LinkBioApp|NexusLink|NexusGram|NexusDrive|NexusDaw/i.test(navigator.userAgent)) return false;
   const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
   if (cap?.isNativePlatform?.()) return false;
   try {

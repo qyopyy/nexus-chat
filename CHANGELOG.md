@@ -1,5 +1,30 @@
 # Changelog
 
+## December 25, 2026 — 999 Studio: a DAW of our own (1.97.0)
+
+Requested by Martin: a BandLab-class pocket DAW as its own app — dark + red "999" theme, Nexus sign-in, projects, and a separate IPA, built in one hour with a professional core over breadth. Everything is original: no Melova name, logo, UI text or preset packs; the layout follows the genre, the sounds and presets are ours. No migration (projects and recordings are device-local), no new secrets, no new env vars, no paid services.
+
+**999 Studio — the app.** New standalone surface at `/daw/app` with its own scoped theme (`[data-daw-theme="999"]`): near-black canvas (#0A0505/#0D0708), deep red accents (#E10600 → #FF2A1F gradients), a 999 watermark motif and a "999 STUDIO" logo lockup. The protected Nexus Chat look is untouched. Credit line "Made with love by Nexus Project Team" sits on the sign-in screen, the projects home and the studio's About spot in the menu.
+
+**Nexus sign-in.** The entry is a themed sign-in using the existing Nexus Supabase auth (`supabase.auth.signInWithPassword` on the shared client) — the same accounts as Nexus Chat; an existing session goes straight in, and sign-out lives in the projects header and the studio menu.
+
+**Projects home.** "New Project" with name, BPM (slider, 40–240), key (12 roots) and scale (8: major, natural/harmonic minor, dorian, phrygian, both pentatonics, blues) and loop length (1–8 bars). Project list with open / rename / duplicate / delete, honest "stored on this device" labelling: project JSON in localStorage, recorded takes as blobs in IndexedDB (`src/lib/dawStore.ts`). First run seeds a demo project ("Midnight 999 (Demo)" — trap drums, a Chrome Pluck arp and an 808 sub line in A minor at 140 BPM) so the studio opens with content.
+
+**Studio core** (`src/lib/daw.ts` pure core + `src/lib/dawEngine.ts` Web Audio engine + `src/components/daw/`):
+- **Transport & timeline** — play/pause/stop/record, tap tempo + numeric BPM, bar.beat position readout, bar-count resize (patterns rescale safely), master volume, per-track headers (colour, mute/solo, delete), ruler seek, a red playhead, and lanes that render drum density, note blocks and clip waveforms.
+- **Pads** — 8 drums synthesized live (kick, snare, clap, hat, open hat, rim, tom, crash: oscillator pitch-drops + filtered noise, zero sample files), playable pads, and a per-drum 16-step-per-bar step sequencer with a running step highlight.
+- **Keys** — 5 original synth presets (Chrome Pluck, Glass Keys, Satin Pad, 808 Sub, Velvet Bass) built from oscillator/filter/envelope recipes; Tone/Attack/Release/Detune knobs wired into the voice; a 4-octave scrollable piano (C2–B5) with scale dots and red root keys, hold-and-slide glissando.
+- **Editor (piano roll)** — tap empty cells to add notes, drag to move, drag the right edge to stretch, per-note velocity, delete; out-of-scale rows are shaded, root rows tinted.
+- **Mixer** — per-track strips with drag faders, pan knobs, mute/solo and live post-fader level meters (per-track analysers, rAF-driven DOM updates).
+- **Effects** — per-track chain: lowpass filter sweep, waveshaper Drive, chorus (LFO delay), and sends into shared buses: dotted-8th delay synced to the project BPM and a generated-impulse convolver reverb. Toggle + amount each, saved with the project.
+- **Audio tracks + Tune** — record from the mic (getUserMedia + MediaRecorder) while the loop plays; the take lands at the bar you started, is stored in IndexedDB, and draws its real waveform on the timeline. The Tune panel is labelled honestly: polish = presence-EQ lift + chorus sheen (labelled "not pitch correction"), and each take gets a genuine ±12-semitone transpose via playbackRate.
+- **Playback engine** — lookahead scheduler (25 ms interval, 0.14 s horizon) driving drum steps, piano-roll notes and audio clips in sync at the project BPM from the pure `eventsAtStep` core; loop over the project's bars.
+- **Export** — the loop renders through an OfflineAudioContext twin of the live graph (same builders, so export matches playback) and downloads as 16-bit WAV named after the project; drums, keys and audio takes are all included.
+
+**Separate app shell.** `mobile-daw/` mirrors the Gram/Drive shells: app name "999 Studio", bundle `hu.qyopy.daw.B44X8B76QR`, start URL `https://nexusproject.cc/daw/app`, UA `NexusDaw NexusApp`, #0A0505 splash/background, dark-red offline page, and a generated icon (black, red ring, bold red 999 + STUDIO). `Root.tsx` gains the NexusDaw UA guard (outside `/daw/*` → redirect to `/daw/app`) and the landing page no longer treats the Daw shell as a web visitor. The IPA workflow (`.github/workflows/daw-ipa.yml`, mirroring drive-ipa.yml: `mobile-daw/**` triggers + manual dispatch, unsigned, publishes `daw-ios-<run>` releases with `NexusDaw.ipa`) and the binary icon **cannot ride the connector push** — both are saved at `~/workspace/daw-ipa/` for the parent agent's GitHub web upload (icon first, then the workflow — the workflow's icon step hard-fails without the icon).
+
+**Tests.** New `src/lib/daw.test.mts` (10 tests): sequencer math (step/loop durations, bar.beat), music theory (frequencies, names, scale pitch classes, snap-to-scale, transpose rates), `eventsAtStep` on the demo project incl. mute/solo audibility and loop wrap, serialization round-trip + junk sanitizing, bar-count resize, waveform peaks, and the WAV encoder (header, interleave, clamping via sample values). Full suite green — see the PR for the count.
+
 ## December 25, 2026 — Genius VFX: the flash update (1.96.0)
 
 Requested by Martin: update the Genius VFX, add flashing to the Pentagram and to more scenes, and create flashing-element scenes of their own — a flashing ghost and more. No migration (new scene ids are additive in the Genius payload sanitize list), no new secrets, no new env vars, no paid services.
