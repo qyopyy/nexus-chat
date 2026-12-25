@@ -6,6 +6,8 @@ import {
   activeLineIndex,
   activeWordIndex,
   buildGeniusLineToken,
+  buildGeniusSavePayload,
+  countSyncedLines,
   effectiveGeniusStyle,
   formatLrcTime,
   geniusFromAppearance,
@@ -17,10 +19,12 @@ import {
   nudgeLine,
   parseGeniusLineToken,
   parseLrc,
+  parseLrcDocument,
   parseManualTime,
   plainLyricsToLines,
   resyncFrom,
   sanitizeGenius,
+  setLineTime,
   shiftLyrics,
   splitLineWords,
   stampLine,
@@ -267,6 +271,86 @@ test("sanitizeGenius: empty-state payload has no showcase, claim or releases", (
   assert.equal(p.aboutSong, "");
   assert.equal(hasGeniusContent(sanitizeGenius({ showcase: [{ title: "Only Showcase" }] })), true);
   assert.equal(hasGeniusContent(EMPTY_GENIUS), false);
+});
+
+test("LRC headers: [ti:]/[ar:]/[length:] parse as metadata, never as lyric lines", () => {
+  const doc = parseLrcDocument("[ti:Everything on the Line]\n[ar:Martin]\n[length:02:37]\n[by:someone]\n[offset:250]\n[00:02.16]Yeah\n[00:35.68]I put everything on the line");
+  assert.equal(doc.meta.title, "Everything on the Line");
+  assert.equal(doc.meta.artist, "Martin");
+  assert.equal(doc.meta.lengthSec, 157);
+  assert.deepEqual(
+    doc.lines.map((l) => [l.t, l.text]),
+    [
+      [2.16, "Yeah"],
+      [35.68, "I put everything on the line"],
+    ],
+  );
+  // parseLrc agrees: headers never leak into the line list
+  assert.equal(parseLrc("[ti:X]\n[ar:Y]\n[00:01.00]only line").length, 1);
+  // a bracketed section label without a colon is a lyric line, not metadata
+  assert.deepEqual(parseLrc("[Chorus]\nplain").map((l) => l.text), ["[Chorus]", "plain"]);
+});
+
+test("LRC headers: a real 56-line file loads as exactly 56 synced lines + metadata", () => {
+  const body = Array.from({ length: 56 }, (_, i) => {
+    const t = 2 + i * 2.75;
+    const mm = String(Math.floor(t / 60)).padStart(2, "0");
+    const ss = (t % 60).toFixed(2).padStart(5, "0");
+    return `[${mm}:${ss}]line ${i + 1}`;
+  }).join("\n");
+  const doc = parseLrcDocument(`[ti:Everything on the Line]\n[ar:Martin]\n[length:02:37]\n${body}`);
+  assert.equal(doc.lines.length, 56);
+  assert.equal(countSyncedLines(doc.lines), 56);
+  assert.equal(doc.meta.title, "Everything on the Line");
+  assert.equal(doc.meta.artist, "Martin");
+  assert.equal(doc.meta.lengthSec, 157);
+  assert.equal(doc.lines[0].t, 2);
+  assert.equal(doc.lines[55].text, "line 56");
+});
+
+test("LRC export with headers re-imports identically (round-trip)", () => {
+  const lines = parseLrc("[00:02.16]Yeah\n[00:35.68]hook line\nloose tail");
+  const lrc = toLrc(lines, { title: "Everything on the Line", artist: "Martin", lengthSec: 157 });
+  assert.match(lrc, /^\[ti:Everything on the Line\]\n\[ar:Martin\]\n\[length:02:37\.00\]\n/);
+  const back = parseLrcDocument(lrc);
+  assert.deepEqual(back.lines, lines);
+  assert.equal(back.meta.title, "Everything on the Line");
+  assert.equal(back.meta.artist, "Martin");
+  assert.equal(back.meta.lengthSec, 157);
+  // no meta → no headers, exactly the old behaviour
+  assert.equal(toLrc([{ t: 5, text: "x" }]), "[00:05.00]x");
+});
+
+test("setLineTime: sets, re-sorts and CLEARS a line's time", () => {
+  const lines = parseLrc("[00:10]a\n[00:20]b\nplain");
+  const moved = setLineTime(lines, 1, 5);
+  assert.deepEqual(moved.map((l) => [l.t, l.text]), [[5, "b"], [10, "a"], [null, "plain"]]);
+  const cleared = setLineTime(lines, 0, null);
+  assert.deepEqual(cleared.map((l) => [l.t, l.text]), [[20, "b"], [null, "a"], [null, "plain"]]);
+  assert.equal(countSyncedLines(cleared), 1);
+});
+
+test("buildGeniusSavePayload: one payload carries the whole tab, incl. un-loaded lyrics text", () => {
+  const draft = sanitizeGenius({ songUrl: "https://cdn.example/s.mp3", style: "rage", frame: "gold", lines: [] });
+  // lyrics typed in the box but never "loaded" are folded in on Save, headers prefill empty fields
+  const saved = buildGeniusSavePayload(draft, "[ti:My Song]\n[ar:Me]\n[00:01.00]first\nsecond");
+  assert.equal(saved.songTitle, "My Song");
+  assert.equal(saved.songArtist, "Me");
+  assert.equal(saved.style, "rage");
+  assert.equal(saved.frame, "gold");
+  assert.equal(saved.songUrl, "https://cdn.example/s.mp3");
+  assert.deepEqual(saved.lines.map((l) => [l.t, l.text]), [[1, "first"], [null, "second"]]);
+  // an existing title is never overwritten by a header
+  const titled = buildGeniusSavePayload({ ...draft, songTitle: "Keep Me" }, "[ti:Other]\n[00:01.00]first");
+  assert.equal(titled.songTitle, "Keep Me");
+  // untouched box (exact serialization of the list) → payload is the draft, unchanged
+  const synced = sanitizeGenius({ lines: [{ t: 3, text: "hey" }], songTitle: "T" });
+  assert.deepEqual(buildGeniusSavePayload(synced, toLrc(synced.lines, { title: "T" })), synced);
+  // an emptied box never wipes the synced list
+  assert.deepEqual(buildGeniusSavePayload(synced, "   ").lines, synced.lines);
+  // plain (tagless) box text loads as unsynced lines
+  const plain = buildGeniusSavePayload(synced, "brand new\nlyrics here");
+  assert.deepEqual(plain.lines.map((l) => [l.t, l.text]), [[null, "brand new"], [null, "lyrics here"]]);
 });
 
 test("sanitizeGenius: a claim without a backing release id is dropped", () => {

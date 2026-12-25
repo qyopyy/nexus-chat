@@ -294,13 +294,60 @@ function parseLineWords(body: string): { text: string; words?: LyricWord[] } {
   return { text: clamped.map((w) => w.w).join(" "), words: clamped.length ? clamped : undefined };
 }
 
-/** Parse LRC text (one or more [mm:ss.xx] tags per line, optional <mm:ss.xx> word tags) into lyric lines. Untagged lines keep t=null. */
-export function parseLrc(text: string): LyricLine[] {
+/** Header metadata carried by an LRC file ([ti:], [ar:], [al:], [length:]). */
+export type LrcMeta = {
+  title?: string;
+  artist?: string;
+  album?: string;
+  /** Song length in seconds, from the [length:mm:ss] tag. */
+  lengthSec?: number;
+};
+
+export type LrcDocument = {
+  meta: LrcMeta;
+  lines: LyricLine[];
+};
+
+/**
+ * A whole-line LRC metadata tag: `[key:value]` where the key starts with a
+ * letter (ti, ar, al, by, length, offset, …). Timestamp tags start with a
+ * digit, so the two never collide. A bracketed word WITHOUT a colon (e.g.
+ * "[Chorus]") is not metadata and stays a lyric line.
+ */
+const LRC_META_LINE = /^\[([A-Za-z][A-Za-z0-9_-]*):([^\]]*)\]$/;
+
+function cleanMetaValue(v: string): string {
+  return v.replace(/[\[\]\r\n]+/g, " ").trim().slice(0, GENIUS_LIMITS.titleChars);
+}
+
+/**
+ * Parse LRC text into metadata + lyric lines. Header tags ([ti:], [ar:],
+ * [al:], [length:] and any other `[key:value]` line) are metadata — they
+ * are NEVER returned as lyric lines. Timestamped lines keep their times
+ * (pre-synced); untagged lines keep t=null.
+ */
+export function parseLrcDocument(text: string): LrcDocument {
+  const meta: LrcMeta = {};
   const out: LyricLine[] = [];
   for (const raw of (text ?? "").split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
     const tags = [...line.matchAll(LRC_TAG)];
+    if (!tags.length) {
+      const mm = line.match(LRC_META_LINE);
+      if (mm) {
+        const key = mm[1].toLowerCase();
+        const value = cleanMetaValue(mm[2]);
+        if (key === "ti" && value) meta.title = value;
+        else if (key === "ar" && value) meta.artist = value;
+        else if (key === "al" && value) meta.album = value;
+        else if (key === "length") {
+          const secs = parseManualTime(mm[2].trim());
+          if (secs != null) meta.lengthSec = secs;
+        }
+        continue; // every other [key:value] tag (by:, offset:, re:, …) is metadata too
+      }
+    }
     const body = line.replace(LRC_TAG, "");
     const { text: lyric, words } = parseLineWords(body);
     if (!tags.length) {
@@ -315,15 +362,20 @@ export function parseLrc(text: string): LyricLine[] {
       });
     }
   }
-  return sortLyricLines(out).slice(0, GENIUS_LIMITS.lines);
+  return { meta, lines: sortLyricLines(out).slice(0, GENIUS_LIMITS.lines) };
 }
 
-/** Format seconds as an LRC [mm:ss.xx] tag. */
+/** Parse LRC text (one or more [mm:ss.xx] tags per line, optional <mm:ss.xx> word tags) into lyric lines. Untagged lines keep t=null. Header tags are skipped, never returned as lines. */
+export function parseLrc(text: string): LyricLine[] {
+  return parseLrcDocument(text).lines;
+}
+
+/** Format seconds as an LRC [mm:ss.xx] tag. Rounds to centiseconds (0.68 * 100 is 67.99… in floats, so flooring lost a centisecond and broke LRC round-trips). */
 export function formatLrcTime(t: number): string {
-  const s = Math.max(0, t);
-  const mm = Math.floor(s / 60);
-  const ss = Math.floor(s % 60);
-  const cs = Math.floor((s - Math.floor(s)) * 100);
+  const totalCs = Math.round(Math.max(0, t) * 100);
+  const mm = Math.floor(totalCs / 6000);
+  const ss = Math.floor((totalCs % 6000) / 100);
+  const cs = totalCs % 100;
   return `[${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}.${String(cs).padStart(2, "0")}]`;
 }
 
@@ -332,18 +384,27 @@ export function formatWordTime(t: number): string {
   return `<${formatLrcTime(t).slice(1, -1)}>`;
 }
 
-/** Serialize lines back to LRC text (unsynced lines stay plain; word timings emit <…> tags when present). */
-export function toLrc(lines: LyricLine[]): string {
-  return lines
-    .map((l) => {
-      const head = l.t == null ? "" : formatLrcTime(l.t);
-      if (l.words && l.words.length) {
-        const body = l.words.map((w) => (w.t == null ? `${w.w} ` : `${formatWordTime(w.t)}${w.w} `)).join("").trimEnd();
-        return `${head}${body}`;
-      }
-      return `${head}${l.text}`;
-    })
-    .join("\n");
+/**
+ * Serialize lines back to LRC text (unsynced lines stay plain; word timings
+ * emit <…> tags when present). When `meta` carries a title/artist/length,
+ * the matching [ti:]/[ar:]/[length:] headers are emitted first, so the
+ * export re-imports through parseLrcDocument identically (headers + lines).
+ */
+export function toLrc(lines: LyricLine[], meta?: LrcMeta): string {
+  const head: string[] = [];
+  if (meta?.title) head.push(`[ti:${cleanMetaValue(meta.title)}]`);
+  if (meta?.artist) head.push(`[ar:${cleanMetaValue(meta.artist)}]`);
+  if (meta?.album) head.push(`[al:${cleanMetaValue(meta.album)}]`);
+  if (meta?.lengthSec != null && Number.isFinite(meta.lengthSec)) head.push(`[length:${formatLrcTime(meta.lengthSec).slice(1, -1)}]`);
+  const body = lines.map((l) => {
+    const tag = l.t == null ? "" : formatLrcTime(l.t);
+    if (l.words && l.words.length) {
+      const words = l.words.map((w) => (w.t == null ? `${w.w} ` : `${formatWordTime(w.t)}${w.w} `)).join("").trimEnd();
+      return `${tag}${words}`;
+    }
+    return `${tag}${l.text}`;
+  });
+  return [...head, ...body].join("\n");
 }
 
 /** Parse a hand-typed "mm:ss" (or "m:ss", "ss") editor value; null when invalid. */
@@ -384,6 +445,21 @@ export function activeLineIndex(lines: LyricLine[], timeSec: number): number {
 export function stampLine(lines: LyricLine[], index: number, timeSec: number): LyricLine[] {
   const next = lines.map((l, i) => (i === index ? { ...l, t: Math.max(0, Math.round(timeSec * 100) / 100) } : l));
   return sortLyricLines(next);
+}
+
+/**
+ * Set (or, with null, CLEAR) line `index`'s time from the editor's time
+ * field, keeping the list sorted the way playback expects. Clearing is a
+ * first-class operation — a mistyped stamp must be removable.
+ */
+export function setLineTime(lines: LyricLine[], index: number, t: number | null): LyricLine[] {
+  const next = lines.map((l, i) => (i === index ? { ...l, t: t == null ? null : Math.max(0, Math.round(t * 100) / 100) } : l));
+  return sortLyricLines(next);
+}
+
+/** How many lines carry a sync time — the "M synced" half of the counter. */
+export function countSyncedLines(lines: LyricLine[]): number {
+  return lines.reduce((n, l) => (l.t != null ? n + 1 : n), 0);
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -686,6 +762,34 @@ export function parseGeniusLineToken(input: string): GeniusLineShare | null {
 export function geniusFromAppearance(appearance: Record<string, unknown> | null | undefined): GeniusPayload {
   if (!appearance || typeof appearance !== "object") return { ...EMPTY_GENIUS };
   return sanitizeGenius((appearance as Record<string, unknown>).genius);
+}
+
+/**
+ * Assemble the ONE payload the Genius tab's Save persists — everything on
+ * the tab in a single object: attached song, title, artist, style, frame,
+ * showcase/credits/claim AND the lyrics, including lyrics the user typed
+ * into the lyrics box but never pushed through "Load into sync list".
+ *
+ * The box is the source of truth only when its text differs from the
+ * serialization of the current sync list: then it is parsed as a document
+ * (LRC headers prefill an EMPTY title/artist; timestamped lines arrive
+ * pre-synced) and replaces the list. An emptied box is NOT a delete —
+ * clearing lyrics is done line-by-line in the sync list — so a stray
+ * select-all in the box can never wipe a synced page on Save.
+ */
+export function buildGeniusSavePayload(draft: GeniusPayload, lyricsText: string): GeniusPayload {
+  const base = sanitizeGenius(draft);
+  const text = (lyricsText ?? "").trim();
+  if (!text) return base;
+  const current = toLrc(base.lines, { title: base.songTitle, artist: base.songArtist }).trim();
+  if (text === current) return base;
+  const doc = parseLrcDocument(text);
+  return sanitizeGenius({
+    ...base,
+    songTitle: base.songTitle || doc.meta.title || "",
+    songArtist: base.songArtist || doc.meta.artist || "",
+    lines: doc.lines,
+  });
 }
 
 /** True when the payload would overflow the appearance JSON budget. */

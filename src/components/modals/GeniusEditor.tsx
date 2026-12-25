@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, BadgeCheck, FileUp, Music2, Pause, PenLine, Play, Plus, Repeat, Sparkles, Timer, Trash2, X } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, BadgeCheck, FileUp, Music2, Pause, PenLine, Play, Plus, Repeat, Save, Timer, Trash2, X } from "lucide-react";
 import { selectMyBadgeIds, useApp, toast } from "@/store/app";
 import { supabase } from "@/lib/supabase";
 import { mergeProfiles } from "@/lib/data";
@@ -11,17 +11,19 @@ import {
   GENIUS_FRAMES,
   GENIUS_LIMITS,
   GENIUS_STYLES,
+  buildGeniusSavePayload,
+  countSyncedLines,
   formatLrcTime,
   geniusFromAppearance,
   geniusPayloadTooBig,
   isGeniusSongFile,
   activeLineIndex,
   nudgeLine,
-  parseLrc,
+  parseLrcDocument,
   parseManualTime,
-  plainLyricsToLines,
   resyncFrom,
   sanitizeGenius,
+  setLineTime,
   shiftLyrics,
   splitLineWords,
   stampLine,
@@ -41,6 +43,10 @@ import { cn } from "@/lib/utils";
 const Label = ({ children }: { children: React.ReactNode }) => (
   <div className="mb-2 text-xs font-bold tracking-wide text-sub uppercase">{children}</div>
 );
+
+/** Device-local backup of unsaved Genius edits (per user), so switching
+ *  Settings sections or closing Settings never silently drops work. */
+const geniusDraftKey = (userId: string) => `nexus.geniusDraft.v1:${userId}`;
 
 /**
  * Genius + profile extras editor (1.48.0) — lives in Settings → My Account
@@ -63,7 +69,9 @@ export default function GeniusEditor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.id]);
   const [draft, setDraft] = useState<GeniusPayload>(initial);
-  const [lyricsText, setLyricsText] = useState(() => toLrc(initial.lines));
+  const [lyricsText, setLyricsText] = useState(() => toLrc(initial.lines, { title: initial.songTitle, artist: initial.songArtist }));
+  const [savedJson, setSavedJson] = useState(() => JSON.stringify(initial));
+  const [hydrated, setHydrated] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -85,14 +93,100 @@ export default function GeniusEditor() {
   const sliderPrev = useRef(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const savedJsonRef = useRef(savedJson);
+  savedJsonRef.current = savedJson;
+  const nowRef = useRef(0);
+  const hydratedFor = useRef<string | null>(null);
+  const meId = me?.id ?? null;
+
+  // One-time hydration per user: adopt the profile payload when it lands
+  // after mount, and restore device-local unsaved edits saved against the
+  // same baseline (Settings unmounts this editor on section switches —
+  // without this, every unsaved lyric/stamp silently vanished).
+  useEffect(() => {
+    if (!me || hydratedFor.current === me.id) return;
+    hydratedFor.current = me.id;
+    const fromProfile = geniusFromAppearance(me.appearance);
+    const local = (useAppearance.getState() as unknown as { genius?: unknown }).genius;
+    const base = fromProfile.songUrl || fromProfile.lines.length || fromProfile.statusSong ? fromProfile : local ? sanitizeGenius(local) : fromProfile;
+    const baseJson = JSON.stringify(base);
+    let restored = false;
+    try {
+      const raw = localStorage.getItem(geniusDraftKey(me.id));
+      if (raw) {
+        const stored = JSON.parse(raw) as { draft?: unknown; lyricsText?: unknown; savedJson?: unknown };
+        if (stored && stored.savedJson === baseJson && stored.draft) {
+          const d = sanitizeGenius(stored.draft);
+          const lt = typeof stored.lyricsText === "string" ? stored.lyricsText : toLrc(d.lines, { title: d.songTitle, artist: d.songArtist });
+          if (JSON.stringify(d) !== baseJson || lt.trim() !== toLrc(d.lines, { title: d.songTitle, artist: d.songArtist }).trim()) {
+            setDraft(d);
+            setLyricsText(lt);
+            restored = true;
+          }
+        }
+      }
+    } catch { /* storage unavailable — session-only editing */ }
+    if (!restored) {
+      // Untouched since mount (draft still equals the baseline it was
+      // seeded with): adopt the real profile payload — it may have landed
+      // after the editor first rendered.
+      const untouched = JSON.stringify(sanitizeGenius(draftRef.current)) === savedJsonRef.current;
+      if (untouched) {
+        setDraft(base);
+        setLyricsText(toLrc(base.lines, { title: base.songTitle, artist: base.songArtist }));
+      }
+    }
+    setSavedJson(baseJson);
+    setHydrated(true);
+    if (restored) toast("Restored your unsaved Genius edits — press Save to publish them", "success");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me]);
+
+  // Keep the device-local backup current (only after hydration, so the
+  // pre-hydration empty state can never overwrite a stored draft).
+  useEffect(() => {
+    if (!hydrated || !meId) return;
+    try {
+      localStorage.setItem(geniusDraftKey(meId), JSON.stringify({ draft, lyricsText, savedJson }));
+    } catch { /* best-effort */ }
+  }, [hydrated, meId, draft, lyricsText, savedJson]);
+
+  // Dirty = the tab holds anything Save would change: the payload differs
+  // from the last-saved snapshot, or the lyrics box holds un-loaded text.
+  const dirty = useMemo(() => {
+    if (!hydrated) return false;
+    const lyricsPending = lyricsText.trim() !== "" && lyricsText.trim() !== toLrc(draft.lines, { title: draft.songTitle, artist: draft.songArtist }).trim();
+    return lyricsPending || JSON.stringify(sanitizeGenius(draft)) !== savedJson;
+  }, [hydrated, draft, lyricsText, savedJson]);
+
+  // Stable line-writer: keeps the lyrics box a faithful LRC serialization
+  // of the sync list (headers included), so Save can tell "box untouched"
+  // apart from "box holds un-loaded edits".
+  const setLines = useCallback((lines: LyricLine[]) => {
+    const d = draftRef.current;
+    setDraft({ ...d, lines });
+    setLyricsText(toLrc(lines, { title: d.songTitle, artist: d.songArtist }));
+  }, []);
+  const getNow = useCallback(() => nowRef.current, []);
+
+  /** Enter word-sync for a line, splitting it into word chips if needed. */
+  const pickWordLine = useCallback(
+    (i: number) => {
+      setWordLineIdx(i);
+      const l = draftRef.current.lines[i];
+      if (l && (!l.words || !l.words.length)) {
+        setLines(draftRef.current.lines.map((x, j) => (j === i ? { ...x, words: splitLineWords(x.text) } : x)));
+      }
+    },
+    [setLines],
+  );
+
   if (!me) return null;
 
   const myBadges = myBadgeIds.map((id) => catalog[id]).filter(Boolean);
   const set = (patch: Partial<GeniusPayload>) => setDraft((d) => ({ ...d, ...patch }));
-  const setLines = (lines: LyricLine[]) => {
-    setDraft((d) => ({ ...d, lines }));
-    setLyricsText(toLrc(lines));
-  };
 
   const uploadSong = async (file: File) => {
     const check = isGeniusSongFile(file.name, file.size);
@@ -105,7 +199,7 @@ export default function GeniusEditor() {
       if (error) throw error;
       const { data } = supabase.storage.from("avatars").getPublicUrl(path);
       set({ songUrl: data.publicUrl, songTitle: draft.songTitle || file.name.replace(/\.[^.]+$/, "") });
-      toast("Song attached — now save your Genius page", "success");
+      toast("Song attached — press Save Genius page at the bottom of this tab to publish it", "success");
     } catch (e) {
       toast(`Couldn't upload that song: ${e instanceof Error ? e.message : "unknown error"}`, "error");
     } finally {
@@ -114,9 +208,20 @@ export default function GeniusEditor() {
   };
 
   const loadLyrics = () => {
-    const hasTags = /\[\d{1,3}:\d{2}/.test(lyricsText);
-    setLines(hasTags ? parseLrc(lyricsText) : plainLyricsToLines(lyricsText));
-    toast(hasTags ? "LRC imported — times are synced" : "Lyrics loaded — tap Sync while the song plays to stamp each line", "success");
+    const doc = parseLrcDocument(lyricsText);
+    setLines(doc.lines);
+    // LRC headers prefill the song fields — but never overwrite typed ones.
+    const patch: Partial<GeniusPayload> = {};
+    if (doc.meta.title && !draftRef.current.songTitle) patch.songTitle = doc.meta.title;
+    if (doc.meta.artist && !draftRef.current.songArtist) patch.songArtist = doc.meta.artist;
+    if (patch.songTitle || patch.songArtist) set(patch);
+    const synced = countSyncedLines(doc.lines);
+    toast(
+      synced > 0
+        ? `LRC imported — ${doc.lines.length} lines, ${synced} already synced${patch.songTitle || patch.songArtist ? "; title/artist filled from the file" : ""}`
+        : "Lyrics loaded — play the song and stamp each line as it starts",
+      "success",
+    );
   };
 
   const syncNext = () => {
@@ -132,6 +237,7 @@ export default function GeniusEditor() {
 
   const onPreviewTime = (e: React.SyntheticEvent<HTMLAudioElement>) => {
     const el = e.currentTarget;
+    nowRef.current = el.currentTime;
     setNow(el.currentTime);
     if (loopIdx != null) {
       const loopLine = draft.lines[loopIdx];
@@ -140,15 +246,6 @@ export default function GeniusEditor() {
         el.currentTime = loopLine.t;
         setNow(loopLine.t);
       }
-    }
-  };
-
-  /** Enter word-sync for a line, splitting it into word chips if needed. */
-  const pickWordLine = (i: number) => {
-    setWordLineIdx(i);
-    const l = draft.lines[i];
-    if (l && (!l.words || !l.words.length)) {
-      setLines(draft.lines.map((x, j) => (j === i ? { ...x, words: splitLineWords(x.text) } : x)));
     }
   };
 
@@ -162,7 +259,10 @@ export default function GeniusEditor() {
   };
 
   const save = async () => {
-    const payload = sanitizeGenius(draft);
+    // ONE save for the whole tab: buildGeniusSavePayload folds in the
+    // lyrics box too (even if "Load into sync list" was never pressed),
+    // alongside the song, title, artist, style, frame and everything else.
+    const payload = buildGeniusSavePayload(draftRef.current, lyricsText);
     if (geniusPayloadTooBig(payload)) {
       return toast("That's too much lyric data — trim the lyrics a little and save again.", "error");
     }
@@ -178,7 +278,9 @@ export default function GeniusEditor() {
       if (error) throw error;
       mergeProfiles([{ ...me, appearance: nextAppearance as Record<string, unknown> }]);
       setDraft(payload);
-      toast("Genius page saved", "success");
+      setLyricsText(toLrc(payload.lines, { title: payload.songTitle, artist: payload.songArtist }));
+      setSavedJson(JSON.stringify(payload));
+      toast("Genius page saved — song, lyrics, sync, style & frame are live on your profile", "success");
     } catch (e) {
       toast(`Couldn't save: ${e instanceof Error ? e.message : "unknown error"}`, "error");
     } finally {
@@ -236,7 +338,7 @@ export default function GeniusEditor() {
       if (error) throw error;
       const { data } = supabase.storage.from("avatars").getPublicUrl(path);
       patchShowcase(id, kind === "audio" ? { audioUrl: data.publicUrl } : { coverUrl: data.publicUrl });
-      toast("Attached — remember to save your Genius page", "success");
+      toast("Attached — press Save Genius page at the bottom of this tab to publish it", "success");
     } catch (e) {
       toast(`Couldn't upload: ${e instanceof Error ? e.message : "unknown error"}`, "error");
     } finally {
@@ -337,6 +439,7 @@ export default function GeniusEditor() {
                   const t = Number(e.target.value);
                   const el = audioRef.current;
                   if (el) el.currentTime = t;
+                  nowRef.current = t;
                   setNow(t);
                 }}
                 className="mt-2 w-full accent-white"
@@ -373,13 +476,14 @@ export default function GeniusEditor() {
           value={lyricsText}
           onChange={(e) => setLyricsText(e.target.value)}
           rows={6}
-          placeholder={"Paste plain lyrics (one line per line) or LRC like:\n[00:12.50]first line"}
+          placeholder={"Paste plain lyrics (one line per line) or a full LRC file:\n[ti:Song title]\n[ar:Artist]\n[00:12.50]first line"}
           aria-label="Lyrics text"
           className="w-full rounded-xl bg-rail p-3 font-mono text-[13px] outline-none ring-accent/60 focus:ring-2"
         />
-        <div className="mt-1.5 flex items-center gap-2">
+        <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <button type="button" onClick={loadLyrics} className="rounded-md bg-hover px-2.5 py-1.5 text-xs font-semibold hover:bg-active">Load into sync list</button>
-          <span className="text-[11px] text-sub">{draft.lines.length} lines · {draft.lines.filter((l) => l.t != null).length} synced</span>
+          <span className="text-[11px] text-sub">{draft.lines.length} lines · {countSyncedLines(draft.lines)} synced</span>
+          <span className="text-[11px] text-sub">LRC headers fill the title/artist; timed lines arrive already synced. Anything in this box is included when you press Save, even without loading it first.</span>
         </div>
         {draft.lines.length > 0 && (
           <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-rail p-2">
@@ -440,57 +544,10 @@ export default function GeniusEditor() {
           </div>
         )}
         {draft.lines.length > 0 && (
-          <div className="mt-2 max-h-56 space-y-1 overflow-y-auto pr-1">
-            {draft.lines.map((l, i) => (
-              <div key={i} className={cn("rounded-lg p-1", wordMode && wordLineIdx === i && "bg-accent/10")}>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <input
-                    defaultValue={l.t == null ? "" : formatLrcTime(l.t).slice(1, -1)}
-                    key={String(l.t)}
-                    placeholder="mm:ss"
-                    aria-label={`Time for line ${i + 1}`}
-                    onBlur={(e) => {
-                      const t = parseManualTime(e.target.value);
-                      if (e.target.value.trim() === "") return;
-                      if (t == null) return toast("Use mm:ss (e.g. 1:05)", "error");
-                      setLines(draft.lines.map((x, j) => (j === i ? { ...x, t } : x)));
-                    }}
-                    className="w-[4.5rem] shrink-0 rounded-md bg-rail px-2 py-1.5 font-mono text-xs outline-none ring-accent/60 focus:ring-2"
-                  />
-                  <input
-                    value={l.text}
-                    onChange={(e) => setLines(draft.lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
-                    aria-label={`Lyric line ${i + 1}`}
-                    className="min-w-0 flex-1 rounded-md bg-rail px-2 py-1.5 text-sm outline-none ring-accent/60 focus:ring-2"
-                  />
-                  <button type="button" title="Stamp with the current playback time" onClick={() => setLines(stampLine(draft.lines, i, now))} className="shrink-0 rounded-md bg-black/40 px-2 py-1.5 text-xs hover:bg-black/60">
-                    <Timer className="size-3.5" />
-                  </button>
-                  <button type="button" title="Nudge 0.1s earlier" onClick={() => setLines(nudgeLine(draft.lines, i, -0.1))} className="shrink-0 rounded-md bg-black/40 px-1.5 py-1.5 text-[11px] font-semibold hover:bg-black/60">−0.1</button>
-                  <button type="button" title="Nudge 0.1s later" onClick={() => setLines(nudgeLine(draft.lines, i, 0.1))} className="shrink-0 rounded-md bg-black/40 px-1.5 py-1.5 text-[11px] font-semibold hover:bg-black/60">+0.1</button>
-                  <button type="button" title="Set this line to the current time and shift every line after it by the same amount" onClick={() => setLines(resyncFrom(draft.lines, i, now))} className="shrink-0 rounded-md bg-black/40 px-2 py-1.5 text-[11px] font-semibold hover:bg-black/60">
-                    Resync from here
-                  </button>
-                  {wordMode && (
-                    <button type="button" title="Word-sync this line" onClick={() => pickWordLine(i)} className={cn("shrink-0 rounded-md px-2 py-1.5 text-[11px] font-semibold", wordLineIdx === i ? "bg-accent text-white" : "bg-black/40 hover:bg-black/60")}>
-                      Words
-                    </button>
-                  )}
-                  <button type="button" title="Delete line" onClick={() => setLines(draft.lines.filter((_, j) => j !== i))} className="shrink-0 rounded-md bg-black/40 px-2 py-1.5 text-xs hover:bg-black/60">
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
-                <input
-                  value={l.alt ?? ""}
-                  onChange={(e) => setLines(draft.lines.map((x, j) => (j === i ? { ...x, alt: e.target.value || undefined } : x)))}
-                  placeholder="Translation / alt line (optional)"
-                  aria-label={`Translation for line ${i + 1}`}
-                  maxLength={200}
-                  className="mt-1 ml-[5.25rem] w-[calc(100%-5.25rem)] rounded-md bg-rail px-2 py-1 text-xs italic outline-none ring-accent/60 placeholder:not-italic focus:ring-2"
-                />
-              </div>
-            ))}
-          </div>
+          <>
+            <SyncList lines={draft.lines} wordMode={wordMode} wordLineIdx={wordLineIdx} onLines={setLines} onPickWordLine={pickWordLine} getNow={getNow} />
+            <p className="mt-1 text-[11px] text-sub">Tap the timer to stamp a line at the current playback time. Empty a line&apos;s time field to clear its sync.</p>
+          </>
         )}
       </div>
 
@@ -766,12 +823,154 @@ export default function GeniusEditor() {
         </div>
       </div>
 
-      <button type="button" disabled={saving} onClick={() => void save()} className="flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-bold text-white hover:bg-accent-2 disabled:opacity-50">
-        <Sparkles className="size-4" /> {saving ? "Saving…" : "Save Genius page"}
-      </button>
-      <p className="flex items-center gap-1 text-[11px] text-sub">
-        <Music2 className="size-3.5" /> Your Genius page shows on your profile with the song, synced lyrics and the style above.
-      </p>
+      {/* THE one Save for the whole tab — sticky at the bottom of the
+          Settings scroll view (safe-area padded) so it is always reachable
+          on mobile and desktop alike, wherever you are in this long tab.
+          It persists the song, title, artist, lyrics + sync times, lyric
+          style, frame and every other field above in a single write. */}
+      <div className="sticky bottom-0 z-20 -mx-4 border-t border-line bg-chat/95 px-4 pt-2 pb-safe-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:px-3 sm:pb-3">
+        <div className="flex items-center gap-2.5">
+          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dirty ? "bg-amber-400" : "bg-emerald-400")} />
+          <span className="min-w-0 flex-1 text-xs text-sub">
+            {saving
+              ? "Saving everything on this tab…"
+              : dirty
+                ? "Unsaved changes — song, lyrics, sync times, style & frame all save together."
+                : "All changes saved — your profile shows the song, the synced animated lyrics and the style above."}
+          </span>
+          <button
+            type="button"
+            disabled={!dirty || saving}
+            onClick={() => void save()}
+            className="flex shrink-0 touch-manipulation items-center gap-1.5 rounded-lg bg-accent px-4 py-2.5 text-sm font-bold text-white hover:bg-accent-2 disabled:opacity-40"
+          >
+            <Save className="size-4" /> {saving ? "Saving…" : "Save Genius page"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── sync list ──────────────────────────────────────────────────────── */
+
+type SyncListProps = {
+  lines: LyricLine[];
+  wordMode: boolean;
+  wordLineIdx: number | null;
+  onLines: (lines: LyricLine[]) => void;
+  onPickWordLine: (i: number) => void;
+  getNow: () => number;
+};
+
+/**
+ * The tap-to-sync list, memoized: the preview player's clock re-renders
+ * the editor several times a second while the song plays, and re-rendering
+ * ~120 rows with it made taps and typing in the list janky on phones (and
+ * could drop focus mid-edit). The list now only re-renders when the lines
+ * themselves change; the stamp buttons read the live playback time through
+ * getNow() instead of a re-rendered prop.
+ */
+const SyncList = memo(function SyncList({ lines, wordMode, wordLineIdx, onLines, onPickWordLine, getNow }: SyncListProps) {
+  return (
+    <div className="mt-2 max-h-56 space-y-1 overflow-y-auto pr-1">
+      {lines.map((l, i) => (
+        <SyncRow key={i} line={l} index={i} lines={lines} wordMode={wordMode} wordTarget={wordLineIdx === i} onLines={onLines} onPickWordLine={onPickWordLine} getNow={getNow} />
+      ))}
+    </div>
+  );
+});
+
+function SyncRow({
+  line: l,
+  index: i,
+  lines,
+  wordMode,
+  wordTarget,
+  onLines,
+  onPickWordLine,
+  getNow,
+}: {
+  line: LyricLine;
+  index: number;
+  lines: LyricLine[];
+  wordMode: boolean;
+  wordTarget: boolean;
+  onLines: (lines: LyricLine[]) => void;
+  onPickWordLine: (i: number) => void;
+  getNow: () => number;
+}) {
+  // The time field is locally editable text: it mirrors the line's stamp
+  // when that changes from outside (stamp/nudge/resync), commits on blur or
+  // Enter, and — new — an emptied field CLEARS the line's sync time.
+  const [timeText, setTimeText] = useState(() => (l.t == null ? "" : formatLrcTime(l.t).slice(1, -1)));
+  const stampedRef = useRef(l.t);
+  useEffect(() => {
+    if (l.t !== stampedRef.current) {
+      stampedRef.current = l.t;
+      setTimeText(l.t == null ? "" : formatLrcTime(l.t).slice(1, -1));
+    }
+  }, [l.t]);
+  const commitTime = () => {
+    const v = timeText.trim();
+    if (v === "") {
+      if (l.t != null) onLines(setLineTime(lines, i, null));
+      return;
+    }
+    const t = parseManualTime(v);
+    if (t == null) {
+      toast("Use mm:ss (e.g. 1:05) — or empty the field to clear the sync", "error");
+      setTimeText(l.t == null ? "" : formatLrcTime(l.t).slice(1, -1));
+      return;
+    }
+    if (t !== l.t) onLines(setLineTime(lines, i, t));
+  };
+  return (
+    <div className={cn("rounded-lg p-1", wordMode && wordTarget && "bg-accent/10")}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <input
+          value={timeText}
+          onChange={(e) => setTimeText(e.target.value)}
+          onBlur={commitTime}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+          }}
+          placeholder="mm:ss"
+          aria-label={`Time for line ${i + 1}`}
+          title="Line start time — empty the field and tap away to clear the sync"
+          className="w-[4.5rem] shrink-0 rounded-md bg-rail px-2 py-2 font-mono text-xs outline-none ring-accent/60 focus:ring-2"
+        />
+        <input
+          value={l.text}
+          onChange={(e) => onLines(lines.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))}
+          aria-label={`Lyric line ${i + 1}`}
+          className="min-w-0 flex-1 rounded-md bg-rail px-2 py-2 text-sm outline-none ring-accent/60 focus:ring-2"
+        />
+        <button type="button" title="Stamp with the current playback time" aria-label={`Stamp line ${i + 1} at the current playback time`} onClick={() => onLines(stampLine(lines, i, getNow()))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2.5 py-2 text-xs hover:bg-black/60">
+          <Timer className="size-4" />
+        </button>
+        <button type="button" title="Nudge 0.1s earlier" onClick={() => onLines(nudgeLine(lines, i, -0.1))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-[11px] font-semibold hover:bg-black/60">−0.1</button>
+        <button type="button" title="Nudge 0.1s later" onClick={() => onLines(nudgeLine(lines, i, 0.1))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-[11px] font-semibold hover:bg-black/60">+0.1</button>
+        <button type="button" title="Set this line to the current time and shift every line after it by the same amount" onClick={() => onLines(resyncFrom(lines, i, getNow()))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-[11px] font-semibold hover:bg-black/60">
+          Resync from here
+        </button>
+        {wordMode && (
+          <button type="button" title="Word-sync this line" onClick={() => onPickWordLine(i)} className={cn("shrink-0 touch-manipulation rounded-md px-2 py-2 text-[11px] font-semibold", wordTarget ? "bg-accent text-white" : "bg-black/40 hover:bg-black/60")}>
+            Words
+          </button>
+        )}
+        <button type="button" title="Delete line" onClick={() => onLines(lines.filter((_, j) => j !== i))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-xs hover:bg-black/60">
+          <Trash2 className="size-4" />
+        </button>
+      </div>
+      <input
+        value={l.alt ?? ""}
+        onChange={(e) => onLines(lines.map((x, j) => (j === i ? { ...x, alt: e.target.value || undefined } : x)))}
+        placeholder="Translation / alt line (optional)"
+        aria-label={`Translation for line ${i + 1}`}
+        maxLength={200}
+        className="mt-1 ml-[5.25rem] w-[calc(100%-5.25rem)] rounded-md bg-rail px-2 py-1 text-xs italic outline-none ring-accent/60 placeholder:not-italic focus:ring-2"
+      />
     </div>
   );
 }
