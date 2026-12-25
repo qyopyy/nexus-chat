@@ -7,6 +7,7 @@ import {
   applyIssue,
   checkText,
   countSyllables,
+  dailyGoalProgress,
   diffWords,
   isRewriteMode,
   loadWriteHistory,
@@ -191,4 +192,21 @@ test("templates are complete, professional starters", () => {
   }
   const meeting = WRITE_TEMPLATES.find((t) => t.id === "meeting-request");
   assert.ok(meeting?.subject && templateText(meeting).startsWith("Subject:"));
+});
+
+test("daily word goal counts only today's polished words (1.95.0)", () => {
+  const now = new Date("2026-12-25T15:00:00").getTime();
+  const today = new Date("2026-12-25T09:00:00").getTime();
+  const yesterday = new Date("2026-12-24T23:00:00").getTime();
+  const list = [
+    { at: today, mode: "fix", result: "one two three four" },
+    { at: today, mode: "fix", result: "five six" },
+    { at: yesterday, mode: "fix", result: "old words that should not count at all" },
+  ];
+  const p = dailyGoalProgress(list, 10, now);
+  assert.equal(p.written, 6);
+  assert.equal(p.pct, 60);
+  assert.equal(p.reached, false);
+  assert.equal(dailyGoalProgress(list, 6, now).reached, true);
+  assert.equal(dailyGoalProgress([], 500, now).written, 0);
 });

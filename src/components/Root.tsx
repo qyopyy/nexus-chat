@@ -72,6 +72,17 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
     window.location.replace("/gram/app" + window.location.search);
   }, []);
 
+  // Standalone Nexus Drive IPA stays on /drive/app (never the main chat
+  // shell) — 1.95.0: this guard was missing entirely, so the Drive shell
+  // could wander into full Nexus Chat and never be pulled back.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!/NexusDrive/i.test(navigator.userAgent)) return;
+    const p = window.location.pathname;
+    if (p === "/drive" || p.startsWith("/drive/")) return;
+    window.location.replace("/drive/app" + window.location.search);
+  }, []);
+
   useEffect(() => {
     if (!isConfigured) return;
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -116,7 +127,7 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
 function showLanding() {
   if (typeof window === "undefined") return false;
   if (window.location.pathname !== "/") return false;
-  if (/NexusApp|NexusDesktop|Electron|BumpApp|WumpApp|LinkBioApp|NexusLink/i.test(navigator.userAgent)) return false;
+  if (/NexusApp|NexusDesktop|Electron|BumpApp|WumpApp|LinkBioApp|NexusLink|NexusGram|NexusDrive/i.test(navigator.userAgent)) return false;
   const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
   if (cap?.isNativePlatform?.()) return false;
   try {

@@ -1165,6 +1165,105 @@ function createLightning(q: number): SceneDraw {
   };
 }
 
+/* ── Ocean (1.95.0) ───────────────────────────────────────────────── */
+
+function createOcean(q: number): SceneDraw {
+  const rand = mulberry32(90210);
+  const foam = Array.from({ length: Math.round(38 * q) }, () => ({
+    x: rand(),
+    y: 0.35 + rand() * 0.6,
+    r: 2.5 + rand() * 6,
+    phase: rand() * Math.PI * 2,
+    drift: 0.006 + rand() * 0.014,
+  }));
+  const sprite = glowSprite(140, 220, 255);
+  const layers = [
+    { base: 0.52, amp: 0.028, speed: 0.5, color: "rgba(16,68,120,0.55)" },
+    { base: 0.62, amp: 0.034, speed: 0.8, color: "rgba(13,90,150,0.6)" },
+    { base: 0.73, amp: 0.04, speed: 1.15, color: "rgba(10,116,182,0.65)" },
+    { base: 0.85, amp: 0.046, speed: 1.6, color: "rgba(14,150,210,0.7)" },
+  ];
+  return (f) => {
+    const { ctx, w, h, sig, dt, t } = f;
+    fillBg(ctx, w, h, "#020a18", "#03182e");
+    layers.forEach((L, li) => {
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      const swell = 1 + sig.bass * 0.9 + sig.beatPulse * 0.35;
+      for (let x = 0; x <= w; x += 8) {
+        const p = x / w;
+        const y = (L.base + Math.sin(p * 5.2 + t * L.speed + li * 1.7) * L.amp * swell + Math.sin(p * 11 + t * L.speed * 1.6) * L.amp * 0.35) * h;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fillStyle = L.color;
+      ctx.fill();
+    });
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const p of foam) {
+      p.x += p.drift * dt * (0.6 + sig.energy * 0.8);
+      if (p.x > 1.03) p.x = -0.02;
+      const bob = Math.sin(t * 1.3 + p.phase) * 0.012;
+      const a = 0.16 + 0.3 * Math.max(0, Math.sin(t * 0.9 + p.phase * 3)) + sig.beatPulse * 0.3;
+      ctx.globalAlpha = Math.min(0.85, a);
+      const size = p.r * (1 + sig.beatPulse * 0.3);
+      ctx.drawImage(sprite, p.x * w - size, (p.y + bob) * h - size, size * 2, size * 2);
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  };
+}
+
+/* ── Petal Drift (1.95.0) ─────────────────────────────────────────── */
+
+function createPetals(q: number): SceneDraw {
+  const rand = mulberry32(4242);
+  const petals = Array.from({ length: Math.round(42 * q) }, () => ({
+    x: rand(),
+    y: rand(),
+    size: 5 + rand() * 9,
+    fall: 0.018 + rand() * 0.03,
+    sway: 0.5 + rand() * 1.1,
+    phase: rand() * Math.PI * 2,
+    rot: rand() * Math.PI * 2,
+    rotSpeed: (rand() - 0.5) * 1.6,
+    shade: rand(),
+  }));
+  return (f) => {
+    const { ctx, w, h, sig, dt, t } = f;
+    fillBg(ctx, w, h, "#12060f", "#1f0a1c");
+    for (const p of petals) {
+      p.y += p.fall * dt * (0.7 + sig.energy * 0.7);
+      p.x += Math.sin(t * p.sway + p.phase) * 0.0009;
+      p.rot += p.rotSpeed * dt;
+      if (p.y > 1.05) {
+        p.y = -0.04;
+        p.x = Math.random();
+      }
+      if (p.x < -0.04) p.x = 1.03;
+      if (p.x > 1.04) p.x = -0.03;
+      const x = p.x * w;
+      const y = p.y * h;
+      const squish = 0.45 + 0.55 * Math.abs(Math.sin(p.rot));
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.sin(p.rot) * 0.9);
+      ctx.scale(1, squish);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.size, p.size * 0.62, 0, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255,${150 + Math.round(p.shade * 40)},${180 + Math.round(p.shade * 30)},${0.5 + sig.beatPulse * 0.18})`;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(-p.size * 0.25, -p.size * 0.18, p.size * 0.4, p.size * 0.22, 0, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255,230,240,${0.35 + sig.energy * 0.15})`;
+      ctx.fill();
+      ctx.restore();
+    }
+  };
+}
+
 /* ── component ──────────────────────────────────────────────────────── */
 
 const SCENE_FACTORIES: Record<GeniusVfxSceneId, (q: number) => SceneDraw> = {
@@ -1182,6 +1281,8 @@ const SCENE_FACTORIES: Record<GeniusVfxSceneId, (q: number) => SceneDraw> = {
   glyphrain: createGlyphRain,
   fireflies: createFireflies,
   lightning: createLightning,
+  ocean: createOcean,
+  petals: createPetals,
 };
 
 export type GeniusVfxProps = {

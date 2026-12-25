@@ -169,7 +169,9 @@ export type GeniusVfxSceneId =
   | "neonrain"
   | "glyphrain"
   | "fireflies"
-  | "lightning";
+  | "lightning"
+  | "ocean"
+  | "petals";
 
 /** What the owner picks: a fixed scene, "auto" (analysis directs), or "off". */
 export type GeniusVfxId = "off" | "auto" | GeniusVfxSceneId;
@@ -191,6 +193,8 @@ export const GENIUS_VFX_SCENES: GeniusVfxScene[] = [
   { id: "glyphrain", name: "Glyph Rain", blurb: "Columns of original falling glyphs — drawn for Nexus, no borrowed alphabet — brightening as the treble climbs and surging on the drops." },
   { id: "fireflies", name: "Fireflies", blurb: "Slow green-gold fireflies wander and blink over a deep night green. The calmest scene; beats make them glow a little bolder." },
   { id: "lightning", name: "Lightning Storm", blurb: "A storm sky over a black horizon: clouds breathe with the bass and forked lightning cracks on the heavy hits." },
+  { id: "ocean", name: "Ocean", blurb: "Layered deep-blue waves rolling under the lyrics, swelling with the bass; foam sparkles brighten on the beats." },
+  { id: "petals", name: "Petal Drift", blurb: "Soft pink petals turning and drifting down through a dark plum dusk. The gentle one — the fall quickens a touch as the energy rises." },
 ];
 
 /** The full picker list for the editor: Off, Auto, then the scenes. */

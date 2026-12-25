@@ -19,8 +19,40 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.94.0",
+  version: "1.95.0",
   items: [
+    {
+      title: "Voice typing, fixed for real: native speech recognition 🎙️",
+      body: "Dictation inside the app now runs on a native speech-recognition engine instead of the web view's — and that changes everything. The first time you tap the dictation mic in the new app build, iOS itself asks for speech permission, and from then on Nexus is properly listed under iOS Settings → Privacy & Security → Speech Recognition, where you can allow or revoke it any time. Partial words stream into the message box exactly as before (same popover, same EN/HU setting, never auto-sent), and browsers keep using Web Speech. Settings → Chat now shows which engine you're on. Needs the new app build (TestFlight / latest IPA) — the web half is live on refresh.",
+    },
+    {
+      title: "NexusGram and Nexus Drive are real apps now 📱",
+      body: "No more dressed-up redirects: NexusGram and Nexus Drive each ship as their own standalone app — their own icon, name, splash and start screen, booting straight into Gram or Drive and staying there. The Gram app opens on your feed in its midnight-purple skin with no white flash; the Drive app gets a new violet icon and opens on your files. Fresh IPAs for both are on the GitHub releases page, and the main Nexus app keeps everything it had.",
+    },
+    {
+      title: "Four new games: Battleship, Kakuro, Archery, Dominoes 🎲",
+      body: "Battleship: hide your fleet and hunt the AI's — it hunts back with a real search pattern and targets your wounded ships. Kakuro: crossword arithmetic, fill 1–9 so every run hits its clue sum (every puzzle is generated with a guaranteed solution). Archery: a sweeping aim needle, changing wind, ten arrows, bullseyes worth 10. Dominoes: draw-game rules against the AI — match either end, draw when stuck, empty your hand to bank the pips left in theirs. All four keep local bests right away; online leaderboards follow once the scores-list update is applied on the server.",
+    },
+    {
+      title: "Power Desk: 7 new tools + favourite pins ⭐",
+      body: "New on the Desk: a Loan & Mortgage Planner (monthly payment, total interest, first-year split), a Fuel Cost Calculator with per-passenger splits, a BMI & TDEE Coach (Mifflin–St Jeor), a Download Time Calculator, a Screen & PPI Studio, a Stopwatch with lap splits, and a Breathing Coach with box and 4·7·8 pacers. And the Desk itself learns favourites: pin the tools you reach for and they sit in a one-tap strip up top — stored on this device, like everything on the Desk.",
+    },
+    {
+      title: "Radio favourites 📻",
+      body: "Heart any track in the Nexus Radio queue and it stays one tap away under the new Favourites filter. Hearts live on this device only — the queue itself is still the shared station everyone's listening to.",
+    },
+    {
+      title: "Chat Lock re-locks itself 🔒",
+      body: "Unlocking the Locked filter used to last until the app fully reloaded. Now Settings → Chat lets you pick an auto-relock delay — 1, 5 or 15 minutes — after which locked chats hide themselves again. Session-only is still there if you prefer it.",
+    },
+    {
+      title: "Nexus Write: a daily word goal ✍️",
+      body: "Write gains a small coach: set a daily goal (250–2000 words) and the Insights panel tracks how many words you've polished today, with a progress bar that fills as you fix and rewrite. Counted on this device from your Write history.",
+    },
+    {
+      title: "Two new Genius VFX scenes: Ocean and Petal Drift 🌊",
+      body: "The Genius stage gains Ocean — layered deep-blue waves that swell with the bass, foam sparkling on the beats — and Petal Drift, soft pink petals turning down through a plum dusk. Auto choreography weaves Ocean into calm and rising sections; both scenes are in the picker like the rest.",
+    },
     {
       title: "Voice typing fixed on iPhone 🎙️",
       body: "Dictation in the chat composer was failing on iPhone with a vague microphone error — the real cause was in the app shell, not your mic: the iOS app was missing its speech-recognition permission description, so iOS refused recognition outright no matter what. The shell is fixed (new app build), and the web side now checks the microphone first, fires the real permission prompt, and names the actual problem when something's wrong — permission off, no microphone, mic busy, or recognition unavailable — instead of one vague message. If you're on an older app build, Settings → Chat now explains exactly that, and dictation works in Safari meanwhile.",

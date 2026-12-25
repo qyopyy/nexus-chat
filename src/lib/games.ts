@@ -61,6 +61,10 @@ export type GameId =
   | "pegsolo"
   | "colorlines"
   | "dicey"
+  | "battleship"
+  | "kakuro"
+  | "archery"
+  | "dominoes"
   | "lowseason";
 export type Row = { user_id: string; best: number; at: string };
 
@@ -108,6 +112,10 @@ export const SOLO_SCORE_GAMES = [
   "pegsolo",
   "colorlines",
   "dicey",
+  "battleship",
+  "kakuro",
+  "archery",
+  "dominoes",
 ] as const satisfies readonly GameId[];
 
 export type SoloScoreGame = (typeof SOLO_SCORE_GAMES)[number];
@@ -150,6 +158,10 @@ export const SOLO_GAME_META: Record<SoloScoreGame, { name: string; emoji: string
   pegsolo: { name: "Peg Solitaire", emoji: "🪵", bg: "linear-gradient(135deg,#92400e,#1c1917)" },
   colorlines: { name: "Color Lines", emoji: "🔴", bg: "linear-gradient(135deg,#0ea5e9,#831843)" },
   dicey: { name: "Dice Poker", emoji: "🎲", bg: "linear-gradient(135deg,#16a34a,#052e16)" },
+  battleship: { name: "Battleship", emoji: "🚢", bg: "linear-gradient(135deg,#0ea5e9,#172554)" },
+  kakuro: { name: "Kakuro", emoji: "➕", bg: "linear-gradient(135deg,#f59e0b,#451a03)" },
+  archery: { name: "Archery", emoji: "🏹", bg: "linear-gradient(135deg,#dc2626,#7f1d1d)" },
+  dominoes: { name: "Dominoes", emoji: "🁢", bg: "linear-gradient(135deg,#e7e5e4,#44403c)" },
   reversi: { name: "Reversi", emoji: "⚫", bg: "linear-gradient(135deg,#166534,#052e16)" },
   hangman: { name: "Word Vault", emoji: "🔤", bg: "linear-gradient(135deg,#7c2d12,#1c1917)" },
   stacker: { name: "Stack Tower", emoji: "🏗️", bg: "linear-gradient(135deg,#0e7490,#164e63)" },

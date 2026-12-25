@@ -6,14 +6,21 @@ import { toast } from "@/store/app";
 import { usePrefs } from "@/lib/prefs";
 import {
   classifyMicError,
+  dictationEngine,
   micCheckMessage,
+  nativeDeniedMessage,
+  nativePermissionGranted,
+  nativeSpeechPlugin,
+  nativeUnavailableMessage,
   otherVoiceLang,
   recognitionBlockedMessage,
   resolveVoiceLang,
-  speechRecognitionSupported,
+  utteranceStep,
   voiceErrorIsFatal,
   voiceErrorMessage,
   voiceLangShort,
+  type DictationEngine,
+  type NativeSpeechPlugin,
   type VoiceLang,
 } from "@/lib/voiceTyping";
 import { isNativeApp } from "@/lib/useMobile";
@@ -25,18 +32,25 @@ import { cn } from "@/lib/utils";
  * final results are typed into the draft at the caret via onFinal; the
  * text is NEVER auto-sent. Interim words show live in the popover only.
  *
- * Runs the Web Speech API. It does not truly auto-detect language:
- * the Settings → Chat preference (Auto / English / Hungarian) picks the
- * recognition language — Auto follows the device locale — and the
- * popover carries a one-tap EN/HU switch. Where the platform exposes no
- * SpeechRecognition at all (some in-app web views), the button renders
- * nothing and Settings → Chat says why — never a dead button.
+ * Two engines, one UI (1.95.0):
+ *  - NATIVE (inside the Capacitor shell): the community
+ *    SpeechRecognition plugin. This is the only path that works in the
+ *    iOS app — WKWebView's webkitSpeechRecognition never makes the
+ *    native SFSpeechRecognizer authorization call, so the app never
+ *    appeared under iOS Settings → Privacy & Security → Speech
+ *    Recognition and every session was refused. The plugin's
+ *    requestPermissions() makes that native call (registering Nexus in
+ *    the Settings list) and its partial results stream into the same
+ *    popover/draft flow.
+ *  - WEB (browsers): the Web Speech API, unchanged from 1.92/1.94 —
+ *    getUserMedia preflight first so the mic prompt fires and failures
+ *    are named exactly.
  *
- * 1.94.0: starting dictation first runs a getUserMedia preflight (see
- * preflightMic below) so the mic prompt fires and failures are named
- * exactly. In the iOS shell, recognition additionally needs the app's
- * NSSpeechRecognitionUsageDescription — shells built before 1.94.0 lack
- * it and iOS refuses recognition no matter what the web side does.
+ * Neither engine truly auto-detects language: the Settings → Chat
+ * preference (Auto / English / Hungarian) picks the recognition
+ * language — Auto follows the device locale — and the popover carries
+ * a one-tap EN/HU switch. Where neither engine exists, the button
+ * renders nothing and Settings → Chat says why — never a dead button.
  */
 
 type SRResultItem = { isFinal: boolean; 0: { transcript: string } };
@@ -71,7 +85,7 @@ export default function VoiceTypeButton({
 }) {
   const enabled = usePrefs((s) => s.voiceTyping);
   const langPref = usePrefs((s) => s.voiceLang);
-  const [supported] = useState(() => speechRecognitionSupported(typeof window !== "undefined" ? window : null));
+  const [engine] = useState<DictationEngine>(() => dictationEngine(typeof window !== "undefined" ? window : null));
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
   const [lang, setLang] = useState<VoiceLang>(() =>
@@ -89,6 +103,9 @@ export default function VoiceTypeButton({
   langRef.current = lang;
   const onFinalRef = useRef(onFinal);
   onFinalRef.current = onFinal;
+  // Native engine session state (1.95.0).
+  const nativeRef = useRef<NativeSpeechPlugin | null>(null);
+  const nativePartialRef = useRef("");
 
   const stop = () => {
     wantRef.current = false;
@@ -99,9 +116,21 @@ export default function VoiceTypeButton({
     } catch {
       /* already stopped */
     }
+    if (nativeRef.current) {
+      const plugin = nativeRef.current;
+      // Commit whatever utterance was in flight, then end the session.
+      const commit = nativePartialRef.current.trim();
+      nativePartialRef.current = "";
+      if (commit) onFinalRef.current(commit);
+      void plugin.stop().catch(() => undefined);
+      void plugin.removeAllListeners().catch(() => undefined);
+      nativeRef.current = null;
+    }
     setListening(false);
     setInterim("");
   };
+
+  /* ── Web Speech engine ──────────────────────────────────────────── */
 
   const start = () => {
     const Ctor = getCtor();
@@ -164,13 +193,13 @@ export default function VoiceTypeButton({
   };
 
   /**
-   * Microphone preflight (1.94.0): ask getUserMedia for the mic BEFORE
-   * recognition starts. This fires the native permission prompt (in the
-   * iOS shell it never fired when recognition was started cold, so the
-   * first tap just failed), proves a microphone actually exists, and
-   * lets every failure be named precisely instead of "denied or not
-   * detected". The tracks are stopped immediately — recognition opens
-   * its own stream. Returns true when dictation may proceed.
+   * Microphone preflight (1.94.0, web engine only): ask getUserMedia
+   * for the mic BEFORE recognition starts. This fires the permission
+   * prompt, proves a microphone actually exists, and lets every failure
+   * be named precisely instead of "denied or not detected". The tracks
+   * are stopped immediately — recognition opens its own stream. The
+   * native engine skips this: its own permission request covers mic +
+   * speech together, natively.
    */
   const preflightMic = async (): Promise<boolean> => {
     const md = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
@@ -192,6 +221,82 @@ export default function VoiceTypeButton({
     }
   };
 
+  /* ── Native engine (Capacitor plugin, 1.95.0) ───────────────────── */
+
+  const startNativeListen = async (plugin: NativeSpeechPlugin): Promise<boolean> => {
+    try {
+      await plugin.start({ language: langRef.current, partialResults: true, popup: false, maxResults: 5 });
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err ?? "");
+      toast(/permission|denied|not authorized/i.test(msg) ? nativeDeniedMessage() : nativeUnavailableMessage(), "error");
+      return false;
+    }
+  };
+
+  const startNative = async () => {
+    const plugin = nativeSpeechPlugin(typeof window !== "undefined" ? window : null);
+    if (!plugin) return;
+    try {
+      const avail = await plugin.available().catch(() => ({ available: true }));
+      if (!avail.available) {
+        toast(nativeUnavailableMessage(), "error");
+        return;
+      }
+      // THE fix: request the native authorization if it isn't granted
+      // yet. This call is what registers Nexus under iOS Settings →
+      // Privacy & Security → Speech Recognition — the web API never
+      // could. Denied → name the exact Settings switches.
+      let perms = await plugin.checkPermissions().catch(() => null);
+      if (!nativePermissionGranted(perms)) {
+        perms = await plugin.requestPermissions().catch(() => null);
+      }
+      if (!nativePermissionGranted(perms)) {
+        toast(nativeDeniedMessage(), "error");
+        return;
+      }
+    } catch {
+      toast(nativeUnavailableMessage(), "error");
+      return;
+    }
+
+    nativeRef.current = plugin;
+    nativePartialRef.current = "";
+    await plugin.removeAllListeners().catch(() => undefined);
+    await plugin.addListener("partialResults", (data) => {
+      const best = data.matches?.[0] ?? "";
+      const step = utteranceStep(nativePartialRef.current, best);
+      if (step.commit) onFinalRef.current(step.commit);
+      nativePartialRef.current = step.current;
+      setInterim(step.current);
+    });
+    await plugin.addListener("listeningState", (data) => {
+      if (data.status !== "stopped") return;
+      // The recognizer ended an utterance (a pause) or the session:
+      // commit what was in flight, then either pick the session back
+      // up (same restart pattern as the web engine — this is also how
+      // the EN/HU switch lands) or close out.
+      const commit = nativePartialRef.current.trim();
+      nativePartialRef.current = "";
+      if (commit) onFinalRef.current(commit);
+      if (wantRef.current && nativeRef.current) {
+        void startNativeListen(nativeRef.current);
+      } else {
+        setListening(false);
+        setInterim("");
+      }
+    });
+
+    wantRef.current = true;
+    if (await startNativeListen(plugin)) {
+      setListening(true);
+    } else {
+      wantRef.current = false;
+      nativeRef.current = null;
+      void plugin.removeAllListeners().catch(() => undefined);
+    }
+  };
+
   const toggle = async () => {
     if (listening || wantRef.current) {
       stop();
@@ -201,6 +306,10 @@ export default function VoiceTypeButton({
     startingRef.current = true;
     setStarting(true);
     try {
+      if (engine === "native") {
+        await startNative();
+        return;
+      }
       if (!(await preflightMic())) return;
       wantRef.current = true;
       start();
@@ -221,6 +330,11 @@ export default function VoiceTypeButton({
       } catch {
         /* onend restart still applies */
       }
+    }
+    if (wantRef.current && nativeRef.current) {
+      // Native: stopping fires listeningState "stopped", whose handler
+      // commits the in-flight utterance and restarts in the new language.
+      void nativeRef.current.stop().catch(() => undefined);
     }
   };
 
@@ -253,11 +367,17 @@ export default function VoiceTypeButton({
       } catch {
         /* noop */
       }
+      if (nativeRef.current) {
+        const plugin = nativeRef.current;
+        nativeRef.current = null;
+        void plugin.stop().catch(() => undefined);
+        void plugin.removeAllListeners().catch(() => undefined);
+      }
     },
     [],
   );
 
-  if (!enabled || !supported) return null;
+  if (!enabled || engine === "none") return null;
 
   return (
     <div className="relative shrink-0">

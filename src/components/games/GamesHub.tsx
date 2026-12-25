@@ -49,6 +49,7 @@ import { FlowLinkGame, HangmanGame, ReversiGame, StackerGame } from "./power/Pow
 import { ColorFloodGame, PicrossGame, TypeRushGame, WordGridGame } from "./power/PowerGames5";
 import { CodeBreakerGame, HanoiGame, SlidePuzzleGame, SokobanGame } from "./power/PowerGames6";
 import { ColorLinesGame, DicePokerGame, LightsOutGame, PegSolitaireGame } from "./power/PowerGames7";
+import { ArcheryGame, BattleshipGame, DominoesGame, KakuroGame } from "./power/PowerGames8";
 import { challengeFor, challengeStreak, markPlayed, playedToday } from "@/lib/dailyChallenge";
 import SnowballFight from "./SnowballFight";
 import { filterGames, pushRecent, sortGames, toggleFavorite, type GameSortMode } from "@/lib/gamesHub";
@@ -148,6 +149,10 @@ const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; 
   { id: "pegsolo", name: "Peg Solitaire", tag: "Puzzle · classic board", desc: "Jump pegs over pegs to clear the English board. One peg left — ideally in the centre — is the perfect finish.", bg: "linear-gradient(135deg,#92400e,#1c1917)", emoji: "🪵", C: PegSolitaireGame, isNew: true },
   { id: "colorlines", name: "Color Lines", tag: "Puzzle · line of five", desc: "Slide balls along open paths and line up five of a colour to clear them. Three new balls land after every non-clearing move — don't let the board fill.", bg: "linear-gradient(135deg,#0ea5e9,#831843)", emoji: "🔴", C: ColorLinesGame, isNew: true },
   { id: "dicey", name: "Dice Poker", tag: "Dice · 13 rounds", desc: "Yahtzee-style scorecard: roll five dice, hold, re-roll twice, then commit to a category. Chase the 63-point upper bonus and the 50-point Nexus roll.", bg: "linear-gradient(135deg,#16a34a,#052e16)", emoji: "🎲", C: DicePokerGame, isNew: true },
+  { id: "battleship", name: "Battleship", tag: "Strategy · vs AI", desc: "Hide your fleet and hunt the AI's. It hunts back with a parity search and targets your wounded ships — sink its fleet first.", bg: "linear-gradient(135deg,#0ea5e9,#172554)", emoji: "🚢", C: BattleshipGame, isNew: true },
+  { id: "kakuro", name: "Kakuro", tag: "Puzzle · number sums", desc: "Crossword arithmetic: fill 1–9 so each run hits its clue sum with no repeats inside a run. Every puzzle is generated with a guaranteed solution.", bg: "linear-gradient(135deg,#f59e0b,#451a03)", emoji: "➕", C: KakuroGame, isNew: true },
+  { id: "archery", name: "Archery", tag: "Timing · 10 arrows", desc: "The aim needle sweeps — release at the perfect moment and mind the wind. Ten arrows, rings score up to a bullseye 10.", bg: "linear-gradient(135deg,#dc2626,#7f1d1d)", emoji: "🏹", C: ArcheryGame, isNew: true },
+  { id: "dominoes", name: "Dominoes", tag: "Tiles · vs AI", desc: "Draw dominoes against the AI: match either open end, draw when you're stuck, and empty your hand to bank the pips left in theirs.", bg: "linear-gradient(135deg,#e7e5e4,#44403c)", emoji: "🁢", C: DominoesGame, isNew: true },
   { id: "orbit", name: "Orbit Strike", tag: "AAA arcade · space", desc: "Pilot a neon interceptor — aim with your finger, hold to unleash a particle cannon across endless waves.", bg: "linear-gradient(135deg,#0ea5e9,#312e81 55%,#020617)", emoji: "🚀", C: OrbitStrike, isNew: true },
   { id: "drift", name: "Drift Rush", tag: "AAA arcade · racing", desc: "Three-lane night freeway. Tap left/right to weave traffic, bank near-misses, chase distance records.", bg: "linear-gradient(135deg,#22c55a,#0f172a)", emoji: "🏎️", C: DriftRush, isNew: true },
   { id: "runner", name: "Neon Runner", tag: "Endless · jump", desc: "Sprint the neon strip — tap to jump the blocks before they hit you.", bg: "linear-gradient(135deg,#ff2bd6,#0b0b2a)", emoji: "🏃", C: Runner, isNew: true },

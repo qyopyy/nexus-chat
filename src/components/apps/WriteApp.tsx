@@ -9,6 +9,7 @@ import {
   applyAllIssues,
   applyIssue,
   checkText,
+  dailyGoalProgress,
   diffWords,
   loadWriteHistory,
   REWRITE_MODES,
@@ -42,6 +43,16 @@ export default function WriteApp({ onBack, mobile }: { onBack: () => void; mobil
   const [result, setResult] = useState<RewriteResult | null>(null);
   const [aiIssues, setAiIssues] = useState<AiReviewIssue[] | null>(null);
   const [history, setHistory] = useState<WriteHistoryEntry[]>([]);
+  // Daily word goal (1.95.0): counts words in texts polished today.
+  const [dailyGoal, setDailyGoal] = useState(() => {
+    try {
+      const n = Number(localStorage.getItem("nexus.write.dailyGoal"));
+      return [250, 500, 1000, 2000].includes(n) ? n : 500;
+    } catch {
+      return 500;
+    }
+  });
+  const goalProgress = useMemo(() => dailyGoalProgress(history, dailyGoal, Date.now()), [history, dailyGoal]);
   const [copied, setCopied] = useState<string | null>(null);
   // Read aloud (1.93.0): the device's own speech synthesis reads the
   // draft back — handy for catching what your eyes skip. Hidden where
@@ -329,6 +340,36 @@ export default function WriteApp({ onBack, mobile }: { onBack: () => void; mobil
             <div className="text-xs font-semibold text-sub">Tone readout (estimate)</div>
             <div className="text-base font-bold">{stats.words ? stats.tone.label : "—"}</div>
             <p className="text-xs text-sub">{stats.words ? `Signals: ${stats.tone.signals.join(" · ")}` : "Write something and the tone estimate appears here."}</p>
+          </div>
+          <div className="space-y-1.5 rounded-xl bg-side px-3 py-2.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-xs font-semibold text-sub">Daily word goal</span>
+              <span className="text-sm font-bold">{goalProgress.written} / {goalProgress.goal} words{goalProgress.reached ? " 🎉" : ""}</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full rounded-full bg-gradient-to-r from-[#ff2bd6] to-[#7C5CFF]" style={{ width: `${goalProgress.pct}%` }} />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-sub">Counts texts you polished today, on this device.</p>
+              <select
+                value={dailyGoal}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  setDailyGoal(n);
+                  try {
+                    localStorage.setItem("nexus.write.dailyGoal", String(n));
+                  } catch {
+                    /* private mode */
+                  }
+                }}
+                className="rounded-full bg-white/10 px-2 py-1 text-xs font-semibold"
+                aria-label="Daily word goal"
+              >
+                {[250, 500, 1000, 2000].map((n) => (
+                  <option key={n} value={n}>{n}/day</option>
+                ))}
+              </select>
+            </div>
           </div>
         </section>
       </div>

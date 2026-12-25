@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Headphones,
+  Heart,
   Moon,
   Link2,
   Pause,
@@ -42,6 +43,18 @@ import {
   useRadio,
   type RadioJam,
 } from "@/lib/radio";
+import { favFilter, toggleId } from "@/lib/mega195";
+
+const RADIO_FAVS_KEY = "nexus.radio.favs.v1";
+
+function loadRadioFavs(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RADIO_FAVS_KEY) ?? "[]") as unknown;
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 const fmt = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "0:00");
 
@@ -63,6 +76,20 @@ export default function RadioHub({ mobile }: { mobile?: boolean }) {
   const [url, setUrl] = useState("");
   const [urlTitle, setUrlTitle] = useState("");
   const [tab, setTab] = useState<"queue" | "jam" | "holiday">("queue");
+  // Track favourites (1.95.0): device-local hearts + a favourites-only view.
+  const [favIds, setFavIds] = useState<string[]>(loadRadioFavs);
+  const [favsOnly, setFavsOnly] = useState(false);
+  const toggleFav = (id: string) => {
+    setFavIds((prev) => {
+      const next = toggleId(prev, id);
+      try {
+        localStorage.setItem(RADIO_FAVS_KEY, JSON.stringify(next));
+      } catch {
+        /* private mode */
+      }
+      return next;
+    });
+  };
   const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [, tick] = useState(0);
@@ -332,11 +359,25 @@ export default function RadioHub({ mobile }: { mobile?: boolean }) {
 
           {tab === "queue" && (
             <div className="space-y-1">
+              <div className="flex items-center gap-2 px-1 pb-1">
+                <button
+                  type="button"
+                  onClick={() => setFavsOnly((v) => !v)}
+                  aria-pressed={favsOnly}
+                  className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold", favsOnly ? "bg-[#ff2bd6] text-white" : "bg-white/[0.06] text-white/60")}
+                >
+                  <Heart className={cn("size-3.5", favsOnly && "fill-current")} /> Favourites{favIds.length ? ` · ${favIds.length}` : ""}
+                </button>
+                <span className="text-[11px] text-white/40">Hearts are saved on this device only.</span>
+              </div>
               {tracks.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-white/10 px-4 py-12 text-center text-sm text-white/45">No songs yet — be the first to add one.</div>
+              ) : favFilter(tracks, favIds, favsOnly).length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/10 px-4 py-12 text-center text-sm text-white/45">No favourites in the queue yet — tap the heart on a track to keep it here.</div>
               ) : (
-                tracks.map((t, i) => {
+                favFilter(tracks, favIds, favsOnly).map((t) => {
                   const on = t.id === player?.track_id;
+                  const fav = favIds.includes(t.id);
                   return (
                     <div key={t.id} className={cn("group flex items-center gap-2 rounded-xl px-2 py-2", on ? "bg-[#ff2bd6]/15" : "hover:bg-white/[0.04]")}>
                       <button onClick={() => radioPlayTrack(t.id)} className="grid size-9 place-items-center rounded-full bg-white/5 text-[#ff2bd6]">
@@ -345,9 +386,17 @@ export default function RadioHub({ mobile }: { mobile?: boolean }) {
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-semibold">{t.title}</div>
                         <div className="truncate text-[11px] text-white/45">
-                          {i + 1} · {t.artist || "—"} · {t.duration ? fmt(t.duration) : t.kind} · @{profiles[t.added_by]?.username ?? "…"}
+                          {t.artist || "—"} · {t.duration ? fmt(t.duration) : t.kind} · @{profiles[t.added_by]?.username ?? "…"}
                         </div>
                       </div>
+                      <button
+                        onClick={() => toggleFav(t.id)}
+                        aria-label={fav ? `Unfavourite ${t.title}` : `Favourite ${t.title}`}
+                        aria-pressed={fav}
+                        className="grid size-8 place-items-center rounded-full hover:bg-white/[0.06]"
+                      >
+                        <Heart className={cn("size-4", fav ? "fill-[#ff2bd6] text-[#ff2bd6]" : "text-white/40")} />
+                      </button>
                       <button
                         onClick={() => {
                           if (confirm("Remove from the radio queue?")) void radioRemove(t.id);

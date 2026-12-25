@@ -30,10 +30,10 @@ import { CAMERA_QUALITY_OPTIONS, pickCameraQuality, useCall } from "@/lib/call";
 import { BlockedPeople, DeleteAccountBlock, MoreConnections, MutedWords } from "./ExtraSettings";
 import DeveloperSettings from "./DeveloperSettings";
 import { fetchShield } from "@/lib/privileges";
-import { VOICE_LANG_PREFS, speechRecognitionSupported, type VoiceLangPref } from "@/lib/voiceTyping";
+import { VOICE_LANG_PREFS, dictationAvailable, dictationEngine, type VoiceLangPref } from "@/lib/voiceTyping";
 import { isNativeApp } from "@/lib/useMobile";
 import { STARTUP_PAGE_PREFS, type StartupPagePref } from "@/lib/prefs";
-import { clearChatLockPin, hasChatLockPin } from "@/lib/chatLock";
+import { chatLockAutoLockMinutes, clearChatLockPin, hasChatLockPin, setChatLockAutoLockMinutes } from "@/lib/chatLock";
 import { clearAllLocks } from "@/store/prefs";
 import { parseSettingsBackup, serializeSettingsBackup } from "@/lib/nightly25Menu";
 import { shieldIsOn } from "@/lib/trafficShield";
@@ -609,6 +609,7 @@ export function ChatPrefsBlock() {
   const p = usePrefs();
   const now = new Date();
   const [lockPinSet, setLockPinSet] = useState(() => hasChatLockPin());
+  const [autoLockMin, setAutoLockMin] = useState(() => chatLockAutoLockMinutes());
   return (
     <>
       <Hr />
@@ -624,7 +625,14 @@ export function ChatPrefsBlock() {
         onChange={(v) => setPref("voiceTyping", v)}
       />
       {p.voiceTyping &&
-        (speechRecognitionSupported(typeof window !== "undefined" ? window : null) ? (
+        (dictationAvailable(typeof window !== "undefined" ? window : null) ? (
+          <>
+          <p className="border-b border-line/60 py-3 text-sm text-sub">
+            <span className="font-medium text-txt">Dictation engine: </span>
+            {dictationEngine(typeof window !== "undefined" ? window : null) === "native"
+              ? "Native (in-app). Dictation runs on iOS's own speech recognition — Nexus is listed under iOS Settings → Privacy & Security → Speech Recognition, where you can allow or revoke it any time."
+              : "Web Speech (browser). Dictation runs through this browser's speech recognition."}
+          </p>
           <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
             <span>
               <span className="block font-medium">Voice typing language</span>
@@ -638,10 +646,11 @@ export function ChatPrefsBlock() {
               />
             </div>
           </div>
+          </>
         ) : (
           <p className="border-b border-line/60 py-3 text-sm text-sub">
             {isNativeApp()
-              ? "Voice typing isn't available in this Nexus app build — the shell doesn't provide speech recognition, so the dictation mic stays hidden here. It works in Safari, and an app update can enable it here."
+              ? "Voice typing isn't available in this Nexus app build — this shell predates the native speech-recognition plugin, so the dictation mic stays hidden here. It works in Safari, and the current app build enables it here (the first dictation tap asks for speech permission natively, which also lists Nexus under iOS Settings → Privacy & Security → Speech Recognition)."
               : "Voice typing isn't available in this browser — it doesn't provide speech recognition, so the dictation mic stays hidden here. Try Nexus in Chrome, Edge or Safari instead."}
           </p>
         ))}
@@ -659,23 +668,47 @@ export function ChatPrefsBlock() {
         </div>
       </div>
       {lockPinSet && (
-        <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
-          <span>
-            <span className="block font-medium">Chat lock PIN</span>
-            <span className="block text-sm text-sub">Forgot the PIN for locked chats? Removing it unlocks every locked chat on this device.</span>
-          </span>
-          <button
-            type="button"
-            className="shrink-0 rounded-full bg-side px-3 py-1.5 text-xs font-bold"
-            onClick={() => {
-              clearChatLockPin();
-              clearAllLocks();
-              setLockPinSet(false);
-            }}
-          >
-            Remove PIN & unlock all
-          </button>
-        </div>
+        <>
+          <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
+            <span>
+              <span className="block font-medium">Chat lock PIN</span>
+              <span className="block text-sm text-sub">Forgot the PIN for locked chats? Removing it unlocks every locked chat on this device.</span>
+            </span>
+            <button
+              type="button"
+              className="shrink-0 rounded-full bg-side px-3 py-1.5 text-xs font-bold"
+              onClick={() => {
+                clearChatLockPin();
+                clearAllLocks();
+                setLockPinSet(false);
+              }}
+            >
+              Remove PIN & unlock all
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
+            <span>
+              <span className="block font-medium">Re-lock locked chats</span>
+              <span className="block text-sm text-sub">After you unlock the Locked filter with your PIN, hide the chats again automatically. Session only keeps them visible until the app fully reloads.</span>
+            </span>
+            <div className="w-44 shrink-0">
+              <Select
+                value={String(autoLockMin)}
+                onChange={(v) => {
+                  const n = Number(v);
+                  setChatLockAutoLockMinutes(n);
+                  setAutoLockMin(chatLockAutoLockMinutes());
+                }}
+                options={[
+                  { value: "0", label: "Session only" },
+                  { value: "1", label: "After 1 minute" },
+                  { value: "5", label: "After 5 minutes" },
+                  { value: "15", label: "After 15 minutes" },
+                ]}
+              />
+            </div>
+          </div>
+        </>
       )}
       <Toggle label="Compact messages" hint="Less space between chat bubbles so more of the conversation fits on screen." checked={p.chatDensity === "compact"} onChange={(v) => setPref("chatDensity", v ? "compact" : "cozy")} />
       <div className="py-3">

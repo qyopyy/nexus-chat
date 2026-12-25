@@ -1,9 +1,11 @@
 // Shell 1.0.0 — unsigned IPA identity stays on this bundle id so the apps install side by side.
 import type { CapacitorConfig } from "@capacitor/cli";
 
-// Standalone NexusGram shell: the OG light-blue/white Gram feed, Shorts,
-// stories and profiles. Loads /gram/app live, so web deploys update the app
-// with no rebuild. Root.tsx keeps the NexusGram user agent on /gram/*.
+// Standalone NexusGram shell: the Gram feed, Shorts, stories and profiles
+// (OG layout, midnight-purple skin since 1.79.0 — the shell background
+// matches that canvas so boot never flashes white). Loads /gram/app live,
+// so web deploys update the app with no rebuild. Root.tsx keeps the
+// NexusGram user agent on /gram/*.
 const url = process.env.GRAM_URL || process.env.NEXUS_URL || "https://nexusproject.cc/gram/app";
 
 const config: CapacitorConfig = {
@@ -13,7 +15,7 @@ const config: CapacitorConfig = {
   appId: "hu.qyopy.gram.B44X8B76QR",
   appName: "NexusGram",
   webDir: "www",
-  backgroundColor: "#ffffff",
+  backgroundColor: "#150A24",
   appendUserAgent: "NexusGram NexusApp",
   server: {
     url,
@@ -33,13 +35,13 @@ const config: CapacitorConfig = {
   },
   ios: {
     contentInset: "never",
-    backgroundColor: "#ffffff",
+    backgroundColor: "#150A24",
     allowsLinkPreview: false,
     scrollEnabled: true,
     limitsNavigationsToAppBoundDomains: false,
   },
   android: {
-    backgroundColor: "#ffffff",
+    backgroundColor: "#150A24",
     allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled: false,

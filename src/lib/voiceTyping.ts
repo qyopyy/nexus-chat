@@ -18,6 +18,14 @@
  * session with a mic-looking error (the 1.94.0 fix adds the string to
  * the shell's plist patcher and a getUserMedia preflight here, so each
  * failure is named for what it actually is).
+ *
+ * 1.95.0 — inside the native shell the composer now prefers the
+ * @capacitor-community/speech-recognition plugin over Web Speech: only
+ * a native authorization request registers the app under iOS Settings
+ * → Privacy & Security → Speech Recognition (the WebView never makes
+ * that call), so the native path is what makes in-app dictation work.
+ * Engine choice is internal to the button — one UI; `dictationEngine()`
+ * below picks native → web → none.
  */
 
 export type VoiceLangPref = "auto" | "en" | "hu";
@@ -179,4 +187,109 @@ export function voiceErrorMessage(code: string | null | undefined): string | nul
 /** Whether an error code ends the session (vs. a transient no-speech blip the restart loop may ride through). */
 export function voiceErrorIsFatal(code: string | null | undefined): boolean {
   return code === "not-allowed" || code === "service-not-allowed" || code === "audio-capture" || code === "language-not-supported";
+}
+
+/* ── Native engine (1.95.0) ────────────────────────────────────────────
+ * Inside the Capacitor shell, WKWebView's webkitSpeechRecognition never
+ * makes the NATIVE speech-authorization call, so iOS never lists Nexus
+ * under Settings → Privacy & Security → Speech Recognition and web
+ * dictation stays blocked no matter how good the plist strings are.
+ * The shell therefore ships the community SpeechRecognition plugin
+ * (@capacitor-community/speech-recognition, mobile/package.json): its
+ * requestPermissions() performs the real SFSpeechRecognizer +
+ * microphone authorization, which is what registers the app in that
+ * Settings list and makes in-app dictation work at all. The web code
+ * reaches the plugin through window.Capacitor.Plugins — the same
+ * no-import shim pattern as lib/capgo.ts — so browsers never bundle it.
+ */
+
+export type DictationEngine = "native" | "web" | "none";
+
+/** Structural view of the community plugin (only what dictation uses). */
+export type NativeSpeechPlugin = {
+  available(): Promise<{ available: boolean }>;
+  start(options?: {
+    language?: string;
+    maxResults?: number;
+    partialResults?: boolean;
+    popup?: boolean;
+    prompt?: string;
+  }): Promise<{ matches?: string[] }>;
+  stop(): Promise<void>;
+  checkPermissions(): Promise<{ speechRecognition: string }>;
+  requestPermissions(): Promise<{ speechRecognition: string }>;
+  addListener(
+    eventName: "partialResults" | "listeningState",
+    listenerFunc: (data: { matches?: string[]; status?: string }) => void,
+  ): Promise<{ remove: () => Promise<void> }>;
+  removeAllListeners(): Promise<void>;
+};
+
+/** Extract the native SpeechRecognition plugin from a window-like object, or null. */
+export function nativeSpeechPlugin(win: unknown): NativeSpeechPlugin | null {
+  if (!win || typeof win !== "object") return null;
+  const cap = (win as { Capacitor?: { Plugins?: Record<string, unknown> } }).Capacitor;
+  const plugin = cap?.Plugins?.SpeechRecognition as Partial<NativeSpeechPlugin> | undefined;
+  if (!plugin) return null;
+  if (
+    typeof plugin.start !== "function" ||
+    typeof plugin.stop !== "function" ||
+    typeof plugin.requestPermissions !== "function" ||
+    typeof plugin.checkPermissions !== "function" ||
+    typeof plugin.addListener !== "function"
+  ) {
+    return null;
+  }
+  return plugin as NativeSpeechPlugin;
+}
+
+/**
+ * Which dictation engine a context should use. The native plugin wins
+ * whenever it is present (it is the only path that can authorize speech
+ * recognition inside the app shell); the Web Speech API is the browser
+ * fallback; "none" hides the button honestly.
+ */
+export function dictationEngine(win: unknown): DictationEngine {
+  if (nativeSpeechPlugin(win)) return "native";
+  if (speechRecognitionSupported(win)) return "web";
+  return "none";
+}
+
+/** True when dictation can run in this context at all (either engine). */
+export function dictationAvailable(win: unknown): boolean {
+  return dictationEngine(win) !== "none";
+}
+
+/** The plugin reports one combined speechRecognition state (iOS folds mic + speech into it). */
+export function nativePermissionGranted(status: { speechRecognition?: string } | null | undefined): boolean {
+  return status?.speechRecognition === "granted";
+}
+
+/**
+ * Utterance segmentation for the native engine. The plugin streams the
+ * CURRENT utterance's best transcript as partial results; when the
+ * engine ends an utterance (a pause) and starts a new one, the partial
+ * either empties or stops extending the previous text. Given the
+ * previous partial and the new one, decide what (if anything) is final
+ * and should be committed to the draft, and what the live partial is.
+ */
+export function utteranceStep(prev: string, next: string): { commit: string | null; current: string } {
+  const p = (prev ?? "").replace(/\s+/g, " ").trim();
+  const n = (next ?? "").replace(/\s+/g, " ").trim();
+  if (!n) return { commit: p || null, current: "" };
+  if (p && !n.toLowerCase().startsWith(p.toLowerCase().slice(0, Math.min(p.length, 12)))) {
+    // New utterance that does not continue the old text: the old one is done.
+    return { commit: p, current: n };
+  }
+  return { commit: null, current: n };
+}
+
+/** Wording when the native permission request comes back denied. The app IS listed in Settings by then — the request itself registers it. */
+export function nativeDeniedMessage(): string {
+  return "Speech recognition is off for Nexus — allow Speech Recognition and Microphone for Nexus under iOS Settings → Privacy & Security → Speech Recognition / Microphone, then tap dictation again.";
+}
+
+/** Wording when the native recognizer itself reports unavailable for the chosen language/device. */
+export function nativeUnavailableMessage(): string {
+  return "Speech recognition isn't available for that language on this device right now — check your connection and language settings, then try again.";
 }

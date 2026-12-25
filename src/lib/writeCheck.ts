@@ -512,3 +512,17 @@ export function addWriteHistory(list: WriteHistoryEntry[], entry: WriteHistoryEn
   if (!entry.result.trim()) return list;
   return [entry, ...list.filter((e) => e.result !== entry.result)].slice(0, WRITE_HISTORY_CAP);
 }
+
+/**
+ * Daily word goal (1.95.0): words polished today, from the device-local
+ * history (entries carry their own timestamps). `nowMs` is injected so
+ * the day boundary is testable; the day starts at local midnight.
+ */
+export function dailyGoalProgress(list: WriteHistoryEntry[], goal: number, nowMs: number): { written: number; goal: number; pct: number; reached: boolean } {
+  const d = new Date(nowMs);
+  d.setHours(0, 0, 0, 0);
+  const dayStart = d.getTime();
+  const written = list.filter((e) => e.at >= dayStart && e.at <= nowMs).reduce((a, e) => a + countWords(e.result), 0);
+  const g = Math.max(1, Math.floor(goal) || 1);
+  return { written, goal: g, pct: Math.min(100, Math.round((written / g) * 100)), reached: written >= g };
+}
