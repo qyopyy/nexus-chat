@@ -52,6 +52,7 @@ import {
   type StaffNote,
 } from "@/lib/adminManage";
 import { supabase } from "@/lib/supabase";
+import { MOD_NOTE_TEMPLATES } from "@/lib/nightly198";
 import { fetchSiteNotice, setSiteNotice } from "@/lib/privileges";
 import type { AdminAction, AdminUserRow, Profile } from "@/lib/types";
 import { toast, useApp } from "@/store/app";
@@ -871,6 +872,13 @@ function UserDrawer({
               ))}
             </ul>
           )}
+          <div className="flex flex-wrap gap-1.5">
+            {MOD_NOTE_TEMPLATES.map((t) => (
+              <button key={t.id} type="button" onClick={() => setNoteText(t.text.slice(0, 500))} className="rounded-full bg-rail px-2.5 py-1 text-[11px] font-semibold text-sub hover:text-txt" title={t.text}>
+                {t.label}
+              </button>
+            ))}
+          </div>
           <textarea value={noteText} onChange={(e) => setNoteText(e.target.value.slice(0, 500))} rows={2} placeholder="Add a staff-only note…" className={input} />
           <button disabled={!noteText.trim()} onClick={() => void doNote()} className={btn}>Add note</button>
           <p className="text-xs text-sub">Notes are kept on this device and mirrored to the server audit log when the log_admin RPC accepts them (marked on each note).</p>

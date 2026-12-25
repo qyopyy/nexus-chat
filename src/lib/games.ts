@@ -65,6 +65,10 @@ export type GameId =
   | "kakuro"
   | "archery"
   | "dominoes"
+  | "blackjack"
+  | "wordladder"
+  | "wordsearch"
+  | "crossword"
   | "lowseason";
 export type Row = { user_id: string; best: number; at: string };
 
@@ -116,6 +120,10 @@ export const SOLO_SCORE_GAMES = [
   "kakuro",
   "archery",
   "dominoes",
+  "blackjack",
+  "wordladder",
+  "wordsearch",
+  "crossword",
 ] as const satisfies readonly GameId[];
 
 export type SoloScoreGame = (typeof SOLO_SCORE_GAMES)[number];
@@ -162,6 +170,10 @@ export const SOLO_GAME_META: Record<SoloScoreGame, { name: string; emoji: string
   kakuro: { name: "Kakuro", emoji: "➕", bg: "linear-gradient(135deg,#f59e0b,#451a03)" },
   archery: { name: "Archery", emoji: "🏹", bg: "linear-gradient(135deg,#dc2626,#7f1d1d)" },
   dominoes: { name: "Dominoes", emoji: "🁢", bg: "linear-gradient(135deg,#e7e5e4,#44403c)" },
+  blackjack: { name: "Blackjack", emoji: "🃏", bg: "linear-gradient(135deg,#166534,#052e16)" },
+  wordladder: { name: "Word Ladder", emoji: "🪜", bg: "linear-gradient(135deg,#0ea5e9,#1e3a5f)" },
+  wordsearch: { name: "Word Search", emoji: "🔍", bg: "linear-gradient(135deg,#7c3aed,#1e1b4b)" },
+  crossword: { name: "Mini Crossword", emoji: "✏️", bg: "linear-gradient(135deg,#f59e0b,#451a03)" },
   reversi: { name: "Reversi", emoji: "⚫", bg: "linear-gradient(135deg,#166534,#052e16)" },
   hangman: { name: "Word Vault", emoji: "🔤", bg: "linear-gradient(135deg,#7c2d12,#1c1917)" },
   stacker: { name: "Stack Tower", emoji: "🏗️", bg: "linear-gradient(135deg,#0e7490,#164e63)" },

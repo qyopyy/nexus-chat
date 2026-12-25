@@ -353,7 +353,7 @@ export default function MobileChats() {
             <SheetItem icon={pinned.includes(menu.id) ? <PinOff className="size-5" /> : <Pin className="size-5" />} label={pinned.includes(menu.id) ? "Unpin" : "Pin to top"} onClick={() => (togglePin(menu.id), setMenu(null))} />
             <SheetItem icon={muted.includes(menu.id) ? <Bell className="size-5" /> : <BellOff className="size-5" />} label={muted.includes(menu.id) ? "Unmute" : "Mute notifications"} onClick={() => (toggleMute(menu.id), setMenu(null))} />
             <SheetItem icon={<CheckCheck className="size-5" />} label="Mark as read" onClick={() => (void markRead(menu.id), setMenu(null))} />
-            <SheetItem icon={<Mail className="size-5" />} label="Mark as unread" onClick={() => (useApp.setState((s) => ({ unread: { ...s.unread, [menu.id]: Math.max(1, s.unread[menu.id] ?? 0) } })), setMenu(null))} />
+            <SheetItem icon={<Mail className="size-5" />} label="Mark as unread" onClick={() => (void import("@/lib/nightly198").then(({ markUnread }) => markUnread(menu.id)), useApp.setState((s) => ({ unread: { ...s.unread, [menu.id]: Math.max(1, s.unread[menu.id] ?? 0) } })), setMenu(null))} />
             <SheetItem icon={(archived ?? []).includes(menu.id) ? <ArchiveRestore className="size-5" /> : <Archive className="size-5" />} label={(archived ?? []).includes(menu.id) ? "Unarchive" : "Archive"} onClick={() => (toggleArchive(menu.id), setMenu(null))} />
             <SheetItem
               icon={(locked ?? []).includes(menu.id) ? <LockOpen className="size-5" /> : <Lock className="size-5" />}

@@ -30,8 +30,10 @@ import {
   parseLrcDocument,
   parseManualTime,
   plainLyricsToLines,
+  releaseCountdownState,
   resyncFrom,
   sanitizeGenius,
+  sanitizeReleaseCountdown,
   setLineTime,
   shiftLyrics,
   splitDisplayWords,
@@ -498,4 +500,35 @@ test("splitDisplayWords (1.93.0): word spans for Wave / Pop", () => {
   assert.deepEqual(splitDisplayWords("put everything on the line"), ["put", "everything", "on", "the", "line"]);
   assert.deepEqual(splitDisplayWords("  spaced   out "), ["spaced", "out"]);
   assert.deepEqual(splitDisplayWords(""), []);
+});
+
+test("release countdown (1.98.0): sanitize keeps a titled ISO date, drops junk", () => {
+  assert.deepEqual(sanitizeReleaseCountdown({ title: "Midnight Tape", date: "2027-01-15" }), { title: "Midnight Tape", date: "2027-01-15" });
+  assert.equal(sanitizeReleaseCountdown({ title: "", date: "2027-01-15" }), null);
+  assert.equal(sanitizeReleaseCountdown({ title: "X", date: "next friday" }), null);
+  assert.equal(sanitizeReleaseCountdown({ title: "X", date: "2027-13-40" }), null);
+  assert.equal(sanitizeReleaseCountdown(null), null);
+  assert.equal(sanitizeReleaseCountdown("2027-01-15"), null);
+});
+
+test("release countdown (1.98.0): state counts down, flips to Out now, then hides", () => {
+  const rc = { title: "Midnight Tape", date: "2027-01-15T20:00:00.000Z" };
+  const before = Date.parse("2027-01-13T15:30:00.000Z");
+  const st = releaseCountdownState(rc, before);
+  assert.equal(st?.kind, "upcoming");
+  if (st?.kind === "upcoming") {
+    assert.equal(st.days, 2);
+    assert.equal(st.hours, 4);
+    assert.equal(st.label, "2d 04h");
+  }
+  assert.deepEqual(releaseCountdownState(rc, Date.parse("2027-01-15T21:00:00.000Z")), { kind: "outnow", label: "Out now" });
+  assert.equal(releaseCountdownState(rc, Date.parse("2027-01-20T00:00:00.000Z")), null);
+  assert.equal(releaseCountdownState(null), null);
+});
+
+test("release countdown (1.98.0): sanitizeGenius round-trips the countdown and defaults to null", () => {
+  const withRc = sanitizeGenius({ releaseCountdown: { title: "Tape", date: "2027-02-01" } });
+  assert.deepEqual(withRc.releaseCountdown, { title: "Tape", date: "2027-02-01" });
+  assert.equal(sanitizeGenius({}).releaseCountdown, null);
+  assert.equal(EMPTY_GENIUS.releaseCountdown, null);
 });

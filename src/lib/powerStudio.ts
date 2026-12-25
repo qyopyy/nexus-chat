@@ -1,5 +1,7 @@
 /** Power Desk studio batch — budget, habits, focus, invoice, tempo, key, rollout. Pure logic, local-first, no network. */
 
+
+
 // ── Shared helpers ───────────────────────────────────────────────────────────
 export const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : lo));
 export const round2 = (n: number) => Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
@@ -259,6 +261,37 @@ export function invoiceCalc(input: InvoiceInput) {
     perHour: hours > 0 ? round2(subtotal / hours) : null,
     netPerHour: hours > 0 ? round2((subtotal - taxSetAside) / hours) : null,
   };
+}
+
+/** The gig invoice as a real PDF (1.98.0) — same numbers as invoiceText, laid out with the shared Pdf builder.
+ *  The Pdf module is imported lazily: it pulls extensionless sub-imports that only the
+ *  bundler resolves, so a static import would break this module's node --test suite. */
+export async function buildInvoicePdf(input: InvoiceInput, issuer: string): Promise<Uint8Array> {
+  const { Pdf } = await import("./pdf.ts");
+  const c = invoiceCalc(input);
+  const cur = input.currency ?? "€";
+  const pdf = new Pdf({ title: `Invoice${input.client.trim() ? ` — ${input.client.trim()}` : ""}`, author: issuer || "Nexus Power Desk" });
+  pdf.footer = `Invoice generated with Nexus Power Desk${issuer ? ` · ${issuer}` : ""}`;
+  pdf.h1("Invoice");
+  if (issuer) pdf.para(`From: ${issuer}`, { size: 11 });
+  if (input.client.trim()) pdf.para(`Bill to: ${input.client.trim()}`, { size: 11 });
+  if (input.date) pdf.para(`Date: ${input.date}`, { size: 11 });
+  if (input.description.trim()) pdf.para(`For: ${input.description.trim()}`, { size: 11 });
+  pdf.rule(10);
+  const rows: string[][] = [
+    ["Performance fee", fmtMoney(c.fee, cur)],
+    ...(c.travel > 0 ? [["Travel", fmtMoney(c.travel, cur)]] : []),
+    ["Total", fmtMoney(c.subtotal, cur)],
+  ];
+  if (c.deposit > 0) {
+    rows.push([`Deposit (${c.depositPct}%)`, fmtMoney(c.deposit, cur)]);
+    rows.push(["Balance on the day", fmtMoney(c.balanceDue, cur)]);
+  } else {
+    rows.push(["Balance due", fmtMoney(c.balanceDue, cur)]);
+  }
+  pdf.table(rows, { widths: [360, 140], size: 11 });
+  pdf.para("Thank you!", { size: 11, gap: 14 });
+  return pdf.output();
 }
 
 export function invoiceText(input: InvoiceInput): string {

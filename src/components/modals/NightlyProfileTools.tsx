@@ -6,7 +6,7 @@ import { useApp, toast } from "@/store/app";
 import { updateMyProfile } from "@/lib/data";
 import { usePrefs, setPref } from "@/lib/prefs";
 import {
-  AVATAR_SHAPES, GRADIENT_PRESETS, avatarShapeStyle, bannerGradient,
+  ALL_GRADIENT_PRESETS, AVATAR_SHAPES, avatarShapeStyle, bannerGradient, bannerGradient3,
   buildShareCard, parseBannerGradient, type AvatarShape,
 } from "@/lib/nightly25Profile";
 import { cn } from "@/lib/utils";
@@ -25,11 +25,13 @@ export default function NightlyProfileTools() {
   const stored = parseBannerGradient(me?.banner_color);
   const [from, setFrom] = useState(stored?.from ?? "#5865f2");
   const [to, setTo] = useState(stored?.to ?? "#1e1f22");
+  const [mid, setMid] = useState(stored?.mid ?? "#eb459e");
+  const [useMid, setUseMid] = useState(stored?.mid != null);
   const [angle, setAngle] = useState(stored?.angle ?? 135);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   if (!me) return null;
 
-  const preview = bannerGradient(from, to, angle);
+  const preview = useMid ? bannerGradient3(from, mid, to, angle) : bannerGradient(from, to, angle);
 
   const applyGradient = async () => {
     await updateMyProfile({ banner_color: preview, banner_url: null });
@@ -88,6 +90,13 @@ export default function NightlyProfileTools() {
             To
             <input type="color" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 w-16 cursor-pointer rounded-lg bg-rail" />
           </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold text-sub">
+            <span className="flex items-center gap-1.5">
+              Mid
+              <input type="checkbox" checked={useMid} onChange={(e) => setUseMid(e.target.checked)} aria-label="Use a mid colour" className="size-3.5 accent-[#5865f2]" />
+            </span>
+            <input type="color" value={mid} onChange={(e) => setMid(e.target.value)} disabled={!useMid} className="h-9 w-16 cursor-pointer rounded-lg bg-rail disabled:opacity-40" />
+          </label>
           <label className="flex min-w-40 flex-1 flex-col gap-1 text-xs font-semibold text-sub">
             Angle · {angle}°
             <input type="range" min={0} max={359} value={angle} onChange={(e) => setAngle(Number(e.target.value))} />
@@ -97,21 +106,28 @@ export default function NightlyProfileTools() {
           </button>
         </div>
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {GRADIENT_PRESETS.map((p) => (
+          {ALL_GRADIENT_PRESETS.map((p) => (
             <button
               key={p.name}
               onClick={() => {
                 setFrom(p.from);
                 setTo(p.to);
                 setAngle(p.angle);
+                if (p.mid) {
+                  setMid(p.mid);
+                  setUseMid(true);
+                } else {
+                  setUseMid(false);
+                }
               }}
               className="rounded-full px-3 py-1.5 text-xs font-bold text-white ring-1 ring-white/20"
-              style={{ background: bannerGradient(p.from, p.to, p.angle) }}
+              style={{ background: p.mid ? bannerGradient3(p.from, p.mid, p.to, p.angle) : bannerGradient(p.from, p.to, p.angle) }}
             >
               {p.name}
             </button>
           ))}
         </div>
+        <p className="mt-1.5 text-xs text-sub">Pack 2 is here: six new presets (Blood studio, Ultraviolet, Deep ocean…) — the ones with a middle band are three-stop gradients, and the new Mid picker lets you blend your own.</p>
         <p className="mt-2 text-xs text-sub">Saved to your own profile banner — it replaces a banner picture until you upload one again.</p>
       </div>
 

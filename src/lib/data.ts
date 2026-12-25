@@ -342,7 +342,11 @@ export async function refreshUnread() {
   // even if the server's last-read row lags a beat behind markRead.
   const { suppressViewedUnread, liveViewingState } = await import("./focusedChat");
   const openId = useChat.getState().conversationId;
-  const unread = openId ? suppressViewedUnread(raw, liveViewingState(openId, openId)) : raw;
+  const viewed = openId ? suppressViewedUnread(raw, liveViewingState(openId, openId)) : raw;
+  // 1.98.0: chats the user marked as unread on this device keep a badge
+  // of 1 until the chat is opened (markRead clears the mark).
+  const { applyUnreadMarks, loadUnreadMarks } = await import("./nightly198");
+  const unread = applyUnreadMarks(viewed, loadUnreadMarks());
   set({ unread });
   void import("./badge").then(({ syncAppBadge }) => syncAppBadge());
 }
@@ -651,6 +655,13 @@ async function loadReactions(messageIds: string[]) {
 }
 
 export async function markRead(convId: string) {
+  // 1.98.0: opening a chat clears a device-local "mark as unread" mark.
+  try {
+    const { clearUnreadMark } = await import("./nightly198");
+    clearUnreadMark(convId);
+  } catch {
+    /* ignore */
+  }
   set((s) => ({ unread: { ...s.unread, [convId]: 0 } }));
   // Per-chat privacy (v1.70.0): "Hide my seen here" — my unread still
   // clears locally above, but the read state is never sent to the server,

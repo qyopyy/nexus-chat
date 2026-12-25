@@ -585,6 +585,17 @@ export default function HomeSidebar() {
                 </div>
               )}
               <button
+                title="Right-click to mark as unread"
+                onContextMenu={(e) => {
+                  // 1.98.0: mark as unread (device-local, survives refresh;
+                  // opening the chat clears it).
+                  e.preventDefault();
+                  void import("@/lib/nightly198").then(({ markUnread }) => {
+                    markUnread(c.id);
+                    useApp.setState((s) => ({ unread: { ...s.unread, [c.id]: Math.max(1, s.unread[c.id] ?? 0) } }));
+                    toast("Marked as unread", "success");
+                  });
+                }}
                 onClick={() => {
                   if (reorderChats) return;
                   openConversation(c.id, null);

@@ -20,7 +20,9 @@ import {
   geniusPulse,
   geniusVfxName,
   hasGeniusContent,
+  releaseCountdownState,
   toLrc,
+  type GeniusReleaseCountdown,
   type GeniusFrameId,
   type GeniusPayload,
   type LyricLine,
@@ -63,6 +65,31 @@ const FONT_KEY = "genius.fontSize";
  * renders in the new look with its lyrics, sync, style, frame and VFX
  * intact.
  */
+/** Next-release countdown card (1.98.0): ticks once a minute, flips to
+ *  "Out now" on release day, and hides itself a day later. */
+function ReleaseCountdownCard({ rc }: { rc: GeniusReleaseCountdown | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!rc) return;
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [rc]);
+  const st = releaseCountdownState(rc, now);
+  if (!rc || !st) return null;
+  return (
+    <div className="mb-3 flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#e10600]/25 via-[#7a0c1e]/20 to-transparent px-4 py-3 ring-1 ring-[#e10600]/30">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#e10600]/20 text-lg" aria-hidden="true">⏳</span>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-extrabold">{rc.title}</div>
+        <div className="text-xs text-sub">{st.kind === "outnow" ? "The wait is over — go listen." : `Drops ${new Date(rc.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`}</div>
+      </div>
+      <div className="shrink-0 font-mono text-lg font-black tabular-nums" aria-live="off">
+        {st.kind === "outnow" ? "OUT NOW" : st.label}
+      </div>
+    </div>
+  );
+}
+
 export default function GeniusPanel({ userId, previewGenius }: { userId: string; previewGenius?: GeniusPayload }) {
   const p = useApp((s) => s.profiles[userId]);
   const myId = useApp((s) => s.userId);
@@ -448,6 +475,7 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
           )}
         </span>
       </div>
+      <ReleaseCountdownCard rc={genius.releaseCountdown} />
       <div
         ref={stageRef}
         className={cn("genius-stage genius-showcase", style.stageClass, FRAME_CLASS[genius.frame], fsFallback && "genius-stage-fs-fallback")}

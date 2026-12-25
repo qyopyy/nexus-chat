@@ -8,11 +8,13 @@ import {
   cutoffHz,
   encodeWav,
   eventsAtStep,
+  exportProjectsBundle,
   isInScale,
   loopDurSec,
   midiToFreq,
   noteName,
   parseProject,
+  parseProjectsBundle,
   resizeProject,
   scalePitchClasses,
   serializeProject,
@@ -152,4 +154,31 @@ test("encodeWav writes a valid 16-bit PCM header and interleaves channels", () =
   assert.equal(view.getInt16(44 + 4, true), Math.round(0.5 * 32767)); // frame 1, left
   assert.equal(view.getInt16(44 + 6, true), Math.round(-0.5 * 32767)); // frame 1, right
   assert.equal(view.getInt16(44 + 8, true), Math.round(-0.5 * 32767)); // frame 2, left
+});
+
+test("project bundles (1.98.0): export → import round-trips with fresh ids", () => {
+  const a = createProject("Beat A", 140, 9, "minor", 4);
+  const b = createProject("Beat B", 128, 0, "major", 2);
+  const json = exportProjectsBundle([a, b]);
+  const res = parseProjectsBundle(json);
+  assert.ok(res);
+  assert.equal(res!.projects.length, 2);
+  assert.equal(res!.skipped, 0);
+  assert.equal(res!.projects[0]!.name, "Beat A");
+  assert.equal(res!.projects[1]!.bpm, 128);
+  // Fresh ids — an import never overwrites an existing project.
+  assert.notEqual(res!.projects[0]!.id, a.id);
+  assert.notEqual(res!.projects[1]!.id, b.id);
+});
+
+test("project bundles (1.98.0): bare project and junk handling", () => {
+  const a = createProject("Solo", 120, 9, "minor", 4);
+  const single = parseProjectsBundle(serializeProject(a));
+  assert.equal(single?.projects.length, 1);
+  assert.equal(single?.projects[0]!.name, "Solo");
+  assert.equal(parseProjectsBundle("not json"), null);
+  assert.equal(parseProjectsBundle('{"app":"other","projects":[]}'), null);
+  const mixed = parseProjectsBundle(JSON.stringify({ app: "999-studio", version: 1, exportedAt: 0, projects: [a, { nope: true }] }));
+  assert.equal(mixed?.projects.length, 1);
+  assert.equal(mixed?.skipped, 1);
 });

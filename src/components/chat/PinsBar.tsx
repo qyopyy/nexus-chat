@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Pin, StickyNote, X } from "lucide-react";
+import { Pin, Star, StickyNote, X } from "lucide-react";
 import { listPins, unpinMessage, type PinRow } from "@/lib/chatDelight";
+import { loadStarred, saveStarred, starredInChat, toggleStar, type StarredMsg } from "@/lib/nightly198";
 import { PIN_HISTORY_KEY, mergePinHistory, parsePinHistory } from "@/lib/nightly25Chat";
 import { loadPinNotes, savePinNote, type PinNotes } from "@/lib/megaChat";
 import { useApp } from "@/store/app";
@@ -102,6 +103,55 @@ export default function PinsBar({ conversationId }: { conversationId: string }) 
 
 export function refreshPins() {
   window.dispatchEvent(new Event("nexus:pins"));
+}
+
+/**
+ * Starred messages in this chat (1.98.0) — device-local stars from the
+ * message action sheet. Tap to jump to the message; ✕ removes the star.
+ */
+export function StarredMessagesMenu({ conversationId, onJump }: { conversationId: string; onJump?: () => void }) {
+  const [starred, setStarred] = useState<StarredMsg[]>(() => starredInChat(loadStarred(), conversationId));
+  useEffect(() => {
+    setStarred(starredInChat(loadStarred(), conversationId));
+  }, [conversationId]);
+  return (
+    <div className="mb-1 border-b border-white/10 pb-1">
+      <div className="px-3 py-1 text-[11px] font-bold tracking-wide text-sub uppercase">Starred in this chat</div>
+      {starred.length === 0 && <p className="px-3 py-2 text-xs text-sub">No starred messages here yet — long-press a message and tap Star.</p>}
+      <div className="max-h-40 overflow-y-auto">
+        {starred.map((s) => (
+          <div key={s.messageId} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 hover:bg-hover">
+            <button
+              type="button"
+              onClick={() => {
+                useChat.setState({ jumpTo: s.messageId });
+                onJump?.();
+              }}
+              className="flex min-w-0 flex-1 items-center gap-2 text-left"
+            >
+              <Star className="size-3.5 shrink-0 fill-amber-300 text-amber-300" />
+              <span className="min-w-0 flex-1 truncate text-xs">
+                <span className="font-semibold">{s.author} · </span>
+                <span className="text-sub">{s.preview}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label="Remove star"
+              onClick={() => {
+                const next = toggleStar(loadStarred(), s);
+                saveStarred(next);
+                setStarred(starredInChat(next, conversationId));
+              }}
+              className="shrink-0 text-sub hover:text-txt"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export function PinnedMessagesMenu({ conversationId, onJump }: { conversationId: string; onJump?: () => void }) {

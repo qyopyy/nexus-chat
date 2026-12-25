@@ -288,8 +288,8 @@ export default function GeniusEditor() {
     }
   };
 
-  const loadLyrics = () => {
-    const doc = parseLrcDocument(lyricsText);
+  const importLyricsText = (text: string) => {
+    const doc = parseLrcDocument(text);
     setLines(doc.lines);
     // LRC headers prefill the song fields — but never overwrite typed ones.
     const patch: Partial<GeniusPayload> = {};
@@ -303,6 +303,27 @@ export default function GeniusEditor() {
         : "Lyrics loaded — play the song and stamp each line as it starts",
       "success",
     );
+  };
+
+  const loadLyrics = () => importLyricsText(lyricsText);
+
+  // 1.98.0: import a .lrc/.txt file straight from disk (or dropped on
+  // the lyrics box) — same parse path as pasting. The file is captured
+  // before the input resets, per the mobile file-input lesson.
+  const lrcFileRef = useRef<HTMLInputElement>(null);
+  const importLyricsFile = (file: File) => {
+    if (!/\.(lrc|txt)$/i.test(file.name) && file.type !== "text/plain") {
+      toast("Pick a .lrc or .txt lyrics file", "error");
+      return;
+    }
+    if (file.size > 512 * 1024) {
+      toast("That lyrics file is too big (512 KB max)", "error");
+      return;
+    }
+    void file.text().then((text) => {
+      setLyricsText(text);
+      importLyricsText(text);
+    });
   };
 
   const syncNext = () => {
@@ -496,6 +517,31 @@ export default function GeniusEditor() {
             <input value={draft.songTitle} onChange={(e) => set({ songTitle: e.target.value })} placeholder="Song title" aria-label="Song title" className="rounded-md bg-menu px-2.5 py-2 text-sm outline-none ring-accent/60 focus:ring-2" />
             <input value={draft.songArtist} onChange={(e) => set({ songArtist: e.target.value })} placeholder="Artist" aria-label="Song artist" className="rounded-md bg-menu px-2.5 py-2 text-sm outline-none ring-accent/60 focus:ring-2" />
           </div>
+          <div className="mt-2.5">
+            <Label>Next release countdown — shown on your profile</Label>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={draft.releaseCountdown?.title ?? ""}
+                onChange={(e) => set({ releaseCountdown: e.target.value || draft.releaseCountdown?.date ? { title: e.target.value, date: draft.releaseCountdown?.date ?? "" } : null })}
+                placeholder="Release title, e.g. Midnight Tape"
+                aria-label="Countdown release title"
+                className="min-w-44 flex-1 rounded-md bg-menu px-2.5 py-2 text-sm outline-none ring-accent/60 focus:ring-2"
+              />
+              <input
+                type="date"
+                value={draft.releaseCountdown?.date?.slice(0, 10) ?? ""}
+                onChange={(e) => set({ releaseCountdown: e.target.value ? { title: draft.releaseCountdown?.title ?? "", date: e.target.value } : null })}
+                aria-label="Countdown release date"
+                className="rounded-md bg-menu px-2.5 py-2 text-sm outline-none ring-accent/60 focus:ring-2"
+              />
+              {draft.releaseCountdown && (
+                <button type="button" onClick={() => set({ releaseCountdown: null })} className="rounded-md bg-black/40 px-2.5 py-1.5 text-xs font-semibold hover:bg-black/60">
+                  Clear
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-[11px] text-sub">Fans see a live countdown card on your profile until release day, then “Out now” for a day. Leave both empty to hide it.</p>
+          </div>
           {draft.songUrl && (
             <div className="mt-2.5">
               <div className="flex items-center gap-2">
@@ -570,6 +616,12 @@ export default function GeniusEditor() {
         <textarea
           value={lyricsText}
           onChange={(e) => setLyricsText(e.target.value)}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = e.dataTransfer.files?.[0];
+            if (f) importLyricsFile(f);
+          }}
           rows={6}
           placeholder={"Paste plain lyrics (one line per line) or a full LRC file:\n[ti:Song title]\n[ar:Artist]\n[00:12.50]first line"}
           aria-label="Lyrics text"
@@ -577,6 +629,18 @@ export default function GeniusEditor() {
         />
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           <button type="button" onClick={loadLyrics} className="rounded-md bg-hover px-2.5 py-1.5 text-xs font-semibold hover:bg-active">Load into sync list</button>
+          <button type="button" onClick={() => lrcFileRef.current?.click()} className="rounded-md bg-hover px-2.5 py-1.5 text-xs font-semibold hover:bg-active">Import .lrc file</button>
+          <input
+            ref={lrcFileRef}
+            type="file"
+            hidden
+            accept=".lrc,.txt,text/plain"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) importLyricsFile(f);
+            }}
+          />
           <span className="text-[11px] text-sub">{draft.lines.length} lines · {countSyncedLines(draft.lines)} synced</span>
           <span className="text-[11px] text-sub">LRC headers fill the title/artist; timed lines arrive already synced. Anything in this box is included when you press Save, even without loading it first.</span>
         </div>

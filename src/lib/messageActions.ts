@@ -16,6 +16,7 @@ export type MessageActionId =
   | "translate"
   | "forward"
   | "save"
+  | "star"
   | "saveDrive"
   | "remind"
   | "whoReacted"
@@ -34,6 +35,7 @@ export const MESSAGE_ACTIONS: { id: MessageActionId; label: string }[] = [
   { id: "translate", label: "Translate" },
   { id: "forward", label: "Forward" },
   { id: "save", label: "Save message" },
+  { id: "star", label: "Star message" },
   { id: "saveDrive", label: "Save to Drive" },
   { id: "remind", label: "Remind me… (all times)" },
   { id: "whoReacted", label: "Who reacted" },

@@ -1480,6 +1480,24 @@ html.reduce-motion .christmas-bulb { animation: none; }
   animation: nameAurora 6s linear infinite;
 }
 @keyframes nameAurora { from { background-position: 0% 50%; } to { background-position: 300% 50%; } }
+/* Sparkle (1.98.0) — the chosen colour as the base fill with tiny white
+   star specks drifting over the glyphs, all clipped to the text. */
+.namefx-sparkle {
+  background-image:
+    radial-gradient(circle, #ffffff 0 1px, transparent 1.6px),
+    radial-gradient(circle, #ffffff 0 1px, transparent 1.6px),
+    linear-gradient(90deg, var(--name-color, #ffd700), var(--name-color, #ffd700));
+  background-size: 26px 14px, 18px 22px, 100% 100%;
+  background-position: 0 0, 9px 6px, 0 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: nameSparkle 3.2s linear infinite;
+}
+@keyframes nameSparkle { to { background-position: 26px -14px, -9px -16px, 0 0; } }
+/* Outline (1.98.0) — glyph stroke only, fill transparent (set inline). */
+.namefx-outline {
+  -webkit-text-stroke: 1.2px var(--name-color, #ffffff);
+  paint-order: stroke fill;
+}
 @media (prefers-reduced-motion: reduce) {
   .namefx, .namefx-letter, .deco::before, .deco::after { animation: none !important; }
 }

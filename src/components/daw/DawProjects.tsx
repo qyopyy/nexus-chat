@@ -4,7 +4,7 @@
 // Projects are stored on this device (see dawStore.ts) and the screen
 // says so — nothing here pretends to be cloud storage.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   NOTE_NAMES,
   SCALES,
@@ -13,10 +13,22 @@ import {
   type ScaleId,
   clampBpm,
   createProject,
+  exportProjectsBundle,
   loopDurSec,
+  parseProjectsBundle,
   totalSteps,
   uid,
 } from "@/lib/daw";
+
+function downloadJson(filename: string, text: string) {
+  const blob = new Blob([text], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 interface Props {
   projects: DawProject[];
@@ -36,6 +48,31 @@ export default function DawProjects({ projects, userEmail, onOpen, onCreate, onR
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [importMsg, setImportMsg] = useState<string | null>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+
+  // 1.98.0: export / import project bundles as JSON. Patterns, notes
+  // and mixer settings travel; recorded audio takes stay on the device
+  // that recorded them (their blobs are in that device's storage).
+  const exportOne = (p: DawProject) => downloadJson(`${p.name.replace(/[^\w-]+/g, "-").slice(0, 40) || "999-project"}.999.json`, exportProjectsBundle([p]));
+  const exportAll = () => downloadJson("999-studio-projects.json", exportProjectsBundle(projects));
+  const importFile = (file: File) => {
+    if (file.size > 8 * 1024 * 1024) {
+      setImportMsg("That file is too big (8 MB max).");
+      return;
+    }
+    void file.text().then((text) => {
+      const res = parseProjectsBundle(text);
+      if (!res || res.projects.length === 0) {
+        setImportMsg("Couldn't read any 999 Studio projects from that file.");
+        return;
+      }
+      onReplace([...res.projects, ...projects]);
+      setImportMsg(
+        `Imported ${res.projects.length} project${res.projects.length === 1 ? "" : "s"}${res.skipped ? ` (${res.skipped} skipped)` : ""}. Recorded audio takes don't travel in the file — they stay on the device that recorded them.`,
+      );
+    });
+  };
 
   const create = () => {
     const p = createProject(name || "Untitled 999", bpm, root, scale, bars);
@@ -136,6 +173,31 @@ export default function DawProjects({ projects, userEmail, onOpen, onCreate, onR
       </section>
 
       <h2 className="daw-h2 daw-projects-title">Your projects</h2>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 12 }}>
+        <button className="daw-btn daw-btn-ghost" onClick={exportAll} disabled={projects.length === 0}>
+          Export all (.json)
+        </button>
+        <button className="daw-btn daw-btn-ghost" onClick={() => importRef.current?.click()}>
+          Import projects
+        </button>
+        <input
+          ref={importRef}
+          type="file"
+          hidden
+          accept=".json,application/json"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            if (f) importFile(f);
+          }}
+        />
+        <span className="daw-dim">Move beats between devices or share them — patterns and mixer travel; recorded takes stay on the device that recorded them.</span>
+      </div>
+      {importMsg && (
+        <p className="daw-dim" role="status" style={{ marginBottom: 12 }}>
+          {importMsg}
+        </p>
+      )}
       {projects.length === 0 ? (
         <p className="daw-dim">No projects yet — create your first one above.</p>
       ) : (
@@ -196,6 +258,9 @@ export default function DawProjects({ projects, userEmail, onOpen, onCreate, onR
                     </button>
                     <button className="daw-btn daw-btn-ghost" onClick={() => duplicate(p)}>
                       Duplicate
+                    </button>
+                    <button className="daw-btn daw-btn-ghost" onClick={() => exportOne(p)}>
+                      Export
                     </button>
                     <button className="daw-btn daw-btn-ghost" onClick={() => setConfirmDeleteId(p.id)}>
                       Delete

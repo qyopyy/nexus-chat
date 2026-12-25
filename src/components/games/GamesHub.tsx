@@ -50,6 +50,7 @@ import { ColorFloodGame, PicrossGame, TypeRushGame, WordGridGame } from "./power
 import { CodeBreakerGame, HanoiGame, SlidePuzzleGame, SokobanGame } from "./power/PowerGames6";
 import { ColorLinesGame, DicePokerGame, LightsOutGame, PegSolitaireGame } from "./power/PowerGames7";
 import { ArcheryGame, BattleshipGame, DominoesGame, KakuroGame } from "./power/PowerGames8";
+import { BlackjackGame, MiniCrosswordGame, WordLadderGame, WordSearchGame } from "./power/PowerGames9";
 import { challengeFor, challengeStreak, markPlayed, playedToday } from "@/lib/dailyChallenge";
 import SnowballFight from "./SnowballFight";
 import { filterGames, pushRecent, sortGames, toggleFavorite, type GameSortMode } from "@/lib/gamesHub";
@@ -153,6 +154,10 @@ const GAMES: { id: GameId; name: string; tag: string; desc: string; bg: string; 
   { id: "kakuro", name: "Kakuro", tag: "Puzzle · number sums", desc: "Crossword arithmetic: fill 1–9 so each run hits its clue sum with no repeats inside a run. Every puzzle is generated with a guaranteed solution.", bg: "linear-gradient(135deg,#f59e0b,#451a03)", emoji: "➕", C: KakuroGame, isNew: true },
   { id: "archery", name: "Archery", tag: "Timing · 10 arrows", desc: "The aim needle sweeps — release at the perfect moment and mind the wind. Ten arrows, rings score up to a bullseye 10.", bg: "linear-gradient(135deg,#dc2626,#7f1d1d)", emoji: "🏹", C: ArcheryGame, isNew: true },
   { id: "dominoes", name: "Dominoes", tag: "Tiles · vs AI", desc: "Draw dominoes against the AI: match either open end, draw when you're stuck, and empty your hand to bank the pips left in theirs.", bg: "linear-gradient(135deg,#e7e5e4,#44403c)", emoji: "🁢", C: DominoesGame, isNew: true },
+  { id: "blackjack", name: "Blackjack", tag: "Cards · vs the house", desc: "Beat the dealer to 21. Blackjack pays 3:2, the dealer stands on all 17s — grow your bankroll and cash out at its peak.", bg: "linear-gradient(135deg,#166534,#052e16)", emoji: "🃏", C: BlackjackGame, isNew: true },
+  { id: "wordladder", name: "Word Ladder", tag: "Words · puzzle", desc: "Turn one word into another a letter at a time — COLD to WARM in four. Every ladder is graph-checked, so a solution always exists; beat par for bonus points.", bg: "linear-gradient(135deg,#0ea5e9,#1e3a5f)", emoji: "🪜", C: WordLadderGame, isNew: true },
+  { id: "wordsearch", name: "Word Search", tag: "Words · hunt", desc: "Eight music words hide in the letter grid — right, down and diagonally. Tap the first and last letters to catch them all against the clock.", bg: "linear-gradient(135deg,#7c3aed,#1e1b4b)", emoji: "🔍", C: WordSearchGame, isNew: true },
+  { id: "crossword", name: "Mini Crossword", tag: "Words · clues", desc: "Three hand-built mini crosswords — studio squares and a Nexus quickie. Fill the grid from the clues; checking your answers costs points.", bg: "linear-gradient(135deg,#f59e0b,#451a03)", emoji: "✏️", C: MiniCrosswordGame, isNew: true },
   { id: "orbit", name: "Orbit Strike", tag: "AAA arcade · space", desc: "Pilot a neon interceptor — aim with your finger, hold to unleash a particle cannon across endless waves.", bg: "linear-gradient(135deg,#0ea5e9,#312e81 55%,#020617)", emoji: "🚀", C: OrbitStrike, isNew: true },
   { id: "drift", name: "Drift Rush", tag: "AAA arcade · racing", desc: "Three-lane night freeway. Tap left/right to weave traffic, bank near-misses, chase distance records.", bg: "linear-gradient(135deg,#22c55a,#0f172a)", emoji: "🏎️", C: DriftRush, isNew: true },
   { id: "runner", name: "Neon Runner", tag: "Endless · jump", desc: "Sprint the neon strip — tap to jump the blocks before they hit you.", bg: "linear-gradient(135deg,#ff2bd6,#0b0b2a)", emoji: "🏃", C: Runner, isNew: true },

@@ -6,7 +6,7 @@
 
 export type NameEffect =
   | "none" | "shine" | "glow" | "rainbow" | "bounce"
-  | "wave" | "neon" | "shimmer" | "aurora";
+  | "wave" | "neon" | "shimmer" | "aurora" | "sparkle" | "outline";
 export type NameStyle = {
   color: string | null;
   /** Gradient preset id (NAME_GRADIENTS) or null — a gradient fill beats the solid color for the name text. */
@@ -63,10 +63,12 @@ export const NAME_EFFECTS: { id: NameEffect; name: string }[] = [
   { id: "neon", name: "Neon flicker" },
   { id: "shimmer", name: "Shimmer sweep" },
   { id: "aurora", name: "Aurora flow" },
+  { id: "sparkle", name: "Sparkle" },
+  { id: "outline", name: "Outline" },
 ];
 
 /** Effects that paint their own gradient fill (a stored color/gradient must not override them). */
-const SELF_FILL_EFFECTS: ReadonlySet<NameEffect> = new Set(["rainbow", "shine", "shimmer", "aurora"]);
+const SELF_FILL_EFFECTS: ReadonlySet<NameEffect> = new Set(["rainbow", "shine", "shimmer", "aurora", "sparkle"]);
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -104,7 +106,12 @@ export function nameStyleProps(raw: unknown): { className: string; style: Record
   // --name-color drives the glow/neon shadow colour: gradient start wins, else the solid colour.
   const glowColor = grad?.from ?? s.color;
   if (glowColor) style["--name-color"] = glowColor;
-  if (!SELF_FILL_EFFECTS.has(s.effect)) {
+  if (s.effect === "outline") {
+    // Outline paints only the glyph stroke in the chosen colour; the
+    // fill stays transparent, so the generic colour/gradient fill below
+    // must not run. --name-color (set above) carries the colour.
+    style.color = "transparent";
+  } else if (!SELF_FILL_EFFECTS.has(s.effect)) {
     if (grad) {
       // Gradient text fill: transparent glyphs over a clipped two-stop gradient.
       style.backgroundImage = `linear-gradient(90deg, ${grad.from}, ${grad.to})`;
