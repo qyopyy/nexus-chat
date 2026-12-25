@@ -30,6 +30,8 @@ import DraftVaultCard from "@/components/chat/DraftVaultCard";
 import NightlyChatTools from "@/components/chat/NightlyChatTools";
 import GlobalSearch from "@/components/chat/GlobalSearch";
 import { useStored } from "@/components/apps/pro/kit";
+import ChatLockGate from "@/components/chat/ChatLockGate";
+import { isChatLockUnlocked } from "@/lib/chatLock";
 import { filterMenuItems, groupMenuItems, pinnedFirst, pushRecent, recentItems, togglePin, type MenuItemDef } from "@/lib/menuClean";
 
 const FILTERS = [
@@ -41,6 +43,7 @@ const FILTERS = [
   { id: "pinned", label: "Pinned" },
   { id: "muted", label: "Muted" },
   { id: "archived", label: "Archived" },
+  { id: "locked", label: "Locked" },
 ] as const;
 
 /** Does this text @-mention the given username (or @everyone)? Word-boundary match. */
@@ -70,6 +73,10 @@ export default function HomeSidebar() {
   const pinned = usePrefs((s) => s.pinned);
   const muted = usePrefs((s) => s.muted);
   const archived = usePrefs((s) => s.archived);
+  const lockedChats = usePrefs((s) => s.locked);
+  // Chat Lock gate (1.93.0): session unlock state, re-read on lockTick.
+  const [lockTick, setLockTick] = useState(0);
+  const lockUnlocked = lockTick > -1 && isChatLockUnlocked();
 
   const pending = friendships.filter((f) => f.status === "pending" && f.addressee_id === me).length;
   const chatOrder = useSpacePrefs((s) => s.chatOrder);
@@ -204,7 +211,7 @@ export default function HomeSidebar() {
 
   const counts = useMemo(
     () => {
-      const live = chatList.filter((c) => !archived.includes(c.id));
+      const live = chatList.filter((c) => !archived.includes(c.id) && !lockedChats.includes(c.id));
       const sum = (rows: typeof live) => rows.reduce((n, c) => n + (unread[c.id] ?? 0), 0);
       return {
         all: sum(live),
@@ -215,9 +222,10 @@ export default function HomeSidebar() {
         pinned: sum(live.filter((c) => pinned.includes(c.id))),
         muted: sum(live.filter((c) => muted.includes(c.id))),
         archived: chatList.filter((c) => archived.includes(c.id)).reduce((n, c) => n + (unread[c.id] ?? 0), 0),
+        locked: chatList.filter((c) => lockedChats.includes(c.id)).reduce((n, c) => n + (unread[c.id] ?? 0), 0),
       } as Record<string, number>;
     },
-    [chatList, unread, archived, pinned, muted, myUsername],
+    [chatList, unread, archived, pinned, muted, myUsername, lockedChats],
   );
 
   const q = search.trim().toLowerCase();
@@ -235,6 +243,9 @@ export default function HomeSidebar() {
       }
       if (filter === "archived") return isArchived;
       if (isArchived) return false;
+      const isLocked = lockedChats.includes(c.id);
+      if (filter === "locked") return isLocked;
+      if (isLocked) return false;
       if (filter === "pinned" && !pinned.includes(c.id)) return false;
       if (filter === "muted" && !muted.includes(c.id)) return false;
       if (filter === "dm" && c.kind !== "dm") return false;
@@ -251,7 +262,7 @@ export default function HomeSidebar() {
     return sortChats(filtered);
     // titleOf uses profiles — include them
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chatList, filter, unread, q, profiles, chatOrder, me, archived, pinned, muted, chatFolderId, chatFolders]);
+  }, [chatList, filter, unread, q, profiles, chatOrder, me, archived, pinned, muted, lockedChats, chatFolderId, chatFolders]);
   const visibleIds = useMemo(() => visible.map((c) => c.id), [visible]);
 
   // Friends without a chat yet that match the search → start a new DM
@@ -523,9 +534,13 @@ export default function HomeSidebar() {
           />
         </div>
 
+        {filter === "locked" && !lockUnlocked ? (
+          <ChatLockGate onUnlocked={() => setLockTick((t) => t + 1)} />
+        ) : (
+          <>
         {visible.length === 0 && newContacts.length === 0 && (
           <p className="px-3 py-8 text-center text-sm text-sub">
-            {q ? emptySearchCopy(true, false) : filter === "unread" ? `${emptySearchCopy(false, true)} ✨` : `${emptySearchCopy(false, false)} — add a friend and say hi!`}
+            {q ? emptySearchCopy(true, false) : filter === "unread" ? `${emptySearchCopy(false, true)} ✨` : filter === "locked" ? "No locked chats yet — open a chat's menu and choose Lock chat." : `${emptySearchCopy(false, false)} — add a friend and say hi!`}
           </p>
         )}
 
@@ -617,8 +632,10 @@ export default function HomeSidebar() {
             </div>
           );
         })}
+          </>
+        )}
 
-        {newContacts.length > 0 && (
+        {newContacts.length > 0 && !(filter === "locked" && !lockUnlocked) && (
           <>
             <p className="px-3 pt-4 pb-1 text-xs font-bold tracking-wide text-sub uppercase">Friends</p>
             {newContacts.map((p) => (

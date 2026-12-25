@@ -892,6 +892,279 @@ function createRitualCircle(q: number): SceneDraw {
   };
 }
 
+/* ── Neon Rain (1.93.0) ─────────────────────────────────────────────── */
+
+function createNeonRain(q: number): SceneDraw {
+  const rand = mulberry32(90210);
+  const drops = Array.from({ length: Math.round(110 * q) }, () => ({
+    x: rand(),
+    y: rand(),
+    len: 0.04 + rand() * 0.1,
+    speed: 0.55 + rand() * 0.85,
+    hue: rand(),
+    w: 0.8 + rand() * 1.3,
+  }));
+  const sprite = glowSprite(140, 120, 255);
+  return (f) => {
+    const { ctx, w, h, sig, dt, t } = f;
+    fillBg(ctx, w, h, "#030309", "#0a0618");
+    // Distant violet glow that breathes with the mids.
+    const glow = ctx.createRadialGradient(w * 0.5, h * 0.1, 0, w * 0.5, h * 0.1, w * 0.7);
+    glow.addColorStop(0, `rgba(120,80,255,${0.08 + sig.mid * 0.08})`);
+    glow.addColorStop(1, "rgba(120,80,255,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+    const slant = (sig.energy - 0.35) * 0.05;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const d of drops) {
+      d.y += d.speed * dt * (0.6 + sig.energy * 0.9);
+      d.x += slant * dt * d.speed;
+      if (d.y - d.len > 1) {
+        d.y = -0.05;
+        d.x = Math.random();
+      }
+      if (d.x > 1.05) d.x = -0.04;
+      if (d.x < -0.05) d.x = 1.04;
+      const x = d.x * w;
+      const y = d.y * h;
+      const lenPx = d.len * h * (0.8 + sig.treble * 0.5);
+      ctx.strokeStyle = d.hue > 0.5 ? `rgba(103,232,249,${0.34 + sig.beatPulse * 0.3})` : `rgba(167,139,250,${0.34 + sig.beatPulse * 0.3})`;
+      ctx.lineWidth = d.w;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + slant * lenPx * 4, y + lenPx);
+      ctx.stroke();
+      // Splash glow where a drop lands at the floor.
+      if (d.y > 0.94) {
+        ctx.globalAlpha = 0.12 + sig.beatPulse * 0.15;
+        ctx.drawImage(sprite, x - 9, h - 12, 18, 9);
+        ctx.globalAlpha = 1;
+      }
+    }
+    ctx.restore();
+    void t;
+  };
+}
+
+/* ── Glyph Rain (1.93.0) — original procedural glyphs, no alphabet ──── */
+
+function createGlyphRain(q: number): SceneDraw {
+  const rand = mulberry32(4711);
+  // Each glyph is a tiny deterministic arrangement of strokes — invented
+  // marks, deliberately NOT kana/runes/letters from any real script.
+  const glyphSet = Array.from({ length: 14 }, (_, gi) => {
+    const r = mulberry32(1000 + gi * 77);
+    const strokes: { x1: number; y1: number; x2: number; y2: number }[] = [];
+    const n = 2 + Math.floor(r() * 3);
+    for (let i = 0; i < n; i++) {
+      strokes.push({ x1: r(), y1: r(), x2: r(), y2: r() });
+    }
+    return strokes;
+  });
+  const cols = Math.max(6, Math.round(16 * q));
+  const columns = Array.from({ length: cols }, (_, i) => ({
+    x: (i + 0.5) / cols,
+    speed: 0.05 + rand() * 0.11,
+    head: rand(),
+    trail: 6 + Math.floor(rand() * 8),
+    glyphs: Array.from({ length: 24 }, () => Math.floor(rand() * glyphSet.length)),
+  }));
+  const cell = 15;
+  return (f) => {
+    const { ctx, w, h, sig, dt } = f;
+    fillBg(ctx, w, h, "#010604", "#02120a");
+    const rows = Math.ceil(h / cell) + 2;
+    for (const c of columns) {
+      c.head += c.speed * dt * (0.7 + sig.energy * 1.1);
+      if (c.head - c.trail / rows > 1.15) {
+        c.head = -0.1;
+        c.glyphs = c.glyphs.map(() => Math.floor(Math.random() * glyphSet.length));
+      }
+      const headRow = Math.floor(c.head * rows);
+      for (let k = 0; k < c.trail; k++) {
+        const row = headRow - k;
+        if (row < 0 || row >= rows) continue;
+        const fade = 1 - k / c.trail;
+        const gi = c.glyphs[((row % 24) + 24) % 24]!;
+        const strokes = glyphSet[gi]!;
+        const x0 = c.x * w - cell * 0.32;
+        const y0 = row * cell;
+        const s = cell * 0.64;
+        ctx.strokeStyle =
+          k === 0
+            ? `rgba(190,255,215,${0.85})`
+            : `rgba(34,220,120,${(0.1 + fade * 0.5) * (0.6 + sig.treble * 0.6)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (const st of strokes) {
+          ctx.moveTo(x0 + st.x1 * s, y0 + st.y1 * s);
+          ctx.lineTo(x0 + st.x2 * s, y0 + st.y2 * s);
+        }
+        ctx.stroke();
+      }
+    }
+  };
+}
+
+/* ── Fireflies (1.93.0) ─────────────────────────────────────────────── */
+
+function createFireflies(q: number): SceneDraw {
+  const rand = mulberry32(777);
+  const flies = Array.from({ length: Math.round(46 * q) }, () => ({
+    x: rand(),
+    y: rand(),
+    r: 5 + rand() * 11,
+    phase: rand() * Math.PI * 2,
+    blink: 0.25 + rand() * 0.8,
+    drift: 0.008 + rand() * 0.02,
+    hue: rand(),
+  }));
+  const sprite = glowSprite(170, 240, 120);
+  return (f) => {
+    const { ctx, w, h, sig, dt, t } = f;
+    fillBg(ctx, w, h, "#020805", "#04140b");
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const fl of flies) {
+      fl.x += Math.sin(t * fl.drift * 9 + fl.phase) * 0.00035 + fl.drift * dt * 0.12;
+      fl.y += Math.cos(t * fl.drift * 7 + fl.phase * 1.7) * 0.0003;
+      if (fl.x > 1.04) fl.x = -0.03;
+      if (fl.y < -0.04) fl.y = 1.03;
+      if (fl.y > 1.04) fl.y = -0.03;
+      const blink = Math.pow(Math.max(0, Math.sin(t * fl.blink + fl.phase * 5)), 3);
+      const a = blink * (0.35 + sig.energy * 0.3 + sig.beatPulse * 0.25);
+      if (a < 0.02) continue;
+      const size = fl.r * (1 + sig.beatPulse * 0.2);
+      ctx.globalAlpha = Math.min(1, a);
+      ctx.drawImage(sprite, fl.x * w - size, fl.y * h - size, size * 2, size * 2);
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  };
+}
+
+/* ── Lightning Storm (1.93.0) ───────────────────────────────────────── */
+
+function createLightning(q: number): SceneDraw {
+  const rand = mulberry32(31337);
+  const clouds = Array.from({ length: 7 }, (_, i) => ({
+    x: (i + rand() * 0.6) / 7,
+    y: 0.04 + rand() * 0.16,
+    r: 0.16 + rand() * 0.2,
+    speed: 0.004 + rand() * 0.008,
+  }));
+  const rain = Array.from({ length: Math.round(70 * q) }, () => ({
+    x: rand(),
+    y: rand(),
+    speed: 0.9 + rand() * 0.7,
+    len: 0.02 + rand() * 0.035,
+  }));
+  type Bolt = { pts: { x: number; y: number }[]; life: number; branch: { x: number; y: number }[][] };
+  const bolts: Bolt[] = [];
+  let flash = 0;
+  let lastBolt = -2;
+  const makeBolt = (w: number, h: number): Bolt => {
+    let x = w * (0.15 + Math.random() * 0.7);
+    let y = h * 0.08;
+    const pts = [{ x, y }];
+    const targetY = h * (0.55 + Math.random() * 0.3);
+    while (y < targetY) {
+      y += h * (0.05 + Math.random() * 0.07);
+      x += (Math.random() - 0.5) * w * 0.07;
+      pts.push({ x, y });
+    }
+    const branch: { x: number; y: number }[][] = [];
+    for (let i = 2; i < pts.length - 1; i += 2) {
+      if (Math.random() > 0.55) continue;
+      const dir = Math.random() > 0.5 ? 1 : -1;
+      let bx = pts[i]!.x;
+      let by = pts[i]!.y;
+      const bp = [{ x: bx, y: by }];
+      for (let k = 0; k < 3; k++) {
+        bx += dir * w * (0.02 + Math.random() * 0.03);
+        by += h * (0.03 + Math.random() * 0.04);
+        bp.push({ x: bx, y: by });
+      }
+      branch.push(bp);
+    }
+    return { pts, life: 1, branch };
+  };
+  return (f) => {
+    const { ctx, w, h, sig, dt, t } = f;
+    fillBg(ctx, w, h, "#05060d", "#0a0d1d");
+    if (sig.beatPulse > 0.8) flash = Math.max(flash, sig.beatPulse);
+    flash = Math.max(0, flash - dt * 3.2);
+    if ((sig.onsetPulse > 0.66 || sig.beatPulse > 0.86) && t - lastBolt > 0.35 && bolts.length < 2) {
+      bolts.push(makeBolt(w, h));
+      lastBolt = t;
+      flash = Math.max(flash, 0.85);
+    }
+    if (flash > 0.02) {
+      ctx.fillStyle = `rgba(190,205,255,${flash * 0.16})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+    // Clouds breathing with the bass.
+    for (const c of clouds) {
+      const cx = ((c.x + t * c.speed) % 1.2) * w - w * 0.1;
+      const cy = c.y * h;
+      const r = c.r * w * (1 + sig.bass * 0.12);
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      grad.addColorStop(0, `rgba(38,44,72,${0.75 + flash * 0.3})`);
+      grad.addColorStop(1, "rgba(38,44,72,0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
+    // Rain slant.
+    ctx.strokeStyle = `rgba(150,175,230,${0.14 + sig.energy * 0.12})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const d of rain) {
+      d.y += d.speed * dt * (0.7 + sig.energy * 0.6);
+      if (d.y > 1.02) {
+        d.y = -0.03;
+        d.x = Math.random();
+      }
+      const x = d.x * w;
+      const y = d.y * h;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 2, y + d.len * h);
+    }
+    ctx.stroke();
+    // Bolts.
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const b = bolts[i]!;
+      b.life -= dt * 4.5;
+      if (b.life <= 0) {
+        bolts.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = Math.min(1, b.life * 1.6);
+      ctx.strokeStyle = "rgba(210,225,255,0.95)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      b.pts.forEach((p, j) => (j === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(130,160,255,0.5)";
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      b.pts.forEach((p, j) => (j === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.stroke();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = "rgba(200,215,255,0.8)";
+      for (const bp of b.branch) {
+        ctx.beginPath();
+        bp.forEach((p, j) => (j === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  };
+}
+
 /* ── component ──────────────────────────────────────────────────────── */
 
 const SCENE_FACTORIES: Record<GeniusVfxSceneId, (q: number) => SceneDraw> = {
@@ -905,6 +1178,10 @@ const SCENE_FACTORIES: Record<GeniusVfxSceneId, (q: number) => SceneDraw> = {
   aurora: createAurora,
   starfall: createStarfall,
   glitch: createGlitchStorm,
+  neonrain: createNeonRain,
+  glyphrain: createGlyphRain,
+  fireflies: createFireflies,
+  lightning: createLightning,
 };
 
 export type GeniusVfxProps = {
@@ -976,6 +1253,7 @@ export default function GeniusVfx(props: GeniusVfxProps) {
     let fallbackLines: LyricLine[] = propsRef.current.lines;
     let freq: Uint8Array | null = null;
     let auto = initialAutoState();
+    let lastBeatVar = -1;
     let currentScene: GeniusVfxSceneId = propsRef.current.vfx === "auto" ? auto.scene : (propsRef.current.vfx as GeniusVfxSceneId);
     let prevDraw: SceneDraw | null = null;
     let fade = 1;
@@ -1006,6 +1284,17 @@ export default function GeniusVfx(props: GeniusVfxProps) {
         sig = fallback.push(p.getTime());
       }
       lastSignal = sig;
+      // Beat-reactive lyric glow (1.93.0): publish the beat pulse as a
+      // CSS variable on the stage element so the active lyric line can
+      // glow/scale with the same signal the canvas draws from — no
+      // React state, no re-render, and when this component isn't
+      // mounted (VFX off) the variable is simply absent and the line
+      // renders statically. Only written when it actually moves.
+      const beat = Math.round(sig.beatPulse * 50) / 50;
+      if (beat !== lastBeatVar) {
+        lastBeatVar = beat;
+        wrap.parentElement?.style.setProperty("--genius-beat", String(beat));
+      }
       sceneTime += dt;
       if (p.vfx === "auto") {
         const rolling = tracker.push(sig.energy, nowMs);
@@ -1102,6 +1391,7 @@ export default function GeniusVfx(props: GeniusVfxProps) {
       document.removeEventListener("visibilitychange", onVis);
       unsubProps();
       renderers.clear();
+      wrap.parentElement?.style.removeProperty("--genius-beat");
     };
   }, [osReduced]);
 

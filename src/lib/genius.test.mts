@@ -22,6 +22,7 @@ import {
   geniusPulse,
   geniusStyle,
   hasGeniusContent,
+  insertLineAfter,
   isGeniusSongFile,
   nudgeLine,
   parseGeniusLineToken,
@@ -33,6 +34,7 @@ import {
   sanitizeGenius,
   setLineTime,
   shiftLyrics,
+  splitDisplayWords,
   splitLineWords,
   stampLine,
   stampWord,
@@ -453,4 +455,47 @@ test("geniusLineOpacity (1.92.0): Musixmatch depth fade by distance from the act
   assert.equal(geniusLineOpacity(-2), geniusLineOpacity(2));
   // Nothing active (unsynced / before the first line): calm reading opacity.
   assert.equal(geniusLineOpacity(null), 0.85);
+});
+
+/* ── Deep pass (1.93.0) ─────────────────────────────────────────────── */
+
+test("deep-pass styles (1.93.0): wave/flicker/pop/gradient register, sanitize, collapse", () => {
+  for (const id of ["wave", "flicker", "pop", "gradient"] as const) {
+    assert.equal(geniusStyle(id).id, id);
+    assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, style: id }).style, id, `sanitize ${id}`);
+    // Reduced motion / Data Saver collapse every style to Minimal, new ones included.
+    assert.equal(effectiveGeniusStyle(id, { reduceMotion: true }).id, "minimal");
+    assert.equal(effectiveGeniusStyle(id, { dataSaver: true }).id, "minimal");
+    assert.equal(effectiveGeniusStyle(id, {}).id, id);
+    // …and they round-trip through appearance + the save payload.
+    const viaAppearance = geniusFromAppearance({ genius: JSON.parse(JSON.stringify({ ...EMPTY_GENIUS, style: id })) });
+    assert.equal(viaAppearance.style, id);
+    assert.equal(buildGeniusSavePayload({ ...EMPTY_GENIUS, style: id }, "").style, id);
+  }
+  assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, style: "laser" }).style, "neon"); // junk → default
+});
+
+test("insertLineAfter (1.93.0): fresh unsynced line below, order and times preserved", () => {
+  const lines = [
+    { t: 1, text: "one" },
+    { t: 5, text: "two" },
+    { t: null, text: "tail" },
+  ];
+  const next = insertLineAfter(lines, 0);
+  assert.equal(next.length, 4);
+  assert.deepEqual(next[1], { t: null, text: "" });
+  assert.equal(next[0]!.text, "one");
+  assert.equal(next[2]!.text, "two");
+  assert.equal(next[2]!.t, 5);
+  // Original array untouched.
+  assert.equal(lines.length, 3);
+  // Out-of-range appends at the end; empty list gets a single line.
+  assert.equal(insertLineAfter(lines, 99).length, 4);
+  assert.deepEqual(insertLineAfter([], 0), [{ t: null, text: "" }]);
+});
+
+test("splitDisplayWords (1.93.0): word spans for Wave / Pop", () => {
+  assert.deepEqual(splitDisplayWords("put everything on the line"), ["put", "everything", "on", "the", "line"]);
+  assert.deepEqual(splitDisplayWords("  spaced   out "), ["spaced", "out"]);
+  assert.deepEqual(splitDisplayWords(""), []);
 });

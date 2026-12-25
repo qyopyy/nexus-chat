@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Headphones,
+  Moon,
   Link2,
   Pause,
   Play,
@@ -34,7 +35,9 @@ import {
   radioTogglePlay,
   radioUpload,
   saveRadioJam,
+  radioSleepRemaining,
   setRadioListening,
+  setRadioSleepTimer,
   setRadioVolume,
   useRadio,
   type RadioJam,
@@ -49,6 +52,7 @@ export default function RadioHub({ mobile }: { mobile?: boolean }) {
   const player = useRadio((s) => s.player);
   const jam = useRadio((s) => s.jam);
   const listening = useRadio((s) => s.listening);
+  const sleepEndsAt = useRadio((s) => s.sleepEndsAt);
   const volume = useRadio((s) => s.volume);
   const progress = useRadio((s) => s.progress);
   const duration = useRadio((s) => s.duration);
@@ -226,6 +230,22 @@ export default function RadioHub({ mobile }: { mobile?: boolean }) {
                 <Volume2 className="size-3.5" />
                 <input type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => setRadioVolume(Number(e.target.value))} className="w-20 accent-[#ff2bd6]" />
               </label>
+              {/* Sleep timer (1.93.0): stops listening on THIS device only — the station keeps playing for everyone else. */}
+              <div className="flex items-center gap-1 rounded-full border border-white/10 px-2 py-1.5 text-xs text-white/60">
+                <Moon className="size-3.5" />
+                {sleepEndsAt ? (
+                  <>
+                    <span className="tabular-nums">Stops in {fmt(radioSleepRemaining(sleepEndsAt, Date.now()))}</span>
+                    <button onClick={() => setRadioSleepTimer(null)} className="rounded-full bg-white/10 px-2 py-0.5 font-semibold text-white/80">Cancel</button>
+                  </>
+                ) : (
+                  [15, 30, 60].map((m) => (
+                    <button key={m} onClick={() => setRadioSleepTimer(m)} className="rounded-full px-2 py-0.5 font-semibold hover:bg-white/10" aria-label={`Sleep timer ${m} minutes`}>
+                      {m}m
+                    </button>
+                  ))
+                )}
+              </div>
             </div>
           </div>
 
@@ -259,9 +279,15 @@ export default function RadioHub({ mobile }: { mobile?: boolean }) {
               multiple
               className="hidden"
               onChange={(e) => {
-                const f = e.target.files;
+                // Copy the files BEFORE resetting the input: WebKit
+                // (iOS / the app shell) empties the live FileList the
+                // moment value is cleared, so reading it after the
+                // reset silently delivered zero files — the picker
+                // looked dead. (1.93.0 fix; drag-and-drop never hit
+                // this because it doesn't pass through the input.)
+                const f = [...(e.target.files ?? [])];
                 e.target.value = "";
-                if (f) void onFiles(f);
+                if (f.length) void onFiles(f);
               }}
             />
             <button onClick={() => setUrlOpen((v) => !v)} className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-xs font-semibold">

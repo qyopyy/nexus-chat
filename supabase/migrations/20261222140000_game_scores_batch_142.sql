@@ -2,7 +2,10 @@
 -- (Word Grid 'wordgrid', Pixel Logic 'picross', Color Flood 'flood',
 -- Type Rush 'typerush'). 1.87.0: the list below also covers the four
 -- nightly-25 games ('sokoban', 'slidepuzzle', 'codebreaker', 'hanoi'),
--- added in place per the established pattern for this file.
+-- added in place per the established pattern for this file. 1.93.0:
+-- the four deep-pass games ('lightsout', 'pegsolo', 'colorlines',
+-- 'dicey') join the list the same way — restated in place; re-running
+-- this file is what extends the live constraint (idempotent).
 -- Replaces the game_scores check constraint with the
 -- full current game id list from src/lib/games.ts. Idempotent: safe to run
 -- more than once. NOT VALID so existing rows can never block it; new
@@ -20,5 +23,6 @@ alter table public.game_scores add constraint game_scores_game_check
     'southpark', 'sudoku', 'wordforge', 'gems', 'echo', 'lander', 'defense',
     'bubbles', 'checkers', 'circuit', 'reversi', 'hangman', 'stacker', 'flowlink',
     'snowball', 'wordgrid', 'picross', 'flood', 'typerush', 'lowseason',
-    'sokoban', 'slidepuzzle', 'codebreaker', 'hanoi'
+    'sokoban', 'slidepuzzle', 'codebreaker', 'hanoi',
+    'lightsout', 'pegsolo', 'colorlines', 'dicey'
   ])) not valid;

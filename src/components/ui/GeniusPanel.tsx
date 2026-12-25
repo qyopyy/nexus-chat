@@ -9,6 +9,7 @@ import { connectionHints, effectiveDataSaver } from "@/lib/dataSaver";
 import {
   activeLineIndex,
   activeWordIndex,
+  splitDisplayWords,
   buildGeniusLineToken,
   countSyncedLines,
   effectiveGeniusStyle,
@@ -327,6 +328,36 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
   };
 
   const renderLineBody = (l: LyricLine, isActive: boolean) => {
+    // Wave / Pop (1.93.0): these styles animate per word, so the active
+    // line renders as word spans even without word timings — Wave rides
+    // a staggered crest across the words, Pop springs each word as the
+    // karaoke sweep reaches it (or in sequence when untimed).
+    if (isActive && (style.id === "wave" || style.id === "pop")) {
+      const words = l.words && l.words.length ? l.words.map((w) => w.w) : splitDisplayWords(l.text);
+      const aw = l.words && l.words.length ? activeWordIndex(l, time) : -1;
+      return (
+        <>
+          {words.map((w, wi) => (
+            <span
+              key={wi}
+              className={cn(
+                "genius-word",
+                style.id === "wave" && "genius-word-wave",
+                style.id === "pop" && "genius-word-pop",
+                style.id === "pop" && aw >= 0 && wi < aw && "genius-word-sung",
+                style.id === "pop" && aw >= 0 && wi === aw && "genius-word-now",
+                style.id === "pop" && aw >= 0 && wi > aw && "genius-word-upcoming",
+                style.id === "pop" && aw < 0 && "genius-word-pop-in",
+              )}
+              style={style.id === "wave" || (style.id === "pop" && aw < 0) ? { animationDelay: `${wi * 90}ms` } : undefined}
+            >
+              {w}
+              {wi < words.length - 1 ? " " : ""}
+            </span>
+          ))}
+        </>
+      );
+    }
     if (isActive && l.words && l.words.length) {
       const aw = activeWordIndex(l, time);
       return (

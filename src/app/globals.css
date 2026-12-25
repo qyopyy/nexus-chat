@@ -1591,3 +1591,55 @@ html.reduce-motion .genius-line-luci4, html.reduce-motion .genius-line-vhs, html
 html.reduce-motion .genius-line-spin { animation: geniusSpinFade .3s ease-out both; }
 html.reduce-motion .genius-line-spin::before, html.reduce-motion .genius-line-spin::after { animation: none; }
 html.reduce-motion .genius-stage-spin .genius-line { animation: none; }
+
+/* ── Genius deep pass (1.93.0): four new lyric styles, beat-reactive
+   lyric glow, and one consistent enter/exit motion for every line. ── */
+
+/* Consistent line transitions across styles: on top of the base
+   .genius-line colour/transform/opacity transitions, filter now eases
+   too, so a line becoming active (or losing the beat glow) never snaps.
+   Deliberately transition-based, not a shared keyframe — several
+   styles run their own line animations and must not be overridden. */
+.genius-line { transition: color .25s ease, transform .25s ease, text-shadow .25s ease, opacity .3s ease, filter .18s ease-out; }
+
+/* Beat-reactive lyric glow: GeniusVfx publishes --genius-beat (0..1)
+   on the stage while a VFX scene runs; the active line brightens and
+   its highlight bar swells with the beat. No variable (VFX off / no
+   analyser) = perfectly static, exactly as before. */
+.genius-stage .genius-line-active { filter: brightness(calc(1 + var(--genius-beat, 0) * .28)) drop-shadow(0 0 calc(var(--genius-beat, 0) * 13px) color-mix(in srgb, var(--genius-bar, #fff) calc(var(--genius-beat, 0) * 55%), transparent)); }
+.genius-stage .genius-line-active .genius-bar { transform: scale(calc(1 + var(--genius-beat, 0) * .045)); transition: transform .12s ease-out; }
+
+/* Wave: the active line's words crest one after another. */
+.genius-stage-wave { background: linear-gradient(165deg, #06202b, #0a1220 60%, #04141c); color: #cffafe; }
+.genius-line-wave { color: #fff; text-shadow: 0 0 10px rgba(34,211,238,.75), 0 0 24px rgba(34,211,238,.35); }
+.genius-word-wave { display: inline-block; animation: geniusWordWave 1.15s ease-in-out infinite; }
+@keyframes geniusWordWave { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(-.14em); } 60% { transform: translateY(.03em); } }
+
+/* Neon Flicker: a buzzing sign that flickers alive, then hums. */
+.genius-stage-flicker { background: #12060f; color: #fbcfe8; }
+.genius-line-flicker { color: #fff; text-shadow: 0 0 6px rgba(255,79,195,.95), 0 0 16px rgba(255,79,195,.75), 0 0 30px rgba(34,211,238,.5); animation: geniusFlickerIn 1.1s steps(1) both, geniusSignHum 3.4s ease-in-out 1.1s infinite; }
+@keyframes geniusFlickerIn { 0% { opacity: .1; } 8% { opacity: 1; } 14% { opacity: .25; } 22% { opacity: 1; } 31% { opacity: .4; } 42% { opacity: 1; } 55% { opacity: .65; } 100% { opacity: 1; } }
+@keyframes geniusSignHum { 0%, 100% { text-shadow: 0 0 6px rgba(255,79,195,.95), 0 0 16px rgba(255,79,195,.75), 0 0 30px rgba(34,211,238,.5); } 50% { text-shadow: 0 0 8px rgba(255,79,195,1), 0 0 22px rgba(255,79,195,.85), 0 0 38px rgba(34,211,238,.6); } }
+
+/* Pop: words spring in as the sweep reaches them. */
+.genius-stage-pop { background: linear-gradient(160deg, #191024, #0d0a18 65%); color: #ede9fe; }
+.genius-line-pop { color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.35), 0 0 18px rgba(255,179,64,.35); }
+.genius-word-pop { display: inline-block; }
+.genius-word-pop.genius-word-now { animation: geniusWordPop .38s cubic-bezier(.2, 2.2, .4, 1) both; }
+.genius-word-pop-in { animation: geniusWordPop .38s cubic-bezier(.2, 2.2, .4, 1) both; }
+@keyframes geniusWordPop { 0% { transform: scale(.6) translateY(.12em); opacity: .3; } 60% { transform: scale(1.14) translateY(-.05em); opacity: 1; } 100% { transform: scale(1) translateY(0); opacity: 1; } }
+
+/* Gradient Flow: a sunset gradient that keeps flowing through the line. */
+.genius-stage-gradient { background: linear-gradient(160deg, #1c0f14, #120a10 60%, #0a0710); color: #fde68a; }
+.genius-line-gradient { background-image: linear-gradient(90deg, #fbbf24, #fb7185, #a78bfa, #22d3ee, #fbbf24); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: geniusGradientFlow 5s linear infinite; }
+@keyframes geniusGradientFlow { from { background-position: 0% 50%; } to { background-position: 220% 50%; } }
+
+/* The new styles under reduced motion: still, calm, readable. (The app
+   pref also collapses them to Minimal upstream; these rules cover the
+   OS setting and the html class reaching the raw classes.) */
+@media (prefers-reduced-motion: reduce) {
+  .genius-line-flicker, .genius-word-wave, .genius-word-pop, .genius-word-pop-in, .genius-line-gradient { animation: none !important; }
+  .genius-line-gradient { color: #fff; -webkit-background-clip: initial; background-clip: initial; }
+}
+html.reduce-motion .genius-line-flicker, html.reduce-motion .genius-word-wave, html.reduce-motion .genius-word-pop, html.reduce-motion .genius-word-pop-in, html.reduce-motion .genius-line-gradient { animation: none; }
+html.reduce-motion .genius-line-gradient { color: #fff; -webkit-background-clip: initial; background-clip: initial; }

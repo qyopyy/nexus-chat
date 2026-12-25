@@ -5,7 +5,7 @@ import { TypingAnim } from "./TypingBubbles";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LucideIcon } from "lucide-react";
-import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, CalendarDays, ChevronLeft, Clock, Download, EyeOff, Folder, Hash, Image as ImageIcon, Images, Languages, Mail, Maximize2, Megaphone, MessageSquare, MoonStar, MoreHorizontal, Music, Phone, Pin, PinOff, ScrollText, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, Bot, CalendarDays, ChevronLeft, Clock, Download, EyeOff, Folder, Hash, Image as ImageIcon, Images, Languages, Lock, LockOpen, Mail, Maximize2, Megaphone, MessageSquare, MoonStar, MoreHorizontal, Music, Phone, Pin, PinOff, ScrollText, Search, StickyNote, Users, Video, Volume2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useApp, conversationTitle, findChannel, openProfileCard, toast } from "@/store/app";
 import { haptic } from "@/lib/haptics";
@@ -50,7 +50,7 @@ async function applyWallpaperPreset(conversationId: string, p: WallpaperPreset):
   if (!blob) throw new Error("render failed");
   await saveSharedWallpaper(conversationId, new File([blob], `wallpaper-${p.id}.png`, { type: "image/png" }));
 }
-import { usePrefs, toggleArchive, toggleMute, togglePin } from "@/store/prefs";
+import { usePrefs, toggleArchive, toggleLock, toggleMute, togglePin } from "@/store/prefs";
 import { createNestFolder, fileInNestFolder, useSpacePrefs } from "@/lib/spacePrefs";
 import { snoozeConversation } from "@/lib/chatReminders";
 import { downloadChatExport } from "@/lib/chatExport";
@@ -140,6 +140,7 @@ export default function ChatHeader({
   const muted = usePrefs((s) => s.muted.includes(conversationId));
   const pinned = usePrefs((s) => s.pinned.includes(conversationId));
   const archived = usePrefs((s) => (s.archived ?? []).includes(conversationId));
+  const chatLocked = usePrefs((s) => (s.locked ?? []).includes(conversationId));
   const nestFolders = useSpacePrefs((s) => s.nestFolders);
   const chatFolders = useMemo(() => nestFolders.filter((f) => f.kind === "chat"), [nestFolders]);
 
@@ -243,6 +244,17 @@ export default function ChatHeader({
         haptic.light();
         toggleArchive(conversationId);
         toast(archived ? "Back in your chats" : "Archived", "success");
+      },
+    });
+    actions.push({
+      id: "lock",
+      label: chatLocked ? "Unlock chat" : "Lock chat",
+      Icon: chatLocked ? LockOpen : Lock,
+      active: chatLocked,
+      run: () => {
+        haptic.light();
+        toggleLock(conversationId);
+        toast(chatLocked ? "Chat unlocked" : "Chat locked — find it under Locked in your chat list", "success");
       },
     });
     actions.push({

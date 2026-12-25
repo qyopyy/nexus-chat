@@ -52,7 +52,7 @@ export type AppState = {
   lastChannel: Record<string, string>;
   showMembers: boolean;
   mobileSidebar: boolean;
-  chatFilter: "all" | "dm" | "group" | "unread" | "mentions" | "pinned" | "muted" | "archived";
+  chatFilter: "all" | "dm" | "group" | "unread" | "mentions" | "pinned" | "muted" | "archived" | "locked";
   /** When set, the chat list shows only this folder. */
   chatFolderId: string | null;
   search: string;

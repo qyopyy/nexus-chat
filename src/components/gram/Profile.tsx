@@ -13,7 +13,7 @@ import Avatar from "@/components/ui/Avatar";
 import NameTag, { VerifiedCheck } from "@/components/ui/NameTag";
 import { LinkRow } from "@/components/ui/ProfileCard";
 import { Ring } from "./Stories";
-import { profileTotals } from "@/lib/gramTrio";
+import { gramHideLikeCounts, profileTotals } from "@/lib/gramTrio";
 import { CloseFriendsCard, HighlightsSection } from "./Highlights";
 import { detectPlatform } from "@/lib/links";
 
@@ -184,7 +184,7 @@ export default function Profile({ username }: { username: string }) {
                 g.count > 1 && <span className="absolute top-1.5 right-1.5 rounded bg-black/50 px-1 text-[10px] font-bold text-white">1/{g.count}</span>
               )}
               <span className="absolute inset-0 hidden items-center justify-center gap-3 bg-black/40 text-sm font-bold text-white group-hover:flex">
-                <Heart className="size-4 fill-white" /> {fmt(g.like_count)}
+                <Heart className="size-4 fill-white" /> {gramHideLikeCounts() ? "" : fmt(g.like_count)}
               </span>
             </button>
           ))}

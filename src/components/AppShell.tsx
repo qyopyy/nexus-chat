@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { prefs } from "@/lib/prefs";
+import { readLastHub, recordLastHub, resolveStartupHub } from "@/lib/startupPage";
 import { supabase } from "@/lib/supabase";
 import { useApp, openModal, toast } from "@/store/app";
 import { useChat } from "@/store/chat";
@@ -117,6 +119,29 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
       off();
     };
   }, [bootstrapped]);
+
+  // Startup page (1.93.0): on a fresh load with no deep link, open the
+  // hub the device's startup-page pref names (Home / Last place /
+  // Music / Games). Runs once, after the deep-link effect above has
+  // had its say; a deep link or an already-open chat always wins.
+  const startupAppliedRef = useRef(false);
+  useEffect(() => {
+    if (!bootstrapped || startupAppliedRef.current) return;
+    startupAppliedRef.current = true;
+    const hasDeepLink = window.location.search !== "" || window.location.hash !== "";
+    const target = resolveStartupHub(prefs().startupPage, readLastHub(), hasDeepLink);
+    if (!target || target === "home") return;
+    const t = setTimeout(() => {
+      const s = useApp.getState();
+      if (!s.hub && !s.conversationId) useApp.setState({ hub: target });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [bootstrapped]);
+
+  // Keep the "Last place" record current as the user moves around.
+  useEffect(() => {
+    recordLastHub(hub ?? "home");
+  }, [hub]);
 
   useRealtime(bootstrapped ? userId : null);
   useHandsetReporter(bootstrapped ? userId : null);

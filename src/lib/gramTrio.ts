@@ -264,6 +264,8 @@ export type GramTrioSettings = {
   contrast: boolean;
   bigText: boolean;
   reduceMotion: boolean;
+  /** Hide like counts across Gram (device-local display pref, 1.93.0). */
+  hideLikeCounts: boolean;
   quietOn: boolean;
   quietFrom: number; // minutes from midnight
   quietTo: number;
@@ -273,7 +275,7 @@ export type GramTrioSettings = {
 export const SPEED_STEPS = [0.5, 1, 1.5, 2] as const;
 export const nextSpeed = (cur: number): number => SPEED_STEPS[(SPEED_STEPS.findIndex((s) => s === cur) + 1) % SPEED_STEPS.length] ?? 1;
 
-export const DEFAULT_TRIO_SETTINGS: GramTrioSettings = { contrast: false, bigText: false, reduceMotion: false, quietOn: false, quietFrom: 22 * 60, quietTo: 7 * 60, speed: 1 };
+export const DEFAULT_TRIO_SETTINGS: GramTrioSettings = { contrast: false, bigText: false, reduceMotion: false, hideLikeCounts: false, quietOn: false, quietFrom: 22 * 60, quietTo: 7 * 60, speed: 1 };
 
 export function cleanTrioSettings(raw: unknown): GramTrioSettings {
   const o = (raw ?? {}) as Partial<GramTrioSettings>;
@@ -282,6 +284,7 @@ export function cleanTrioSettings(raw: unknown): GramTrioSettings {
     contrast: o.contrast === true,
     bigText: o.bigText === true,
     reduceMotion: o.reduceMotion === true,
+    hideLikeCounts: o.hideLikeCounts === true,
     quietOn: o.quietOn === true,
     quietFrom: mins(o.quietFrom, DEFAULT_TRIO_SETTINGS.quietFrom),
     quietTo: mins(o.quietTo, DEFAULT_TRIO_SETTINGS.quietTo),
@@ -482,6 +485,9 @@ const save = (key: string, v: unknown): void => {
 };
 
 export const loadTrioSettings = (): GramTrioSettings => load(K.settings, cleanTrioSettings, DEFAULT_TRIO_SETTINGS);
+
+/** Whether like counts are hidden on this device (Gram display pref). */
+export const gramHideLikeCounts = (): boolean => loadTrioSettings().hideLikeCounts;
 export const saveTrioSettings = (v: GramTrioSettings): void => save(K.settings, v);
 export const loadMutedWords = (): string[] => load(K.muted, cleanMutedWords, []);
 export const saveMutedWords = (v: string[]): void => save(K.muted, v);

@@ -30,6 +30,7 @@ import {
   parseManualTime,
   resyncFrom,
   sanitizeGenius,
+  insertLineAfter,
   setLineTime,
   shiftLyrics,
   splitLineWords,
@@ -181,15 +182,55 @@ export default function GeniusEditor() {
     return lyricsPending || JSON.stringify(sanitizeGenius(draft)) !== savedJson;
   }, [hydrated, draft, lyricsText, savedJson]);
 
+  // Undo for sync edits (1.93.0): every setLines call first pushes the
+  // previous lines onto a capped stack, so a bad stamp, nudge, shift,
+  // insert or delete is one tap (or Ctrl/Cmd+Z) away from being undone.
+  // Session-only and honestly labelled — it is not an edit history.
+  const undoStackRef = useRef<LyricLine[][]>([]);
+  const [undoDepth, setUndoDepth] = useState(0);
+
   // Stable line-writer: keeps the lyrics box a faithful LRC serialization
   // of the sync list (headers included), so Save can tell "box untouched"
   // apart from "box holds un-loaded edits".
   const setLines = useCallback((lines: LyricLine[]) => {
     const d = draftRef.current;
+    undoStackRef.current = [...undoStackRef.current.slice(-29), d.lines];
+    setUndoDepth(undoStackRef.current.length);
     setDraft({ ...d, lines });
     setLyricsText(toLrc(lines, { title: d.songTitle, artist: d.songArtist }));
   }, []);
-  const getNow = useCallback(() => nowRef.current, []);
+
+  const undoLines = useCallback(() => {
+    const stack = undoStackRef.current;
+    const prev = stack[stack.length - 1];
+    if (!prev) return;
+    undoStackRef.current = stack.slice(0, -1);
+    setUndoDepth(undoStackRef.current.length);
+    const d = draftRef.current;
+    setDraft({ ...d, lines: prev });
+    setLyricsText(toLrc(prev, { title: d.songTitle, artist: d.songArtist }));
+  }, []);
+
+  // Ctrl/Cmd+Z undoes sync edits — but never steals the shortcut from
+  // text fields, which keep their own native undo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, [contenteditable]")) return;
+      if (!undoStackRef.current.length) return;
+      e.preventDefault();
+      undoLines();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undoLines]);
+
+  // Exact stamping (1.93.0): read the audio element's own clock at the
+  // moment of the tap. The old path read a ref fed by timeupdate, which
+  // stops firing while paused — so a line stamped at a carefully found
+  // paused position could land on the last timeupdate's stale time.
+  const getNow = useCallback(() => audioRef.current?.currentTime ?? nowRef.current, []);
 
   /** Enter word-sync for a line, splitting it into word chips if needed. */
   const pickWordLine = useCallback(
@@ -247,7 +288,7 @@ export default function GeniusEditor() {
   const syncNext = () => {
     const idx = draft.lines.findIndex((l) => l.t == null);
     if (idx < 0) return toast("Every line is synced already", "success");
-    setLines(stampLine(draft.lines, idx, now));
+    setLines(stampLine(draft.lines, idx, getNow()));
   };
 
   const applySpeed = (s: number) => {
@@ -453,6 +494,7 @@ export default function GeniusEditor() {
                   onPause={() => setPlaying(false)}
                   onLoadedMetadata={(e) => { setDuration(e.currentTarget.duration || 0); e.currentTarget.playbackRate = speed; }}
                   onTimeUpdate={onPreviewTime}
+                  onSeeked={(e) => { nowRef.current = e.currentTarget.currentTime; setNow(e.currentTarget.currentTime); }}
                   onEnded={() => {
                     if (loopIdx != null && draft.lines[loopIdx]?.t != null) {
                       const el = audioRef.current;
@@ -538,6 +580,15 @@ export default function GeniusEditor() {
               }}
               className="w-32 accent-white"
             />
+            <button
+              type="button"
+              onClick={undoLines}
+              disabled={undoDepth === 0}
+              title="Undo the last sync edit (stamp, nudge, shift, insert, delete) — this session only"
+              className="rounded-md bg-black/40 px-2 py-1 text-xs font-semibold hover:bg-black/60 disabled:opacity-40"
+            >
+              ↩ Undo{undoDepth > 0 ? ` (${undoDepth})` : ""}
+            </button>
             <button
               type="button"
               aria-pressed={wordMode}
@@ -1130,6 +1181,9 @@ function SyncRow({
             Words
           </button>
         )}
+        <button type="button" title="Insert a new line below this one" aria-label={`Insert line below line ${i + 1}`} onClick={() => onLines(insertLineAfter(lines, i))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-xs hover:bg-black/60">
+          <Plus className="size-4" />
+        </button>
         <button type="button" title="Delete line" onClick={() => onLines(lines.filter((_, j) => j !== i))} className="shrink-0 touch-manipulation rounded-md bg-black/40 px-2 py-2 text-xs hover:bg-black/60">
           <Trash2 className="size-4" />
         </button>

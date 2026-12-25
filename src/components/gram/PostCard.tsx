@@ -14,6 +14,7 @@ import { addComment, ago, comments, countView, coverPath, extractHashtags, fmt, 
 import { WhyPost } from "./GramTrio";
 import { editGramCaption, hideGramPost } from "@/lib/gramSocial";
 import { threadComments } from "@/lib/gramSocialCore";
+import { gramHideLikeCounts } from "@/lib/gramTrio";
 import { collectionsWithPost, loadCollections, loadCommentOverlay, loadGramSettings, loadNotInterested, saveCollections, saveCommentOverlay, saveNotInterested, toggleInCollection, type Collection } from "@/lib/gramPlus";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
@@ -48,6 +49,8 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
   const meId = useApp((s) => s.userId);
   const author = useApp((s) => s.profiles[post.author_id]);
   const [liked, setLiked] = useState(!!post.liked);
+  // Hide-like-counts display pref (1.93.0, device-local): read at mount.
+  const [hideLikes] = useState(() => gramHideLikeCounts());
   const [likes, setLikes] = useState(post.like_count);
   const [i, setI] = useState(0);
   const [burst, setBurst] = useState(0);
@@ -560,7 +563,7 @@ export default function PostCard({ post, onRemoved }: { post: Post; onRemoved?: 
             <span className="grid size-8 place-items-center rounded-full transition group-hover:bg-[#f91880]/10">
               <Heart className={cn("size-[18px] transition", liked && "fill-[#f91880]")} />
             </span>
-            <span className="text-[13px]">{likes > 0 ? fmt(likes) : ""}</span>
+            <span className="text-[13px]">{!hideLikes && likes > 0 ? fmt(likes) : ""}</span>
           </button>
           <span className="flex items-center gap-0.5" title="Views" aria-label={`${fmt(post.view_count)} views`}>
             <span className="grid size-8 place-items-center">

@@ -27,7 +27,7 @@ export type LyricLine = {
   alt?: string;
 };
 
-export type GeniusStyleId = "luci4" | "neon" | "typewriter" | "vhs" | "minimal" | "christmas" | "sigilx" | "angel" | "rage" | "spin";
+export type GeniusStyleId = "luci4" | "neon" | "typewriter" | "vhs" | "minimal" | "christmas" | "sigilx" | "angel" | "rage" | "spin" | "wave" | "flicker" | "pop" | "gradient";
 
 export type GeniusStyle = {
   id: GeniusStyleId;
@@ -110,6 +110,34 @@ export const GENIUS_STYLES: GeniusStyle[] = [
     stageClass: "genius-stage-spin",
     activeClass: "genius-line-spin",
   },
+  {
+    id: "wave",
+    name: "Wave",
+    blurb: "The line being sung rides a gentle wave — its words crest and settle one after another while it plays. Reduced motion calms it to a still highlight.",
+    stageClass: "genius-stage-wave",
+    activeClass: "genius-line-wave",
+  },
+  {
+    id: "flicker",
+    name: "Neon Flicker",
+    blurb: "A buzzing neon sign: the active line flickers alive, steadies into a hot pink-and-cyan glow, and hums. Reduced motion keeps the glow, drops the flicker.",
+    stageClass: "genius-stage-flicker",
+    activeClass: "genius-line-flicker",
+  },
+  {
+    id: "pop",
+    name: "Pop",
+    blurb: "Big and bouncy: each word of the line being sung pops in with a spring as the karaoke sweep reaches it. Reduced motion fades the words in instead.",
+    stageClass: "genius-stage-pop",
+    activeClass: "genius-line-pop",
+  },
+  {
+    id: "gradient",
+    name: "Gradient Flow",
+    blurb: "The active line wears a slow-flowing sunset gradient that keeps moving while the line plays. Reduced motion freezes the gradient mid-flow.",
+    stageClass: "genius-stage-gradient",
+    activeClass: "genius-line-gradient",
+  },
 ];
 
 export function geniusStyle(id: string | null | undefined): GeniusStyle {
@@ -137,7 +165,11 @@ export type GeniusVfxSceneId =
   | "neon"
   | "aurora"
   | "starfall"
-  | "glitch";
+  | "glitch"
+  | "neonrain"
+  | "glyphrain"
+  | "fireflies"
+  | "lightning";
 
 /** What the owner picks: a fixed scene, "auto" (analysis directs), or "off". */
 export type GeniusVfxId = "off" | "auto" | GeniusVfxSceneId;
@@ -155,6 +187,10 @@ export const GENIUS_VFX_SCENES: GeniusVfxScene[] = [
   { id: "aurora", name: "Aurora", blurb: "Flowing northern-light ribbons that breathe with the mids and highs." },
   { id: "starfall", name: "Starfall", blurb: "A deep-blue starfield; shooting stars streak on the hits." },
   { id: "glitch", name: "Glitch Storm", blurb: "RGB-split slices, static and scanlines driven by the treble and the drops." },
+  { id: "neonrain", name: "Neon Rain", blurb: "Streaks of violet and cyan rain fall through the dark, splashing brighter on the beats and slanting with the energy." },
+  { id: "glyphrain", name: "Glyph Rain", blurb: "Columns of original falling glyphs — drawn for Nexus, no borrowed alphabet — brightening as the treble climbs and surging on the drops." },
+  { id: "fireflies", name: "Fireflies", blurb: "Slow green-gold fireflies wander and blink over a deep night green. The calmest scene; beats make them glow a little bolder." },
+  { id: "lightning", name: "Lightning Storm", blurb: "A storm sky over a black horizon: clouds breathe with the bass and forked lightning cracks on the heavy hits." },
 ];
 
 /** The full picker list for the editor: Off, Auto, then the scenes. */
@@ -628,6 +664,26 @@ export function setLineTime(lines: LyricLine[], index: number, t: number | null)
 /** How many lines carry a sync time — the "M synced" half of the counter. */
 export function countSyncedLines(lines: LyricLine[]): number {
   return lines.reduce((n, l) => (l.t != null ? n + 1 : n), 0);
+}
+
+/**
+ * Insert a fresh, unsynced line directly below line `index` (1.93.0).
+ * The new line starts empty so the editor can focus it; it carries no
+ * time, so playback order (the sorted-by-time invariant) is untouched
+ * until the line is stamped, at which point stampLine re-sorts.
+ * An out-of-range index appends at the end.
+ */
+export function insertLineAfter(lines: LyricLine[], index: number): LyricLine[] {
+  const at = Math.max(0, Math.min(lines.length - 1, Math.floor(index)));
+  const next = lines.map((l) => ({ ...l }));
+  if (!next.length) return [{ t: null, text: "" }];
+  next.splice(at + 1, 0, { t: null, text: "" });
+  return next;
+}
+
+/** Split a line's text into display words for the Wave / Pop styles. */
+export function splitDisplayWords(text: string): string[] {
+  return (text ?? "").split(/\s+/).filter(Boolean);
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;

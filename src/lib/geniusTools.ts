@@ -137,6 +137,10 @@ export const GENIUS_CARD_THEMES: Record<GeniusStyleId, GeniusCardTheme> = {
   angel: { bg: "#f4f1ea", fg: "#26221c", accent: "#b98a1c", sub: "#7a7264" },
   rage: { bg: "#140b06", fg: "#fff1e6", accent: "#ff6a00", sub: "#b09a88" },
   spin: { bg: "#0a0618", fg: "#ede9fe", accent: "#a78bfa", sub: "#8b7fb8" },
+  wave: { bg: "#06202b", fg: "#e0f7ff", accent: "#22d3ee", sub: "#7fb3c8" },
+  flicker: { bg: "#12060f", fg: "#ffe4f6", accent: "#ff4fc3", sub: "#b07fa5" },
+  pop: { bg: "#191024", fg: "#ffffff", accent: "#ffb340", sub: "#b3a1d6" },
+  gradient: { bg: "#1c0f14", fg: "#fff4e0", accent: "#ff8a5c", sub: "#c09a8a" },
 };
 
 export type LyricsCardModel = {
