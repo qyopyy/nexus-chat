@@ -40,3 +40,15 @@ Assumptions / risks (this cannot be compiled in the dev environment):
    `AppWidgetProvider` (Kotlin + widget XML + a Capacitor plugin writing
    SharedPreferences) still needs the same generated-project patch treatment in
    `android.yml`. Not included in 1.48.0.
+6. The extension target is created by the `xcodeproj` gem, not Xcode's templates,
+   so two template behaviours must be pinned by hand (both were archive failures
+   before they were set): `PRODUCT_NAME = NexusWidget` + `SKIP_INSTALL = YES` in
+   `scripts/enable-widget.py`, and the full template key set in
+   `native/apple/NexusWidget/Info.plist` — `CFBundleIdentifier`
+   (`$(PRODUCT_BUNDLE_IDENTIFIER)`), `CFBundleExecutable`, `CFBundleName`,
+   `CFBundlePackageType` (`XPC!`), `CFBundleShortVersionString`
+   (`$(MARKETING_VERSION)`) and `CFBundleVersion` (`$(CURRENT_PROJECT_VERSION)`).
+   The target uses `GENERATE_INFOPLIST_FILE = NO`, so Xcode substitutes variables
+   in that plist but never injects missing keys; a minimal plist archives an
+   `.appex` with no bundle identifier and no versions, which Xcode's
+   ValidateEmbeddedBinary rejects against the app.
