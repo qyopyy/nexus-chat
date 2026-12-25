@@ -136,6 +136,7 @@ export const GENIUS_CARD_THEMES: Record<GeniusStyleId, GeniusCardTheme> = {
   sigilx: { bg: "#0c0507", fg: "#ffe9ec", accent: "#ff2040", sub: "#a98a90" },
   angel: { bg: "#f4f1ea", fg: "#26221c", accent: "#b98a1c", sub: "#7a7264" },
   rage: { bg: "#140b06", fg: "#fff1e6", accent: "#ff6a00", sub: "#b09a88" },
+  spin: { bg: "#0a0618", fg: "#ede9fe", accent: "#a78bfa", sub: "#8b7fb8" },
 };
 
 export type LyricsCardModel = {

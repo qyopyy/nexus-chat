@@ -34,7 +34,7 @@ test("vfx payload: default off, valid ids survive sanitize, junk degrades to off
     assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, vfx: opt.id }).vfx, opt.id, `option ${opt.id}`);
     assert.ok(isGeniusVfxId(opt.id));
   }
-  assert.equal(GENIUS_VFX_SCENES.length, 6);
+  assert.equal(GENIUS_VFX_SCENES.length, 10);
   assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, vfx: "laser-show" }).vfx, "off");
   assert.equal(sanitizeGenius({ ...EMPTY_GENIUS, vfx: 42 }).vfx, "off");
   assert.equal(sanitizeGenius(null).vfx, "off");
@@ -44,8 +44,37 @@ test("vfx payload: default off, valid ids survive sanitize, junk degrades to off
   assert.equal(geniusVfxName("off"), "Off");
 });
 
+test("occult scenes (1.91.0): picker order is Off/Auto then the shelf, names resolve", () => {
+  assert.deepEqual(
+    GENIUS_VFX_OPTIONS.map((o) => o.id),
+    ["off", "auto", "inferno", "pentagram", "hellgate", "bloodmoon", "ritual", "ember", "neon", "aurora", "starfall", "glitch"],
+  );
+  assert.equal(geniusVfxName("pentagram"), "Pentagram");
+  assert.equal(geniusVfxName("hellgate"), "Hellgate");
+  assert.equal(geniusVfxName("bloodmoon"), "Blood Moon");
+  assert.equal(geniusVfxName("ritual"), "Ritual Circle");
+  for (const id of ["pentagram", "hellgate", "bloodmoon", "ritual"] as const) {
+    assert.ok(isGeniusVfxId(id));
+    assert.equal(effectiveGeniusVfx(id, {}), id);
+    assert.equal(effectiveGeniusVfx(id, { reduceMotion: true }), "off");
+  }
+});
+
 test("vfx payload round-trips through appearance JSON and the save payload", () => {
-  const vfxIds: GeniusVfxId[] = ["off", "auto", "inferno", "ember", "neon", "aurora", "starfall", "glitch"];
+  const vfxIds: GeniusVfxId[] = [
+    "off",
+    "auto",
+    "inferno",
+    "pentagram",
+    "hellgate",
+    "bloodmoon",
+    "ritual",
+    "ember",
+    "neon",
+    "aurora",
+    "starfall",
+    "glitch",
+  ];
   for (const vfx of vfxIds) {
     const payload = { ...EMPTY_GENIUS, songTitle: "Song", vfx };
     const viaAppearance = geniusFromAppearance({ genius: JSON.parse(JSON.stringify(payload)) });
@@ -176,6 +205,18 @@ test("section levels and pools", () => {
   for (const level of ["calm", "rising", "peak"] as const) assert.ok(AUTO_POOLS[level].length >= 2);
   assert.ok(AUTO_POOLS.calm.includes("ember"));
   assert.ok(AUTO_POOLS.peak.includes("inferno"));
+  // Occult scenes (1.91.0) sit in the pools by temperament.
+  assert.ok(AUTO_POOLS.peak.includes("pentagram"));
+  assert.ok(AUTO_POOLS.peak.includes("hellgate"));
+  assert.ok(AUTO_POOLS.rising.includes("bloodmoon"));
+  assert.ok(AUTO_POOLS.calm.includes("ritual"));
+  assert.ok(AUTO_POOLS.rising.includes("ritual"));
+  assert.ok(!AUTO_POOLS.calm.includes("pentagram"));
+  assert.ok(!AUTO_POOLS.calm.includes("bloodmoon"));
+  // Every pooled scene is a real, pickable scene id.
+  for (const level of ["calm", "rising", "peak"] as const) {
+    for (const id of AUTO_POOLS[level]) assert.ok(isGeniusVfxId(id) && GENIUS_VFX_SCENES.some((s) => s.id === id), `${level}:${id}`);
+  }
 });
 
 test("auto policy: peak switches immediately, other switches respect the dwell, long sections rotate", () => {

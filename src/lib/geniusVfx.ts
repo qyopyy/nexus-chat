@@ -1,5 +1,6 @@
 /**
- * Genius VFX engine (1.90.0) — pure analysis + choreography logic.
+ * Genius VFX engine (1.90.0; occult scenes + Spin style 1.91.0) — pure
+ * analysis + choreography logic.
  *
  * The Genius player taps the playing <audio> element with a Web Audio
  * AnalyserNode (owned by GeniusPanel — one graph per element, created
@@ -215,11 +216,13 @@ export function sectionLevel(rollingEnergy: number): SectionLevel {
   return "calm";
 }
 
-/** Which scenes fit each section intensity — calm verses, heavy choruses. */
+/** Which scenes fit each section intensity — calm verses, heavy choruses.
+ *  The dark/occult scenes (1.91.0) slot in by temperament: Ritual Circle
+ *  is the calm one, Blood Moon rises, Pentagram and Hellgate are peak. */
 export const AUTO_POOLS: Record<SectionLevel, GeniusVfxSceneId[]> = {
-  calm: ["ember", "aurora"],
-  rising: ["aurora", "neon", "starfall"],
-  peak: ["inferno", "glitch", "neon"],
+  calm: ["ember", "aurora", "ritual"],
+  rising: ["aurora", "neon", "starfall", "bloodmoon", "ritual"],
+  peak: ["inferno", "glitch", "neon", "pentagram", "hellgate"],
 };
 
 export type AutoState = {
