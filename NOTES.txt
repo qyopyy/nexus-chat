@@ -1,0 +1,57 @@
+999 Studio 2.0 (Nexus 1.99.0) - changed files for qyopyy/nexus-chat
+====================================================================
+
+Based on main at 273cda4 (Nightly 20, 1.98.0). If main has moved since,
+CHANGELOG.md, src/lib/releaseNotes.ts, src/lib/guideIndex.ts and
+src/app/globals.css need merging by hand rather than replacing.
+
+This archive replaces the earlier 999-studio-changes.zip: it holds
+everything that one did, plus AutoPitch, automation, working on a song
+together, and user presets with sharing.
+
+How to apply
+  Unzip over the root of the repository. Every path in this archive is
+  relative to the repo root. 14 existing files are replaced, 28 are new.
+  Nothing needs to be deleted.
+
+Database: two migrations, NEITHER is applied
+  1. supabase/migrations/20270107000000_daw_cloud_projects.sql
+     Projects and recordings in the Nexus account (sync across devices).
+  2. supabase/migrations/20270108000000_daw_sharing.sql
+     Working together (members, invite links, presence) and presets in
+     the account (send to a user, public library, share link).
+     Needs migration 1 first.
+  Without them the studio works on the device only, presets included, and
+  every Share screen says what is missing. With only migration 1, sync
+  works and sharing stays off.
+
+What works with no migration at all
+  AutoPitch, automation lanes, saving and using your own presets (kept on
+  the device), and everything from the first delivery.
+
+What to know
+  - src/app/globals.css loses its "999 Studio (1.97.0)" block; the studio's
+    styles live in src/app/daw/daw.css and load only on /daw/*.
+  - The JSON export/import that 1.98.0 added is kept.
+  - No new dependencies, env vars or secrets. mobile-daw/ is untouched: the
+    iPhone app loads /daw/app live and needs no rebuild.
+  - Share links are web links (/daw/app?join=... and /daw/app?preset=...).
+    On an iPhone they open in the browser unless the app is set up to
+    take over nexusproject.cc links.
+
+Checked before packaging
+  - npm run typecheck: clean
+  - npm test: 2093 passed, 0 failed (112 of them are the studio's)
+  - npm run build: compiled, /daw/app prerendered
+  - both migrations on a real Postgres (PGlite): 30 + 78 checks
+  - real browsers against a stand-in for Supabase that runs the real
+    migrations: collaboration 55 checks, presets 45, edge cases 29;
+    plus the earlier runs again (sync 28, editing 19, automation and
+    AutoPitch 17, exports, iPhone save flow, project-file import 8)
+
+Not checked
+  - the production Supabase project (PostgREST and the storage API were
+    stood in for locally)
+  - a physical iPhone
+
+Details: see the 1.99.0 entry at the top of CHANGELOG.md.

@@ -19,39 +19,43 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.98.0",
+  version: "1.99.0",
   items: [
     {
-      title: "Four new games: Blackjack, Word Ladder, Word Search & Mini Crossword 🃏",
-      body: "Blackjack deals you against the dealer with a 100-chip bankroll, doubling down and proper 3:2 blackjack payouts. Word Ladder climbs from COLD to WARM one letter at a time against par. Word Search hides ten words in a letter grid — drag to find them. Mini Crossword brings three small themed grids with a check button. All four keep local bests and join the online leaderboards.",
+      title: "999 Studio 2.0: write the whole song 🎛️",
+      body: "999 Studio grew from a loop machine into a full studio at nexusproject.cc/daw/app and in its iPhone app. Songs are as long as you want: arrange parts on a timeline, move and trim them, split at the playhead, loop a section, undo anything. Projects from the first version open as they were.",
     },
     {
-      title: "Star messages and mark chats as unread ⭐",
-      body: "Long-press any message and tap Star to keep it — your starred messages for a chat live in the chat header's menu, one tap jumps straight to them. And when you want a reminder to come back to a chat, mark it as unread: right-click it on desktop or use the long-press menu on mobile. The badge stays until you open the chat.",
+      title: "AutoPitch and automation 🎤",
+      body: "AutoPitch tunes a recorded take to your song's key, from a gentle Natural to Hard tune, Robot, Duet and Octave, with strength and speed knobs. Automation lanes let you draw volume, pan, filter, reverb and delay moves across the song, and the export follows them.",
     },
     {
-      title: "Ban appeals are real now ⚖️",
-      body: "Permanently banned accounts get an appeal form right on the banned screen — explain your side, staff read it in the new Admin → Appeals inbox and mark it reviewed or dismissed. One open appeal at a time, and reviewing never unbans by itself: staff still unban from Members when an appeal convinces them.",
+      title: "25 instruments, six drum kits, 49 loops 🥁",
+      body: "Keys, plucks, leads, pads, basses and winds, six kits of sixteen pads each, and loops in nine styles from Trap to Reggaeton that follow your song's key and tempo. Start from a 16-bar sketch in any style, play from the screen, your computer keyboard or a MIDI keyboard, and edit every note in the piano roll.",
     },
     {
-      title: "999 Studio projects travel + Genius release countdowns 🎛️",
-      body: "999 Studio can now export projects (one or all) as JSON and import them on another device — patterns, notes and mixer settings travel; recorded takes stay on the device that recorded them, and the screen says so. Genius pages gain a release countdown: set a title and date in the editor and your profile shows a live countdown card that flips to OUT NOW on release day.",
+      title: "Record vocals and guitar in time 🎙️",
+      body: "Takes are captured as full-quality audio and placed where you played them, with a count-in, a metronome and an input meter. Trim, fade, reverse, transpose and normalize a take, and run it through 26 effect presets for voice, guitar, bass, keys and drums.",
     },
     {
-      title: "Import .lrc files into Genius 🎤",
-      body: "The Genius editor takes .lrc and .txt files now — pick one or drop it on the lyrics box. Timed lines arrive already synced and the file's title/artist headers fill the song fields, exactly like pasting LRC text.",
+      title: "Your own presets, and sharing them 💾",
+      body: "Save a whole effects rack under a name: AutoPitch, EQ and every other effect in one preset, ready for any track. Send a preset to a Nexus user, list it in the library for everyone, or share it with a link.",
     },
     {
-      title: "Profile glow-up: gradient Pack 2, Sparkle & Outline names, completion meter 🎨",
-      body: "Banners get a second gradient pack with three-stop gradients (plus a mid-colour picker for your own blends). Names get two new effects — Sparkle, an animated glitter clipped to your letters, and Outline, a clean hollow stroke. And Settings → My Account now shows a profile completion meter with a hint for every missing piece.",
+      title: "Work on a song together 👥",
+      body: "Add Nexus users to a song by username or send them an invite link. Everyone works on the same song, changes reach the others within a couple of seconds, you see who is in the song with you, and undo only takes back your own steps.",
     },
     {
-      title: "Staff tools: AutoMod packs, note templates, bulk reports, watchlist 🛡️",
-      body: "Server AutoMod gains one-tap preset packs (Scam & phishing, Spam classics, Slurs & harassment) that merge into your word list. Staff notes get six one-tap templates, the report queue gets checkboxes with bulk resolve/dismiss, and Ops gains a staff watchlist with live open-report counts per watched member.",
+      title: "Mix, master and export 🎚️",
+      body: "A mixer with EQ, compression, drive, chorus, delay and three reverbs on every track, and six mastering presets on the way out. Export WAV (16 or 24-bit) or MP3, stems for mixing elsewhere, or a project bundle to carry a song to another device. On iPhone the file goes through the share sheet, so you can save it to Files or send it on.",
     },
     {
-      title: "Power Desk: Paycheck Lab, Energy Cost Lab, invoice PDFs 💸",
-      body: "Paycheck Lab turns an hourly rate and schedule into weekly, monthly and yearly take-home estimates with an overtime split. Energy Cost Lab prices any appliance from watts and hours. And Studio invoices can now be downloaded as a proper PDF with your business name on it.",
+      title: "Publish to Cutroom 🔗",
+      body: "One button renders your song, puts it in your Cutroom and gives you a listen link to share.",
+    },
+    {
+      title: "Where your songs live ☁️",
+      body: "Projects, recordings and presets are saved on the device you're using, per account, so someone else signing in on the same browser never sees them. Keeping them in your Nexus account across devices, working on a song together and sharing presets are built in and switch on with a database update; until then the studio says so wherever it matters, and a project bundle moves a song with its recordings.",
     },
   ],
 };

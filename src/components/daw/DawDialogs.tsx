@@ -1,0 +1,584 @@
+"use client";
+
+// 999 Studio — sheets and dialogs: add track, song settings, export /
+// share / publish, keyboard shortcuts and the studio menu.
+
+import { useRef, useState } from "react";
+import { Check, Copy, Download, Drum, FileAudio, Guitar, Keyboard, Layers, LogOut, MicVocal, Music, Package, Piano, Send, Settings, Share2, Users, X } from "lucide-react";
+import { MAX_BARS, MIN_BARS, MIN_BPM, MAX_BPM, NOTE_NAMES, SCALES, SCALE_IDS, type ScaleId, clampBpm, contentEndStep, encodeWav, projectClipIds, stepsPerBar } from "@/lib/daw";
+import { type ExportFormat, type ExportRange, BUNDLE_EXT, FORMAT_INFO, buildBundle, encodeAudio, exportRange, safeFileName, zipStore } from "@/lib/dawExport";
+import { MASTER_PRESETS, getMasterPreset, kitName, patchName } from "@/lib/dawSounds";
+import { getClipBlob } from "@/lib/dawStore";
+import { publishToCutroom } from "@/lib/dawCloud";
+import { Seg, Stepper, Switch } from "./Knob";
+import { type PendingFile, type Studio, deliverFile, isIosDevice, shareFile } from "./dawUi";
+
+export function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div className="dw-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`dw-sheet${wide ? " dw-sheet-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+        <header className="dw-sheet-head">
+          <h2>{title}</h2>
+          <button type="button" className="dw-ibtn" onClick={onClose} aria-label="Close">
+            <X size={18} />
+          </button>
+        </header>
+        <div className="dw-sheet-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Add track
+
+const INSTRUMENT_PICKS: { id: string; label: string }[] = [
+  { id: "studio-piano", label: "Piano" },
+  { id: "dusty-ep", label: "Electric piano" },
+  { id: "sub-808", label: "808 bass" },
+  { id: "night-pluck", label: "Pluck" },
+  { id: "satin-pad", label: "Pad" },
+  { id: "razor-lead", label: "Lead" },
+];
+
+export function AddTrackDialog({ studio, onClose }: { studio: Studio; onClose: () => void }) {
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const done = (fn: () => void) => () => {
+    fn();
+    onClose();
+  };
+  return (
+    <Sheet title="Add a track" onClose={onClose}>
+      <div className="dw-add-list">
+        <button type="button" className="dw-add" onClick={done(() => studio.addTrack("audio", { name: "Vocals", fxPreset: "vox-clean" }))}>
+          <MicVocal size={22} />
+          <span>
+            <strong>Voice / mic</strong>
+            <small>Record vocals or anything the microphone hears.</small>
+          </span>
+        </button>
+        <button type="button" className="dw-add" onClick={done(() => studio.addTrack("drums", { name: kitName("trap-999"), instrument: "trap-999" }))}>
+          <Drum size={22} />
+          <span>
+            <strong>Drum machine</strong>
+            <small>Sixteen pads, six kits and a step sequencer.</small>
+          </span>
+        </button>
+        <div className="dw-add dw-add-group">
+          <Piano size={22} />
+          <span>
+            <strong>Instrument</strong>
+            <small>Play it on the keys or write it in the piano roll.</small>
+            <span className="dw-chips">
+              {INSTRUMENT_PICKS.map((p) => (
+                <button key={p.id} type="button" className="dw-chip" onClick={done(() => studio.addTrack("keys", { name: patchName(p.id), instrument: p.id }))}>
+                  {p.label}
+                </button>
+              ))}
+            </span>
+          </span>
+        </div>
+        <button type="button" className="dw-add" onClick={done(() => studio.addTrack("audio", { name: "Guitar", fxPreset: "gtr-clean" }))}>
+          <Guitar size={22} />
+          <span>
+            <strong>Guitar / line in</strong>
+            <small>Record through an amp-style effects rack.</small>
+          </span>
+        </button>
+        <button type="button" className="dw-add" onClick={() => fileRef.current?.click()}>
+          <FileAudio size={22} />
+          <span>
+            <strong>Import audio</strong>
+            <small>Bring in a beat, a stem or a voice memo (WAV, MP3, M4A…).</small>
+          </span>
+        </button>
+        <button type="button" className="dw-add" onClick={done(() => studio.openTab("loops"))}>
+          <Layers size={22} />
+          <span>
+            <strong>Browse loops</strong>
+            <small>Drums, bass, chords and melodies that follow your key and tempo.</small>
+          </span>
+        </button>
+      </div>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac,.aif,.aiff"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (files.length) {
+            void studio.importAudio(files, null);
+            onClose();
+          }
+        }}
+      />
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Song settings
+
+const REC_GRIDS = [
+  { id: "off", label: "Off" },
+  { id: "1/4", label: "1/4" },
+  { id: "1/8", label: "1/8" },
+  { id: "1/16", label: "1/16" },
+  { id: "1/32", label: "1/32" },
+];
+
+export function SongDialog({ studio, onClose }: { studio: Studio; onClose: () => void }) {
+  const { project } = studio;
+  const taps = useRef<number[]>([]);
+  const [bpmText, setBpmText] = useState(String(project.bpm));
+  const setBpm = (bpm: number) => {
+    const v = clampBpm(bpm);
+    setBpmText(String(v));
+    studio.update((p) => ({ ...p, bpm: v }), "bpm");
+  };
+  const tap = () => {
+    const now = performance.now();
+    const list = [...taps.current.filter((t) => now - t < 2400), now];
+    taps.current = list;
+    if (list.length >= 3) {
+      let sum = 0;
+      for (let i = 1; i < list.length; i++) sum += list[i] - list[i - 1];
+      setBpm(60000 / (sum / (list.length - 1)));
+    }
+  };
+  const minBars = Math.max(MIN_BARS, Math.ceil(contentEndStep(project) / stepsPerBar(project)));
+
+  return (
+    <Sheet title="Song settings" onClose={onClose}>
+      <div className="dw-form">
+        <div className="dw-field">
+          <span>Tempo</span>
+          <div className="dw-tempo">
+            <button type="button" className="dw-btn" onClick={() => setBpm(project.bpm - 1)} aria-label="Slower">
+              −
+            </button>
+            <input
+              className="dw-input dw-tempo-input"
+              inputMode="numeric"
+              value={bpmText}
+              onChange={(e) => setBpmText(e.target.value.replace(/[^\d]/g, "").slice(0, 3))}
+              onBlur={() => setBpm(Number(bpmText) || project.bpm)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+              }}
+              aria-label="Tempo in beats per minute"
+            />
+            <button type="button" className="dw-btn" onClick={() => setBpm(project.bpm + 1)} aria-label="Faster">
+              +
+            </button>
+            <button type="button" className="dw-btn" onClick={tap}>
+              Tap
+            </button>
+          </div>
+          <small className="dw-dim">
+            {MIN_BPM}–{MAX_BPM} bpm. Notes and loops follow the tempo; recordings keep their real speed.
+          </small>
+        </div>
+        <div className="dw-form-row">
+          <label className="dw-field">
+            <span>Key</span>
+            <select className="dw-input" value={project.root} onChange={(e) => studio.update((p) => ({ ...p, root: Number(e.target.value) }))}>
+              {NOTE_NAMES.map((n, i) => (
+                <option key={n} value={i}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="dw-field">
+            <span>Scale</span>
+            <select className="dw-input" value={project.scale} onChange={(e) => studio.update((p) => ({ ...p, scale: e.target.value as ScaleId }))}>
+              {SCALE_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {SCALES[id].label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="dw-field">
+            <span>Time</span>
+            <select className="dw-input" value={project.beatsPerBar} onChange={(e) => studio.update((p) => ({ ...p, beatsPerBar: Number(e.target.value) }))}>
+              {[2, 3, 4, 5, 6, 7].map((b) => (
+                <option key={b} value={b}>
+                  {b}/4
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <small className="dw-dim">The key marks the keyboard and piano roll and tunes new loops. It doesn’t move notes you already wrote.</small>
+        <div className="dw-field dw-field-inline">
+          <span>Song length</span>
+          <Stepper value={project.lengthBars} min={minBars} max={MAX_BARS} step={4} onChange={(v) => studio.update((p) => ({ ...p, lengthBars: v }), "len")} label="Song length in bars" format={(v) => `${v} bars`} />
+        </div>
+        <label className="dw-check">
+          <Switch on={project.metronome} onChange={(on) => studio.update((p) => ({ ...p, metronome: on }))} label="Metronome" />
+          <span>
+            Metronome
+            <small>A click on every beat while the song plays.</small>
+          </span>
+        </label>
+        <label className="dw-check">
+          <Switch on={project.countIn} onChange={(on) => studio.update((p) => ({ ...p, countIn: on }))} label="Count-in" />
+          <span>
+            Count-in before recording
+            <small>One bar of clicks, then the take starts.</small>
+          </span>
+        </label>
+        <div className="dw-field">
+          <span>Tighten recorded notes to</span>
+          <Seg value={studio.settings.recQuantize} onChange={(v) => studio.setSettings({ recQuantize: v })} label="Quantize recorded notes" options={REC_GRIDS} />
+          <small className="dw-dim">Applies to notes you play in while recording. Off keeps your exact timing.</small>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Export / share / publish
+
+type Busy = null | "render" | "encode" | "upload" | "stems" | "bundle";
+const BUSY_TEXT: Record<Exclude<Busy, null>, string> = {
+  render: "Rendering the mix…",
+  encode: "Encoding…",
+  upload: "Uploading to Cutroom…",
+  stems: "Rendering stems…",
+  bundle: "Packing the project…",
+};
+
+export function ExportDialog({ studio, userId, onClose }: { studio: Studio; userId: string; onClose: () => void }) {
+  const { project, engine } = studio;
+  const [format, setFormat] = useState<ExportFormat>("wav16");
+  const [range, setRange] = useState<ExportRange>("song");
+  const [busy, setBusy] = useState<Busy>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+  const [published, setPublished] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [stemNo, setStemNo] = useState(0);
+  const [pending, setPending] = useState<PendingFile | null>(null);
+  const base = safeFileName(project.name);
+  const empty = contentEndStep(project) <= 0;
+  const ios = isIosDevice();
+  // iPhone saves through the share sheet already, so a separate Share button would be the same thing twice
+  const canShare = !ios && typeof navigator !== "undefined" && typeof navigator.share === "function";
+
+  /** Give a finished file to the device; on iPhone that can need one more tap (see deliverFile). */
+  const hand = async (blob: Blob, name: string, done: string) => {
+    const result = await deliverFile(blob, name);
+    if (result === "saved") {
+      setPending(null);
+      studio.notify(done);
+    } else {
+      setPending({ blob, name });
+    }
+  };
+  const info = FORMAT_INFO[format];
+  const preset = getMasterPreset(project.master.preset);
+
+  const mixdown = async (fmt: ExportFormat): Promise<{ blob: Blob; seconds: number }> => {
+    setBusy("render");
+    const { from, to } = exportRange(project, range);
+    const buffer = await engine.render(project, { fromStep: from, toStep: to });
+    setBusy("encode");
+    const blob = await encodeAudio(buffer, fmt);
+    return { blob, seconds: buffer.duration };
+  };
+
+  const run = async (fn: () => Promise<void>) => {
+    if (busy) return;
+    setError(null);
+    try {
+      await fn();
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "The export didn't finish. Try again.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const download = () =>
+    run(async () => {
+      const { blob } = await mixdown(format);
+      await hand(blob, `${base}.${info.ext}`, `Saved ${base}.${info.ext}`);
+    });
+
+  const share = () =>
+    run(async () => {
+      const { blob } = await mixdown(format);
+      const ok = await shareFile(blob, `${base}.${info.ext}`, project.name);
+      if (!ok) await hand(blob, `${base}.${info.ext}`, `Saved ${base}.${info.ext}`);
+    });
+
+  const publish = () =>
+    run(async () => {
+      // Cutroom streams the file, so publish the compact version unless WAV was picked on purpose
+      const fmt: ExportFormat = format === "wav24" ? "wav16" : format;
+      const { blob, seconds } = await mixdown(fmt);
+      setBusy("upload");
+      const res = await publishToCutroom(userId, project.name, new File([blob], `${base}.${FORMAT_INFO[fmt].ext}`, { type: FORMAT_INFO[fmt].mime }), FORMAT_INFO[fmt].ext, FORMAT_INFO[fmt].mime, seconds);
+      setPublished(true);
+      setLink(res.shareUrl);
+    });
+
+  const stems = () =>
+    run(async () => {
+      setBusy("stems");
+      const { from, to } = exportRange(project, range);
+      const files: { name: string; data: Uint8Array }[] = [];
+      const tracks = project.tracks.filter((t) => t.regions.length > 0);
+      for (let i = 0; i < tracks.length; i++) {
+        setStemNo(i + 1);
+        const buffer = await engine.render(project, { fromStep: from, toStep: to, soloTrackId: tracks[i].id, raw: true });
+        const wav = encodeWav([buffer.getChannelData(0), buffer.getChannelData(1)], buffer.sampleRate, 24);
+        files.push({ name: `${String(i + 1).padStart(2, "0")} ${safeFileName(tracks[i].name, "Track")}.wav`, data: wav });
+      }
+      await hand(new Blob([zipStore(files).buffer as ArrayBuffer], { type: "application/zip" }), `${base} stems.zip`, `Saved ${files.length} stems`);
+    });
+
+  const bundle = () =>
+    run(async () => {
+      setBusy("bundle");
+      const clips: { id: string; data: Uint8Array }[] = [];
+      for (const id of projectClipIds(project)) {
+        const blob = await getClipBlob(id);
+        if (blob) clips.push({ id, data: new Uint8Array(await blob.arrayBuffer()) });
+      }
+      await hand(new Blob([buildBundle(project, clips).buffer as ArrayBuffer], { type: "application/zip" }), `${base}.${BUNDLE_EXT}`, "Saved the project bundle");
+    });
+
+  const copy = async () => {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setError("Copy didn't work here. Select the link and copy it by hand.");
+    }
+  };
+
+  return (
+    <Sheet title="Export" onClose={busy ? () => undefined : onClose} wide>
+      <div className="dw-form">
+        {empty ? <p className="dw-error">This song is empty. Add a loop, play something in or record a take first.</p> : null}
+        <div className="dw-field">
+          <span>Format</span>
+          <Seg<ExportFormat>
+            value={format}
+            onChange={setFormat}
+            label="File format"
+            options={[
+              { id: "wav16", label: "WAV 16-bit" },
+              { id: "wav24", label: "WAV 24-bit" },
+              { id: "mp3", label: "MP3" },
+            ]}
+          />
+          <small className="dw-dim">{info.blurb}</small>
+        </div>
+        <div className="dw-form-row">
+          <div className="dw-field">
+            <span>Range</span>
+            <Seg<ExportRange>
+              value={range}
+              onChange={setRange}
+              label="What to export"
+              options={[
+                { id: "song", label: "Whole song" },
+                { id: "loop", label: "Loop range" },
+              ]}
+            />
+          </div>
+          <label className="dw-field">
+            <span>Mastering</span>
+            <select className="dw-input" value={preset.id} onChange={(e) => studio.update((p) => ({ ...p, master: { ...p.master, preset: e.target.value } }))}>
+              {MASTER_PRESETS.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <small className="dw-dim">{preset.blurb} What you hear in the studio is what gets exported.</small>
+
+        {pending && !busy ? (
+          <SaveReady file={pending} onSaved={() => setPending(null)} onNotify={studio.notify} />
+        ) : (
+          <div className="dw-export-actions">
+            <button type="button" className="dw-btn dw-btn-primary" onClick={download} disabled={!!busy || empty}>
+              <Download size={16} /> {ios ? "Save file" : "Download"}
+            </button>
+            {canShare ? (
+              <button type="button" className="dw-btn" onClick={share} disabled={!!busy || empty}>
+                <Share2 size={16} /> Share…
+              </button>
+            ) : null}
+            <button type="button" className="dw-btn" onClick={publish} disabled={!!busy || empty || published}>
+              <Send size={16} /> {published ? "Published" : "Publish to Cutroom"}
+            </button>
+          </div>
+        )}
+
+        {busy ? (
+          <p className="dw-busy" role="status">
+            <span className="dw-spinner" />
+            {busy === "stems" && stemNo ? `${BUSY_TEXT.stems} (${stemNo})` : BUSY_TEXT[busy]}
+          </p>
+        ) : null}
+        {error ? <p className="dw-error">{error}</p> : null}
+        {published ? (
+          <div className="dw-published">
+            <p>
+              <Check size={16} /> “{project.name}” is in your Cutroom.
+            </p>
+            {link ? (
+              <div className="dw-link">
+                <input className="dw-input" readOnly value={link} onFocus={(e) => e.target.select()} aria-label="Share link" />
+                <button type="button" className="dw-btn" onClick={() => void copy()}>
+                  <Copy size={15} /> {copied ? "Copied" : "Copy link"}
+                </button>
+              </div>
+            ) : (
+              <p className="dw-dim">Open Cutroom in Nexus to create a share link for it.</p>
+            )}
+          </div>
+        ) : null}
+
+        <div className="dw-export-more">
+          <button type="button" className="dw-add" onClick={stems} disabled={!!busy || empty}>
+            <Music size={20} />
+            <span>
+              <strong>Stems</strong>
+              <small>One 24-bit WAV per track in a zip, for mixing somewhere else.</small>
+            </span>
+          </button>
+          <button type="button" className="dw-add" onClick={bundle} disabled={!!busy}>
+            <Package size={20} />
+            <span>
+              <strong>Project bundle</strong>
+              <small>The whole project with its recordings in one file. Import it on any device to keep working.</small>
+            </span>
+          </button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Shortcuts
+
+/** A rendered file waiting for its tap: on iPhone the share sheet only opens straight from one. */
+export function SaveReady({ file, onSaved, onNotify }: { file: PendingFile; onSaved: () => void; onNotify?: (text: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if ((await deliverFile(file.blob, file.name)) === "saved") {
+        onNotify?.(`Saved ${file.name}`);
+        onSaved();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="dw-ready" role="status">
+      <p>
+        <Check size={16} /> {file.name} is ready.
+      </p>
+      <div className="dw-ready-actions">
+        <button type="button" className="dw-btn dw-btn-primary" onClick={() => void save()} disabled={busy}>
+          <Download size={16} /> Save file
+        </button>
+        <button type="button" className="dw-btn" onClick={onSaved} disabled={busy}>
+          Discard
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const SHORTCUTS: [string, string][] = [
+  ["Space", "Play / pause"],
+  ["Enter", "Back to the start"],
+  ["R", "Record on the selected track"],
+  ["L", "Loop on / off"],
+  ["K", "Metronome on / off"],
+  ["← →", "Move the playhead by one grid step"],
+  ["S", "Split the selected region at the playhead"],
+  ["Ctrl/⌘ D", "Duplicate the selection"],
+  ["Ctrl/⌘ C, X, V", "Copy, cut, paste regions"],
+  ["Delete", "Delete the selection"],
+  ["M, Shift S", "Mute, solo the selected track"],
+  ["Ctrl/⌘ Z, Shift Ctrl/⌘ Z", "Undo, redo"],
+  ["+, −", "Zoom the timeline (or Ctrl/⌘ + scroll)"],
+  ["1 – 6", "Switch panel tab"],
+  ["Ctrl/⌘ E", "Export"],
+  ["Ctrl/⌘ S", "Save now"],
+  ["Alt + drag", "Move or trim without snapping"],
+];
+
+export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <Sheet title="Keyboard shortcuts" onClose={onClose}>
+      <dl className="dw-keys-list">
+        {SHORTCUTS.map(([keys, what]) => (
+          <div key={keys}>
+            <dt>{keys}</dt>
+            <dd>{what}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="dw-hint">With “Computer keyboard” on in the Instrument tab, the letter keys play notes instead of running shortcuts.</p>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Studio menu
+
+export function StudioMenu({ studio, userEmail, onClose, onExit, onSignOut, canUndo }: { studio: Studio; userEmail: string; onClose: () => void; onExit: () => void; onSignOut: () => void; canUndo: boolean }) {
+  return (
+    <Sheet title={studio.project.name} onClose={onClose}>
+      <div className="dw-menu-list">
+        <button type="button" onClick={() => studio.openDialog("song")}>
+          <Settings size={17} /> Song settings
+        </button>
+        <button type="button" onClick={() => studio.openDialog("share")}>
+          <Users size={17} /> {studio.share.role === "member" ? "Shared song: people, leave or copy" : "Work on this song together"}
+        </button>
+        <button type="button" onClick={() => studio.openDialog("export")}>
+          <Share2 size={17} /> Export, share or publish
+        </button>
+        {!studio.isTouch ? (
+          <button type="button" onClick={() => studio.openDialog("keys")}>
+            <Keyboard size={17} /> Keyboard shortcuts
+          </button>
+        ) : null}
+        <button type="button" onClick={onExit}>
+          <Layers size={17} /> All projects
+        </button>
+        <button type="button" onClick={onSignOut}>
+          <LogOut size={17} /> Sign out
+        </button>
+      </div>
+      <p className="dw-dim dw-menu-foot">
+        {userEmail}
+        <br />
+        {canUndo ? "Every change is saved as you go." : "Projects save automatically."} Made with love by Nexus Project Team.
+      </p>
+    </Sheet>
+  );
+}

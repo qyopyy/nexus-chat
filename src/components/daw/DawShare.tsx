@@ -1,0 +1,994 @@
+"use client";
+
+// 999 Studio — sharing (2.0): who is in a song with you and inviting people
+// to work on it, and the preset side of the effects rack — your own presets
+// (the whole rack under a name: AutoPitch, EQ and every effect), presets
+// people sent you, the public library, and sending, publishing and linking
+// your own. The rules are in dawCollab.ts and dawPresets.ts, the Supabase
+// calls in dawShare.ts; this file is the screens.
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, Copy, Ellipsis, Link2, Plus, Save, Search, Trash2, UserPlus, Users, X } from "lucide-react";
+import type { DawFx, DawTrack } from "@/lib/daw";
+import { sharingStatus } from "@/lib/dawCloud";
+import {
+  type PresetBook,
+  type SharedPreset,
+  type UserPreset,
+  MAX_PRESETS,
+  PRESET_NAME_MAX,
+  applyPreset,
+  bookPut,
+  bookRemove,
+  cleanPresetName,
+  emptyBook,
+  freeName,
+  makePreset,
+  presetRack,
+  rackModules,
+  studioLink,
+  userPresetRef,
+} from "@/lib/dawPresets";
+import {
+  type Invite,
+  type NexusUser,
+  type PresetSharing,
+  addMember,
+  createInvite,
+  findUsers,
+  loadBook,
+  presetLibrary,
+  presetSharing,
+  presetsSentToMe,
+  removeMember,
+  revokeInvites,
+  saveBook,
+  sendPreset,
+  setPresetLink,
+  setPresetPublic,
+  shareInfo,
+  syncPresets,
+  unsendPreset,
+} from "@/lib/dawShare";
+import { type FxCategory, FX_CATEGORIES, FX_PRESETS, fxFromPreset } from "@/lib/dawSounds";
+import type { CloudProbe } from "@/lib/dawSync";
+import { Sheet } from "./DawDialogs";
+import { Seg, Switch } from "./Knob";
+import type { PresetCloud, PresetsApi, Studio } from "./dawUi";
+
+const errText = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** While a sheet of ours is open, the studio's one-key shortcuts (space, R, delete…) stay out of the way. */
+function useModalKeys(studio: Studio, open: boolean) {
+  const scope = studio.keyScope;
+  useEffect(() => {
+    if (!open) return;
+    const prev = scope.current;
+    scope.current = () => true;
+    return () => {
+      scope.current = prev;
+    };
+  }, [open, scope]);
+}
+
+// ---------------------------------------------------------------------------
+// The person's own presets
+
+/** The preset book of the signed-in account: on this device first, level with the account once the cloud has the presets table. */
+export function usePresets(userId: string): PresetsApi {
+  const [book, setBook] = useState<PresetBook>(emptyBook);
+  const [cloud, setCloud] = useState<PresetCloud>("local");
+  const ref = useRef(book);
+  const ready = useRef(false);
+  const running = useRef(false);
+  const again = useRef(false);
+  const timer = useRef<number | null>(null);
+  const syncRef = useRef<() => Promise<void>>(async () => undefined);
+
+  const commit = useCallback(
+    (next: PresetBook) => {
+      ref.current = next;
+      setBook(next);
+      void saveBook(userId, next);
+    },
+    [userId],
+  );
+
+  const schedule = useCallback((delay = 1200) => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      void syncRef.current();
+    }, delay);
+  }, []);
+
+  const sync = useCallback(async () => {
+    if (!ready.current) return;
+    if (running.current) {
+      again.current = true;
+      return;
+    }
+    running.current = true;
+    try {
+      const status = await sharingStatus();
+      if (status !== "on") {
+        setCloud(status === "off" ? "local" : "offline");
+        return;
+      }
+      const before = ref.current;
+      let next = await syncPresets(userId, before);
+      // whatever was saved or deleted here while the sync ran goes on top of its result
+      const now = ref.current;
+      if (now !== before) {
+        const was = new Map(before.items.map((p) => [p.id, p]));
+        for (const p of now.items) if (was.get(p.id) !== p) next = bookPut(next, p);
+        for (const p of before.items) if (!now.items.some((x) => x.id === p.id)) next = bookRemove(next, p.id);
+        again.current = true;
+      }
+      commit(next);
+      setCloud("synced");
+    } catch {
+      setCloud("offline");
+    } finally {
+      running.current = false;
+      if (again.current) {
+        again.current = false;
+        schedule();
+      }
+    }
+  }, [commit, schedule, userId]);
+  syncRef.current = sync;
+
+  useEffect(() => {
+    let dead = false;
+    void loadBook(userId).then((b) => {
+      if (dead) return;
+      ref.current = b;
+      setBook(b);
+      ready.current = true;
+      void syncRef.current();
+    });
+    return () => {
+      dead = true;
+      if (timer.current !== null) clearTimeout(timer.current);
+    };
+  }, [userId]);
+
+  const save = useCallback(
+    (name: string, category: FxCategory, fx: DawFx) => {
+      const p = makePreset(
+        freeName(
+          name,
+          ref.current.items.map((x) => x.name),
+        ),
+        category,
+        fx,
+        Date.now(),
+      );
+      const next = bookPut(ref.current, p);
+      if (next === ref.current) return null;
+      commit(next);
+      schedule();
+      return p;
+    },
+    [commit, schedule],
+  );
+
+  const update = useCallback(
+    (id: string, patch: Partial<Pick<UserPreset, "name" | "category" | "fx">>) => {
+      const old = ref.current.items.find((p) => p.id === id);
+      if (!old) return;
+      const name = patch.name !== undefined ? cleanPresetName(patch.name) || old.name : old.name;
+      const next: UserPreset = { ...old, name, category: patch.category ?? old.category, fx: patch.fx ? presetRack(patch.fx) : old.fx, updatedAt: Math.max(Date.now(), old.updatedAt + 1) };
+      commit(bookPut(ref.current, next));
+      schedule();
+    },
+    [commit, schedule],
+  );
+
+  const remove = useCallback(
+    (id: string) => {
+      const next = bookRemove(ref.current, id);
+      if (next === ref.current) return;
+      commit(next);
+      schedule();
+    },
+    [commit, schedule],
+  );
+
+  const refresh = useCallback(() => schedule(0), [schedule]);
+  const mine = useMemo(() => [...book.items].sort((a, b) => a.name.localeCompare(b.name)), [book]);
+  return useMemo(() => ({ mine, cloud, save, update, remove, refresh }), [mine, cloud, save, update, remove, refresh]);
+}
+
+// ---------------------------------------------------------------------------
+// Small shared pieces
+
+const AVATAR_COLORS = ["#ff7a59", "#ffb224", "#4fd18c", "#4cc3ff", "#b08cff", "#ff6fae", "#9ad14b", "#5fd6c4"];
+
+function avatarColor(id: string): string {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const text = parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : (parts[0] ?? "?").slice(0, 2);
+  return text.toUpperCase();
+}
+
+function Avatar({ id, name }: { id: string; name: string }) {
+  return (
+    <span className="dw-avatar" style={{ background: avatarColor(id) }} title={name} aria-hidden="true">
+      {initials(name)}
+    </span>
+  );
+}
+
+const STATE_LABEL: Record<Studio["share"]["state"], string> = { live: "Live", saving: "Saving", offline: "Offline", gone: "Ended" };
+
+/** Top bar: who else is in the song right now, and whether my changes are with them. Opens the share sheet. */
+export function Presence({ studio }: { studio: Studio }) {
+  const { share } = studio;
+  if (!share.live) return null;
+  const shown = share.peers.slice(0, 3);
+  const extra = share.peers.length - shown.length;
+  const who = share.peers.length === 0 ? "Nobody else is in this song right now" : `In this song now: ${share.peers.map((p) => p.name).join(", ")}`;
+  return (
+    <button type="button" className="dw-presence" data-state={share.state} onClick={() => studio.openDialog("share")} aria-label={`${who}. ${STATE_LABEL[share.state]}. Open sharing.`} title={who}>
+      <span className="dw-presence-faces">
+        {shown.map((p) => (
+          <Avatar key={p.userId} id={p.userId} name={p.name} />
+        ))}
+        {extra > 0 ? <span className="dw-avatar dw-avatar-more">+{extra}</span> : null}
+      </span>
+      <span className="dw-live">
+        <i />
+        {STATE_LABEL[share.state]}
+      </span>
+    </button>
+  );
+}
+
+/** A link with a Copy button (and the phone's share sheet where there is one). */
+function LinkRow({ link, label, title }: { link: string; label: string; title: string }) {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const copy = async () => {
+    const ok = await copyText(link);
+    setCopied(ok);
+    setFailed(!ok);
+    if (ok) window.setTimeout(() => setCopied(false), 1800);
+  };
+  return (
+    <>
+      <div className="dw-link">
+        <input className="dw-input" readOnly value={link} onFocus={(e) => e.target.select()} aria-label={label} />
+        <button type="button" className="dw-btn" onClick={() => void copy()}>
+          {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? "Copied" : "Copy"}
+        </button>
+        {canShare ? (
+          <button type="button" className="dw-btn" onClick={() => void navigator.share({ title, url: link }).catch(() => undefined)}>
+            Send
+          </button>
+        ) : null}
+      </div>
+      {failed ? <p className="dw-error">Copy didn’t work here. Select the link and copy it by hand.</p> : null}
+    </>
+  );
+}
+
+/** Find a Nexus user by the start of their username. */
+function PeoplePicker({ exclude, action, onPick, disabled }: { exclude: readonly string[]; action: string; onPick: (u: NexusUser) => Promise<void>; disabled?: boolean }) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<NexusUser[] | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const seq = useRef(0);
+  const excludeKey = exclude.join(",");
+
+  useEffect(() => {
+    const q = query.trim();
+    const mine = ++seq.current;
+    if (!q) {
+      setResults(null);
+      return;
+    }
+    const t = window.setTimeout(() => {
+      findUsers(q, excludeKey ? excludeKey.split(",") : []).then(
+        (list) => {
+          if (seq.current === mine) {
+            setResults(list);
+            setError(null);
+          }
+        },
+        (e) => {
+          if (seq.current === mine) setError(errText(e, "Couldn’t search Nexus users."));
+        },
+      );
+    }, 250);
+    return () => clearTimeout(t);
+  }, [query, excludeKey]);
+
+  return (
+    <div className="dw-people">
+      <label className="dw-search dw-people-search">
+        <Search size={15} />
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Nexus username" aria-label="Find a Nexus user by username" autoCapitalize="none" autoCorrect="off" spellCheck={false} disabled={disabled} />
+      </label>
+      {results && results.length === 0 ? <p className="dw-dim">No Nexus user’s name starts with “{query.trim().replace(/^@/, "")}”.</p> : null}
+      {results && results.length > 0 ? (
+        <ul className="dw-people-list">
+          {results.map((u) => (
+            <li key={u.id}>
+              <Avatar id={u.id} name={u.name} />
+              <span className="dw-people-name">
+                <strong>{u.name}</strong>
+                <small>@{u.username}</small>
+              </span>
+              <button
+                type="button"
+                className="dw-btn dw-btn-sm"
+                disabled={busyId !== null}
+                onClick={() => {
+                  setBusyId(u.id);
+                  setError(null);
+                  onPick(u).then(
+                    () => {
+                      setBusyId(null);
+                      setQuery("");
+                    },
+                    (e) => {
+                      setBusyId(null);
+                      setError(errText(e, "That didn’t work. Try again."));
+                    },
+                  );
+                }}
+              >
+                {busyId === u.id ? "…" : action}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {error ? <p className="dw-error">{error}</p> : null}
+    </div>
+  );
+}
+
+const SHARING_OFF = "Sharing needs a database update that hasn’t been applied to this Nexus yet.";
+const SHARING_OFFLINE = "No answer from Nexus right now. Check your connection and try again.";
+
+// ---------------------------------------------------------------------------
+// Working on a song together
+
+export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () => void }) {
+  const { share, project, userId } = studio;
+  const owner = share.role === "owner";
+  const [status, setStatus] = useState<CloudProbe | "checking">("checking");
+  const [members, setMembers] = useState<NexusUser[]>([]);
+  const [invite, setInvite] = useState<Invite | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+
+  const load = useCallback(async () => {
+    const info = await shareInfo(share.ownerId, project.id, owner);
+    setMembers(info.members);
+    setInvite(info.invite);
+  }, [owner, project.id, share.ownerId]);
+
+  useEffect(() => {
+    let dead = false;
+    (async () => {
+      const s = await sharingStatus(true);
+      if (dead) return;
+      setStatus(s);
+      if (s !== "on") return;
+      try {
+        await load();
+      } catch (e) {
+        if (!dead) setError(errText(e, "Couldn’t load who is on this song."));
+      }
+    })();
+    return () => {
+      dead = true;
+    };
+  }, [load]);
+
+  /** Run a sharing change; for the owner, make sure the song is in the cloud and live first. */
+  const act = async (job: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (owner && !(await share.goLive())) throw new Error("This song couldn’t be put in your Nexus account, so it can’t be shared yet. Check your connection and try again.");
+      await job();
+      await load();
+    } catch (e) {
+      setError(errText(e, "That didn’t work. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const here = new Set(share.peers.map((p) => p.userId));
+  const link = invite ? studioLink(window.location.origin, "join", invite.token) : null;
+
+  return (
+    <Sheet title={owner ? "Work on this song together" : "Shared song"} onClose={onClose} wide>
+      <div className="dw-share">
+        <p className="dw-dim">
+          {owner
+            ? "People you add open this song from their own 999 Studio. Everyone works on the same song, and changes reach the others within a couple of seconds."
+            : `This song belongs to ${share.ownerName}. What you change reaches everyone on it within a couple of seconds.`}
+        </p>
+        {status === "checking" ? <p className="dw-dim">Checking…</p> : null}
+        {status === "off" ? <p className="dw-notice">{SHARING_OFF} Until then, export a project bundle to hand a song to someone.</p> : null}
+        {status === "unreachable" ? <p className="dw-notice">{SHARING_OFFLINE}</p> : null}
+        {status === "on" ? (
+          <>
+            <section className="dw-share-block" aria-label="People on this song">
+              <h3>On this song</h3>
+              <ul className="dw-people-list">
+                <li>
+                  <Avatar id={share.ownerId} name={owner ? "You" : share.ownerName} />
+                  <span className="dw-people-name">
+                    <strong>{owner ? "You" : share.ownerName}</strong>
+                    <small>Owner</small>
+                  </span>
+                  {!owner && here.has(share.ownerId) ? <span className="dw-here">In the song</span> : null}
+                </li>
+                {members.map((m) => (
+                  <li key={m.id}>
+                    <Avatar id={m.id} name={m.name} />
+                    <span className="dw-people-name">
+                      <strong>{m.id === userId ? "You" : m.name}</strong>
+                      {m.username ? <small>@{m.username}</small> : null}
+                    </span>
+                    {here.has(m.id) ? <span className="dw-here">In the song</span> : null}
+                    {owner ? (
+                      <button type="button" className="dw-ibtn dw-ibtn-sm" disabled={busy} onClick={() => void act(() => removeMember(share.ownerId, project.id, m.id))} aria-label={`Remove ${m.name} from this song`}>
+                        <X size={16} />
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              {owner && members.length === 0 ? <p className="dw-dim">Nobody else yet.</p> : null}
+            </section>
+
+            {owner ? (
+              <>
+                <section className="dw-share-block" aria-label="Add a Nexus user">
+                  <h3>
+                    <UserPlus size={15} /> Add a Nexus user
+                  </h3>
+                  <PeoplePicker exclude={[userId, ...members.map((m) => m.id)]} action="Add" disabled={busy} onPick={(u) => act(() => addMember(share.ownerId, project.id, u.id))} />
+                </section>
+                <section className="dw-share-block" aria-label="Invite link">
+                  <h3>
+                    <Link2 size={15} /> Invite by link
+                  </h3>
+                  {link && invite ? (
+                    <>
+                      <LinkRow link={link} label="Invite link" title={`Work on “${project.name}” with me in 999 Studio`} />
+                      <p className="dw-dim">
+                        Anyone with a Nexus account who opens this link joins the song. It works until {new Date(invite.expiresAt).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.
+                      </p>
+                      <button type="button" className="dw-btn dw-btn-sm" disabled={busy} onClick={() => void act(() => revokeInvites(share.ownerId, project.id))}>
+                        Switch the link off
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="dw-dim">A link you can send in Nexus Chat or anywhere else. Whoever opens it joins the song.</p>
+                      <button type="button" className="dw-btn" disabled={busy} onClick={() => void act(async () => void (await createInvite(share.ownerId, project.id)))}>
+                        <Link2 size={15} /> Create invite link
+                      </button>
+                    </>
+                  )}
+                </section>
+              </>
+            ) : (
+              <section className="dw-share-block">
+                <div className="dw-menu-list">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      share.keepCopy();
+                    }}
+                  >
+                    <Copy size={17} /> Keep a copy in my projects
+                  </button>
+                  {confirmLeave ? (
+                    <div className="dw-confirm">
+                      <p>Leave “{project.name}”? It disappears from your shared songs. What you added stays in the song.</p>
+                      <button type="button" className="dw-btn dw-btn-danger" disabled={busy} onClick={() => void share.leave()}>
+                        Leave the song
+                      </button>
+                      <button type="button" className="dw-btn" onClick={() => setConfirmLeave(false)}>
+                        Stay
+                      </button>
+                    </div>
+                  ) : (
+                    <button type="button" className="is-danger" onClick={() => setConfirmLeave(true)}>
+                      <X size={17} /> Leave this song…
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+          </>
+        ) : null}
+        {error ? <p className="dw-error">{error}</p> : null}
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The preset side of the effects rack
+
+type Source = "builtin" | "mine" | "shared";
+
+const KIND_CATEGORY: Record<DawTrack["kind"], FxCategory> = { audio: "Voice", keys: "Keys & Synth", drums: "Drums" };
+const SOURCES: { id: Source; label: string }[] = [
+  { id: "builtin", label: "Built-in" },
+  { id: "mine", label: "Mine" },
+  { id: "shared", label: "Shared" },
+];
+
+const modulesLine = (fx: DawFx) => rackModules(fx).join(", ") || "A clean, dry channel";
+
+export function PresetBrowser({ studio, track, clean }: { studio: Studio; track: DawTrack; clean: boolean }) {
+  const { presets, userId } = studio;
+  const fx = track.fx;
+  const builtin = FX_PRESETS.find((p) => p.id === fx.preset) ?? null;
+  const [source, setSource] = useState<Source>(fx.preset.startsWith("user:") ? "mine" : "builtin");
+  const [category, setCategory] = useState<FxCategory>(builtin?.category ?? KIND_CATEGORY[track.kind]);
+  const [saving, setSaving] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [status, setStatus] = useState<CloudProbe | "checking">("checking");
+  const [sent, setSent] = useState<SharedPreset[]>([]);
+  const [library, setLibrary] = useState<SharedPreset[]>([]);
+  const [query, setQuery] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const seq = useRef(0);
+  const editing = editId ? (presets.mine.find((p) => p.id === editId) ?? null) : null;
+  useModalKeys(studio, saving || editing !== null);
+
+  const setRack = (next: DawFx) => studio.updateTrack(track.id, (t) => ({ ...t, fx: next }));
+
+  // Shared tab: what people sent me, and the library (filtered as I type).
+  useEffect(() => {
+    if (source !== "shared") return;
+    const mine = ++seq.current;
+    const t = window.setTimeout(
+      async () => {
+        try {
+          const s = await sharingStatus();
+          if (seq.current !== mine) return;
+          setStatus(s);
+          if (s !== "on") return;
+          const [a, b] = await Promise.all([presetsSentToMe(), presetLibrary(query)]);
+          if (seq.current !== mine) return;
+          setSent(a);
+          setLibrary(b);
+          setLoadError(null);
+        } catch (e) {
+          if (seq.current === mine) setLoadError(errText(e, "Couldn’t load shared presets."));
+        }
+      },
+      query ? 300 : 0,
+    );
+    return () => clearTimeout(t);
+  }, [source, query]);
+
+  const refreshPresets = presets.refresh;
+  useEffect(() => {
+    if (source === "mine") refreshPresets();
+  }, [source, refreshPresets]);
+
+  const keep = (p: SharedPreset) => {
+    const made = presets.save(p.name, p.category, p.fx);
+    studio.notify(made ? `“${made.name}” is in your presets now.` : `Your preset book is full (${MAX_PRESETS}). Delete a few first.`, made ? "info" : "error");
+  };
+
+  const drop = async (p: SharedPreset) => {
+    seq.current += 1; // a list that is still loading would bring the row back
+    try {
+      await unsendPreset(p.id, userId);
+      setSent((list) => list.filter((x) => x.id !== p.id));
+    } catch (e) {
+      studio.notify(errText(e, "Couldn’t remove that preset."), "error");
+    }
+  };
+
+  const sharedRow = (p: SharedPreset, mine: boolean) => (
+    <div key={`${mine ? "s" : "l"}-${p.id}`} className="dw-preset-row">
+      <button type="button" role="option" aria-selected={fx.preset === userPresetRef(p.id)} className={`dw-pick${fx.preset === userPresetRef(p.id) ? " is-on" : ""}`} onClick={() => setRack(applyPreset(p))}>
+        <strong>{p.name}</strong>
+        <span>
+          By {p.ownerId === userId ? "you" : p.ownerName}. {modulesLine(p.fx)}
+        </span>
+      </button>
+      {p.ownerId !== userId ? (
+        <button type="button" className="dw-ibtn dw-ibtn-sm" onClick={() => keep(p)} aria-label={`Save ${p.name} to my presets`} title="Save to my presets">
+          <Plus size={16} />
+        </button>
+      ) : null}
+      {mine ? (
+        <button type="button" className="dw-ibtn dw-ibtn-sm" onClick={() => void drop(p)} aria-label={`Remove ${p.name} from presets sent to me`} title="Remove from this list">
+          <X size={15} />
+        </button>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <aside className="dw-side dw-rack-presets">
+      <Seg<Source> value={source} options={SOURCES} onChange={setSource} label="Which presets to show" />
+
+      {source === "builtin" ? (
+        <>
+          <label className="dw-field">
+            <span>Presets for</span>
+            <select className="dw-input" value={category} onChange={(e) => setCategory(e.target.value as FxCategory)}>
+              {FX_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="dw-preset-list" role="listbox" aria-label="Effect presets">
+            <button type="button" role="option" aria-selected={!fx.preset && clean} className={`dw-pick${!fx.preset && clean ? " is-on" : ""}`} onClick={() => setRack(fxFromPreset(""))}>
+              <strong>No effects</strong>
+              <span>A clean, dry channel.</span>
+            </button>
+            {FX_PRESETS.filter((p) => p.category === category).map((p) => (
+              <button key={p.id} type="button" role="option" aria-selected={fx.preset === p.id} className={`dw-pick${fx.preset === p.id ? " is-on" : ""}`} onClick={() => setRack(fxFromPreset(p.id))}>
+                <strong>{p.name}</strong>
+                <span>{p.blurb}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {source === "mine" ? (
+        <>
+          <button type="button" className="dw-btn dw-btn-primary dw-preset-save" onClick={() => setSaving(true)}>
+            <Save size={15} /> Save this rack as a preset
+          </button>
+          {presets.mine.length === 0 ? (
+            <p className="dw-dim dw-preset-empty">Dial in a sound, then save it here. A preset keeps the whole rack{track.kind === "audio" ? ": AutoPitch, EQ and every effect" : ": EQ and every effect"}.</p>
+          ) : (
+            <div className="dw-preset-list" role="listbox" aria-label="My presets">
+              {presets.mine.map((p) => (
+                <div key={p.id} className="dw-preset-row">
+                  <button type="button" role="option" aria-selected={fx.preset === userPresetRef(p.id)} className={`dw-pick${fx.preset === userPresetRef(p.id) ? " is-on" : ""}`} onClick={() => setRack(applyPreset(p))}>
+                    <strong>{p.name}</strong>
+                    <span>{modulesLine(p.fx)}</span>
+                  </button>
+                  <button type="button" className="dw-ibtn dw-ibtn-sm" onClick={() => setEditId(p.id)} aria-label={`${p.name}: rename, share or delete`} title="Rename, share or delete">
+                    <Ellipsis size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="dw-hint dw-preset-where">{presets.cloud === "synced" ? "Saved to your Nexus account." : presets.cloud === "offline" ? "Kept on this device until Nexus answers again." : "Kept on this device."}</p>
+        </>
+      ) : null}
+
+      {source === "shared" ? (
+        <>
+          {status === "on" ? (
+            <label className="dw-search dw-preset-search">
+              <Search size={15} />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search the library" aria-label="Search the preset library" />
+            </label>
+          ) : null}
+          {status === "checking" ? <p className="dw-dim dw-preset-empty">Checking…</p> : null}
+          {status === "off" ? <p className="dw-dim dw-preset-empty">{SHARING_OFF} Your own presets work and stay on this device.</p> : null}
+          {status === "unreachable" ? <p className="dw-dim dw-preset-empty">{SHARING_OFFLINE}</p> : null}
+          {loadError ? <p className="dw-error">{loadError}</p> : null}
+          {status === "on" ? (
+            <div className="dw-preset-list" role="listbox" aria-label="Shared presets">
+              {sent.length > 0 && !query ? <p className="dw-side-title">Sent to you</p> : null}
+              {!query ? sent.map((p) => sharedRow(p, true)) : null}
+              <p className="dw-side-title">Library</p>
+              {library.map((p) => sharedRow(p, false))}
+              {library.length === 0 ? <p className="dw-dim dw-preset-empty">{query ? "No preset in the library matches that." : "Nothing in the library yet. Publish one of yours from Mine."}</p> : null}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+
+      {saving ? (
+        <PresetSaveSheet
+          studio={studio}
+          track={track}
+          onClose={() => setSaving(false)}
+          onSaved={(p) => {
+            setSaving(false);
+            studio.updateTrack(track.id, (t) => ({ ...t, fx: { ...t.fx, preset: userPresetRef(p.id) } }));
+            studio.notify(`Saved “${p.name}” to your presets.`);
+          }}
+        />
+      ) : null}
+      {editing ? <PresetSheet studio={studio} preset={editing} track={track} onClose={() => setEditId(null)} /> : null}
+    </aside>
+  );
+}
+
+function PresetSaveSheet({ studio, track, onClose, onSaved }: { studio: Studio; track: DawTrack; onClose: () => void; onSaved: (p: UserPreset) => void }) {
+  const from = FX_PRESETS.find((p) => p.id === track.fx.preset);
+  const [name, setName] = useState(from ? `My ${from.name}` : `${track.name} rack`.slice(0, PRESET_NAME_MAX));
+  const [category, setCategory] = useState<FxCategory>(from?.category ?? KIND_CATEGORY[track.kind]);
+  const [error, setError] = useState<string | null>(null);
+  const modules = rackModules(track.fx);
+  const save = () => {
+    const p = studio.presets.save(name, category, track.fx);
+    if (p) onSaved(p);
+    else setError(`Your preset book is full (${MAX_PRESETS}). Delete a few presets first.`);
+  };
+  return (
+    <Sheet title="Save as preset" onClose={onClose}>
+      <form
+        className="dw-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <label className="dw-field">
+          <span>Name</span>
+          <input className="dw-input" value={name} maxLength={PRESET_NAME_MAX} onChange={(e) => setName(e.target.value)} autoFocus />
+        </label>
+        <label className="dw-field">
+          <span>For</span>
+          <select className="dw-input" value={category} onChange={(e) => setCategory(e.target.value as FxCategory)}>
+            {FX_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="dw-dim">{modules.length ? `Saves every knob of this rack. In use now: ${modules.join(", ")}.` : "This rack is clean right now. Turn on an effect first if you want the preset to do something."}</p>
+        {error ? <p className="dw-error">{error}</p> : null}
+        <button type="submit" className="dw-btn dw-btn-primary dw-btn-big" disabled={!name.trim()}>
+          Save preset
+        </button>
+      </form>
+    </Sheet>
+  );
+}
+
+/** One of my presets: rename, update from the rack, share (send, library, link), delete. */
+function PresetSheet({ studio, preset, track, onClose }: { studio: Studio; preset: UserPreset; track: DawTrack; onClose: () => void }) {
+  const { presets, userId } = studio;
+  const [name, setName] = useState(preset.name);
+  const [status, setStatus] = useState<CloudProbe | "checking">("checking");
+  const [sharing, setSharing] = useState<PresetSharing | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const presetRef = useRef(preset);
+  presetRef.current = preset;
+
+  useEffect(() => {
+    let dead = false;
+    (async () => {
+      const s = await sharingStatus(true);
+      if (dead) return;
+      setStatus(s);
+      if (s !== "on") return;
+      try {
+        const info = await presetSharing(userId, presetRef.current);
+        if (!dead) setSharing(info);
+      } catch (e) {
+        if (!dead) setError(errText(e, "Couldn’t load how this preset is shared."));
+      }
+    })();
+    return () => {
+      dead = true;
+    };
+  }, [userId, preset.id]);
+
+  const commitName = () => {
+    const next = cleanPresetName(name);
+    if (next && next !== preset.name) presets.update(preset.id, { name: next });
+    else setName(preset.name);
+  };
+
+  /** Run a sharing change, then show how the preset is shared now. */
+  const act = async (job: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await job();
+      setSharing(await presetSharing(userId, presetRef.current));
+    } catch (e) {
+      setError(errText(e, "That didn’t work. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const link = sharing?.token ? studioLink(window.location.origin, "preset", sharing.token) : null;
+
+  return (
+    <Sheet title="Preset" onClose={onClose} wide>
+      <div className="dw-share">
+        <label className="dw-field">
+          <span>Name</span>
+          <input
+            className="dw-input"
+            value={name}
+            maxLength={PRESET_NAME_MAX}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={commitName}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            }}
+          />
+        </label>
+        <label className="dw-field">
+          <span>For</span>
+          <select className="dw-input" value={preset.category} onChange={(e) => presets.update(preset.id, { category: e.target.value as FxCategory })}>
+            {FX_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="dw-dim">{modulesLine(preset.fx)}.</p>
+        <button
+          type="button"
+          className="dw-btn"
+          onClick={() => {
+            presets.update(preset.id, { fx: track.fx });
+            studio.updateTrack(track.id, (t) => ({ ...t, fx: { ...t.fx, preset: userPresetRef(preset.id) } }));
+            studio.notify(`“${preset.name}” now holds the rack of ${track.name}.`);
+          }}
+        >
+          <Save size={15} /> Replace with the rack of {track.name}
+        </button>
+
+        <section className="dw-share-block" aria-label="Share this preset">
+          <h3>
+            <Users size={15} /> Share
+          </h3>
+          {status === "checking" ? <p className="dw-dim">Checking…</p> : null}
+          {status === "off" ? <p className="dw-notice">{SHARING_OFF} The preset works and stays on this device.</p> : null}
+          {status === "unreachable" ? <p className="dw-notice">{SHARING_OFFLINE}</p> : null}
+          {status === "on" && sharing ? (
+            <>
+              <div className="dw-share-row">
+                <div>
+                  <strong>In the library</strong>
+                  <p className="dw-dim">Every Nexus user can find it under Shared and use it.</p>
+                </div>
+                <Switch on={sharing.isPublic} label="Show this preset in the library" onChange={(on) => void act(() => setPresetPublic(preset.id, on))} />
+              </div>
+
+              <div className="dw-share-sub">
+                <strong>Send to a Nexus user</strong>
+                {sharing.people.length > 0 ? (
+                  <ul className="dw-people-list">
+                    {sharing.people.map((u) => (
+                      <li key={u.id}>
+                        <Avatar id={u.id} name={u.name} />
+                        <span className="dw-people-name">
+                          <strong>{u.name}</strong>
+                          {u.username ? <small>@{u.username}</small> : null}
+                        </span>
+                        <button type="button" className="dw-ibtn dw-ibtn-sm" disabled={busy} onClick={() => void act(() => unsendPreset(preset.id, u.id))} aria-label={`Take the preset back from ${u.name}`}>
+                          <X size={16} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <PeoplePicker exclude={[userId, ...sharing.people.map((u) => u.id)]} action="Send" disabled={busy} onPick={(u) => act(() => sendPreset(preset.id, u.id))} />
+              </div>
+
+              <div className="dw-share-sub">
+                <strong>Link</strong>
+                {link ? (
+                  <>
+                    <LinkRow link={link} label="Preset link" title={`“${preset.name}”, a 999 Studio preset`} />
+                    <p className="dw-dim">Anyone who opens it can add the preset to their own. Switching it off stops the link; copies people already saved stay theirs.</p>
+                    <button type="button" className="dw-btn dw-btn-sm" disabled={busy} onClick={() => void act(async () => void (await setPresetLink(preset.id, false)))}>
+                      Switch the link off
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="dw-btn" disabled={busy} onClick={() => void act(async () => void (await setPresetLink(preset.id, true)))}>
+                    <Link2 size={15} /> Create link
+                  </button>
+                )}
+              </div>
+            </>
+          ) : null}
+          {error ? <p className="dw-error">{error}</p> : null}
+        </section>
+
+        <div className="dw-menu-list">
+          {confirm ? (
+            <div className="dw-confirm">
+              <p>Delete “{preset.name}”? Tracks that use it keep their sound. People you sent it to lose it; copies they saved stay.</p>
+              <button
+                type="button"
+                className="dw-btn dw-btn-danger"
+                onClick={() => {
+                  presets.remove(preset.id);
+                  onClose();
+                }}
+              >
+                Delete preset
+              </button>
+              <button type="button" className="dw-btn" onClick={() => setConfirm(false)}>
+                Keep it
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="is-danger" onClick={() => setConfirm(true)}>
+              <Trash2 size={17} /> Delete…
+            </button>
+          )}
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+/** A preset that arrived by link, shown on the projects screen. */
+export function LinkedPresetSheet({ preset, presets, onClose }: { preset: SharedPreset; presets: PresetsApi; onClose: (note?: string) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const modules = rackModules(preset.fx);
+  return (
+    <Sheet title="A preset for you" onClose={() => onClose()}>
+      <div className="dw-share">
+        <div className="dw-linked">
+          <strong>{preset.name}</strong>
+          <span>
+            By {preset.ownerName}, for {preset.category.toLowerCase()}
+          </span>
+          <span>{modules.length ? modules.join(", ") : "A clean, dry channel"}</span>
+        </div>
+        {error ? <p className="dw-error">{error}</p> : null}
+        <button
+          type="button"
+          className="dw-btn dw-btn-primary dw-btn-big"
+          onClick={() => {
+            const made = presets.save(preset.name, preset.category, preset.fx);
+            if (made) onClose(`“${made.name}” is in your presets. Open a song, pick a track and look under Effects, Mine.`);
+            else setError(`Your preset book is full (${MAX_PRESETS}). Delete a few presets first.`);
+          }}
+        >
+          <Plus size={16} /> Add to my presets
+        </button>
+        <button type="button" className="dw-btn" onClick={() => onClose()}>
+          Not now
+        </button>
+      </div>
+    </Sheet>
+  );
+}

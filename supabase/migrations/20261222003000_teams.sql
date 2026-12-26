@@ -10,6 +10,12 @@
 -- members via get_or_create_dm's own checks) — never strangers.
 -- Idempotent. Apply in the Supabase SQL editor (or supabase db push).
 -- Until applied, the app answers "setup pending" and keeps teams on-device.
+--
+-- 2026-12-26: the admin checks are null-safe. team_role() is NULL for someone
+-- who is not in the team, and `NULL not in ('owner', 'admin')` is NULL, which
+-- an IF treats as false — so a non-member used to pass every "Team admins
+-- only" check (rename, announce, kick, promote, new code, send invites).
+-- Each check now coalesces the role to '' first.
 
 create table if not exists public.teams (
   id uuid primary key default gen_random_uuid(),
@@ -200,7 +206,7 @@ create or replace function public.regenerate_team_code(p_team uuid)
 returns text language plpgsql security definer set search_path = '' as $$
 declare new_code text;
 begin
-  if public.team_role(p_team) not in ('owner', 'admin') then raise exception 'Team admins only'; end if;
+  if coalesce(public.team_role(p_team), '') not in ('owner', 'admin') then raise exception 'Team admins only'; end if;
   new_code := public.team_new_code();
   update public.teams set code = new_code where id = p_team;
   return new_code;
@@ -209,7 +215,7 @@ $$;
 
 create or replace function public.set_team_role(p_team uuid, p_user uuid, p_role text)
 returns void language plpgsql security definer set search_path = '' as $$
-declare my_role text := public.team_role(p_team);
+declare my_role text := coalesce(public.team_role(p_team), '');
 begin
   if my_role not in ('owner', 'admin') then raise exception 'Team admins only'; end if;
   if p_role not in ('admin', 'member') then raise exception 'Bad role'; end if;
@@ -223,7 +229,7 @@ $$;
 
 create or replace function public.kick_team_member(p_team uuid, p_user uuid)
 returns void language plpgsql security definer set search_path = '' as $$
-declare my_role text := public.team_role(p_team);
+declare my_role text := coalesce(public.team_role(p_team), '');
 begin
   if my_role not in ('owner', 'admin') then raise exception 'Team admins only'; end if;
   if p_user = (select owner_id from public.teams where id = p_team) then raise exception 'The owner cannot be removed'; end if;
@@ -259,7 +265,7 @@ $$;
 create or replace function public.set_team_announcement(p_team uuid, p_text text)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
-  if public.team_role(p_team) not in ('owner', 'admin') then raise exception 'Team admins only'; end if;
+  if coalesce(public.team_role(p_team), '') not in ('owner', 'admin') then raise exception 'Team admins only'; end if;
   update public.teams set announcement = nullif(left(trim(coalesce(p_text, '')), 500), '') where id = p_team;
 end;
 $$;
@@ -267,7 +273,7 @@ $$;
 create or replace function public.set_team_details(p_team uuid, p_name text, p_icon_color text, p_icon_emoji text)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
-  if public.team_role(p_team) not in ('owner', 'admin') then raise exception 'Team admins only'; end if;
+  if coalesce(public.team_role(p_team), '') not in ('owner', 'admin') then raise exception 'Team admins only'; end if;
   update public.teams set
     name = coalesce(nullif(left(trim(coalesce(p_name, '')), 60), ''), name),
     icon_color = coalesce(nullif(p_icon_color, ''), icon_color),
@@ -293,7 +299,7 @@ declare
   msg text;
 begin
   if me is null then raise exception 'Sign in first'; end if;
-  if public.team_role(p_team) not in ('owner', 'admin') then raise exception 'Team admins only'; end if;
+  if coalesce(public.team_role(p_team), '') not in ('owner', 'admin') then raise exception 'Team admins only'; end if;
   select * into t from public.teams where id = p_team;
   if t.id is null then raise exception 'Team not found'; end if;
   if p_to_ids is null or array_length(p_to_ids, 1) is null then raise exception 'Pick at least one person'; end if;

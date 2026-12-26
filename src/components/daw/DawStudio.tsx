@@ -1,625 +1,1436 @@
 "use client";
 
-// 999 Studio — the studio screen: transport, track list + timeline,
-// bottom panel switcher (Pads / Keys / Editor / Mixer / Effects / Rec).
-// Playback runs on the DawEngine lookahead scheduler; this component
-// owns the project state and persists every edit to device storage.
+// 999 Studio — the studio screen (2.0): owns the open project, undo/redo,
+// selection, transport, recording (audio takes + played notes), keyboard
+// shortcuts and the panel layout. Playback itself runs in DawEngine; the
+// playhead and meters are drawn outside React state (see dawUi.useFrame).
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ChevronDown, ChevronUp, Ellipsis, Maximize2, Metronome, Minimize2, Pause, Play, Plus, Redo2, Repeat, Share2, SkipBack, Square, Undo2, Users } from "lucide-react";
 import {
-  NOTE_NAMES,
-  SCALES,
-  STEPS_PER_BAR,
+  type AudioRegion,
   type DawProject,
+  type DawRegion,
   type DawTrack,
+  type GridId,
+  type MidiRegion,
   type TrackKind,
-  clampBpm,
+  TRACK_COLORS,
+  cloneRegion,
+  createAudioRegion,
+  createMidiRegion,
+  createNote,
   createTrack,
-  resizeProject,
-  stepDurSec,
-  stepToBarBeat,
-  totalSteps,
+  dedupeNotes,
+  fitLength,
+  floorStep,
+  formatPosition,
+  formatTime,
+  gridSteps,
+  keyLabel,
+  pitchForDrum,
+  projectClipIds,
+  regionEnd,
+  regionLength,
+  snapStep,
+  splitRegion,
+  stepsPerBar,
+  stepsToSec,
   uid,
-  waveformPeaks,
+  unrollMidi,
 } from "@/lib/daw";
-import type { DawEngine } from "@/lib/dawEngine";
-import { deleteClipBlob, getClipBlob, putClipBlob } from "@/lib/dawStore";
-import { AudioPanel, FxPanel, KeysPanel, MixerPanel, PadsPanel, PianoRoll, type PanelProps } from "./DawPanels";
+import { type CollabHost, type CollabState, type Peer, CollabSession, merge3, sameSong, undoMerge } from "@/lib/dawCollab";
+import { type DawEngine, tuneParamsFor } from "@/lib/dawEngine";
+import { tuneCacheKey } from "@/lib/dawTune";
+import { getLoop, loopFitsTrack, loopRegion, loopTrack } from "@/lib/dawLoops";
+import { fxFromPreset, starterFxPreset } from "@/lib/dawSounds";
+import { type DawSettings, type PendingWork, getClipBlob, loadSettings, putClipBlob, saveSettings } from "@/lib/dawStore";
+import { fetchCloudClip } from "@/lib/dawCloud";
+import { collabCloud } from "@/lib/dawShare";
+import { type AddTrackOptions, type DialogId, type PanelTab, type PresetsApi, type Studio, isTypingTarget, useFrame } from "./dawUi";
+import DawTimeline from "./DawTimeline";
+import { AudioPanel, KeysPanel, PadsPanel } from "./DawInstrument";
+import { AudioEditor, PianoRoll, StepSequencer } from "./DawEditors";
+import { FxPanel, LoopsPanel, LyricsPanel, MixerPanel } from "./DawPanels";
+import { AddTrackDialog, ExportDialog, ShortcutsDialog, SongDialog, StudioMenu } from "./DawDialogs";
+import { Presence, ShareDialog } from "./DawShare";
 
-type Tab = "pads" | "keys" | "editor" | "mixer" | "fx" | "audio";
-const STEP_PX = 18;
+/** A song that is worked on live with other people (dawCollab). */
+export interface CollabLink {
+  role: "owner" | "member";
+  /** whose row in the cloud the song is (and whose folder its recordings are in) */
+  ownerId: string;
+  ownerName: string;
+  /** the version of the song this device last had from the cloud */
+  base: DawProject;
+  /** the song on screen includes work this device kept from an earlier visit that could not be uploaded */
+  restored?: boolean;
+}
 
 interface Props {
   project: DawProject;
   engine: DawEngine;
+  /** persist an edit (debounced by the studio) */
   onSave: (p: DawProject) => void;
-  onExit: () => void;
+  /** @param saved with a live session: resolves true once everything is uploaded */
+  onExit: (saved?: Promise<boolean>) => void;
+  userId: string;
   userEmail: string;
   onSignOut: () => void;
+  presets: PresetsApi;
+  /** the name other people see in a shared song */
+  myName: string;
+  /** set (once) when this song goes live */
+  collab: CollabLink | null;
+  /** owner: put the song in the cloud and go live; false when that isn't possible right now */
+  onGoLive: () => Promise<boolean>;
+  /** the cloud version this device is now level with */
+  onSynced: (version: number) => void;
+  /** work that could not be uploaded yet (null: all uploaded) */
+  onPending: (work: PendingWork | null) => void;
+  onLeave: () => Promise<void>;
+  onKeepCopy: (p: DawProject) => void;
 }
 
-const KIND_TAB: Record<TrackKind, Tab> = { drums: "pads", keys: "editor", audio: "audio" };
-const KIND_LABEL: Record<TrackKind, string> = { drums: "DRUMS", keys: "KEYS", audio: "AUDIO" };
+/** One undo step: the song right before and right after it. */
+interface Step {
+  before: DawProject;
+  after: DawProject;
+}
 
-export default function DawStudio({ project: initial, engine, onSave, onExit, userEmail, onSignOut }: Props) {
+type PanelSize = "min" | "half" | "full";
+
+interface MidiTake {
+  kind: "midi";
+  trackId: string;
+  startStep: number;
+  notes: { pitch: number; start: number; length: number; vel: number }[];
+  open: Map<number, { start: number; vel: number }>;
+}
+interface AudioTake {
+  kind: "audio";
+  trackId: string;
+  startStep: number;
+}
+
+const TABS: { id: PanelTab; label: string }[] = [
+  { id: "instrument", label: "Instrument" },
+  { id: "editor", label: "Editor" },
+  { id: "fx", label: "Effects" },
+  { id: "mixer", label: "Mixer" },
+  { id: "loops", label: "Loops" },
+  { id: "lyrics", label: "Lyrics" },
+];
+
+// Computer-keyboard playing: the home row is the white keys, the row above the black keys.
+const TYPE_KEYS: Record<string, number> = { a: 0, w: 1, s: 2, e: 3, d: 4, f: 5, t: 6, g: 7, y: 8, h: 9, u: 10, j: 11, k: 12, o: 13, l: 14, p: 15, ";": 16 };
+const TYPE_DRUMS: Record<string, number> = {
+  a: pitchForDrum("kick"), s: pitchForDrum("snare"), d: pitchForDrum("clap"), f: pitchForDrum("hat"),
+  g: pitchForDrum("ohat"), h: pitchForDrum("rim"), j: pitchForDrum("tomL"), k: pitchForDrum("crash"),
+  w: pitchForDrum("kick2"), e: pitchForDrum("snare2"), t: pitchForDrum("snap"), y: pitchForDrum("shaker"),
+  u: pitchForDrum("tomM"), o: pitchForDrum("tomH"), p: pitchForDrum("ride"), l: pitchForDrum("perc"),
+};
+
+function findRegion(p: DawProject, regionId: string): { track: DawTrack; region: DawRegion } | null {
+  for (const track of p.tracks) {
+    const region = track.regions.find((r) => r.id === regionId);
+    if (region) return { track, region };
+  }
+  return null;
+}
+
+export default function DawStudio({ project: initial, engine, onSave, onExit, userId, userEmail, onSignOut, presets, myName, collab, onGoLive, onSynced, onPending, onLeave, onKeepCopy }: Props) {
   const [project, setProject] = useState<DawProject>(initial);
-  const [selectedId, setSelectedId] = useState<string>(initial.tracks[0]?.id ?? "");
-  const [tab, setTab] = useState<Tab>(initial.tracks[0] ? KIND_TAB[initial.tracks[0].kind] : "pads");
+  const projectRef = useRef(project);
+  const hist = useRef<{ past: Step[]; future: Step[]; key: string; at: number }>({ past: [], future: [], key: "", at: 0 });
+  const sessionRef = useRef<CollabSession<DawProject> | null>(null);
+  const [collabState, setCollabState] = useState<CollabState>("live");
+  const [peers, setPeers] = useState<Peer[]>([]);
+  const mounted = useRef(true);
+  const clipsLoading = useRef(new Set<string>());
+  const outside = useRef({ onSave, onSynced, onPending, myName });
+  outside.current = { onSave, onSynced, onPending, myName };
+  const [, setHistTick] = useState(0);
+  const [selTrackId, setSelTrackId] = useState<string | null>(initial.tracks[0]?.id ?? null);
+  const [selRegionIds, setSelRegionIds] = useState<string[]>([]);
+  const [tab, setTab] = useState<PanelTab>(initial.tracks.length ? "instrument" : "loops");
+  const [panelSize, setPanelSize] = useState<PanelSize>("half");
   const [playing, setPlaying] = useState(false);
-  const [playStep, setPlayStep] = useState(0);
-  const [pausedStep, setPausedStep] = useState(0);
   const [recording, setRecording] = useState(false);
   const [recError, setRecError] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
-  const [showMenu, setShowMenu] = useState(false);
-  const [showAdd, setShowAdd] = useState(false);
-  const [buffersReady, setBuffersReady] = useState(0);
-  const [masterVol, setMasterVol] = useState(0.9);
-  const recStartStep = useRef(0);
-  const tapsRef = useRef<number[]>([]);
-  const projectRef = useRef(project);
-  projectRef.current = project;
+  const [takeInfo, setTakeInfo] = useState<Studio["take"]>(null);
+  const [dialog, setDialog] = useState<DialogId | null>(null);
+  const [settings, setSettingsState] = useState<DawSettings>(() => loadSettings());
+  const [buffersVersion, setBuffersVersion] = useState(0);
+  const [tuneTick, setTuneTick] = useState(0);
+  const [toasts, setToasts] = useState<{ id: number; text: string; kind: "info" | "error" }[]>([]);
+  const [isTouch] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches);
+  const takeRef = useRef<MidiTake | AudioTake | null>(null);
+  const saveTimer = useRef<number | null>(null);
+  const dirty = useRef(false);
+  const clipboard = useRef<{ trackId: string; kind: TrackKind; region: DawRegion }[]>([]);
+  const keyScope = useRef<((e: KeyboardEvent) => boolean) | null>(null);
+  const typingOctave = useRef(0);
+  const heldKeys = useRef(new Map<string, { trackId: string; pitch: number }>());
+  const toastSeq = useRef(0);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
-  const steps = totalSteps(project);
-  const selected = project.tracks.find((t) => t.id === selectedId) ?? project.tracks[0];
+  const selTrack = project.tracks.find((t) => t.id === selTrackId) ?? null;
+  const selRegion = selRegionIds.length === 1 ? (findRegion(project, selRegionIds[0])?.region ?? null) : null;
+
+  // -- persistence ---------------------------------------------------------
+
+  const flushSave = useCallback(() => {
+    if (saveTimer.current !== null) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    if (dirty.current) {
+      dirty.current = false;
+      onSave(projectRef.current);
+    }
+  }, [onSave]);
+
+  const queueSave = useCallback(() => {
+    dirty.current = true;
+    if (saveTimer.current !== null) clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(flushSave, 450);
+  }, [flushSave]);
+
+  const apply = useCallback(
+    (next: DawProject) => {
+      projectRef.current = next;
+      setProject(next);
+      engine.setProject(next);
+      queueSave();
+      sessionRef.current?.poke(); // working together: the others get it in a moment
+    },
+    [engine, queueSave],
+  );
 
   const update = useCallback(
-    (fn: (p: DawProject) => DawProject) => {
-      setProject((prev) => {
-        const next = { ...fn(prev), updatedAt: Date.now() };
-        onSave(next);
-        return next;
-      });
+    (fn: (p: DawProject) => DawProject, coalesce = "") => {
+      const prev = projectRef.current;
+      const changed = fn(prev);
+      if (changed === prev) return;
+      const h = hist.current;
+      const now = performance.now();
+      const applied = { ...changed, updatedAt: Date.now() };
+      const top = h.past[h.past.length - 1];
+      if (coalesce && h.key === coalesce && now - h.at < 1200 && top) {
+        // Someone else's change landed in the middle of this gesture: keep it out of my undo step.
+        if (prev !== top.after) top.before = undoMerge(prev, top.after, top.before);
+        top.after = applied;
+      } else {
+        h.past.push({ before: prev, after: applied });
+        if (h.past.length > 150) h.past.shift();
+      }
+      h.future = [];
+      h.key = coalesce;
+      h.at = now;
+      apply(applied);
+      setHistTick((n) => n + 1);
     },
-    [onSave],
+    [apply],
   );
 
   const updateTrack = useCallback(
-    (trackId: string, fn: (t: DawTrack) => DawTrack) => {
-      update((p) => ({ ...p, tracks: p.tracks.map((t) => (t.id === trackId ? fn(t) : t)) }));
+    (trackId: string, fn: (t: DawTrack) => DawTrack, coalesce?: string) => {
+      update((p) => {
+        let touched = false;
+        const tracks = p.tracks.map((t) => {
+          if (t.id !== trackId) return t;
+          const next = fn(t);
+          if (next !== t) touched = true;
+          return next;
+        });
+        return touched ? { ...p, tracks } : p;
+      }, coalesce);
     },
     [update],
   );
 
-  // Engine wiring
-  useEffect(() => {
-    engine.setProject(project);
-  }, [engine, project]);
+  const updateRegion = useCallback(
+    (trackId: string, regionId: string, fn: (r: DawRegion) => DawRegion, coalesce?: string) => {
+      updateTrack(
+        trackId,
+        (t) => {
+          let touched = false;
+          const regions = t.regions.map((r) => {
+            if (r.id !== regionId) return r;
+            const next = fn(r);
+            if (next !== r) touched = true;
+            return next;
+          });
+          return touched ? { ...t, regions } : t;
+        },
+        coalesce,
+      );
+    },
+    [updateTrack],
+  );
+
+  // Undo takes MY step back on top of whatever the song is now, so it never
+  // undoes what a collaborator did in the meantime (alone, it is the classic undo).
+  const undo = useCallback(() => {
+    const h = hist.current;
+    const step = h.past.pop();
+    if (!step) return;
+    h.future.push(step);
+    h.key = "";
+    apply(undoMerge(projectRef.current, step.after, step.before));
+    setHistTick((n) => n + 1);
+  }, [apply]);
+
+  const redo = useCallback(() => {
+    const h = hist.current;
+    const step = h.future.pop();
+    if (!step) return;
+    h.past.push(step);
+    h.key = "";
+    apply(undoMerge(projectRef.current, step.before, step.after));
+    setHistTick((n) => n + 1);
+  }, [apply]);
+
+  const setSettings = useCallback((patch: Partial<DawSettings>) => {
+    setSettingsState((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+  }, []);
+
+  const notify = useCallback((text: string, kind: "info" | "error" = "info") => {
+    const id = ++toastSeq.current;
+    setToasts((list) => [...list.slice(-2), { id, text, kind }]);
+    window.setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), kind === "error" ? 5200 : 2600);
+  }, []);
+
+  // -- engine wiring -------------------------------------------------------
 
   useEffect(() => {
-    engine.onStep = (s) => setPlayStep(s);
-    return () => {
-      engine.onStep = null;
-      engine.stop();
+    engine.setProject(projectRef.current);
+    engine.setPosition(0);
+    engine.onAutoStop = () => setPlaying(false);
+    mounted.current = true;
+    const onHide = () => {
+      if (document.visibilityState === "hidden") {
+        flushSave();
+        sessionRef.current?.poke(0); // don't sit on unsent changes while the app is in the background
+      } else {
+        void sessionRef.current?.sync(); // back: hear what the others did meanwhile
+      }
     };
-  }, [engine]);
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", flushSave);
+    return () => {
+      mounted.current = false;
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", flushSave);
+      engine.onAutoStop = null;
+      engine.stop();
+      engine.allNotesOff();
+      engine.stopPreview();
+      engine.closeInput();
+      flushSave();
+    };
+  }, [engine, flushSave]);
 
-  // Load recorded clip buffers from IndexedDB so the timeline + playback have them.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      for (const t of initial.tracks) {
-        for (const c of t.clips ?? []) {
-          if (engine.buffers.has(c.id)) continue;
-          const blob = await getClipBlob(c.id);
-          if (blob && !cancelled) {
-            try {
-              await engine.loadClipBuffer(c.id, blob);
-            } catch {
-              /* undecodable take — clip stays silent, waveform shows the name */
-            }
+  // Decode a song's recordings: device storage first, then the cloud copy (the owner's folder for a shared song).
+  const clipFolder = collab?.ownerId ?? userId;
+  const loadClips = useCallback(
+    async (p: DawProject): Promise<number> => {
+      let missing = 0;
+      for (const id of projectClipIds(p)) {
+        if (!mounted.current) return 0;
+        if (engine.buffers.has(id) || clipsLoading.current.has(id)) continue;
+        clipsLoading.current.add(id);
+        try {
+          let blob = await getClipBlob(id);
+          if (!blob) {
+            blob = await fetchCloudClip(clipFolder, id);
+            if (blob) void putClipBlob(id, blob).catch(() => undefined);
           }
+          if (!blob) {
+            missing += 1;
+            continue;
+          }
+          await engine.loadClip(id, blob);
+          if (mounted.current) setBuffersVersion((n) => n + 1);
+        } catch {
+          missing += 1;
+        } finally {
+          clipsLoading.current.delete(id);
         }
       }
-      if (!cancelled) setBuffersReady((n) => n + 1);
-    })();
+      return missing;
+    },
+    [clipFolder, engine],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadClips(initial).then((missing) => {
+      if (!cancelled && missing > 0) {
+        notify(`${missing} recording${missing === 1 ? " is" : "s are"} not on this device, so ${missing === 1 ? "it" : "they"} will stay silent.`, "error");
+      }
+    });
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine]);
 
-  const togglePlay = useCallback(() => {
-    if (playing) {
-      engine.stop();
-      setPausedStep(Math.floor(engine.positionSteps()));
-      setPlaying(false);
-    } else {
-      engine.start(pausedStep);
-      setPlaying(true);
-    }
-  }, [engine, playing, pausedStep]);
+  // -- working together ----------------------------------------------------
 
-  const stopAll = useCallback(() => {
+  /** Show a document that came from the cloud: their changes merged with mine. Not an undo step, and not sent back. */
+  const applyRemote = useCallback(
+    (next: DawProject) => {
+      if (next === projectRef.current) return;
+      projectRef.current = next;
+      outside.current.onSave(next); // the device's own copy stays level (the session already did the upload)
+      if (!mounted.current) return;
+      setProject(next);
+      engine.setProject(next);
+      const regions = new Set(next.tracks.flatMap((t) => t.regions.map((r) => r.id)));
+      setSelRegionIds((ids) => (ids.every((id) => regions.has(id)) ? ids : ids.filter((id) => regions.has(id))));
+      setSelTrackId((id) => (id && next.tracks.some((t) => t.id === id) ? id : (next.tracks[0]?.id ?? null)));
+      void loadClips(next); // takes a collaborator just recorded
+    },
+    [engine, loadClips],
+  );
+  const applyRemoteRef = useRef(applyRemote);
+  applyRemoteRef.current = applyRemote;
+
+  useEffect(() => {
+    if (!collab) return;
+    const samePeers = (a: Peer[], b: Peer[]) => a.length === b.length && a.every((p, i) => p.userId === b[i].userId && p.name === b[i].name);
+    const host: CollabHost<DawProject> = {
+      getLocal: () => projectRef.current,
+      applyRemote: (doc) => applyRemoteRef.current(doc),
+      onPeers: (next) => {
+        if (mounted.current) setPeers((prev) => (samePeers(prev, next) ? prev : next));
+      },
+      onState: (state) => {
+        if (mounted.current) setCollabState(state);
+      },
+      onSynced: (version) => outside.current.onSynced(version),
+      onPending: (work) => outside.current.onPending(work),
+      merge: merge3,
+      same: sameSong,
+      stamp: (doc, ms) => ({ ...doc, updatedAt: ms }),
+      now: () => Date.now(),
+    };
+    const session = new CollabSession(collabCloud(collab.ownerId, initial.id, () => outside.current.myName, collab.role === "owner"), host, collab.base, 2000);
+    if (collab.restored) session.markStashed();
+    sessionRef.current = session;
+    session.start();
+    return () => {
+      if (sessionRef.current === session) sessionRef.current = null;
+      void session.stop();
+    };
+  }, [collab, initial.id]);
+
+  useEffect(() => {
+    if (collab?.restored) notify("Changes you made last time couldn't be uploaded then. They are back in the song now.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (collabState !== "gone" || !collab) return;
+    notify(collab.role === "owner" ? "This song was deleted on another device. Changes are no longer saved to the cloud." : "This song was deleted or is no longer shared with you. Use Keep a copy in the sharing sheet to hold on to it.", "error");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collabState]);
+
+  // -- selection -----------------------------------------------------------
+
+  const select = useCallback((trackId: string | null, regionIds: string[] = []) => {
+    setSelTrackId(trackId);
+    setSelRegionIds(regionIds);
+  }, []);
+
+  const openTab = useCallback((next: PanelTab) => {
+    setTab(next);
+    setPanelSize((s) => (s === "min" ? "half" : s));
+  }, []);
+
+  // -- transport -----------------------------------------------------------
+
+  const stopTransport = useCallback(() => {
     engine.stop();
     setPlaying(false);
-    setPausedStep(0);
-    setPlayStep(0);
   }, [engine]);
 
-  const seek = (step: number) => {
-    setPausedStep(step);
-    setPlayStep(step);
-    if (playing) engine.start(step);
-  };
-
-  const tapTempo = () => {
-    const now = performance.now();
-    const taps = [...tapsRef.current.filter((t) => now - t < 2200), now];
-    tapsRef.current = taps;
-    if (taps.length >= 3) {
-      const intervals: number[] = [];
-      for (let i = 1; i < taps.length; i++) intervals.push(taps[i] - taps[i - 1]);
-      const avg = intervals.reduce((a, b) => a + b, 0) / intervals.length;
-      update((p) => ({ ...p, bpm: clampBpm(60000 / avg) }));
+  const togglePlay = useCallback(() => {
+    if (takeRef.current) return; // recording has its own stop
+    if (engine.playing) {
+      stopTransport();
+    } else {
+      engine.start();
+      setPlaying(true);
     }
-  };
+  }, [engine, stopTransport]);
+
+  const seek = useCallback(
+    (step: number) => {
+      if (takeRef.current) return;
+      engine.setPosition(Math.max(0, step));
+    },
+    [engine],
+  );
+
+  const finishRecording = useCallback(() => {
+    const take = takeRef.current;
+    takeRef.current = null;
+    setRecording(false);
+    setTakeInfo(null);
+    if (!take) return;
+    const endStep = engine.positionSteps();
+    if (take.kind === "audio") {
+      const rec = engine.endCapture();
+      engine.closeInput();
+      stopTransport();
+      if (!rec) {
+        notify("Nothing was recorded. Check the microphone and try again.", "error");
+        return;
+      }
+      const clipId = uid("clp");
+      void putClipBlob(clipId, rec.wav).catch(() => notify("This take couldn't be stored on the device. Export it before you close the studio.", "error"));
+      engine.setClip(clipId, rec.buffer);
+      const track = projectRef.current.tracks.find((t) => t.id === take.trackId);
+      const n = (track?.regions.length ?? 0) + 1;
+      const region = createAudioRegion(take.startStep, clipId, rec.durationSec, `Take ${n}`);
+      let home = take.trackId;
+      update((p) => {
+        if (p.tracks.some((t) => t.id === take.trackId)) return fitLength({ ...p, tracks: p.tracks.map((t) => (t.id === take.trackId ? { ...t, regions: [...t.regions, region] } : t)) });
+        // The track was removed by someone else while this take was being recorded: the take gets a track of its own.
+        const spare = createTrack("audio", p.tracks.length, "Take");
+        spare.regions = [region];
+        home = spare.id;
+        return fitLength({ ...p, tracks: [...p.tracks, spare] });
+      });
+      setBuffersVersion((v) => v + 1);
+      select(home, [region.id]);
+      return;
+    }
+    // played notes
+    for (const [pitch, o] of take.open) take.notes.push({ pitch, start: o.start, length: Math.max(0.25, endStep - o.start), vel: o.vel });
+    stopTransport();
+    engine.allNotesOff();
+    if (take.notes.length === 0) return;
+    const p0 = projectRef.current;
+    const bar = stepsPerBar(p0);
+    const grid = gridSteps(settingsRef.current.recQuantize as GridId, bar);
+    const played = take.notes.map((n) => ({ ...n, start: grid > 0 ? snapStep(n.start, grid) : n.start }));
+    const first = Math.min(...played.map((n) => n.start));
+    const last = Math.max(...played.map((n) => n.start + n.length));
+    let newId = "";
+    update((p) => {
+      const track = p.tracks.find((t) => t.id === take.trackId);
+      if (!track) return p;
+      const host = track.regions.find((r): r is MidiRegion => r.type === "midi" && r.start <= first + 0.01 && r.start + r.length > first + 0.01);
+      let regions: DawRegion[];
+      if (host) {
+        // overdub: fold the performance into the pattern that is already there
+        const flat = unrollMidi(host);
+        const end = Math.max(flat.start + flat.length, Math.ceil((last - 0.01) / bar) * bar);
+        const added = played.map((n) => createNote(n.pitch, n.start - flat.start, n.length, n.vel));
+        const merged: MidiRegion = { ...flat, length: end - flat.start, loopLength: end - flat.start, notes: dedupeNotes([...flat.notes, ...added]) };
+        newId = merged.id;
+        regions = track.regions.map((r) => (r.id === host.id ? merged : r));
+      } else {
+        const start = floorStep(first, bar);
+        const end = Math.max(start + bar, Math.ceil((last - 0.01) / bar) * bar);
+        const region = createMidiRegion(
+          start,
+          end - start,
+          `Take ${track.regions.length + 1}`,
+          played.map((n) => createNote(n.pitch, n.start - start, n.length, n.vel)),
+        );
+        newId = region.id;
+        regions = [...track.regions, region];
+      }
+      return fitLength({ ...p, tracks: p.tracks.map((t) => (t.id === track.id ? { ...t, regions } : t)) });
+    });
+    if (newId) select(take.trackId, [newId]);
+  }, [engine, notify, select, stopTransport, update]);
 
   const toggleRecord = useCallback(async () => {
-    if (!selected || selected.kind !== "audio") return;
-    if (recording) {
-      try {
-        const { blob, buffer, durationSec } = await engine.stopRecording();
-        const clipId = uid("clp");
-        await putClipBlob(clipId, blob);
-        engine.buffers.set(clipId, buffer);
-        const takeNo = (selected.clips?.length ?? 0) + 1;
-        updateTrack(selected.id, (t) => ({
-          ...t,
-          clips: [
-            ...(t.clips ?? []),
-            { id: clipId, name: `Take ${takeNo}`, startStep: recStartStep.current, durationSec, transpose: 0 },
-          ],
-        }));
-        setBuffersReady((n) => n + 1);
-      } catch (err) {
-        setRecError(err instanceof Error ? err.message : "Recording failed");
-      }
-      setRecording(false);
+    if (takeRef.current) {
+      finishRecording();
+      return;
+    }
+    const p = projectRef.current;
+    const track = p.tracks.find((t) => t.id === selTrackId);
+    if (!track) {
+      setDialog("add");
       return;
     }
     setRecError(null);
-    try {
-      recStartStep.current = playing ? Math.floor(engine.positionSteps()) : Math.floor(pausedStep);
-      await engine.startRecording();
-      setRecording(true);
-      if (!playing) {
-        engine.start(recStartStep.current);
-        setPlaying(true);
+    engine.ensure();
+    const wasPlaying = engine.playing;
+    const punch = engine.positionSteps();
+    if (track.kind === "audio") {
+      try {
+        await engine.openInput(track.monitor ? track.id : null);
+      } catch (err) {
+        const name = (err as { name?: string } | null)?.name ?? "";
+        setRecError(
+          name === "NotAllowedError" || name === "SecurityError"
+            ? "Microphone access is blocked. Allow the microphone for Nexus in your browser or iPhone settings, then press record again."
+            : name === "NotFoundError"
+              ? "No microphone was found. Plug one in (or connect headphones with a mic) and press record again."
+              : "The microphone couldn't be opened. Close other apps using it and try again.",
+        );
+        openTab("instrument");
+        return;
       }
+      const t0 = engine.start(punch, { countIn: p.countIn && !wasPlaying, hold: true });
+      engine.beginCapture(t0 + engine.latencyEstimate() + settingsRef.current.latencyMs / 1000);
+      takeRef.current = { kind: "audio", trackId: track.id, startStep: punch };
+      setTakeInfo({ kind: "audio", trackId: track.id, startStep: punch });
+    } else {
+      engine.start(punch, { countIn: p.countIn && !wasPlaying, hold: true });
+      takeRef.current = { kind: "midi", trackId: track.id, startStep: punch, notes: [], open: new Map() };
+      setTakeInfo({ kind: "midi", trackId: track.id, startStep: punch });
+      openTab("instrument");
+    }
+    setPlaying(true);
+    setRecording(true);
+  }, [engine, finishRecording, openTab, selTrackId]);
+
+  const playNote = useCallback(
+    (trackId: string, pitch: number, on: boolean, velocity = 0.85) => {
+      if (on) engine.noteOn(trackId, pitch, velocity);
+      else engine.noteOff(trackId, pitch);
+      const take = takeRef.current;
+      if (!take || take.kind !== "midi" || take.trackId !== trackId || !engine.playing || engine.countInBeats() > 0) return;
+      const pos = engine.positionSteps();
+      const track = projectRef.current.tracks.find((t) => t.id === trackId);
+      if (track?.kind === "drums") {
+        if (on) take.notes.push({ pitch, start: pos, length: 1, vel: velocity });
+        return;
+      }
+      if (on) {
+        take.open.set(pitch, { start: pos, vel: velocity });
+      } else {
+        const o = take.open.get(pitch);
+        if (o) {
+          take.notes.push({ pitch, start: o.start, length: Math.max(0.25, pos - o.start), vel: o.vel });
+          take.open.delete(pitch);
+        }
+      }
+    },
+    [engine],
+  );
+
+  // -- hardware MIDI -------------------------------------------------------
+
+  const [midiOn, setMidiOn] = useState(false);
+  const [midiSupported] = useState(() => typeof navigator !== "undefined" && "requestMIDIAccess" in navigator);
+  const connectMidi = useCallback(async () => {
+    try {
+      const access = await navigator.requestMIDIAccess();
+      const onMessage = (ev: MIDIMessageEvent) => {
+        const d = ev.data;
+        const trackId = selRef.current.selTrackId;
+        if (!d || d.length < 3 || !trackId) return;
+        const cmd = d[0] & 0xf0;
+        if (cmd === 0x90 && d[2] > 0) latest.current.playNote(trackId, d[1], true, Math.max(0.1, d[2] / 127));
+        else if (cmd === 0x80 || (cmd === 0x90 && d[2] === 0)) latest.current.playNote(trackId, d[1], false);
+      };
+      const attach = () => {
+        access.inputs.forEach((input) => {
+          input.onmidimessage = onMessage;
+        });
+      };
+      attach();
+      access.onstatechange = attach;
+      setMidiOn(true);
+      notify(access.inputs.size > 0 ? `MIDI connected: ${access.inputs.size} input${access.inputs.size === 1 ? "" : "s"}` : "MIDI is on. Plug in a keyboard and play.");
     } catch {
-      setRecError("Microphone unavailable — check the browser/app mic permission for Nexus.");
+      notify("MIDI access was blocked by the browser.", "error");
     }
-  }, [engine, playing, pausedStep, recording, selected, updateTrack]);
+  }, [notify]);
 
-  const exportWav = async () => {
-    if (exporting) return;
-    setExporting(true);
-    try {
-      const blob = await engine.exportWav(projectRef.current);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${projectRef.current.name.replace(/[^\w\- ]+/g, "").trim() || "999-studio"}.wav`;
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-    } finally {
-      setExporting(false);
-      setShowMenu(false);
-    }
-  };
+  // -- tracks --------------------------------------------------------------
 
-  const addTrack = (kind: TrackKind) => {
-    const t = createTrack(kind, steps, project.tracks.length);
-    update((p) => ({ ...p, tracks: [...p.tracks, t] }));
-    setSelectedId(t.id);
-    setTab(KIND_TAB[kind]);
-    setShowAdd(false);
-  };
+  const addTrack = useCallback(
+    (kind: TrackKind, opts: AddTrackOptions = {}) => {
+      const p = projectRef.current;
+      const track = createTrack(kind, p.tracks.length, opts.name);
+      const used = new Set(p.tracks.map((t) => t.color));
+      track.color = TRACK_COLORS.find((c) => !used.has(c)) ?? track.color;
+      if (opts.instrument) track.instrument = opts.instrument;
+      const preset = opts.fxPreset ?? starterFxPreset(kind);
+      if (preset) track.fx = fxFromPreset(preset);
+      update((prev) => ({ ...prev, tracks: [...prev.tracks, track] }));
+      select(track.id);
+      openTab("instrument");
+      return track.id;
+    },
+    [openTab, select, update],
+  );
 
-  const deleteTrack = (id: string) => {
-    const track = project.tracks.find((t) => t.id === id);
-    for (const c of track?.clips ?? []) {
-      engine.buffers.delete(c.id);
-      void deleteClipBlob(c.id);
-    }
-    update((p) => ({ ...p, tracks: p.tracks.filter((t) => t.id !== id) }));
-    if (selectedId === id) setSelectedId(project.tracks.find((t) => t.id !== id)?.id ?? "");
-  };
+  const deleteTrack = useCallback(
+    (trackId: string) => {
+      const p = projectRef.current;
+      const idx = p.tracks.findIndex((t) => t.id === trackId);
+      if (idx < 0) return;
+      update((prev) => ({ ...prev, tracks: prev.tracks.filter((t) => t.id !== trackId) }));
+      const next = p.tracks[idx + 1] ?? p.tracks[idx - 1] ?? null;
+      select(next ? next.id : null);
+    },
+    [select, update],
+  );
 
-  const selectTrack = (t: DawTrack) => {
-    setSelectedId(t.id);
-    if (selected && KIND_TAB[t.kind] !== tab && (tab === "pads" || tab === "editor" || tab === "audio")) {
-      setTab(KIND_TAB[t.kind]);
-    } else if (!selected) {
-      setTab(KIND_TAB[t.kind]);
-    }
-  };
+  const duplicateTrack = useCallback(
+    (trackId: string) => {
+      const p = projectRef.current;
+      const src = p.tracks.find((t) => t.id === trackId);
+      if (!src) return;
+      const copy: DawTrack = { ...src, id: uid("trk"), name: `${src.name} copy`.slice(0, 40), fx: { ...src.fx }, knobs: { ...src.knobs }, solo: false, regions: src.regions.map((r) => cloneRegion(r)) };
+      update((prev) => {
+        const i = prev.tracks.findIndex((t) => t.id === trackId);
+        const tracks = [...prev.tracks];
+        tracks.splice(i + 1, 0, copy);
+        return { ...prev, tracks };
+      });
+      select(copy.id);
+    },
+    [select, update],
+  );
 
-  const pos = stepToBarBeat(playing || recording ? playStep : pausedStep);
-  const panelProps: PanelProps | null = selected
-    ? {
-        project,
-        track: selected,
-        engine,
-        updateTrack,
-        playStep: playing ? playStep : pausedStep,
-        playing,
-        recording,
-        onToggleRecord: toggleRecord,
+  const moveTrack = useCallback(
+    (trackId: string, dir: -1 | 1) => {
+      update((prev) => {
+        const i = prev.tracks.findIndex((t) => t.id === trackId);
+        const j = i + dir;
+        if (i < 0 || j < 0 || j >= prev.tracks.length) return prev;
+        const tracks = [...prev.tracks];
+        [tracks[i], tracks[j]] = [tracks[j], tracks[i]];
+        return { ...prev, tracks };
+      });
+    },
+    [update],
+  );
+
+  // -- regions -------------------------------------------------------------
+
+  const addPattern = useCallback(
+    (trackId: string, atStep?: number) => {
+      const p = projectRef.current;
+      const track = p.tracks.find((t) => t.id === trackId);
+      if (!track || track.kind === "audio") return;
+      const bar = stepsPerBar(p);
+      let start = floorStep(atStep ?? engine.positionSteps(), bar);
+      // step past anything already sitting on that bar
+      for (let guard = 0; guard < 400; guard++) {
+        const clash = track.regions.find((r) => r.start < start + bar - 0.01 && regionEnd(p, r) > start + 0.01);
+        if (!clash) break;
+        start = Math.ceil((regionEnd(p, clash) - 0.01) / bar) * bar;
       }
-    : null;
+      const region = createMidiRegion(start, bar, `Pattern ${track.regions.length + 1}`);
+      update((prev) => fitLength({ ...prev, tracks: prev.tracks.map((t) => (t.id === trackId ? { ...t, regions: [...t.regions, region] } : t)) }));
+      select(trackId, [region.id]);
+      openTab("editor");
+    },
+    [engine, openTab, select, update],
+  );
 
-  const tabs: { id: Tab; label: string; enabled: boolean }[] = [
-    { id: "pads", label: "Pads", enabled: selected?.kind === "drums" },
-    { id: "keys", label: "Keys", enabled: selected?.kind === "keys" },
-    { id: "editor", label: "Editor", enabled: selected?.kind === "keys" },
-    { id: "mixer", label: "Mixer", enabled: true },
-    { id: "fx", label: "Effects", enabled: !!selected },
-    { id: "audio", label: "Rec ●", enabled: selected?.kind === "audio" },
-  ];
+  const importAudio = useCallback(
+    async (files: File[], trackId?: string | null) => {
+      if (!files.length) return;
+      engine.ensure();
+      let target = trackId ? (projectRef.current.tracks.find((t) => t.id === trackId && t.kind === "audio")?.id ?? null) : null;
+      let placed = 0;
+      for (const file of files) {
+        if (file.size > 200 * 1024 * 1024) {
+          notify(`${file.name} is over 200 MB. Bounce a shorter file and try again.`, "error");
+          continue;
+        }
+        let buffer: AudioBuffer;
+        try {
+          buffer = await engine.decode(await file.arrayBuffer());
+        } catch {
+          notify(`${file.name} isn't an audio file this browser can read. Try WAV, MP3 or M4A.`, "error");
+          continue;
+        }
+        const clipId = uid("clp");
+        engine.setClip(clipId, buffer);
+        void putClipBlob(clipId, file).catch(() => undefined);
+        const name = file.name.replace(/\.[^.]+$/, "").slice(0, 40) || "Audio";
+        const at = floorStep(engine.positionSteps(), 1);
+        const region = createAudioRegion(at, clipId, buffer.duration, name);
+        if (!target || placed > 0) {
+          const p = projectRef.current;
+          const track = createTrack("audio", p.tracks.length, name);
+          const used = new Set(p.tracks.map((t) => t.color));
+          track.color = TRACK_COLORS.find((c) => !used.has(c)) ?? track.color;
+          track.regions = [region];
+          target = track.id;
+          update((prev) => fitLength({ ...prev, tracks: [...prev.tracks, track] }));
+        } else {
+          const id = target;
+          update((prev) => fitLength({ ...prev, tracks: prev.tracks.map((t) => (t.id === id ? { ...t, regions: [...t.regions, region] } : t)) }));
+        }
+        select(target, [region.id]);
+        placed += 1;
+      }
+      if (placed > 0) setBuffersVersion((v) => v + 1);
+    },
+    [engine, notify, select, update],
+  );
+
+  const addLoop = useCallback(
+    (loopId: string) => {
+      const def = getLoop(loopId);
+      if (!def) return;
+      const p = projectRef.current;
+      const bar = stepsPerBar(p);
+      const at = floorStep(engine.positionSteps(), bar);
+      const selected = p.tracks.find((t) => t.id === selTrackId);
+      const host = selected && loopFitsTrack(def, selected) ? selected : p.tracks.find((t) => loopFitsTrack(def, t));
+      const region = loopRegion(def, p, at);
+      if (host) {
+        // never stack on top of what is already playing there
+        const clash = host.regions.find((r) => r.start < at + regionLength(p, region) - 0.01 && regionEnd(p, r) > at + 0.01);
+        if (clash) region.start = Math.ceil((Math.max(...host.regions.map((r) => regionEnd(p, r))) - 0.01) / bar) * bar;
+        update((prev) => fitLength({ ...prev, tracks: prev.tracks.map((t) => (t.id === host.id ? { ...t, regions: [...t.regions, region] } : t)) }));
+        select(host.id, [region.id]);
+      } else {
+        const track = loopTrack(def, p.tracks.length);
+        const used = new Set(p.tracks.map((t) => t.color));
+        track.color = TRACK_COLORS.find((c) => !used.has(c)) ?? track.color;
+        track.regions = [region];
+        update((prev) => fitLength({ ...prev, tracks: [...prev.tracks, track] }));
+        select(track.id, [region.id]);
+      }
+      notify(`Added “${def.name}” at bar ${Math.floor(region.start / bar) + 1}`);
+    },
+    [engine, notify, selTrackId, select, update],
+  );
+
+  const splitSelected = useCallback(() => {
+    const at = engine.positionSteps();
+    const ids = new Set(selRegionIds);
+    const made: string[] = [];
+    update((p) => {
+      let touched = false;
+      const tracks = p.tracks.map((t) => {
+        if (!t.regions.some((r) => ids.has(r.id))) return t;
+        const regions: DawRegion[] = [];
+        for (const r of t.regions) {
+          const cut = ids.has(r.id) ? splitRegion(p, r, at) : null;
+          if (cut) {
+            touched = true;
+            regions.push(cut[0], cut[1]);
+            made.push(cut[1].id);
+          } else {
+            regions.push(r);
+          }
+        }
+        return { ...t, regions };
+      });
+      return touched ? { ...p, tracks } : p;
+    });
+    if (made.length === 0) notify("Move the playhead inside the selected region, then split.");
+    else setSelRegionIds(made);
+  }, [engine, notify, selRegionIds, update]);
+
+  const duplicateSelected = useCallback(() => {
+    const ids = new Set(selRegionIds);
+    if (ids.size === 0) return;
+    const made: string[] = [];
+    update((p) => {
+      const tracks = p.tracks.map((t) => {
+        const picked = t.regions.filter((r) => ids.has(r.id));
+        if (picked.length === 0) return t;
+        const copies = picked.map((r) => {
+          const c = cloneRegion(r, { start: regionEnd(p, r) } as Partial<DawRegion>);
+          made.push(c.id);
+          return c;
+        });
+        return { ...t, regions: [...t.regions, ...copies] };
+      });
+      return fitLength({ ...p, tracks });
+    });
+    setSelRegionIds(made);
+  }, [selRegionIds, update]);
+
+  const deleteSelected = useCallback(() => {
+    const ids = new Set(selRegionIds);
+    if (ids.size === 0) return;
+    update((p) => ({ ...p, tracks: p.tracks.map((t) => (t.regions.some((r) => ids.has(r.id)) ? { ...t, regions: t.regions.filter((r) => !ids.has(r.id)) } : t)) }));
+    setSelRegionIds([]);
+  }, [selRegionIds, update]);
+
+  const copySelected = useCallback(() => {
+    const p = projectRef.current;
+    const out: { trackId: string; kind: TrackKind; region: DawRegion }[] = [];
+    for (const id of selRegionIds) {
+      const hit = findRegion(p, id);
+      if (hit) out.push({ trackId: hit.track.id, kind: hit.track.kind, region: hit.region });
+    }
+    if (out.length) clipboard.current = out;
+    return out.length;
+  }, [selRegionIds]);
+
+  const paste = useCallback(() => {
+    const items = clipboard.current;
+    if (!items.length) return;
+    const p = projectRef.current;
+    const at = floorStep(engine.positionSteps(), gridSteps(settingsRef.current.grid as GridId, stepsPerBar(p)) || 1);
+    const base = Math.min(...items.map((i) => i.region.start));
+    const made: string[] = [];
+    let lastTrack = "";
+    update((prev) => {
+      let tracks = prev.tracks;
+      for (const item of items) {
+        const sel = prev.tracks.find((t) => t.id === selTrackId);
+        const dest = sel && sel.kind === item.kind && items.length === 1 ? sel : (prev.tracks.find((t) => t.id === item.trackId) ?? prev.tracks.find((t) => t.kind === item.kind));
+        if (!dest) continue;
+        const copy = cloneRegion(item.region, { start: at + (item.region.start - base) } as Partial<DawRegion>);
+        made.push(copy.id);
+        lastTrack = dest.id;
+        tracks = tracks.map((t) => (t.id === dest.id ? { ...t, regions: [...t.regions, copy] } : t));
+      }
+      return made.length ? fitLength({ ...prev, tracks }) : prev;
+    });
+    if (made.length) select(lastTrack, made);
+  }, [engine, selTrackId, select, update]);
+
+  // -- keyboard ------------------------------------------------------------
+
+  const latest = useRef({ togglePlay, toggleRecord, undo, redo, seek, splitSelected, duplicateSelected, deleteSelected, copySelected, paste, playNote, flushSave, notify, update, updateTrack });
+  latest.current = { togglePlay, toggleRecord, undo, redo, seek, splitSelected, duplicateSelected, deleteSelected, copySelected, paste, playNote, flushSave, notify, update, updateTrack };
+  const selRef = useRef({ selTrackId, selRegionIds, dialog });
+  selRef.current = { selTrackId, selRegionIds, dialog };
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target)) return;
+      const L = latest.current;
+      const S = selRef.current;
+      const mod = e.metaKey || e.ctrlKey;
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (S.dialog) {
+        if (key === "Escape") setDialog(null);
+        return;
+      }
+      if (mod) {
+        if (key === "z") {
+          e.preventDefault();
+          if (e.shiftKey) L.redo();
+          else L.undo();
+        } else if (key === "y") {
+          e.preventDefault();
+          L.redo();
+        } else if (key === "d") {
+          e.preventDefault();
+          L.duplicateSelected();
+        } else if (key === "c") {
+          if (L.copySelected()) e.preventDefault();
+        } else if (key === "x") {
+          if (L.copySelected()) {
+            e.preventDefault();
+            L.deleteSelected();
+          }
+        } else if (key === "v") {
+          e.preventDefault();
+          L.paste();
+        } else if (key === "s") {
+          e.preventDefault();
+          L.flushSave();
+          L.notify("Saved");
+        } else if (key === "e") {
+          e.preventDefault();
+          setDialog("export");
+        }
+        return;
+      }
+      if (e.altKey) return;
+      if (keyScope.current && keyScope.current(e)) return;
+      const p = projectRef.current;
+      const track = p.tracks.find((t) => t.id === S.selTrackId);
+      // musical typing
+      if (settingsRef.current.typing && track && track.kind !== "audio") {
+        if (key === "z" || key === "x") {
+          typingOctave.current = Math.min(3, Math.max(-3, typingOctave.current + (key === "x" ? 1 : -1)));
+          L.notify(`Keyboard octave ${typingOctave.current >= 0 ? "+" : ""}${typingOctave.current}`);
+          e.preventDefault();
+          return;
+        }
+        const pitch = track.kind === "drums" ? TYPE_DRUMS[key] : TYPE_KEYS[key] !== undefined ? 60 + typingOctave.current * 12 + TYPE_KEYS[key] : undefined;
+        if (pitch !== undefined) {
+          e.preventDefault();
+          if (e.repeat || heldKeys.current.has(key)) return;
+          heldKeys.current.set(key, { trackId: track.id, pitch });
+          L.playNote(track.id, pitch, true, 0.85);
+          return;
+        }
+      }
+      const bar = stepsPerBar(p);
+      switch (key) {
+        case " ":
+          e.preventDefault();
+          if (takeRef.current) void L.toggleRecord();
+          else L.togglePlay();
+          break;
+        case "Enter":
+          e.preventDefault();
+          L.seek(0);
+          break;
+        case "Home":
+          L.seek(0);
+          break;
+        case "r":
+          void L.toggleRecord();
+          break;
+        case "c":
+        case "l":
+          L.update((prev) => ({ ...prev, loop: { ...prev.loop, on: !prev.loop.on } }));
+          break;
+        case "k":
+          L.update((prev) => ({ ...prev, metronome: !prev.metronome }));
+          break;
+        case "a":
+          if (track) L.updateTrack(track.id, (t) => ({ ...t, autoLane: t.autoLane ? "" : "volume" }));
+          break;
+        case "m":
+          if (track) L.updateTrack(track.id, (t) => ({ ...t, mute: !t.mute }));
+          break;
+        case "s":
+          if (e.shiftKey) {
+            if (track) L.updateTrack(track.id, (t) => ({ ...t, solo: !t.solo }));
+          } else {
+            L.splitSelected();
+          }
+          break;
+        case "Delete":
+        case "Backspace":
+          if (S.selRegionIds.length) {
+            e.preventDefault();
+            L.deleteSelected();
+          }
+          break;
+        case "ArrowLeft":
+        case "ArrowRight": {
+          e.preventDefault();
+          const g = gridSteps(settingsRef.current.grid as GridId, bar) || 1;
+          const pos = snapStep(engine.positionSteps(), g) + (key === "ArrowRight" ? g : -g);
+          L.seek(Math.max(0, pos));
+          break;
+        }
+        case "=":
+        case "+":
+          setSettings({ zoom: Math.min(48, settingsRef.current.zoom * 1.25) });
+          break;
+        case "-":
+        case "_":
+          setSettings({ zoom: Math.max(2.5, settingsRef.current.zoom / 1.25) });
+          break;
+        case "?":
+          setDialog("keys");
+          break;
+        case "Escape":
+          setSelRegionIds([]);
+          break;
+        case "1":
+        case "2":
+        case "3":
+        case "4":
+        case "5":
+        case "6":
+          setTab(TABS[Number(key) - 1].id);
+          setPanelSize((s) => (s === "min" ? "half" : s));
+          break;
+        default:
+          break;
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const held = heldKeys.current.get(key);
+      if (held) {
+        heldKeys.current.delete(key);
+        latest.current.playNote(held.trackId, held.pitch, false);
+      }
+    };
+    const blur = () => {
+      for (const held of heldKeys.current.values()) latest.current.playNote(held.trackId, held.pitch, false);
+      heldKeys.current.clear();
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", blur);
+    };
+  }, [engine, setSettings]);
+
+  // -- assembled handle ----------------------------------------------------
+
+  // AutoPitch: whenever a track's tuning, the song's key or the takes change, tune what is missing.
+  const tuneSig = project.tracks
+    .map((t) => {
+      const params = tuneParamsFor(project, t);
+      return params ? `${t.id}:${tuneCacheKey(params)}:${t.regions.map((r) => (r.type === "audio" ? r.clipId : "")).join(",")}` : "";
+    })
+    .join("|");
+  useEffect(() => {
+    engine.onTuneChange = () => setTuneTick((n) => n + 1);
+    return () => {
+      engine.onTuneChange = null;
+    };
+  }, [engine]);
+  useEffect(() => {
+    if (!tuneSig.replace(/\|/g, "")) return;
+    const t = window.setTimeout(() => void engine.ensureTuned(projectRef.current), 350);
+    return () => clearTimeout(t);
+  }, [engine, tuneSig, buffersVersion]);
+
+  const studio: Studio = {
+    project,
+    engine,
+    userId,
+    presets,
+    share: {
+      role: collab?.role ?? "owner",
+      ownerId: collab?.ownerId ?? userId,
+      ownerName: collab?.ownerName ?? "",
+      live: collab !== null,
+      state: collabState,
+      peers,
+      goLive: () => {
+        flushSave();
+        return onGoLive();
+      },
+      leave: onLeave,
+      keepCopy: () => onKeepCopy(projectRef.current),
+    },
+    settings,
+    setSettings,
+    isTouch,
+    selTrack,
+    selRegionIds,
+    selRegion,
+    select,
+    update,
+    updateTrack,
+    updateRegion,
+    playing,
+    recording,
+    take: takeInfo,
+    togglePlay,
+    seek,
+    toggleRecord: () => void toggleRecord(),
+    playNote,
+    midi: { supported: midiSupported, connected: midiOn, connect: () => void connectMidi() },
+    openTab,
+    openDialog: setDialog,
+    notify,
+    buffersVersion,
+    tune: (trackId) => engine.tuneState(trackId),
+    tuneTick,
+    addTrack,
+    deleteTrack,
+    duplicateTrack,
+    moveTrack,
+    addPattern,
+    importAudio,
+    addLoop,
+    splitSelected,
+    duplicateSelected,
+    deleteSelected,
+    keyScope,
+  };
+
+  const exit = () => {
+    if (takeRef.current) finishRecording();
+    flushSave();
+    // a live session uploads what is pending and says goodbye; whoever opens the projects screen waits for that
+    const session = sessionRef.current;
+    onExit(session ? session.stop() : undefined);
+  };
+
+  const editorRegion = selRegion && selTrack && selTrack.regions.some((r) => r.id === selRegion.id) ? selRegion : null;
+  const h = hist.current;
+
+  const transport = (
+    <div className="dw-transport" role="group" aria-label="Transport">
+      <button type="button" className="dw-tbtn" onClick={() => seek(0)} aria-label="Back to the start" disabled={recording}>
+        <SkipBack size={18} />
+      </button>
+      <button type="button" className={`dw-tbtn dw-tbtn-play${playing && !recording ? " is-on" : ""}`} onClick={togglePlay} aria-label={playing ? "Pause" : "Play"} disabled={recording}>
+        {playing && !recording ? <Pause size={20} /> : <Play size={20} />}
+      </button>
+      <button
+        type="button"
+        className={`dw-tbtn dw-tbtn-rec${recording ? " is-on" : ""}`}
+        onClick={() => void toggleRecord()}
+        aria-label={recording ? "Stop recording" : selTrack ? `Record on ${selTrack.name}` : "Record"}
+        title={selTrack ? `Record on ${selTrack.name}` : "Add a track to record"}
+      >
+        {recording ? <Square size={15} fill="currentColor" /> : <span className="dw-rec-dot" />}
+      </button>
+    </div>
+  );
+
+  const toggles = (
+    <>
+      <button
+        type="button"
+        className={`dw-ibtn${project.metronome ? " is-on" : ""}`}
+        aria-pressed={project.metronome}
+        aria-label="Metronome"
+        title="Metronome (K)"
+        onClick={() => update((p) => ({ ...p, metronome: !p.metronome }))}
+      >
+        <Metronome size={18} />
+      </button>
+      <button
+        type="button"
+        className={`dw-ibtn${project.loop.on ? " is-on is-loop" : ""}`}
+        aria-pressed={project.loop.on}
+        aria-label="Loop"
+        title="Loop the marked range (L)"
+        onClick={() => update((p) => ({ ...p, loop: { ...p.loop, on: !p.loop.on } }))}
+      >
+        <Repeat size={18} />
+      </button>
+    </>
+  );
 
   return (
-    <div className="daw-studio">
-      {/* Transport */}
-      <header className="daw-transport">
-        <button className="daw-btn daw-btn-ghost" onClick={onExit} aria-label="Back to projects">
-          ←
-        </button>
-        <div className="daw-transport-title">
+    <div className="dw-studio" data-panel={panelSize} data-recording={recording ? "true" : undefined}>
+      <header className="dw-top">
+        <div className="dw-top-left">
+          <button type="button" className="dw-ibtn" onClick={exit} aria-label="Back to projects">
+            <ArrowLeft size={19} />
+          </button>
           <input
-            className="daw-project-name-input"
+            className="dw-title"
             value={project.name}
             maxLength={60}
-            onChange={(e) => update((p) => ({ ...p, name: e.target.value }))}
-            aria-label="Project name"
-          />
-          <span className="daw-dim daw-transport-meta">
-            {NOTE_NAMES[project.root]} {SCALES[project.scale].label} · {project.bars} bars
-          </span>
-        </div>
-        <div className="daw-transport-controls">
-          <button className={`daw-tbtn${playing ? " daw-tbtn-on" : ""}`} onClick={togglePlay} aria-label={playing ? "Pause" : "Play"}>
-            {playing ? "❚❚" : "▶"}
-          </button>
-          <button className="daw-tbtn" onClick={stopAll} aria-label="Stop">
-            ■
-          </button>
-          <button
-            className={`daw-tbtn${recording ? " daw-tbtn-rec" : ""}`}
-            onClick={() => void toggleRecord()}
-            disabled={!selected || selected.kind !== "audio"}
-            aria-label="Record on the selected audio track"
-            title={selected?.kind === "audio" ? "Record a take on this track" : "Select an audio track to record"}
-          >
-            ●
-          </button>
-          <span className="daw-position">
-            {pos.bar}.{pos.beat}
-          </span>
-        </div>
-        <div className="daw-bpm">
-          <button className="daw-btn daw-btn-ghost daw-bpm-tap" onClick={tapTempo}>
-            TAP
-          </button>
-          <input
-            className="daw-bpm-input"
-            type="number"
-            min={40}
-            max={240}
-            value={project.bpm}
-            onChange={(e) => update((p) => ({ ...p, bpm: clampBpm(Number(e.target.value) || 120) }))}
-            aria-label="BPM"
-          />
-          <span className="daw-dim">BPM</span>
-        </div>
-        <label className="daw-bars-select">
-          <span className="daw-dim">Bars</span>
-          <select
-            className="daw-input daw-input-sm"
-            value={project.bars}
-            onChange={(e) => update((p) => resizeProject(p, Number(e.target.value)))}
-          >
-            {[1, 2, 3, 4, 6, 8].map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="daw-master-vol">
-          <span className="daw-dim">Master</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={Math.round(masterVol * 100)}
-            onChange={(e) => {
-              const v = Number(e.target.value) / 100;
-              setMasterVol(v);
-              engine.setMasterVolume(v);
+            onChange={(e) => update((p) => ({ ...p, name: e.target.value }), "name")}
+            onBlur={(e) => {
+              if (!e.target.value.trim()) update((p) => ({ ...p, name: "Untitled 999" }));
             }}
-            className="daw-range"
+            aria-label="Project name"
+            spellCheck={false}
           />
-        </label>
-        <div className="daw-menu-wrap">
-          <button className="daw-btn daw-btn-ghost" onClick={() => setShowMenu((s) => !s)} aria-label="Studio menu">
-            ☰
+          <button type="button" className="dw-ibtn" onClick={undo} disabled={h.past.length === 0} aria-label="Undo" title="Undo (Ctrl/⌘ Z)">
+            <Undo2 size={18} />
           </button>
-          {showMenu ? (
-            <div className="daw-menu">
-              <button onClick={() => void exportWav()}>{exporting ? "Rendering…" : "Export WAV (loop)"}</button>
-              <button
-                onClick={() => {
-                  setShowMenu(false);
-                  onExit();
-                }}
-              >
-                Projects
-              </button>
-              <div className="daw-menu-sep" />
-              <span className="daw-dim daw-menu-user">{userEmail}</span>
-              <span className="daw-dim daw-menu-about">999 Studio · Made with love by Nexus Project Team</span>
-              <button onClick={onSignOut}>Sign out</button>
-            </div>
-          ) : null}
+          <button type="button" className="dw-ibtn" onClick={redo} disabled={h.future.length === 0} aria-label="Redo" title="Redo (Shift Ctrl/⌘ Z)">
+            <Redo2 size={18} />
+          </button>
+        </div>
+        <div className="dw-top-mid">
+          {transport}
+          <Readout studio={studio} />
+        </div>
+        <div className="dw-top-right">
+          <Presence studio={studio} />
+          <span className="dw-top-toggles">{toggles}</span>
+          {collab ? null : (
+            <button type="button" className="dw-ibtn dw-share-btn" onClick={() => setDialog("share")} aria-label="Work on this song together" title="Work on this song together">
+              <Users size={18} />
+            </button>
+          )}
+          <button type="button" className="dw-btn dw-btn-primary dw-export-btn" onClick={() => setDialog("export")}>
+            <Share2 size={16} />
+            <span>Export</span>
+          </button>
+          <button type="button" className="dw-ibtn" onClick={() => setDialog("menu")} aria-label="Studio menu">
+            <Ellipsis size={20} />
+          </button>
         </div>
       </header>
 
-      {recError ? <p className="daw-error daw-rec-error">{recError}</p> : null}
-      {recording ? <p className="daw-rec-banner">● Recording on {selected?.name} — the take lands at bar {Math.floor(recStartStep.current / STEPS_PER_BAR) + 1}</p> : null}
+      <div className="dw-sub">
+        <Readout studio={studio} />
+        <span className="dw-sub-toggles">{toggles}</span>
+      </div>
 
-      {/* Timeline */}
-      <section className="daw-timeline-wrap">
-        <div className="daw-timeline-scroll">
-          <div className="daw-timeline" style={{ width: 118 + steps * STEP_PX }}>
-            <div className="daw-ruler">
-              <span className="daw-ruler-corner">TRACKS</span>
-              {Array.from({ length: steps }, (_, s) =>
-                s % STEPS_PER_BAR === 0 ? (
-                  <button
-                    key={s}
-                    className="daw-ruler-bar"
-                    style={{ left: 118 + s * STEP_PX, width: STEPS_PER_BAR * STEP_PX }}
-                    onClick={() => seek(s)}
-                  >
-                    {s / STEPS_PER_BAR + 1}
-                  </button>
-                ) : null,
-              )}
-            </div>
-            {project.tracks.map((t) => (
-              <div key={t.id} className={`daw-track-row${selected?.id === t.id ? " daw-track-sel" : ""}`}>
-                <div className="daw-track-head" style={{ borderLeftColor: t.color }} onClick={() => selectTrack(t)}>
-                  <span className="daw-track-name">{t.name}</span>
-                  <span className="daw-track-kind">{KIND_LABEL[t.kind]}</span>
-                  <span className="daw-track-btns">
-                    <button
-                      className={`daw-ms${t.mute ? " daw-ms-mute" : ""}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        updateTrack(t.id, (x) => ({ ...x, mute: !x.mute }));
-                      }}
-                    >
-                      M
-                    </button>
-                    <button
-                      className={`daw-ms${t.solo ? " daw-ms-solo" : ""}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        updateTrack(t.id, (x) => ({ ...x, solo: !x.solo }));
-                      }}
-                    >
-                      S
-                    </button>
-                    <button
-                      className="daw-ms daw-track-del"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deleteTrack(t.id);
-                      }}
-                      aria-label={`Delete ${t.name}`}
-                    >
-                      ×
-                    </button>
-                  </span>
-                </div>
-                <div className="daw-lane" onClick={() => selectTrack(t)}>
-                  <LaneContent track={t} project={project} engine={engine} buffersReady={buffersReady} />
-                </div>
-              </div>
+      <DawTimeline studio={studio} />
+
+      <section className="dw-panel" aria-label="Track panel">
+        <nav className="dw-tabs">
+          <div className="dw-tabs-scroll" role="tablist">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id && panelSize !== "min"}
+                className={`dw-tab${tab === t.id && panelSize !== "min" ? " is-on" : ""}`}
+                onClick={() => {
+                  if (tab === t.id && panelSize !== "min") setPanelSize("min");
+                  else openTab(t.id);
+                }}
+              >
+                {t.label}
+              </button>
             ))}
-            <div
-              className="daw-playhead"
-              style={{ left: 118 + (playing || recording ? playStep : pausedStep) * STEP_PX, display: project.tracks.length ? undefined : "none" }}
-            />
           </div>
-        </div>
-        <div className="daw-add-track">
-          {showAdd ? (
-            <>
-              <button className="daw-btn daw-btn-dark" onClick={() => addTrack("drums")}>
-                + Drums
-              </button>
-              <button className="daw-btn daw-btn-dark" onClick={() => addTrack("keys")}>
-                + Keys
-              </button>
-              <button className="daw-btn daw-btn-dark" onClick={() => addTrack("audio")}>
-                + Audio
-              </button>
-              <button className="daw-btn daw-btn-ghost" onClick={() => setShowAdd(false)}>
-                Cancel
-              </button>
-            </>
-          ) : (
-            <button className="daw-btn daw-btn-ghost" onClick={() => setShowAdd(true)}>
-              + Add track
-            </button>
-          )}
-        </div>
+          <span className="dw-tabs-track" style={selTrack ? { color: selTrack.color } : undefined}>
+            {selTrack ? selTrack.name : ""}
+          </span>
+          <button
+            type="button"
+            className="dw-ibtn dw-ibtn-sm"
+            onClick={() => setPanelSize((s) => (s === "full" ? "half" : "full"))}
+            aria-label={panelSize === "full" ? "Shrink panel" : "Expand panel"}
+          >
+            {panelSize === "full" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+          <button
+            type="button"
+            className="dw-ibtn dw-ibtn-sm"
+            onClick={() => setPanelSize((s) => (s === "min" ? "half" : "min"))}
+            aria-label={panelSize === "min" ? "Open panel" : "Close panel"}
+          >
+            {panelSize === "min" ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          </button>
+        </nav>
+        {panelSize !== "min" ? (
+          <div className="dw-panel-body">
+            {tab === "mixer" ? (
+              <MixerPanel studio={studio} />
+            ) : tab === "loops" ? (
+              <LoopsPanel studio={studio} />
+            ) : tab === "lyrics" ? (
+              <LyricsPanel studio={studio} />
+            ) : !selTrack ? (
+              <div className="dw-empty">
+                <p className="dw-empty-title">No track selected</p>
+                <p className="dw-dim">Add a track to play an instrument, program drums or record your voice.</p>
+                <button type="button" className="dw-btn dw-btn-primary" onClick={() => setDialog("add")}>
+                  <Plus size={16} /> Add track
+                </button>
+              </div>
+            ) : tab === "instrument" ? (
+              selTrack.kind === "drums" ? (
+                <PadsPanel studio={studio} track={selTrack} />
+              ) : selTrack.kind === "keys" ? (
+                <KeysPanel studio={studio} track={selTrack} />
+              ) : (
+                <AudioPanel studio={studio} track={selTrack} recError={recError} />
+              )
+            ) : tab === "fx" ? (
+              <FxPanel studio={studio} track={selTrack} />
+            ) : editorRegion ? (
+              editorRegion.type === "audio" ? (
+                <AudioEditor key={editorRegion.id} studio={studio} track={selTrack} region={editorRegion as AudioRegion} />
+              ) : selTrack.kind === "drums" ? (
+                <StepSequencer key={editorRegion.id} studio={studio} track={selTrack} region={editorRegion as MidiRegion} />
+              ) : (
+                <PianoRoll key={editorRegion.id} studio={studio} track={selTrack} region={editorRegion as MidiRegion} />
+              )
+            ) : (
+              <div className="dw-empty">
+                <p className="dw-empty-title">{selTrack.kind === "audio" ? "Pick a take to edit" : "Nothing to edit yet"}</p>
+                <p className="dw-dim">
+                  {selTrack.kind === "audio"
+                    ? "Select a recording on the timeline to trim, fade, re-pitch or reverse it."
+                    : `Select a pattern on ${selTrack.name}, or start a new one at the playhead.`}
+                </p>
+                {selTrack.kind !== "audio" ? (
+                  <button type="button" className="dw-btn dw-btn-primary" onClick={() => addPattern(selTrack.id)}>
+                    <Plus size={16} /> New pattern
+                  </button>
+                ) : null}
+              </div>
+            )}
+          </div>
+        ) : null}
       </section>
 
-      {/* Bottom panel */}
-      <section className="daw-panel">
-        <nav className="daw-tabs">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              className={`daw-tab${tab === t.id ? " daw-tab-on" : ""}`}
-              disabled={!t.enabled}
-              onClick={() => setTab(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-          {selected ? <span className="daw-tab-track">{selected.name}</span> : null}
-        </nav>
-        <div className="daw-panel-body">
-          {panelProps ? (
-            tab === "pads" && selected?.kind === "drums" ? (
-              <PadsPanel {...panelProps} />
-            ) : tab === "keys" && selected?.kind === "keys" ? (
-              <KeysPanel {...panelProps} />
-            ) : tab === "editor" && selected?.kind === "keys" ? (
-              <PianoRoll {...panelProps} />
-            ) : tab === "mixer" ? (
-              <MixerPanel {...panelProps} />
-            ) : tab === "fx" ? (
-              <FxPanel {...panelProps} />
-            ) : tab === "audio" && selected?.kind === "audio" ? (
-              <AudioPanel {...panelProps} />
-            ) : (
-              <div className="daw-panel-empty">
-                <p className="daw-dim">
-                  {selected
-                    ? `The ${tab} panel works with ${selected.kind === "audio" ? "an audio" : selected.kind} track — pick a track above or add one.`
-                    : "Add a track to get started."}
-                </p>
-              </div>
-            )
-          ) : (
-            <div className="daw-panel-empty">
-              <p className="daw-dim">No tracks yet — add a Drums, Keys or Audio track to start making something.</p>
-            </div>
-          )}
-        </div>
-      </section>
+      <footer className="dw-dock">
+        <button type="button" className="dw-dock-btn" onClick={() => setDialog("add")}>
+          <Plus size={20} />
+          <span>Track</span>
+        </button>
+        {transport}
+        <button type="button" className="dw-dock-btn" onClick={() => setDialog("export")}>
+          <Share2 size={19} />
+          <span>Export</span>
+        </button>
+      </footer>
+
+      <div className="dw-toasts" aria-live="polite">
+        {toasts.map((t) => (
+          <div key={t.id} className={`dw-toast${t.kind === "error" ? " is-error" : ""}`}>
+            {t.text}
+          </div>
+        ))}
+      </div>
+
+      {dialog === "add" ? <AddTrackDialog studio={studio} onClose={() => setDialog(null)} /> : null}
+      {dialog === "song" ? <SongDialog studio={studio} onClose={() => setDialog(null)} /> : null}
+      {dialog === "export" ? <ExportDialog studio={studio} userId={userId} onClose={() => setDialog(null)} /> : null}
+      {dialog === "keys" ? <ShortcutsDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === "share" ? <ShareDialog studio={studio} onClose={() => setDialog(null)} /> : null}
+      {dialog === "menu" ? (
+        <StudioMenu
+          studio={studio}
+          userEmail={userEmail}
+          onClose={() => setDialog(null)}
+          onExit={exit}
+          onSignOut={() => {
+            flushSave();
+            onSignOut();
+          }}
+          canUndo={h.past.length > 0}
+        />
+      ) : null}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
 
-function LaneContent({
-  track,
-  project,
-  engine,
-  buffersReady,
-}: {
-  track: DawTrack;
-  project: DawProject;
-  engine: DawEngine;
-  buffersReady: number;
-}) {
-  const steps = totalSteps(project);
-  if (track.kind === "drums" && track.steps) {
-    return (
-      <div className="daw-lane-drums">
-        {Array.from({ length: steps }, (_, s) => {
-          const hits = Object.values(track.steps!).filter((row) => row[s]).length;
-          return (
-            <span
-              key={s}
-              className={`daw-lane-step${hits ? " daw-lane-step-on" : ""}${s % STEPS_PER_BAR === 0 ? " daw-lane-bar" : ""}`}
-              style={hits ? { background: track.color, opacity: 0.35 + Math.min(0.65, hits * 0.22) } : undefined}
-            />
-          );
-        })}
-      </div>
-    );
-  }
-  if (track.kind === "keys" && track.notes) {
-    const pitches = track.notes.map((n) => n.pitch);
-    const lo = pitches.length ? Math.min(...pitches) : 45;
-    const hi = pitches.length ? Math.max(...pitches) : 69;
-    const span = Math.max(1, hi - lo);
-    return (
-      <div className="daw-lane-notes">
-        {track.notes.map((n) => (
-          <span
-            key={n.id}
-            className="daw-lane-note"
-            style={{
-              left: n.start * STEP_PX,
-              width: Math.max(6, n.length * STEP_PX - 2),
-              top: `${((hi - n.pitch) / span) * 70 + 8}%`,
-              background: track.color,
-            }}
-          />
-        ))}
-      </div>
-    );
-  }
-  if (track.kind === "audio" && track.clips) {
-    const stepDur = stepDurSec(project.bpm);
-    return (
-      <div className="daw-lane-clips">
-        {track.clips.map((c) => (
-          <ClipBlock key={`${c.id}-${buffersReady}`} clip={c} engine={engine} stepDur={stepDur} color={track.color} />
-        ))}
-      </div>
-    );
-  }
-  return null;
-}
+/** Position / time / tempo / key readout. Tapping it opens the song settings. */
+function Readout({ studio }: { studio: Studio }) {
+  const { project, engine } = studio;
+  const posRef = useRef<HTMLSpanElement | null>(null);
+  const timeRef = useRef<HTMLSpanElement | null>(null);
+  const rootRef = useRef<HTMLButtonElement | null>(null);
+  const last = useRef("");
+  const spb = stepsPerBar(project);
 
-function ClipBlock({
-  clip,
-  engine,
-  stepDur,
-  color,
-}: {
-  clip: NonNullable<DawTrack["clips"]>[number];
-  engine: DawEngine;
-  stepDur: number;
-  color: string;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const widthSteps = Math.max(2, clip.durationSec / stepDur);
-  const width = widthSteps * STEP_PX;
+  useFrame(() => {
+    const root = rootRef.current;
+    if (!root || root.offsetParent === null) return;
+    const count = engine.countInBeats();
+    const step = engine.positionSteps();
+    const text = count > 0 ? `-${count}` : formatPosition(step, spb);
+    if (text === last.current) return;
+    last.current = text;
+    if (posRef.current) posRef.current.textContent = text;
+    if (timeRef.current) timeRef.current.textContent = formatTime(stepsToSec(step, project.bpm));
+  });
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const buf = engine.buffers.get(clip.id);
-    if (!canvas || !buf) return;
-    const w = Math.floor(width);
-    const h = 44;
-    canvas.width = w;
-    canvas.height = h;
-    const g = canvas.getContext("2d");
-    if (!g) return;
-    const peaks = waveformPeaks(buf.getChannelData(0), Math.max(8, Math.floor(w / 3)));
-    g.clearRect(0, 0, w, h);
-    g.fillStyle = color;
-    const buckets = peaks.length / 2;
-    for (let i = 0; i < buckets; i++) {
-      const lo = peaks[i * 2];
-      const hi = peaks[i * 2 + 1];
-      const x = (i / buckets) * w;
-      const y1 = (1 - hi) * (h / 2);
-      const y2 = (1 - lo) * (h / 2);
-      g.fillRect(x, y1, Math.max(1, w / buckets - 0.5), Math.max(1, y2 - y1));
-    }
-  }, [clip.id, engine, width, color]);
-
-  const loaded = engine.buffers.has(clip.id);
   return (
-    <div className="daw-lane-clip" style={{ left: clip.startStep * STEP_PX, width }}>
-      {loaded ? <canvas ref={canvasRef} className="daw-clip-wave" /> : <span className="daw-clip-name">{clip.name}</span>}
-      <span className="daw-clip-tag">
-        {clip.name}
-        {clip.transpose ? ` · ${clip.transpose > 0 ? "+" : ""}${clip.transpose} st` : ""}
+    <button ref={rootRef} type="button" className="dw-readout" onClick={() => studio.openDialog("song")} aria-label="Song settings: tempo, key and time signature">
+      <span className="dw-readout-pos" ref={posRef}>
+        1.1.1
       </span>
-    </div>
+      <span className="dw-readout-time" ref={timeRef}>
+        0:00.0
+      </span>
+      <span className="dw-readout-sep" />
+      <span className="dw-readout-val">
+        {project.bpm}
+        <small>bpm</small>
+      </span>
+      <span className="dw-readout-val">{keyLabel(project.root, project.scale)}</span>
+      <span className="dw-readout-val dw-readout-sig">{project.beatsPerBar}/4</span>
+    </button>
   );
 }

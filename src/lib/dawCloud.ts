@@ -1,0 +1,282 @@
+"use client";
+
+// 999 Studio — cloud layer (2.0): the Supabase side of cross-device sync
+// through the signed-in Nexus account, and publishing a mixdown to Cutroom.
+//
+// Sync is optional and probes for its table first: until the
+// 20270107000000_daw_cloud_projects migration is applied, cloudStatus()
+// is "off" and the studio behaves exactly as a device-local app. The sync
+// rules themselves live in dawSync.ts (no Supabase in there, unit tested
+// with two fake devices and a fake cloud); this file is only the adapter.
+// Sharing — presets and working on a song together — is in dawShare.ts.
+
+import { errorText, isConfigured, supabase } from "@/lib/supabase";
+import { type DawProject, projectClipIds, sanitizeProject } from "@/lib/daw";
+import { getClipBlob, getMeta, setMeta } from "@/lib/dawStore";
+import { type CloudProbe, type CloudRemote, type RemoteInfo, classifyProbe } from "@/lib/dawSync";
+
+const TABLE = "daw_projects";
+const BUCKET = "daw-audio";
+const AUDIO_TYPES = new Set([
+  "audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave", "audio/mpeg", "audio/mp3", "audio/mp4", "audio/x-m4a",
+  "audio/aac", "audio/ogg", "audio/flac", "audio/x-flac", "audio/webm", "audio/aiff", "audio/x-aiff", "video/mp4",
+]);
+
+let probe: { state: CloudProbe; at: number } | null = null;
+const hintKey = (userId: string) => `daw999.cloud.${userId}`;
+
+/** Ask (or remember) whether the projects table answers. */
+async function probeCloud(force: boolean): Promise<CloudProbe> {
+  if (!isConfigured) return "off";
+  const keep = probe ? (probe.state === "on" ? Number.POSITIVE_INFINITY : probe.state === "off" ? 5 * 60_000 : 20_000) : 0;
+  if (!force && probe && Date.now() - probe.at < keep) return probe.state;
+  let state: CloudProbe;
+  try {
+    // No automatic retries here: when nobody answers, say so now and ask again later.
+    const { error, status } = await supabase.from(TABLE).select("id").limit(1).retry(false);
+    state = classifyProbe(!!error, status, (error as { code?: string } | null)?.code ?? "");
+  } catch {
+    state = "unreachable";
+  }
+  probe = { state, at: Date.now() };
+  return state;
+}
+
+/**
+ * Is cloud sync there for this deployment? "on" once the table answers,
+ * "off" while it doesn't exist, "unreachable" when nobody answered. An
+ * "on" is remembered for the session; the others are asked again soon.
+ */
+export async function cloudStatus(userId: string, force = false): Promise<CloudProbe> {
+  const state = await probeCloud(force);
+  try {
+    if (state === "on") localStorage.setItem(hintKey(userId), "1");
+    else if (state === "off") localStorage.removeItem(hintKey(userId));
+  } catch {
+    /* ignore */
+  }
+  return state;
+}
+
+let sharingProbe: { state: CloudProbe; at: number } | null = null;
+
+/**
+ * Are presets in the cloud, sharing and working on a song together there
+ * for this deployment (the 20270108000000_daw_sharing migration)? Same
+ * three answers as cloudStatus; until it is "on" presets stay on the device
+ * and the Share buttons say what is missing.
+ */
+export async function sharingStatus(force = false): Promise<CloudProbe> {
+  if (!isConfigured) return "off";
+  const keep = sharingProbe ? (sharingProbe.state === "on" ? Number.POSITIVE_INFINITY : sharingProbe.state === "off" ? 5 * 60_000 : 20_000) : 0;
+  if (!force && sharingProbe && Date.now() - sharingProbe.at < keep) return sharingProbe.state;
+  let state: CloudProbe;
+  try {
+    const { error, status } = await supabase.from("daw_presets").select("id").limit(1).retry(false);
+    state = classifyProbe(!!error, status, (error as { code?: string } | null)?.code ?? "");
+  } catch {
+    state = "unreachable";
+  }
+  sharingProbe = { state, at: Date.now() };
+  return state;
+}
+
+/** True when this account has synced on this device before: then no answer means offline, not "no cloud". */
+export function cloudExpected(userId: string): boolean {
+  try {
+    return localStorage.getItem(hintKey(userId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// One cloud job at a time per tab. Two uploads of the same project must
+// never interleave: the bookkeeping of "what this device last saw" would
+// end up describing a version the cloud doesn't hold.
+
+let chain: Promise<unknown> = Promise.resolve();
+
+export function serial<T>(job: () => Promise<T>): Promise<T> {
+  const run = chain.then(job, job);
+  chain = run.catch(() => undefined);
+  return run;
+}
+
+// ---------------------------------------------------------------------------
+// Bookkeeping kept on the device, per account
+
+const clipKey = (userId: string) => `cloudClips:${userId}`;
+const syncedKey = (userId: string) => `cloudSynced:${userId}`;
+
+export async function getSynced(userId: string): Promise<Record<string, number>> {
+  return (await getMeta<Record<string, number>>(syncedKey(userId))) ?? {};
+}
+
+export async function markSynced(userId: string, id: string, updatedAt: number | null): Promise<void> {
+  const map = await getSynced(userId);
+  if (updatedAt === null) delete map[id];
+  else map[id] = updatedAt;
+  await setMeta(syncedKey(userId), map);
+}
+
+/**
+ * Send the recordings this device holds to a folder of the audio bucket:
+ * the account's own, or — for a song someone shared — its owner's, where a
+ * collaborator may add files but never replace one.
+ */
+export async function uploadClips(folder: string, ids: string[], replace = true): Promise<void> {
+  if (ids.length === 0) return;
+  const done = new Set((await getMeta<string[]>(clipKey(folder))) ?? []);
+  let changed = false;
+  try {
+    for (const id of ids) {
+      if (done.has(id)) continue;
+      const blob = await getClipBlob(id);
+      if (!blob) continue; // not on this device — it either came from the cloud or is gone; nothing to send
+      const type = AUDIO_TYPES.has(blob.type) ? blob.type : "application/octet-stream";
+      const body = blob.type === type ? blob : blob.slice(0, blob.size, type);
+      const { error } = await supabase.storage.from(BUCKET).upload(`${folder}/${id}`, body, { contentType: type, upsert: replace, cacheControl: "31536000" });
+      if (error && !(!replace && isAlreadyThere(error))) throw new Error(errorText(error));
+      done.add(id);
+      changed = true;
+    }
+  } finally {
+    if (changed) await setMeta(clipKey(folder), [...done]);
+  }
+}
+
+/** The storage API's answer to uploading a file that exists (clip ids are random, so that file is this very take). */
+function isAlreadyThere(error: unknown): boolean {
+  const e = error as { statusCode?: string | number; status?: number; error?: string; message?: string };
+  return String(e.statusCode ?? e.status ?? "") === "409" || e.error === "Duplicate" || /already exists|duplicate/i.test(e.message ?? "");
+}
+
+/** The account's projects that other people are working on. */
+async function sharedIds(userId: string, only?: string): Promise<Set<string>> {
+  if ((await sharingStatus()) !== "on") return new Set();
+  let q = supabase.from("daw_project_members").select("project_id").eq("owner_id", userId);
+  if (only !== undefined) q = q.eq("project_id", only).limit(1);
+  const { data, error } = await q;
+  if (error) throw new Error(errorText(error));
+  return new Set(((data ?? []) as { project_id: string }[]).map((r) => r.project_id));
+}
+
+interface Row {
+  id: string;
+  updated_ms: number | string;
+  deleted_at: string | null;
+}
+
+const toInfo = (r: Row): RemoteInfo => ({ id: r.id, updatedMs: Number(r.updated_ms) || 0, deleted: !!r.deleted_at });
+
+/** The signed-in account's projects in Supabase, as the sync engine sees them. */
+export function cloudRemote(userId: string): CloudRemote<DawProject> {
+  const mine = () => supabase.from(TABLE);
+  return {
+    async list() {
+      const { data, error } = await mine().select("id, updated_ms, deleted_at").eq("owner_id", userId);
+      if (error) throw new Error(errorText(error));
+      const shared = await sharedIds(userId);
+      return ((data ?? []) as Row[]).map((r) => ({ ...toInfo(r), shared: shared.has(r.id) }));
+    },
+    async info(id) {
+      const { data, error } = await mine().select("id, updated_ms, deleted_at").eq("owner_id", userId).eq("id", id).maybeSingle();
+      if (error) throw new Error(errorText(error));
+      if (!data) return null;
+      return { ...toInfo(data as Row), shared: (await sharedIds(userId, id)).has(id) };
+    },
+    async get(id) {
+      const { data, error } = await mine().select("data, updated_ms, deleted_at").eq("owner_id", userId).eq("id", id).maybeSingle();
+      if (error) throw new Error(errorText(error));
+      const row = data as { data: unknown; updated_ms: number | string; deleted_at: string | null } | null;
+      if (!row || row.deleted_at) return null;
+      const p = sanitizeProject(row.data);
+      if (!p) return null;
+      return { ...p, id, updatedAt: Number(row.updated_ms) || p.updatedAt };
+    },
+    async put(p) {
+      await uploadClips(userId, projectClipIds(p)); // recordings first: a project row never points at audio the cloud doesn't have
+      const { error } = await mine().upsert({ owner_id: userId, id: p.id, name: p.name.slice(0, 120), data: p, updated_ms: p.updatedAt, deleted_at: null }, { onConflict: "owner_id,id" });
+      if (error) throw new Error(errorText(error));
+    },
+    async tombstone(id, at) {
+      const { error } = await mine().upsert({ owner_id: userId, id, name: "", data: {}, updated_ms: at, deleted_at: new Date(at).toISOString() }, { onConflict: "owner_id,id" });
+      if (error) throw new Error(errorText(error));
+    },
+  };
+}
+
+/**
+ * A recording that isn't on this device: try the cloud copy. Null when it isn't there either.
+ * @param folder whose folder of the audio bucket to look in: the account's own, or the owner's for a shared song
+ */
+export async function fetchCloudClip(folder: string, clipId: string): Promise<Blob | null> {
+  if (!folder || (await probeCloud(false)) !== "on") return null;
+  try {
+    const { data, error } = await supabase.storage.from(BUCKET).download(`${folder}/${clipId}`);
+    if (error || !data) return null;
+    const done = new Set((await getMeta<string[]>(clipKey(folder))) ?? []);
+    if (!done.has(clipId)) {
+      done.add(clipId);
+      await setMeta(clipKey(folder), [...done]);
+    }
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Publish a mixdown to Cutroom (the Nexus music space) and get a share link
+
+export interface PublishResult {
+  projectId: string;
+  /** public listen link, or null when the link couldn't be created (the track is still in Cutroom) */
+  shareUrl: string | null;
+}
+
+export async function publishToCutroom(userId: string, title: string, audio: Blob, ext: string, mime: string, durationSec: number): Promise<PublishResult> {
+  if (!isConfigured) throw new Error("Nexus isn't configured on this deployment.");
+  const cleanTitle = title.trim().slice(0, 120) || "999 Studio mixdown";
+  const { data: created, error: e1 } = await supabase.from("untitled_projects").insert({ owner_id: userId, title: cleanTitle }).select("id").single();
+  const projectId = (created as { id: string } | null)?.id;
+  if (e1 || !projectId) throw new Error(errorText(e1) || "Cutroom didn't accept the project.");
+  const trackId = crypto.randomUUID();
+  const path = `${userId}/${projectId}/${trackId}.${ext}`;
+  const undo = async (removeFile: boolean) => {
+    if (removeFile) await supabase.storage.from("untitled").remove([path]);
+    await supabase.from("untitled_projects").delete().eq("id", projectId).eq("owner_id", userId);
+  };
+  const up = await supabase.storage.from("untitled").upload(path, audio, { contentType: mime, upsert: true, cacheControl: "3600" });
+  if (up.error) {
+    await undo(false).catch(() => undefined);
+    throw new Error(errorText(up.error));
+  }
+  const { error: e2 } = await supabase.from("untitled_tracks").insert({
+    id: trackId,
+    project_id: projectId,
+    owner_id: userId,
+    title: cleanTitle,
+    path,
+    mime,
+    bytes: audio.size,
+    duration: Number.isFinite(durationSec) ? durationSec : null,
+    position: 1,
+    folder: null,
+    version: 1,
+  });
+  if (e2) {
+    await undo(true).catch(() => undefined);
+    throw new Error(errorText(e2));
+  }
+  let shareUrl: string | null = null;
+  try {
+    const { data: share, error: e3 } = await supabase.rpc("untitled_share_create", { p_project: projectId, p_permission: "listen", p_password: null, p_expires: null, p_label: "999 Studio" });
+    const token = (share as { token?: string } | null)?.token;
+    if (!e3 && token) shareUrl = `${window.location.origin}/t/${token}`;
+  } catch {
+    shareUrl = null;
+  }
+  return { projectId, shareUrl };
+}

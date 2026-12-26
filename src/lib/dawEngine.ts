@@ -1,721 +1,2147 @@
-// 999 Studio — Web Audio engine (1.97.0).
+// 999 Studio — Web Audio engine (2.0).
 //
-// All sound is synthesized or recorded live in the browser — no sample
-// files. One graph builder serves both the live AudioContext and the
-// OfflineAudioContext WAV export, so what you hear is what you export.
+// Every sound is synthesized or recorded in the browser — no sample
+// files. One set of graph builders serves both the live AudioContext and
+// the OfflineAudioContext used for export, so what you hear is what you
+// bounce.
 //
-// Graph per track: source → HPF → presence EQ → drive → lowpass →
-// chorus → volume → pan → master; delay/reverb are shared send buses.
+//   track:  source → low cut → 3-band EQ → compressor → drive → filter →
+//           chorus → (+ tempo delay) → fader → pan → mix bus
+//           post-fader sends → room / plate / hall reverb buses
+//   master: mix bus → EQ → width → glue compressor → push → limiter →
+//           soft clip → master fader → out
+//
+// Transport is a lookahead window scheduler over the song timeline with
+// loop wrap, count-in and metronome. Drum kits are rendered once into
+// buffers (dawSounds recipes) so a hit costs one buffer source; the mic is
+// captured as raw PCM on the audio clock for sample-accurate takes.
 
 import {
+  type AudioEvent,
+  type AudioRegion,
+  type AutoParam,
+  type AutoPoint,
   type DawProject,
+  type DawSynthKnobs,
   type DawTrack,
   type DrumId,
+  type ReverbType,
+  AUTO_PARAMS,
+  DRUM_IDS,
+  SCALES,
+  STEPS_PER_BEAT,
+  audioCoveringStep,
+  autoPoints,
+  autoValueAt,
   clamp,
+  collectEvents,
+  contentEndStep,
   cutoffHz,
-  eventsAtStep,
-  loopDurSec,
+  defaultFx,
+  defaultKnobs,
+  delaySteps,
+  drumForPitch,
+  encodeWav,
+  isAutomated,
+  lowCutHz,
   midiToFreq,
   stepDurSec,
-  totalSteps,
+  stepsPerBar,
+  stepsToSec,
+  trackAudible,
   transposeRate,
-  encodeWav,
-} from "./daw";
+  tuneSpeedSec,
+} from "./daw.ts";
+import {
+  type DrumKit,
+  type DrumSpec,
+  type MasterPreset,
+  type SynthPatch,
+  DRUM_CHOKES,
+  getKit,
+  getMasterPreset,
+  getPatch,
+} from "./dawSounds.ts";
+import { type TuneParams, autoTune, tuneCacheKey } from "./dawTune.ts";
 
-// ---------------------------------------------------------------------------
-// Synth presets (original designs — oscillator/filter/envelope recipes)
+const LOOKAHEAD = 0.16;
+const TICK_MS = 25;
+const REVERBS: ReverbType[] = ["room", "plate", "hall"];
 
-export interface SynthPreset {
-  id: string;
-  name: string;
+/** Fader position 0..1 → linear gain. 0.8 is unity, the top is about +4 dB. */
+export function faderGain(v: number): number {
+  const t = clamp(v, 0, 1);
+  return t * t * 1.5625;
 }
 
-export const SYNTH_PRESETS: SynthPreset[] = [
-  { id: "chrome-pluck", name: "Chrome Pluck" },
-  { id: "glass-keys", name: "Glass Keys" },
-  { id: "satin-pad", name: "Satin Pad" },
-  { id: "sub-808", name: "808 Sub" },
-  { id: "velvet-bass", name: "Velvet Bass" },
-];
+export function gainToDb(g: number): number {
+  return g <= 0.00001 ? -Infinity : 20 * Math.log10(g);
+}
 
-export function presetName(id: string): string {
-  return SYNTH_PRESETS.find((p) => p.id === id)?.name ?? "Chrome Pluck";
+/** Master fader 0..1 → linear gain. The default (0.85) is exactly unity; the top is about +2.8 dB. */
+export function masterGain(v: number): number {
+  const t = clamp(v, 0, 1) / 0.85;
+  return t * t;
+}
+
+const dbToGain = (db: number) => Math.pow(10, db / 20);
+
+/**
+ * A DynamicsCompressorNode adds its own make-up gain: 0.6 × the gain reduction
+ * it would apply to a full-scale signal (Web Audio spec). For the output
+ * limiter that would lift everything under the threshold, so the engine takes
+ * exactly that amount back out and the limiter is unity until it limits.
+ */
+function autoMakeupDb(threshold: number, ratio: number): number {
+  const r = Math.max(1, ratio);
+  return 0.6 * -threshold * (1 - 1 / r);
+}
+
+const DRIVE_K = (amount: number) => 1 + clamp(amount, 0, 1) * 10;
+const DRIVE_PRE = (amount: number) => 1 + clamp(amount, 0, 1) * 2.2;
+
+/** Output trim for the drive stage so a signal around -9 dBFS comes out about as loud as it went in. */
+function driveTrim(amount: number): number {
+  const ref = 0.35;
+  const k = DRIVE_K(amount);
+  return ref / (Math.tanh(k * DRIVE_PRE(amount) * ref) / Math.tanh(k));
 }
 
 // ---------------------------------------------------------------------------
-// Shared graph pieces
+// Shared buffers and curves
+
+const noiseCache = new Map<number, AudioBuffer>();
+
+function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
+  const hit = noiseCache.get(ctx.sampleRate);
+  if (hit) return hit;
+  const len = Math.floor(ctx.sampleRate * 2);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  noiseCache.set(ctx.sampleRate, buf);
+  return buf;
+}
+
+const irCache = new Map<string, AudioBuffer>();
+
+const IR_SHAPE: Record<ReverbType, { len: number; rt: number; pre: number; damp: number; taps: [number, number][] }> = {
+  room: { len: 0.75, rt: 0.42, pre: 0.003, damp: 0.55, taps: [[0.007, 0.5], [0.013, 0.38], [0.021, 0.3]] },
+  plate: { len: 1.9, rt: 1.35, pre: 0.008, damp: 0.22, taps: [[0.011, 0.3], [0.017, 0.24]] },
+  hall: { len: 3.4, rt: 2.7, pre: 0.024, damp: 0.62, taps: [[0.019, 0.34], [0.033, 0.26], [0.049, 0.2]] },
+};
+
+/** Generated impulse response: decaying noise with pre-delay, early taps and high-frequency damping. */
+function impulse(ctx: BaseAudioContext, type: ReverbType): AudioBuffer {
+  const key = `${type}@${ctx.sampleRate}`;
+  const hit = irCache.get(key);
+  if (hit) return hit;
+  const sr = ctx.sampleRate;
+  const cfg = IR_SHAPE[type];
+  const n = Math.floor(cfg.len * sr);
+  const buf = ctx.createBuffer(2, n, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    const pre = Math.floor(cfg.pre * sr);
+    let lp = 0;
+    for (let i = pre; i < n; i++) {
+      const t = (i - pre) / sr;
+      const env = Math.exp((-6.908 * t) / cfg.rt);
+      const a = 1 - cfg.damp * Math.min(1, t / (cfg.rt * 0.6));
+      lp += a * (Math.random() * 2 - 1 - lp);
+      d[i] = lp * env;
+    }
+    for (const [time, gain] of cfg.taps) {
+      const idx = Math.floor((time * (c === 0 ? 1 : 1.17)) * sr);
+      if (idx < n) d[idx] += gain * (c === 0 ? 1 : -1);
+    }
+  }
+  irCache.set(key, buf);
+  return buf;
+}
+
+const curveCache = new Map<string, Float32Array<ArrayBuffer>>();
+
+function driveCurve(amount: number): Float32Array<ArrayBuffer> {
+  const key = `d${Math.round(clamp(amount, 0, 1) * 40)}`;
+  const hit = curveCache.get(key);
+  if (hit) return hit;
+  const n = 1024;
+  const curve = new Float32Array(n);
+  const k = DRIVE_K(amount);
+  const norm = Math.tanh(k);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    curve[i] = Math.tanh(k * x) / norm;
+  }
+  curveCache.set(key, curve);
+  return curve;
+}
+
+/**
+ * Output ceiling: linear below about -1.9 dB, then rounding off to -0.6 dB. The
+ * shaper runs oversampled, whose filters can overshoot the curve slightly, so
+ * the ceiling keeps that margin under full scale. Input is pre-scaled by 0.5.
+ */
+function softClipCurve(): Float32Array<ArrayBuffer> {
+  const hit = curveCache.get("clip");
+  if (hit) return hit;
+  const n = 4096;
+  const curve = new Float32Array(n);
+  const knee = 0.8;
+  const ceil = 0.93;
+  for (let i = 0; i < n; i++) {
+    const x = ((i / (n - 1)) * 2 - 1) * 2;
+    const ax = Math.abs(x);
+    const y = ax <= knee ? ax : knee + (ceil - knee) * Math.tanh((ax - knee) / (ceil - knee));
+    curve[i] = x < 0 ? -y : y;
+  }
+  curveCache.set("clip", curve);
+  return curve;
+}
+
+// ---------------------------------------------------------------------------
+// Drum kits — recipes rendered once into one-shot buffers
+
+function expEnv(ctx: BaseAudioContext, peak: number, t: number, decay: number, attack = 0.0006): GainNode {
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + Math.max(0.005, decay));
+  return g;
+}
+
+function noiseSource(ctx: BaseAudioContext, t: number, dur: number): AudioBufferSourceNode {
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuffer(ctx);
+  src.loop = true;
+  src.start(t, Math.random() * 1.5);
+  src.stop(t + dur + 0.03);
+  return src;
+}
+
+function biquad(ctx: BaseAudioContext, type: BiquadFilterType, freq: number, q = 0.707): BiquadFilterNode {
+  const f = ctx.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = clamp(freq, 20, ctx.sampleRate * 0.45);
+  f.Q.value = q;
+  return f;
+}
+
+function osc(ctx: BaseAudioContext, type: OscillatorType, freq: number, t: number, dur: number): OscillatorNode {
+  const o = ctx.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  o.start(t);
+  o.stop(t + dur + 0.03);
+  return o;
+}
+
+const HAT_BANK = [205.3, 304.4, 369.6, 522.7, 540, 800];
+
+function drumLength(s: DrumSpec): number {
+  switch (s.t) {
+    case "kick":
+      return s.decay + 0.08;
+    case "snare":
+      return Math.max(s.decay, s.toneDecay * 1.6) + 0.06;
+    case "clap":
+      return s.decay + s.spread * 4 + 0.05;
+    case "snap":
+    case "rim":
+      return s.decay * 1.4 + 0.05;
+    case "metal":
+      return s.decay + 0.08;
+    case "shaker":
+      return s.decay + 0.06;
+    case "tom":
+      return s.decay + 0.06;
+    case "bell":
+      return s.decay + 0.06;
+  }
+}
+
+function buildDrumVoice(ctx: BaseAudioContext, out: AudioNode, s: DrumSpec, t: number) {
+  const dur = drumLength(s);
+  switch (s.t) {
+    case "kick": {
+      const o = osc(ctx, "sine", s.f0, t, dur);
+      o.frequency.setTargetAtTime(s.f1, t, Math.max(0.004, s.pitchDecay));
+      const g = expEnv(ctx, 1, t, s.decay, 0.001);
+      o.connect(g);
+      if (s.drive > 0.01) {
+        const sh = ctx.createWaveShaper();
+        sh.curve = driveCurve(s.drive);
+        g.connect(sh);
+        sh.connect(out);
+      } else {
+        g.connect(out);
+      }
+      if (s.click > 0.01) {
+        const n = noiseSource(ctx, t, 0.02);
+        const hp = biquad(ctx, "highpass", 1900);
+        const cg = expEnv(ctx, 0.55 * s.click, t, 0.012);
+        n.connect(hp);
+        hp.connect(cg);
+        cg.connect(out);
+        const tick = osc(ctx, "triangle", s.f0 * 6, t, 0.02);
+        const tg = expEnv(ctx, 0.3 * s.click, t, 0.008);
+        tick.connect(tg);
+        tg.connect(out);
+      }
+      break;
+    }
+    case "snare": {
+      const o1 = osc(ctx, "triangle", s.tone * 1.3, t, dur);
+      o1.frequency.setTargetAtTime(s.tone, t, 0.012);
+      const g1 = expEnv(ctx, 0.6, t, s.toneDecay * 1.6);
+      o1.connect(g1);
+      g1.connect(out);
+      const o2 = osc(ctx, "sine", s.tone * 1.62, t, dur);
+      const g2 = expEnv(ctx, 0.3, t, s.toneDecay);
+      o2.connect(g2);
+      g2.connect(out);
+      const n = noiseSource(ctx, t, dur);
+      const bp = biquad(ctx, "bandpass", s.noiseHz, s.noiseQ);
+      const hp = biquad(ctx, "highpass", 420);
+      const ng = expEnv(ctx, 0.75 + 0.25 * s.snap, t, s.decay);
+      n.connect(bp);
+      bp.connect(hp);
+      hp.connect(ng);
+      ng.connect(out);
+      if (s.snap > 0.05) {
+        const n2 = noiseSource(ctx, t, 0.05);
+        const hp2 = biquad(ctx, "highpass", 5200);
+        const sg = expEnv(ctx, 0.5 * s.snap, t, 0.035);
+        n2.connect(hp2);
+        hp2.connect(sg);
+        sg.connect(out);
+      }
+      break;
+    }
+    case "clap": {
+      const n = noiseSource(ctx, t, dur);
+      const bp = biquad(ctx, "bandpass", s.hz, s.q);
+      const hp = biquad(ctx, "highpass", 520);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      for (let k = 0; k < 3; k++) {
+        const tk = t + k * s.spread;
+        g.gain.setValueAtTime(0.9, tk);
+        g.gain.exponentialRampToValueAtTime(0.12, tk + s.spread * 0.85);
+      }
+      const tail = t + 3 * s.spread;
+      g.gain.setValueAtTime(1, tail);
+      g.gain.exponentialRampToValueAtTime(0.0001, tail + s.decay);
+      n.connect(bp);
+      bp.connect(hp);
+      hp.connect(g);
+      g.connect(out);
+      break;
+    }
+    case "snap": {
+      const n = noiseSource(ctx, t, dur);
+      const bp = biquad(ctx, "bandpass", s.hz, 3.5);
+      const g = expEnv(ctx, 1, t, s.decay);
+      n.connect(bp);
+      bp.connect(g);
+      g.connect(out);
+      const o = osc(ctx, "sine", s.hz * 0.55, t, 0.03);
+      const og = expEnv(ctx, 0.25, t, 0.012);
+      o.connect(og);
+      og.connect(out);
+      break;
+    }
+    case "rim": {
+      const o1 = osc(ctx, "square", s.hz, t, dur);
+      const bp = biquad(ctx, "bandpass", s.hz, 4);
+      const g1 = expEnv(ctx, 0.5, t, s.decay);
+      o1.connect(bp);
+      bp.connect(g1);
+      g1.connect(out);
+      const o2 = osc(ctx, "triangle", s.hz * 0.45, t, dur);
+      const g2 = expEnv(ctx, 0.5, t, s.decay * 1.3);
+      o2.connect(g2);
+      g2.connect(out);
+      const n = noiseSource(ctx, t, 0.02);
+      const hp = biquad(ctx, "highpass", 3000);
+      const ng = expEnv(ctx, 0.35, t, 0.008);
+      n.connect(hp);
+      hp.connect(ng);
+      ng.connect(out);
+      break;
+    }
+    case "metal": {
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.exponentialRampToValueAtTime(1, t + 0.0008);
+      if (s.decay > 0.14) {
+        // cymbal-style: a quick drop off the stick hit, then a long shimmer
+        env.gain.exponentialRampToValueAtTime(0.42, t + s.decay * 0.12);
+        env.gain.exponentialRampToValueAtTime(0.0001, t + s.decay);
+      } else {
+        env.gain.exponentialRampToValueAtTime(0.0001, t + s.decay);
+      }
+      env.connect(out);
+      const hp = biquad(ctx, "highpass", s.hp, 0.8);
+      hp.connect(env);
+      if (s.metal > 0.01) {
+        const bank = ctx.createGain();
+        bank.gain.value = 0.34 * s.metal;
+        const bp = biquad(ctx, "bandpass", s.hz, 0.9);
+        const scale = s.hz / 8400;
+        for (const f of HAT_BANK) osc(ctx, "square", f * scale * 1.0, t, dur).connect(bank);
+        bank.connect(bp);
+        bp.connect(hp);
+      }
+      const n = noiseSource(ctx, t, dur);
+      const ng = ctx.createGain();
+      ng.gain.value = 1 - s.metal * 0.7;
+      const nbp = biquad(ctx, "highpass", s.hz * 0.75, 0.6);
+      n.connect(nbp);
+      nbp.connect(ng);
+      ng.connect(hp);
+      break;
+    }
+    case "shaker": {
+      const n = noiseSource(ctx, t, dur);
+      const bp = biquad(ctx, "bandpass", s.hz, 1.3);
+      const hp = biquad(ctx, "highpass", s.hz * 0.6);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(1, t + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.014 + s.decay);
+      n.connect(bp);
+      bp.connect(hp);
+      hp.connect(g);
+      g.connect(out);
+      break;
+    }
+    case "tom": {
+      const o = osc(ctx, "sine", s.f0, t, dur);
+      o.frequency.setTargetAtTime(s.f1, t, Math.max(0.01, s.decay * 0.22));
+      const g = expEnv(ctx, 1, t, s.decay, 0.001);
+      o.connect(g);
+      g.connect(out);
+      const n = noiseSource(ctx, t, 0.02);
+      const hp = biquad(ctx, "highpass", 1500);
+      const ng = expEnv(ctx, 0.16, t, 0.01);
+      n.connect(hp);
+      hp.connect(ng);
+      ng.connect(out);
+      break;
+    }
+    case "bell": {
+      const bp = biquad(ctx, "bandpass", (s.f1 + s.f2) / 2, 2.2);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(1, t + 0.0008);
+      g.gain.exponentialRampToValueAtTime(0.32, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + s.decay);
+      const mix = ctx.createGain();
+      mix.gain.value = 0.5;
+      osc(ctx, "square", s.f1, t, dur).connect(mix);
+      osc(ctx, "square", s.f2, t, dur).connect(mix);
+      mix.connect(bp);
+      bp.connect(g);
+      g.connect(out);
+      break;
+    }
+  }
+}
+
+async function renderDrum(spec: DrumSpec, kit: DrumKit, sampleRate: number): Promise<AudioBuffer> {
+  const dur = drumLength(spec) + 0.02;
+  const off = new OfflineAudioContext(1, Math.ceil(dur * sampleRate), sampleRate);
+  let out: AudioNode = off.destination;
+  if (kit.lowpass) {
+    const lp = biquad(off, "lowpass", kit.lowpass, 0.6);
+    lp.connect(out);
+    out = lp;
+  }
+  if (kit.drive && kit.drive > 0.01) {
+    const sh = off.createWaveShaper();
+    sh.curve = driveCurve(kit.drive);
+    sh.connect(out);
+    out = sh;
+  }
+  buildDrumVoice(off, out, spec, 0.001);
+  const buf = await off.startRendering();
+  // Level every pad to its recipe gain and close the tail so hits never click.
+  const d = buf.getChannelData(0);
+  let peak = 0;
+  for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+  const scale = peak > 0.0001 ? (spec.gain * 0.92) / peak : 1;
+  const fade = Math.min(d.length, Math.floor(sampleRate * 0.004));
+  for (let i = 0; i < d.length; i++) {
+    const tail = d.length - i <= fade ? (d.length - i) / fade : 1;
+    d[i] *= scale * tail;
+  }
+  return buf;
+}
+
+type KitBuffers = Map<DrumId, AudioBuffer>;
+const kitCache = new Map<string, Promise<KitBuffers>>();
+
+/** Render (once) and cache every pad of a kit. */
+export function loadKit(kitId: string, sampleRate = 44100): Promise<KitBuffers> {
+  const kit = getKit(kitId);
+  const key = `${kit.id}@${sampleRate}`;
+  let job = kitCache.get(key);
+  if (!job) {
+    job = Promise.all(DRUM_IDS.map((d) => renderDrum(kit.voices[d], kit, sampleRate).then((b) => [d, b] as const))).then(
+      (pairs) => new Map<DrumId, AudioBuffer>(pairs),
+    );
+    job.catch(() => kitCache.delete(key));
+    kitCache.set(key, job);
+  }
+  return job;
+}
+
+// ---------------------------------------------------------------------------
+// Buses, track chain, master chain
 
 interface Buses {
-  delayIn: GainNode;
-  reverbIn: GainNode;
-  delayNode: DelayNode;
-  out: GainNode; // everything sums here → master
+  reverb: Record<ReverbType, GainNode>;
+}
+
+function buildBuses(ctx: BaseAudioContext, out: AudioNode): Buses {
+  const reverb = {} as Record<ReverbType, GainNode>;
+  for (const type of REVERBS) {
+    const input = ctx.createGain();
+    const verb = ctx.createConvolver();
+    verb.buffer = impulse(ctx, type);
+    const ret = ctx.createGain();
+    ret.gain.value = type === "room" ? 0.75 : 0.85;
+    input.connect(verb);
+    verb.connect(ret);
+    ret.connect(out);
+    reverb[type] = input;
+  }
+  return { reverb };
+}
+
+interface OpenVoice {
+  drum: DrumId;
+  gain: GainNode;
+  at: number;
 }
 
 interface TrackChain {
   input: GainNode;
   hpf: BiquadFilterNode;
-  presence: BiquadFilterNode;
+  eqLow: BiquadFilterNode;
+  eqMid: BiquadFilterNode;
+  eqHigh: BiquadFilterNode;
+  comp: DynamicsCompressorNode;
+  compDry: GainNode;
+  compWet: GainNode;
+  drivePre: GainNode;
   shaper: WaveShaperNode;
+  drivePost: GainNode;
   filter: BiquadFilterNode;
   chorusWet: GainNode;
-  lfoDepth: GainNode;
-  volume: GainNode;
-  panner: StereoPannerNode;
+  chorusDepthL: GainNode;
+  chorusDepthR: GainNode;
+  delay: DelayNode;
+  delayFb: GainNode;
   delaySend: GainNode;
-  reverbSend: GainNode;
+  volume: GainNode;
+  /** Volume automation rides here, so mute/solo on `volume` keeps working under it. Unity when not automated. */
+  autoVol: GainNode;
+  panner: StereoPannerNode;
   analyser: AnalyserNode;
-  nodes: AudioNode[]; // keep refs alive
-}
-
-const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
-
-function noiseBuffer(ctx: BaseAudioContext): AudioBuffer {
-  const hit = noiseCache.get(ctx);
-  if (hit) return hit;
-  const len = Math.floor(ctx.sampleRate);
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-  noiseCache.set(ctx, buf);
-  return buf;
-}
-
-function impulseResponse(ctx: BaseAudioContext, seconds = 1.9, decay = 2.6): AudioBuffer {
-  const rate = ctx.sampleRate;
-  const len = Math.floor(rate * seconds);
-  const buf = ctx.createBuffer(2, len, rate);
-  for (let c = 0; c < 2; c++) {
-    const data = buf.getChannelData(c);
-    for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
-    }
-  }
-  return buf;
-}
-
-function buildBuses(ctx: BaseAudioContext, out: GainNode): Buses {
-  const delayIn = ctx.createGain();
-  delayIn.gain.value = 1;
-  const delayNode = ctx.createDelay(2);
-  delayNode.delayTime.value = 0.32;
-  const feedback = ctx.createGain();
-  feedback.gain.value = 0.34;
-  const delayReturn = ctx.createGain();
-  delayReturn.gain.value = 0.9;
-  delayIn.connect(delayNode);
-  delayNode.connect(feedback);
-  feedback.connect(delayNode);
-  delayNode.connect(delayReturn);
-  delayReturn.connect(out);
-
-  const reverbIn = ctx.createGain();
-  reverbIn.gain.value = 1;
-  const verb = ctx.createConvolver();
-  verb.buffer = impulseResponse(ctx);
-  const verbReturn = ctx.createGain();
-  verbReturn.gain.value = 0.9;
-  reverbIn.connect(verb);
-  verb.connect(verbReturn);
-  verbReturn.connect(out);
-
-  return { delayIn, reverbIn, delayNode, out };
-}
-
-function driveCurve(amount: number): Float32Array<ArrayBuffer> {
-  const n = 256;
-  const curve = new Float32Array(n);
-  const k = 1 + amount * 55;
-  for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1)) * 2 - 1;
-    curve[i] = ((1 + k) * x) / (1 + k * Math.abs(x));
-  }
-  return curve;
+  sends: Record<ReverbType, GainNode>;
+  open: OpenVoice[];
+  driveKey: string;
+  /** which parameters were automated last time the chain was set, to notice lanes appearing or going */
+  autoKey: string;
+  meter: Float32Array<ArrayBuffer>;
 }
 
 function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): TrackChain {
   const input = ctx.createGain();
-  const hpf = ctx.createBiquadFilter();
-  hpf.type = "highpass";
-  hpf.frequency.value = 0;
-  const presence = ctx.createBiquadFilter();
-  presence.type = "peaking";
-  presence.frequency.value = 3200;
-  presence.Q.value = 0.9;
-  presence.gain.value = 0;
+  const hpf = biquad(ctx, "highpass", 10, 0.707);
+  const eqLow = biquad(ctx, "lowshelf", 110);
+  const eqMid = biquad(ctx, "peaking", 1400, 0.9);
+  const eqHigh = biquad(ctx, "highshelf", 7500);
+  input.connect(hpf);
+  hpf.connect(eqLow);
+  eqLow.connect(eqMid);
+  eqMid.connect(eqHigh);
+
+  // Compressor on a dry/wet switch so "off" is a true bypass (no lookahead colour).
+  const comp = ctx.createDynamicsCompressor();
+  comp.knee.value = 12;
+  comp.attack.value = 0.006;
+  comp.release.value = 0.18;
+  const compDry = ctx.createGain();
+  const compWet = ctx.createGain();
+  compWet.gain.value = 0;
+  const compOut = ctx.createGain();
+  eqHigh.connect(compDry);
+  compDry.connect(compOut);
+  eqHigh.connect(comp);
+  comp.connect(compWet);
+  compWet.connect(compOut);
+
+  const drivePre = ctx.createGain();
   const shaper = ctx.createWaveShaper();
   shaper.oversample = "2x";
-  const filter = ctx.createBiquadFilter();
-  filter.type = "lowpass";
-  filter.frequency.value = 16000;
-  filter.Q.value = 0.7;
+  const drivePost = ctx.createGain();
+  compOut.connect(drivePre);
+  drivePre.connect(shaper);
+  shaper.connect(drivePost);
 
-  // Chorus: dry + LFO-wobbled delay mixed to one output gain.
-  const chorusOut = ctx.createGain();
-  const dry = ctx.createGain();
-  dry.gain.value = 1;
-  const chorusDelay = ctx.createDelay(0.1);
-  chorusDelay.delayTime.value = 0.019;
+  const filter = biquad(ctx, "lowpass", 18000, 0.707);
+  drivePost.connect(filter);
+
+  // Stereo chorus: two modulated delays panned apart, LFO in opposite phase.
+  const fxOut = ctx.createGain();
+  filter.connect(fxOut);
   const chorusWet = ctx.createGain();
   chorusWet.gain.value = 0;
   const lfo = ctx.createOscillator();
-  lfo.frequency.value = 0.7;
-  const lfoDepth = ctx.createGain();
-  lfoDepth.gain.value = 0;
-  lfo.connect(lfoDepth);
-  lfoDepth.connect(chorusDelay.delayTime);
-  filter.connect(dry);
-  dry.connect(chorusOut);
-  filter.connect(chorusDelay);
-  chorusDelay.connect(chorusWet);
-  chorusWet.connect(chorusOut);
+  lfo.frequency.value = 0.62;
+  const chorusDepthL = ctx.createGain();
+  const chorusDepthR = ctx.createGain();
+  chorusDepthL.gain.value = 0;
+  chorusDepthR.gain.value = 0;
+  lfo.connect(chorusDepthL);
+  lfo.connect(chorusDepthR);
+  const dl = ctx.createDelay(0.08);
+  dl.delayTime.value = 0.017;
+  const dr = ctx.createDelay(0.08);
+  dr.delayTime.value = 0.024;
+  chorusDepthL.connect(dl.delayTime);
+  chorusDepthR.connect(dr.delayTime);
+  const pl = ctx.createStereoPanner();
+  pl.pan.value = -0.85;
+  const pr = ctx.createStereoPanner();
+  pr.pan.value = 0.85;
+  filter.connect(dl);
+  filter.connect(dr);
+  dl.connect(pl);
+  dr.connect(pr);
+  pl.connect(chorusWet);
+  pr.connect(chorusWet);
+  chorusWet.connect(fxOut);
   lfo.start();
 
-  const volume = ctx.createGain();
-  const panner = ctx.createStereoPanner();
-  const analyser = ctx.createAnalyser();
-  analyser.fftSize = 256;
-
-  input.connect(hpf);
-  hpf.connect(presence);
-  presence.connect(shaper);
-  shaper.connect(filter);
-  chorusOut.connect(volume);
-  volume.connect(panner);
-  panner.connect(dest);
-  volume.connect(analyser);
-
+  // Tempo delay with a damped feedback loop.
   const delaySend = ctx.createGain();
   delaySend.gain.value = 0;
-  chorusOut.connect(delaySend);
-  delaySend.connect(buses.delayIn);
-  const reverbSend = ctx.createGain();
-  reverbSend.gain.value = 0;
-  chorusOut.connect(reverbSend);
-  reverbSend.connect(buses.reverbIn);
+  const delay = ctx.createDelay(2);
+  delay.delayTime.value = 0.3;
+  const delayFb = ctx.createGain();
+  delayFb.gain.value = 0.35;
+  const delayTone = biquad(ctx, "lowpass", 4200, 0.5);
+  fxOut.connect(delaySend);
+  delaySend.connect(delay);
+  delay.connect(delayTone);
+  delayTone.connect(delayFb);
+  delayFb.connect(delay);
+
+  const volume = ctx.createGain();
+  const autoVol = ctx.createGain();
+  const panner = ctx.createStereoPanner();
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 512;
+  fxOut.connect(volume);
+  delayTone.connect(volume);
+  volume.connect(autoVol);
+  autoVol.connect(panner);
+  panner.connect(dest);
+  autoVol.connect(analyser);
+
+  const sends = {} as Record<ReverbType, GainNode>;
+  for (const type of REVERBS) {
+    const s = ctx.createGain();
+    s.gain.value = 0;
+    autoVol.connect(s);
+    s.connect(buses.reverb[type]);
+    sends[type] = s;
+  }
 
   return {
     input,
     hpf,
-    presence,
+    eqLow,
+    eqMid,
+    eqHigh,
+    comp,
+    compDry,
+    compWet,
+    drivePre,
     shaper,
+    drivePost,
     filter,
     chorusWet,
-    lfoDepth,
-    volume,
-    panner,
+    chorusDepthL,
+    chorusDepthR,
+    delay,
+    delayFb,
     delaySend,
-    reverbSend,
+    volume,
+    autoVol,
+    panner,
     analyser,
-    nodes: [input, hpf, presence, shaper, filter, chorusOut, dry, chorusDelay, chorusWet, lfo, lfoDepth, volume, panner, analyser, delaySend, reverbSend],
+    sends,
+    open: [],
+    driveKey: "",
+    autoKey: "",
+    meter: new Float32Array(analyser.fftSize),
   };
 }
 
-function applyChainParams(chain: TrackChain, track: DawTrack, ctx: BaseAudioContext) {
-  const t = ctx.currentTime;
-  const fx = track.fx;
-  chain.volume.gain.setTargetAtTime(track.mute ? 0 : track.volume, t, 0.02);
-  chain.panner.pan.setTargetAtTime(track.pan, t, 0.02);
-  chain.shaper.curve = fx.driveOn ? driveCurve(fx.driveAmt) : null;
-  chain.filter.frequency.setTargetAtTime(cutoffHz(fx.cutoff), t, 0.02);
-  let chorusAmt = fx.chorusOn ? fx.chorusAmt : 0;
-  if (track.kind === "audio") chorusAmt = Math.max(chorusAmt, (track.polish ?? 0) * 0.55);
-  chain.chorusWet.gain.setTargetAtTime(chorusAmt * 0.55, t, 0.03);
-  chain.lfoDepth.gain.setTargetAtTime(chorusAmt * 0.005, t, 0.03);
-  chain.delaySend.gain.setTargetAtTime(fx.delayOn ? fx.delayAmt * 0.8 : 0, t, 0.03);
-  chain.reverbSend.gain.setTargetAtTime(fx.reverbOn ? fx.reverbAmt * 0.9 : 0, t, 0.03);
-  // Vocal polish: presence lift for audio tracks (EQ sheen, not pitch correction).
-  chain.presence.gain.setTargetAtTime(track.kind === "audio" ? (track.polish ?? 0) * 7 : 0, t, 0.03);
-  chain.hpf.frequency.setTargetAtTime(track.kind === "audio" ? 65 : 0, t, 0.03);
-}
-
 // ---------------------------------------------------------------------------
-// Drum synthesis
+// Automation: a lane with points takes its parameter over from the knob.
 
-function noiseHit(
-  ctx: BaseAudioContext,
-  out: AudioNode,
-  when: number,
-  dur: number,
-  filterType: BiquadFilterType,
-  freq: number,
-  gainPeak: number,
-  q = 0.8,
-) {
-  const src = ctx.createBufferSource();
-  src.buffer = noiseBuffer(ctx);
-  src.loop = true;
-  const f = ctx.createBiquadFilter();
-  f.type = filterType;
-  f.frequency.value = freq;
-  f.Q.value = q;
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(gainPeak, when);
-  g.gain.exponentialRampToValueAtTime(0.001, when + dur);
-  src.connect(f);
-  f.connect(g);
-  g.connect(out);
-  src.start(when, Math.random() * 0.4);
-  src.stop(when + dur + 0.05);
+interface AutoTarget {
+  param: AudioParam;
+  /** lane value 0..1 → what the audio parameter wants */
+  map: (v: number) => number;
+  points: AutoPoint[];
 }
 
-function toneHit(
-  ctx: BaseAudioContext,
-  out: AudioNode,
-  when: number,
-  type: OscillatorType,
-  f0: number,
-  f1: number,
-  dur: number,
-  gainPeak: number,
-) {
-  const osc = ctx.createOscillator();
-  osc.type = type;
-  osc.frequency.setValueAtTime(f0, when);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), when + dur * 0.7);
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(gainPeak, when);
-  g.gain.exponentialRampToValueAtTime(0.001, when + dur);
-  osc.connect(g);
-  g.connect(out);
-  osc.start(when);
-  osc.stop(when + dur + 0.05);
+function autoTargets(chain: TrackChain, track: DawTrack): AutoTarget[] {
+  const out: AutoTarget[] = [];
+  const add = (id: AutoParam, param: AudioParam, map: (v: number) => number) => {
+    const points = autoPoints(track, id);
+    if (points.length) out.push({ param, map, points });
+  };
+  add("volume", chain.autoVol.gain, faderGain);
+  add("pan", chain.panner.pan, (v) => clamp(v * 2 - 1, -1, 1));
+  add("cutoff", chain.filter.frequency, cutoffHz);
+  add("reverb", chain.sends[track.fx.reverbType].gain, (v) => v * 0.95);
+  add("delay", chain.delaySend.gain, (v) => v * 0.9);
+  return out;
 }
 
-export function renderDrum(ctx: BaseAudioContext, out: AudioNode, drum: DrumId, when: number, velocity = 1) {
-  const v = clamp(velocity, 0.05, 1);
-  switch (drum) {
-    case "kick":
-      toneHit(ctx, out, when, "sine", 155, 46, 0.26, 0.95 * v);
-      noiseHit(ctx, out, when, 0.02, "highpass", 3000, 0.25 * v);
-      break;
-    case "snare":
-      noiseHit(ctx, out, when, 0.17, "bandpass", 1900, 0.55 * v, 0.7);
-      toneHit(ctx, out, when, "triangle", 196, 150, 0.09, 0.4 * v);
-      break;
-    case "clap": {
-      // three fast bursts + a tail reads as a clap
-      for (const off of [0, 0.011, 0.023]) {
-        noiseHit(ctx, out, when + off, 0.03, "bandpass", 1250, 0.4 * v, 1.6);
-      }
-      noiseHit(ctx, out, when + 0.03, 0.14, "bandpass", 1250, 0.32 * v, 1.6);
-      break;
-    }
-    case "hat":
-      noiseHit(ctx, out, when, 0.05, "highpass", 7600, 0.32 * v);
-      break;
-    case "ohat":
-      noiseHit(ctx, out, when, 0.34, "highpass", 7200, 0.3 * v);
-      break;
-    case "rim":
-      toneHit(ctx, out, when, "square", 1720, 1500, 0.03, 0.16 * v);
-      noiseHit(ctx, out, when, 0.025, "bandpass", 3400, 0.3 * v, 2);
-      break;
-    case "tom":
-      toneHit(ctx, out, when, "sine", 185, 88, 0.24, 0.6 * v);
-      break;
-    case "crash":
-      noiseHit(ctx, out, when, 1.15, "highpass", 5800, 0.36 * v);
-      noiseHit(ctx, out, when, 0.5, "bandpass", 9000, 0.18 * v, 0.6);
-      break;
+function autoKeyOf(track: DawTrack): string {
+  return AUTO_PARAMS.filter((a) => isAutomated(track, a.id))
+    .map((a) => (a.id === "reverb" ? `reverb:${track.fx.reverbType}` : a.id))
+    .join(",");
+}
+
+/** Forget everything scheduled on the parameters a lane can drive (a lane appeared, went, or moved to another reverb). */
+function autoRelease(chain: TrackChain, t: number) {
+  const params = [chain.autoVol.gain, chain.panner.pan, chain.filter.frequency, chain.delaySend.gain, ...REVERBS.map((type) => chain.sends[type].gain)];
+  for (const param of params) {
+    const now = param.value;
+    param.cancelScheduledValues(t);
+    param.setValueAtTime(now, t);
   }
 }
 
+/** Hold every automated parameter at its value for `step` from time `t`, dropping whatever was scheduled after. */
+function autoPin(chain: TrackChain, track: DawTrack, step: number, t: number) {
+  for (const a of autoTargets(chain, track)) {
+    const v = a.map(autoValueAt(a.points, step) ?? 0);
+    a.param.cancelScheduledValues(t);
+    a.param.setValueAtTime(v, t);
+  }
+}
+
+/**
+ * Schedule the lanes across [from, to) steps, `t0` being the time of `from`.
+ * Straight lines run between breakpoints; `grain` adds anchors in between so
+ * curved mappings (the fader law, the filter's log scale) stay true over
+ * long stretches — live playback asks in short windows and needs none.
+ */
+function autoRamp(chain: TrackChain, track: DawTrack, from: number, to: number, t0: number, sd: number, grain = Number.POSITIVE_INFINITY) {
+  if (to <= from) return;
+  for (const a of autoTargets(chain, track)) {
+    const stops: number[] = [];
+    for (const p of a.points) if (p.step > from + 1e-6 && p.step < to - 1e-6) stops.push(p.step);
+    stops.push(to);
+    let prev = from;
+    for (const stop of stops) {
+      const va = autoValueAt(a.points, prev) ?? 0;
+      const vb = autoValueAt(a.points, stop) ?? 0;
+      if (Number.isFinite(grain) && Math.abs(vb - va) > 1e-6) {
+        const pieces = Math.min(4000, Math.ceil((stop - prev) / grain));
+        for (let k = 1; k < pieces; k++) {
+          const s = prev + ((stop - prev) * k) / pieces;
+          a.param.linearRampToValueAtTime(a.map(autoValueAt(a.points, s) ?? 0), t0 + (s - from) * sd);
+        }
+      }
+      a.param.linearRampToValueAtTime(a.map(vb), t0 + (stop - from) * sd);
+      prev = stop;
+    }
+  }
+}
+
+function applyChainParams(chain: TrackChain, track: DawTrack, audible: boolean, bpm: number, ctx: BaseAudioContext, instant = false) {
+  const t = ctx.currentTime;
+  const tc = instant ? 0.0001 : 0.02;
+  const set = (p: AudioParam, v: number) => {
+    if (instant) p.setValueAtTime(v, t);
+    else p.setTargetAtTime(v, t, tc);
+  };
+  const fx = track.fx;
+  const auto = (id: AutoParam) => isAutomated(track, id);
+  // An automated parameter belongs to its lane (autoPin / autoRamp); the knob is left out of it.
+  set(chain.volume.gain, audible ? (auto("volume") ? 1 : faderGain(track.volume)) : 0);
+  if (!auto("volume")) set(chain.autoVol.gain, 1);
+  if (!auto("pan")) set(chain.panner.pan, clamp(track.pan, -1, 1));
+  set(chain.hpf.frequency, lowCutHz(fx.lowCut));
+  set(chain.eqLow.gain, fx.eqLow * 12);
+  set(chain.eqMid.gain, fx.eqMid * 12);
+  set(chain.eqHigh.gain, fx.eqHigh * 12);
+  const compThreshold = -10 - fx.compAmt * 28;
+  const compRatio = 2 + fx.compAmt * 8;
+  set(chain.compDry.gain, fx.compOn ? 0 : 1);
+  set(chain.compWet.gain, fx.compOn ? 1 : 0);
+  set(chain.comp.threshold, compThreshold);
+  set(chain.comp.ratio, compRatio);
+  const driveKey = fx.driveOn ? `d${Math.round(fx.driveAmt * 40)}` : "";
+  if (driveKey !== chain.driveKey) {
+    chain.shaper.curve = fx.driveOn ? driveCurve(fx.driveAmt) : null;
+    chain.driveKey = driveKey;
+  }
+  set(chain.drivePre.gain, fx.driveOn ? DRIVE_PRE(fx.driveAmt) : 1);
+  set(chain.drivePost.gain, fx.driveOn ? driveTrim(fx.driveAmt) : 1);
+  if (!auto("cutoff")) set(chain.filter.frequency, cutoffHz(fx.cutoff));
+  set(chain.filter.Q, 0.707 + fx.reso * 12);
+  set(chain.chorusWet.gain, fx.chorusOn ? 0.15 + fx.chorusAmt * 0.55 : 0);
+  const depth = fx.chorusOn ? 0.0012 + fx.chorusAmt * 0.004 : 0;
+  set(chain.chorusDepthL.gain, depth);
+  set(chain.chorusDepthR.gain, -depth);
+  set(chain.delay.delayTime, clamp(delaySteps(fx.delayDiv) * stepDurSec(bpm), 0.02, 1.95));
+  set(chain.delayFb.gain, clamp(fx.delayFb, 0, 0.9));
+  if (!auto("delay")) set(chain.delaySend.gain, fx.delayOn ? fx.delayAmt * 0.9 : 0);
+  for (const type of REVERBS) {
+    if (auto("reverb") && fx.reverbType === type) continue; // the lane drives the chosen space
+    set(chain.sends[type].gain, !auto("reverb") && fx.reverbOn && fx.reverbType === type ? fx.reverbAmt * 0.95 : 0);
+  }
+}
+
+/** Output limiter threshold in dBFS. */
+const LIMIT_DB = -1.5;
+
+interface MasterChain {
+  input: GainNode;
+  low: BiquadFilterNode;
+  mid: BiquadFilterNode;
+  high: BiquadFilterNode;
+  same: [GainNode, GainNode];
+  cross: [GainNode, GainNode];
+  comp: DynamicsCompressorNode;
+  push: GainNode;
+  volume: GainNode;
+  analysers: [AnalyserNode, AnalyserNode];
+  meter: Float32Array<ArrayBuffer>;
+}
+
+function buildMaster(ctx: BaseAudioContext, dest: AudioNode): MasterChain {
+  const input = ctx.createGain();
+  input.channelCount = 2;
+  input.channelCountMode = "explicit";
+  const low = biquad(ctx, "lowshelf", 100);
+  const mid = biquad(ctx, "peaking", 2500, 0.7);
+  const high = biquad(ctx, "highshelf", 9000);
+  input.connect(low);
+  low.connect(mid);
+  mid.connect(high);
+
+  // Width as a mid/side matrix: L' = aL + bR, R' = bL + aR.
+  const split = ctx.createChannelSplitter(2);
+  const merge = ctx.createChannelMerger(2);
+  const same: [GainNode, GainNode] = [ctx.createGain(), ctx.createGain()];
+  const cross: [GainNode, GainNode] = [ctx.createGain(), ctx.createGain()];
+  cross[0].gain.value = 0;
+  cross[1].gain.value = 0;
+  high.connect(split);
+  split.connect(same[0], 0);
+  same[0].connect(merge, 0, 0);
+  split.connect(cross[0], 1);
+  cross[0].connect(merge, 0, 0);
+  split.connect(cross[1], 0);
+  cross[1].connect(merge, 0, 1);
+  split.connect(same[1], 1);
+  same[1].connect(merge, 0, 1);
+
+  const comp = ctx.createDynamicsCompressor();
+  comp.knee.value = 10;
+  const push = ctx.createGain();
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = LIMIT_DB;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.09;
+  const pre = ctx.createGain();
+  // 0.5 is the soft clipper's input scale; the rest cancels the limiter's own make-up gain
+  pre.gain.value = 0.5 * dbToGain(-autoMakeupDb(LIMIT_DB, 20));
+  const clip = ctx.createWaveShaper();
+  clip.curve = softClipCurve();
+  clip.oversample = "4x";
+  // The master fader sits before the limiter: turning it up pushes into the
+  // limiter instead of past the ceiling, so the output never clips.
+  const volume = ctx.createGain();
+  merge.connect(comp);
+  comp.connect(push);
+  push.connect(volume);
+  volume.connect(limiter);
+  limiter.connect(pre);
+  pre.connect(clip);
+  clip.connect(dest);
+
+  const mSplit = ctx.createChannelSplitter(2);
+  const analysers: [AnalyserNode, AnalyserNode] = [ctx.createAnalyser(), ctx.createAnalyser()];
+  analysers[0].fftSize = 1024;
+  analysers[1].fftSize = 1024;
+  clip.connect(mSplit);
+  mSplit.connect(analysers[0], 0);
+  mSplit.connect(analysers[1], 1);
+
+  return { input, low, mid, high, same, cross, comp, push, volume, analysers, meter: new Float32Array(1024) };
+}
+
+function applyMaster(m: MasterChain, preset: MasterPreset, volume: number, ctx: BaseAudioContext, instant = false) {
+  const t = ctx.currentTime;
+  const set = (p: AudioParam, v: number) => {
+    if (instant) p.setValueAtTime(v, t);
+    else p.setTargetAtTime(v, t, 0.03);
+  };
+  set(m.low.gain, preset.low);
+  set(m.mid.gain, preset.mid);
+  set(m.high.gain, preset.high);
+  const a = (1 + preset.width) / 2;
+  const b = (1 - preset.width) / 2;
+  set(m.same[0].gain, a);
+  set(m.same[1].gain, a);
+  set(m.cross[0].gain, b);
+  set(m.cross[1].gain, b);
+  set(m.comp.threshold, preset.threshold);
+  set(m.comp.ratio, Math.max(1, preset.ratio));
+  set(m.comp.attack, preset.attack);
+  set(m.comp.release, preset.release);
+  set(m.push.gain, dbToGain(preset.push));
+  set(m.volume.gain, masterGain(volume));
+}
+
 // ---------------------------------------------------------------------------
-// Synth voices
+// Instruments
 
-interface LiveVoice {
-  stop: (when: number) => void;
+interface Voice {
+  /** begin the release phase at `when` */
+  release: (when: number) => void;
+  /** fast fade (transport stop / voice steal) */
+  kill: (when: number) => void;
+  started: number;
 }
 
-function adsr(gain: GainNode, when: number, peak: number, attack: number, holdUntil: number, release: number) {
-  const g = gain.gain;
-  g.setValueAtTime(0.0001, when);
-  g.exponentialRampToValueAtTime(Math.max(0.0012, peak), when + Math.max(0.002, attack));
-  g.setValueAtTime(Math.max(0.0012, peak), Math.max(when + attack, holdUntil));
-  g.exponentialRampToValueAtTime(0.0001, holdUntil + Math.max(0.03, release));
-}
-
-export function renderNote(
+function startVoice(
   ctx: BaseAudioContext,
   out: AudioNode,
-  track: DawTrack,
+  patch: SynthPatch,
+  knobs: DawSynthKnobs,
   midi: number,
   when: number,
-  durSec: number,
-  velocity = 0.9,
-): LiveVoice {
-  const knobs = track.knobs ?? { tone: 0.7, attack: 0, release: 0.3, detune: 0 };
-  const toneMult = 0.25 + knobs.tone * 2.4;
+  velocity: number,
+  holdSec: number | null,
+): Voice {
   const freq = midiToFreq(midi);
-  const peak = 0.34 * clamp(velocity, 0.05, 1);
-  const oscs: OscillatorNode[] = [];
-  const voiceGain = ctx.createGain();
-  const voiceFilter = ctx.createBiquadFilter();
-  voiceFilter.type = "lowpass";
-  voiceFilter.Q.value = 0.6;
-  voiceFilter.connect(voiceGain);
-  voiceGain.connect(out);
+  const vel = clamp(velocity, 0.05, 1);
+  const toneMult = Math.pow(2, (clamp(knobs.tone, 0, 1) - 0.6) * 4);
+  const relSec = Math.max(0.02, patch.amp.r * (clamp(knobs.release, 0.05, 2) / 0.3));
+  const attack = Math.max(0.0015, patch.amp.a + clamp(knobs.attack, 0, 0.4));
+  const peak = patch.gain * (0.3 + 0.7 * Math.pow(vel, 1.4));
 
-  const mk = (type: OscillatorType, detuneCents: number, mult = 1, g = 1) => {
-    const o = ctx.createOscillator();
-    o.type = type;
-    o.frequency.value = freq * mult;
-    o.detune.value = detuneCents;
-    const og = ctx.createGain();
-    og.gain.value = g;
-    o.connect(og);
-    og.connect(voiceFilter);
-    oscs.push(o);
-    return o;
-  };
-
-  const preset = track.preset ?? "chrome-pluck";
-  let attack = 0.004 + knobs.attack;
-  let release = knobs.release;
-  switch (preset) {
-    case "glass-keys":
-      voiceFilter.frequency.value = 4200 * toneMult;
-      mk("sine", knobs.detune, 1, 0.9);
-      mk("triangle", knobs.detune + 4, 2, 0.32);
-      release = Math.max(release, 0.45);
-      break;
-    case "satin-pad":
-      voiceFilter.frequency.value = 1150 * toneMult;
-      mk("sawtooth", knobs.detune - 7, 1, 0.42);
-      mk("sawtooth", knobs.detune + 7, 1, 0.42);
-      attack = Math.max(attack, 0.16);
-      release = Math.max(release, 0.8);
-      break;
-    case "sub-808": {
-      voiceFilter.frequency.value = 420 * toneMult;
-      const o = mk("sine", knobs.detune, 1, 1);
-      o.frequency.setValueAtTime(freq * 2.1, when);
-      o.frequency.exponentialRampToValueAtTime(freq, when + 0.09);
-      release = Math.max(release, 0.35);
-      break;
+  const filter = ctx.createBiquadFilter();
+  filter.type = patch.filter.type;
+  filter.Q.value = patch.filter.q;
+  const nyq = ctx.sampleRate * 0.45;
+  const base = clamp(patch.filter.freq * toneMult * Math.pow(freq / 261.63, patch.filter.track) * (0.75 + 0.4 * vel), 50, nyq);
+  const top = clamp(base * Math.pow(2, patch.filter.env), 50, nyq);
+  if (patch.filter.env > 0.01) {
+    const settle = base + (top - base) * clamp(patch.fenv.s, 0, 1);
+    if (patch.fenv.a > 0.004) {
+      filter.frequency.setValueAtTime(base, when);
+      filter.frequency.linearRampToValueAtTime(top, when + patch.fenv.a);
+      filter.frequency.setTargetAtTime(settle, when + patch.fenv.a, Math.max(0.01, patch.fenv.d / 3));
+    } else {
+      filter.frequency.setValueAtTime(top, when);
+      filter.frequency.setTargetAtTime(settle, when, Math.max(0.01, patch.fenv.d / 3));
     }
-    case "velvet-bass":
-      voiceFilter.frequency.value = 950 * toneMult;
-      mk("triangle", knobs.detune, 1, 0.85);
-      mk("square", knobs.detune, 0.5, 0.3);
-      break;
-    case "chrome-pluck":
-    default:
-      voiceFilter.frequency.value = 2700 * toneMult;
-      mk("square", knobs.detune, 1, 0.5);
-      mk("square", knobs.detune + 9, 1, 0.3);
-      release = Math.min(Math.max(release, 0.12), 0.6);
-      break;
+  } else {
+    filter.frequency.setValueAtTime(base, when);
   }
 
-  const holdUntil = when + Math.max(0.03, durSec);
-  adsr(voiceGain, when, peak, attack, holdUntil, release);
-  const stopAt = holdUntil + release + 0.1;
-  for (const o of oscs) {
-    o.start(when);
-    o.stop(stopAt);
+  const amp = ctx.createGain();
+  amp.gain.setValueAtTime(0, when);
+  amp.gain.linearRampToValueAtTime(peak, when + attack);
+  amp.gain.setTargetAtTime(peak * clamp(patch.amp.s, 0, 1), when + attack, Math.max(0.01, patch.amp.d / 3));
+  const gate = ctx.createGain();
+  gate.gain.setValueAtTime(1, when);
+  if (patch.drive && patch.drive > 0.01) {
+    const sh = ctx.createWaveShaper();
+    sh.curve = driveCurve(patch.drive);
+    filter.connect(sh);
+    sh.connect(amp);
+  } else {
+    filter.connect(amp);
   }
-  return {
-    stop: (w: number) => {
+  amp.connect(gate);
+  gate.connect(out);
+
+  const sources: (OscillatorNode | AudioBufferSourceNode)[] = [];
+  let vibGain: GainNode | null = null;
+  if (patch.vibrato && patch.vibrato.cents > 0) {
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = patch.vibrato.rate;
+    vibGain = ctx.createGain();
+    vibGain.gain.setValueAtTime(0, when);
+    vibGain.gain.setValueAtTime(0, when + patch.vibrato.delay);
+    vibGain.gain.linearRampToValueAtTime(patch.vibrato.cents, when + patch.vibrato.delay + 0.25);
+    lfo.connect(vibGain);
+    lfo.start(when);
+    sources.push(lfo);
+  }
+
+  for (const def of patch.oscs) {
+    const og = ctx.createGain();
+    og.gain.value = def.gain;
+    og.connect(filter);
+    if (def.wave === "noise") {
+      const n = ctx.createBufferSource();
+      n.buffer = noiseBuffer(ctx);
+      n.loop = true;
+      n.connect(og);
+      n.start(when, Math.random() * 1.5);
+      sources.push(n);
+      continue;
+    }
+    const o = ctx.createOscillator();
+    o.type = def.wave;
+    const f = freq * (def.ratio ?? 1);
+    o.detune.value = (def.detune ?? 0) + knobs.detune;
+    if (patch.pitchEnv) {
+      o.frequency.setValueAtTime(f * Math.pow(2, patch.pitchEnv.semis / 12), when);
+      o.frequency.exponentialRampToValueAtTime(f, when + patch.pitchEnv.time);
+    } else {
+      o.frequency.setValueAtTime(f, when);
+    }
+    if (vibGain) vibGain.connect(o.detune);
+    if (def.fm) {
+      const mod = ctx.createOscillator();
+      const mf = f * def.fm.ratio;
+      mod.frequency.setValueAtTime(mf, when);
+      const mg = ctx.createGain();
+      const dev = def.fm.index * mf * (0.55 + 0.6 * vel);
+      mg.gain.setValueAtTime(dev, when);
+      mg.gain.setTargetAtTime(dev * 0.12, when, Math.max(0.01, def.fm.decay / 3));
+      mod.connect(mg);
+      mg.connect(o.frequency);
+      mod.start(when);
+      sources.push(mod);
+    }
+    o.connect(og);
+    o.start(when);
+    sources.push(o);
+  }
+
+  let done = false;
+  const stopAll = (at: number) => {
+    for (const s of sources) {
       try {
-        voiceGain.gain.cancelScheduledValues(w);
-        voiceGain.gain.setTargetAtTime(0.0001, w, 0.03);
-        for (const o of oscs) o.stop(w + 0.25);
+        s.stop(at);
       } catch {
         /* already stopped */
       }
-    },
+    }
   };
+  const release = (at: number) => {
+    if (done) return;
+    done = true;
+    const t = Math.max(at, when + 0.005);
+    gate.gain.setValueAtTime(1, t);
+    gate.gain.setTargetAtTime(0, t, relSec / 4);
+    stopAll(t + relSec * 1.6 + 0.05);
+  };
+  const kill = (at: number) => {
+    done = true;
+    try {
+      gate.gain.cancelScheduledValues(at);
+      gate.gain.setTargetAtTime(0, at, 0.012);
+    } catch {
+      /* context closed */
+    }
+    stopAll(at + 0.1);
+  };
+  if (holdSec !== null) release(when + Math.max(0.02, holdSec));
+  return { release, kill, started: when };
+}
+
+/** Pads are rendered near full scale; this leaves a kit about 6 dB of headroom on its channel. */
+const DRUM_TRIM = 0.5;
+
+function drumGain(velocity: number): number {
+  return DRUM_TRIM * (0.2 + 0.8 * Math.pow(clamp(velocity, 0.05, 1), 1.5));
+}
+
+function playDrum(ctx: BaseAudioContext, chain: TrackChain, kit: KitBuffers | undefined, drum: DrumId, when: number, velocity: number) {
+  const buf = kit?.get(drum);
+  if (!buf) return;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(drumGain(velocity), when);
+  src.connect(g);
+  g.connect(chain.input);
+  src.start(when);
+  const chokes = DRUM_CHOKES[drum];
+  if (chokes && chokes.length) {
+    for (const v of chain.open) {
+      if (chokes.includes(v.drum) && v.at < when - 0.002) v.gain.gain.setTargetAtTime(0, when, 0.012);
+    }
+  }
+  if (drum === "ohat" || drum === "crash" || drum === "ride") {
+    chain.open.push({ drum, gain: g, at: when });
+    if (chain.open.length > 12) chain.open.splice(0, chain.open.length - 12);
+  }
+}
+
+interface ActiveSource {
+  src: AudioBufferSourceNode;
+  gain: GainNode;
+}
+
+function startAudioRegion(
+  ctx: BaseAudioContext,
+  chain: TrackChain,
+  buf: AudioBuffer,
+  region: AudioRegion,
+  when: number,
+  skipSec: number,
+): ActiveSource | null {
+  const rate = transposeRate(region.transpose);
+  const total = region.dur / rate; // seconds on the timeline
+  const left = total - skipSec;
+  if (left <= 0.004) return null;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = rate;
+  const g = ctx.createGain();
+  const level = clamp(region.gain, 0, 2);
+  const t0 = when - skipSec; // where the region's own time 0 falls
+  const fin = Math.max(0.004, Math.min(region.fadeIn, total));
+  const fout = Math.max(0.004, Math.min(region.fadeOut, total));
+  const end = t0 + total;
+  if (skipSec < fin) {
+    g.gain.setValueAtTime(level * (skipSec / fin), when);
+    g.gain.linearRampToValueAtTime(level, t0 + fin);
+  } else {
+    g.gain.setValueAtTime(level, when);
+  }
+  const foutStart = Math.max(when, end - fout);
+  g.gain.setValueAtTime(level * clamp((end - foutStart) / fout, 0, 1), foutStart);
+  g.gain.linearRampToValueAtTime(0, end);
+  src.connect(g);
+  g.connect(chain.input);
+  src.start(when, clamp(region.offset + skipSec * rate, 0, Math.max(0, buf.duration - 0.001)), left * rate);
+  return { src, gain: g };
+}
+
+function reverseBuffer(ctx: BaseAudioContext, buf: AudioBuffer): AudioBuffer {
+  const out = ctx.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const src = buf.getChannelData(c);
+    const dst = out.getChannelData(c);
+    for (let i = 0, n = src.length; i < n; i++) dst[i] = src[n - 1 - i];
+  }
+  return out;
+}
+
+function click(ctx: BaseAudioContext, out: AudioNode, when: number, accent: boolean) {
+  const o = ctx.createOscillator();
+  o.type = "square";
+  o.frequency.setValueAtTime(accent ? 1760 : 1175, when);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(accent ? 0.34 : 0.22, when + 0.001);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + 0.045);
+  o.connect(g);
+  g.connect(out);
+  o.start(when);
+  o.stop(when + 0.06);
 }
 
 // ---------------------------------------------------------------------------
-// Step scheduling (shared by live engine + offline export)
+// Offline render (mixdown + stems)
 
-export function scheduleStep(
-  ctx: BaseAudioContext,
-  project: DawProject,
-  step: number,
-  when: number,
-  chains: Map<string, TrackChain>,
-  buffers: Map<string, AudioBuffer>,
-) {
-  const stepDur = stepDurSec(project.bpm);
-  for (const ev of eventsAtStep(project, step)) {
-    const chain = chains.get(ev.trackId);
-    if (!chain) continue;
-    const track = project.tracks.find((t) => t.id === ev.trackId);
-    if (!track) continue;
-    if (ev.type === "drum") {
-      renderDrum(ctx, chain.input, ev.drum, when, ev.velocity);
-    } else if (ev.type === "note") {
-      renderNote(ctx, chain.input, track, ev.note.pitch, when, ev.note.length * stepDur, ev.note.velocity);
-    } else if (ev.type === "clip") {
-      const buf = buffers.get(ev.clip.id);
-      if (!buf) continue;
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.playbackRate.value = transposeRate(ev.clip.transpose);
-      src.connect(chain.input);
-      src.start(when);
-    }
-  }
-}
-
-function buildProjectChains(ctx: BaseAudioContext, buses: Buses, project: DawProject): Map<string, TrackChain> {
-  const chains = new Map<string, TrackChain>();
-  for (const track of project.tracks) {
-    const chain = buildChain(ctx, buses, buses.out);
-    applyChainParams(chain, track, ctx);
-    chains.set(track.id, chain);
-  }
-  buses.delayNode.delayTime.value = stepDurSec(project.bpm) * 3; // dotted 8th
-  return chains;
+export interface RenderOptions {
+  /** steps; defaults to the whole song */
+  fromStep?: number;
+  toStep?: number;
+  /** seconds of tail left for reverb/delay to ring out */
+  tailSec?: number;
+  sampleRate?: number;
+  /** render only this track (stems) */
+  soloTrackId?: string;
+  /** skip the mastering preset (stems / raw bounce) — the safety limiter always stays */
+  raw?: boolean;
 }
 
 // ---------------------------------------------------------------------------
 // Live engine
 
+export interface RecordedTake {
+  buffer: AudioBuffer;
+  wav: Blob;
+  durationSec: number;
+}
+
+/** What AutoPitch should do on a track, or null when it is off (or the track isn't audio). */
+export function tuneParamsFor(p: Pick<DawProject, "root" | "scale">, track: DawTrack): TuneParams | null {
+  if (track.kind !== "audio" || !track.fx.tuneOn) return null;
+  return {
+    root: ((Math.round(p.root) % 12) + 12) % 12,
+    scale: track.fx.tuneKey === "chromatic" ? null : SCALES[p.scale].intervals,
+    strength: clamp(track.fx.tuneAmt, 0, 1),
+    speedSec: tuneSpeedSec(track.fx.tuneSpeed),
+    style: track.fx.tuneStyle,
+  };
+}
+
+interface TuneJob {
+  signal: { aborted: boolean };
+  progress: number;
+  done: Promise<void>;
+}
+
+type LegacyWindow = Window & { webkitAudioContext?: typeof AudioContext };
+type AudioSessionNav = Navigator & { audioSession?: { type: string } };
+
 export class DawEngine {
   private ctx: AudioContext | null = null;
-  private masterIn: GainNode | null = null;
-  private masterGain: GainNode | null = null;
+  private master: MasterChain | null = null;
   private buses: Buses | null = null;
+  private clickOut: GainNode | null = null;
   private chains = new Map<string, TrackChain>();
   private project: DawProject | null = null;
+  /** decoded clips by clip id */
   readonly buffers = new Map<string, AudioBuffer>();
+  private reversed = new Map<string, AudioBuffer>();
+  /** AutoPitch results by `${clipId}|${tune key}` */
+  private tuned = new Map<string, AudioBuffer>();
+  private tuneJobs = new Map<string, TuneJob>();
+  private tuneQueue: Promise<void> = Promise.resolve();
+  /** fired when a take starts, progresses or finishes tuning (for the "Tuning…" line) */
+  onTuneChange: (() => void) | null = null;
+  private kits = new Map<string, KitBuffers>();
 
   playing = false;
+  /** playhead while stopped */
+  private restStep = 0;
   private timer: number | null = null;
-  private nextStep = 0;
-  private nextStepTime = 0;
-  private playStartedAt = 0;
-  private playStartStep = 0;
-  onStep: ((stepFloat: number) => void) | null = null;
+  private anchors: { time: number; step: number }[] = [];
+  private schedStep = 0;
+  private prerollUntil = 0;
+  private activeSources = new Set<ActiveSource>();
+  private voices = new Set<Voice>();
+  private liveVoices = new Map<string, Voice>();
+  /** keep rolling past the end of the song (recording) and ignore the loop */
+  private holdOpen = false;
+  /** fired when playback reaches the end of the song on its own */
+  onAutoStop: (() => void) | null = null;
 
-  private mediaStream: MediaStream | null = null;
-  private recorder: MediaRecorder | null = null;
-  private recordChunks: Blob[] = [];
-  recording = false;
+  // input / recording
+  private stream: MediaStream | null = null;
+  private inputNode: MediaStreamAudioSourceNode | null = null;
+  private worklet: AudioWorkletNode | null = null;
+  private processor: ScriptProcessorNode | null = null;
+  private monitorGain: GainNode | null = null;
+  private inputAnalyser: AnalyserNode | null = null;
+  private inputMeter: Float32Array<ArrayBuffer> = new Float32Array(512);
+  private workletReady: Promise<boolean> | null = null;
+  private capturing = false;
+  private captureFrom = 0; // ctx time of take time-zero
+  private chunks: Float32Array[] = [];
+  private chunkFrames = 0;
+  /** min/max pairs, one per captured block — drawn live while recording */
+  recordPeaks: number[] = [];
+  /** seconds per recordPeaks pair */
+  recordPeakSec = 2048 / 44100;
 
-  private liveVoices = new Map<string, LiveVoice>();
+  // preview
+  private previewChain: TrackChain | null = null;
+  private previewVoices: Voice[] = [];
+  private previewSources: AudioBufferSourceNode[] = [];
+  private previewTimer: number | null = null;
 
+  // -- setup ---------------------------------------------------------------
+
+  /** Create (or resume) the audio context. Call from a user gesture. */
   ensure(): AudioContext {
     if (this.ctx) {
-      if (this.ctx.state === "suspended") void this.ctx.resume();
+      if (this.ctx.state !== "running") void this.ctx.resume().catch(() => undefined);
       return this.ctx;
     }
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AC();
+    const AC = window.AudioContext || (window as LegacyWindow).webkitAudioContext!;
+    const ctx = new AC({ latencyHint: "interactive" });
     this.ctx = ctx;
-    this.masterIn = ctx.createGain();
-    this.masterGain = ctx.createGain();
-    this.masterGain.gain.value = 0.9;
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.ratio.value = 4;
-    this.masterIn.connect(this.masterGain);
-    this.masterGain.connect(comp);
-    comp.connect(ctx.destination);
-    this.buses = buildBuses(ctx, this.masterIn);
-    if (this.project) this.rebuildChains();
+    this.master = buildMaster(ctx, ctx.destination);
+    this.buses = buildBuses(ctx, this.master.input);
+    this.clickOut = ctx.createGain();
+    this.clickOut.gain.value = 0.9;
+    this.clickOut.connect(ctx.destination);
+    this.setAudioSession("playback");
+    if (this.project) this.syncGraph(true);
     return ctx;
+  }
+
+  /** iOS: route Web Audio like a music app (ignores the ring/silent switch, allows recording). */
+  private setAudioSession(type: "playback" | "play-and-record") {
+    try {
+      const session = (navigator as AudioSessionNav).audioSession;
+      if (session && session.type !== type) session.type = type;
+    } catch {
+      /* not supported */
+    }
   }
 
   get context(): AudioContext | null {
     return this.ctx;
   }
 
-  setMasterVolume(v: number) {
-    if (this.ctx && this.masterGain) {
-      this.masterGain.gain.setTargetAtTime(clamp(v, 0, 1), this.ctx.currentTime, 0.02);
-    }
+  get sampleRate(): number {
+    return this.ctx?.sampleRate ?? 44100;
   }
 
   setProject(project: DawProject) {
+    const prev = this.project;
     this.project = project;
-    if (this.ctx && this.buses) {
-      this.buses.delayNode.delayTime.setTargetAtTime(stepDurSec(project.bpm) * 3, this.ctx.currentTime, 0.03);
-      this.rebuildChains();
+    if (!this.ctx) return;
+    if (this.playing && prev && prev.bpm !== project.bpm) {
+      // tempo change mid-play: re-anchor the clock at the current position
+      const pos = this.positionSteps();
+      this.anchors = [{ time: this.ctx.currentTime, step: pos }];
+    }
+    this.syncGraph(false);
+  }
+
+  private syncGraph(instant: boolean) {
+    const ctx = this.ctx;
+    const p = this.project;
+    if (!ctx || !p || !this.buses || !this.master) return;
+    for (const track of p.tracks) {
+      let chain = this.chains.get(track.id);
+      const fresh = !chain;
+      if (!chain) {
+        chain = buildChain(ctx, this.buses, this.master.input);
+        this.chains.set(track.id, chain);
+      }
+      const key = autoKeyOf(track);
+      const lanesChanged = key !== chain.autoKey;
+      if (lanesChanged) autoRelease(chain, ctx.currentTime);
+      applyChainParams(chain, track, trackAudible(p.tracks, track), p.bpm, ctx, instant || fresh);
+      if (key && (!this.playing || lanesChanged)) autoPin(chain, track, this.positionSteps(), ctx.currentTime);
+      chain.autoKey = key;
+      if (track.kind === "drums") this.ensureKit(track.instrument);
+    }
+    for (const [id, chain] of this.chains) {
+      if (!p.tracks.some((t) => t.id === id)) {
+        chain.volume.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
+        chain.panner.disconnect();
+        this.chains.delete(id);
+      }
+    }
+    applyMaster(this.master, getMasterPreset(p.master.preset), p.master.volume, ctx, instant);
+  }
+
+  /** Kick off (cached) rendering of a kit; resolves when its pads are playable. */
+  ensureKit(kitId: string): Promise<void> {
+    const id = getKit(kitId).id;
+    if (this.kits.has(id)) return Promise.resolve();
+    return loadKit(id, this.sampleRate).then(
+      (buffers) => {
+        this.kits.set(id, buffers);
+      },
+      () => undefined,
+    );
+  }
+
+  private chainFor(trackId: string): TrackChain | null {
+    return this.chains.get(trackId) ?? null;
+  }
+
+  // -- transport -----------------------------------------------------------
+
+  private timeOfStep(step: number): number {
+    const a = this.anchors[this.anchors.length - 1];
+    return a.time + (step - a.step) * stepDurSec(this.project?.bpm ?? 120);
+  }
+
+  /** Playhead in fractional steps. */
+  positionSteps(): number {
+    if (!this.ctx || !this.project || !this.playing || this.anchors.length === 0) return this.restStep;
+    const now = this.ctx.currentTime;
+    while (this.anchors.length > 1 && this.anchors[1].time <= now) this.anchors.shift();
+    const a = this.anchors[0];
+    if (now <= a.time) return a.step;
+    return a.step + (now - a.time) / stepDurSec(this.project.bpm);
+  }
+
+  /** Count-in beats left before the song starts rolling (0 when not counting in). */
+  countInBeats(): number {
+    if (!this.ctx || !this.playing || !this.project) return 0;
+    const left = this.prerollUntil - this.ctx.currentTime;
+    if (left <= 0) return 0;
+    return Math.ceil(left / (stepDurSec(this.project.bpm) * STEPS_PER_BEAT) - 0.02);
+  }
+
+  setPosition(step: number) {
+    const s = Math.max(0, step);
+    if (this.playing) this.start(s);
+    else {
+      this.restStep = s;
+      this.pinAutomation(s);
     }
   }
 
-  private rebuildChains() {
-    if (!this.ctx || !this.buses || !this.project) return;
-    // Reuse chains where possible; params are cheap to re-apply.
-    for (const track of this.project.tracks) {
-      let chain = this.chains.get(track.id);
-      if (!chain) {
-        chain = buildChain(this.ctx, this.buses, this.buses.out);
-        this.chains.set(track.id, chain);
-      }
-      applyChainParams(chain, track, this.ctx);
+  /** Put every automated parameter where its lane says it is at `step`. */
+  private pinAutomation(step: number, at?: number) {
+    const ctx = this.ctx;
+    const p = this.project;
+    if (!ctx || !p) return;
+    const t = at ?? ctx.currentTime;
+    for (const track of p.tracks) {
+      const chain = this.chains.get(track.id);
+      if (chain && chain.autoKey) autoPin(chain, track, step, t);
     }
-    for (const id of [...this.chains.keys()]) {
-      if (!this.project.tracks.some((t) => t.id === id)) this.chains.delete(id);
+  }
+
+  /**
+   * Start playback from `fromStep`. With `countIn`, one bar of clicks plays
+   * first. Returns the context time at which `fromStep` sounds.
+   */
+  start(fromStep = this.restStep, opts: { countIn?: boolean; hold?: boolean } = {}): number {
+    const ctx = this.ensure();
+    const p = this.project;
+    if (!p) return ctx.currentTime;
+    this.haltTransport();
+    this.stopPreview();
+    this.holdOpen = !!opts.hold;
+    const from = Math.max(0, fromStep);
+    const first = ctx.currentTime + 0.08;
+    let startTime = first;
+    if (opts.countIn && this.clickOut) {
+      const beat = stepDurSec(p.bpm) * STEPS_PER_BEAT;
+      for (let i = 0; i < p.beatsPerBar; i++) click(ctx, this.clickOut, first + i * beat, i === 0);
+      startTime = first + p.beatsPerBar * beat;
     }
+    this.prerollUntil = startTime;
+    this.anchors = [{ time: startTime, step: from }];
+    this.schedStep = from;
+    this.restStep = from;
+    this.playing = true;
+    this.pinAutomation(from);
+    if (startTime > ctx.currentTime + 0.1) this.pinAutomation(from, startTime); // hold through a count-in
+    for (const ev of audioCoveringStep(p, from, true)) this.fireAudio(ev, startTime);
+    this.timer = window.setInterval(this.tick, TICK_MS);
+    this.tick();
+    return startTime;
   }
 
   private tick = () => {
-    if (!this.ctx || !this.project || !this.playing) return;
-    const ahead = 0.14;
-    const stepDur = stepDurSec(this.project.bpm);
-    while (this.nextStepTime < this.ctx.currentTime + ahead) {
-      scheduleStep(this.ctx, this.project, this.nextStep, this.nextStepTime, this.chains, this.buffers);
-      this.nextStep = (this.nextStep + 1) % totalSteps(this.project);
-      this.nextStepTime += stepDur;
+    const ctx = this.ctx;
+    const p = this.project;
+    if (!ctx || !p || !this.playing) return;
+    const horizon = ctx.currentTime + LOOKAHEAD;
+    const sd = stepDurSec(p.bpm);
+    const loop = !this.holdOpen && p.loop.on && p.loop.end > p.loop.start + 0.25 ? p.loop : null;
+    for (let guard = 0; guard < 64; guard++) {
+      const t0 = this.timeOfStep(this.schedStep);
+      if (t0 >= horizon) break;
+      let end = this.schedStep + (horizon - t0) / sd;
+      let wrap = false;
+      if (loop && this.schedStep < loop.end - 1e-6 && end >= loop.end) {
+        end = loop.end;
+        wrap = true;
+      }
+      this.scheduleWindow(p, this.schedStep, end, t0);
+      this.schedStep = end;
+      if (wrap && loop) {
+        const tWrap = this.timeOfStep(loop.end);
+        this.anchors.push({ time: tWrap, step: loop.start });
+        this.schedStep = loop.start;
+        this.pinAutomation(loop.start, tWrap);
+        this.stopSources(tWrap);
+        for (const ev of audioCoveringStep(p, loop.start, true)) this.fireAudio(ev, tWrap);
+      }
     }
-    if (this.onStep) this.onStep(this.positionSteps());
+    if (!this.holdOpen && !loop) {
+      const endStep = Math.max(contentEndStep(p), stepsPerBar(p)) + STEPS_PER_BEAT * 2;
+      if (this.positionSteps() >= endStep) {
+        this.stop();
+        this.restStep = 0;
+        this.onAutoStop?.();
+      }
+    }
   };
 
-  /** Current playhead position in fractional steps (0 when stopped). */
-  positionSteps(): number {
-    if (!this.ctx || !this.project || !this.playing) return 0;
-    const stepDur = stepDurSec(this.project.bpm);
-    const total = totalSteps(this.project);
-    const pos = this.playStartStep + (this.ctx.currentTime - this.playStartedAt) / stepDur;
-    return ((pos % total) + total) % total;
+  private scheduleWindow(p: DawProject, from: number, to: number, t0: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const sd = stepDurSec(p.bpm);
+    const { notes, audio } = collectEvents(p, from, to, true);
+    for (const ev of notes) {
+      const chain = this.chainFor(ev.trackId);
+      const track = p.tracks.find((t) => t.id === ev.trackId);
+      if (!chain || !track) continue;
+      const when = t0 + (ev.step - from) * sd;
+      if (track.kind === "drums") {
+        const drum = drumForPitch(ev.pitch);
+        if (drum) playDrum(ctx, chain, this.kits.get(getKit(track.instrument).id), drum, when, ev.velocity);
+      } else {
+        this.trackVoice(startVoice(ctx, chain.input, getPatch(track.instrument), track.knobs, ev.pitch, when, ev.velocity, ev.length * sd));
+      }
+    }
+    for (const ev of audio) this.fireAudio(ev, t0 + (ev.step - from) * sd);
+    for (const track of p.tracks) {
+      const chain = this.chains.get(track.id);
+      if (chain && chain.autoKey) autoRamp(chain, track, from, to, t0, sd);
+    }
+    if (p.metronome && this.clickOut) {
+      const spb = stepsPerBar(p);
+      for (let beat = Math.ceil(from / STEPS_PER_BEAT - 1e-6); beat * STEPS_PER_BEAT < to - 1e-6; beat++) {
+        const step = beat * STEPS_PER_BEAT;
+        click(ctx, this.clickOut, t0 + (step - from) * sd, step % spb === 0);
+      }
+    }
   }
 
-  start(fromStep = 0) {
-    const ctx = this.ensure();
-    if (!this.project) return;
-    this.stopTransport(false);
-    this.playing = true;
-    const total = totalSteps(this.project);
-    this.nextStep = ((Math.floor(fromStep) % total) + total) % total;
-    this.nextStepTime = ctx.currentTime + 0.06;
-    this.playStartedAt = this.nextStepTime;
-    this.playStartStep = this.nextStep;
-    this.timer = window.setInterval(this.tick, 25);
-    this.tick();
+  private trackVoice(v: Voice) {
+    this.voices.add(v);
+    if (this.voices.size > 160) {
+      const now = this.ctx?.currentTime ?? 0;
+      for (const old of this.voices) if (old.started < now - 12) this.voices.delete(old);
+    }
   }
 
-  private stopTransport(notify = true) {
+  /** The audio a region plays: the AutoPitch version when its track asks for one and it is ready, else the take as recorded. */
+  private bufferFor(p: DawProject, trackId: string, region: AudioRegion, ctx: BaseAudioContext): AudioBuffer | null {
+    const raw = this.buffers.get(region.clipId);
+    if (!raw) return null;
+    const track = p.tracks.find((t) => t.id === trackId);
+    const params = track ? tuneParamsFor(p, track) : null;
+    const tunedKey = params ? `${region.clipId}|${tuneCacheKey(params)}` : "";
+    const tuned = tunedKey ? this.tuned.get(tunedKey) : undefined;
+    const buf = tuned ?? raw;
+    if (!region.reverse) return buf;
+    const revKey = tuned ? tunedKey : region.clipId;
+    let rev = this.reversed.get(revKey);
+    if (!rev) {
+      rev = reverseBuffer(ctx, buf);
+      this.reversed.set(revKey, rev);
+    }
+    return rev;
+  }
+
+  private fireAudio(ev: AudioEvent, when: number) {
+    const ctx = this.ctx;
+    const chain = this.chainFor(ev.trackId);
+    const buf = ctx && this.project ? this.bufferFor(this.project, ev.trackId, ev.region, ctx) : null;
+    if (!ctx || !chain || !buf) return;
+    const active = startAudioRegion(ctx, chain, buf, ev.region, Math.max(when, ctx.currentTime), ev.skipSec);
+    if (!active) return;
+    this.activeSources.add(active);
+    active.src.onended = () => this.activeSources.delete(active);
+  }
+
+  private stopSources(at: number) {
+    for (const a of this.activeSources) {
+      try {
+        a.gain.gain.cancelScheduledValues(at);
+        a.gain.gain.setTargetAtTime(0, at, 0.004);
+        a.src.stop(at + 0.03);
+      } catch {
+        /* already ended */
+      }
+    }
+    this.activeSources.clear();
+  }
+
+  private haltTransport() {
     if (this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
     }
+    const now = this.ctx?.currentTime ?? 0;
+    this.stopSources(now);
+    for (const v of this.voices) v.kill(now);
+    this.voices.clear();
     this.playing = false;
-    if (notify && this.onStep) this.onStep(0);
+    this.prerollUntil = 0;
+    this.anchors = [];
   }
 
+  /** Stop and leave the playhead where it is. */
   stop() {
-    this.stopTransport(true);
+    const pos = this.positionSteps();
+    this.haltTransport();
+    this.restStep = pos;
+    this.holdOpen = false;
+    this.pinAutomation(pos);
   }
 
-  // -- live playing ---------------------------------------------------------
+  // -- live playing --------------------------------------------------------
 
-  playDrumNow(track: DawTrack, drum: DrumId) {
+  /** Play a note on a track right now. Drums fire a pad; keys hold until noteOff. */
+  noteOn(trackId: string, pitch: number, velocity = 0.85) {
     const ctx = this.ensure();
-    this.rebuildChains();
-    const chain = this.chains.get(track.id);
-    if (chain) renderDrum(ctx, chain.input, drum, ctx.currentTime + 0.01, 1);
-  }
-
-  noteOn(track: DawTrack, midi: number) {
-    const ctx = this.ensure();
-    this.rebuildChains();
-    const chain = this.chains.get(track.id);
+    const p = this.project;
+    const track = p?.tracks.find((t) => t.id === trackId);
+    if (!p || !track) return;
+    if (!this.chains.has(trackId)) this.syncGraph(false);
+    const chain = this.chainFor(trackId);
     if (!chain) return;
-    const key = `${track.id}:${midi}`;
-    this.noteOff(track, midi);
-    const voice = renderNote(ctx, chain.input, track, midi, ctx.currentTime + 0.01, 4, 0.9);
-    this.liveVoices.set(key, voice);
+    const when = ctx.currentTime + 0.004;
+    if (track.kind === "drums") {
+      const drum = drumForPitch(pitch);
+      const kit = this.kits.get(getKit(track.instrument).id);
+      if (!kit) {
+        void this.ensureKit(track.instrument).then(() => {
+          const k = this.kits.get(getKit(track.instrument).id);
+          if (drum && this.ctx) playDrum(this.ctx, chain, k, drum, this.ctx.currentTime + 0.004, velocity);
+        });
+        return;
+      }
+      if (drum) playDrum(ctx, chain, kit, drum, when, velocity);
+      return;
+    }
+    if (track.kind !== "keys") return;
+    const key = `${trackId}:${pitch}`;
+    this.liveVoices.get(key)?.kill(when);
+    if (this.liveVoices.size >= 24) {
+      const oldest = this.liveVoices.entries().next().value;
+      if (oldest) {
+        oldest[1].kill(when);
+        this.liveVoices.delete(oldest[0]);
+      }
+    }
+    this.liveVoices.set(key, startVoice(ctx, chain.input, getPatch(track.instrument), track.knobs, pitch, when, velocity, null));
   }
 
-  noteOff(track: DawTrack, midi: number) {
+  noteOff(trackId: string, pitch: number) {
     if (!this.ctx) return;
-    const key = `${track.id}:${midi}`;
+    const key = `${trackId}:${pitch}`;
     const voice = this.liveVoices.get(key);
     if (voice) {
-      voice.stop(this.ctx.currentTime);
+      voice.release(this.ctx.currentTime);
       this.liveVoices.delete(key);
     }
   }
 
+  allNotesOff() {
+    if (!this.ctx) return;
+    for (const v of this.liveVoices.values()) v.release(this.ctx.currentTime);
+    this.liveVoices.clear();
+  }
+
+  // -- preview (loop browser, sound browser) --------------------------------
+
+  /** Audition a pattern through a neutral chain without touching the project. */
+  async preview(kind: "drums" | "keys", instrument: string, notes: { pitch: number; start: number; length: number; velocity: number }[], bpm: number) {
+    const ctx = this.ensure();
+    if (!this.buses || !this.master) return;
+    this.stopPreview();
+    if (!this.previewChain) {
+      this.previewChain = buildChain(ctx, this.buses, this.master.input);
+      const stub: DawTrack = {
+        id: "__preview",
+        kind: "keys",
+        name: "",
+        color: "",
+        volume: 0.74,
+        pan: 0,
+        mute: false,
+        solo: false,
+        fx: { ...defaultFx(), reverbOn: true, reverbAmt: 0.14, reverbType: "plate" },
+        instrument: "",
+        knobs: defaultKnobs(),
+        monitor: false,
+        auto: {},
+        autoLane: "",
+        regions: [],
+      };
+      applyChainParams(this.previewChain, stub, true, bpm, ctx, true);
+    }
+    const chain = this.previewChain;
+    const sd = stepDurSec(bpm);
+    let kit: KitBuffers | undefined;
+    if (kind === "drums") {
+      await this.ensureKit(instrument);
+      kit = this.kits.get(getKit(instrument).id);
+    }
+    const t0 = ctx.currentTime + 0.06;
+    let end = 0;
+    for (const n of notes) {
+      const when = t0 + n.start * sd;
+      end = Math.max(end, n.start + n.length);
+      if (kind === "drums") {
+        const drum = drumForPitch(n.pitch);
+        if (!drum || !kit?.get(drum)) continue;
+        const src = ctx.createBufferSource();
+        src.buffer = kit.get(drum)!;
+        const g = ctx.createGain();
+        g.gain.value = drumGain(n.velocity);
+        src.connect(g);
+        g.connect(chain.input);
+        src.start(when);
+        this.previewSources.push(src);
+      } else {
+        this.previewVoices.push(startVoice(ctx, chain.input, getPatch(instrument), defaultKnobs(), n.pitch, when, n.velocity, n.length * sd));
+      }
+    }
+    this.previewTimer = window.setTimeout(() => {
+      this.previewTimer = null;
+      this.previewVoices = [];
+      this.previewSources = [];
+      this.onPreviewEnd?.();
+    }, (end * sd + 0.3) * 1000);
+  }
+
+  onPreviewEnd: (() => void) | null = null;
+
+  get previewing(): boolean {
+    return this.previewTimer !== null;
+  }
+
+  stopPreview() {
+    if (this.previewTimer !== null) {
+      clearTimeout(this.previewTimer);
+      this.previewTimer = null;
+    }
+    const now = this.ctx?.currentTime ?? 0;
+    for (const v of this.previewVoices) v.kill(now);
+    for (const s of this.previewSources) {
+      try {
+        s.stop(now);
+      } catch {
+        /* already ended */
+      }
+    }
+    this.previewVoices = [];
+    this.previewSources = [];
+  }
+
+  // -- meters --------------------------------------------------------------
+
+  private static peakOf(an: AnalyserNode, scratch: Float32Array<ArrayBuffer>): number {
+    an.getFloatTimeDomainData(scratch);
+    let peak = 0;
+    for (let i = 0; i < scratch.length; i++) {
+      const v = Math.abs(scratch[i]);
+      if (v > peak) peak = v;
+    }
+    return peak;
+  }
+
+  /** Post-fader peak of a track, 0..1+. */
   getLevel(trackId: string): number {
     const chain = this.chains.get(trackId);
-    if (!chain) return 0;
-    const data = new Float32Array(chain.analyser.fftSize);
-    chain.analyser.getFloatTimeDomainData(data);
-    let sum = 0;
-    for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
-    return Math.min(1, Math.sqrt(sum / data.length) * 2.4);
+    return chain ? DawEngine.peakOf(chain.analyser, chain.meter) : 0;
   }
 
-  // -- recording ------------------------------------------------------------
-
-  async startRecording(): Promise<void> {
-    const ctx = this.ensure();
-    void ctx;
-    this.mediaStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
-    this.recordChunks = [];
-    const mime = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"].find((m) => {
-      try {
-        return typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(m);
-      } catch {
-        return false;
-      }
-    });
-    this.recorder = mime ? new MediaRecorder(this.mediaStream, { mimeType: mime }) : new MediaRecorder(this.mediaStream);
-    this.recorder.ondataavailable = (e) => {
-      if (e.data.size > 0) this.recordChunks.push(e.data);
-    };
-    this.recorder.start(120);
-    this.recording = true;
+  /** Master output peaks [left, right], 0..1. */
+  getMasterLevels(): [number, number] {
+    const m = this.master;
+    if (!m) return [0, 0];
+    return [DawEngine.peakOf(m.analysers[0], m.meter), DawEngine.peakOf(m.analysers[1], m.meter)];
   }
 
-  async stopRecording(): Promise<{ blob: Blob; buffer: AudioBuffer; durationSec: number }> {
-    const ctx = this.ensure();
-    const recorder = this.recorder;
-    if (!recorder) throw new Error("Not recording");
-    const done = new Promise<void>((resolve) => {
-      recorder.onstop = () => resolve();
-    });
-    recorder.stop();
-    await done;
-    this.recording = false;
-    this.mediaStream?.getTracks().forEach((t) => t.stop());
-    this.mediaStream = null;
-    this.recorder = null;
-    const blob = new Blob(this.recordChunks, { type: recorder.mimeType || "audio/webm" });
-    const raw = await blob.arrayBuffer();
-    const buffer = await ctx.decodeAudioData(raw.slice(0));
-    return { blob, buffer, durationSec: buffer.duration };
+  /** Mic input peak while the input is open, 0..1. */
+  getInputLevel(): number {
+    return this.inputAnalyser ? DawEngine.peakOf(this.inputAnalyser, this.inputMeter) : 0;
   }
 
-  async loadClipBuffer(clipId: string, blob: Blob): Promise<AudioBuffer> {
+  // -- clips ---------------------------------------------------------------
+
+  async decode(data: ArrayBuffer): Promise<AudioBuffer> {
     const ctx = this.ensure();
-    const raw = await blob.arrayBuffer();
-    const buffer = await ctx.decodeAudioData(raw.slice(0));
-    this.buffers.set(clipId, buffer);
+    return await ctx.decodeAudioData(data.slice(0));
+  }
+
+  async loadClip(clipId: string, blob: Blob): Promise<AudioBuffer> {
+    const buffer = await this.decode(await blob.arrayBuffer());
+    this.setClip(clipId, buffer);
     return buffer;
   }
 
-  // -- export ---------------------------------------------------------------
+  setClip(clipId: string, buffer: AudioBuffer) {
+    this.buffers.set(clipId, buffer);
+    this.reversed.delete(clipId);
+  }
 
-  async exportWav(project: DawProject): Promise<Blob> {
-    const sampleRate = 44100;
-    const dur = loopDurSec(project);
-    const off = new OfflineAudioContext(2, Math.ceil(dur * sampleRate), sampleRate);
-    const masterIn = off.createGain();
-    const comp = off.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.ratio.value = 4;
-    masterIn.connect(comp);
-    comp.connect(off.destination);
-    const buses = buildBuses(off, masterIn);
-    const chains = buildProjectChains(off, buses, project);
-    const stepDur = stepDurSec(project.bpm);
-    const total = totalSteps(project);
-    for (let s = 0; s < total; s++) {
-      scheduleStep(off, project, s, 0.05 + s * stepDur, chains, this.buffers);
+  dropClip(clipId: string) {
+    this.buffers.delete(clipId);
+    for (const map of [this.reversed, this.tuned]) for (const key of [...map.keys()]) if (key === clipId || key.startsWith(`${clipId}|`)) map.delete(key);
+  }
+
+  // -- microphone ----------------------------------------------------------
+
+  get inputOpen(): boolean {
+    return !!this.stream;
+  }
+
+  /** Estimated round-trip latency (output + input) in seconds. */
+  latencyEstimate(): number {
+    const ctx = this.ctx;
+    if (!ctx) return 0;
+    const out = (ctx.baseLatency || 0) + ((ctx as AudioContext & { outputLatency?: number }).outputLatency || 0);
+    let inp = 0;
+    try {
+      const s = this.stream?.getAudioTracks()[0]?.getSettings() as (MediaTrackSettings & { latency?: number }) | undefined;
+      inp = typeof s?.latency === "number" ? s.latency : 0;
+    } catch {
+      /* not reported */
     }
-    const rendered = await off.startRendering();
-    const wav = encodeWav([rendered.getChannelData(0), rendered.getChannelData(1)], sampleRate);
-    return new Blob([wav.buffer as ArrayBuffer], { type: "audio/wav" });
+    return clamp(out + inp, 0, 0.5);
+  }
+
+  /** Ask for the microphone and start metering it. Throws when permission is denied. */
+  async openInput(monitorTrackId: string | null = null): Promise<void> {
+    const ctx = this.ensure();
+    if (this.stream) {
+      this.setMonitor(monitorTrackId);
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't record audio.");
+    this.setAudioSession("play-and-record");
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 1 } },
+    });
+    this.stream = stream;
+    if (ctx.state !== "running") await ctx.resume().catch(() => undefined);
+    const input = ctx.createMediaStreamSource(stream);
+    this.inputNode = input;
+    this.inputAnalyser = ctx.createAnalyser();
+    this.inputAnalyser.fftSize = 512;
+    input.connect(this.inputAnalyser);
+    this.monitorGain = ctx.createGain();
+    this.monitorGain.gain.value = 0;
+    input.connect(this.monitorGain);
+    this.setMonitor(monitorTrackId);
+
+    const sink = ctx.createGain();
+    sink.gain.value = 0;
+    sink.connect(ctx.destination);
+    const onBlock = (frame: number, data: Float32Array) => this.onInputBlock(frame, data);
+    let viaWorklet = false;
+    if (ctx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+      if (!this.workletReady) {
+        this.workletReady = ctx.audioWorklet.addModule("/daw/recorder-worklet.js").then(
+          () => true,
+          () => false,
+        );
+      }
+      if (await this.workletReady) {
+        try {
+          const node = new AudioWorkletNode(ctx, "daw-recorder", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: "explicit" });
+          node.port.onmessage = (e: MessageEvent<{ frame: number; data: Float32Array }>) => onBlock(e.data.frame, e.data.data);
+          input.connect(node);
+          node.connect(sink);
+          this.worklet = node;
+          viaWorklet = true;
+        } catch {
+          viaWorklet = false;
+        }
+      }
+    }
+    if (!viaWorklet) {
+      // Older WebViews: fall back to the (deprecated but universal) script processor.
+      const size = 4096;
+      const proc = ctx.createScriptProcessor(size, 1, 1);
+      proc.onaudioprocess = (e) => {
+        const data = new Float32Array(e.inputBuffer.getChannelData(0));
+        onBlock(Math.round((ctx.currentTime - size / ctx.sampleRate) * ctx.sampleRate), data);
+      };
+      input.connect(proc);
+      proc.connect(sink);
+      this.processor = proc;
+    }
+    this.recordPeakSec = (viaWorklet ? 2048 : 4096) / ctx.sampleRate;
+  }
+
+  /** Route the mic through a track's effects (headphones!) or mute monitoring with null. */
+  setMonitor(trackId: string | null) {
+    const ctx = this.ctx;
+    if (!ctx || !this.monitorGain) return;
+    try {
+      this.monitorGain.disconnect();
+    } catch {
+      /* not connected */
+    }
+    const chain = trackId ? this.chainFor(trackId) : null;
+    if (chain) {
+      this.monitorGain.connect(chain.input);
+      this.monitorGain.gain.setTargetAtTime(1, ctx.currentTime, 0.02);
+    } else {
+      this.monitorGain.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+    }
+  }
+
+  private onInputBlock(frame: number, data: Float32Array) {
+    if (!this.capturing || !this.ctx) return;
+    const sr = this.ctx.sampleRate;
+    const startFrame = Math.round(this.captureFrom * sr);
+    let block = data;
+    if (frame + data.length <= startFrame) return; // still before the punch-in
+    if (frame < startFrame) block = data.subarray(startFrame - frame);
+    this.chunks.push(block);
+    this.chunkFrames += block.length;
+    let lo = 0;
+    let hi = 0;
+    for (let i = 0; i < block.length; i++) {
+      const v = block[i];
+      if (v < lo) lo = v;
+      else if (v > hi) hi = v;
+    }
+    this.recordPeaks.push(lo, hi);
+  }
+
+  /** Begin keeping input from `atTime` (context clock, already latency-compensated by the caller). */
+  beginCapture(atTime: number) {
+    this.chunks = [];
+    this.chunkFrames = 0;
+    this.recordPeaks = [];
+    this.captureFrom = atTime;
+    this.capturing = true;
+  }
+
+  get isCapturing(): boolean {
+    return this.capturing;
+  }
+
+  /** Seconds captured so far. */
+  capturedSec(): number {
+    return this.ctx ? this.chunkFrames / this.ctx.sampleRate : 0;
+  }
+
+  /** Stop capturing and return the take (null when nothing was recorded). */
+  endCapture(): RecordedTake | null {
+    const ctx = this.ctx;
+    this.capturing = false;
+    if (!ctx || this.chunkFrames < ctx.sampleRate * 0.05) {
+      this.chunks = [];
+      this.chunkFrames = 0;
+      return null;
+    }
+    const buffer = ctx.createBuffer(1, this.chunkFrames, ctx.sampleRate);
+    const out = buffer.getChannelData(0);
+    let off = 0;
+    for (const c of this.chunks) {
+      out.set(c, off);
+      off += c.length;
+    }
+    this.chunks = [];
+    this.chunkFrames = 0;
+    // 3 ms edge fades so a take never starts or ends on a click
+    const fade = Math.min(out.length >> 1, Math.floor(ctx.sampleRate * 0.003));
+    for (let i = 0; i < fade; i++) {
+      const g = i / fade;
+      out[i] *= g;
+      out[out.length - 1 - i] *= g;
+    }
+    const wav = new Blob([encodeWav([out], ctx.sampleRate, 16).buffer as ArrayBuffer], { type: "audio/wav" });
+    return { buffer, wav, durationSec: buffer.duration };
+  }
+
+  /** Release the microphone. */
+  closeInput() {
+    this.capturing = false;
+    try {
+      this.worklet?.port.postMessage("stop");
+      this.worklet?.disconnect();
+      this.processor?.disconnect();
+      this.inputNode?.disconnect();
+      this.monitorGain?.disconnect();
+    } catch {
+      /* already torn down */
+    }
+    if (this.processor) this.processor.onaudioprocess = null;
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    this.inputNode = null;
+    this.worklet = null;
+    this.processor = null;
+    this.monitorGain = null;
+    this.inputAnalyser = null;
+    this.setAudioSession("playback");
+  }
+
+  // -- export --------------------------------------------------------------
+
+  /** Render the song (or one track) offline through the same graph as live playback. */
+  // -- AutoPitch ------------------------------------------------------------
+
+  /** Every (take, tuning) the project wants right now. */
+  private tuneWanted(p: DawProject): Map<string, { clipId: string; params: TuneParams; trackId: string }> {
+    const wanted = new Map<string, { clipId: string; params: TuneParams; trackId: string }>();
+    for (const track of p.tracks) {
+      const params = tuneParamsFor(p, track);
+      if (!params) continue;
+      const key = tuneCacheKey(params);
+      for (const r of track.regions) {
+        if (r.type !== "audio" || !this.buffers.has(r.clipId)) continue;
+        wanted.set(`${r.clipId}|${key}`, { clipId: r.clipId, params, trackId: track.id });
+      }
+    }
+    return wanted;
+  }
+
+  /**
+   * Tune every take whose track has AutoPitch on (and that isn't tuned with
+   * these settings yet). Work runs one take at a time in short slices so the
+   * studio stays responsive; takes play as recorded until their tuned
+   * version is ready. Resolves when everything wanted is tuned.
+   */
+  async ensureTuned(p: DawProject | null = this.project): Promise<void> {
+    if (!p) return;
+    const wanted = this.tuneWanted(p);
+    for (const [key, job] of this.tuneJobs) if (!wanted.has(key)) job.signal.aborted = true;
+    const waits: Promise<void>[] = [];
+    for (const [key, w] of wanted) {
+      if (this.tuned.has(key)) continue;
+      waits.push((this.tuneJobs.get(key) ?? this.startTune(key, w.clipId, w.params)).done);
+    }
+    // keep a few results nobody wants right now (switching a style back is instant), drop the rest
+    const spare = [...this.tuned.keys()].filter((k) => !wanted.has(k));
+    for (const k of spare.slice(0, Math.max(0, spare.length - 4))) {
+      this.tuned.delete(k);
+      this.reversed.delete(k);
+    }
+    if (waits.length) await Promise.all(waits);
+  }
+
+  private startTune(key: string, clipId: string, params: TuneParams): TuneJob {
+    const job: TuneJob = { signal: { aborted: false }, progress: 0, done: Promise.resolve() };
+    const run = async () => {
+      const raw = this.buffers.get(clipId);
+      if (job.signal.aborted || !raw) return;
+      const channels = Array.from({ length: raw.numberOfChannels }, (_, c) => raw.getChannelData(c));
+      let last = performance.now();
+      const res = await autoTune(channels, raw.sampleRate, params, {
+        signal: job.signal,
+        onProgress: (f) => {
+          job.progress = f;
+        },
+        tick: async () => {
+          if (performance.now() - last < 14) return;
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          last = performance.now();
+          this.onTuneChange?.();
+        },
+      });
+      if (!res || job.signal.aborted) return;
+      const buf = new AudioBuffer({ length: raw.length, numberOfChannels: raw.numberOfChannels, sampleRate: raw.sampleRate });
+      res.channels.forEach((data, c) => buf.copyToChannel(data as Float32Array<ArrayBuffer>, c));
+      this.tuned.set(key, buf);
+      this.reversed.delete(key);
+    };
+    job.done = this.tuneQueue = this.tuneQueue
+      .then(run)
+      .catch(() => undefined)
+      .then(() => {
+        if (this.tuneJobs.get(key) === job) this.tuneJobs.delete(key);
+        this.onTuneChange?.();
+      });
+    this.tuneJobs.set(key, job);
+    this.onTuneChange?.();
+    return job;
+  }
+
+  /** For the "Tuning…" line on a track: is anything still being tuned for it, and how far along. */
+  tuneState(trackId: string): { on: boolean; busy: boolean; progress: number; ready: number; total: number } {
+    const p = this.project;
+    const state = { on: false, busy: false, progress: 0, ready: 0, total: 0 };
+    if (!p) return state;
+    for (const [key, w] of this.tuneWanted(p)) {
+      if (w.trackId !== trackId) continue;
+      state.on = true;
+      state.total += 1;
+      if (this.tuned.has(key)) {
+        state.ready += 1;
+        continue;
+      }
+      state.busy = true;
+      state.progress = Math.max(state.progress, this.tuneJobs.get(key)?.progress ?? 0);
+    }
+    return state;
+  }
+
+  async render(project: DawProject, opts: RenderOptions = {}): Promise<AudioBuffer> {
+    const sampleRate = opts.sampleRate ?? 44100;
+    let p = project;
+    if (opts.soloTrackId) {
+      p = { ...project, tracks: project.tracks.map((t) => ({ ...t, mute: false, solo: t.id === opts.soloTrackId })) };
+    }
+    const from = Math.max(0, opts.fromStep ?? 0);
+    const to = Math.max(from + 1, opts.toStep ?? Math.max(contentEndStep(p), stepsPerBar(p)));
+    await this.ensureTuned(p); // an export never goes out half tuned
+    const tail = opts.tailSec ?? 2.5;
+    const lead = 0.02;
+    const dur = lead + stepsToSec(to - from, p.bpm) + tail;
+    const off = new OfflineAudioContext(2, Math.ceil(dur * sampleRate), sampleRate);
+    const master = buildMaster(off, off.destination);
+    applyMaster(master, getMasterPreset(opts.raw ? "raw" : p.master.preset), p.master.volume, off, true);
+    const buses = buildBuses(off, master.input);
+    const chains = new Map<string, TrackChain>();
+    const kits = new Map<string, KitBuffers>();
+    for (const track of p.tracks) {
+      if (!trackAudible(p.tracks, track)) continue;
+      const chain = buildChain(off, buses, master.input);
+      applyChainParams(chain, track, true, p.bpm, off, true);
+      chains.set(track.id, chain);
+      if (track.kind === "drums") {
+        const id = getKit(track.instrument).id;
+        if (!kits.has(id)) kits.set(id, await loadKit(id, sampleRate));
+      }
+    }
+    const sd = stepDurSec(p.bpm);
+    const timeOf = (step: number) => lead + (step - from) * sd;
+    const { notes, audio } = collectEvents(p, from, to);
+    for (const ev of notes) {
+      const chain = chains.get(ev.trackId);
+      const track = p.tracks.find((t) => t.id === ev.trackId);
+      if (!chain || !track) continue;
+      if (track.kind === "drums") {
+        const drum = drumForPitch(ev.pitch);
+        if (drum) playDrum(off, chain, kits.get(getKit(track.instrument).id), drum, timeOf(ev.step), ev.velocity);
+      } else {
+        startVoice(off, chain.input, getPatch(track.instrument), track.knobs, ev.pitch, timeOf(ev.step), ev.velocity, ev.length * sd);
+      }
+    }
+    for (const track of p.tracks) {
+      const chain = chains.get(track.id);
+      if (!chain || !autoKeyOf(track)) continue;
+      autoPin(chain, track, from, 0);
+      autoRamp(chain, track, from, to, lead, sd, 0.5);
+    }
+    const fire = (ev: AudioEvent) => {
+      const chain = chains.get(ev.trackId);
+      const buf = this.bufferFor(p, ev.trackId, ev.region, off);
+      if (!chain || !buf) return;
+      // regions that run past the export range are cut where the range ends
+      const maxSrc = (stepsToSec(to - ev.step, p.bpm) + ev.skipSec) * transposeRate(ev.region.transpose);
+      const region = ev.region.dur > maxSrc ? { ...ev.region, dur: Math.max(0.01, maxSrc), fadeOut: 0.01 } : ev.region;
+      startAudioRegion(off, chain, buf, region, timeOf(ev.step), ev.skipSec);
+    };
+    for (const ev of audioCoveringStep(p, from)) fire(ev);
+    for (const ev of audio) fire(ev);
+    return await off.startRendering();
+  }
+
+  /** Tear everything down (leaving the studio). */
+  dispose() {
+    this.haltTransport();
+    this.stopPreview();
+    this.allNotesOff();
+    this.closeInput();
+    for (const job of this.tuneJobs.values()) job.signal.aborted = true;
   }
 }
