@@ -10,6 +10,7 @@ const SHORTCUTS: { keys: string; action: string }[] = [
   { keys: "Shift + Enter", action: "New line in the composer" },
   { keys: "Ctrl / ⌘ + B", action: "Bold the selected composer text" },
   { keys: "Ctrl / ⌘ + U", action: "Underline the selected composer text" },
+  { keys: "Alt + M · ⌃M on a Mac", action: "Start or stop voice typing in the open chat" },
   { keys: "↑ (empty composer)", action: "Edit your last message" },
   { keys: "Esc", action: "Cancel an edit or reply, close dialogs" },
   { keys: "Type @", action: "Mention someone — pick from the autocomplete list" },

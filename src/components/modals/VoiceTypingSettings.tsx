@@ -128,7 +128,7 @@ export default function VoiceTypingSettings() {
 
       <Toggle
         label="Spoken punctuation"
-        hint="Say “comma”, “question mark” or “new line” to type them, and start each sentence with a capital letter. Works in English, Hungarian, German, Spanish, French and Italian."
+        hint="Say “comma”, “question mark” or “new line” to type them, and start each sentence with a capital letter. Works in English, Hungarian, German, Spanish, French, Italian, Portuguese, Dutch and Polish."
         checked={punctuation}
         onChange={(v) => setPref("voicePunctuation", v)}
       />

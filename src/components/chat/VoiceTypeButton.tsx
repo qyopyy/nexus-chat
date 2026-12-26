@@ -17,13 +17,16 @@ import {
   recognitionBlockedMessage,
   spokenPunctuation,
   voiceErrorMessage,
+  appleKeyboard,
+  dictationShortcutLabel,
+  isDictationShortcut,
   voiceLangName,
   voiceLangShort,
   voiceLoopMessage,
   type DictationEngine,
 } from "@/lib/voiceTyping";
+import { CHAT_LANG_KEY, CHAT_TRANSLATE_KEY, VOICE_CHAT_EVENT, readChatMap, rememberChat } from "@/lib/speechChat";
 import {
-  chatMemoryPut,
   chooseSpeechLang,
   langReasonText,
   nextSpeechLang,
@@ -71,25 +74,8 @@ import { cn } from "@/lib/utils";
  * Chat says why — never a dead button.
  */
 
-const CHAT_LANG_KEY = "nexus.voice.chatLang.v1";
-const CHAT_TRANSLATE_KEY = "nexus.voice.chatTranslate.v1";
-
-function readMap(key: string): Record<string, string> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(key) ?? "{}") as unknown;
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, string>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function remember(key: string, chatId: string, value: string | null): void {
-  try {
-    localStorage.setItem(key, JSON.stringify(chatMemoryPut(readMap(key), chatId, value)));
-  } catch {
-    /* device-local nicety only */
-  }
-}
+/** How long the mic must be held before it turns into push-to-talk. */
+const HOLD_MS = 350;
 
 function problemMessage(p: SpeechProblem): string | null {
   switch (p.kind) {
@@ -140,6 +126,7 @@ export default function VoiceTypeButton({
   onFinal,
   onUndo,
   stopSignal = 0,
+  hotkey = false,
 }: {
   /** The chat this composer belongs to: the language and translation choices are remembered per chat. */
   conversationId: string;
@@ -151,6 +138,8 @@ export default function VoiceTypeButton({
   onUndo?: () => boolean;
   /** Bump this (on send) to end the session and drop whatever was still in flight. */
   stopSignal?: number;
+  /** Let the keyboard shortcut (Alt+M; Control+M on an Apple keyboard) start and stop dictation here. Only one button on screen should own it. */
+  hotkey?: boolean;
 }) {
   const enabled = usePrefs((s) => s.voiceTyping);
   const langPref = usePrefs((s) => s.voiceLang);
@@ -169,6 +158,11 @@ export default function VoiceTypeButton({
   const [translateTo, setTranslateTo] = useState<string | null>(null);
   const [busy, setBusy] = useState(0);
   const [typed, setTyped] = useState(false);
+  /** The language last picked by hand in this chat, for the badge on the idle mic. */
+  const [chatLang, setChatLang] = useState<string | null>(null);
+  /** True while the mic is held down as push-to-talk. */
+  const [holding, setHolding] = useState(false);
+  const holdRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; held: boolean; skipClick: boolean }>({ timer: null, held: false, skipClick: false });
 
   const sessionRef = useRef<DictationSession | null>(null);
   const onFinalRef = useRef(onFinal);
@@ -197,9 +191,17 @@ export default function VoiceTypeButton({
     };
   }, [engine]);
 
+  // This chat's own choices: what it types in, and the language picked here by
+  // hand. Read on opening the chat and again whenever either is changed.
   useEffect(() => {
-    const saved = readMap(CHAT_TRANSLATE_KEY)[conversationId];
-    setTranslateTo(isTranslateTarget(saved) ? saved : null);
+    const read = () => {
+      const saved = readChatMap(CHAT_TRANSLATE_KEY)[conversationId];
+      setTranslateTo(isTranslateTarget(saved) ? saved : null);
+      setChatLang(speechLangByTag(readChatMap(CHAT_LANG_KEY)[conversationId])?.tag ?? null);
+    };
+    read();
+    window.addEventListener(VOICE_CHAT_EVENT, read);
+    return () => window.removeEventListener(VOICE_CHAT_EVENT, read);
   }, [conversationId]);
 
   const available = useMemo(() => supportedSpeechLangs(supported), [supported]);
@@ -304,7 +306,7 @@ export default function VoiceTypeButton({
       s.stop();
       return;
     }
-    const saved = readMap(CHAT_LANG_KEY)[conversationId] ?? null;
+    const saved = readChatMap(CHAT_LANG_KEY)[conversationId] ?? null;
     let next = decide(saved && usable(saved) ? saved : null);
     if (!usable(next.tag)) next = { tag: myLangs[0], reason: "device" };
     setChoice(next);
@@ -321,7 +323,7 @@ export default function VoiceTypeButton({
     setQuery("");
     if (tag === choice.tag) return;
     if (pref === "auto") {
-      remember(CHAT_LANG_KEY, conversationId, tag);
+      rememberChat(CHAT_LANG_KEY, conversationId, tag);
       setChoice({ tag, reason: "chat-choice" });
     } else {
       setOneOff(tag !== pref);
@@ -331,7 +333,7 @@ export default function VoiceTypeButton({
   };
 
   const backToAuto = () => {
-    remember(CHAT_LANG_KEY, conversationId, null);
+    rememberChat(CHAT_LANG_KEY, conversationId, null);
     const next = decide(null);
     setPanel(null);
     setQuery("");
@@ -343,13 +345,81 @@ export default function VoiceTypeButton({
     setPanel(null);
     setQuery("");
     setTranslateTo(code);
-    remember(CHAT_TRANSLATE_KEY, conversationId, code);
+    rememberChat(CHAT_TRANSLATE_KEY, conversationId, code);
   };
 
   const undo = () => {
     if (onUndo?.()) setTyped(false);
     else toast("The message box has changed since, so there is nothing to take back.", "info");
   };
+
+  const toggleRef = useRef(toggle);
+  toggleRef.current = toggle;
+
+  // Push-to-talk: keep the mic held and it listens until you let go. A short
+  // tap still switches dictation on and off as before.
+  const holdDown = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const h = holdRef.current;
+    h.held = false;
+    h.skipClick = false;
+    if (h.timer) clearTimeout(h.timer);
+    h.timer = null;
+    if (sessionRef.current?.active || state !== "idle") return;
+    h.timer = setTimeout(() => {
+      h.timer = null;
+      h.held = true;
+      setHolding(true);
+      void toggleRef.current();
+    }, HOLD_MS);
+  };
+  const holdUp = () => {
+    const h = holdRef.current;
+    if (h.timer) clearTimeout(h.timer);
+    h.timer = null;
+    if (!h.held) return;
+    h.held = false;
+    // The click that ends this press must not start dictation again. No click follows when the
+    // finger slid off the button first, so the guard also lapses by itself.
+    h.skipClick = true;
+    setTimeout(() => {
+      h.skipClick = false;
+    }, 400);
+    setHolding(false);
+    setPanel(null);
+    sessionRef.current?.stop();
+  };
+  const press = () => {
+    if (holdRef.current.skipClick) {
+      holdRef.current.skipClick = false;
+      return;
+    }
+    void toggle();
+  };
+
+  // Dictation without reaching for the mouse: Alt+M, or Control+M on an Apple keyboard.
+  const apple = useMemo(() => typeof navigator !== "undefined" && appleKeyboard(navigator.platform, navigator.userAgent), []);
+  const micRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (!hotkey || !enabled || engine === "none") return;
+    const onKey = (e: KeyboardEvent) => {
+      const altGraph = typeof e.getModifierState === "function" && e.getModifierState("AltGraph");
+      if (!isDictationShortcut({ code: e.code, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, repeat: e.repeat, altGraph }, apple)) return;
+      // Only where the mic itself could be tapped: not while a sheet or a dialog covers the chat,
+      // so the microphone never opens behind something else.
+      const mic = micRef.current;
+      if (!mic) return;
+      const box = mic.getBoundingClientRect();
+      const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      if (!top || !mic.contains(top)) return;
+      // The keys are spent here: players that listen for a plain M must not also mute.
+      e.preventDefault();
+      e.stopPropagation();
+      void toggleRef.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [hotkey, enabled, engine, apple]);
 
   // Send ends the session and drops what was still in flight: after Send the box stays empty.
   const firstSignal = useRef(stopSignal);
@@ -380,6 +450,7 @@ export default function VoiceTypeButton({
   useEffect(
     () => () => {
       epochRef.current++;
+      if (holdRef.current.timer) clearTimeout(holdRef.current.timer);
       sessionRef.current?.cancel();
       sessionRef.current = null;
     },
@@ -404,6 +475,12 @@ export default function VoiceTypeButton({
   const targets = translationLangs().filter((l) => l.code !== spokenCode && matches(l));
   const myCodes = myLangs.map(speechCode);
   targets.sort((a, b) => Number(myCodes.includes(b.code)) - Number(myCodes.includes(a.code)) || a.en.localeCompare(b.en));
+
+  // What this chat will do before the mic is even tapped: the language picked
+  // here by hand, and the language it types in when that is not what is spoken.
+  const badgeLang = pref === "auto" && chatLang && usable(chatLang) ? voiceLangShort(chatLang) : "";
+  const badge = translateTo ? `${badgeLang}→${translateTo.toUpperCase()}` : badgeLang;
+  const badgeLabel = translateTo ? `types in ${speechCodeNative(translateTo)}` : badgeLang ? `listens in ${voiceLangName(chatLang ?? "")}` : "";
 
   const chip = "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-white/10 px-2.5 text-xs font-semibold transition hover:bg-white/20";
   const row = "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition hover:bg-white/10";
@@ -470,7 +547,7 @@ export default function VoiceTypeButton({
                 </button>
               </div>
               <p className="mt-2 text-[11px] leading-snug text-sub/80" data-voice-reason="">
-                {reason} Nothing is sent until you tap Send.
+                {holding ? "Let go to stop." : reason} Nothing is sent until you tap Send.
               </p>
             </>
           )}
@@ -545,20 +622,32 @@ export default function VoiceTypeButton({
         </div>
       )}
       <button
+        ref={micRef}
         type="button"
-        onClick={toggle}
+        onClick={press}
+        onPointerDown={holdDown}
+        onPointerUp={holdUp}
+        onPointerLeave={holdUp}
+        onPointerCancel={holdUp}
+        onContextMenu={(e) => e.preventDefault()}
         aria-pressed={listening}
         aria-busy={state === "starting"}
-        aria-label={listening ? "Stop voice typing" : "Voice typing — speak and it types into the message box"}
-        title={listening ? "Stop voice typing" : "Voice typing (speech to text)"}
+        aria-label={listening ? "Stop voice typing" : `Voice typing — speak and it types into the message box${badge ? ` (${badgeLabel})` : ""}. Hold to talk.`}
+        title={listening ? "Stop voice typing" : `Voice typing: tap, or hold to talk${hotkey ? ` (${dictationShortcutLabel(apple)})` : ""}`}
         data-voice-button={state}
+        style={{ WebkitTouchCallout: "none" }}
         className={cn(
-          "grid size-11 place-items-center rounded-full transition active:scale-90",
+          "relative grid size-11 touch-none place-items-center rounded-full transition select-none active:scale-90",
           state === "listening" ? "animate-pulse bg-dnd text-white" : "bg-side text-sub hover:text-accent",
           state === "starting" && "animate-pulse opacity-70",
         )}
       >
         <AudioLines className="size-[22px]" />
+        {badge && !listening && (
+          <span className="pointer-events-none absolute -top-1 -right-1 rounded-full bg-accent px-1 text-[9px] leading-[14px] font-black tracking-wide text-white ring-2 ring-chat" data-voice-badge="">
+            {badge}
+          </span>
+        )}
       </button>
     </div>
   );

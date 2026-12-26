@@ -75,6 +75,32 @@ export function deviceSpeechLang(pref: VoiceLangPref, locale: string | null | un
   return clean !== VOICE_LANG_AUTO ? clean : locale || "en-US";
 }
 
+/* ── The dictation shortcut ───────────────────────────────────────────── */
+
+/** True on Apple keyboards (Mac, iPad, iPhone), where Option plus a letter types a character. */
+export function appleKeyboard(platform: string | null | undefined, userAgent: string | null | undefined): boolean {
+  return /Mac|iPhone|iPad|iPod/i.test(platform ?? "") || /Macintosh|Mac OS X/i.test(userAgent ?? "");
+}
+
+export type ShortcutKey = { code: string; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; repeat?: boolean; altGraph?: boolean };
+
+/**
+ * Whether a key press is the dictation shortcut: Alt+M on Windows and
+ * Linux, Control+M on Apple keyboards. Option+M is not used there because
+ * it types a character (µ on a US keyboard, < on a Hungarian one). AltGr
+ * never counts either: Windows reports it as Ctrl+Alt, and AltGr+M is how
+ * < is typed on a Hungarian keyboard.
+ */
+export function isDictationShortcut(e: ShortcutKey, apple: boolean): boolean {
+  if (e.code !== "KeyM" || e.metaKey || e.shiftKey || e.repeat || e.altGraph) return false;
+  return apple ? e.ctrlKey && !e.altKey : e.altKey && !e.ctrlKey;
+}
+
+/** The shortcut as it is written for the person. */
+export function dictationShortcutLabel(apple: boolean): string {
+  return apple ? "Control+M" : "Alt+M";
+}
+
 /** Short label for the listening panel's language chip. */
 export function voiceLangShort(lang: VoiceLang): string {
   return speechLangByTag(lang)?.short ?? String(lang ?? "").slice(0, 2).toUpperCase();
@@ -210,6 +236,38 @@ const SPOKEN: Record<string, Spoken[]> = {
     { say: "deux points", type: ":" },
     { say: "virgule", type: "," },
     { say: "point", type: ".", endOnly: true },
+  ],
+  pt: [
+    { say: "novo parágrafo", type: "\n\n" },
+    { say: "nova linha", type: "\n" },
+    { say: "ponto de interrogação", type: "?" },
+    { say: "ponto de exclamação", type: "!" },
+    { say: "ponto e vírgula", type: ";" },
+    { say: "dois pontos", type: ":" },
+    { say: "ponto final", type: "." },
+    { say: "vírgula", type: "," },
+    { say: "ponto", type: ".", endOnly: true },
+  ],
+  nl: [
+    { say: "nieuwe alinea", type: "\n\n" },
+    { say: "nieuwe regel", type: "\n" },
+    { say: "vraagteken", type: "?" },
+    { say: "uitroepteken", type: "!" },
+    { say: "puntkomma", type: ";" },
+    { say: "dubbele punt", type: ":" },
+    { say: "komma", type: "," },
+    { say: "punt", type: ".", endOnly: true },
+  ],
+  pl: [
+    { say: "nowy akapit", type: "\n\n" },
+    { say: "nowa linia", type: "\n" },
+    { say: "nowy wiersz", type: "\n" },
+    { say: "znak zapytania", type: "?" },
+    { say: "wykrzyknik", type: "!" },
+    { say: "średnik", type: ";" },
+    { say: "dwukropek", type: ":" },
+    { say: "przecinek", type: "," },
+    { say: "kropka", type: ".", endOnly: true },
   ],
   it: [
     { say: "nuovo paragrafo", type: "\n\n" },

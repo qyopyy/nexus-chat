@@ -6,7 +6,7 @@ import { openMicrophone, micErrorInfo, currentMicBlocker, classifyMicKind } from
 import { cn } from "@/lib/utils";
 import { clock, downsamplePeaks, elapsedMs, levelFromBytes, voiceName } from "@/lib/voiceWave";
 import { speechRecognitionSupported, startLiveTranscript } from "@/lib/voiceTranscript";
-import { deviceSpeechLang } from "@/lib/voiceTyping";
+import { chatSpeechLang } from "@/lib/speechChat";
 import { usePrefs } from "@/lib/prefs";
 
 const BARS = 44;
@@ -47,7 +47,10 @@ export default function VoiceRecorder({
   maxSec,
   onDone,
   onError,
+  chatId,
 }: {
+  /** The chat the note is recorded in: its live transcript uses that chat's dictation language. */
+  chatId?: string;
   ctx: AudioContext;
   studio: boolean;
   badge: "" | "HD" | "Studio";
@@ -145,8 +148,9 @@ export default function VoiceRecorder({
         // runs alongside the recording where the browser offers it; the
         // final text rides along with the sent file. Fail-soft by design.
         if (speechRecognitionSupported()) {
-          // A dictation language fixed in Settings → Chat is used here too; Auto keeps the device language.
-          liveTx.current = startLiveTranscript(deviceSpeechLang(usePrefs.getState().voiceLang, navigator.language));
+          // The transcript listens in the language dictation uses in this chat: one fixed in
+          // Settings → Chat, else the one last picked in this chat's listening panel, else the device's.
+          liveTx.current = startLiveTranscript(chatSpeechLang(usePrefs.getState().voiceLang, chatId, navigator.language));
           setCcOn(true);
         }
         loose = null; // the session owns the stream now; release() stops it

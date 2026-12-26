@@ -10,12 +10,16 @@
  * the API show an honest "not supported" note when toggled.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { create } from "zustand";
 import { toast } from "@/store/app";
 import { cn } from "@/lib/utils";
-import { deviceSpeechLang } from "@/lib/voiceTyping";
+import { deviceSpeechLang, voiceLangName, voiceLangShort } from "@/lib/voiceTyping";
 import { usePrefs } from "@/lib/prefs";
+import { useLang } from "@/lib/i18n/store";
+import { matchSpeechLang, nextSpeechLang, resolveMyLangs, speechLangByTag } from "@/lib/speechLangs";
+
+const CAPTION_LANG_KEY = "nexus.call.captionsLang";
 
 type CaptionState = { enabled: boolean; supported: boolean | null; setEnabled: (v: boolean) => void; setSupported: (v: boolean) => void };
 
@@ -50,7 +54,7 @@ type Recognition = {
   stop: () => void;
   onresult: ((e: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e?: { error?: string }) => void) | null;
 };
 
 function recognitionCtor(): (new () => Recognition) | null {
@@ -64,7 +68,33 @@ export function LiveCaptionsOverlay() {
   const setSupported = useCaptions((s) => s.setSupported);
   const [line, setLine] = useState("");
   const recRef = useRef<Recognition | null>(null);
-  const aliveRef = useRef(false);
+  // 1.101.0: captions can be switched between your languages during a call.
+  // Recognition cannot tell which one is being spoken, so the chip on the
+  // caption walks through them; the choice is kept on this device.
+  const voicePref = usePrefs((s) => s.voiceLang);
+  const chosen = usePrefs((s) => s.voiceLangs);
+  const appLang = useLang((s) => s.lang);
+  const [picked, setPicked] = useState<string | null>(() => {
+    try {
+      return speechLangByTag(localStorage.getItem(CAPTION_LANG_KEY))?.tag ?? null;
+    } catch {
+      return null;
+    }
+  });
+  const device = typeof navigator === "undefined" ? "en-US" : navigator.language || "en-US";
+  const lang = picked ?? deviceSpeechLang(voicePref, device);
+  const mine = useMemo(() => resolveMyLangs(chosen, typeof navigator === "undefined" ? [] : (navigator.languages ?? []), appLang), [chosen, appLang]);
+  const next = nextSpeechLang(matchSpeechLang(lang)?.tag ?? lang, mine);
+  const cycle = () => {
+    if (!next) return;
+    setPicked(next);
+    setLine("");
+    try {
+      localStorage.setItem(CAPTION_LANG_KEY, next);
+    } catch {
+      /* this call only */
+    }
+  };
 
   useEffect(() => {
     if (!enabled) return;
@@ -74,14 +104,15 @@ export function LiveCaptionsOverlay() {
       toast("Live captions aren't supported in this browser", "error");
       return;
     }
-    aliveRef.current = true;
+    // Each run owns its recognizer. One that has been replaced (captions turned off, or
+    // another language picked) must never start again, so this flag is not shared.
+    let alive = true;
     let rec: Recognition | null = null;
     try {
       rec = new Ctor();
       rec.continuous = true;
       rec.interimResults = true;
-      // A dictation language fixed in Settings → Chat is used here too; Auto keeps the device language.
-      rec.lang = deviceSpeechLang(usePrefs.getState().voiceLang, navigator.language);
+      rec.lang = lang;
       rec.onresult = (e) => {
         let text = "";
         for (let i = e.resultIndex; i < e.results.length; i++) text += e.results[i][0]?.transcript ?? "";
@@ -89,7 +120,7 @@ export function LiveCaptionsOverlay() {
       };
       rec.onend = () => {
         // Chrome stops recognition periodically — restart while enabled.
-        if (aliveRef.current) {
+        if (alive) {
           try {
             rec?.start();
           } catch {
@@ -97,7 +128,12 @@ export function LiveCaptionsOverlay() {
           }
         }
       };
-      rec.onerror = () => {
+      rec.onerror = (e) => {
+        // A language this device cannot recognise would otherwise fail and restart without end.
+        if (e?.error === "language-not-supported" && alive) {
+          alive = false;
+          toast(`Captions aren't available in ${voiceLangName(lang)} on this device`, "error");
+        }
         /* permission/quiet errors just pause captions */
       };
       recRef.current = rec;
@@ -106,7 +142,7 @@ export function LiveCaptionsOverlay() {
       setSupported(false);
     }
     return () => {
-      aliveRef.current = false;
+      alive = false;
       try {
         rec?.stop();
       } catch {
@@ -115,14 +151,26 @@ export function LiveCaptionsOverlay() {
       recRef.current = null;
       setLine("");
     };
-  }, [enabled, setSupported]);
+  }, [enabled, setSupported, lang]);
 
-  if (!enabled || !line) return null;
+  if (!enabled) return null;
+  // With several languages the chip stays up between captions, so the language can be changed when nothing is being understood.
+  if (!line && !next) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-28 z-40 flex justify-center px-4" aria-live="polite">
-      <p className={cn("max-w-xl rounded-2xl bg-black/75 px-4 py-2 text-center text-sm font-semibold text-white shadow-xl ring-1 ring-white/15 backdrop-blur")}>
-        <span className="mr-2 rounded-full bg-white/15 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-white/70 uppercase">CC beta · you</span>
-        {line}
+    <div className="pointer-events-none fixed inset-x-0 bottom-28 z-40 flex justify-center px-4">
+      <p className={cn("max-w-xl rounded-2xl bg-black/75 text-center text-sm font-semibold text-white shadow-xl ring-1 ring-white/15 backdrop-blur", line ? "px-4 py-2" : "px-2 py-1.5")} data-captions="">
+        <button
+          type="button"
+          onClick={cycle}
+          disabled={!next}
+          className={cn("pointer-events-auto rounded-full bg-white/15 px-1.5 py-0.5 text-[9px] font-black tracking-wider text-white/80 uppercase transition enabled:hover:bg-white/25", line && "mr-2")}
+          aria-label={next ? `Captions are in ${voiceLangName(lang)}. Switch to ${voiceLangName(next)}` : `Captions are in ${voiceLangName(lang)}`}
+          title={next ? `Switch captions to ${voiceLangName(next)}` : undefined}
+          data-captions-lang={lang}
+        >
+          CC beta · you · {voiceLangShort(lang)}
+        </button>
+        <span aria-live="polite">{line}</span>
       </p>
     </div>
   );

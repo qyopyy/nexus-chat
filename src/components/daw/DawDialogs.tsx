@@ -4,10 +4,11 @@
 // share / publish, keyboard shortcuts and the studio menu.
 
 import { useRef, useState } from "react";
-import { Check, Copy, Download, Drum, FileAudio, Guitar, Keyboard, Layers, LogOut, MicVocal, Music, Package, Piano, Send, Settings, Share2, Users, X } from "lucide-react";
+import { Check, Copy, Download, Drum, FileAudio, FileMusic, Guitar, Keyboard, Layers, LogOut, MicVocal, Music, Package, Piano, Send, Settings, Share2, Users, X } from "lucide-react";
 import { MAX_BARS, MIN_BARS, MIN_BPM, MAX_BPM, NOTE_NAMES, SCALES, SCALE_IDS, type ScaleId, clampBpm, contentEndStep, encodeWav, projectClipIds, stepsPerBar } from "@/lib/daw";
 import { type ExportFormat, type ExportRange, BUNDLE_EXT, FORMAT_INFO, buildBundle, encodeAudio, exportRange, safeFileName, zipStore } from "@/lib/dawExport";
-import { MASTER_PRESETS, getMasterPreset, kitName, patchName } from "@/lib/dawSounds";
+import { MASTER_PRESETS, getMasterPreset, getPatch, kitName, patchName } from "@/lib/dawSounds";
+import { encodeMidi, midiTracks } from "@/lib/dawPro";
 import { getClipBlob } from "@/lib/dawStore";
 import { publishToCutroom } from "@/lib/dawCloud";
 import { Seg, Stepper, Switch } from "./Knob";
@@ -356,6 +357,15 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
       await hand(new Blob([buildBundle(project, clips).buffer as ArrayBuffer], { type: "application/zip" }), `${base}.${BUNDLE_EXT}`, "Saved the project bundle");
     });
 
+  // A General MIDI program per instrument category, so the file opens with a fitting sound elsewhere.
+  const GM_PROGRAM: Record<string, number> = { Keys: 4, Pluck: 24, Lead: 80, Pad: 89, Bass: 38, "Brass & Wind": 73 };
+  const midiCount = midiTracks(project).length;
+  const midi = () =>
+    run(async () => {
+      const bytes = encodeMidi(project, (t) => GM_PROGRAM[getPatch(t.instrument).category] ?? null);
+      await hand(new Blob([bytes.buffer as ArrayBuffer], { type: "audio/midi" }), `${base}.mid`, `Saved the MIDI file (${midiCount} track${midiCount === 1 ? "" : "s"})`);
+    });
+
   const copy = async () => {
     if (!link) return;
     try {
@@ -460,6 +470,13 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
             <span>
               <strong>Stems</strong>
               <small>One 24-bit WAV per track in a zip, for mixing somewhere else.</small>
+            </span>
+          </button>
+          <button type="button" className="dw-add" onClick={midi} disabled={!!busy || midiCount === 0} data-daw-export="midi">
+            <FileMusic size={20} />
+            <span>
+              <strong>MIDI file</strong>
+              <small>{midiCount === 0 ? "Needs an instrument or drum pattern: recordings are not MIDI." : "Notes and drums as a .mid for any other music app. Recordings and effects stay here."}</small>
             </span>
           </button>
           <button type="button" className="dw-add" onClick={bundle} disabled={!!busy}>

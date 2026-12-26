@@ -466,6 +466,11 @@ select.dw-input, .dw-corner-grid select {
 .dw-ed-bar { display: flex; align-items: center; gap: 8px 12px; padding: 8px 12px; flex: none; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line-soft); }
 .dw-ed-bar::-webkit-scrollbar { display: none; }
 .dw-ed-bar > * { flex: none; }
+/* Producer tools: a second toolbar row under an editor's own. */
+.dw-tools { background: color-mix(in srgb, var(--c, var(--line-soft)) 7%, transparent); }
+.dw-tools-sep { width: 1px; align-self: stretch; margin: 2px 2px; background: var(--line-soft); }
+.dw-btn.is-on { background: var(--groove-2); border-color: var(--ash); }
+.dw-btn-write { border-color: var(--c, var(--line)); }
 .dw-ed-hint { font-size: 12px; color: var(--smoke); white-space: nowrap; }
 .dw-ed-zoom { display: flex; margin-left: auto; position: sticky; right: 0; background: var(--deck); padding-left: 6px; }
 .dw-roll-vel .dw-range { width: 96px; }

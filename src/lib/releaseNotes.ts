@@ -19,8 +19,28 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.100.0",
+  version: "1.101.0",
   items: [
+    {
+      title: "Translate any message, on any device 🌍",
+      body: "Translate now works in the iPhone app and in every browser, not only in Chrome on a computer. A Translate link appears under messages written in a language that isn't one of yours; tap it and the translation shows under the message. Nothing is sent anywhere until you tap. Where your device has no translator of its own, the message goes to the Nexus server to be translated. You can turn the link off in Settings → Chat.",
+    },
+    {
+      title: "Read aloud 🔊",
+      body: "Hold a message and choose Read aloud (on a computer, point at the message and use the speaker button). It is read in the language it is written in, with your device's voice for that language. Choose it again to stop.",
+    },
+    {
+      title: "Hold the mic to talk 🎙️",
+      body: "Keep the dictation mic held and it listens until you let go; a tap still switches it on and off, and so does Alt+M on the keyboard (Control+M on a Mac). The mic now shows when a chat has its own dictation language or types in another one. Voice notes and call captions follow your languages too, Polish (the wand in text formatting) can translate your draft before you send it, and spoken punctuation now also works in Portuguese, Dutch and Polish.",
+    },
+    {
+      title: "999 Studio: chords, bass lines and rhythms in a tap 🎹",
+      body: "Open a pattern and tap Tools. Write one of twelve chord progressions in your song's key as chords, an arpeggio or a bass line, then humanize it, fit it to the key, make it legato or reverse it. In the step sequencer, spread a drum's hits evenly across the bar, shift a row a step, or copy bar one over the rest.",
+    },
+    {
+      title: "999 Studio: MIDI export 🎼",
+      body: "Export → MIDI file saves your notes as a standard MIDI file, with the tempo and time signature, drums on the drum channel and each instrument on its own track, so a song can continue in another music program.",
+    },
     {
       title: "Voice typing in 40 languages 🎙️",
       body: "The dictation mic in chat now listens in 40 languages instead of two. On Auto it picks the language for each chat: the one you chose there last, the language of what you have already typed, or the language you write in that chat, and the panel tells you which and why. One tap switches between your own languages; the full list is one tap further. Speech recognition cannot tell which language is being spoken, so Nexus chooses it for you rather than detecting it.",

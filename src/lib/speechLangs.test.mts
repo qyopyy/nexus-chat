@@ -11,6 +11,7 @@ import {
   matchSpeechLang,
   nextSpeechLang,
   normalizeTag,
+  offersTranslation,
   pickSupportedLocale,
   plainForLanguage,
   resolveMyLangs,
@@ -181,7 +182,8 @@ test("identifyLanguage: short chat lines, missing accents, and text that carries
   // The only language of that script among theirs.
   assert.equal(identifyLanguage("Привет, как дела?", ["en", "ru"])?.code, "ru");
   // Links, mentions, emoji codes and formatting tags are not language.
-  assert.equal(plainForLanguage("see https://a.b/c @sam :fire: [b]now[/b]").replace(/\s+/g, " ").trim(), "see now");
+  assert.equal(plainForLanguage("see https://a.b/c @sam :fire: {c:red}now{/c} {v:10}gone{/v} ||hidden||").replace(/\s+/g, " ").trim(), "see now");
+  assert.equal(plainForLanguage("**Szia**, {rainbow}mikor{/rainbow} érsz ide?\n```\nconst english = true;\n```").replace(/\s+/g, " ").trim(), "Szia, mikor érsz ide?");
 });
 
 test("majorityLanguage: a chat is in the language most of its text is in, or in none", () => {
@@ -229,4 +231,22 @@ test("chatMemoryPut: remembers per chat, forgets on null, drops the oldest past 
   let big: Record<string, string> = {};
   for (let i = 0; i < 12; i++) big = chatMemoryPut(big, `c${i}`, "hu-HU", 10);
   assert.deepEqual(Object.keys(big), ["c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11"]);
+});
+
+test("offersTranslation: only for a real sentence in a language that is not one of mine", () => {
+  const mine = ["en", "hu"];
+  assert.equal(offersTranslation("Hallo, hast du heute Zeit? Ich habe das neue Lied fertig.", mine), true);
+  assert.equal(offersTranslation("Привет, ты свободен сегодня вечером?", mine), true);
+  assert.equal(offersTranslation("こんにちは、今夜は空いていますか？", mine), true);
+  // My own languages, with or without accents.
+  assert.equal(offersTranslation("Szia, mikor érsz ide? Nem tudom még.", mine), false);
+  assert.equal(offersTranslation("Hey, when are you here? I don't know yet.", mine), false);
+  // Too short or not language at all: no offer rather than a wrong one.
+  assert.equal(offersTranslation("ok", mine), false);
+  assert.equal(offersTranslation("haha 😂", mine), false);
+  assert.equal(offersTranslation("danke", mine), false);
+  assert.equal(offersTranslation("https://nexusproject.cc/daw/app", mine), false);
+  assert.equal(offersTranslation("", mine), false);
+  // Someone who reads German is not offered German.
+  assert.equal(offersTranslation("Hallo, hast du heute Zeit? Ich habe das neue Lied fertig.", ["de"]), false);
 });

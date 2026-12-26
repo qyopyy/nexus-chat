@@ -624,6 +624,12 @@ export function ChatPrefsBlock() {
         onChange={(v) => setPref("voiceTyping", v)}
       />
       {p.voiceTyping && <VoiceTypingSettings />}
+      <Toggle
+        label="Offer to translate messages"
+        hint="Shows a Translate link under messages written in a language that isn't one of yours. Spotting the language happens on this device, and nothing is translated until you tap the link. Translating uses this device's own translator where it has one; otherwise the message goes to the Nexus server, where an AI model translates it."
+        checked={p.translateOffer}
+        onChange={(v) => setPref("translateOffer", v)}
+      />
       <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
         <span>
           <span className="block font-medium">Startup page</span>
@@ -836,6 +842,7 @@ const KEYS: [string, string][] = [
   ["Esc", "Cancel reply / close a window"],
   ["Ctrl/⌘ + K", "Jump to a chat, channel, or friend"],
   ["Ctrl/⌘ + F", "Find in the open chat"],
+  ["Alt + M (Control + M on a Mac)", "Start or stop voice typing"],
   ["**bold** / __underline__ / ~~strike~~", "Discord-style formatting"],
   ["||spoiler||", "Spoiler (click to reveal)"],
   ["{c:blue}text{/c}", "Colored text"],
