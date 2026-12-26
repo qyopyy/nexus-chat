@@ -1,65 +1,88 @@
 /**
- * Voice typing (1.92.0) — pure helpers for the composer's dictation mic.
+ * Voice typing — pure helpers for the composer's dictation mic.
  *
- * The button itself lives in components/chat/VoiceTypeButton.tsx and runs
- * the browser's Web Speech API (SpeechRecognition). Everything testable
- * about the feature lives here: language resolution, support detection,
- * transcript merging into the draft, and error wording.
+ * The button lives in components/chat/VoiceTypeButton.tsx; the listening
+ * session (engines, restarts, language switches) in lib/speechSession.ts;
+ * the language catalogue and the automatic language choice in
+ * lib/speechLangs.ts. This file holds what is left: preferences, merging a
+ * transcript into the draft, spoken punctuation, and every error wording.
  *
- * Honesty notes: the Web Speech API does NOT auto-detect the spoken
- * language — a recognition language must be chosen up front. "Auto" here
- * means "follow the device/app locale" (Hungarian → hu-HU, anything else
- * → en-US), and the listening popover offers a one-tap EN/HU switch.
- * Support is also uneven: Chrome/Edge and desktop Safari provide it,
- * while some in-app web views (WKWebView shells) expose no constructor
- * at all — the button hides there rather than sitting dead. In the iOS
- * shell, recognition also needs the app's NSSpeechRecognitionUsage
- * Description; shells built before 1.94.0 lack it, so iOS refused every
- * session with a mic-looking error (the 1.94.0 fix adds the string to
- * the shell's plist patcher and a getUserMedia preflight here, so each
- * failure is named for what it actually is).
+ * Two engines, one UI: the Web Speech API in browsers, and Apple's
+ * recognizer through @capacitor-community/speech-recognition inside the
+ * iPhone app (only a native authorization request registers the app under
+ * iOS Settings → Privacy & Security → Speech Recognition; the WebView
+ * never makes that call). `dictationEngine()` picks native → web → none.
  *
- * 1.95.0 — inside the native shell the composer now prefers the
- * @capacitor-community/speech-recognition plugin over Web Speech: only
- * a native authorization request registers the app under iOS Settings
- * → Privacy & Security → Speech Recognition (the WebView never makes
- * that call), so the native path is what makes in-app dictation work.
- * Engine choice is internal to the button — one UI; `dictationEngine()`
- * below picks native → web → none.
+ * Honesty notes. Neither engine can tell which language is being spoken:
+ * each must be given one before it listens. Since 1.100.0 "Auto" chooses it
+ * per chat from what Nexus can see (see chooseSpeechLang), there are 44
+ * locales instead of two, and the listening panel switches between the
+ * person's own languages in one tap. Support stays uneven: Chrome, Edge
+ * and Safari provide recognition, some in-app web views expose nothing —
+ * the button hides there rather than sitting dead.
  */
 
-export type VoiceLangPref = "auto" | "en" | "hu";
-export type VoiceLang = "en-US" | "hu-HU";
+import { SPEECH_LANGS, matchSpeechLang, speechLangByTag } from "./speechLangs.ts";
+
+/** "auto", or a dictation locale from the catalogue ("hu-HU"). */
+export type VoiceLangPref = string;
+/** A dictation locale ("hu-HU"). */
+export type VoiceLang = string;
+
+export const VOICE_LANG_AUTO = "auto";
 
 export const VOICE_LANG_PREFS: { id: VoiceLangPref; name: string }[] = [
-  { id: "auto", name: "Auto (device language)" },
-  { id: "en", name: "English" },
-  { id: "hu", name: "Hungarian" },
+  { id: VOICE_LANG_AUTO, name: "Auto (per chat)" },
+  ...SPEECH_LANGS.map((l) => ({ id: l.tag, name: l.name === l.en ? l.name : `${l.name} · ${l.en}` })),
 ];
 
 export function isVoiceLangPref(v: unknown): v is VoiceLangPref {
-  return v === "auto" || v === "en" || v === "hu";
+  return v === VOICE_LANG_AUTO || (typeof v === "string" && speechLangByTag(v) !== null);
 }
 
 /**
- * Resolve the recognition language for a preference. "en" → en-US,
- * "hu" → hu-HU, "auto" → hu-HU when the locale is Hungarian, else en-US.
+ * A stored preference, made valid. The first two versions of voice typing
+ * stored "en" / "hu"; those become their locales. Anything unknown is Auto.
+ */
+export function cleanVoiceLangPref(v: unknown): VoiceLangPref {
+  if (v === "en") return "en-US";
+  if (v === "hu") return "hu-HU";
+  if (v === VOICE_LANG_AUTO) return VOICE_LANG_AUTO;
+  return (typeof v === "string" ? speechLangByTag(v)?.tag : null) ?? VOICE_LANG_AUTO;
+}
+
+/**
+ * The language for a preference when there is no chat to look at (read
+ * aloud, voice notes, call captions): a fixed preference as it is, Auto →
+ * the locale given (the device's), English when that is not a dictation
+ * language. In a chat, chooseSpeechLang decides instead.
  */
 export function resolveVoiceLang(pref: VoiceLangPref, locale: string | null | undefined): VoiceLang {
-  if (pref === "hu") return "hu-HU";
-  if (pref === "en") return "en-US";
-  const loc = (locale ?? "").toLowerCase();
-  return loc === "hu" || loc.startsWith("hu-") || loc.startsWith("hu_") ? "hu-HU" : "en-US";
+  const clean = cleanVoiceLangPref(pref);
+  if (clean !== VOICE_LANG_AUTO) return clean;
+  return matchSpeechLang(locale)?.tag ?? "en-US";
 }
 
-/** Short label for the listening popover's language chip. */
+/**
+ * The language for recognition that runs beside something else (a voice
+ * note's live transcript, call captions) and used to take the device
+ * locale as it came. A language fixed in Settings now wins there too; on
+ * Auto the device locale is still passed through untouched, including ones
+ * outside the dictation catalogue.
+ */
+export function deviceSpeechLang(pref: VoiceLangPref, locale: string | null | undefined): string {
+  const clean = cleanVoiceLangPref(pref);
+  return clean !== VOICE_LANG_AUTO ? clean : locale || "en-US";
+}
+
+/** Short label for the listening panel's language chip. */
 export function voiceLangShort(lang: VoiceLang): string {
-  return lang === "hu-HU" ? "HU" : "EN";
+  return speechLangByTag(lang)?.short ?? String(lang ?? "").slice(0, 2).toUpperCase();
 }
 
-/** The other language, for the popover's quick switch. */
-export function otherVoiceLang(lang: VoiceLang): VoiceLang {
-  return lang === "hu-HU" ? "en-US" : "hu-HU";
+/** Name of a dictation language in itself ("Magyar"), for buttons and status lines. */
+export function voiceLangName(lang: VoiceLang): string {
+  return speechLangByTag(lang)?.name ?? String(lang ?? "");
 }
 
 /** True when the given window-like object exposes a SpeechRecognition constructor. */
@@ -76,21 +99,160 @@ export function speechRecognitionSupported(win: unknown): boolean {
  * (plus its trailing separator when more text follows). An empty or
  * whitespace-only result changes nothing. The draft is NEVER sent by
  * this — dictation only types.
+ *
+ * `smart` (the "Spoken punctuation" setting) keeps line breaks that came
+ * from "new line", lets a leading punctuation mark sit against the word
+ * before it, and starts a sentence with a capital letter.
  */
 export function mergeDictation(
   draft: string,
   caret: number,
   spoken: string,
+  opts?: { smart?: boolean },
 ): { text: string; caret: number } {
-  const words = (spoken ?? "").replace(/\s+/g, " ").trim();
+  const smart = opts?.smart === true;
+  let words = smart
+    ? (spoken ?? "").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/^ +| +$/g, "")
+    : (spoken ?? "").replace(/\s+/g, " ").trim();
   if (!words) return { text: draft, caret };
   const at = Math.max(0, Math.min(caret, draft.length));
   const before = draft.slice(0, at);
   const after = draft.slice(at);
-  const lead = before && !/\s$/.test(before) ? " " : "";
-  const trail = after && !/^\s/.test(after) ? " " : "";
+  if (smart) words = sentenceCase(words, /(^\s*|[.!?…]\s*|\n\s*)$/.test(before));
+  const hugsLeft = smart && /^[,.;:!?\n]/.test(words);
+  const lead = before && !/\s$/.test(before) && !hugsLeft ? " " : "";
+  const trail = after && !/^\s/.test(after) && !/\n$/.test(words) ? " " : "";
   const insert = `${lead}${words}${trail}`;
   return { text: before + insert + after, caret: before.length + lead.length + words.length + trail.length };
+}
+
+/** Capital letter at the start of each sentence in `text`; `atStart` says the text itself begins one. */
+export function sentenceCase(text: string, atStart: boolean): string {
+  let out = "";
+  let cap = atStart;
+  for (const ch of text) {
+    if (cap && /\p{L}/u.test(ch)) {
+      out += ch.toLocaleUpperCase();
+      cap = false;
+      continue;
+    }
+    if (/[.!?…\n]/.test(ch)) cap = true;
+    else if (/\S/.test(ch) && !/["'“”‘’(\[]/.test(ch)) cap = false;
+    out += ch;
+  }
+  return out;
+}
+
+/* ── Spoken punctuation ────────────────────────────────────────────────
+ * Apple's recognizer behind the plugin and Chrome's for most languages
+ * return bare words. With the setting on, saying the name of a mark types
+ * the mark. Phrases are per language, longest first. The single words for
+ * a full stop double as everyday words in several languages ("pont",
+ * "period", "punkt", "point", "punto"), so those only count at the very
+ * end of what was said.
+ */
+
+type Spoken = { say: string; type: string; endOnly?: boolean };
+
+const SPOKEN: Record<string, Spoken[]> = {
+  en: [
+    { say: "new paragraph", type: "\n\n" },
+    { say: "new line", type: "\n" },
+    { say: "newline", type: "\n" },
+    { say: "question mark", type: "?" },
+    { say: "exclamation mark", type: "!" },
+    { say: "exclamation point", type: "!" },
+    { say: "full stop", type: "." },
+    { say: "semicolon", type: ";" },
+    { say: "comma", type: "," },
+    { say: "colon", type: ":" },
+    { say: "period", type: ".", endOnly: true },
+  ],
+  hu: [
+    { say: "új bekezdés", type: "\n\n" },
+    { say: "új sor", type: "\n" },
+    { say: "kérdőjel", type: "?" },
+    { say: "felkiáltójel", type: "!" },
+    { say: "pontosvessző", type: ";" },
+    { say: "kettőspont", type: ":" },
+    { say: "vessző", type: "," },
+    { say: "pont", type: ".", endOnly: true },
+  ],
+  de: [
+    { say: "neuer absatz", type: "\n\n" },
+    { say: "neue zeile", type: "\n" },
+    { say: "fragezeichen", type: "?" },
+    { say: "ausrufezeichen", type: "!" },
+    { say: "doppelpunkt", type: ":" },
+    { say: "semikolon", type: ";" },
+    { say: "komma", type: "," },
+    { say: "punkt", type: ".", endOnly: true },
+  ],
+  es: [
+    { say: "punto y aparte", type: "\n\n" },
+    { say: "nuevo párrafo", type: "\n\n" },
+    { say: "nueva línea", type: "\n" },
+    { say: "signo de interrogación", type: "?" },
+    { say: "signo de exclamación", type: "!" },
+    { say: "punto y coma", type: ";" },
+    { say: "dos puntos", type: ":" },
+    { say: "coma", type: "," },
+    { say: "punto", type: ".", endOnly: true },
+  ],
+  fr: [
+    { say: "nouveau paragraphe", type: "\n\n" },
+    { say: "nouvelle ligne", type: "\n" },
+    { say: "à la ligne", type: "\n" },
+    { say: "point d'interrogation", type: "?" },
+    { say: "point d'exclamation", type: "!" },
+    { say: "point-virgule", type: ";" },
+    { say: "point virgule", type: ";" },
+    { say: "deux points", type: ":" },
+    { say: "virgule", type: "," },
+    { say: "point", type: ".", endOnly: true },
+  ],
+  it: [
+    { say: "nuovo paragrafo", type: "\n\n" },
+    { say: "nuova riga", type: "\n" },
+    { say: "a capo", type: "\n" },
+    { say: "punto interrogativo", type: "?" },
+    { say: "punto di domanda", type: "?" },
+    { say: "punto esclamativo", type: "!" },
+    { say: "punto e virgola", type: ";" },
+    { say: "due punti", type: ":" },
+    { say: "virgola", type: "," },
+    { say: "punto", type: ".", endOnly: true },
+  ],
+};
+
+/** Base languages spoken punctuation understands. */
+export const SPOKEN_PUNCTUATION_LANGS = Object.keys(SPOKEN);
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Turn spoken mark names into the marks, for the base language given
+ * ("hu-HU" and "hu" both work). Unknown languages come back unchanged.
+ * Marks close up against the word before them; "new line" becomes a line
+ * break with no stray spaces around it.
+ */
+export function spokenPunctuation(text: string, lang: string): string {
+  const base = String(lang ?? "").toLowerCase().split(/[-_]/)[0];
+  const table = SPOKEN[base];
+  let out = text ?? "";
+  if (!table || !out.trim()) return out;
+  for (const { say, type, endOnly } of table) {
+    const phrase = escapeRe(say).replace(/ /g, "\\s+").replace(/'/g, "['’]");
+    const re = new RegExp(`(^|[^\\p{L}\\p{N}])${phrase}(?=${endOnly ? "[\\s.!?]*$" : "$|[^\\p{L}\\p{N}]"})`, "giu");
+    out = out.replace(re, (_m, pre: string) => `${pre}\u0000${type}\u0000`);
+  }
+  return out
+    .replace(/\s*\u0000([^\u0000]*)\u0000\s*/g, (_m, mark: string) => (mark.includes("\n") ? mark : `${mark} `))
+    .replace(/[^\S\n]+/g, " ")
+    .replace(/ ?\n ?/g, "\n")
+    .replace(/([,.;:!?]) (?=[,.;:!?])/g, "$1")
+    .replace(/([,.;:!?])\1+/g, "$1")
+    .replace(/^ +| +$/g, "");
 }
 
 /**
@@ -218,6 +380,9 @@ export type NativeSpeechPlugin = {
   stop(): Promise<void>;
   checkPermissions(): Promise<{ speechRecognition: string }>;
   requestPermissions(): Promise<{ speechRecognition: string }>;
+  /** Apple's own list (SFSpeechRecognizer.supportedLocales). Missing on Android 13+. */
+  getSupportedLanguages?(): Promise<{ languages?: unknown[] }>;
+  isListening?(): Promise<{ listening?: boolean }>;
   addListener(
     eventName: "partialResults" | "listeningState",
     listenerFunc: (data: { matches?: string[]; status?: string }) => void,
@@ -292,4 +457,45 @@ export function nativeDeniedMessage(): string {
 /** Wording when the native recognizer itself reports unavailable for the chosen language/device. */
 export function nativeUnavailableMessage(): string {
   return "Speech recognition isn't available for that language on this device right now — check your connection and language settings, then try again.";
+}
+
+/** Wording when the language asked for is one this device's recognizer does not have. */
+export function languageUnavailableMessage(name: string): string {
+  return `${name} dictation isn't available on this device — pick another language in the listening panel.`;
+}
+
+/** Wording when the engine keeps ending without hearing anything and was not restarted again. */
+export function voiceLoopMessage(): string {
+  return "Speech recognition kept stopping without hearing anything, so dictation was turned off. Check your connection, then tap the dictation mic again.";
+}
+
+/* ── Session bookkeeping ─────────────────────────────────────────────── */
+
+export const RESTART_WINDOW_MS = 8000;
+export const RESTART_MAX = 4;
+
+/**
+ * Engines end by themselves after a pause and are started again — that is
+ * how one long dictation works. An engine that keeps ending WITHOUT having
+ * heard anything (offline, a recognizer that errors at once) must not be
+ * restarted forever: after RESTART_MAX silent restarts inside the window
+ * the answer is no. `heard` = something was recognised since the last one.
+ */
+export function restartAllowed(history: readonly number[], now: number, heard: boolean): { ok: boolean; history: number[] } {
+  if (heard) return { ok: true, history: [now] };
+  const recent = history.filter((t) => now - t < RESTART_WINDOW_MS);
+  if (recent.length >= RESTART_MAX) return { ok: false, history: recent };
+  return { ok: true, history: [...recent, now] };
+}
+
+/** Two transcripts that are the same utterance: case, spacing and closing punctuation aside. */
+export function sameUtterance(a: string, b: string): boolean {
+  const norm = (s: string) =>
+    (s ?? "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/[\s.,!?…]+$/g, "")
+      .trim();
+  const x = norm(a);
+  return x.length > 0 && x === norm(b);
 }
