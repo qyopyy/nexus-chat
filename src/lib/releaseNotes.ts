@@ -19,8 +19,12 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.103.0",
+  version: "1.104.0",
   items: [
+    {
+      title: "999 Studio in deep space 🌌",
+      body: "999 Studio has a new look: a purple spiral galaxy behind every screen, deep-violet surfaces, and buttons that light up and give way when you press them. Small animations answer what you tap: sheets slide up, a new effect lands in the chain, and a ring of light breathes round Play while your song plays. In a song the sky holds still, so nothing moves behind your work. If your device is set to reduce motion, the animations stay off.",
+    },
     {
       title: "999 Studio: your effects as a chain 🎛️",
       body: "Effects now shows a track's effects as a row of tiles, in the order the sound passes through them. Tap a tile to open it, switch it off without losing its settings or remove it, and tap + to add one. The EQ draws its curve: drag a point up or down to shape the sound. Two new effects join the chain: Noise remover quiets the room between phrases, and De-esser turns harsh “s” sounds down.",

@@ -489,7 +489,8 @@ export function FxChainPanel({ studio, track }: { studio: Studio; track: DawTrac
           ))}
         </div>
       ) : mod && current ? (
-        <section className={`dw-fxed${mod.on(fx) ? "" : " is-off"}`} aria-label={mod.name} data-fx-editor={current}>
+        // keyed by the effect, so tapping another tile brings a new editor in (it arrives from below) instead of silently swapping the knobs
+        <section key={current} className={`dw-fxed${mod.on(fx) ? "" : " is-off"}`} aria-label={mod.name} data-fx-editor={current}>
           <header className="dw-fxed-head">
             <Switch on={mod.on(fx)} onChange={(on) => toggle(current, on)} label={`${mod.name} on`} />
             <h3 className="dw-fxed-title">{mod.name}</h3>
