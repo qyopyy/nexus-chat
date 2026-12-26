@@ -1,12 +1,13 @@
 -- 999 Studio cloud projects (Studio 2.0, Nexus 1.99.0).
 --
--- SHIPPED UNAPPLIED — database migrations are only applied with Martin's
--- explicit approval. The client handles both worlds: before this migration
--- the daw_projects table does not exist, cloudStatus() in
--- src/lib/dawCloud.ts probes for it and every sync feature stays off
--- (projects and recordings live on the device exactly as in 1.97.0, and the
--- home screen says so); after it, projects save to the signed-in Nexus
--- account and open on every device — web and the iPhone app.
+-- APPLIED to the Nexus Chat project on 2026-12-26 with Martin's explicit
+-- approval (recorded there as `daw_cloud_projects`). The client still
+-- handles both worlds, for any other deployment: where the daw_projects
+-- table does not exist, cloudStatus() in src/lib/dawCloud.ts finds that out
+-- and every sync feature stays off (projects and recordings live on the
+-- device exactly as in 1.97.0, and the home screen says so); where it does,
+-- projects save to the signed-in Nexus account and open on every device —
+-- web and the iPhone app.
 --
 -- What it adds:
 --   1. public.daw_projects — one row per project per owner. `data` is the
