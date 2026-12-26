@@ -35,6 +35,9 @@ import {
   dictationShortcutLabel,
   isDictationShortcut,
   type ShortcutKey,
+  afterSpokenPrefix,
+  liveDictationStep,
+  type LiveDictation,
 } from "./voiceTyping.ts";
 
 test("voice language preference: Auto or any dictation locale; the old en/hu values carry over", () => {
@@ -48,8 +51,9 @@ test("voice language preference: Auto or any dictation locale; the old en/hu val
   assert.equal(cleanVoiceLangPref(undefined), "auto");
   // The settings list: Auto first, then every locale once.
   assert.equal(VOICE_LANG_PREFS[0].id, "auto");
-  assert.equal(VOICE_LANG_PREFS.length, 45);
-  assert.equal(new Set(VOICE_LANG_PREFS.map((l) => l.id)).size, 45);
+  assert.equal(VOICE_LANG_PREFS.length, 61);
+  assert.equal(new Set(VOICE_LANG_PREFS.map((l) => l.id)).size, 61);
+  assert.ok(isVoiceLangPref("ta-IN") && isVoiceLangPref("ka-GE") && isVoiceLangPref("ur-PK"));
 });
 
 test("resolveVoiceLang (no chat to look at): a fixed language as is, Auto follows the device", () => {
@@ -367,4 +371,85 @@ test("the dictation shortcut: Alt+M, or Control+M on an Apple keyboard, and neve
   assert.equal(appleKeyboard(null, undefined), false);
   assert.equal(dictationShortcutLabel(false), "Alt+M");
   assert.equal(dictationShortcutLabel(true), "Control+M");
+});
+
+test("words in progress: shown in the box as they are said, replaced as they are revised, then finished", () => {
+  let live: LiveDictation | null = null;
+  let box = { text: "Hello ", caret: 6 };
+  const say = (raw: string, smart = false) => {
+    const step = liveDictationStep(live, box, raw, { smart });
+    live = step.live;
+    box = { text: step.text, caret: step.caret };
+    return step;
+  };
+  assert.equal(say("how").text, "Hello how");
+  assert.equal(say("how are").text, "Hello how are");
+  // The recognizer changes its mind about an earlier word: the whole of what is in progress is replaced.
+  assert.equal(say("who are you").text, "Hello who are you");
+  assert.equal(box.caret, "Hello who are you".length);
+  // The finished form takes the place of the words in progress, once.
+  const done = say("How are you?");
+  assert.equal(done.text, "Hello How are you?");
+  assert.deepEqual([done.live.before, done.live.after], ["Hello ", ""]);
+  // The next utterance starts where the caret is now.
+  live = null;
+  assert.equal(say("fine").text, "Hello How are you? fine");
+});
+
+test("words in progress: in the middle of a draft they stay between what was before and after", () => {
+  let live: LiveDictation | null = null;
+  let box = { text: "Start end", caret: 5 };
+  for (const raw of ["mid", "middle", "middle part"]) {
+    const step = liveDictationStep(live, box, raw);
+    live = step.live;
+    box = { text: step.text, caret: step.caret };
+  }
+  assert.equal(box.text, "Start middle part end");
+  assert.equal(box.caret, "Start middle part".length);
+  // Moving the caret without changing the text does not move the words.
+  box = { text: box.text, caret: 0 };
+  assert.equal(liveDictationStep(live, box, "middle part of it").text, "Start middle part of it end");
+});
+
+test("words in progress: a change made by hand keeps what was shown and only adds what comes after", () => {
+  let live: LiveDictation | null = null;
+  const first = liveDictationStep(live, { text: "", caret: 0 }, "see you tomorrow");
+  live = first.live;
+  assert.equal(first.text, "see you tomorrow");
+  // The person fixes a word while still talking; the caret is now at the end of their fix.
+  const edited = { text: "See you tomorrow!", caret: 17 };
+  const next = liveDictationStep(live, edited, "see you tomorrow at six");
+  assert.equal(next.text, "See you tomorrow! at six");
+  live = next.live;
+  // …and from there the new words are revised in place again.
+  const revised = liveDictationStep(live, { text: next.text, caret: next.caret }, "see you tomorrow at seven then");
+  assert.equal(revised.text, "See you tomorrow! at seven then");
+  live = revised.live;
+  // The final arrives with different capitals and a full stop: still only the new part is added.
+  const fin = liveDictationStep(live, { text: revised.text, caret: revised.caret }, "See you tomorrow at seven then.");
+  assert.equal(fin.text, "See you tomorrow! at seven then.");
+  // The box was emptied by hand: nothing that was already typed comes back, only what is said after it.
+  assert.equal(liveDictationStep(live, { text: "", caret: 0 }, "see you tomorrow at seven then okay").text, "okay");
+});
+
+test("words in progress: empty steps change nothing, and smart punctuation applies as the words arrive", () => {
+  const empty = liveDictationStep(null, { text: "Hi", caret: 2 }, "");
+  assert.equal(empty.text, "Hi");
+  assert.equal(empty.caret, 2);
+  const smart = liveDictationStep(null, { text: "Done.", caret: 5 }, "now the next one", { smart: true });
+  assert.equal(smart.text, "Done. Now the next one");
+  const mark = liveDictationStep(smart.live, { text: smart.text, caret: smart.caret }, "now the next one\nand a new line", { smart: true });
+  assert.equal(mark.text, "Done. Now the next one\nAnd a new line");
+  assert.equal(afterSpokenPrefix("Hello there,", "hello there general"), "general");
+  assert.equal(afterSpokenPrefix("hello", "goodbye now"), "goodbye now");
+  assert.equal(afterSpokenPrefix("", "all of it"), "all of it");
+  assert.equal(afterSpokenPrefix("all of it", "all of it"), "");
+});
+
+test("spoken punctuation while words are in progress: marks appear, but a last word is not yet the end", () => {
+  assert.equal(spokenPunctuation("szia vessző hogy vagy pont", "hu-HU", { partial: true }), "szia, hogy vagy pont");
+  assert.equal(spokenPunctuation("szia vessző hogy vagy pont", "hu-HU"), "szia, hogy vagy.");
+  assert.equal(spokenPunctuation("see you then period", "en-US", { partial: true }), "see you then period");
+  assert.equal(spokenPunctuation("see you then full stop", "en-US", { partial: true }), "see you then.");
+  assert.equal(spokenPunctuation("hello comma question mark", "en", { partial: true }), "hello,?");
 });

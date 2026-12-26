@@ -1,20 +1,19 @@
 /**
- * Speak-and-translate (1.100.0) — say it in one language, have it typed in
- * another ("Hungarian → English").
+ * Translating written text: a chat message someone wants to read, a draft
+ * someone wants to send in another language (1.101.0).
  *
- * Speech recognition only ever writes down what was said, in the language
- * it was told to listen in. Translation is a second step on the finished
- * sentence. It runs on the device when the browser has a built-in
- * translator (Chrome and Edge on computers do); everywhere else — the
- * iPhone app included — the sentence goes to the Nexus server, which asks
- * an AI model to translate it (POST /api/speech-translate, the same
- * Anthropic plumbing as Nexus Write). The UI says which of the two is
- * about to happen before anyone turns it on.
+ * It runs on the device when the browser has a built-in translator (Chrome
+ * and Edge on computers do) and already has the language pair; everywhere
+ * else — the iPhone app included — the text goes to the Nexus server,
+ * which asks an AI model to translate it (POST /api/speech-translate, the
+ * same Anthropic plumbing as Nexus Write). The UI says which of the two is
+ * about to happen.
  *
- * Since 1.101.0 the same route also translates written text (a chat
- * message someone wants to read, a draft someone wants to send): the
- * request says `kind: "text"`, which keeps line breaks and tells the model
- * it is reading something typed, not a transcript.
+ * 1.100.0 used the same route to translate dictated sentences ("speak
+ * Hungarian, type English"). 1.102.0 took that out of voice typing:
+ * dictation types what was said, in the language it was said in. The route
+ * still answers a request without `kind` the way it did, for a page that
+ * was loaded before the update.
  *
  * This file is the pure half plus the client call; the route imports the
  * same checks so the two can never disagree about what is allowed.
@@ -22,19 +21,14 @@
 
 import { speechCode, speechCodeName, translationLangs } from "./speechLangs.ts";
 
-/** Longest sentence the translator takes: an utterance, not a document. */
+/** Longest piece the translator takes in one request: a paragraph, not a document. */
 export const SPEECH_TRANSLATE_MAX = 600;
 
 const TARGETS = new Set(translationLangs().map((l) => l.code));
 
-/** A base language code dictation can translate into ("en", "hu", …). */
+/** A base language code text can be translated into ("en", "hu", …). */
 export function isTranslateTarget(code: unknown): code is string {
   return typeof code === "string" && TARGETS.has(code);
-}
-
-/** Whether a sentence heard in `fromTag` needs translating to reach `toCode`. */
-export function needsTranslation(fromTag: string, toCode: string | null | undefined): toCode is string {
-  return isTranslateTarget(toCode) && speechCode(fromTag) !== toCode;
 }
 
 /** What is being translated: something said aloud (a dictated sentence), or something written (a message, a draft). */
@@ -155,7 +149,7 @@ async function askServer(clean: string, from: string, toCode: string, kind: Tran
     const res = await doFetch("/api/speech-translate", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      // A dictated sentence is sent exactly as it was in 1.100.0; only written text names its kind.
+      // Written text names its kind; a request without one is read as a dictated sentence, as in 1.100.0.
       body: JSON.stringify(kind === "text" ? { text: clean, from: isTranslateTarget(from) ? from : "auto", to: toCode, kind } : { text: clean, from: isTranslateTarget(from) ? from : "auto", to: toCode }),
       signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(20_000) : undefined,
     });
@@ -173,40 +167,11 @@ async function askServer(clean: string, from: string, toCode: string, kind: Tran
 }
 
 /**
- * Translate one dictated sentence. The device's own translator goes first
- * (nothing leaves the device); the server is the fallback. Never throws:
- * a failure comes back with a sentence the UI can show, and the caller
- * types the original words instead.
- */
-export async function translateSpoken(text: string, fromTag: string, toCode: string, deps: TranslateDeps = {}): Promise<TranslateOutcome> {
-  const clean = (text ?? "").replace(/\s+/g, " ").trim().slice(0, SPEECH_TRANSLATE_MAX);
-  const from = speechCode(fromTag);
-  if (!clean || !isTranslateTarget(toCode) || from === toCode) return { ok: true, text: clean, via: "device" };
-  const local = await tryDevice(clean, from, toCode, deps);
-  if (local) return { ok: true, text: local, via: "device" };
-  const r = await askServer(clean, from, toCode, "speech", deps);
-  if (r.ok) return { ok: true, text: r.text, via: "server" };
-  switch (r.why) {
-    case "no-fetch":
-      return { ok: false, reason: "failed", message: "Translation isn't available here, so your words were typed as you said them." };
-    case "empty":
-      return { ok: false, reason: "failed", message: "The translation came back empty, so your words were typed as you said them." };
-    case "not-set-up":
-      return { ok: false, reason: "not-set-up", message: "Translation isn't set up on this Nexus server yet, so your words were typed as you said them." };
-    case "busy":
-      return { ok: false, reason: "busy", message: "Too many translations at once — your words were typed as you said them. Try again in a minute." };
-    case "offline":
-      return { ok: false, reason: "offline", message: "Couldn't reach Nexus to translate, so your words were typed as you said them." };
-    default:
-      return { ok: false, reason: "failed", message: r.said ? `${r.said} Your words were typed as you said them.` : "Couldn't translate that, so your words were typed as you said them." };
-  }
-}
-
-/**
  * Translate one piece of written text (at most SPEECH_TRANSLATE_MAX
  * characters, line breaks allowed). `from` is a locale, a base language
- * code, or "auto". Same order as speech: the device's translator when one
- * is given, then the server. Never throws.
+ * code, or "auto". The device's translator goes first when one is given
+ * (nothing leaves the device); the server is the fallback. Never throws:
+ * a failure comes back with a sentence the UI can show.
  */
 export async function translateWritten(text: string, from: string, toCode: string, deps: TranslateDeps = {}): Promise<TranslateOutcome> {
   const clean = tidyWritten(text).slice(0, SPEECH_TRANSLATE_MAX);
@@ -230,6 +195,49 @@ export async function translateWritten(text: string, from: string, toCode: strin
     default:
       return { ok: false, reason: "failed", message: r.said || "Couldn't translate that." };
   }
+}
+
+/* ── Whether the server can translate at all ──────────────────────────── */
+
+/** How long one answer about the server's translator is trusted. */
+export const TRANSLATE_READY_TTL_MS = 10 * 60_000;
+
+let readyAnswer: { at: number; ready: boolean } | null = null;
+let readyAsking: Promise<boolean> | null = null;
+
+/**
+ * Whether the Nexus server has translation set up (GET /api/speech-translate
+ * → { ready }). Asked once and trusted for ten minutes, so a list of
+ * messages costs one request, not one per message. Anything but a clear
+ * yes is a no: a device that cannot translate by itself then shows no
+ * Translate controls, instead of ones that can only fail.
+ */
+export async function serverTranslateReady(deps: { fetch?: (url: string, init: { method: string }) => Promise<{ ok: boolean; json(): Promise<unknown> }>; now?: () => number; fresh?: boolean } = {}): Promise<boolean> {
+  const now = deps.now ?? Date.now;
+  if (!deps.fresh && readyAnswer && now() - readyAnswer.at < TRANSLATE_READY_TTL_MS) return readyAnswer.ready;
+  if (!deps.fresh && readyAsking) return readyAsking;
+  const doFetch = deps.fetch ?? (typeof fetch === "function" ? (fetch as unknown as NonNullable<typeof deps.fetch>) : null);
+  const ask = (async () => {
+    let ready = false;
+    try {
+      if (doFetch) {
+        const res = await doFetch("/api/speech-translate", { method: "GET" });
+        const body = res.ok ? ((await res.json().catch(() => null)) as { ready?: unknown } | null) : null;
+        ready = body?.ready === true;
+      }
+    } catch {
+      ready = false;
+    }
+    readyAnswer = { at: now(), ready };
+    return ready;
+  })();
+  if (!deps.fresh) {
+    readyAsking = ask;
+    void ask.finally(() => {
+      if (readyAsking === ask) readyAsking = null;
+    });
+  }
+  return ask;
 }
 
 /* ── Longer text: a chat message, a draft ─────────────────────────────── */

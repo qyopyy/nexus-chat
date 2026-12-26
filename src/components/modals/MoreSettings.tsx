@@ -31,6 +31,7 @@ import { BlockedPeople, DeleteAccountBlock, MoreConnections, MutedWords } from "
 import DeveloperSettings from "./DeveloperSettings";
 import { fetchShield } from "@/lib/privileges";
 import VoiceTypingSettings from "./VoiceTypingSettings";
+import { useCanTranslate } from "@/components/chat/MessageLanguage";
 import { STARTUP_PAGE_PREFS, type StartupPagePref } from "@/lib/prefs";
 import { chatLockAutoLockMinutes, clearChatLockPin, hasChatLockPin, setChatLockAutoLockMinutes } from "@/lib/chatLock";
 import { clearAllLocks } from "@/store/prefs";
@@ -189,6 +190,23 @@ const PRIV_DEF: Privacy = {
   wump_who_can_invite: "friends",
   wump_share_enabled: true,
 };
+
+/** Settings → Chat → Offer to translate messages. Says so when nothing here can translate (1.102.0). */
+function TranslateOfferToggle() {
+  const on = usePrefs((s) => s.translateOffer);
+  const able = useCanTranslate();
+  return (
+    <Toggle
+      label="Offer to translate messages"
+      hint={
+        "Shows a Translate link under messages written in a language that isn't one of yours. Spotting the language happens on this device, and nothing is translated until you tap the link. Translating uses this device's own translator where it has one; otherwise the message goes to the Nexus server, where an AI model translates it." +
+        (able ? "" : " Translate isn't available here right now: this device has no translator of its own and translation isn't set up on this Nexus server, so no Translate links are shown.")
+      }
+      checked={on}
+      onChange={(v) => setPref("translateOffer", v)}
+    />
+  );
+}
 
 function StreamerToggle() {
   const on = usePrefs((s) => s.streamerMode);
@@ -619,17 +637,12 @@ export function ChatPrefsBlock() {
       <Toggle label="Enter sends the message" hint={p.enterToSend ? "Shift + Enter makes a new line." : "Enter makes a new line — press Ctrl/⌘ + Enter to send."} checked={p.enterToSend} onChange={(v) => setPref("enterToSend", v)} />
       <Toggle
         label="Voice typing"
-        hint="A second mic beside the voice-message mic: speak and your words are typed into the message box (never sent automatically), in any of 40 languages. On by default."
+        hint="A second mic beside the voice-message mic: speak and your words are typed into the message box as you speak (never sent automatically), in the language you speak. Nexus knows 56 languages; the list below shows the ones available here. On by default."
         checked={p.voiceTyping}
         onChange={(v) => setPref("voiceTyping", v)}
       />
       {p.voiceTyping && <VoiceTypingSettings />}
-      <Toggle
-        label="Offer to translate messages"
-        hint="Shows a Translate link under messages written in a language that isn't one of yours. Spotting the language happens on this device, and nothing is translated until you tap the link. Translating uses this device's own translator where it has one; otherwise the message goes to the Nexus server, where an AI model translates it."
-        checked={p.translateOffer}
-        onChange={(v) => setPref("translateOffer", v)}
-      />
+      <TranslateOfferToggle />
       <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
         <span>
           <span className="block font-medium">Startup page</span>

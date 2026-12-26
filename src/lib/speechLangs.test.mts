@@ -23,16 +23,16 @@ import {
   translationLangs,
 } from "./speechLangs.ts";
 
-test("catalogue: 44 locales over 40 languages, every tag unique and well formed", () => {
-  assert.equal(SPEECH_LANGS.length, 44);
-  assert.equal(new Set(SPEECH_LANGS.map((l) => l.tag)).size, 44);
-  assert.equal(new Set(SPEECH_LANGS.map((l) => l.code)).size, 40);
+test("catalogue: 60 locales over 56 languages, every tag unique and well formed", () => {
+  assert.equal(SPEECH_LANGS.length, 60);
+  assert.equal(new Set(SPEECH_LANGS.map((l) => l.tag)).size, 60);
+  assert.equal(new Set(SPEECH_LANGS.map((l) => l.code)).size, 56);
   for (const l of SPEECH_LANGS) {
     assert.match(l.tag, /^[a-z]{2,3}-[A-Z]{2}$/, l.tag);
     assert.ok(l.short && l.name && l.en, l.tag);
     assert.equal(speechLangByTag(l.tag), l);
   }
-  assert.equal(translationLangs().length, 40);
+  assert.equal(translationLangs().length, 56);
   assert.equal(speechCodeName("hu"), "Hungarian");
   assert.equal(speechCodeName("pt"), "Portuguese");
 });
@@ -69,8 +69,8 @@ test("pickSupportedLocale: the engine's own spelling, same language only", () =>
   // One entry per language the engine has: its exact locale, or a stand-in when only another region exists.
   assert.deepEqual(supportedSpeechLangs(["pt-BR", "es-US", "zh_CN"]).map((l) => l.tag), ["zh-CN", "pt-BR", "es-ES"]);
   assert.deepEqual(supportedSpeechLangs(["es-ES", "es-MX", "es-US"]).map((l) => l.tag), ["es-ES", "es-MX"]);
-  assert.equal(supportedSpeechLangs(null).length, 44);
-  assert.equal(supportedSpeechLangs([]).length, 44);
+  assert.equal(supportedSpeechLangs(null).length, 60);
+  assert.equal(supportedSpeechLangs([]).length, 60);
 });
 
 test("my languages: a chosen list wins; otherwise device, app, then English and Hungarian", () => {
@@ -137,10 +137,26 @@ const SAMPLES: [string, string][] = [
   ["ja", "こんにちは、今夜は空いていますか？新しい曲ができたので聴いてほしいです。"],
   ["ko", "안녕하세요, 오늘 저녁에 시간 있어요? 새 곡을 완성해서 들려주고 싶어요."],
   ["zh", "你好，今晚有空吗？我做完了新歌，想让你听一下。"],
+  ["am", "ሰላም፣ ዛሬ ማታ ነፃ ነህ? አዲሱን ዘፈን ጨርሻለሁ እና እንድትሰማው እፈልጋለሁ።"],
+  ["hy", "Բարև, այսօր երեկոյան ազատ ե՞ս։ Ավարտեցի նոր երգը և ուզում եմ, որ լսես։"],
+  ["bn", "হ্যালো, আজ সন্ধ্যায় তুমি কি ফ্রি আছ? আমি নতুন গানটা শেষ করেছি এবং তোমাকে শোনাতে চাই।"],
+  ["ka", "გამარჯობა, დღეს საღამოს თავისუფალი ხარ? ახალი სიმღერა დავასრულე და მინდა მოგასმენინო."],
+  ["gu", "નમસ્તે, આજે સાંજે તમે ફ્રી છો? મેં નવું ગીત પૂરું કર્યું છે અને તમને સંભળાવવા માગું છું."],
+  ["kn", "ನಮಸ್ಕಾರ, ಇಂದು ಸಂಜೆ ನೀವು ಬಿಡುವಾಗಿದ್ದೀರಾ? ನಾನು ಹೊಸ ಹಾಡನ್ನು ಮುಗಿಸಿದ್ದೇನೆ ಮತ್ತು ನಿಮಗೆ ಕೇಳಿಸಬೇಕು."],
+  ["km", "សួស្តី យប់នេះអ្នកទំនេរទេ? ខ្ញុំបានធ្វើបទថ្មីចប់ហើយ ចង់ឱ្យអ្នកស្តាប់។"],
+  ["lo", "ສະບາຍດີ ຄືນນີ້ເຈົ້າຫວ່າງບໍ່? ຂ້ອຍເຮັດເພງໃໝ່ແລ້ວ ຢາກໃຫ້ເຈົ້າຟັງ."],
+  ["ml", "നമസ്കാരം, ഇന്ന് വൈകുന്നേരം നിനക്ക് സമയമുണ്ടോ? ഞാൻ പുതിയ പാട്ട് പൂർത്തിയാക്കി, നീ അത് കേൾക്കണം."],
+  ["mr", "नमस्कार, तू आज संध्याकाळी मोकळा आहेस का? मी नवीन गाणे पूर्ण केले आहे आणि ते तुला ऐकवायचे आहे."],
+  ["ne", "नमस्ते, तिमी आज बेलुका फुर्सदमा छौ? मैले नयाँ गीत पूरा गरेको छु र म तिमीलाई सुनाउन चाहन्छु, के भन्छौ?"],
+  ["si", "ආයුබෝවන්, අද හවස ඔබට වෙලාව තියෙනවද? මම අලුත් සින්දුව ඉවර කළා, ඔබට එය අහන්න දෙන්න ඕන."],
+  ["sw", "Habari, uko huru leo jioni? Nimemaliza wimbo mpya na ninataka uusikilize, tafadhali sana."],
+  ["ta", "வணக்கம், இன்று மாலை நீங்கள் ஓய்வாக இருக்கிறீர்களா? நான் புதிய பாடலை முடித்துவிட்டேன், நீங்கள் கேட்க வேண்டும்."],
+  ["te", "నమస్కారం, ఈ రోజు సాయంత్రం మీరు ఖాళీగా ఉన్నారా? నేను కొత్త పాటను పూర్తి చేశాను, మీరు వినాలి."],
+  ["ur", "سلام، کیا آپ آج شام فارغ ہیں؟ میں نے نیا گانا مکمل کر لیا ہے اور آپ کو سنانا چاہتا ہوں۔"],
 ];
 
-test("identifyLanguage: a sentence in each of the 40 languages is recognised with no hints", () => {
-  assert.equal(SAMPLES.length, 40);
+test("identifyLanguage: a sentence in each of the 56 languages is recognised with no hints", () => {
+  assert.equal(SAMPLES.length, 56);
   assert.deepEqual([...new Set(SAMPLES.map(([c]) => c))].sort(), [...new Set(SPEECH_LANGS.map((l) => l.code))].sort());
   const wrong: string[] = [];
   for (const [code, text] of SAMPLES) {
@@ -161,6 +177,28 @@ test("identifyLanguage: every sentence is recognised against every other single 
     }
   }
   assert.deepEqual(wrong, []);
+});
+
+test("identifyLanguage: languages that share a script are told apart, and a script of its own is enough", () => {
+  // Urdu, Persian and Arabic share one script.
+  assert.equal(identifyLanguage("آپ کیسے ہیں؟ میں ٹھیک ہوں")?.code, "ur");
+  assert.equal(identifyLanguage("حال شما چطور است؟ من خوب هستم")?.code, "fa");
+  assert.equal(identifyLanguage("كيف حالك اليوم؟ أنا بخير شكرا")?.code, "ar");
+  // Hindi, Marathi and Nepali share Devanagari.
+  assert.equal(identifyLanguage("तुम कैसे हो? मैं ठीक हूँ और तुम")?.code, "hi");
+  assert.equal(identifyLanguage("तू कसा आहेस? मी ठीक आहे आणि तू")?.code, "mr");
+  assert.equal(identifyLanguage("तिमी कस्तो छौ? म ठिक छु र तिमी")?.code, "ne");
+  // With one Devanagari language among mine, a line with no telling word is that language.
+  assert.equal(identifyLanguage("नमस्ते दोस्त", ["en", "hi"])?.code, "hi");
+  assert.equal(identifyLanguage("नमस्ते दोस्त", ["en", "ne"])?.code, "ne");
+  // A script only one dictation language uses.
+  assert.equal(identifyLanguage("வணக்கம்")?.code, "ta");
+  assert.equal(identifyLanguage("Բարև")?.code, "hy");
+  assert.equal(identifyLanguage("გამარჯობა")?.code, "ka");
+  assert.equal(identifyLanguage("ሰላም")?.code, "am");
+  assert.equal(identifyLanguage("হ্যালো বন্ধু", ["en", "hi"]), null);
+  // Swahili has no letters of its own; its words say so.
+  assert.equal(identifyLanguage("habari yako leo, asante sana rafiki")?.code, "sw");
 });
 
 test("identifyLanguage: short chat lines, missing accents, and text that carries no language", () => {

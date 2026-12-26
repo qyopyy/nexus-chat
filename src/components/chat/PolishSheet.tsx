@@ -7,7 +7,7 @@ import { addWriteHistory, applyAllIssues, checkText, loadWriteHistory, WRITE_HIS
 import { rewriteWithAi } from "@/lib/writeAi";
 import { identifyLanguage } from "@/lib/speechLangs";
 import { translateSupported } from "@/lib/chatTranslate";
-import { draftTargets, translateTo } from "./MessageLanguage";
+import { draftTargets, translateTo, useCanTranslate } from "./MessageLanguage";
 
 /**
  * Composer "Polish" (1.88.0) — the Grammarly-in-chat moment.
@@ -38,7 +38,8 @@ export default function PolishSheet({
   const [aiText, setAiText] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Translate (1.101.0): the draft's own language is left out of the list.
+  // Translate (1.101.0): the draft's own language is left out of the list. Only there where something can translate (1.102.0).
+  const canTranslate = useCanTranslate();
   const draftLang = useMemo(() => (open ? (identifyLanguage(draft)?.code ?? null) : null), [open, draft]);
   const targets = useMemo(() => (open ? draftTargets(draftLang) : []), [open, draftLang]);
   const [trLang, setTrLang] = useState("");
@@ -135,45 +136,47 @@ export default function PolishSheet({
               )}
               <p className="text-xs text-sub/70">Checks run on this device. The AI pass only runs when the server has Nexus AI configured — otherwise the fixed text above is the result.</p>
             </div>
-            <div className="space-y-2 border-t border-white/[.06] pt-3" data-polish-translate="">
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={target}
-                  onChange={(e) => {
-                    setTrLang(e.target.value);
-                    setTrText(null);
-                    setTrNote(null);
-                  }}
-                  aria-label="Language to translate the draft into"
-                  className="min-h-10 max-w-full cursor-pointer rounded-xl bg-rail px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/60"
-                >
-                  {targets.map((l) => (
-                    <option key={l.code} value={l.code}>
-                      {l.name === l.en ? l.name : `${l.name} · ${l.en}`}
-                    </option>
-                  ))}
-                </select>
-                <button onClick={() => void translate()} disabled={trBusy} className="flex min-h-10 items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/15 disabled:opacity-40">
-                  <Languages className="size-4" /> {trBusy ? "Translating…" : "Translate draft"}
-                </button>
-              </div>
-              {trNote && <p className="text-sm text-sub">{trNote}</p>}
-              {trText && (
-                <div className="space-y-2">
-                  <div className="rounded-xl bg-black/20 px-3 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words" data-polish-translation="">
-                    {trText}
-                  </div>
-                  <button onClick={() => accept(trText)} className="flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-sm font-semibold text-white">
-                    <Check className="size-4" /> Use translation
+            {canTranslate && (
+              <div className="space-y-2 border-t border-white/[.06] pt-3" data-polish-translate="">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={target}
+                    onChange={(e) => {
+                      setTrLang(e.target.value);
+                      setTrText(null);
+                      setTrNote(null);
+                    }}
+                    aria-label="Language to translate the draft into"
+                    className="min-h-10 max-w-full cursor-pointer rounded-xl bg-rail px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-accent/60"
+                  >
+                    {targets.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.name === l.en ? l.name : `${l.name} · ${l.en}`}
+                      </option>
+                    ))}
+                  </select>
+                  <button onClick={() => void translate()} disabled={trBusy} className="flex min-h-10 items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/15 disabled:opacity-40">
+                    <Languages className="size-4" /> {trBusy ? "Translating…" : "Translate draft"}
                   </button>
                 </div>
-              )}
-              <p className="text-xs text-sub/70">
-                {translateSupported()
-                  ? "Translated on this device when the browser already has that language pair; otherwise the draft goes to the Nexus server, where an AI model translates it."
-                  : "The draft goes to the Nexus server, where an AI model translates it. Nothing is sent to the chat until you send it."}
-              </p>
-            </div>
+                {trNote && <p className="text-sm text-sub">{trNote}</p>}
+                {trText && (
+                  <div className="space-y-2">
+                    <div className="rounded-xl bg-black/20 px-3 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words" data-polish-translation="">
+                      {trText}
+                    </div>
+                    <button onClick={() => accept(trText)} className="flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-sm font-semibold text-white">
+                      <Check className="size-4" /> Use translation
+                    </button>
+                  </div>
+                )}
+                <p className="text-xs text-sub/70">
+                  {translateSupported()
+                    ? "Translated on this device when the browser already has that language pair; otherwise the draft goes to the Nexus server, where an AI model translates it."
+                    : "The draft goes to the Nexus server, where an AI model translates it. Nothing is sent to the chat until you send it."}
+                </p>
+              </div>
+            )}
           </>
         )}
       </div>

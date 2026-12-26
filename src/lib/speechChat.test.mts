@@ -1,20 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHAT_LANG_KEY, CHAT_TRANSLATE_KEY, chatSpeechLang, readChatMap, rememberChat } from "./speechChat.ts";
+import { CHAT_LANG_KEY, OLD_CHAT_TRANSLATE_KEY, chatSpeechLang, forgetChatTranslation, readChatMap, rememberChat } from "./speechChat.ts";
 
 function memory() {
   const data = new Map<string, string>();
-  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), data };
+  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k), data };
 }
 
 test("per-chat speech choices: remembered, forgotten, and junk in storage is not trusted", () => {
   const store = memory();
   assert.deepEqual(readChatMap(CHAT_LANG_KEY, store), {});
   rememberChat(CHAT_LANG_KEY, "c1", "hu-HU", store);
-  rememberChat(CHAT_TRANSLATE_KEY, "c1", "en", store);
   rememberChat(CHAT_LANG_KEY, "c2", "de-DE", store);
   assert.deepEqual(readChatMap(CHAT_LANG_KEY, store), { c1: "hu-HU", c2: "de-DE" });
-  assert.deepEqual(readChatMap(CHAT_TRANSLATE_KEY, store), { c1: "en" });
   rememberChat(CHAT_LANG_KEY, "c1", null, store);
   assert.deepEqual(readChatMap(CHAT_LANG_KEY, store), { c2: "de-DE" });
   store.setItem(CHAT_LANG_KEY, "not json");
@@ -38,4 +36,16 @@ test("chatSpeechLang (voice notes): a fixed language, else the chat's dictation 
   // A stored value that is not a dictation language is ignored.
   rememberChat(CHAT_LANG_KEY, "c3", "klingon", store);
   assert.equal(chatSpeechLang("auto", "c3", "en-US", store), "en-US");
+});
+
+test("forgetChatTranslation: the choices 1.100.0 kept for translating dictation are dropped, and nothing else", () => {
+  const store = memory();
+  rememberChat(CHAT_LANG_KEY, "c1", "hu-HU", store);
+  store.setItem(OLD_CHAT_TRANSLATE_KEY, JSON.stringify({ c1: "en" }));
+  forgetChatTranslation(store);
+  assert.equal(store.getItem(OLD_CHAT_TRANSLATE_KEY), null);
+  assert.deepEqual(readChatMap(CHAT_LANG_KEY, store), { c1: "hu-HU" });
+  // Storage that cannot remove, or no storage at all, is survivable.
+  forgetChatTranslation({ getItem: () => null, setItem: () => undefined });
+  forgetChatTranslation(null);
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AudioLines, Check, ChevronDown, Languages, Repeat, Search, Square, Undo2 } from "lucide-react";
+import { AudioLines, Check, ChevronDown, Cloud, Repeat, Search, Square, Undo2 } from "lucide-react";
 import { toast, useApp } from "@/store/app";
 import { useChat } from "@/store/chat";
 import { usePrefs } from "@/lib/prefs";
@@ -25,17 +25,13 @@ import {
   voiceLoopMessage,
   type DictationEngine,
 } from "@/lib/voiceTyping";
-import { CHAT_LANG_KEY, CHAT_TRANSLATE_KEY, VOICE_CHAT_EVENT, readChatMap, rememberChat } from "@/lib/speechChat";
+import { CHAT_LANG_KEY, VOICE_CHAT_EVENT, forgetChatTranslation, readChatMap, rememberChat } from "@/lib/speechChat";
 import {
   chooseSpeechLang,
   langReasonText,
   nextSpeechLang,
   resolveMyLangs,
-  speechCode,
-  speechCodeNative,
   speechLangByTag,
-  supportedSpeechLangs,
-  translationLangs,
   type LangChoice,
   type SpeechLang,
 } from "@/lib/speechLangs";
@@ -43,21 +39,27 @@ import {
   DictationSession,
   nativeDriver,
   nativeSupportedLocales,
+  routedDriver,
+  serverDriver,
   webDriver,
   type SessionState,
+  type SpeechDriver,
   type SpeechProblem,
   type WebRecognition,
 } from "@/lib/speechSession";
-import { isTranslateTarget, needsTranslation, translateSpoken } from "@/lib/speechTranslate";
-import { translateReady, translateSupported, translateText } from "@/lib/chatTranslate";
+import { engineForLang, offeredSpeechLangs, recognizeOnServer, serverSpeechMessage, serverSpeechReady } from "@/lib/speechServer";
+import { openMicCapture } from "@/lib/speechMic";
+import { supabase } from "@/lib/supabase";
 import { isNativeApp } from "@/lib/useMobile";
 import { cn } from "@/lib/utils";
 
 /**
  * Voice typing — the SECOND microphone in the composer, next to the
- * voice-message mic (which keeps its own job). Tap it and speak: finished
- * sentences are typed into the draft at the caret via onFinal; the text is
- * NEVER auto-sent. Words in progress show in the panel only.
+ * voice-message mic (which keeps its own job). Tap it and speak: the words
+ * are typed into the draft at the caret, in the language chosen, while they
+ * are being said (onLive) and again in their finished form (onFinal). The
+ * text is NEVER auto-sent, and nothing is translated: dictation types what
+ * was said (1.102.0 took the translate step out again).
  *
  * 1.100.0 rebuilt it on lib/speechSession (one session over either engine)
  * and lib/speechLangs:
@@ -68,8 +70,12 @@ import { cn } from "@/lib/utils";
  *    and the panel says why. No engine can detect the spoken language, so
  *    this is a choice made FOR the person, never a claim of detection.
  *  - One tap walks the person's own languages; the list has all of them.
- *  - Translate: speak one language, have another typed (per chat).
  *  - Undo takes back the last dictated words.
+ * 1.102.0: 56 languages. A language the device's own recognizer does not
+ * have is recognised on the Nexus server instead, when the server has that
+ * turned on (lib/speechServer.ts); the panel says when audio leaves the
+ * device. With no recognizer at all (Firefox) the server alone can carry
+ * dictation.
  * Where neither engine exists the button renders nothing and Settings →
  * Chat says why — never a dead button.
  */
@@ -93,6 +99,8 @@ function problemMessage(p: SpeechProblem): string | null {
       return voiceErrorMessage(p.code);
     case "loop":
       return voiceLoopMessage();
+    case "server":
+      return serverSpeechMessage(p.why, voiceLangName(p.tag));
     default:
       return "Dictation couldn't start on this device.";
   }
@@ -124,16 +132,22 @@ export default function VoiceTypeButton({
   conversationId,
   draft = "",
   onFinal,
+  onLive,
   onUndo,
   stopSignal = 0,
   hotkey = false,
 }: {
-  /** The chat this composer belongs to: the language and translation choices are remembered per chat. */
+  /** The chat this composer belongs to: the language picked in it is remembered per chat. */
   conversationId: string;
   /** What is in the message box now; Auto matches the language of a sentence already begun. */
   draft?: string;
   /** Called with each finished chunk; the composer merges it into the draft at the caret. */
   onFinal: (spoken: string) => void;
+  /**
+   * Called with the words in progress, every time the recognizer revises them, so the composer can
+   * show them in the box as they are said; null when nothing is in progress any more.
+   */
+  onLive?: (words: string | null) => void;
   /** Take back the last dictated chunk. Returns false when the draft has changed since. */
   onUndo?: () => boolean;
   /** Bump this (on send) to end the session and drop whatever was still in flight. */
@@ -152,32 +166,29 @@ export default function VoiceTypeButton({
   const [choice, setChoice] = useState<LangChoice>({ tag: "en-US", reason: "device" });
   /** A switch made in the panel while Settings pins one language: this session only. */
   const [oneOff, setOneOff] = useState(false);
-  const [panel, setPanel] = useState<null | "lang" | "translate">(null);
+  const [panel, setPanel] = useState<null | "lang">(null);
   const [query, setQuery] = useState("");
   const [supported, setSupported] = useState<string[] | null>(null);
-  const [translateTo, setTranslateTo] = useState<string | null>(null);
-  const [busy, setBusy] = useState(0);
+  /** Whether the Nexus server can recognise speech (for languages this device's recognizer lacks). */
+  const [serverReady, setServerReady] = useState(false);
   const [typed, setTyped] = useState(false);
   /** The language last picked by hand in this chat, for the badge on the idle mic. */
   const [chatLang, setChatLang] = useState<string | null>(null);
   /** True while the mic is held down as push-to-talk. */
   const [holding, setHolding] = useState(false);
+  /** True while the language being listened in is recognised on the Nexus server, not on the device. */
+  const [viaServer, setViaServer] = useState(false);
   const holdRef = useRef<{ timer: ReturnType<typeof setTimeout> | null; held: boolean; skipClick: boolean }>({ timer: null, held: false, skipClick: false });
 
   const sessionRef = useRef<DictationSession | null>(null);
   const onFinalRef = useRef(onFinal);
   onFinalRef.current = onFinal;
+  const onLiveRef = useRef(onLive);
+  onLiveRef.current = onLive;
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  const translateRef = useRef<string | null>(null);
-  translateRef.current = translateTo;
   const punctuationRef = useRef(punctuation);
   punctuationRef.current = punctuation;
-  /** Chunks land in the order they were said, also when one is waiting on a translation. */
-  const queueRef = useRef<Promise<void>>(Promise.resolve());
-  /** Bumped on send and on unmount: work queued before it no longer types anything. */
-  const epochRef = useRef(0);
-  const warnedRef = useRef(false);
 
   // In the iPhone app, only offer what Apple's recognizer has on this device.
   useEffect(() => {
@@ -191,20 +202,40 @@ export default function VoiceTypeButton({
     };
   }, [engine]);
 
-  // This chat's own choices: what it types in, and the language picked here by
-  // hand. Read on opening the chat and again whenever either is changed.
+  // The language picked by hand in this chat. Read on opening the chat and again whenever it changes.
   useEffect(() => {
-    const read = () => {
-      const saved = readChatMap(CHAT_TRANSLATE_KEY)[conversationId];
-      setTranslateTo(isTranslateTarget(saved) ? saved : null);
-      setChatLang(speechLangByTag(readChatMap(CHAT_LANG_KEY)[conversationId])?.tag ?? null);
-    };
+    const read = () => setChatLang(speechLangByTag(readChatMap(CHAT_LANG_KEY)[conversationId])?.tag ?? null);
     read();
     window.addEventListener(VOICE_CHAT_EVENT, read);
     return () => window.removeEventListener(VOICE_CHAT_EVENT, read);
   }, [conversationId]);
 
-  const available = useMemo(() => supportedSpeechLangs(supported), [supported]);
+  // 1.100.0 could translate what was said, per chat. Dictation only types now; the choices it kept are dropped.
+  useEffect(() => forgetChatTranslation(), []);
+
+  // Ask the server once whether it recognises speech. In a browser with its own recognizer nothing
+  // depends on the answer until a language turns out to be missing, so it is asked all the same.
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    void serverSpeechReady().then((ok) => {
+      if (alive) setServerReady(ok);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [enabled]);
+
+  const supportedRef = useRef(supported);
+  supportedRef.current = supported;
+  const serverReadyRef = useRef(serverReady);
+  serverReadyRef.current = serverReady;
+  /** Languages this browser's recognizer turned down: the server takes them from then on. */
+  const webLacks = useRef(new Set<string>());
+  const engineFor = (tag: string) =>
+    engine === "web" && webLacks.current.has(tag) && serverReadyRef.current ? "server" : engineForLang(tag, engine, supportedRef.current, serverReadyRef.current);
+
+  const available = useMemo(() => offeredSpeechLangs(engine, supported, serverReady), [engine, supported, serverReady]);
   const myLangs = useMemo(() => {
     const mine = resolveMyLangs(chosenLangs, deviceLangs(), appLang);
     const usable = mine.filter((tag) => available.some((l) => l.tag === tag));
@@ -212,65 +243,62 @@ export default function VoiceTypeButton({
   }, [chosenLangs, appLang, available]);
   const pref = cleanVoiceLangPref(langPref);
 
-  const type = (text: string) => {
-    onFinalRef.current(text);
-    setTyped(true);
-  };
+  /** What was heard, as it is typed: with the spoken marks turned into marks when that setting is on. */
+  const asTyped = (text: string, lang: string, partial: boolean) => (punctuationRef.current ? spokenPunctuation(text, lang, { partial }) : text);
 
   const handleFinal = (text: string, lang: string) => {
-    const said = punctuationRef.current ? spokenPunctuation(text, lang) : text;
+    const said = asTyped(text, lang, false);
     if (!said.trim() && !said.includes("\n")) return;
-    const epoch = epochRef.current;
-    const to = translateRef.current;
-    if (!needsTranslation(lang, to)) {
-      queueRef.current = queueRef.current
-        .then(() => {
-          if (epoch === epochRef.current) type(said);
-        })
-        .catch(() => undefined);
-      return;
-    }
-    setBusy((n) => n + 1);
-    queueRef.current = queueRef.current
-      .then(async () => {
-        const out = await translateSpoken(said, lang, to, {
-          // The browser's own translator only when it already has this pair; never wait on a download.
-          onDevice: translateSupported() ? async (t, target, from) => ((await translateReady(from, target)) ? translateText(t, target, from) : null) : undefined,
-        });
-        if (epoch !== epochRef.current) return;
-        if (out.ok) {
-          type(out.text);
-          return;
-        }
-        // The words are never lost: typed as spoken, and said so once per session.
-        type(said);
-        if (!warnedRef.current) {
-          warnedRef.current = true;
-          toast(out.message, "error");
-        }
-      })
-      .catch(() => undefined)
-      .finally(() => setBusy((n) => Math.max(0, n - 1)));
+    onFinalRef.current(said);
+    setTyped(true);
   };
   const handleFinalRef = useRef(handleFinal);
   handleFinalRef.current = handleFinal;
 
+  const handleInterim = (text: string) => {
+    setInterim(text);
+    const lang = sessionRef.current?.language ?? "";
+    onLiveRef.current?.(text.trim() ? asTyped(text, lang, true) : null);
+  };
+  const handleInterimRef = useRef(handleInterim);
+  handleInterimRef.current = handleInterim;
+
   const session = (): DictationSession | null => {
     if (sessionRef.current) return sessionRef.current;
     const plugin = engine === "native" ? nativeSpeechPlugin(window) : null;
-    const driver =
-      engine === "native" && plugin
-        ? nativeDriver({ plugin })
-        : engine === "web"
-          ? webDriver({ create: createRecognition, openMic: typeof navigator.mediaDevices?.getUserMedia === "function" ? openMic : undefined })
-          : null;
-    if (!driver) return null;
+    let own: SpeechDriver | null = null;
+    let server: SpeechDriver | null = null;
+    const ownDriver = () =>
+      (own ??=
+        engine === "native" && plugin
+          ? nativeDriver({ plugin })
+          : engine === "web"
+            ? webDriver({ create: createRecognition, openMic: typeof navigator.mediaDevices?.getUserMedia === "function" ? openMic : undefined })
+            : null);
+    const serverSide = () =>
+      (server ??= serverDriver({
+        capture: openMicCapture,
+        recognize: (wav, lang) => recognizeOnServer(wav, lang, { token: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null }),
+      }));
+    // Each language goes to the engine that has it: the device's own first, the Nexus server for the rest.
+    const driver = routedDriver((lang) => {
+      const use = engineFor(lang);
+      return use === "server" ? serverSide() : use ? ownDriver() : null;
+    }, engine === "native" ? "native" : "web");
     sessionRef.current = new DictationSession(driver, {
       onState: setState,
-      onInterim: setInterim,
+      onInterim: (text) => handleInterimRef.current(text),
       onFinal: (text, lang) => handleFinalRef.current(text, lang),
       onProblem: (p) => {
         setPanel(null);
+        // The browser's recognizer does not have this language, and the server does: carry on there.
+        const tag = sessionRef.current?.language;
+        if (p.kind === "error" && p.code === "language-not-supported" && tag && serverReadyRef.current && !webLacks.current.has(tag)) {
+          webLacks.current.add(tag);
+          setViaServer(true);
+          void sessionRef.current?.start(tag);
+          return;
+        }
         const message = problemMessage(p);
         if (message) toast(message, "error");
       },
@@ -310,11 +338,11 @@ export default function VoiceTypeButton({
     let next = decide(saved && usable(saved) ? saved : null);
     if (!usable(next.tag)) next = { tag: myLangs[0], reason: "device" };
     setChoice(next);
+    setViaServer(engineFor(next.tag) === "server");
     setOneOff(false);
     setTyped(false);
     setPanel(null);
     setQuery("");
-    warnedRef.current = false;
     await s.start(next.tag);
   };
 
@@ -329,6 +357,7 @@ export default function VoiceTypeButton({
       setOneOff(tag !== pref);
       setChoice({ tag, reason: "fixed" });
     }
+    setViaServer(engineFor(tag) === "server");
     sessionRef.current?.setLanguage(tag);
   };
 
@@ -338,14 +367,8 @@ export default function VoiceTypeButton({
     setPanel(null);
     setQuery("");
     setChoice(next);
+    setViaServer(engineFor(next.tag) === "server");
     sessionRef.current?.setLanguage(next.tag);
-  };
-
-  const pickTranslate = (code: string | null) => {
-    setPanel(null);
-    setQuery("");
-    setTranslateTo(code);
-    rememberChat(CHAT_TRANSLATE_KEY, conversationId, code);
   };
 
   const undo = () => {
@@ -401,7 +424,7 @@ export default function VoiceTypeButton({
   const apple = useMemo(() => typeof navigator !== "undefined" && appleKeyboard(navigator.platform, navigator.userAgent), []);
   const micRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    if (!hotkey || !enabled || engine === "none") return;
+    if (!hotkey || !enabled || available.length === 0) return;
     const onKey = (e: KeyboardEvent) => {
       const altGraph = typeof e.getModifierState === "function" && e.getModifierState("AltGraph");
       if (!isDictationShortcut({ code: e.code, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, repeat: e.repeat, altGraph }, apple)) return;
@@ -419,14 +442,13 @@ export default function VoiceTypeButton({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [hotkey, enabled, engine, apple]);
+  }, [hotkey, enabled, available.length, apple]);
 
   // Send ends the session and drops what was still in flight: after Send the box stays empty.
   const firstSignal = useRef(stopSignal);
   useEffect(() => {
     if (stopSignal === firstSignal.current) return;
     firstSignal.current = stopSignal;
-    epochRef.current++;
     sessionRef.current?.cancel();
     setPanel(null);
     setTyped(false);
@@ -449,7 +471,6 @@ export default function VoiceTypeButton({
   // Leaving the chat always closes the mic, and nothing queued types into the next one.
   useEffect(
     () => () => {
-      epochRef.current++;
       if (holdRef.current.timer) clearTimeout(holdRef.current.timer);
       sessionRef.current?.cancel();
       sessionRef.current = null;
@@ -457,7 +478,8 @@ export default function VoiceTypeButton({
     [],
   );
 
-  if (!enabled || engine === "none") return null;
+  // Nothing can listen here: no recognizer on the device and none on the server. Settings → Chat says why.
+  if (!enabled || available.length === 0) return null;
 
   const current = speechLangByTag(choice.tag);
   const name = current?.name ?? choice.tag;
@@ -465,28 +487,23 @@ export default function VoiceTypeButton({
   const pinned = pref === "auto" && choice.reason === "chat-choice";
   const fixedName = pref === "auto" ? "" : voiceLangName(pref);
   const reason = oneOff ? `${name} for now. Settings is set to always use ${fixedName}.` : langReasonText(choice.reason, name);
-  const spokenCode = speechCode(choice.tag);
-  const translating = needsTranslation(choice.tag, translateTo);
 
   const q = query.trim().toLowerCase();
   const matches = (l: { name: string; en: string }) => !q || l.name.toLowerCase().includes(q) || l.en.toLowerCase().includes(q);
   const mine = myLangs.map((t) => speechLangByTag(t)).filter((l): l is SpeechLang => !!l && matches(l));
   const rest = [...available].filter((l) => !myLangs.includes(l.tag) && matches(l)).sort((a, b) => a.en.localeCompare(b.en));
-  const targets = translationLangs().filter((l) => l.code !== spokenCode && matches(l));
-  const myCodes = myLangs.map(speechCode);
-  targets.sort((a, b) => Number(myCodes.includes(b.code)) - Number(myCodes.includes(a.code)) || a.en.localeCompare(b.en));
 
-  // What this chat will do before the mic is even tapped: the language picked
-  // here by hand, and the language it types in when that is not what is spoken.
-  const badgeLang = pref === "auto" && chatLang && usable(chatLang) ? voiceLangShort(chatLang) : "";
-  const badge = translateTo ? `${badgeLang}→${translateTo.toUpperCase()}` : badgeLang;
-  const badgeLabel = translateTo ? `types in ${speechCodeNative(translateTo)}` : badgeLang ? `listens in ${voiceLangName(chatLang ?? "")}` : "";
+  // What this chat will do before the mic is even tapped: the language picked here by hand.
+  const badge = pref === "auto" && chatLang && usable(chatLang) ? voiceLangShort(chatLang) : "";
+  const badgeLabel = badge ? `listens in ${voiceLangName(chatLang ?? "")}` : "";
 
   const chip = "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full bg-white/10 px-2.5 text-xs font-semibold transition hover:bg-white/20";
   const row = "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition hover:bg-white/10";
 
   return (
-    <div className="relative shrink-0">
+    // Not positioned on purpose: the panel hangs from the composer row, so it sits above the whole
+    // message box. The words being said are typed into that box, and must never be covered.
+    <div className="shrink-0">
       {state === "listening" && (
         <div
           className="absolute right-0 bottom-full z-30 mb-2 w-80 max-w-[88vw] rounded-2xl border border-line bg-rail p-3 shadow-xl"
@@ -520,9 +537,6 @@ export default function VoiceTypeButton({
 
           {panel === null && (
             <>
-              <p className="mt-2 min-h-5 text-sm text-sub italic" role="status" aria-live="polite" data-voice-interim="">
-                {interim || (busy > 0 ? `Translating into ${speechCodeNative(translateTo ?? "")}…` : "Your words appear here as you speak, then land in the message box.")}
-              </p>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 <button type="button" onClick={() => setPanel("lang")} className={chip} aria-haspopup="listbox" aria-label={`Dictation language: ${name}. Choose another`} data-voice-lang={choice.tag}>
                   <span className="font-black tracking-wide">{voiceLangShort(choice.tag)}</span>
@@ -534,25 +548,22 @@ export default function VoiceTypeButton({
                     <span className="font-black tracking-wide">{voiceLangShort(next)}</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => setPanel("translate")}
-                  className={cn(chip, translating && "bg-accent/25 text-accent hover:bg-accent/35")}
-                  aria-haspopup="listbox"
-                  aria-label={translateTo ? `Typing in ${speechCodeNative(translateTo)}. Change translation` : "Translate what I say"}
-                  data-voice-translate={translateTo ?? ""}
-                >
-                  <Languages className="size-3.5 opacity-80" />
-                  <span>{translateTo ? `Type in ${speechCodeNative(translateTo)}` : "Translate"}</span>
-                </button>
+                {/* What is being heard, for screen readers; sighted people see it in the message box itself. */}
+                <span className="sr-only" role="status" aria-live="polite" data-voice-interim="">
+                  {interim}
+                </span>
               </div>
               <p className="mt-2 text-[11px] leading-snug text-sub/80" data-voice-reason="">
-                {holding ? "Let go to stop." : reason} Nothing is sent until you tap Send.
+                {holding ? "Let go to stop." : reason}{" "}
+                {viaServer
+                  ? "This language isn't on this device: each phrase is sent to the Nexus server when you pause, which passes it to a speech-recognition service, and is typed a moment later. Nexus doesn't keep the audio."
+                  : "Your words go into the message box as you speak."}{" "}
+                Nothing is sent to the chat until you tap Send.
               </p>
             </>
           )}
 
-          {panel !== null && (
+          {panel === "lang" && (
             <div className="mt-2">
               <label className="flex items-center gap-2 rounded-lg bg-white/5 px-2">
                 <Search className="size-3.5 shrink-0 text-sub" />
@@ -560,15 +571,13 @@ export default function VoiceTypeButton({
                   autoFocus
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={panel === "lang" ? "Find a language to speak" : "Find a language to type in"}
+                  placeholder="Find a language to speak"
                   aria-label="Find a language"
                   className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-sub/70"
                 />
               </label>
-              <div className="mt-1 max-h-56 overflow-y-auto overscroll-contain" role="listbox" aria-label={panel === "lang" ? "Dictation language" : "Translate into"}>
-                {panel === "lang" && (
-                  <>
-                    {pinned && !q && (
+              <div className="mt-1 max-h-56 overflow-y-auto overscroll-contain" role="listbox" aria-label="Dictation language">
+                {pinned && !q && (
                       <button type="button" className={row} onClick={backToAuto} data-voice-auto="">
                         <span className="min-w-0 flex-1">
                           <span className="block font-medium">Choose for me again</span>
@@ -576,43 +585,18 @@ export default function VoiceTypeButton({
                         </span>
                       </button>
                     )}
-                    {mine.map((l) => (
-                      <LangRow key={l.tag} lang={l} on={l.tag === choice.tag} className={row} onPick={() => pick(l.tag)} />
-                    ))}
-                    {mine.length > 0 && rest.length > 0 && <div className="my-1 border-t border-line/60" />}
-                    {rest.map((l) => (
-                      <LangRow key={l.tag} lang={l} on={l.tag === choice.tag} className={row} onPick={() => pick(l.tag)} />
-                    ))}
-                    {mine.length + rest.length === 0 && <p className="px-2 py-3 text-sm text-sub">No dictation language matches “{query.trim()}”.</p>}
-                  </>
-                )}
-                {panel === "translate" && (
-                  <>
-                    {!q && (
-                      <button type="button" role="option" aria-selected={!translateTo} className={row} onClick={() => pickTranslate(null)} data-voice-target="">
-                        <span className="min-w-0 flex-1 font-medium">Type what I say</span>
-                        {!translateTo && <Check className="size-4 shrink-0 text-accent" />}
-                      </button>
-                    )}
-                    {targets.map((l) => (
-                      <button key={l.code} type="button" role="option" aria-selected={translateTo === l.code} className={row} onClick={() => pickTranslate(l.code)} data-voice-target={l.code}>
-                        <span className="min-w-0 flex-1">
-                          <span className="font-medium">{l.name}</span>
-                          {l.name !== l.en && <span className="ml-1.5 text-xs text-sub">{l.en}</span>}
-                        </span>
-                        {translateTo === l.code && <Check className="size-4 shrink-0 text-accent" />}
-                      </button>
-                    ))}
-                    {targets.length === 0 && <p className="px-2 py-3 text-sm text-sub">No language matches “{query.trim()}”.</p>}
-                  </>
-                )}
+                {mine.map((l) => (
+                  <LangRow key={l.tag} lang={l} on={l.tag === choice.tag} server={engineFor(l.tag) === "server"} className={row} onPick={() => pick(l.tag)} />
+                ))}
+                {mine.length > 0 && rest.length > 0 && <div className="my-1 border-t border-line/60" />}
+                {rest.map((l) => (
+                  <LangRow key={l.tag} lang={l} on={l.tag === choice.tag} server={engineFor(l.tag) === "server"} className={row} onPick={() => pick(l.tag)} />
+                ))}
+                {mine.length + rest.length === 0 && <p className="px-2 py-3 text-sm text-sub">No dictation language matches “{query.trim()}”.</p>}
               </div>
               <p className="mt-2 text-[11px] leading-snug text-sub/80">
-                {panel === "lang"
-                  ? "Speech recognition has to be told the language. Set the ones you speak in Settings → Chat."
-                  : translateSupported()
-                    ? "Speak one language, get another typed, in this chat. Translated on this device when the browser already has that pair; otherwise the sentence goes to the Nexus server."
-                    : "Speak one language, get another typed, in this chat. Each sentence goes to the Nexus server, where an AI model translates it."}
+                Dictation types what you say in the language you pick. Set the ones you speak in Settings → Chat.
+                {rest.concat(mine).some((l) => engineFor(l.tag) === "server") ? " Languages with a cloud aren't on this device: what you say in them is sent to the Nexus server to be recognised." : ""}
               </p>
               <button type="button" onClick={() => setPanel(null)} className="mt-2 h-8 w-full rounded-lg bg-white/10 text-xs font-semibold transition hover:bg-white/20">
                 Back
@@ -653,14 +637,15 @@ export default function VoiceTypeButton({
   );
 }
 
-function LangRow({ lang, on, className, onPick }: { lang: SpeechLang; on: boolean; className: string; onPick: () => void }) {
+function LangRow({ lang, on, server, className, onPick }: { lang: SpeechLang; on: boolean; server: boolean; className: string; onPick: () => void }) {
   return (
-    <button type="button" role="option" aria-selected={on} className={className} onClick={onPick} data-voice-option={lang.tag}>
+    <button type="button" role="option" aria-selected={on} className={className} onClick={onPick} data-voice-option={lang.tag} data-voice-engine={server ? "server" : "device"}>
       <span className="w-11 shrink-0 text-[11px] font-black tracking-wide text-sub">{lang.short}</span>
       <span className="min-w-0 flex-1">
         <span className="font-medium">{lang.name}</span>
         {lang.name !== lang.en && <span className="ml-1.5 text-xs text-sub">{lang.en}</span>}
       </span>
+      {server && <Cloud className="size-3.5 shrink-0 text-sub" aria-label="Recognised on the Nexus server" />}
       {on && <Check className="size-4 shrink-0 text-accent" />}
     </button>
   );

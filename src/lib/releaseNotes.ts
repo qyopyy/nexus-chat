@@ -19,11 +19,23 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.101.0",
+  version: "1.102.0",
   items: [
     {
+      title: "Dictation types what you say ✍️",
+      body: "Voice typing no longer translates. Pick Hungarian, speak Hungarian, and Hungarian is typed. The red message about translation not being set up is gone with it, because dictation has nothing to translate any more.",
+    },
+    {
+      title: "Your words appear as you speak ⚡",
+      body: "What you say goes into the message box while you are saying it, and is tidied when you pause. You can type by hand in between, Undo takes back the last thing you said, and nothing is sent until you tap Send.",
+    },
+    {
+      title: "56 dictation languages 🌐",
+      body: "Sixteen more: Amharic, Armenian, Bengali, Georgian, Gujarati, Kannada, Khmer, Lao, Malayalam, Marathi, Nepali, Sinhala, Swahili, Tamil, Telugu and Urdu. Which ones you get depends on your device, and Settings → Chat → Voice typing shows the list. A language your device doesn't have appears with a cloud when speech recognition is switched on for the Nexus server: what you say in it is sent there to be recognised, a phrase at a time, and the listening panel says so.",
+    },
+    {
       title: "Translate any message, on any device 🌍",
-      body: "Translate now works in the iPhone app and in every browser, not only in Chrome on a computer. A Translate link appears under messages written in a language that isn't one of yours; tap it and the translation shows under the message. Nothing is sent anywhere until you tap. Where your device has no translator of its own, the message goes to the Nexus server to be translated. You can turn the link off in Settings → Chat.",
+      body: "Translate now works in the iPhone app and in every browser, not only in Chrome on a computer. A Translate link appears under messages written in a language that isn't one of yours; tap it and the translation shows under the message. Nothing is sent anywhere until you tap. Where your device has no translator of its own, the message goes to the Nexus server to be translated; if the server has no translation set up either, the Translate controls are simply not shown. You can turn the link off in Settings → Chat.",
     },
     {
       title: "Read aloud 🔊",
@@ -31,7 +43,7 @@ export const NEXUS_RELEASE: ReleaseNote = {
     },
     {
       title: "Hold the mic to talk 🎙️",
-      body: "Keep the dictation mic held and it listens until you let go; a tap still switches it on and off, and so does Alt+M on the keyboard (Control+M on a Mac). The mic now shows when a chat has its own dictation language or types in another one. Voice notes and call captions follow your languages too, Polish (the wand in text formatting) can translate your draft before you send it, and spoken punctuation now also works in Portuguese, Dutch and Polish.",
+      body: "Keep the dictation mic held and it listens until you let go; a tap still switches it on and off, and so does Alt+M on the keyboard (Control+M on a Mac). The mic shows when a chat has its own dictation language. Voice notes and call captions follow your languages too, Polish (the wand in text formatting) can translate your draft before you send it, and spoken punctuation now also works in Portuguese, Dutch and Polish.",
     },
     {
       title: "999 Studio: chords, bass lines and rhythms in a tap 🎹",
@@ -42,12 +54,8 @@ export const NEXUS_RELEASE: ReleaseNote = {
       body: "Export → MIDI file saves your notes as a standard MIDI file, with the tempo and time signature, drums on the drum channel and each instrument on its own track, so a song can continue in another music program.",
     },
     {
-      title: "Voice typing in 40 languages 🎙️",
-      body: "The dictation mic in chat now listens in 40 languages instead of two. On Auto it picks the language for each chat: the one you chose there last, the language of what you have already typed, or the language you write in that chat, and the panel tells you which and why. One tap switches between your own languages; the full list is one tap further. Speech recognition cannot tell which language is being spoken, so Nexus chooses it for you rather than detecting it.",
-    },
-    {
-      title: "Speak Hungarian, send English 🌍",
-      body: "While dictating, tap Translate and pick a language: you speak one, the message box gets the other, in any of 40 languages, remembered per chat. You still read it before you send. A computer browser with translation built in does it on the device; everywhere else, the iPhone app included, each sentence goes to the Nexus server to be translated.",
+      title: "Voice typing chooses the language for each chat 🎙️",
+      body: "On Auto the dictation mic picks the language for each chat: the one you chose there last, the language of what you have already typed, or the language you write in that chat, and the panel tells you which and why. One tap switches between your own languages; the full list is one tap further. Speech recognition cannot tell which language is being spoken, so Nexus chooses it for you rather than detecting it.",
     },
     {
       title: "Dictation that behaves ✍️",

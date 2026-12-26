@@ -30,7 +30,7 @@ import { EmojiText } from "@/components/ui/CustomEmoji";
 import Sheet, { SheetGroup, SheetItem } from "@/components/ui/Sheet";
 import VoicePlayer from "./VoicePlayer";
 import { TRANSLATE_CHANGED_EVENT, detectLanguage, myLanguage, translateEnabledFor, translateSupported, translateText } from "@/lib/chatTranslate";
-import { readAloud, translateForReading, useTranslateOffer } from "./MessageLanguage";
+import { readAloud, translateForReading, useCanTranslate, useTranslateOffer } from "./MessageLanguage";
 import { hasWords } from "@/lib/messagePlain";
 import { AttachDownloadButton } from "./AttachViewer";
 import MessageVeil from "./MessageVeil";
@@ -412,6 +412,8 @@ function MessageBubbleImpl({
     !parseGifContent(displayContent) &&
     !parseCreationToken(displayContent);
   const offerTr = useTranslateOffer(m.conversation_id, offerable ? displayContent : "", mine);
+  // Translate is only there where it can work: on a device with a translator, or with one on the Nexus server.
+  const canTr = useCanTranslate();
   const runTranslate = async () => {
     if (trBusy || !displayContent) return;
     setTrBusy(true);
@@ -450,7 +452,7 @@ function MessageBubbleImpl({
     },
     {
       id: "translate",
-      node: m.content ? (
+      node: m.content && canTr ? (
         <SheetItem
           icon={<Languages className="size-5" />}
           label="Translate"
@@ -1055,9 +1057,11 @@ function MessageBubbleImpl({
           </ToolBtn>
           {wordy && (
             <>
-              <ToolBtn label={trBusy ? "Translating…" : "Translate"} onClick={() => void runTranslate()}>
-                <Languages className="size-[18px]" />
-              </ToolBtn>
+              {canTr && (
+                <ToolBtn label={trBusy ? "Translating…" : "Translate"} onClick={() => void runTranslate()}>
+                  <Languages className="size-[18px]" />
+                </ToolBtn>
+              )}
               <ToolBtn label="Read aloud" onClick={runReadAloud}>
                 <Volume2 className="size-[18px]" />
               </ToolBtn>

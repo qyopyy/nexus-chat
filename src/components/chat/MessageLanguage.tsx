@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { useLang } from "@/lib/i18n/store";
 import { detectLanguage, translateEnabledFor, translateReady, translateSupported, translateText } from "@/lib/chatTranslate";
 import { identifyLanguage, offersTranslation, resolveMyLangs, speechCodes, translationLangs } from "@/lib/speechLangs";
-import { readingLanguage, tidyWritten, translateLong } from "@/lib/speechTranslate";
+import { readingLanguage, serverTranslateReady, tidyWritten, translateLong } from "@/lib/speechTranslate";
 import { pickVoice, readAloudTag, speakableText } from "@/lib/speechRead";
 import { hasWords, plainMessage } from "@/lib/messagePlain";
 
@@ -25,7 +25,42 @@ import { hasWords, plainMessage } from "@/lib/messagePlain";
  * A message is translated and read as the words a reader sees
  * (lib/messagePlain.ts): no markup, and never the text that is set to
  * vanish or sits behind an inline spoiler.
+ *
+ * 1.102.0: where neither the device nor the Nexus server can translate
+ * (an iPhone, on a server with no translation set up), the Translate
+ * controls are not shown at all, instead of ending in an error.
  */
+
+/* One answer for the whole page: can anything here translate? */
+let canTranslate: boolean | null = null;
+const watchers = new Set<() => void>();
+function askOnce() {
+  if (canTranslate !== null || typeof window === "undefined") return;
+  if (translateSupported()) {
+    canTranslate = true;
+    return;
+  }
+  canTranslate = false;
+  void serverTranslateReady().then((ready) => {
+    if (!ready) return;
+    canTranslate = true;
+    watchers.forEach((w) => w());
+  });
+}
+/** Whether Translate can work here: the device has a translator, or the Nexus server does. False until that is known. */
+export function useCanTranslate(): boolean {
+  const [able, setAble] = useState(() => canTranslate === true);
+  useEffect(() => {
+    askOnce();
+    const read = () => setAble(canTranslate === true);
+    read();
+    watchers.add(read);
+    return () => {
+      watchers.delete(read);
+    };
+  }, []);
+  return able;
+}
 
 const deviceLangs = (): string[] =>
   typeof navigator === "undefined" ? [] : navigator.languages?.length ? [...navigator.languages] : navigator.language ? [navigator.language] : [];
@@ -82,15 +117,16 @@ export function draftTargets(not?: string | null): { code: string; name: string;
 
 /** Whether to show the Translate link under this message. Cheap, on-device, and off when the chat already translates by itself. */
 export function useTranslateOffer(conversationId: string, text: string, mine: boolean): boolean {
+  const able = useCanTranslate();
   const on = usePrefs((s) => s.translateOffer);
   const chosen = usePrefs((s) => s.voiceLangs);
   const appLang = useLang((s) => s.lang);
   return useMemo(() => {
-    if (!on || mine || !text || text.length < 12) return false;
+    if (!able || !on || mine || !text || text.length < 12) return false;
     if (translateSupported() && translateEnabledFor(conversationId)) return false;
     const codes = speechCodes(resolveMyLangs(chosen, deviceLangs(), appLang));
     return offersTranslation(text, codes);
-  }, [on, mine, text, chosen, appLang, conversationId]);
+  }, [able, on, mine, text, chosen, appLang, conversationId]);
 }
 
 /** The message being read aloud right now, as it is spoken. */
