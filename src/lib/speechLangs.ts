@@ -18,6 +18,8 @@
  * the language of the chat, then the app and device language.
  */
 
+import { plainMessage } from "./messagePlain.ts";
+
 export type SpeechLang = {
   /** BCP-47 locale handed to the recognizer. */
   tag: string;
@@ -335,15 +337,16 @@ const SCRIPTS: [string, RegExp][] = [
 
 const ONE_SCRIPT: Record<string, string> = { greek: "el", hebrew: "he", devanagari: "hi", thai: "th", hangul: "ko" };
 
-/** Chat text without the parts that carry no language: links, mentions, emoji codes, formatting tags. */
+/**
+ * Chat text without the parts that carry no language: the message markup
+ * (colours, spoilers, vanishing text, code), links, mentions, emoji codes.
+ */
 export function plainForLanguage(text: string): string {
-  return String(text ?? "")
-    .normalize("NFC")
+  return plainMessage(String(text ?? "").normalize("NFC"), "detect")
     .replace(/https?:\/\/\S+/gi, " ")
     .replace(/<[@#][^>\s]*>/g, " ")
     .replace(/(^|\s)[@#][\w.-]+/g, " ")
     .replace(/:[a-z0-9_+-]{2,}:/gi, " ")
-    .replace(/\[\/?[a-z]+(?:=[^\]]*)?\]/gi, " ")
     .slice(0, 800);
 }
 
@@ -467,6 +470,17 @@ export function majorityLanguage(texts: readonly string[], candidates: readonly 
   return share >= 0.7 ? { code, share } : null;
 }
 
+/**
+ * Whether a message is worth offering a translation for: it is clearly in
+ * some language, long enough to be sure, and that language is not one of
+ * the reader's own. Runs on the device and costs nothing, so it can be
+ * asked of every message; the translation itself only happens on a tap.
+ */
+export function offersTranslation(text: string, myCodes: readonly string[]): boolean {
+  const guess = identifyLanguage(text);
+  return !!guess && guess.words >= 3 && guess.confidence >= 0.5 && !myCodes.includes(guess.code);
+}
+
 /* ── Which language to listen in ──────────────────────────────────────── */
 
 export type LangReason = "fixed" | "chat-choice" | "draft" | "my-messages" | "chat-messages" | "app" | "device";
@@ -493,6 +507,11 @@ export type LangContext = {
 /** First of the person's languages that speaks this base language. */
 function tagFor(code: string, myLangs: readonly string[]): string | null {
   return myLangs.find((t) => speechCode(t) === code) ?? null;
+}
+
+/** A locale for a base language: the person's own for it when they have one, else the catalogue's first, else null. */
+export function speechTagForCode(code: string, myLangs: readonly string[] = []): string | null {
+  return tagFor(code, myLangs) ?? SPEECH_LANGS.find((l) => l.code === code)?.tag ?? null;
 }
 
 /**

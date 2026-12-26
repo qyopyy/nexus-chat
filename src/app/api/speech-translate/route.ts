@@ -8,12 +8,14 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 /**
- * POST /api/speech-translate { text, from, to } → { text }
+ * POST /api/speech-translate { text, from, to, kind? } → { text }
  *
  * The server half of speak-and-translate in voice typing: one dictated
- * sentence in, the same sentence in another language out. It is only
- * called where the device cannot translate by itself (see
- * lib/speechTranslate.ts). Same Anthropic plumbing as /api/write and
+ * sentence in, the same sentence in another language out. With
+ * `kind: "text"` (1.101.0) it translates written text the same way: a chat
+ * message someone asked to read, or a draft, a piece at a time with its
+ * line breaks kept. It is only called where the device cannot translate by
+ * itself (see lib/speechTranslate.ts). Same Anthropic plumbing as /api/write and
  * /api/translate — ANTHROPIC_API_KEY, optional TRANSLATE_MODEL, no new
  * secrets; without the key it answers 503 and the client types the words
  * as spoken. `from` and `to` are checked against the dictation catalogue,
@@ -21,8 +23,10 @@ export const maxDuration = 30;
  * as the user message. Nothing is stored or logged here.
  */
 
+// TRANSLATE_MODEL when it is set, then the names the other Nexus AI routes use. The last one is
+// only reached if both of those have been retired (a model the API no longer knows answers 404).
 function models(): string[] {
-  return [process.env.TRANSLATE_MODEL, "claude-haiku-4-5", "claude-3-5-haiku-latest"].filter(
+  return [process.env.TRANSLATE_MODEL, "claude-haiku-4-5", "claude-3-5-haiku-latest", "claude-haiku-5-5"].filter(
     (m, i, all): m is string => !!m && all.indexOf(m) === i,
   );
 }
@@ -51,18 +55,18 @@ async function callModel(key: string, system: string, user: string, maxTokens: n
 }
 
 export async function POST(req: NextRequest) {
-  // Dictation produces a sentence every few seconds; this is roomy for one
-  // person talking and tight for anything scripted.
+  // Dictation produces a sentence every few seconds, and a long message is at
+  // most ten requests; this is roomy for one person and tight for anything scripted.
   const limited = rateLimit(req, "speech-translate", 40, 60_000);
   if (limited) return limited;
   const parsed = parseTranslateRequest(await req.json().catch(() => null));
   if (!parsed.ok) return wumpJson({ error: parsed.error }, 400);
-  const { text, from, to } = parsed.req;
+  const { text, from, to, kind } = parsed.req;
 
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) return wumpJson({ error: "Translation isn't set up on this server yet (ANTHROPIC_API_KEY)." }, 503);
 
-  const out = await callModel(key, translateInstruction(from, to), text, Math.min(1200, Math.max(200, text.length * 3)));
+  const out = await callModel(key, translateInstruction(from, to, kind), text, Math.min(1200, Math.max(200, text.length * 3)));
   const clean = cleanTranslated(text, out);
   if (!clean) return wumpJson({ error: "The translation didn't come back." }, 502);
   return wumpJson({ text: clean });

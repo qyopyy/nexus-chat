@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, memo, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Bold, Bookmark, Check, CheckCheck, Clock, Code, Copy, Download, FileText, Flag, Forward, HardDrive, Italic, Languages, Link2, ListMusic, Lock, MessagesSquare, Pencil, Pin, Reply, SmilePlus, Sparkles, SquareCode, Star, Strikethrough, TextQuote, Trash2, Underline } from "lucide-react";
+import { Bold, Bookmark, Check, CheckCheck, Clock, Code, Copy, Download, FileText, Flag, Forward, HardDrive, Italic, Languages, Link2, ListMusic, Lock, MessagesSquare, Pencil, Pin, Reply, SmilePlus, Sparkles, SquareCode, Star, Strikethrough, TextQuote, Trash2, Underline, Volume2 } from "lucide-react";
 import { copyFailedMessage } from "@/lib/hundred";
 import { openReport } from "@/lib/adminTools";
 import { usePrefs } from "@/lib/prefs";
@@ -30,6 +30,8 @@ import { EmojiText } from "@/components/ui/CustomEmoji";
 import Sheet, { SheetGroup, SheetItem } from "@/components/ui/Sheet";
 import VoicePlayer from "./VoicePlayer";
 import { TRANSLATE_CHANGED_EVENT, detectLanguage, myLanguage, translateEnabledFor, translateSupported, translateText } from "@/lib/chatTranslate";
+import { readAloud, translateForReading, useTranslateOffer } from "./MessageLanguage";
+import { hasWords } from "@/lib/messagePlain";
 import { AttachDownloadButton } from "./AttachViewer";
 import MessageVeil from "./MessageVeil";
 import { POLL_RE } from "@/lib/polls";
@@ -316,6 +318,7 @@ function MessageBubbleImpl({
   const [sheet, setSheet] = useState(false);
   const [threadOpen, setThreadOpen] = useState(false);
   const [forcedTr, setForcedTr] = useState<string | null>(null);
+  const [trBusy, setTrBusy] = useState(false);
   // thread reply count for this message when it starts a thread ("" = none)
   const threadKey = useChat((s) => {
     const info = threadMapFor(s.messages).get(m.id);
@@ -391,6 +394,39 @@ function MessageBubbleImpl({
   };
   const forwarded = !deleted ? parseForwarded(m.content) : null;
   const displayContent = forwarded ? forwarded.body : m.content;
+  // 1.101.0: Translate works on every device (the server stands in where the
+  // browser has no translator), and is offered under messages that are
+  // clearly in a language that is not one of the reader's.
+  // The link is for ordinary text only: not under a card (poll, jam, place…), and never
+  // under a message that is covered (spoiler, hidden), where it would give the cover away.
+  const offerable =
+    !deleted &&
+    !m.hidden &&
+    !m.spoiler &&
+    !!displayContent &&
+    !POLL_RE.test(displayContent) &&
+    !JAM_RE.test(displayContent) &&
+    !CAPSULE_RE.test(displayContent) &&
+    !WUMP_CARD_RE.test(displayContent) &&
+    !BUMP_PIN_RE.test(displayContent) &&
+    !parseGifContent(displayContent) &&
+    !parseCreationToken(displayContent);
+  const offerTr = useTranslateOffer(m.conversation_id, offerable ? displayContent : "", mine);
+  const runTranslate = async () => {
+    if (trBusy || !displayContent) return;
+    setTrBusy(true);
+    const r = await translateForReading(displayContent);
+    setTrBusy(false);
+    if (r.ok) setForcedTr(r.text);
+    else toast(r.message, r.same ? "success" : r.empty ? "info" : "error");
+  };
+  const runReadAloud = () => {
+    const r = readAloud(displayContent);
+    if (r === "unsupported") toast("This device can't read text aloud.", "error");
+    else if (r === "empty") toast("There is no text in this message to read.", "info");
+  };
+  // With a mouse there is no long-press menu, so the two language tools sit on the hover toolbar of messages that have words.
+  const wordy = useMemo(() => !deleted && hasWords(displayContent), [deleted, displayContent]);
 
   // Long-press action sheet: the main group's entries, rendered in the
   // user's chosen order (Settings → Chat → Message actions). The six
@@ -420,21 +456,20 @@ function MessageBubbleImpl({
           label="Translate"
           onClick={() => {
             setSheet(false);
-            if (!translateSupported()) {
-              toast("Translation isn't available in this browser", "error");
-              return;
-            }
-            void (async () => {
-              const target = myLanguage();
-              const detected = await detectLanguage(displayContent);
-              if (detected === target) {
-                toast("Already in your language", "success");
-                return;
-              }
-              const out = await translateText(displayContent, target, detected);
-              if (out && out !== displayContent) setForcedTr(out);
-              else toast("Couldn't translate this message", "error");
-            })();
+            void runTranslate();
+          }}
+        />
+      ) : null,
+    },
+    {
+      id: "readAloud",
+      node: m.content ? (
+        <SheetItem
+          icon={<Volume2 className="size-5" />}
+          label="Read aloud"
+          onClick={() => {
+            setSheet(false);
+            runReadAloud();
           }}
         />
       ) : null,
@@ -929,8 +964,19 @@ function MessageBubbleImpl({
           </button>
         )}
 
+        {!forcedTr && (offerTr || trBusy) && (
+          <button
+            type="button"
+            onClick={() => void runTranslate()}
+            disabled={trBusy}
+            className="mt-1 inline-flex min-h-6 items-center gap-1 rounded-full px-1.5 text-[11px] font-semibold text-sub transition hover:text-txt disabled:opacity-60"
+            data-translate-offer=""
+          >
+            <Languages className="size-3" /> {trBusy ? "Translating…" : "Translate"}
+          </button>
+        )}
         {forcedTr && (
-          <div className={cn("mt-1 max-w-full rounded-xl bg-black/25 px-2.5 py-1.5 text-[13px]", mine && "text-white/90")}>
+          <div className={cn("mt-1 max-w-full rounded-xl bg-black/25 px-2.5 py-1.5 text-[13px] whitespace-pre-wrap", mine && "text-white/90")}>
             <span className="mr-1 inline-flex items-center gap-1 align-[-2px] text-[10px] font-black tracking-wide text-accent uppercase">
               <Languages className="size-3" /> Translation
             </span>
@@ -1007,6 +1053,16 @@ function MessageBubbleImpl({
           <ToolBtn label="Forward" onClick={openForward}>
             <Forward className="size-[18px]" />
           </ToolBtn>
+          {wordy && (
+            <>
+              <ToolBtn label={trBusy ? "Translating…" : "Translate"} onClick={() => void runTranslate()}>
+                <Languages className="size-[18px]" />
+              </ToolBtn>
+              <ToolBtn label="Read aloud" onClick={runReadAloud}>
+                <Volume2 className="size-[18px]" />
+              </ToolBtn>
+            </>
+          )}
           <ToolBtn
             label="Save"
             onClick={() => void toggleSaveMessage(m.id)}

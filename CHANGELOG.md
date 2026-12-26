@@ -1,5 +1,53 @@
 # Changelog
 
+## December 26, 2026 — Ten updates each for Nexus Chat and 999 Studio (1.101.0)
+
+Requested by Martin: "10 more new updates to nexus every app". Nexus has about seventeen apps. This round covers the two the last releases worked on, Nexus Chat and 999 Studio; the others follow app by app and none of them is started. No migration, no new dependency, no new secret, no iPhone shell rebuild.
+
+**Nexus Chat.** Ten updates, all around language, on top of 1.100.0's voice typing:
+
+1. **Translate works on every device** (`MessageLanguage.tsx`, `speechTranslate.ts`, `/api/speech-translate`). Translate on a message used the browser's built-in translator and nothing else, which only Chrome and Edge on computers have; in the iPhone app it answered that translation isn't available. It now uses that translator when it already has the language pair and otherwise sends the message to the Nexus server, the route voice typing got in 1.100.0. A long message goes in up to ten requests with its line breaks kept; a message already in your language, or with no words in it, says so and sends nothing.
+2. **A Translate link under messages in another language** (`useTranslateOffer`). Shown when a message is clearly in a language that is not one of yours (at least three recognised words, checked on the device by the identifier from 1.100.0). Nothing is sent until the link is tapped. Not shown under your own messages, cards, or messages behind a spoiler or hidden cover, and not where the chat already translates by itself. Settings → Chat → Offer to translate messages turns it off (preferences version 15).
+3. **Read aloud** (`speechRead.ts`). A message is read by the device's own voice for the language the message is written in, so a Hungarian message is not read with an English voice. Choosing it again on the same message stops it, on another message moves on to that one, and it takes over from the welcome greeting rather than only silencing it. In the message menu on touch (a new action, so it can be reordered in Settings → Chat → Message actions), and on the hover toolbar with a mouse.
+4. **Translate draft** (`PolishSheet.tsx`). The Polish sheet gains a language list and a Translate draft button; the translation is shown first and "Use translation" puts it in the message box. The draft's own language is left out of the list and your languages lead it.
+5. **Hold to talk** (`VoiceTypeButton.tsx`). Keep the dictation mic held (350 ms) and it listens until you let go; a short tap still switches dictation on and off.
+6. **A keyboard shortcut** starts and stops dictation: Alt+M on Windows and Linux, Control+M on a Mac. Option+M is left alone on a Mac because it types a character there (µ, or < on a Hungarian keyboard), and AltGr+M is left alone everywhere for the same reason. It only acts where the mic itself could be tapped, so the microphone never opens behind a sheet or a dialog, and it is listed under Keyboard shortcuts.
+7. **The mic shows what this chat does.** When a chat has its own dictation language or types in another language, the idle mic carries a small badge (`HU`, `HU→EN`).
+8. **Call captions in your languages** (`LiveCaptions.tsx`). The caption's label is now a button that walks through your languages during a call, and the choice is kept on the device. With more than one language it stays up between captions, because a wrong language is exactly when nothing is being understood.
+9. **Voice notes follow the chat** (`VoiceRecorder.tsx`, `speechChat.ts`). A voice note's live transcript listens in the language dictation uses in that chat (fixed in Settings, else the one picked in that chat, else the device's), not always the device language.
+10. **Spoken punctuation in Portuguese, Dutch and Polish** (`voiceTyping.ts`), nine languages in all. As before, the everyday words that double as "full stop" (`ponto`, `punt`, `kropka`) only count at the very end of what was said.
+
+Translate and Read aloud are also on the hover toolbar now. The message menu only opens by touch, so with a mouse neither would have been reachable.
+
+**What is translated and read** (`src/lib/messagePlain.ts`, new, pure). Message text is stored as markup. Translation, read-aloud and the language identifier now work on the words a reader sees: no colour, rainbow or emphasis marks, links by their label, custom emoji left out. Text set to vanish is never sent or spoken, and an inline spoiler stays hidden (`•••` in a translation, silence when read). The file repeats the parser's grammar instead of importing it, because the parser reaches a client-only module and this file is also loaded by the route; a test holds the two against each other on 22 samples in all three modes.
+
+**The route** (`/api/speech-translate`). A request may now say `kind: "text"`. Written text keeps its line breaks, and the model is told it is reading a chat message someone wrote, not a transcript that "may have been misheard". Dictated sentences are sent exactly as in 1.100.0, and an old client against the new route (or the reverse, during a deploy) still gets a translation. Failures for written text come back in words that fit a message; the dictation wording ("typed as you said them") is unchanged. The model list gained the current Haiku name as a last resort, reached only if the two names the other AI routes use have been retired.
+
+**Fixed on the way.**
+- Call captions kept one "still wanted" flag for every recognizer they ever started. Once the language could change, the recognizer that had just been replaced saw the flag set again and restarted, in the old language, next to the new one. Each run now owns its flag. Found by the browser test.
+- A caption language the device cannot recognise failed and restarted without end. It is now tried once and says "Captions aren't available in … on this device".
+- The language identifier and read-aloud stripped `[b]`-style tags, which Nexus does not use, and left Nexus's own (`{c:red}`, `{rainbow}`, `{v:30}`) in the text. A coloured message therefore counted "rainbow" or "ghost" as words when Auto chose the dictation language in 1.100.0.
+- The listening panel's heading was cut off on a phone when it also carried the hold hint; the hint moved to the line below.
+
+**999 Studio.** Ten updates behind a Tools button in the piano roll and the step sequencer (`src/lib/dawPro.ts`, pure; `DawProTools.tsx`), plus one in Export. Each tap is one undo step.
+
+1. **Chord progressions in the song's key.** Twelve of them (Four-chord pop, Moody four-chord, Doo-wop, Three-chord rock, 2-5-1 turnaround, Canon, Minor anthem, Minor sway, Andalusian fall, Minor ballad, Dark loop, Two-chord vamp), built from the song's root and scale, with the chord names shown before you write them. Pentatonic and blues keys take their chords from the parent major or minor scale.
+2. **Sevenths and octave** for the chords.
+3. **Arpeggios**: up, down, up-down.
+4. **Bass lines** from the same progression: held roots, or eighths.
+5. **Humanize**: varies how hard each note is played, by up to 15%, never the timing.
+6. **Fit to key**: moves notes outside the key onto the nearest note in it.
+7. **Legato** stretches each note to the start of the next, and **Reverse** plays the notes backwards.
+8. **Euclidean rhythms** in the step sequencer: pick a pad, hits per bar and a turn, and the hits are spread as evenly as they go (3 in 8 gives the tresillo).
+9. **Shift, clear and repeat.** Move one pad's row a step earlier or later (it wraps), clear one pad, or copy bar one over every later bar. Bar 1 → all bars is in the piano roll too.
+10. **MIDI export** (Export → MIDI file). A standard format-1 file at 480 ticks per quarter note: a first track with the song's name, tempo and time signature, drums on channel 10 with General MIDI drum notes, each instrument on its own track and channel (channels are reused past fifteen instruments) with a General MIDI program chosen by its family, repeating patterns written out.
+
+The note tools act on the selected notes, or on every note when nothing is selected, and the row says which.
+
+**Tests.** 29 new unit tests, 2,170 in the suite: `dawPro` 11 (the classic Euclidean rhythms, chords in all eight scales, every progression filling its pattern exactly, the MIDI file read back byte by byte), `messagePlain` 5, `speechRead` 3, `speechChat` 2, `speechTranslate` 14 (was 8), `speechLangs` 12 (was 11), `voiceTyping` 23 (was 22). In headless Chrome the real components ran against a simulated speech recognizer, simulated device voices and a simulated translation server: 78 checks for chat (hold with a mouse and with an emulated finger, the shortcut on a PC keyboard, as a Mac sees it, and behind a sheet, the badge, Translate draft, the offer and where it must not appear, formatting and vanishing text kept out of what is sent, read-aloud and its hand-overs, captions and the two fixes above, voice-note languages, the Settings switch, the message menu on a phone, the hover toolbar in a Chrome that reports a mouse) and 22 for the studio tools (each tool, undo, and a MIDI export that parses). 1.100.0's voice typing checks were run again, 65 and 13, all passing. The route ran against a local stand-in for the model in both kinds, in development and from the production build.
+
+**Not tested.** No real speech recognizer, no real device voice, no physical iPhone and no real touch screen: speech, voices and touch were simulated. No real model call was made, and whether `ANTHROPIC_API_KEY` is set in production cannot be seen from here; without it, Translate through the server answers "Translation isn't set up on this Nexus server yet." and devices with their own translator are unaffected. The MIDI file was read back by the test, not opened in another music program.
+
 ## December 26, 2026 — Voice typing in 40 languages: automatic language, speak-and-translate (1.100.0)
 
 Requested by Martin: work on the speech recognition service, add Hungarian → English "if possible by Apple speech recognition", add more languages, and detect the language automatically. What that became, and where it had to stop. No migration, no new dependency, no new secret (translation reuses `ANTHROPIC_API_KEY` / `TRANSLATE_MODEL`), no iPhone shell rebuild.

@@ -61,6 +61,8 @@ export type Prefs = {
   voiceLangs: string[];
   /** Voice typing (1.100.0): saying "comma" or "new line" types the mark, and sentences start with a capital. Off by default. */
   voicePunctuation: boolean;
+  /** Chat (1.101.0): show a Translate link under messages written in a language that is not one of yours. On by default; nothing is translated until it is tapped. */
+  translateOffer: boolean;
   /** tighter gaps between chat messages */
   chatDensity: "cozy" | "compact";
   /** chat message text size */
@@ -149,6 +151,7 @@ export const PREF_DEFAULTS: Prefs = {
   voiceLang: "auto",
   voiceLangs: [],
   voicePunctuation: false,
+  translateOffer: true,
   startupPage: "home",
   chatDensity: "cozy",
   chatTextSize: "default",
@@ -190,7 +193,7 @@ export const PREF_DEFAULTS: Prefs = {
 export const usePrefs = create<Prefs>()(
   persist(() => ({ ...PREF_DEFAULTS }), {
     name: "nexus.prefs",
-    version: 14,
+    version: 15,
     migrate: (persisted, from) => {
       const p = { ...PREF_DEFAULTS, ...((persisted as object) ?? {}) };
       // v5: welcome splash off by default (Settings → Appearance / Chat)
@@ -221,6 +224,8 @@ export const usePrefs = create<Prefs>()(
       p.voiceLang = cleanVoiceLangPref((persisted as { voiceLang?: unknown })?.voiceLang);
       p.voiceLangs = cleanMyLangs((persisted as { voiceLangs?: unknown })?.voiceLangs);
       if (typeof (persisted as { voicePunctuation?: unknown })?.voicePunctuation !== "boolean") p.voicePunctuation = false;
+      // v15: the Translate link under messages in another language arrives on.
+      if (typeof (persisted as { translateOffer?: unknown })?.translateOffer !== "boolean") p.translateOffer = true;
       return p;
     },
   }),

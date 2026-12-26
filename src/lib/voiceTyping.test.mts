@@ -31,6 +31,10 @@ import {
   voiceLangName,
   voiceLangShort,
   voiceLoopMessage,
+  appleKeyboard,
+  dictationShortcutLabel,
+  isDictationShortcut,
+  type ShortcutKey,
 } from "./voiceTyping.ts";
 
 test("voice language preference: Auto or any dictation locale; the old en/hu values carry over", () => {
@@ -263,7 +267,15 @@ test("mergeDictation smart: sentence capitals, marks hug the word before, line b
 });
 
 test("spokenPunctuation: mark names become marks, per language", () => {
-  assert.deepEqual([...SPOKEN_PUNCTUATION_LANGS].sort(), ["de", "en", "es", "fr", "hu", "it"]);
+  assert.deepEqual([...SPOKEN_PUNCTUATION_LANGS].sort(), ["de", "en", "es", "fr", "hu", "it", "nl", "pl", "pt"]);
+  assert.equal(spokenPunctuation("olá vírgula tudo bem ponto de interrogação", "pt-BR"), "olá, tudo bem?");
+  assert.equal(spokenPunctuation("até amanhã ponto final nova linha abraço", "pt-PT"), "até amanhã.\nabraço");
+  assert.equal(spokenPunctuation("hoi komma hoe gaat het vraagteken", "nl-NL"), "hoi, hoe gaat het?");
+  assert.equal(spokenPunctuation("eerste regel nieuwe regel tweede regel", "nl"), "eerste regel\ntweede regel");
+  assert.equal(spokenPunctuation("cześć przecinek co słychać znak zapytania", "pl-PL"), "cześć, co słychać?");
+  assert.equal(spokenPunctuation("do jutra kropka", "pl"), "do jutra.");
+  assert.equal(spokenPunctuation("kropka w kropkę tak samo", "pl"), "kropka w kropkę tak samo");
+  assert.equal(spokenPunctuation("het punt is dat ik kom", "nl"), "het punt is dat ik kom");
   assert.equal(spokenPunctuation("hello comma how are you question mark", "en-US"), "hello, how are you?");
   assert.equal(spokenPunctuation("first thing new line second thing", "en"), "first thing\nsecond thing");
   assert.equal(spokenPunctuation("intro new paragraph body", "en-GB"), "intro\n\nbody");
@@ -327,4 +339,32 @@ test("sameUtterance: one utterance reported twice is recognised as one", () => {
 test("new wording: an unavailable language and a stopped loop say what to do next", () => {
   assert.match(languageUnavailableMessage("Magyar"), /Magyar dictation isn't available on this device/);
   assert.match(voiceLoopMessage(), /kept stopping/);
+});
+
+test("the dictation shortcut: Alt+M, or Control+M on an Apple keyboard, and never a key that types a character", () => {
+  const key = (over: Partial<ShortcutKey> = {}): ShortcutKey => ({ code: "KeyM", altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...over });
+  // Windows and Linux.
+  assert.equal(isDictationShortcut(key({ altKey: true }), false), true);
+  assert.equal(isDictationShortcut(key({ altKey: true, repeat: true }), false), false);
+  assert.equal(isDictationShortcut(key({ altKey: true, shiftKey: true }), false), false);
+  assert.equal(isDictationShortcut(key({ altKey: true, metaKey: true }), false), false);
+  assert.equal(isDictationShortcut(key({ ctrlKey: true }), false), false);
+  assert.equal(isDictationShortcut(key({ altKey: true, code: "KeyN" }), false), false);
+  // AltGr+M types "<" on a Hungarian keyboard: Windows sends it as Ctrl+Alt, Linux as AltGraph.
+  assert.equal(isDictationShortcut(key({ altKey: true, ctrlKey: true }), false), false);
+  assert.equal(isDictationShortcut(key({ altKey: true, altGraph: true }), false), false);
+  // Apple keyboards: Option+M types a character, so the shortcut is Control+M.
+  assert.equal(isDictationShortcut(key({ altKey: true }), true), false);
+  assert.equal(isDictationShortcut(key({ ctrlKey: true }), true), true);
+  assert.equal(isDictationShortcut(key({ ctrlKey: true, altKey: true }), true), false);
+  assert.equal(isDictationShortcut(key({ ctrlKey: true, metaKey: true }), true), false);
+  assert.equal(isDictationShortcut(key({ metaKey: true }), true), false);
+  assert.equal(appleKeyboard("MacIntel", ""), true);
+  assert.equal(appleKeyboard("iPad", ""), true);
+  assert.equal(appleKeyboard("", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15"), true);
+  assert.equal(appleKeyboard("Win32", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"), false);
+  assert.equal(appleKeyboard("Linux x86_64", "Mozilla/5.0 (X11; Linux x86_64)"), false);
+  assert.equal(appleKeyboard(null, undefined), false);
+  assert.equal(dictationShortcutLabel(false), "Alt+M");
+  assert.equal(dictationShortcutLabel(true), "Control+M");
 });

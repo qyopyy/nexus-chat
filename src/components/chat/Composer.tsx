@@ -527,6 +527,7 @@ export default function Composer({
             maxSec={liveGet<number>(useLive.getState().map, "nexus.max_voice_sec")}
             onDone={recordingDone}
             onError={(m) => toast(m, m.startsWith("Hold on") ? "info" : "error")}
+            chatId={conversationId}
           />
         ) : (
           <div className="relative flex items-end gap-1.5">
@@ -779,6 +780,7 @@ export default function Composer({
               conversationId={conversationId}
               draft={text}
               stopSignal={sendTick}
+              hotkey
               onFinal={(spoken) => {
                 const before = voiceText.current;
                 // "At the caret" means the box's own caret. A draft restored on

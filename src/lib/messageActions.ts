@@ -14,6 +14,7 @@ export type MessageActionId =
   | "reply"
   | "thread"
   | "translate"
+  | "readAloud"
   | "forward"
   | "save"
   | "star"
@@ -33,6 +34,7 @@ export const MESSAGE_ACTIONS: { id: MessageActionId; label: string }[] = [
   { id: "reply", label: "Reply" },
   { id: "thread", label: "Reply in thread" },
   { id: "translate", label: "Translate" },
+  { id: "readAloud", label: "Read aloud" },
   { id: "forward", label: "Forward" },
   { id: "save", label: "Save message" },
   { id: "star", label: "Star message" },

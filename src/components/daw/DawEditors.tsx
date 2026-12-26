@@ -4,7 +4,7 @@
 // sequencer for drum patterns and the take editor for audio regions.
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Copy, Magnet, Scissors, Trash2, ZoomIn, ZoomOut } from "lucide-react";
+import { Copy, Magnet, Scissors, Trash2, Wand2, ZoomIn, ZoomOut } from "lucide-react";
 import {
   type AudioRegion,
   type DawNote,
@@ -29,6 +29,7 @@ import {
 import { DRUM_KITS, getKit, getPatch } from "@/lib/dawSounds";
 import { Knob, Seg, Stepper, Switch } from "./Knob";
 import { type Studio, dbLabel, useFrame } from "./dawUi";
+import { RollTools, SeqTools } from "./DawProTools";
 
 // ---------------------------------------------------------------------------
 // Shared: resizing a pattern
@@ -88,6 +89,7 @@ export function PianoRoll({ studio, track, region }: { studio: Studio; track: Da
   const [gridId, setGridId] = useState<GridId>("1/16");
   const [cellW, setCellW] = useState(studio.isTouch ? 26 : 22);
   const [scaleLock, setScaleLock] = useState(false);
+  const [tools, setTools] = useState(false);
   const rowH = studio.isTouch ? 22 : 18;
   const grid = gridSteps(gridId, spb) || 1;
   const lastLen = useRef(Math.max(grid, 1));
@@ -360,6 +362,9 @@ export function PianoRoll({ studio, track, region }: { studio: Studio; track: Da
           <Switch on={scaleLock} onChange={setScaleLock} label="Keep notes in the song key" />
           <span>Stay in key</span>
         </label>
+        <button type="button" className={`dw-btn dw-btn-sm${tools ? " is-on" : ""}`} onClick={() => setTools((t) => !t)} aria-pressed={tools} aria-label="Chords and note tools" data-daw-tools-toggle="roll">
+          <Wand2 size={14} /> Tools
+        </button>
         {selected.length ? (
           <>
             <label className="dw-field dw-field-inline dw-roll-vel">
@@ -399,6 +404,7 @@ export function PianoRoll({ studio, track, region }: { studio: Studio; track: Da
           </button>
         </span>
       </div>
+      {tools ? <RollTools studio={studio} track={track} region={region} ids={targets()} setNotes={setNotes} /> : null}
       <div className="dw-roll-scroll" ref={scrollRef}>
         <div className="dw-roll-inner" style={{ width: KEY_W + cols * cellW, height: rows * rowH + 20 }}>
           <div className="dw-roll-ruler" style={{ width: KEY_W + cols * cellW }}>
@@ -513,6 +519,7 @@ export function StepSequencer({ studio, track, region }: { studio: Studio; track
   const steps = Math.max(1, Math.round(region.loopLength));
   const bars = Math.max(1, Math.round(region.loopLength / spb));
   const [vel, setVel] = useState<VelMode>("normal");
+  const [tools, setTools] = useState(false);
   const nowRef = useRef<HTMLDivElement | null>(null);
   const paint = useRef<{ on: boolean; pitch: number; last: number; key: string } | null>(null);
   const lastPointer = useRef("mouse");
@@ -689,7 +696,11 @@ export function StepSequencer({ studio, track, region }: { studio: Studio; track
         <button type="button" className="dw-btn dw-btn-sm" onClick={() => studio.updateRegion(track.id, region.id, (r) => (r.type === "midi" && r.notes.length ? { ...r, notes: [] } : r))} disabled={region.notes.length === 0}>
           <Trash2 size={14} /> Clear
         </button>
+        <button type="button" className={`dw-btn dw-btn-sm${tools ? " is-on" : ""}`} onClick={() => setTools((t) => !t)} aria-pressed={tools} aria-label="Rhythm tools" data-daw-tools-toggle="seq">
+          <Wand2 size={14} /> Tools
+        </button>
       </div>
+      {tools ? <SeqTools studio={studio} track={track} region={region} /> : null}
       <div className="dw-seq-scroll">
         <div className="dw-seq-inner" style={{ width: `calc(var(--seq-label) + ${steps * cell}px)` }}>
           <div className="dw-seq-row dw-seq-head">
