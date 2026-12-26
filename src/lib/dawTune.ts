@@ -28,6 +28,8 @@ export interface TuneParams {
   /** seconds for the correction to settle; 0 = instant (hard tune) */
   speedSec: number;
   style: TuneStyle;
+  /** cents the target notes sit above (+) or below (−) concert pitch; 0 or absent = concert pitch */
+  detuneCents?: number;
 }
 
 export interface PitchTrack {
@@ -246,7 +248,9 @@ export function tuneRatios(track: PitchTrack, params: TuneParams): TuneRatios {
   const target = new Float32Array(n);
   const wantsSecond = params.style === "duet" || params.style === "octave";
   const second = wantsSecond ? new Float32Array(n).fill(1) : null;
-  const notes = allowedNotes(params.root, params.scale);
+  // A detuned take is tuned to notes that all sit the same few cents off concert pitch.
+  const off = Math.max(-100, Math.min(100, params.detuneCents ?? 0)) / 100;
+  const notes = allowedNotes(params.root, params.scale).map((m) => m + off);
   if (notes.length === 0) return { lead, second, target };
   const strength = Math.min(1, Math.max(0, params.strength));
   const alpha = params.speedSec <= 0.0005 ? 1 : 1 - Math.exp(-track.hop / params.speedSec);
@@ -260,7 +264,7 @@ export function tuneRatios(track: PitchTrack, params: TuneParams): TuneRatios {
       voiced.sort((a, b) => a - b);
       const med = voiced[voiced.length >> 1];
       const pc = ((params.root % 12) + 12) % 12;
-      fixed = Math.round((med - pc) / 12) * 12 + pc;
+      fixed = Math.round((med - pc) / 12) * 12 + pc + off;
     }
   }
 
@@ -539,7 +543,106 @@ export async function autoTune(channels: readonly Float32Array[], sampleRate: nu
 
 /** A short key for caching: two takes tuned with the same key sound the same. */
 export function tuneCacheKey(params: TuneParams): string {
-  return `t2:${params.root}:${params.scale ? params.scale.join(".") : "chr"}:${params.strength.toFixed(2)}:${params.speedSec.toFixed(3)}:${params.style}`;
+  const detune = Math.round(params.detuneCents ?? 0);
+  return `t2:${params.root}:${params.scale ? params.scale.join(".") : "chr"}:${params.strength.toFixed(2)}:${params.speedSec.toFixed(3)}:${params.style}${detune ? `:d${detune}` : ""}`;
+}
+
+// ---------------------------------------------------------------------------
+// Learning the key from a take (1.103.0)
+
+/** The pitch of a recording over time: the first half of autoTune, on its own. */
+export async function analysePitch(channels: readonly Float32Array[], sampleRate: number, opts: TuneOptions = {}): Promise<PitchTrack> {
+  const mono = downmix(channels);
+  const factor = Math.max(1, Math.round(sampleRate / ANALYSIS_RATE));
+  return detectPitch(decimate(mono, factor), sampleRate / factor, opts);
+}
+
+// How strongly each scale degree belongs to a major and to a minor key (Krumhansl and Kessler's probe-tone ratings).
+const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+
+export interface LearnedKey {
+  /** pitch class of the key note, 0 = C */
+  root: number;
+  scale: "major" | "minor";
+  /** 0..1: how far ahead of the next best key this one is */
+  confidence: number;
+  /** seconds of sung pitch the answer rests on */
+  voicedSec: number;
+}
+
+/** Seconds of clear pitch needed before a key is named. */
+export const LEARN_KEY_MIN_SEC = 2;
+
+function correlation(a: readonly number[], b: readonly number[]): number {
+  const n = a.length;
+  let ma = 0;
+  let mb = 0;
+  for (let i = 0; i < n; i++) {
+    ma += a[i];
+    mb += b[i];
+  }
+  ma /= n;
+  mb /= n;
+  let num = 0;
+  let da = 0;
+  let db = 0;
+  for (let i = 0; i < n; i++) {
+    num += (a[i] - ma) * (b[i] - mb);
+    da += (a[i] - ma) ** 2;
+    db += (b[i] - mb) ** 2;
+  }
+  return da > 0 && db > 0 ? num / Math.sqrt(da * db) : 0;
+}
+
+/**
+ * Name the key a melody is in from how long it spends on each note: the
+ * time on every pitch class is held against what a major and a minor key
+ * on each of the twelve notes would spend there, and the best match wins.
+ * Null when there is too little sung pitch to tell. A melody that uses few
+ * notes fits more than one key; `confidence` says how clear the answer is.
+ */
+export function learnKey(tracks: PitchTrack | readonly PitchTrack[]): LearnedKey | null {
+  const list = Array.isArray(tracks) ? (tracks as readonly PitchTrack[]) : [tracks as PitchTrack];
+  const time = new Array<number>(12).fill(0);
+  let voicedSec = 0;
+  // A singer who is a little flat or sharp throughout is still in a key: find that offset first.
+  let sx = 0;
+  let sy = 0;
+  for (const t of list) {
+    for (let k = 0; k < t.f0.length; k++) {
+      if (t.f0[k] <= 0) continue;
+      const m = midiOf(t.f0[k]);
+      const frac = (m - Math.round(m)) * 2 * Math.PI;
+      sx += Math.cos(frac);
+      sy += Math.sin(frac);
+    }
+  }
+  const offset = Math.atan2(sy, sx) / (2 * Math.PI);
+  for (const t of list) {
+    for (let k = 0; k < t.f0.length; k++) {
+      if (t.f0[k] <= 0) continue;
+      const pc = ((Math.round(midiOf(t.f0[k]) - offset) % 12) + 12) % 12;
+      time[pc] += t.hop;
+      voicedSec += t.hop;
+    }
+  }
+  if (voicedSec < LEARN_KEY_MIN_SEC) return null;
+  let best = { root: 0, scale: "major" as "major" | "minor", r: -2 };
+  let second = -2;
+  for (let root = 0; root < 12; root++) {
+    const turned = time.map((_, i) => time[(i + root) % 12]);
+    for (const [scale, profile] of [["major", MAJOR_PROFILE], ["minor", MINOR_PROFILE]] as const) {
+      const r = correlation(turned, profile);
+      if (r > best.r) {
+        second = best.r;
+        best = { root, scale, r };
+      } else if (r > second) {
+        second = r;
+      }
+    }
+  }
+  return { root: best.root, scale: best.scale, confidence: Math.max(0, Math.min(1, (best.r - second) * 4)), voicedSec };
 }
 
 export const _test = { midiOf, hzOf };

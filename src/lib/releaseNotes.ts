@@ -19,8 +19,16 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.102.0",
+  version: "1.103.0",
   items: [
+    {
+      title: "999 Studio: your effects as a chain 🎛️",
+      body: "Effects now shows a track's effects as a row of tiles, in the order the sound passes through them. Tap a tile to open it, switch it off without losing its settings or remove it, and tap + to add one. The EQ draws its curve: drag a point up or down to shape the sound. Two new effects join the chain: Noise remover quiets the room between phrases, and De-esser turns harsh “s” sounds down.",
+    },
+    {
+      title: "999 Studio: AutoPitch has its own tab 🎤",
+      body: "Select a voice track and open AutoPitch. Pick a style, then choose the key and scale for that track, or tap the twelve note keys to say exactly which notes your voice is pulled to. Learn key listens to what you recorded and suggests a key, and Detune shifts the tuning by up to half a semitone for a beat that isn't at standard pitch.",
+    },
     {
       title: "Dictation types what you say ✍️",
       body: "Voice typing no longer translates. Pick Hungarian, speak Hungarian, and Hungarian is typed. The red message about translation not being set up is gone with it, because dictation has nothing to translate any more.",
@@ -28,6 +36,14 @@ export const NEXUS_RELEASE: ReleaseNote = {
     {
       title: "Your words appear as you speak ⚡",
       body: "What you say goes into the message box while you are saying it, and is tidied when you pause. You can type by hand in between, Undo takes back the last thing you said, and nothing is sent until you tap Send.",
+    },
+    {
+      title: "999 Studio: Yeat, Juice WRLD, Nettspend and OsamaSon style presets 🎚️",
+      body: "Four vocal chains to start from. Yeat style and Juice WRLD style are in the built-in presets; Nettspend style and OsamaSon style are in the library, under Shared. They are our own settings in the spirit of those sounds, not made with or endorsed by the artists, so tune them to your voice and save your version.",
+    },
+    {
+      title: "999 Studio: bring a preset in from BandLab 📥",
+      body: "BandLab shares presets only as links that open inside BandLab, so 999 Studio can't read one. Instead, type or paste the effects the preset uses (for example “AutoPitch hard, EQ bright, compressor heavy, reverb hall 40%”) and 999 Studio builds the chain, shows what each line became and saves it to your presets. Effects → Preset → Mine → Bring one in from BandLab or another app.",
     },
     {
       title: "56 dictation languages 🌐",

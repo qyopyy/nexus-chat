@@ -232,6 +232,24 @@ export interface DawFx {
   tuneAmt: number; // 0..1 how far a note is pulled to the scale
   tuneSpeed: number; // 0..1 → 0..250 ms retune time (0 = instant, the hard-tune sound)
   tuneKey: TuneKey;
+  /**
+   * AutoPitch: the notes it may land on, picked by hand, as a set of pitch classes
+   * (bit 0 = C … bit 11 = B). 0 = no hand-picked set: `tuneKey` decides.
+   */
+  tuneNotes: number;
+  /** AutoPitch: how far the whole tuning sits above or below concert pitch, in cents (−50..50). */
+  tuneDetune: number;
+  /** The EQ and the filter can be switched off without losing their settings (1.103.0). */
+  eqOn: boolean;
+  filterOn: boolean;
+  /** Noise remover: closes the channel when nothing but room noise is left. */
+  gateOn: boolean;
+  gateAmt: number; // 0..1 → threshold −66..−30 dBFS
+  gateFade: number; // 0..1 → how long it takes to close, 30..600 ms
+  /** De-esser: turns harsh "s" and "t" sounds down while they last. */
+  deessOn: boolean;
+  deessAmt: number; // 0..1 → how early and how far it turns them down
+  deessTone: number; // 0..1 → where it listens, 3..9 kHz
 }
 
 /** AutoPitch character. natural/classic/hard differ only in strength and speed; the others add a voice or flatten the melody. */
@@ -280,7 +298,64 @@ export function defaultFx(): DawFx {
     tuneAmt: 0.85,
     tuneSpeed: 0.45,
     tuneKey: "song",
+    tuneNotes: 0,
+    tuneDetune: 0,
+    eqOn: true,
+    filterOn: true,
+    gateOn: false,
+    gateAmt: 0.4,
+    gateFade: 0.35,
+    deessOn: false,
+    deessAmt: 0.5,
+    deessTone: 0.5,
   };
+}
+
+/** Noise remover: the level under which the channel closes, in dBFS. */
+export function gateThresholdDb(v: number): number {
+  return -66 + clamp(v, 0, 1) * 36;
+}
+
+/** Noise remover: seconds the channel takes to close once the voice has stopped. */
+export function gateFadeSec(v: number): number {
+  return 0.03 + clamp(v, 0, 1) * 0.57;
+}
+
+/** De-esser: the frequency it listens and cuts at, in Hz. */
+export function deessHz(v: number): number {
+  return Math.round(3000 * Math.pow(3, clamp(v, 0, 1)));
+}
+
+/**
+ * De-esser: how much "s" there has to be before it starts working, in dB
+ * on the levelled copy of the signal its detector hears (there a sound
+ * that is all "s" sits near −24 dB, and the top end of a sung vowel
+ * around −45 dB).
+ */
+export function deessThresholdDb(v: number): number {
+  return -28 - clamp(v, 0, 1) * 12;
+}
+
+/** De-esser: the most it turns the top end down, in dB. */
+export function deessMaxCutDb(v: number): number {
+  return 4 + clamp(v, 0, 1) * 12;
+}
+
+/** A set of pitch classes as the 12-bit number `tuneNotes` stores. */
+export function notesMask(pitchClasses: readonly number[]): number {
+  let m = 0;
+  for (const pc of pitchClasses) m |= 1 << (((Math.round(pc) % 12) + 12) % 12);
+  return m & 0xfff;
+}
+
+/** The pitch classes (0 = C) AutoPitch may land on for this rack in this key, ascending. */
+export function tunePitchClasses(fx: Pick<DawFx, "tuneKey" | "tuneNotes">, root: number, scale: ScaleId): number[] {
+  const all = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const mask = fx.tuneNotes & 0xfff;
+  if (mask) return all.filter((pc) => mask & (1 << pc));
+  if (fx.tuneKey === "chromatic") return all;
+  const r = ((Math.round(root) % 12) + 12) % 12;
+  return SCALES[scale].intervals.map((i) => (r + i) % 12).sort((a, b) => a - b);
 }
 
 /** cutoff knob 0..1 → Hz on a log scale. */
@@ -1025,6 +1100,17 @@ function sanitizeFx(raw: unknown): DawFx {
     tuneAmt: n01(r.tuneAmt, d.tuneAmt),
     tuneSpeed: n01(r.tuneSpeed, d.tuneSpeed),
     tuneKey: r.tuneKey === "chromatic" ? "chromatic" : "song",
+    tuneNotes: Math.round(clamp(num(r.tuneNotes, 0), 0, 0xfff)) & 0xfff,
+    tuneDetune: Math.round(clamp(num(r.tuneDetune, 0), -50, 50)),
+    // racks saved before 1.103.0 have no switch for these two: they were always on
+    eqOn: r.eqOn === undefined ? true : !!r.eqOn,
+    filterOn: r.filterOn === undefined ? true : !!r.filterOn,
+    gateOn: !!r.gateOn,
+    gateAmt: n01(r.gateAmt, d.gateAmt),
+    gateFade: n01(r.gateFade, d.gateFade),
+    deessOn: !!r.deessOn,
+    deessAmt: n01(r.deessAmt, d.deessAmt),
+    deessTone: n01(r.deessTone, d.deessTone),
   };
 }
 

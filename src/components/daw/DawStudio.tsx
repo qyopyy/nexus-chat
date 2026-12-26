@@ -5,7 +5,7 @@
 // shortcuts and the panel layout. Playback itself runs in DawEngine; the
 // playhead and meters are drawn outside React state (see dawUi.useFrame).
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronUp, Ellipsis, Maximize2, Metronome, Minimize2, Pause, Play, Plus, Redo2, Repeat, Share2, SkipBack, Square, Undo2, Users } from "lucide-react";
 import {
   type AudioRegion,
@@ -51,6 +51,7 @@ import { type AddTrackOptions, type DialogId, type PanelTab, type PresetsApi, ty
 import DawTimeline from "./DawTimeline";
 import { AudioPanel, KeysPanel, PadsPanel } from "./DawInstrument";
 import { AudioEditor, PianoRoll, StepSequencer } from "./DawEditors";
+import { AutoPitchPanel } from "./DawAutoPitch";
 import { FxPanel, LoopsPanel, LyricsPanel, MixerPanel } from "./DawPanels";
 import { AddTrackDialog, ExportDialog, ShortcutsDialog, SongDialog, StudioMenu } from "./DawDialogs";
 import { Presence, ShareDialog } from "./DawShare";
@@ -115,6 +116,8 @@ interface AudioTake {
 
 const TABS: { id: PanelTab; label: string }[] = [
   { id: "instrument", label: "Instrument" },
+  // AutoPitch works on recorded takes, so its tab is only there on a voice or audio track.
+  { id: "tune", label: "AutoPitch" },
   { id: "editor", label: "Editor" },
   { id: "fx", label: "Effects" },
   { id: "mixer", label: "Mixer" },
@@ -177,6 +180,12 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
   settingsRef.current = settings;
 
   const selTrack = project.tracks.find((t) => t.id === selTrackId) ?? null;
+  // The tabs follow the selected track: AutoPitch is there for voice and audio tracks only.
+  const tabs = useMemo(() => TABS.filter((t) => t.id !== "tune" || selTrack?.kind === "audio"), [selTrack?.kind]);
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  // Left on AutoPitch when another kind of track is picked, the panel shows that track's effects.
+  const shownTab: PanelTab = tab === "tune" && selTrack?.kind !== "audio" ? "fx" : tab;
   const selRegion = selRegionIds.length === 1 ? (findRegion(project, selRegionIds[0])?.region ?? null) : null;
 
   // -- persistence ---------------------------------------------------------
@@ -1043,9 +1052,13 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         case "4":
         case "5":
         case "6":
-          setTab(TABS[Number(key) - 1].id);
+        case "7": {
+          const next = tabsRef.current[Number(key) - 1];
+          if (!next) break;
+          setTab(next.id);
           setPanelSize((s) => (s === "min" ? "half" : s));
           break;
+        }
         default:
           break;
       }
@@ -1262,17 +1275,18 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       <section className="dw-panel" aria-label="Track panel">
         <nav className="dw-tabs">
           <div className="dw-tabs-scroll" role="tablist">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 role="tab"
-                aria-selected={tab === t.id && panelSize !== "min"}
-                className={`dw-tab${tab === t.id && panelSize !== "min" ? " is-on" : ""}`}
+                aria-selected={shownTab === t.id && panelSize !== "min"}
+                className={`dw-tab${shownTab === t.id && panelSize !== "min" ? " is-on" : ""}`}
                 onClick={() => {
-                  if (tab === t.id && panelSize !== "min") setPanelSize("min");
+                  if (shownTab === t.id && panelSize !== "min") setPanelSize("min");
                   else openTab(t.id);
                 }}
+                data-tab={t.id}
               >
                 {t.label}
               </button>
@@ -1300,11 +1314,11 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         </nav>
         {panelSize !== "min" ? (
           <div className="dw-panel-body">
-            {tab === "mixer" ? (
+            {shownTab === "mixer" ? (
               <MixerPanel studio={studio} />
-            ) : tab === "loops" ? (
+            ) : shownTab === "loops" ? (
               <LoopsPanel studio={studio} />
-            ) : tab === "lyrics" ? (
+            ) : shownTab === "lyrics" ? (
               <LyricsPanel studio={studio} />
             ) : !selTrack ? (
               <div className="dw-empty">
@@ -1314,7 +1328,9 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
                   <Plus size={16} /> Add track
                 </button>
               </div>
-            ) : tab === "instrument" ? (
+            ) : shownTab === "tune" ? (
+              <AutoPitchPanel studio={studio} track={selTrack} />
+            ) : shownTab === "instrument" ? (
               selTrack.kind === "drums" ? (
                 <PadsPanel studio={studio} track={selTrack} />
               ) : selTrack.kind === "keys" ? (
@@ -1322,7 +1338,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
               ) : (
                 <AudioPanel studio={studio} track={selTrack} recError={recError} />
               )
-            ) : tab === "fx" ? (
+            ) : shownTab === "fx" ? (
               <FxPanel studio={studio} track={selTrack} />
             ) : editorRegion ? (
               editorRegion.type === "audio" ? (

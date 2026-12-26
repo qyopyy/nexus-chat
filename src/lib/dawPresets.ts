@@ -95,10 +95,12 @@ export function rackModules(fx: DawFx): string[] {
   const d = defaultFx();
   const out: string[] = [];
   if (fx.tuneOn) out.push("AutoPitch");
-  if (fx.lowCut > 0.01 || Math.abs(fx.eqLow) > 0.01 || Math.abs(fx.eqMid) > 0.01 || Math.abs(fx.eqHigh) > 0.01) out.push("EQ");
+  if (fx.gateOn) out.push("Noise remover");
+  if (fx.eqOn && (fx.lowCut > 0.01 || Math.abs(fx.eqLow) > 0.01 || Math.abs(fx.eqMid) > 0.01 || Math.abs(fx.eqHigh) > 0.01)) out.push("EQ");
+  if (fx.deessOn) out.push("De-esser");
   if (fx.compOn) out.push("Compressor");
   if (fx.driveOn) out.push("Drive");
-  if (fx.cutoff < d.cutoff - 0.005 || fx.reso > 0.01) out.push("Filter");
+  if (fx.filterOn && (fx.cutoff < d.cutoff - 0.005 || fx.reso > 0.01)) out.push("Filter");
   if (fx.chorusOn) out.push("Chorus");
   if (fx.delayOn) out.push("Delay");
   if (fx.reverbOn) out.push("Reverb");
@@ -117,6 +119,66 @@ export function freeName(name: string, taken: readonly string[]): string {
     if (!used.has(candidate.toLowerCase())) return candidate;
   }
   return base;
+}
+
+// ---------------------------------------------------------------------------
+// The library's own shelf (1.102.0)
+
+/** Who the presets that ship with the studio are "by" in the library. Not an account. */
+export const STUDIO_OWNER = { id: "999-studio", name: "999 Studio" } as const;
+
+const shelf = (id: string, name: string, fx: Partial<DawFx>): SharedPreset => ({
+  id,
+  name,
+  category: "Voice",
+  fx: presetRack({ ...defaultFx(), ...fx }),
+  updatedAt: 0,
+  ownerId: STUDIO_OWNER.id,
+  ownerName: STUDIO_OWNER.name,
+});
+
+/**
+ * Presets that are in the library from the start, before anyone has
+ * published one, and also where sharing is not set up or Nexus cannot be
+ * reached: they live in the app, not in the database. Artist-style chains
+ * built from this rack's own effects; not made with, or endorsed by, the
+ * artists they are named after.
+ */
+export const STUDIO_LIBRARY: readonly SharedPreset[] = [
+  shelf("9a1e5c02-7b4d-4c1a-8e21-0f6d3b9a4c11", "Nettspend style", {
+    tuneOn: true, tuneStyle: "hard", tuneAmt: 1, tuneSpeed: 0.04,
+    lowCut: 0.62, eqLow: -0.1, eqHigh: 0.38,
+    compOn: true, compAmt: 0.6,
+    driveOn: true, driveAmt: 0.34,
+    chorusOn: true, chorusAmt: 0.22,
+    delayOn: true, delayAmt: 0.2, delayDiv: "1/8d", delayFb: 0.42,
+    reverbOn: true, reverbAmt: 0.46, reverbType: "hall",
+  }),
+  shelf("9a1e5c02-7b4d-4c1a-8e21-0f6d3b9a4c12", "OsamaSon style", {
+    tuneOn: true, tuneStyle: "hard", tuneAmt: 1, tuneSpeed: 0,
+    lowCut: 0.56, eqMid: 0.22, eqHigh: 0.28,
+    compOn: true, compAmt: 0.9,
+    driveOn: true, driveAmt: 0.66, cutoff: 0.9,
+    delayOn: true, delayAmt: 0.12, delayDiv: "1/4", delayFb: 0.28,
+    reverbOn: true, reverbAmt: 0.14, reverbType: "room",
+  }),
+];
+
+/** One line on what each shelf preset is going for. */
+export const STUDIO_LIBRARY_BLURBS: Record<string, string> = {
+  "9a1e5c02-7b4d-4c1a-8e21-0f6d3b9a4c11": "Tuned and gritty, washed in a big hall with dotted echoes.",
+  "9a1e5c02-7b4d-4c1a-8e21-0f6d3b9a4c12": "Blown-out and pinned: hard tune through heavy drive, a short room behind.",
+};
+
+/** The shelf, narrowed by what is typed in the library's search box. */
+export function studioLibrary(query: string): SharedPreset[] {
+  const q = query.trim().toLowerCase();
+  return STUDIO_LIBRARY.filter((p) => !q || p.name.toLowerCase().includes(q) || STUDIO_OWNER.name.toLowerCase().includes(q));
+}
+
+/** Whether a track's `fx.preset` points at a shelf preset. */
+export function isStudioPresetRef(ref: string): boolean {
+  return STUDIO_LIBRARY.some((p) => userPresetRef(p.id) === ref);
 }
 
 // ---------------------------------------------------------------------------

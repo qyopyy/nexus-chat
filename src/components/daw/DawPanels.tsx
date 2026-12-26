@@ -2,18 +2,19 @@
 
 // 999 Studio — bottom-panel surfaces that aren't tied to one instrument:
 // the Mixer (channel strips + master with mastering presets), the per-track
-// Effects rack (its preset browser is in DawShare.tsx), the Loops browser (patterns that
+// Effects chain (DawFxChain.tsx; its preset browser is in DawShare.tsx), the Loops browser (patterns that
 // follow the song's key and tempo) and the Lyrics pad. The Instrument tab
 // lives in DawInstrument.tsx and the editors in DawEditors.tsx.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Drum, Piano, Play, Plus, Square } from "lucide-react";
-import { type DawFx, type DawTrack, type DelayDiv, type ReverbType, type TuneKey, DELAY_DIVS, REVERB_TYPES, TUNE_STYLES, cutoffHz, defaultFx, isAutomated, keyLabel, lowCutHz, tuneSpeedSec } from "@/lib/daw";
+import { type DawTrack, isAutomated, keyLabel } from "@/lib/daw";
 import { faderGain, masterGain } from "@/lib/dawEngine";
 import { type LoopDef, type LoopKind, LOOPS, LOOP_KINDS, LOOP_PACKS, loopNotes, loopSoundName } from "@/lib/dawLoops";
 import { MASTER_PRESETS, getMasterPreset } from "@/lib/dawSounds";
-import { PresetBrowser } from "./DawShare";
-import { Fader, Knob, Seg, Switch } from "./Knob";
+import { rackModules } from "@/lib/dawPresets";
+import { FxChainPanel } from "./DawFxChain";
+import { Fader, Knob } from "./Knob";
 import { type Studio, dbLabel, meterFill, panLabel, useFrame } from "./dawUi";
 
 // ---------------------------------------------------------------------------
@@ -47,6 +48,18 @@ export function MixerPanel({ studio }: { studio: Studio }) {
             <div className="dw-strip-name" title={t.name}>
               {t.name}
             </div>
+            <button
+              type="button"
+              className={`dw-fxchip${rackModules(t.fx).length ? " is-on" : ""}`}
+              onClick={() => {
+                studio.select(t.id);
+                studio.openTab("fx");
+              }}
+              aria-label={`Effects on ${t.name}: ${rackModules(t.fx).length || "none"}. Open them`}
+              data-strip-fx={t.id}
+            >
+              {rackModules(t.fx).length ? `FX ${rackModules(t.fx).length}` : "+ FX"}
+            </button>
             <Knob label="Pan" size={34} value={t.pan} min={-1} max={1} reset={0} bipolar disabled={isAutomated(t, "pan")} onChange={(v) => studio.updateTrack(t.id, (x) => ({ ...x, pan: Math.abs(v) < 0.04 ? 0 : v }), `pan-${t.id}`)} format={(v) => (isAutomated(t, "pan") ? "Lane" : panLabel(v))} />
             <div className="dw-strip-fader">
               <span className="dw-vmeter">
@@ -111,139 +124,11 @@ export function MixerPanel({ studio }: { studio: Studio }) {
 }
 
 // ---------------------------------------------------------------------------
-// Effects rack
-
-const pct = (v: number) => `${Math.round(v * 100)}%`;
-const eqDb = (v: number) => `${v >= 0 ? "+" : ""}${(v * 12).toFixed(1)} dB`;
-const hz = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)} kHz` : `${Math.round(v)} Hz`);
-
-function Module({ title, on, onToggle, children }: { title: string; on?: boolean; onToggle?: (on: boolean) => void; children: React.ReactNode }) {
-  return (
-    <div className={`dw-fx${on === false ? " is-off" : ""}`}>
-      <div className="dw-fx-head">
-        <span className="dw-fx-title">{title}</span>
-        {onToggle ? <Switch on={!!on} onChange={onToggle} label={`${title} on`} /> : null}
-      </div>
-      <div className="dw-fx-body">{children}</div>
-    </div>
-  );
-}
+// Effects: the chain and its editors live in DawFxChain.tsx. Keyed by track, so the row of tiles
+// starts fresh when another track is selected.
 
 export function FxPanel({ studio, track }: { studio: Studio; track: DawTrack }) {
-  const fx = track.fx;
-  // any hand tweak detaches the rack from its preset name
-  const set = (patch: Partial<DawFx>, key: string) => studio.updateTrack(track.id, (t) => ({ ...t, fx: { ...t.fx, ...patch, preset: "" } }), `fx-${track.id}-${key}`);
-  const flip = (patch: Partial<DawFx>) => studio.updateTrack(track.id, (t) => ({ ...t, fx: { ...t.fx, ...patch, preset: "" } }));
-
-  return (
-    <div className="dw-rack" style={{ ["--c" as string]: track.color }}>
-      <PresetBrowser studio={studio} track={track} clean={isClean(fx)} />
-      <div className="dw-rack-modules">
-        {track.kind === "audio" ? <AutoPitchModule studio={studio} track={track} set={set} flip={flip} /> : null}
-        <Module title="EQ">
-          <Knob label="Low cut" value={fx.lowCut} reset={0} onChange={(v) => set({ lowCut: v }, "lc")} format={(v) => (v < 0.01 ? "Off" : hz(lowCutHz(v)))} />
-          <Knob label="Low" value={fx.eqLow} min={-1} max={1} reset={0} bipolar onChange={(v) => set({ eqLow: v }, "el")} format={eqDb} />
-          <Knob label="Mid" value={fx.eqMid} min={-1} max={1} reset={0} bipolar onChange={(v) => set({ eqMid: v }, "em")} format={eqDb} />
-          <Knob label="High" value={fx.eqHigh} min={-1} max={1} reset={0} bipolar onChange={(v) => set({ eqHigh: v }, "eh")} format={eqDb} />
-        </Module>
-        <Module title="Compressor" on={fx.compOn} onToggle={(on) => flip({ compOn: on })}>
-          <Knob label="Amount" value={fx.compAmt} disabled={!fx.compOn} reset={0.4} onChange={(v) => set({ compAmt: v }, "ca")} format={pct} />
-        </Module>
-        <Module title="Drive" on={fx.driveOn} onToggle={(on) => flip({ driveOn: on })}>
-          <Knob label="Amount" value={fx.driveAmt} disabled={!fx.driveOn} reset={0.3} onChange={(v) => set({ driveAmt: v }, "da")} format={pct} />
-        </Module>
-        <Module title="Filter">
-          <Knob label="Cutoff" value={fx.cutoff} reset={1} disabled={isAutomated(track, "cutoff")} onChange={(v) => set({ cutoff: v }, "fc")} format={(v) => (isAutomated(track, "cutoff") ? "Lane" : v > 0.995 ? "Open" : hz(cutoffHz(v)))} />
-          <Knob label="Resonance" value={fx.reso} reset={0} onChange={(v) => set({ reso: v }, "fr")} format={pct} />
-        </Module>
-        <Module title="Chorus" on={fx.chorusOn} onToggle={(on) => flip({ chorusOn: on })}>
-          <Knob label="Amount" value={fx.chorusAmt} disabled={!fx.chorusOn} reset={0.3} onChange={(v) => set({ chorusAmt: v }, "ch")} format={pct} />
-        </Module>
-        <Module title="Delay" on={fx.delayOn} onToggle={(on) => flip({ delayOn: on })}>
-          <Knob label="Mix" value={fx.delayAmt} disabled={!fx.delayOn || isAutomated(track, "delay")} reset={0.3} onChange={(v) => set({ delayAmt: v }, "dm")} format={(v) => (isAutomated(track, "delay") ? "Lane" : pct(v))} />
-          <Knob label="Feedback" value={fx.delayFb} max={0.9} disabled={!fx.delayOn} reset={0.35} onChange={(v) => set({ delayFb: v }, "df")} format={pct} />
-          <label className="dw-field dw-fx-select">
-            <span>Time</span>
-            <select className="dw-input dw-input-sm" value={fx.delayDiv} disabled={!fx.delayOn} onChange={(e) => flip({ delayDiv: e.target.value as DelayDiv })}>
-              {DELAY_DIVS.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </Module>
-        <Module title="Reverb" on={fx.reverbOn} onToggle={(on) => flip({ reverbOn: on })}>
-          <Knob label="Mix" value={fx.reverbAmt} disabled={!fx.reverbOn || isAutomated(track, "reverb")} reset={0.3} onChange={(v) => set({ reverbAmt: v }, "rm")} format={(v) => (isAutomated(track, "reverb") ? "Lane" : pct(v))} />
-          <div className="dw-field dw-fx-select">
-            <span>Space</span>
-            <Seg<ReverbType> value={fx.reverbType} onChange={(v) => flip({ reverbType: v })} label="Reverb space" options={REVERB_TYPES} />
-          </div>
-        </Module>
-      </div>
-    </div>
-  );
-}
-
-/** AutoPitch: pitch correction for recorded takes. Sits first in the rack because it works on the take itself. */
-function AutoPitchModule({ studio, track, set, flip }: { studio: Studio; track: DawTrack; set: (patch: Partial<DawFx>, key: string) => void; flip: (patch: Partial<DawFx>) => void }) {
-  const fx = track.fx;
-  const style = TUNE_STYLES.find((x) => x.id === fx.tuneStyle) ?? TUNE_STYLES[0];
-  const state = studio.tune(track.id);
-  const hasTakes = track.regions.some((r) => r.type === "audio");
-  const key = keyLabel(studio.project.root, studio.project.scale);
-  let status = style.blurb;
-  if (fx.tuneOn) {
-    if (!hasTakes) status = "Record or import a take and it is tuned as soon as it lands.";
-    else if (state.busy) status = `Tuning… ${Math.round(state.progress * 100)}%`;
-    else if (state.total > 0) status = `${state.total === 1 ? "The take is" : `${state.total} takes are`} tuned to ${fx.tuneKey === "song" ? key : "the nearest semitone"}.`;
-  }
-  return (
-    <Module title="AutoPitch" on={fx.tuneOn} onToggle={(on) => flip({ tuneOn: on })}>
-      <label className="dw-field dw-fx-select">
-        <span>Style</span>
-        <select
-          className="dw-input dw-input-sm"
-          value={fx.tuneStyle}
-          disabled={!fx.tuneOn}
-          onChange={(e) => {
-            const next = TUNE_STYLES.find((x) => x.id === e.target.value) ?? TUNE_STYLES[0];
-            flip({ tuneStyle: next.id, tuneAmt: next.amt, tuneSpeed: next.speed });
-          }}
-        >
-          {TUNE_STYLES.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Knob label="Strength" value={fx.tuneAmt} disabled={!fx.tuneOn} reset={style.amt} onChange={(v) => set({ tuneAmt: v }, "ta")} format={pct} />
-      <Knob label="Speed" value={fx.tuneSpeed} disabled={!fx.tuneOn || fx.tuneStyle === "robot"} reset={style.speed} onChange={(v) => set({ tuneSpeed: v }, "ts")} format={(v) => (v < 0.01 ? "Instant" : `${Math.round(tuneSpeedSec(v) * 1000)} ms`)} />
-      <div className="dw-field dw-fx-select">
-        <span>Notes</span>
-        <Seg<TuneKey>
-          value={fx.tuneKey}
-          onChange={(v) => flip({ tuneKey: v })}
-          label="Notes AutoPitch may land on"
-          options={[
-            { id: "song", label: key },
-            { id: "chromatic", label: "Any" },
-          ]}
-        />
-      </div>
-      <p className="dw-tune-status" role="status">
-        {status}
-      </p>
-    </Module>
-  );
-}
-
-function isClean(fx: DawFx): boolean {
-  const d = defaultFx();
-  return (
-    !fx.tuneOn && !fx.compOn && !fx.driveOn && !fx.chorusOn && !fx.delayOn && !fx.reverbOn && fx.lowCut === d.lowCut && fx.eqLow === 0 && fx.eqMid === 0 && fx.eqHigh === 0 && fx.cutoff === 1 && fx.reso === 0
-  );
+  return <FxChainPanel key={track.id} studio={studio} track={track} />;
 }
 
 // ---------------------------------------------------------------------------

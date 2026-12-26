@@ -6,26 +6,36 @@
 // people sent you, the public library, and sending, publishing and linking
 // your own. The rules are in dawCollab.ts and dawPresets.ts, the Supabase
 // calls in dawShare.ts; this file is the screens.
+//
+// 1.103.0: the browser opens in a sheet from the effect chain's preset bar
+// (DawFxChain.tsx). The library has a shelf of its own that ships with the
+// app, so it is never empty and is there without the cloud. Mine can bring a
+// preset in from another app by its list of effects (lib/dawImport.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, Ellipsis, Link2, Plus, Save, Search, Trash2, UserPlus, Users, X } from "lucide-react";
+import { Check, Copy, Download, Ellipsis, Link2, Plus, Save, Search, Trash2, UserPlus, Users, X } from "lucide-react";
 import type { DawFx, DawTrack } from "@/lib/daw";
 import { sharingStatus } from "@/lib/dawCloud";
+import { CHAIN_TEXT_MAX, readChain } from "@/lib/dawImport";
 import {
   type PresetBook,
   type SharedPreset,
   type UserPreset,
   MAX_PRESETS,
   PRESET_NAME_MAX,
+  STUDIO_LIBRARY_BLURBS,
+  STUDIO_OWNER,
   applyPreset,
   bookPut,
   bookRemove,
   cleanPresetName,
   emptyBook,
   freeName,
+  isStudioPresetRef,
   makePreset,
   presetRack,
   rackModules,
+  studioLibrary,
   studioLink,
   userPresetRef,
 } from "@/lib/dawPresets";
@@ -556,7 +566,8 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
   const { presets, userId } = studio;
   const fx = track.fx;
   const builtin = FX_PRESETS.find((p) => p.id === fx.preset) ?? null;
-  const [source, setSource] = useState<Source>(fx.preset.startsWith("user:") ? "mine" : "builtin");
+  const [source, setSource] = useState<Source>(isStudioPresetRef(fx.preset) ? "shared" : fx.preset.startsWith("user:") ? "mine" : "builtin");
+  const [importing, setImporting] = useState(false);
   const [category, setCategory] = useState<FxCategory>(builtin?.category ?? KIND_CATEGORY[track.kind]);
   const [saving, setSaving] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -567,7 +578,7 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
   const [loadError, setLoadError] = useState<string | null>(null);
   const seq = useRef(0);
   const editing = editId ? (presets.mine.find((p) => p.id === editId) ?? null) : null;
-  useModalKeys(studio, saving || editing !== null);
+  useModalKeys(studio, saving || importing || editing !== null);
 
   const setRack = (next: DawFx) => studio.updateTrack(track.id, (t) => ({ ...t, fx: next }));
 
@@ -620,9 +631,7 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
     <div key={`${mine ? "s" : "l"}-${p.id}`} className="dw-preset-row">
       <button type="button" role="option" aria-selected={fx.preset === userPresetRef(p.id)} className={`dw-pick${fx.preset === userPresetRef(p.id) ? " is-on" : ""}`} onClick={() => setRack(applyPreset(p))}>
         <strong>{p.name}</strong>
-        <span>
-          By {p.ownerId === userId ? "you" : p.ownerName}. {modulesLine(p.fx)}
-        </span>
+        <span>{p.ownerId === STUDIO_OWNER.id ? (STUDIO_LIBRARY_BLURBS[p.id] ?? modulesLine(p.fx)) : `By ${p.ownerId === userId ? "you" : p.ownerName}. ${modulesLine(p.fx)}`}</span>
       </button>
       {p.ownerId !== userId ? (
         <button type="button" className="dw-ibtn dw-ibtn-sm" onClick={() => keep(p)} aria-label={`Save ${p.name} to my presets`} title="Save to my presets">
@@ -670,9 +679,14 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
 
       {source === "mine" ? (
         <>
-          <button type="button" className="dw-btn dw-btn-primary dw-preset-save" onClick={() => setSaving(true)}>
-            <Save size={15} /> Save this rack as a preset
-          </button>
+          <div className="dw-preset-acts">
+            <button type="button" className="dw-btn dw-btn-primary dw-preset-save" onClick={() => setSaving(true)}>
+              <Save size={15} /> Save this chain as a preset
+            </button>
+            <button type="button" className="dw-btn dw-preset-save" onClick={() => setImporting(true)} data-preset-import="">
+              <Download size={15} /> Bring one in from BandLab or another app
+            </button>
+          </div>
           {presets.mine.length === 0 ? (
             <p className="dw-dim dw-preset-empty">Dial in a sound, then save it here. A preset keeps the whole rack{track.kind === "audio" ? ": AutoPitch, EQ and every effect" : ": EQ and every effect"}.</p>
           ) : (
@@ -696,25 +710,24 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
 
       {source === "shared" ? (
         <>
-          {status === "on" ? (
-            <label className="dw-search dw-preset-search">
-              <Search size={15} />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search the library" aria-label="Search the preset library" />
-            </label>
-          ) : null}
-          {status === "checking" ? <p className="dw-dim dw-preset-empty">Checking…</p> : null}
-          {status === "off" ? <p className="dw-dim dw-preset-empty">{SHARING_OFF} Your own presets work and stay on this device.</p> : null}
-          {status === "unreachable" ? <p className="dw-dim dw-preset-empty">{SHARING_OFFLINE}</p> : null}
+          <label className="dw-search dw-preset-search">
+            <Search size={15} />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search the library" aria-label="Search the preset library" />
+          </label>
+          <div className="dw-preset-list" role="listbox" aria-label="Shared presets">
+            {status === "on" && sent.length > 0 && !query ? <p className="dw-side-title">Sent to you</p> : null}
+            {status === "on" && !query ? sent.map((p) => sharedRow(p, true)) : null}
+            <p className="dw-side-title">Library</p>
+            {/* The studio's own shelf: in the app itself, so it is there before anyone has published and without the cloud. */}
+            {studioLibrary(query).map((p) => sharedRow(p, false))}
+            {status === "on" ? library.map((p) => sharedRow(p, false)) : null}
+            {studioLibrary(query).length === 0 && (status !== "on" || library.length === 0) ? <p className="dw-dim dw-preset-empty">{status === "on" || status === "checking" ? "No preset in the library matches that." : "Nothing on the studio’s shelf matches that."}</p> : null}
+          </div>
+          {status === "checking" ? <p className="dw-hint dw-preset-where">Checking for presets from other people…</p> : null}
+          {status === "on" && !query ? <p className="dw-hint dw-preset-where">Publish one of yours from Mine and it is listed here for everyone.</p> : null}
+          {status === "off" ? <p className="dw-hint dw-preset-where">{SHARING_OFF} The studio’s own shelf and your presets work without it.</p> : null}
+          {status === "unreachable" ? <p className="dw-hint dw-preset-where">{SHARING_OFFLINE} The studio’s own shelf is still here.</p> : null}
           {loadError ? <p className="dw-error">{loadError}</p> : null}
-          {status === "on" ? (
-            <div className="dw-preset-list" role="listbox" aria-label="Shared presets">
-              {sent.length > 0 && !query ? <p className="dw-side-title">Sent to you</p> : null}
-              {!query ? sent.map((p) => sharedRow(p, true)) : null}
-              <p className="dw-side-title">Library</p>
-              {library.map((p) => sharedRow(p, false))}
-              {library.length === 0 ? <p className="dw-dim dw-preset-empty">{query ? "No preset in the library matches that." : "Nothing in the library yet. Publish one of yours from Mine."}</p> : null}
-            </div>
-          ) : null}
         </>
       ) : null}
 
@@ -730,8 +743,82 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
           }}
         />
       ) : null}
+      {importing ? (
+        <PresetImportSheet
+          studio={studio}
+          track={track}
+          onClose={() => setImporting(false)}
+          onSaved={(p) => {
+            setImporting(false);
+            studio.updateTrack(track.id, (t) => ({ ...t, fx: applyPreset(p) }));
+            studio.notify(`“${p.name}” is in your presets and on ${track.name}. Tune it by ear from here.`);
+          }}
+        />
+      ) : null}
       {editing ? <PresetSheet studio={studio} preset={editing} track={track} onClose={() => setEditId(null)} /> : null}
     </aside>
+  );
+}
+
+const IMPORT_EXAMPLE = "AutoPitch Modern Rap\nNoise gate\nEQ bright, high-pass 120 Hz\nDe-esser\nCompressor heavy\nReverb plate 25%\nDelay 1/8 20%";
+
+/**
+ * Bring a preset in from another app by its recipe. Nothing is fetched: a
+ * link pasted here is recognised and explained, not opened.
+ */
+function PresetImportSheet({ studio, track, onClose, onSaved }: { studio: Studio; track: DawTrack; onClose: () => void; onSaved: (p: UserPreset) => void }) {
+  const [text, setText] = useState("");
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const result = useMemo(() => readChain(text), [text]);
+  const save = () => {
+    if (result.used === 0) return;
+    const p = studio.presets.save(name.trim() || "Imported preset", KIND_CATEGORY[track.kind], result.fx);
+    if (p) onSaved(p);
+    else setError(`Your preset book is full (${MAX_PRESETS}). Delete a few presets first.`);
+  };
+  return (
+    <Sheet title="Bring in a preset" onClose={onClose}>
+      <form
+        className="dw-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        <p className="dw-dim">
+          Other apps keep their presets to themselves. A BandLab preset link only opens inside BandLab, and BandLab has no way to export one. What you can bring is the recipe: open your preset there, then list its effects here, one per line, with a
+          setting where you know it. 999 Studio builds the closest chain from its own effects. It is a starting point to tune by ear, not a copy.
+        </p>
+        <label className="dw-field">
+          <span>The effects in your preset</span>
+          <textarea className="dw-input dw-import-text" rows={7} value={text} maxLength={CHAIN_TEXT_MAX} onChange={(e) => setText(e.target.value)} placeholder={IMPORT_EXAMPLE} autoFocus data-import-text="" />
+        </label>
+        {result.link ? (
+          <p className="dw-error" role="status" data-import-link="">
+            {result.link === "that site" ? "999 Studio can’t read a preset from a link." : `999 Studio can’t read a ${result.link} link: the page behind it holds no settings, only a button that opens ${result.link}.`} List the preset’s effects above instead.
+          </p>
+        ) : null}
+        {result.lines.length > 0 ? (
+          <ul className="dw-import-lines" aria-label="What each line becomes" data-import-lines="">
+            {result.lines.map((l, i) => (
+              <li key={`${i}-${l.text}`} className={l.module ? "" : "is-out"}>
+                <span className="dw-import-src">{l.text}</span>
+                <span className="dw-import-to">{l.module ? `${l.module}: ${l.note}` : l.note}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <label className="dw-field">
+          <span>Name</span>
+          <input className="dw-input" value={name} maxLength={PRESET_NAME_MAX} onChange={(e) => setName(e.target.value)} placeholder="Imported preset" data-import-name="" />
+        </label>
+        {error ? <p className="dw-error">{error}</p> : null}
+        <button type="submit" className="dw-btn dw-btn-primary dw-btn-big" disabled={result.used === 0} data-import-save="">
+          {result.used === 0 ? "List at least one effect" : `Save and put on ${track.name}`}
+        </button>
+      </form>
+    </Sheet>
   );
 }
 

@@ -44,7 +44,11 @@ import {
   waveformPeaks,
 } from "@/lib/daw";
 import type { DawEngine } from "@/lib/dawEngine";
+import { rackModules } from "@/lib/dawPresets";
 import { type Studio, autoLabel, meterFill, useFrame } from "./dawUi";
+
+/** How many effects a track runs through, AutoPitch included. */
+const fxCount = (t: DawTrack) => rackModules(t.fx).length;
 
 const MIN_ZOOM = 2.5;
 const MAX_ZOOM = 48;
@@ -534,6 +538,20 @@ export default function DawTimeline({ studio }: { studio: Studio }) {
                         onClick={() => studio.updateTrack(t.id, (x) => ({ ...x, autoLane: x.autoLane ? "" : "volume" }))}
                       >
                         <Spline size={13} />
+                      </button>
+                      {/* how many effects the track runs through; opens them. On a phone the head is too narrow for it: the mixer strips carry it there. */}
+                      <button
+                        type="button"
+                        className={`dw-fxchip dw-th-fx${fxCount(t) ? " is-on" : ""}`}
+                        aria-label={`Effects on ${t.name}: ${fxCount(t) || "none"}. Open them`}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => {
+                          studio.select(t.id);
+                          studio.openTab("fx");
+                        }}
+                        data-track-fx={t.id}
+                      >
+                        {fxCount(t) ? `FX ${fxCount(t)}` : "+ FX"}
                       </button>
                       <input
                         className="dw-th-vol"
