@@ -55,7 +55,7 @@ export const NEXUS_RELEASE: ReleaseNote = {
     },
     {
       title: "Where your songs live ☁️",
-      body: "Projects, recordings and presets are saved on the device you're using, per account, so someone else signing in on the same browser never sees them. Keeping them in your Nexus account across devices, working on a song together and sharing presets are built in and switch on with a database update; until then the studio says so wherever it matters, and a project bundle moves a song with its recordings.",
+      body: "Projects, recordings and presets are saved on the device you're using, per account, so someone else signing in on the same browser never sees them. They are kept in your Nexus account too, so they open on your other devices, on the web and in the iPhone app; working on a song together and sharing presets build on that. Offline, the studio carries on with what is on the device and catches up when you are back, and a project bundle still moves a song with its recordings by hand.",
     },
   ],
 };

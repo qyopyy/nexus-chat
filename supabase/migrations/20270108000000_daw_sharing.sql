@@ -1,11 +1,12 @@
 -- 999 Studio sharing (Studio 2.0, Nexus 1.99.0): working on a song together,
 -- and effect presets people save, send to each other, publish and link.
 --
--- SHIPPED UNAPPLIED — database migrations are only applied with Martin's
--- explicit approval. It builds on 20270107000000_daw_cloud_projects and must
--- run after it. The client probes for `daw_presets`; until this migration is
--- applied, presets are kept on the device and the Share buttons explain that
--- sharing needs the database update.
+-- APPLIED to the Nexus Chat project on 2026-12-26 with Martin's explicit
+-- approval (recorded there as `daw_sharing`, plus `daw_presence_user_index`
+-- for the index at the end of the collaboration section). It builds on
+-- 20270107000000_daw_cloud_projects and must run after it. The client
+-- probes for `daw_presets`; on a deployment without this migration presets
+-- are kept on the device and the Share buttons explain what is missing.
 --
 -- What it adds:
 --   1. Collaboration. `daw_project_members` (who may open and edit someone's
@@ -67,6 +68,8 @@ create table if not exists public.daw_presence (
   constraint daw_presence_name_len check (char_length(name) <= 60)
 );
 comment on table public.daw_presence is '999 Studio: who has a shared project open right now. Read and written only through daw_collab_beat.';
+-- covers the user foreign key, so removing an account does not scan the table
+create index if not exists daw_presence_user_idx on public.daw_presence (user_id);
 
 -- Is the caller a collaborator on this project? (Not the owner — policies check ownership themselves.)
 create or replace function public.daw_is_member(p_owner uuid, p_project text)
