@@ -30,8 +30,7 @@ import { CAMERA_QUALITY_OPTIONS, pickCameraQuality, useCall } from "@/lib/call";
 import { BlockedPeople, DeleteAccountBlock, MoreConnections, MutedWords } from "./ExtraSettings";
 import DeveloperSettings from "./DeveloperSettings";
 import { fetchShield } from "@/lib/privileges";
-import { VOICE_LANG_PREFS, dictationAvailable, dictationEngine, type VoiceLangPref } from "@/lib/voiceTyping";
-import { isNativeApp } from "@/lib/useMobile";
+import VoiceTypingSettings from "./VoiceTypingSettings";
 import { STARTUP_PAGE_PREFS, type StartupPagePref } from "@/lib/prefs";
 import { chatLockAutoLockMinutes, clearChatLockPin, hasChatLockPin, setChatLockAutoLockMinutes } from "@/lib/chatLock";
 import { clearAllLocks } from "@/store/prefs";
@@ -620,40 +619,11 @@ export function ChatPrefsBlock() {
       <Toggle label="Enter sends the message" hint={p.enterToSend ? "Shift + Enter makes a new line." : "Enter makes a new line — press Ctrl/⌘ + Enter to send."} checked={p.enterToSend} onChange={(v) => setPref("enterToSend", v)} />
       <Toggle
         label="Voice typing"
-        hint="A second mic beside the voice-message mic: speak and your words are typed into the message box (never sent automatically). On by default."
+        hint="A second mic beside the voice-message mic: speak and your words are typed into the message box (never sent automatically), in any of 40 languages. On by default."
         checked={p.voiceTyping}
         onChange={(v) => setPref("voiceTyping", v)}
       />
-      {p.voiceTyping &&
-        (dictationAvailable(typeof window !== "undefined" ? window : null) ? (
-          <>
-          <p className="border-b border-line/60 py-3 text-sm text-sub">
-            <span className="font-medium text-txt">Dictation engine: </span>
-            {dictationEngine(typeof window !== "undefined" ? window : null) === "native"
-              ? "Native (in-app). Dictation runs on iOS's own speech recognition — Nexus is listed under iOS Settings → Privacy & Security → Speech Recognition, where you can allow or revoke it any time."
-              : "Web Speech (browser). Dictation runs through this browser's speech recognition."}
-          </p>
-          <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
-            <span>
-              <span className="block font-medium">Voice typing language</span>
-              <span className="block text-sm text-sub">Speech recognition can&apos;t detect the language by itself, so it listens in the one you pick. Auto follows your device language; you can also switch EN/HU from the listening popover while you dictate.</span>
-            </span>
-            <div className="w-44 shrink-0">
-              <Select
-                value={p.voiceLang}
-                onChange={(v) => setPref("voiceLang", v as VoiceLangPref)}
-                options={VOICE_LANG_PREFS.map((l) => ({ value: l.id, label: l.name }))}
-              />
-            </div>
-          </div>
-          </>
-        ) : (
-          <p className="border-b border-line/60 py-3 text-sm text-sub">
-            {isNativeApp()
-              ? "Voice typing isn't available in this Nexus app build — this shell predates the native speech-recognition plugin, so the dictation mic stays hidden here. It works in Safari, and the current app build enables it here (the first dictation tap asks for speech permission natively, which also lists Nexus under iOS Settings → Privacy & Security → Speech Recognition)."
-              : "Voice typing isn't available in this browser — it doesn't provide speech recognition, so the dictation mic stays hidden here. Try Nexus in Chrome, Edge or Safari instead."}
-          </p>
-        ))}
+      {p.voiceTyping && <VoiceTypingSettings />}
       <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
         <span>
           <span className="block font-medium">Startup page</span>

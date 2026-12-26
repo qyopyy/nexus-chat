@@ -134,6 +134,16 @@ export default function Composer({
   // @mention autocomplete: candidates from loaded profiles, ranked by the pure helper
   const profiles = useApp((s) => s.profiles);
   const [caret, setCaret] = useState(0);
+  // Voice typing: dictated chunks can arrive faster than React re-renders
+  // (two sentences in one recognition result, or one that waited on a
+  // translation). Each chunk therefore builds on these, not on the render's
+  // `text`, so none of them overwrites the one before it.
+  const voiceText = useRef(text);
+  voiceText.current = text;
+  const voiceCaret = useRef(caret);
+  voiceCaret.current = caret;
+  const lastVoice = useRef<{ before: string; caret: number; after: string } | null>(null);
+  const voicePunctuation = usePrefs((s) => s.voicePunctuation);
   const [mentionIdx, setMentionIdx] = useState(0);
   const [mentionOff, setMentionOff] = useState<string | null>(null);
   const mentionQuery = mentionQueryAt(text, caret);
@@ -759,22 +769,50 @@ export default function Composer({
               </div>
             </div>
 
-            {/* Voice typing (1.92.0): the second mic, right beside the
-                voice-message mic / Send. Dictated words land in the draft
-                at the caret — never auto-sent. Remounts per chat so a
-                session can never leak across conversations. */}
+            {/* Voice typing: the second mic, right beside the voice-message
+                mic / Send. Dictated words land in the draft at the caret —
+                never auto-sent. Remounts per chat so a session can never
+                leak across conversations; Send ends it and drops whatever
+                was still in flight, so the box stays empty after sending. */}
             <VoiceTypeButton
               key={conversationId}
+              conversationId={conversationId}
+              draft={text}
               stopSignal={sendTick}
               onFinal={(spoken) => {
-                const out = mergeDictation(text, caret, spoken);
-                if (out.text === text) return;
+                const before = voiceText.current;
+                // "At the caret" means the box's own caret. A draft restored on
+                // opening the chat has it at the end while the `caret` state is
+                // still 0, which used to put the words in front of the draft.
+                // When a chunk landed a moment ago and the box has not caught up
+                // yet, its value differs and the ref from that chunk is used.
+                const box = area.current;
+                const at = box && box.value === before ? box.selectionStart ?? voiceCaret.current : voiceCaret.current;
+                const out = mergeDictation(before, at, spoken, { smart: voicePunctuation });
+                if (out.text === before) return;
+                voiceText.current = out.text;
+                voiceCaret.current = out.caret;
+                lastVoice.current = { before, caret: at, after: out.text };
                 setText(out.text);
                 setCaret(out.caret);
                 requestAnimationFrame(() => {
                   area.current?.focus();
                   area.current?.setSelectionRange(out.caret, out.caret);
                 });
+              }}
+              onUndo={() => {
+                const last = lastVoice.current;
+                if (!last || voiceText.current !== last.after) return false;
+                lastVoice.current = null;
+                voiceText.current = last.before;
+                voiceCaret.current = last.caret;
+                setText(last.before);
+                setCaret(last.caret);
+                requestAnimationFrame(() => {
+                  area.current?.focus();
+                  area.current?.setSelectionRange(last.caret, last.caret);
+                });
+                return true;
               }}
             />
             {canSend ? (

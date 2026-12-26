@@ -6,6 +6,8 @@ import { openMicrophone, micErrorInfo, currentMicBlocker, classifyMicKind } from
 import { cn } from "@/lib/utils";
 import { clock, downsamplePeaks, elapsedMs, levelFromBytes, voiceName } from "@/lib/voiceWave";
 import { speechRecognitionSupported, startLiveTranscript } from "@/lib/voiceTranscript";
+import { deviceSpeechLang } from "@/lib/voiceTyping";
+import { usePrefs } from "@/lib/prefs";
 
 const BARS = 44;
 
@@ -143,7 +145,8 @@ export default function VoiceRecorder({
         // runs alongside the recording where the browser offers it; the
         // final text rides along with the sent file. Fail-soft by design.
         if (speechRecognitionSupported()) {
-          liveTx.current = startLiveTranscript(navigator.language || "en-US");
+          // A dictation language fixed in Settings → Chat is used here too; Auto keeps the device language.
+          liveTx.current = startLiveTranscript(deviceSpeechLang(usePrefs.getState().voiceLang, navigator.language));
           setCcOn(true);
         }
         loose = null; // the session owns the stream now; release() stops it

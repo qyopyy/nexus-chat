@@ -1,0 +1,69 @@
+import { NextRequest } from "next/server";
+import { rateLimit } from "@/lib/apiGuard";
+import { wumpJson } from "@/lib/wumpApi";
+import { cleanTranslated, parseTranslateRequest, translateInstruction } from "@/lib/speechTranslate";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 30;
+
+/**
+ * POST /api/speech-translate { text, from, to } → { text }
+ *
+ * The server half of speak-and-translate in voice typing: one dictated
+ * sentence in, the same sentence in another language out. It is only
+ * called where the device cannot translate by itself (see
+ * lib/speechTranslate.ts). Same Anthropic plumbing as /api/write and
+ * /api/translate — ANTHROPIC_API_KEY, optional TRANSLATE_MODEL, no new
+ * secrets; without the key it answers 503 and the client types the words
+ * as spoken. `from` and `to` are checked against the dictation catalogue,
+ * so the only caller text that reaches the model is the sentence itself,
+ * as the user message. Nothing is stored or logged here.
+ */
+
+function models(): string[] {
+  return [process.env.TRANSLATE_MODEL, "claude-haiku-4-5", "claude-3-5-haiku-latest"].filter(
+    (m, i, all): m is string => !!m && all.indexOf(m) === i,
+  );
+}
+
+async function callModel(key: string, system: string, user: string, maxTokens: number): Promise<string | null> {
+  for (const model of models()) {
+    try {
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: JSON.stringify({ model, max_tokens: maxTokens, system, messages: [{ role: "user", content: user }] }),
+        signal: AbortSignal.timeout(18_000),
+      });
+      if (!r.ok) {
+        if (r.status === 404 || r.status === 400) continue; // try the next known model name
+        return null;
+      }
+      const j = (await r.json()) as { content?: { type: string; text?: string }[] };
+      const text = (j.content ?? []).map((c) => (c.type === "text" ? c.text ?? "" : "")).join("").trim();
+      if (text) return text;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export async function POST(req: NextRequest) {
+  // Dictation produces a sentence every few seconds; this is roomy for one
+  // person talking and tight for anything scripted.
+  const limited = rateLimit(req, "speech-translate", 40, 60_000);
+  if (limited) return limited;
+  const parsed = parseTranslateRequest(await req.json().catch(() => null));
+  if (!parsed.ok) return wumpJson({ error: parsed.error }, 400);
+  const { text, from, to } = parsed.req;
+
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) return wumpJson({ error: "Translation isn't set up on this server yet (ANTHROPIC_API_KEY)." }, 503);
+
+  const out = await callModel(key, translateInstruction(from, to), text, Math.min(1200, Math.max(200, text.length * 3)));
+  const clean = cleanTranslated(text, out);
+  if (!clean) return wumpJson({ error: "The translation didn't come back." }, 502);
+  return wumpJson({ text: clean });
+}

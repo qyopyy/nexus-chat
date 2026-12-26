@@ -19,8 +19,20 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.99.0",
+  version: "1.100.0",
   items: [
+    {
+      title: "Voice typing in 40 languages 🎙️",
+      body: "The dictation mic in chat now listens in 40 languages instead of two. On Auto it picks the language for each chat: the one you chose there last, the language of what you have already typed, or the language you write in that chat, and the panel tells you which and why. One tap switches between your own languages; the full list is one tap further. Speech recognition cannot tell which language is being spoken, so Nexus chooses it for you rather than detecting it.",
+    },
+    {
+      title: "Speak Hungarian, send English 🌍",
+      body: "While dictating, tap Translate and pick a language: you speak one, the message box gets the other, in any of 40 languages, remembered per chat. You still read it before you send. A computer browser with translation built in does it on the device; everywhere else, the iPhone app included, each sentence goes to the Nexus server to be translated.",
+    },
+    {
+      title: "Dictation that behaves ✍️",
+      body: "Words land where your cursor is, also after a draft comes back. Undo takes back the last dictated words. With Spoken punctuation on, saying “comma”, “question mark” or “new line” types them (English, Hungarian, German, Spanish, French, Italian). Send ends dictation and leaves the box empty, and a recognizer that keeps failing turns itself off and says why. In the iPhone app only the languages Apple's recognizer has on your phone are offered.",
+    },
     {
       title: "999 Studio 2.0: write the whole song 🎛️",
       body: "999 Studio grew from a loop machine into a full studio at nexusproject.cc/daw/app and in its iPhone app. Songs are as long as you want: arrange parts on a timeline, move and trim them, split at the playhead, loop a section, undo anything. Projects from the first version open as they were.",

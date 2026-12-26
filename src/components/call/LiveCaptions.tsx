@@ -14,6 +14,8 @@ import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { toast } from "@/store/app";
 import { cn } from "@/lib/utils";
+import { deviceSpeechLang } from "@/lib/voiceTyping";
+import { usePrefs } from "@/lib/prefs";
 
 type CaptionState = { enabled: boolean; supported: boolean | null; setEnabled: (v: boolean) => void; setSupported: (v: boolean) => void };
 
@@ -78,7 +80,8 @@ export function LiveCaptionsOverlay() {
       rec = new Ctor();
       rec.continuous = true;
       rec.interimResults = true;
-      rec.lang = navigator.language || "en-US";
+      // A dictation language fixed in Settings → Chat is used here too; Auto keeps the device language.
+      rec.lang = deviceSpeechLang(usePrefs.getState().voiceLang, navigator.language);
       rec.onresult = (e) => {
         let text = "";
         for (let i = e.resultIndex; i < e.results.length; i++) text += e.results[i][0]?.transcript ?? "";

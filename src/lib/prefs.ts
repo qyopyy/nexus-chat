@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { VoiceLangPref } from "@/lib/voiceTyping";
+import { cleanVoiceLangPref, type VoiceLangPref } from "@/lib/voiceTyping";
+import { cleanMyLangs } from "@/lib/speechLangs";
 
 /** Startup page choices (1.93.0). "last" reopens the hub you left. */
 export type StartupPagePref = "home" | "last" | "music" | "games";
@@ -54,8 +55,12 @@ export type Prefs = {
   voiceTyping: boolean;
   /** Startup page (1.93.0): where Nexus opens on a fresh load */
   startupPage: StartupPagePref;
-  /** Voice typing language (1.92.0): auto follows the device locale; the Web Speech API cannot truly auto-detect. */
+  /** Voice typing language: "auto" (chosen per chat, see chooseSpeechLang) or one dictation locale such as "hu-HU". No engine can detect the spoken language itself. */
   voiceLang: VoiceLangPref;
+  /** Voice typing (1.100.0): the languages the listening panel switches between and Auto chooses from. Empty = worked out from the device. */
+  voiceLangs: string[];
+  /** Voice typing (1.100.0): saying "comma" or "new line" types the mark, and sentences start with a capital. Off by default. */
+  voicePunctuation: boolean;
   /** tighter gaps between chat messages */
   chatDensity: "cozy" | "compact";
   /** chat message text size */
@@ -142,6 +147,8 @@ export const PREF_DEFAULTS: Prefs = {
   enterToSend: true,
   voiceTyping: true,
   voiceLang: "auto",
+  voiceLangs: [],
+  voicePunctuation: false,
   startupPage: "home",
   chatDensity: "cozy",
   chatTextSize: "default",
@@ -183,7 +190,7 @@ export const PREF_DEFAULTS: Prefs = {
 export const usePrefs = create<Prefs>()(
   persist(() => ({ ...PREF_DEFAULTS }), {
     name: "nexus.prefs",
-    version: 13,
+    version: 14,
     migrate: (persisted, from) => {
       const p = { ...PREF_DEFAULTS, ...((persisted as object) ?? {}) };
       // v5: welcome splash off by default (Settings → Appearance / Chat)
@@ -210,6 +217,10 @@ export const usePrefs = create<Prefs>()(
         const sp = (persisted as { startupPage?: unknown })?.startupPage;
         if (sp !== "home" && sp !== "last" && sp !== "music" && sp !== "games") p.startupPage = "home";
       }
+      // v14: voice typing speaks 40 languages. The old "en" / "hu" choice becomes its locale, "my languages" starts empty (= from the device), spoken punctuation off.
+      p.voiceLang = cleanVoiceLangPref((persisted as { voiceLang?: unknown })?.voiceLang);
+      p.voiceLangs = cleanMyLangs((persisted as { voiceLangs?: unknown })?.voiceLangs);
+      if (typeof (persisted as { voicePunctuation?: unknown })?.voicePunctuation !== "boolean") p.voicePunctuation = false;
       return p;
     },
   }),

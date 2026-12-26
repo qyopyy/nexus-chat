@@ -31,6 +31,22 @@ export function translateSupported(): boolean {
   return translatorApi() !== null;
 }
 
+/**
+ * True when the on-device translator can translate this pair right now,
+ * with nothing to download first. Voice typing asks this before using it:
+ * a first-time language pack download can take minutes, and a dictated
+ * sentence must not wait behind one.
+ */
+export async function translateReady(source: string, target: string): Promise<boolean> {
+  const api = translatorApi();
+  if (!api) return false;
+  try {
+    return (await api.availability({ sourceLanguage: source, targetLanguage: target })) === "available";
+  } catch {
+    return false;
+  }
+}
+
 let detector: Detector | null = null;
 const translators = new Map<string, Promise<TranslatorInstance>>();
 const cache = new Map<string, string>();
