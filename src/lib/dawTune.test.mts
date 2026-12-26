@@ -262,3 +262,71 @@ test("a three-minute take is tuned in seconds, and can be aborted", async () => 
   const stopped = await autoTune([x], SR, params(), { signal, tick: () => { if (++ticks > 3) signal.aborted = true; } });
   assert.equal(stopped, null);
 });
+
+// ---------------------------------------------------------------------------
+// 1.103.0: detune, notes picked by hand, learning the key
+
+import { LEARN_KEY_MIN_SEC, learnKey, tuneRatios as ratiosOf, tuneCacheKey as cacheKeyOf, type PitchTrack as Track } from "./dawTune.ts";
+
+/** A pitch track that sings the given MIDI notes one after another, each for `sec` seconds. */
+function sung(notes: number[], sec = 0.4, hop = 0.008): Track {
+  const per = Math.round(sec / hop);
+  const f0 = new Float32Array(notes.length * per);
+  notes.forEach((m, i) => f0.fill(m > 0 ? 440 * Math.pow(2, (m - 69) / 12) : 0, i * per, (i + 1) * per));
+  return { hop, t0: 0, f0 };
+}
+
+test("detune: the notes a take is pulled to all sit the same few cents off", () => {
+  // A4 sung dead on. Tuned to concert pitch nothing moves; tuned 20 cents flat it is pulled down 20 cents.
+  const track = sung([69]);
+  const base = { root: 0, scale: null, strength: 1, speedSec: 0, style: "hard" as const };
+  const plain = ratiosOf(track, base);
+  assert.ok(Math.abs(plain.lead[10] - 1) < 1e-6);
+  const flat = ratiosOf(track, { ...base, detuneCents: -20 });
+  assert.ok(Math.abs(1200 * Math.log2(flat.lead[10]) - -20) < 0.01, String(1200 * Math.log2(flat.lead[10])));
+  assert.ok(Math.abs(flat.target[10] - 68.8) < 1e-4);
+  const sharp = ratiosOf(track, { ...base, detuneCents: 35 });
+  assert.ok(Math.abs(1200 * Math.log2(sharp.lead[10]) - 35) < 0.01);
+  // Robot holds one note; that note is detuned too.
+  const robot = ratiosOf(track, { ...base, style: "robot", root: 9, detuneCents: 10 });
+  assert.ok(Math.abs(robot.target[10] - 69.1) < 1e-4);
+  // Two takes tuned with different detune must not share a cached result; no detune keeps the old key.
+  assert.equal(cacheKeyOf(base), "t2:0:chr:1.00:0.000:hard");
+  assert.equal(cacheKeyOf({ ...base, detuneCents: 0 }), cacheKeyOf(base));
+  assert.notEqual(cacheKeyOf({ ...base, detuneCents: -20 }), cacheKeyOf(base));
+  assert.notEqual(cacheKeyOf({ ...base, detuneCents: -20 }), cacheKeyOf({ ...base, detuneCents: 20 }));
+});
+
+test("notes picked by hand: the voice lands only on those", () => {
+  // Only C and G allowed (as steps above C). A sung E goes to… the nearer of the two: C is 4 away, G is 3 away.
+  const only = { root: 0, scale: [0, 7], strength: 1, speedSec: 0, style: "hard" as const };
+  const r = ratiosOf(sung([64, 61, 66]), only);
+  const per = Math.round(0.4 / 0.008);
+  assert.equal(r.target[5], 67);
+  assert.equal(r.target[per + 5], 60);
+  assert.equal(r.target[2 * per + 5], 67);
+});
+
+test("learnKey: the key of a melody, from the time spent on each note", () => {
+  const up = (root: number, steps: number[]) => [...steps, 12, ...steps.slice().reverse()].map((s) => 60 + root + s);
+  // A C major scale up and down, resting on the key note and the fifth.
+  const cMajor = learnKey(sung([60, ...up(0, [0, 2, 4, 5, 7, 9, 11]), 60, 67, 64, 60]));
+  assert.deepEqual([cMajor?.root, cMajor?.scale], [0, "major"]);
+  // The same shape a fourth up is F major; in minor on A it is A minor.
+  const fMajor = learnKey(sung([65, ...up(5, [0, 2, 4, 5, 7, 9, 11]), 65, 72, 69, 65]));
+  assert.deepEqual([fMajor?.root, fMajor?.scale], [5, "major"]);
+  const aMinor = learnKey(sung([57, ...up(-3, [0, 2, 3, 5, 7, 8, 10]), 57, 64, 60, 57]));
+  assert.deepEqual([aMinor?.root, aMinor?.scale], [9, "minor"]);
+  assert.ok(aMinor!.confidence > 0 && aMinor!.confidence <= 1);
+  // A singer who is a third of a semitone flat throughout is still in A minor.
+  const flat = sung([57, ...up(-3, [0, 2, 3, 5, 7, 8, 10]), 57, 64, 60, 57]);
+  for (let i = 0; i < flat.f0.length; i++) flat.f0[i] *= Math.pow(2, -0.3 / 12);
+  assert.deepEqual([learnKey(flat)?.root, learnKey(flat)?.scale], [9, "minor"]);
+  // Several takes count together; silence and too little singing give no answer.
+  const parts = learnKey([sung([60, 64, 67, 72], 0.3), sung([65, 69, 72, 60], 0.3), sung([67, 71, 62, 60, 60], 0.3)]);
+  assert.deepEqual([parts?.root, parts?.scale], [0, "major"]);
+  assert.equal(learnKey(sung([0, 0, 0, 0, 0, 0, 0, 0])), null);
+  assert.equal(learnKey(sung([60, 64], 0.5)), null);
+  assert.ok(sung([60, 64], 0.5).f0.length * 0.008 < LEARN_KEY_MIN_SEC);
+  assert.equal(learnKey([]), null);
+});

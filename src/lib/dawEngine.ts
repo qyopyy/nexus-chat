@@ -21,6 +21,7 @@ import {
   type AudioRegion,
   type AutoParam,
   type AutoPoint,
+  type DawFx,
   type DawProject,
   type DawSynthKnobs,
   type DawTrack,
@@ -36,15 +37,22 @@ import {
   clamp,
   collectEvents,
   contentEndStep,
+  createTrack,
   cutoffHz,
+  deessHz,
+  deessMaxCutDb,
+  deessThresholdDb,
   defaultFx,
   defaultKnobs,
   delaySteps,
+  gateFadeSec,
+  gateThresholdDb,
   drumForPitch,
   encodeWav,
   isAutomated,
   lowCutHz,
   midiToFreq,
+  tunePitchClasses,
   stepDurSec,
   stepsPerBar,
   stepsToSec,
@@ -62,7 +70,7 @@ import {
   getMasterPreset,
   getPatch,
 } from "./dawSounds.ts";
-import { type TuneParams, autoTune, tuneCacheKey } from "./dawTune.ts";
+import { type LearnedKey, type PitchTrack, type TuneParams, analysePitch, autoTune, learnKey, tuneCacheKey } from "./dawTune.ts";
 
 const LOOKAHEAD = 0.16;
 const TICK_MS = 25;
@@ -130,6 +138,17 @@ const IR_SHAPE: Record<ReverbType, { len: number; rt: number; pre: number; damp:
   plate: { len: 1.9, rt: 1.35, pre: 0.008, damp: 0.22, taps: [[0.011, 0.3], [0.017, 0.24]] },
   hall: { len: 3.4, rt: 2.7, pre: 0.024, damp: 0.62, taps: [[0.019, 0.34], [0.033, 0.26], [0.049, 0.2]] },
 };
+
+/** How long each reverb space rings, in seconds (the time it takes to fade by 60 dB). */
+export function reverbSeconds(type: ReverbType): number {
+  return IR_SHAPE[type].rt;
+}
+
+/** The drive stage's shape: what goes in (−1..1) against what comes out, for the picture in its editor. */
+export function driveShape(amount: number, x: number): number {
+  const k = DRIVE_K(amount);
+  return Math.tanh(k * clamp(x, -1, 1)) / Math.tanh(k);
+}
 
 /** Generated impulse response: decaying noise with pre-delay, early taps and high-frequency damping. */
 function impulse(ctx: BaseAudioContext, type: ReverbType): AudioBuffer {
@@ -527,8 +546,63 @@ interface OpenVoice {
   at: number;
 }
 
+/** Noise remover: a channel that closes when only room noise is left. */
+interface GateNodes {
+  /** the audio goes through this; its gain is the floor plus the control signal */
+  vca: GainNode;
+  /** scales the measured level so the threshold lands in the middle of the open/closed curve */
+  pre: GainNode;
+  /** how much of the open state is carried over every 10 ms: the fade */
+  fb: GainNode;
+  /** how far the control signal may open the channel above the floor (0 = effect off) */
+  depth: GainNode;
+  /** reads the control signal, 0 (closed) .. 1 (open), for the meter */
+  tap: AnalyserNode;
+  /** the detector, see Detector */
+  det: Detector;
+}
+
+/**
+ * The part of a dynamics effect that listens. It is only wired to the track
+ * while its effect is switched on. Measured in Chrome on one track, the two
+ * detectors add about a third to the time the whole rack takes to render
+ * (nearly all of it the de-esser's levelling compressor), and most tracks
+ * use neither effect.
+ */
+interface Detector {
+  from: AudioNode;
+  to: AudioNode;
+  wired: boolean;
+}
+
+/** Connect or disconnect a detector. True when this call switched it on. */
+function wireDetector(d: Detector, on: boolean): boolean {
+  if (on === d.wired) return false;
+  if (on) d.from.connect(d.to);
+  else d.from.disconnect(d.to);
+  d.wired = on;
+  return on;
+}
+
+/** De-esser: a high shelf that is pulled down while there is too much "s" in the signal. */
+interface DeessNodes {
+  shelf: BiquadFilterNode;
+  /** the detector's band */
+  hp: BiquadFilterNode;
+  pre: GainNode;
+  /** the cut at full detection, in dB as a negative number (0 = effect off) */
+  depth: GainNode;
+  /** reads the control signal, 0 (no cut) .. 1 (full cut), for the meter */
+  tap: AnalyserNode;
+  det: Detector;
+}
+
 interface TrackChain {
   input: GainNode;
+  gate: GateNodes;
+  deess: DeessNodes;
+  /** what the dynamics effects are set to, for getDynamics() */
+  dyn: { gateOn: boolean; deessCut: number; compOn: boolean };
   hpf: BiquadFilterNode;
   eqLow: BiquadFilterNode;
   eqMid: BiquadFilterNode;
@@ -559,16 +633,146 @@ interface TrackChain {
   meter: Float32Array<ArrayBuffer>;
 }
 
+/** |x|: turns a signal into its size, for a level detector. */
+const ABS_CURVE = new Float32Array([1, 0, 1]);
+/** x below 0 → 0, x up to 1 → x: keeps a control signal between closed and open. */
+const UNIT_CURVE = new Float32Array([0, 0, 1]);
+
+/** A curve over x in −1..1 that is 0 up to `lo`, 1 from `hi`, and rises between them: smoothly (a switch) or in a straight line (an amount). */
+function riseCurve(lo: number, hi: number, smooth: boolean, n = 2049): Float32Array<ArrayBuffer> {
+  const c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    const t = clamp((x - lo) / (hi - lo), 0, 1);
+    c[i] = smooth ? t * t * (3 - 2 * t) : t;
+  }
+  return c;
+}
+// The detectors scale the level so that the threshold sits at x = 0.5.
+const GATE_CURVE = riseCurve(0.4, 0.6, true); // open about 2 dB either side of the threshold
+const DEESS_CURVE = riseCurve(0.45, 1, false); // from the threshold, the cut grows until the "s" is 6 dB over it
+
+/**
+ * The browser's low-pass and high-pass filters read Q in decibels. This is
+ * the value at which they neither ring nor sag at the corner (a Butterworth
+ * response): the right one wherever a filter is there to smooth, or to be
+ * out of the way.
+ */
+const FLAT_Q = -3.0103;
+
+/** What the closed noise remover still lets through: −36 dB. Dead silence between phrases sounds cut off. */
+const GATE_FLOOR = 0.016;
+/** The average size of a sine wave against its peak: thresholds are given in peak dBFS, the detectors measure the average. */
+const MEAN_OF_PEAK = 0.637;
+
+function monoIn<T extends AudioNode>(node: T): T {
+  node.channelCount = 1;
+  node.channelCountMode = "explicit";
+  return node;
+}
+
+/**
+ * Noise remover (1.103.0), from stock nodes so it runs the same live and on
+ * export: the level of the input is measured (|x|, smoothed), turned into
+ * open/closed around the threshold, and that drives the channel's gain. The
+ * open state is carried round a 10 ms loop with a little loss each time, so
+ * the channel opens at once and closes slowly: the fade.
+ */
+function buildGate(ctx: BaseAudioContext, input: AudioNode): GateNodes {
+  const vca = ctx.createGain();
+  input.connect(vca);
+  const abs = monoIn(ctx.createWaveShaper());
+  abs.curve = ABS_CURVE;
+  // Quick enough to let go some hundredths of a second after the voice stops; the hold loop below steadies it.
+  const env = biquad(ctx, "lowpass", 80, FLAT_Q);
+  const pre = ctx.createGain();
+  const open = ctx.createWaveShaper();
+  open.curve = GATE_CURVE;
+  const sum = ctx.createGain();
+  const held = ctx.createWaveShaper();
+  held.curve = UNIT_CURVE;
+  const loop = ctx.createDelay(0.05);
+  loop.delayTime.value = 0.01;
+  const fb = ctx.createGain();
+  fb.gain.value = 0;
+  const smooth = biquad(ctx, "lowpass", 45, FLAT_Q);
+  const depth = ctx.createGain();
+  depth.gain.value = 0;
+  abs.connect(env);
+  env.connect(pre);
+  pre.connect(open);
+  open.connect(sum);
+  sum.connect(held);
+  held.connect(loop);
+  loop.connect(fb);
+  fb.connect(sum);
+  held.connect(smooth);
+  smooth.connect(depth);
+  depth.connect(vca.gain);
+  const tap = ctx.createAnalyser();
+  tap.fftSize = 256;
+  smooth.connect(tap);
+  return { vca, pre, fb, depth, tap, det: { from: input, to: abs, wired: false } };
+}
+
+/**
+ * De-esser (1.103.0): the detector listens to the band where "s" lives and,
+ * while there is more of it than the threshold, pulls a high shelf on the
+ * signal down by up to the set amount. Nothing is split and put back
+ * together, so the rest of the voice is untouched and nothing is delayed.
+ *
+ * What counts as "too much s" must not depend on how loud the take was
+ * recorded, so the detector does not hear the signal itself but a copy
+ * that a hard, fast compressor has brought to one level: what it measures
+ * is how much of the sound is "s", not how loud the "s" is.
+ */
+function buildDeess(ctx: BaseAudioContext, input: AudioNode): DeessNodes {
+  const shelf = biquad(ctx, "highshelf", 4400);
+  input.connect(shelf);
+  const level = monoIn(ctx.createDynamicsCompressor());
+  level.threshold.value = -60;
+  level.knee.value = 0;
+  level.ratio.value = 20;
+  level.attack.value = 0.001;
+  level.release.value = 0.03;
+  const hp = biquad(ctx, "highpass", 5200, 0.9);
+  const abs = ctx.createWaveShaper();
+  abs.curve = ABS_CURVE;
+  const env = biquad(ctx, "lowpass", 70, FLAT_Q);
+  const pre = ctx.createGain();
+  const amount = ctx.createWaveShaper();
+  amount.curve = DEESS_CURVE;
+  const smooth = biquad(ctx, "lowpass", 30, FLAT_Q);
+  const depth = ctx.createGain();
+  depth.gain.value = 0;
+  level.connect(hp);
+  hp.connect(abs);
+  abs.connect(env);
+  env.connect(pre);
+  pre.connect(amount);
+  amount.connect(smooth);
+  smooth.connect(depth);
+  depth.connect(shelf.gain);
+  const tap = ctx.createAnalyser();
+  tap.fftSize = 256;
+  smooth.connect(tap);
+  return { shelf, hp, pre, depth, tap, det: { from: input, to: level, wired: false } };
+}
+
 function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): TrackChain {
   const input = ctx.createGain();
+  // The noise remover comes first, so everything after it works on the cleaned-up signal.
+  const gate = buildGate(ctx, input);
   const hpf = biquad(ctx, "highpass", 10, 0.707);
   const eqLow = biquad(ctx, "lowshelf", 110);
   const eqMid = biquad(ctx, "peaking", 1400, 0.9);
   const eqHigh = biquad(ctx, "highshelf", 7500);
-  input.connect(hpf);
+  gate.vca.connect(hpf);
   hpf.connect(eqLow);
   eqLow.connect(eqMid);
   eqMid.connect(eqHigh);
+  // The de-esser sits after the EQ (a brighter EQ makes more "s") and before the compressor (which would bring it up).
+  const deess = buildDeess(ctx, eqHigh);
 
   // Compressor on a dry/wet switch so "off" is a true bypass (no lookahead colour).
   const comp = ctx.createDynamicsCompressor();
@@ -579,9 +783,9 @@ function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): Track
   const compWet = ctx.createGain();
   compWet.gain.value = 0;
   const compOut = ctx.createGain();
-  eqHigh.connect(compDry);
+  deess.shelf.connect(compDry);
   compDry.connect(compOut);
-  eqHigh.connect(comp);
+  deess.shelf.connect(comp);
   comp.connect(compWet);
   compWet.connect(compOut);
 
@@ -665,6 +869,9 @@ function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): Track
 
   return {
     input,
+    gate,
+    deess,
+    dyn: { gateOn: false, deessCut: 0, compOn: false },
     hpf,
     eqLow,
     eqMid,
@@ -785,10 +992,34 @@ function applyChainParams(chain: TrackChain, track: DawTrack, audible: boolean, 
   set(chain.volume.gain, audible ? (auto("volume") ? 1 : faderGain(track.volume)) : 0);
   if (!auto("volume")) set(chain.autoVol.gain, 1);
   if (!auto("pan")) set(chain.panner.pan, clamp(track.pan, -1, 1));
-  set(chain.hpf.frequency, lowCutHz(fx.lowCut));
-  set(chain.eqLow.gain, fx.eqLow * 12);
-  set(chain.eqMid.gain, fx.eqMid * 12);
-  set(chain.eqHigh.gain, fx.eqHigh * 12);
+  // Noise remover. Switched on while the song plays, its detector needs a moment to hear the track
+  // before the channel is handed to it, or the sound would dip for an instant.
+  const gateSince = wireDetector(chain.gate.det, fx.gateOn) && !instant ? t + 0.06 : t;
+  const setGate = (p: AudioParam, v: number) => {
+    if (instant) p.setValueAtTime(v, t);
+    else p.setTargetAtTime(v, gateSince, tc);
+  };
+  set(chain.gate.pre.gain, 0.5 / (Math.pow(10, gateThresholdDb(fx.gateAmt) / 20) * MEAN_OF_PEAK));
+  set(chain.gate.fb.gain, fx.gateOn ? Math.pow(0.1, 0.01 / gateFadeSec(fx.gateFade)) : 0);
+  setGate(chain.gate.depth.gain, fx.gateOn ? 1 - GATE_FLOOR : 0);
+  setGate(chain.gate.vca.gain, fx.gateOn ? GATE_FLOOR : 1);
+  // EQ; switched off it is flat, with its settings kept.
+  const cutOn = fx.eqOn && fx.lowCut >= 0.01;
+  set(chain.hpf.frequency, cutOn ? lowCutHz(fx.lowCut) : 10);
+  set(chain.hpf.Q, cutOn ? 0.707 : FLAT_Q);
+  set(chain.eqLow.gain, fx.eqOn ? fx.eqLow * 12 : 0);
+  set(chain.eqMid.gain, fx.eqOn ? fx.eqMid * 12 : 0);
+  set(chain.eqHigh.gain, fx.eqOn ? fx.eqHigh * 12 : 0);
+  // De-esser.
+  wireDetector(chain.deess.det, fx.deessOn);
+  const ess = deessHz(fx.deessTone);
+  set(chain.deess.hp.frequency, ess);
+  set(chain.deess.shelf.frequency, ess * 0.85);
+  set(chain.deess.pre.gain, 0.5 / (Math.pow(10, deessThresholdDb(fx.deessAmt) / 20) * MEAN_OF_PEAK));
+  set(chain.deess.depth.gain, fx.deessOn ? -deessMaxCutDb(fx.deessAmt) : 0);
+  chain.dyn.gateOn = fx.gateOn;
+  chain.dyn.deessCut = fx.deessOn ? deessMaxCutDb(fx.deessAmt) : 0;
+  chain.dyn.compOn = fx.compOn;
   const compThreshold = -10 - fx.compAmt * 28;
   const compRatio = 2 + fx.compAmt * 8;
   set(chain.compDry.gain, fx.compOn ? 0 : 1);
@@ -802,8 +1033,12 @@ function applyChainParams(chain: TrackChain, track: DawTrack, audible: boolean, 
   }
   set(chain.drivePre.gain, fx.driveOn ? DRIVE_PRE(fx.driveAmt) : 1);
   set(chain.drivePost.gain, fx.driveOn ? driveTrim(fx.driveAmt) : 1);
-  if (!auto("cutoff")) set(chain.filter.frequency, cutoffHz(fx.cutoff));
-  set(chain.filter.Q, 0.707 + fx.reso * 12);
+  // A lane on the cutoff keeps driving the filter; the switch only bypasses the knobs. Open (or off),
+  // the filter is parked at the top of what the context can carry with no bump under it: until
+  // 1.103.0 an "open" filter sat at 18 kHz and lifted the top octave by a decibel or so.
+  const filterOut = !auto("cutoff") && (!fx.filterOn || (fx.cutoff > 0.995 && fx.reso < 0.01));
+  if (!auto("cutoff")) set(chain.filter.frequency, filterOut ? ctx.sampleRate * 0.49 : cutoffHz(fx.cutoff));
+  set(chain.filter.Q, filterOut ? FLAT_Q : 0.707 + fx.reso * 12);
   set(chain.chorusWet.gain, fx.chorusOn ? 0.15 + fx.chorusAmt * 0.55 : 0);
   const depth = fx.chorusOn ? 0.0012 + fx.chorusAmt * 0.004 : 0;
   set(chain.chorusDepthL.gain, depth);
@@ -1197,13 +1432,18 @@ export interface RecordedTake {
 /** What AutoPitch should do on a track, or null when it is off (or the track isn't audio). */
 export function tuneParamsFor(p: Pick<DawProject, "root" | "scale">, track: DawTrack): TuneParams | null {
   if (track.kind !== "audio" || !track.fx.tuneOn) return null;
-  return {
-    root: ((Math.round(p.root) % 12) + 12) % 12,
-    scale: track.fx.tuneKey === "chromatic" ? null : SCALES[p.scale].intervals,
+  const root = ((Math.round(p.root) % 12) + 12) % 12;
+  // Notes picked by hand go to the tuner as steps above the key note, like a scale of their own.
+  const picked = track.fx.tuneNotes & 0xfff ? tunePitchClasses(track.fx, root, p.scale).map((pc) => (pc - root + 12) % 12).sort((a, b) => a - b) : null;
+  const params: TuneParams = {
+    root,
+    scale: picked ?? (track.fx.tuneKey === "chromatic" ? null : SCALES[p.scale].intervals),
     strength: clamp(track.fx.tuneAmt, 0, 1),
     speedSec: tuneSpeedSec(track.fx.tuneSpeed),
     style: track.fx.tuneStyle,
   };
+  if (track.fx.tuneDetune) params.detuneCents = clamp(track.fx.tuneDetune, -50, 50);
+  return params;
 }
 
 interface TuneJob {
@@ -1747,6 +1987,28 @@ export class DawEngine {
     return chain ? DawEngine.peakOf(chain.analyser, chain.meter) : 0;
   }
 
+  /**
+   * How far each dynamics effect is turning a track down at this moment, in
+   * dB (0 = not at all). For the meters in the effect editors.
+   */
+  getDynamics(trackId: string): { gate: number; deess: number; comp: number } {
+    const chain = this.chains.get(trackId);
+    if (!chain) return { gate: 0, deess: 0, comp: 0 };
+    const mean = (tap: AnalyserNode) => {
+      const buf = chain.meter.length >= tap.fftSize ? chain.meter : new Float32Array(tap.fftSize);
+      tap.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < tap.fftSize; i++) sum += buf[i];
+      return clamp(sum / tap.fftSize, 0, 1);
+    };
+    const open = chain.dyn.gateOn ? mean(chain.gate.tap) : 1;
+    return {
+      gate: chain.dyn.gateOn ? Math.max(0, -20 * Math.log10(GATE_FLOOR + open * (1 - GATE_FLOOR))) : 0,
+      deess: chain.dyn.deessCut > 0 ? mean(chain.deess.tap) * chain.dyn.deessCut : 0,
+      comp: chain.dyn.compOn ? Math.max(0, -chain.comp.reduction) : 0,
+    };
+  }
+
   /** Master output peaks [left, right], 0..1. */
   getMasterLevels(): [number, number] {
     const m = this.master;
@@ -2055,6 +2317,39 @@ export class DawEngine {
     return job;
   }
 
+  /**
+   * Name the key of what is sung on a track, from its takes (the first two
+   * minutes of them). Null when there is no take, or too little clear
+   * pitch in them to tell.
+   */
+  async learnKey(trackId: string): Promise<LearnedKey | null> {
+    const track = this.project?.tracks.find((t) => t.id === trackId);
+    if (!track) return null;
+    const seen = new Set<string>();
+    const pitches: PitchTrack[] = [];
+    let sec = 0;
+    let last = performance.now();
+    for (const r of track.regions) {
+      if (r.type !== "audio" || seen.has(r.clipId)) continue;
+      const raw = this.buffers.get(r.clipId);
+      if (!raw) continue;
+      seen.add(r.clipId);
+      const channels = Array.from({ length: raw.numberOfChannels }, (_, c) => raw.getChannelData(c));
+      pitches.push(
+        await analysePitch(channels, raw.sampleRate, {
+          tick: async () => {
+            if (performance.now() - last < 14) return;
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            last = performance.now();
+          },
+        }),
+      );
+      sec += raw.duration;
+      if (sec >= 120) break;
+    }
+    return pitches.length ? learnKey(pitches) : null;
+  }
+
   /** For the "Tuning…" line on a track: is anything still being tuned for it, and how far along. */
   tuneState(trackId: string): { on: boolean; busy: boolean; progress: number; ready: number; total: number } {
     const p = this.project;
@@ -2144,4 +2439,27 @@ export class DawEngine {
     this.closeInput();
     for (const job of this.tuneJobs.values()) job.signal.aborted = true;
   }
+}
+
+/**
+ * One sound through one track's effects, offline, with nothing else in the
+ * way: no master chain and no other tracks. What comes back is what the
+ * rack does to the signal, so its effects can be measured (and are, in the
+ * studio's tests). The reverbs are part of it.
+ */
+export async function renderThroughRack(input: Float32Array, sampleRate: number, fx: DawFx, opts: { bpm?: number; tailSec?: number } = {}): Promise<Float32Array[]> {
+  const frames = input.length + Math.ceil((opts.tailSec ?? 0) * sampleRate);
+  const off = new OfflineAudioContext(2, Math.max(1, frames), sampleRate);
+  const buses = buildBuses(off, off.destination);
+  const chain = buildChain(off, buses, off.destination);
+  const track: DawTrack = { ...createTrack("audio"), fx, volume: 0.8, pan: 0, mute: false, solo: false };
+  applyChainParams(chain, track, true, opts.bpm ?? 120, off, true);
+  const buf = new AudioBuffer({ length: input.length, numberOfChannels: 1, sampleRate });
+  buf.copyToChannel(input as Float32Array<ArrayBuffer>, 0);
+  const src = off.createBufferSource();
+  src.buffer = buf;
+  src.connect(chain.input);
+  src.start(0);
+  const out = await off.startRendering();
+  return [out.getChannelData(0), out.getChannelData(1)];
 }

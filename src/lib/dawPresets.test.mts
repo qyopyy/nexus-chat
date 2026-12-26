@@ -144,3 +144,72 @@ test("share links: built for the studio, read back strictly", () => {
   assert.deepEqual(readStudioLink("?preset=short&join=<script>alert(1)</script>"), { preset: null, join: null });
   assert.deepEqual(readStudioLink(""), { preset: null, join: null });
 });
+
+// ---------------------------------------------------------------------------
+// 1.103.0: the library's own shelf, and the two artist-style presets in the built-in list
+
+import { STUDIO_LIBRARY, STUDIO_LIBRARY_BLURBS, STUDIO_OWNER, isStudioPresetRef, studioLibrary } from "./dawPresets.ts";
+import { FX_PRESETS, getFxPreset } from "./dawSounds.ts";
+import { cleanFx } from "./daw.ts";
+
+test("the library has Nettspend style and OsamaSon style on its shelf from the start", () => {
+  assert.deepEqual(
+    STUDIO_LIBRARY.map((p) => p.name),
+    ["Nettspend style", "OsamaSon style"],
+  );
+  for (const p of STUDIO_LIBRARY) {
+    assert.ok(isPresetId(p.id), p.id);
+    assert.equal(p.ownerId, STUDIO_OWNER.id);
+    assert.equal(p.ownerName, "999 Studio");
+    assert.equal(p.category, "Voice");
+    // a full, valid rack that survives cleaning unchanged, with AutoPitch in it
+    assert.deepEqual(cleanFx(p.fx), p.fx);
+    assert.equal(p.fx.preset, "");
+    assert.equal(p.fx.tuneOn, true);
+    assert.ok(rackModules(p.fx).length >= 6, rackModules(p.fx).join());
+    assert.ok(STUDIO_LIBRARY_BLURBS[p.id]?.length > 20);
+    // applying one marks the track with it, and that mark is recognised
+    assert.equal(applyPreset(p).preset, userPresetRef(p.id));
+    assert.ok(isStudioPresetRef(applyPreset(p).preset));
+    // …and it can be kept as one of my own
+    assert.ok(cleanPreset({ ...p }));
+  }
+  assert.equal(new Set(STUDIO_LIBRARY.map((p) => p.id)).size, STUDIO_LIBRARY.length);
+  assert.ok(!isStudioPresetRef("user:00000000-0000-4000-8000-000000000000") && !isStudioPresetRef("vox-clean") && !isStudioPresetRef(""));
+  // The two are not the same sound.
+  const [n, o] = STUDIO_LIBRARY;
+  assert.ok(n.fx.reverbAmt > o.fx.reverbAmt + 0.2 && o.fx.driveAmt > n.fx.driveAmt + 0.2);
+});
+
+test("studioLibrary: the shelf follows the library's search box", () => {
+  assert.equal(studioLibrary("").length, 2);
+  assert.equal(studioLibrary("   ").length, 2);
+  assert.deepEqual(studioLibrary("netts").map((p) => p.name), ["Nettspend style"]);
+  assert.deepEqual(studioLibrary("OSAMA").map((p) => p.name), ["OsamaSon style"]);
+  assert.equal(studioLibrary("style").length, 2);
+  assert.equal(studioLibrary("999 studio").length, 2);
+  assert.equal(studioLibrary("piano").length, 0);
+});
+
+test("Yeat style and Juice WRLD style are in the built-in voice presets", () => {
+  const yeat = getFxPreset("vox-style-yeat");
+  const juice = getFxPreset("vox-style-juice");
+  assert.deepEqual([yeat?.name, yeat?.category, juice?.name, juice?.category], ["Yeat style", "Voice", "Juice WRLD style", "Voice"]);
+  const y = fxFromPreset("vox-style-yeat");
+  const j = fxFromPreset("vox-style-juice");
+  assert.deepEqual(cleanFx(y), y);
+  assert.deepEqual(cleanFx(j), j);
+  assert.deepEqual([y.tuneOn, y.tuneStyle, y.driveOn, y.delayDiv], [true, "hard", true, "1/8"]);
+  assert.deepEqual([j.tuneOn, j.tuneStyle, j.driveOn, j.delayDiv], [true, "classic", false, "1/4"]);
+  assert.equal(FX_PRESETS.filter((p) => p.category === "Voice").length, 13);
+  assert.equal(FX_PRESETS.length, 28);
+  // No preset anywhere shares a name with another, so a list never shows two that look the same.
+  const names = [...FX_PRESETS.map((p) => p.name), ...STUDIO_LIBRARY.map((p) => p.name)];
+  assert.equal(new Set(names).size, names.length);
+});
+
+test("rackModules names the noise remover and the de-esser, and leaves out an EQ or filter that is switched off", () => {
+  const fx = { ...defaultFx(), gateOn: true, deessOn: true, eqHigh: 0.3, cutoff: 0.5 };
+  assert.deepEqual(rackModules(fx), ["Noise remover", "EQ", "De-esser", "Filter"]);
+  assert.deepEqual(rackModules({ ...fx, eqOn: false, filterOn: false }), ["Noise remover", "De-esser"]);
+});

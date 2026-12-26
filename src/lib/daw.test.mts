@@ -581,3 +581,43 @@ test("AutoPitch settings: defaults are off, junk is cleaned, the speed knob maps
   // a rack saved before AutoPitch existed
   assert.equal(cleanFx({ compOn: true }).tuneOn, false);
 });
+
+// ---------------------------------------------------------------------------
+// 1.103.0: the rack's new settings
+
+import { cleanFx as cleanRack, defaultFx, deessHz, deessMaxCutDb, deessThresholdDb, gateFadeSec, gateThresholdDb, notesMask, tunePitchClasses } from "./daw.ts";
+
+test("a rack saved before 1.103.0 opens as it sounded: EQ and filter on, the new effects off", () => {
+  const old = { preset: "vox-clean", lowCut: 0.44, eqLow: 0, eqMid: 0, eqHigh: 0.22, compOn: true, compAmt: 0.5, driveOn: false, driveAmt: 0.3, cutoff: 1, reso: 0, chorusOn: false, chorusAmt: 0.3, delayOn: false, delayAmt: 0.3, delayDiv: "1/8d", delayFb: 0.35, reverbOn: true, reverbAmt: 0.16, reverbType: "plate", tuneOn: true, tuneStyle: "hard", tuneAmt: 1, tuneSpeed: 0, tuneKey: "song" };
+  const fx = cleanRack(old);
+  assert.deepEqual([fx.eqOn, fx.filterOn, fx.gateOn, fx.deessOn, fx.tuneNotes, fx.tuneDetune], [true, true, false, false, 0, 0]);
+  for (const [k, v] of Object.entries(old)) assert.deepEqual((fx as unknown as Record<string, unknown>)[k], v, k);
+  // …and a new rack keeps what it is given, held to each setting's range.
+  const next = cleanRack({ ...old, eqOn: false, filterOn: false, gateOn: true, gateAmt: 2, gateFade: -1, deessOn: 1, deessAmt: 0.7, deessTone: 0.2, tuneNotes: 0b101010110101, tuneDetune: -80.4 });
+  assert.deepEqual([next.eqOn, next.filterOn, next.gateOn, next.gateAmt, next.gateFade, next.deessOn, next.deessAmt, next.deessTone, next.tuneNotes, next.tuneDetune], [false, false, true, 1, 0, true, 0.7, 0.2, 0b101010110101, -50]);
+  assert.equal(cleanRack({ tuneNotes: 99999 }).tuneNotes, 0xfff);
+  assert.equal(cleanRack({ tuneNotes: "all", tuneDetune: NaN }).tuneNotes, 0);
+  assert.equal(cleanRack({ tuneNotes: "all", tuneDetune: NaN }).tuneDetune, 0);
+  assert.deepEqual(cleanRack(defaultFx()), defaultFx());
+});
+
+test("the noise remover's and the de-esser's knobs in real units", () => {
+  assert.deepEqual([gateThresholdDb(0), gateThresholdDb(0.5), gateThresholdDb(1), gateThresholdDb(7)], [-66, -48, -30, -30]);
+  assert.ok(Math.abs(gateFadeSec(0) - 0.03) < 1e-9 && Math.abs(gateFadeSec(1) - 0.6) < 1e-9);
+  assert.deepEqual([deessHz(0), deessHz(0.5), deessHz(1)], [3000, 5196, 9000]);
+  assert.deepEqual([deessThresholdDb(0), deessThresholdDb(1)], [-28, -40]);
+  assert.deepEqual([deessMaxCutDb(0), deessMaxCutDb(1)], [4, 16]);
+});
+
+test("the notes AutoPitch may land on: the song's key, every note, or the ones picked by hand", () => {
+  const fx = defaultFx();
+  assert.deepEqual(tunePitchClasses(fx, 9, "minor"), [0, 2, 4, 5, 7, 9, 11]); // A minor: the white keys
+  assert.deepEqual(tunePitchClasses(fx, 7, "major"), [0, 2, 4, 6, 7, 9, 11]); // G major: one sharp
+  assert.equal(tunePitchClasses({ ...fx, tuneKey: "chromatic" }, 9, "minor").length, 12);
+  // picked by hand wins over both
+  assert.deepEqual(tunePitchClasses({ ...fx, tuneKey: "chromatic", tuneNotes: notesMask([0, 7]) }, 9, "minor"), [0, 7]);
+  assert.equal(notesMask([0, 7]), 0b10000001);
+  assert.equal(notesMask([12, -1, 11]), 0b100000000001);
+  assert.equal(notesMask([]), 0);
+  assert.equal(notesMask(tunePitchClasses(fx, 0, "major")), 0b101010110101);
+});

@@ -1,5 +1,55 @@
 # Changelog
 
+## December 26, 2026 — 999 Studio: the effect chain, a noise remover and a de-esser, AutoPitch with note keys, artist-style presets, presets brought in by recipe (1.103.0)
+
+Requested by Martin in two messages. The first, with a link to a BandLab preset: "Can you update 999 studio and also add users to be able to import their own Band-lab vocal presets and add nettspend and osamason presets by default in library and also add yeat and juice wrld style presets in ready". The second, with a screen recording of a phone vocal app (track list, a pitch tab with note buttons, an effect chain with an editor per effect, an EQ curve, a mixer): "Make the application style and UI and design one-to-one to this app and also add every feature it shows … Make it professional." What the recording shows was built into 999 Studio in 999 Studio's own design; the look of another app is not copied. No migration, no new dependency, no new secret, no iPhone shell rebuild.
+
+**The effect chain** (`DawFxChain.tsx`, new; `DawPanels.tsx`). Effects was a column of modules, each always there. It is now the track's chain: one tile per effect in use, in the order the sound passes through them, each with a small picture drawn from its own settings. Tapping a tile opens that effect's editor under the chain, with a switch (off keeps the settings), its place in the chain ("2 of 6") and Remove. + lists the effects that can be added and says in a sentence what each does. A bar beside the chain names the preset in use and opens the preset browser as a sheet. The order is fixed: Noise remover, EQ, De-esser, Compressor, Drive, Filter, Chorus, Delay, Reverb.
+
+**An EQ you can see and drag** (`dawEq.ts`, new, pure). The EQ editor draws the curve the track is played through and has three points to drag (110 Hz, 1.4 kHz, 7.5 kHz, ±12 dB) and a marker for the low cut. Double tap (or Home) resets a point, arrow keys move it by half a decibel. The curve is computed with the same filter maths the browser's filters use, and that was measured: rendered through the engine and compared at ten frequencies, the largest difference between drawn and played is 0.000 dB. The Filter editor draws its curve the same way.
+
+**EQ and Filter can be switched off** (`eqOn`, `filterOn` in `DawFx`). Off is flat with the settings kept, as for every other effect. A filter whose cutoff has an automation lane keeps following its lane; the switch bypasses the knobs.
+
+**Noise remover** (`gateOn`, `gateAmt`, `gateFade`). Turns the channel down by 36 dB while nothing but room noise or headphone bleed is coming in, and opens for the voice. Amount is the level under which it closes (−66 to −30 dB), Fade how long closing takes (30 ms to 0.6 s). Measured through the engine: room noise before a phrase −35.9 dB, the phrase itself within 0.01 dB, open within the first 30 to 90 ms, −1.7 dB in the first 60 ms after the last syllable (it does not snap shut), closed again well under a second later.
+
+**De-esser** (`deessOn`, `deessAmt`, `deessTone`). Pulls a high shelf down while there is too much "s" in the voice: up to 4 to 16 dB depending on Amount, around a frequency Tone sets between 3 and 9 kHz. Its detector listens to a copy of the take that has been brought to one level first, so a take recorded quietly is treated like a loud one. Measured: a harsh "s" −9.2 dB at 6.5 kHz while it lasts, the body of the voice under it 0.00 dB, a faint "s" left alone, the same −9.2 dB on a take recorded 20 dB quieter, −12.7 dB at full Amount.
+
+Both are built from the browser's own audio nodes, so a song sounds the same played live and exported. Their detectors are only wired to a track while the effect is on: left wired on every track they added about a third to the time a track takes to render, nearly all of it the de-esser's levelling compressor. Switching the noise remover on while the song plays gives its detector six hundredths of a second before the channel is handed over, so the sound does not dip.
+
+**Live meters.** The Noise remover, De-esser and Compressor editors show how many decibels they are taking off right now (`DawEngine.getDynamics`).
+
+**A clean rack is flat now.** Measuring the rack showed that a track with every effect off was not flat: the "open" filter sat at 18 kHz with a small resonance and lifted the top octave by about 1.2 dB at 14 kHz. An open or switched-off filter is now parked out of the way, and so is a low cut set to nothing. Measured after the fix: 0.00 dB from 60 Hz to 14 kHz. **This changes how existing songs sound, slightly:** every track whose filter was fully open loses that lift.
+
+**AutoPitch has its own tab** (`DawAutoPitch.tsx`, new; `dawTune.ts`). On a voice or audio track there is an AutoPitch tab next to Instrument; AutoPitch was the first module of Effects before. In it:
+- Six styles as tiles (Natural, Classic, Hard tune, Robot, Duet, Octave), Strength and Speed.
+- **Key and Scale for this track**, which no longer have to be the song's: a take sung in another key can be tuned without changing the song.
+- **Twelve note keys** (`tuneNotes`, a set of the twelve notes): the lit ones are the notes a voice is pulled to. Tap one to leave it out or bring it in. "Song key" puts the song's key back.
+- **Learn key** listens to the first two minutes of what is recorded on the track and suggests a key (it needs two seconds of sung pitch; it compares how long each note is held with the usual profile of every major and minor key). The suggestion lights the note keys and leaves the song's key alone.
+- **Detune**, −50 to +50 cents (`tuneDetune`), for a beat that is not at concert pitch.
+The number keys that switch tabs follow the tabs a track has.
+
+**Artist-style presets.** Four vocal chains to start from:
+- In the built-in list (Voice): **Yeat style** and **Juice WRLD style** (`dawSounds.ts`).
+- In the library, on a shelf of the studio's own that leads it (`STUDIO_LIBRARY` in `dawPresets.ts`): **Nettspend style** and **OsamaSon style**. They are part of the app, not rows in the database, so they are there for everyone, signed in or not, and before the sharing tables exist. They can be searched, used and kept as a copy like any library preset.
+These are our own settings, made from descriptions of those sounds. They were not made with the artists or endorsed by them, and they have been measured for level (a voice-like test sound in at −14.2 dBFS comes out between about −14 and −9 dBFS, with peaks about 2 dB under full scale or lower; the figures move by a few tenths from run to run because the reverb is made from noise) but **not listened to on a voice**: treat them as starting points.
+
+**Bringing a preset in from BandLab** (`dawImport.ts`, new, pure; `PresetImportSheet` in `DawShare.tsx`). BandLab shares a preset as a post on a profile or as a link "to share with any BandLab users"; the link opens inside BandLab. There is no file to export and no public interface to read a preset through, and the page behind the link Martin sent carries none of its settings. So a link cannot be imported, and the app says so when one is pasted (nothing is fetched). What can be done is done instead: under Effects → the preset bar → Mine → "Bring one in from BandLab or another app", type or paste the effects of the preset, one per line or strung together ("AutoPitch hard, EQ bright, compressor heavy, reverb hall 40%"). The sheet shows what each line became, names what 999 Studio has no counterpart for (a formant or pitch shifter, tremolo, a vocoder) and leaves it out, and saves the result to your presets and puts it on the track. It reads effect names, styles, amounts in per cent, delay times and reverb spaces; it does not read knob positions it is not told.
+
+**Where the chain shows.** Mixer strips carry a chip with the number of effects in use that opens that track's Effects; so do track heads on a screen 900 px wide or wider.
+
+**Not built from the recording.** Ducking one effect under another track; presets per single effect; dragging effects into another order (the order is fixed); an effect called Punch (the Compressor is the nearest); a pop-up track picker; preset packs by creators; the effects chip on a phone's track heads, which are too narrow for it.
+
+**Songs and older tabs.** The new settings are saved with the song. A tab still running an older version does not know them and drops them when it edits a shared song: the noise remover and de-esser go off, picked notes and Detune are forgotten, and a switched-off EQ or Filter is back on. Reloading the tab ends that.
+
+**Tests.** 2,214 in the suite (was 2,193). `dawEq` 6 (new: filter maths against known values, the drawn curve, bypass), `dawImport` 5 (new: splitting a recipe, a BandLab-style chain, styles and amounts from words, links, unknown words), `daw` 28 (was 25), `dawPresets` 11 (was 7), `dawTune` 15 (was 12: Detune, picked notes, key learning). In Chrome, at iPhone and computer size:
+- Audio measured through the real engine, rendered offline: 27 checks (the numbers above), and 7 more with the song playing while the noise remover and de-esser are switched on and off.
+- The chain, the editors, the EQ points by touch, mouse and keyboard, the presets, the library shelf, the recipe sheet, the AutoPitch tab and Learn key on an imported melody: 54 checks.
+- Presets end to end against a real Postgres with the studio's migrations (save, rename, library, send to a user, link, second device, delete, before the sharing tables exist): 45 checks, on the new screens.
+- Two people on one song, and the awkward cases of that: 55 and 29 checks. Automation lanes, AutoPitch on a recorded take and export: 17. The piano-roll and step tools: 22.
+The engine-level render of automation and AutoPitch gives the same figures as before (a note sung 40 cents sharp comes out 0.1 cents from the note).
+
+**Not tested.** Nobody has listened to any of it: every statement about sound above is a measurement on test signals, and the four artist-style presets and the two new effects have not been heard on a real voice. Learn key was tried on a synthetic melody, not on singing. No physical iPhone and no Safari: the browser runs are Chrome at iPhone size. The measured cost of the detectors is from Chrome on the build machine, not from a phone.
+
 ## December 26, 2026 — Dictation that only dictates: live in the message box, 56 languages, a server recognizer (1.102.0)
 
 Reported by Martin with a screenshot from the iPhone app: he spoke Hungarian, the words were typed, and a red message said "Translation isn't set up on this Nexus server yet, so your words were typed as you said them." His words: "Voice dictation feature is not a translator, its a dictator … If I apply Hungarian and speak in Hungarian it types the words to the text bar. Make it into 50+ languages in real-time; apply for the server if Apple doesn't allow it." No migration, no new dependency, no iPhone shell rebuild. One new server setting, off unless it is set (below).
