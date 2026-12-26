@@ -4,19 +4,15 @@ import {
   SPEECH_TRANSLATE_MAX,
   cleanTranslated,
   isTranslateTarget,
-  needsTranslation,
   parseTranslateRequest,
   translateInstruction,
-  translateSpoken,
 } from "./speechTranslate.ts";
 
 test("targets: the dictation languages, by base code", () => {
   assert.ok(isTranslateTarget("en") && isTranslateTarget("hu") && isTranslateTarget("ja") && isTranslateTarget("fil"));
   assert.ok(!isTranslateTarget("en-US") && !isTranslateTarget("xx") && !isTranslateTarget(null) && !isTranslateTarget(3));
-  assert.equal(needsTranslation("hu-HU", "en"), true);
-  assert.equal(needsTranslation("en-GB", "en"), false);
-  assert.equal(needsTranslation("hu-HU", null), false);
-  assert.equal(needsTranslation("hu-HU", "klingon"), false);
+  // The languages added in 1.102.0 are targets too.
+  assert.ok(isTranslateTarget("ka") && isTranslateTarget("ta") && isTranslateTarget("sw"));
 });
 
 test("parseTranslateRequest: only a sentence and two known languages get through", () => {
@@ -89,74 +85,7 @@ function server(status: number, body: unknown) {
   return { calls, fetch };
 }
 
-test("translateSpoken: the device translates when it can and nothing is sent anywhere", async () => {
-  const s = server(200, { text: "should not be used" });
-  const seen: string[][] = [];
-  const out = await translateSpoken(" szia hogy vagy ", "hu-HU", "en", {
-    onDevice: async (text, to, from) => {
-      seen.push([text, to, from]);
-      return "hi, how are you";
-    },
-    fetch: s.fetch,
-  });
-  assert.deepEqual(out, { ok: true, text: "hi, how are you", via: "device" });
-  assert.deepEqual(seen, [["szia hogy vagy", "en", "hu"]]);
-  assert.equal(s.calls.length, 0);
-});
-
-test("translateSpoken: the server is the fallback, and gets only the sentence and two language codes", async () => {
-  const s = server(200, { text: '"Hi, how are you?"' });
-  const out = await translateSpoken("szia hogy vagy", "hu-HU", "en", { onDevice: async () => null, fetch: s.fetch });
-  assert.deepEqual(out, { ok: true, text: "Hi, how are you?", via: "server" });
-  assert.deepEqual(s.calls, [{ url: "/api/speech-translate", body: { text: "szia hogy vagy", from: "hu", to: "en" } }]);
-  // A device translator that throws is treated like one that cannot.
-  const t = server(200, { text: "Hi" });
-  const thrown = await translateSpoken("szia", "hu-HU", "en", {
-    onDevice: async () => {
-      throw new Error("model not downloaded");
-    },
-    fetch: t.fetch,
-  });
-  assert.equal(thrown.ok && thrown.via, "server");
-});
-
-test("translateSpoken: a device translator that stalls does not hold the sentence up", async () => {
-  const s = server(200, { text: "Hi" });
-  const started = Date.now();
-  const out = await translateSpoken("szia", "hu-HU", "en", { onDevice: () => new Promise<string | null>(() => undefined), deviceWaitMs: 30, fetch: s.fetch });
-  assert.deepEqual(out, { ok: true, text: "Hi", via: "server" });
-  assert.ok(Date.now() - started < 2000);
-  assert.equal(s.calls.length, 1);
-});
-
-test("translateSpoken: same language is passed through; every failure says the words were typed as spoken", async () => {
-  const none = server(200, { text: "x" });
-  assert.deepEqual(await translateSpoken("hello", "en-GB", "en", { fetch: none.fetch }), { ok: true, text: "hello", via: "device" });
-  assert.equal(none.calls.length, 0);
-  const cases: [number, unknown, string][] = [
-    [503, { error: "Translation isn't set up on this server yet (ANTHROPIC_API_KEY)." }, "not-set-up"],
-    [429, { error: "Too many requests" }, "busy"],
-    [502, { error: "The translation didn't come back." }, "failed"],
-    [200, { text: "" }, "failed"],
-    [200, null, "failed"],
-  ];
-  for (const [status, body, reason] of cases) {
-    const out = await translateSpoken("szia", "hu-HU", "en", { fetch: server(status, body).fetch });
-    assert.equal(out.ok, false, String(status));
-    if (!out.ok) {
-      assert.equal(out.reason, reason, String(status));
-      assert.match(out.message, /typed as you said them/);
-    }
-  }
-  const offline = await translateSpoken("szia", "hu-HU", "en", {
-    fetch: async () => {
-      throw new TypeError("Failed to fetch");
-    },
-  });
-  assert.deepEqual(offline.ok ? null : offline.reason, "offline");
-});
-
-import { TRANSLATE_PIECES_MAX, planRequests, planTranslation, readingLanguage, splitForTranslation, tidyWritten, translateLong, translateWritten } from "./speechTranslate.ts";
+import { TRANSLATE_PIECES_MAX, TRANSLATE_READY_TTL_MS, planRequests, planTranslation, readingLanguage, serverTranslateReady, splitForTranslation, tidyWritten, translateLong, translateWritten } from "./speechTranslate.ts";
 
 test("splitForTranslation: whole when it fits, else at sentence ends, then words, never losing a character", () => {
   assert.deepEqual(splitForTranslation("  Hello   there. "), ["Hello there."]);
@@ -216,6 +145,21 @@ test("translateWritten: written text is sent as text, with its line breaks, and 
   // Same language, or nothing to say: passed through.
   assert.deepEqual(await translateWritten("hello", "en-GB", "en", { fetch: none.fetch }), { ok: true, text: "hello", via: "device" });
   assert.equal(none.calls.length, 0);
+  // A device translator that throws is treated like one that cannot; one that stalls does not hold the text up.
+  const t = server(200, { text: "Hi" });
+  const thrown = await translateWritten("szia", "hu-HU", "en", {
+    onDevice: async () => {
+      throw new Error("model not downloaded");
+    },
+    fetch: t.fetch,
+  });
+  assert.equal(thrown.ok && thrown.via, "server");
+  const w = server(200, { text: "Hi" });
+  const started = Date.now();
+  const waited = await translateWritten("szia", "hu-HU", "en", { onDevice: () => new Promise<string | null>(() => undefined), deviceWaitMs: 30, fetch: w.fetch });
+  assert.deepEqual(waited, { ok: true, text: "Hi", via: "server" });
+  assert.ok(Date.now() - started < 2000);
+  assert.equal(w.calls.length, 1);
   const cases: [number, unknown, string, RegExp][] = [
     [503, {}, "not-set-up", /isn't set up on this Nexus server yet\.$/],
     [429, {}, "busy", /Try again in a minute\.$/],
@@ -296,4 +240,49 @@ test("readingLanguage: the app language, else the first of my languages, else En
   assert.equal(readingLanguage("pt-BR", []), "pt");
   assert.equal(readingLanguage("xx", ["de-DE", "en-US"]), "de");
   assert.equal(readingLanguage(null, []), "en");
+});
+
+test("serverTranslateReady: asked once, trusted for ten minutes, and anything but a clear yes is no", async () => {
+  let now = 5_000_000;
+  let asked = 0;
+  const answer = (ok: boolean, body: unknown) => async (url: string, init: { method: string }) => {
+    asked++;
+    assert.deepEqual([url, init.method], ["/api/speech-translate", "GET"]);
+    return { ok, json: async () => body };
+  };
+  assert.equal(await serverTranslateReady({ fetch: answer(true, { ready: true }), now: () => now, fresh: true }), true);
+  assert.equal(await serverTranslateReady({ fetch: answer(true, { ready: false }), now: () => now + 1000 }), true);
+  assert.equal(asked, 1);
+  now += TRANSLATE_READY_TTL_MS + 1;
+  assert.equal(await serverTranslateReady({ fetch: answer(true, { ready: false }), now: () => now }), false);
+  assert.equal(await serverTranslateReady({ fetch: answer(true, { ready: true }), now: () => now + 1000 }), false);
+  assert.equal(asked, 2);
+  // A server from before 1.102.0 answers 405 to GET: that is a no.
+  assert.equal(await serverTranslateReady({ fetch: answer(false, {}), now: () => now, fresh: true }), false);
+  assert.equal(await serverTranslateReady({ fetch: answer(true, { ready: "yes" }), now: () => now, fresh: true }), false);
+  assert.equal(await serverTranslateReady({ fetch: answer(true, null), now: () => now, fresh: true }), false);
+  assert.equal(
+    await serverTranslateReady({
+      fetch: async () => {
+        throw new TypeError("offline");
+      },
+      now: () => now,
+      fresh: true,
+    }),
+    false,
+  );
+  // Many messages asking at once share one request.
+  let slow = 0;
+  const pending = Array.from({ length: 5 }, () =>
+    serverTranslateReady({
+      fetch: async () => {
+        slow++;
+        await new Promise((r) => setTimeout(r, 20));
+        return { ok: true, json: async () => ({ ready: true }) };
+      },
+      now: () => now + 2 * TRANSLATE_READY_TTL_MS,
+    }),
+  );
+  assert.deepEqual(await Promise.all(pending), [true, true, true, true, true]);
+  assert.equal(slow, 1);
 });

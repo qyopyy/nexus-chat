@@ -25,7 +25,7 @@ import { stashPendingTranscript } from "@/lib/voiceTranscript";
 import { ComposerPlus } from "./Extras";
 import { ScheduledBar } from "./ScheduleMessage";
 import VoiceTypeButton from "./VoiceTypeButton";
-import { mergeDictation } from "@/lib/voiceTyping";
+import { liveDictationStep, type LiveDictation } from "@/lib/voiceTyping";
 import { cameraPreset } from "@/lib/cameraPreset";
 import AttachEditor, { shouldOpenAttachEditor } from "./AttachEditor";
 import { FORMAT_COLORS, FORMAT_HINT, VANISH_PICKS, wrapSelection } from "@/lib/chatFormat";
@@ -144,6 +144,39 @@ export default function Composer({
   voiceCaret.current = caret;
   const lastVoice = useRef<{ before: string; caret: number; after: string } | null>(null);
   const voicePunctuation = usePrefs((s) => s.voicePunctuation);
+  /** The words being dictated right now, and where in the box they sit (1.102.0: they show as they are said). */
+  const voiceLive = useRef<LiveDictation | null>(null);
+
+  /**
+   * Put dictated words into the box: the words in progress (replaced as the recognizer revises
+   * them), then their finished form. "At the caret" means the box's own caret. A draft restored on
+   * opening the chat has it at the end while the `caret` state is still 0, which used to put the
+   * words in front of the draft. When words landed a moment ago and the box has not caught up
+   * yet, its value differs and the ref from that step is used.
+   */
+  function typeDictation(words: string, final: boolean) {
+    const cur = voiceText.current;
+    const box = area.current;
+    const at = box && box.value === cur ? box.selectionStart ?? voiceCaret.current : voiceCaret.current;
+    const step = liveDictationStep(voiceLive.current, { text: cur, caret: at }, words, { smart: voicePunctuation });
+    voiceLive.current = final ? null : step.live;
+    if (final && step.text !== step.live.before + step.live.after) {
+      // Undo takes back the whole utterance, not its last revision.
+      lastVoice.current = { before: step.live.before + step.live.after, caret: step.live.before.length, after: step.text };
+    }
+    if (step.text === cur) return;
+    voiceText.current = step.text;
+    voiceCaret.current = step.caret;
+    setText(step.text);
+    setCaret(step.caret);
+    requestAnimationFrame(() => {
+      const el = area.current;
+      if (!el) return;
+      // Words in progress never take the focus (on a phone that would raise the keyboard mid-sentence).
+      if (final) el.focus();
+      if (document.activeElement === el) el.setSelectionRange(step.caret, step.caret);
+    });
+  }
   const [mentionIdx, setMentionIdx] = useState(0);
   const [mentionOff, setMentionOff] = useState<string | null>(null);
   const mentionQuery = mentionQueryAt(text, caret);
@@ -781,27 +814,8 @@ export default function Composer({
               draft={text}
               stopSignal={sendTick}
               hotkey
-              onFinal={(spoken) => {
-                const before = voiceText.current;
-                // "At the caret" means the box's own caret. A draft restored on
-                // opening the chat has it at the end while the `caret` state is
-                // still 0, which used to put the words in front of the draft.
-                // When a chunk landed a moment ago and the box has not caught up
-                // yet, its value differs and the ref from that chunk is used.
-                const box = area.current;
-                const at = box && box.value === before ? box.selectionStart ?? voiceCaret.current : voiceCaret.current;
-                const out = mergeDictation(before, at, spoken, { smart: voicePunctuation });
-                if (out.text === before) return;
-                voiceText.current = out.text;
-                voiceCaret.current = out.caret;
-                lastVoice.current = { before, caret: at, after: out.text };
-                setText(out.text);
-                setCaret(out.caret);
-                requestAnimationFrame(() => {
-                  area.current?.focus();
-                  area.current?.setSelectionRange(out.caret, out.caret);
-                });
-              }}
+              onLive={(words) => (words === null ? (voiceLive.current = null) : typeDictation(words, false))}
+              onFinal={(spoken) => typeDictation(spoken, true)}
               onUndo={() => {
                 const last = lastVoice.current;
                 if (!last || voiceText.current !== last.after) return false;

@@ -1,19 +1,21 @@
 /**
  * Per-chat speech choices (1.101.0): which language dictation was last
- * switched to in a chat, and whether that chat types in another language.
- * They live on the device, in two small maps. The dictation button, the
- * voice-note recorder and the mic's badge all read them through here.
+ * switched to in a chat. It lives on the device, in one small map. The
+ * dictation button, the voice-note recorder and the mic's badge all read it
+ * through here. (1.100.0 also kept "this chat types in another language";
+ * dictation no longer translates, and forgetChatTranslation drops that map.)
  */
 
 import { chatMemoryPut, speechLangByTag } from "./speechLangs.ts";
 import { VOICE_LANG_AUTO, cleanVoiceLangPref } from "./voiceTyping.ts";
 
 export const CHAT_LANG_KEY = "nexus.voice.chatLang.v1";
-export const CHAT_TRANSLATE_KEY = "nexus.voice.chatTranslate.v1";
-/** Fired on `window` after either map changes, with `{ key, chatId }`. */
+/** Where 1.100.0 kept each chat's "type in another language" choice. Only ever removed now. */
+export const OLD_CHAT_TRANSLATE_KEY = "nexus.voice.chatTranslate.v1";
+/** Fired on `window` after the map changes, with `{ key, chatId }`. */
 export const VOICE_CHAT_EVENT = "nexus:voice-chat-changed";
 
-type StorageLike = Pick<Storage, "getItem" | "setItem">;
+type StorageLike = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem">>;
 
 function storage(given?: StorageLike | null): StorageLike | null {
   if (given !== undefined) return given;
@@ -44,6 +46,15 @@ export function rememberChat(key: string, chatId: string, value: string | null, 
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(VOICE_CHAT_EVENT, { detail: { key, chatId } }));
   } catch {
     /* not in a browser */
+  }
+}
+
+/** Drop the per-chat translation choices 1.100.0 stored: dictation types what is said, in the language it is said in. */
+export function forgetChatTranslation(store?: StorageLike | null): void {
+  try {
+    storage(store)?.removeItem?.(OLD_CHAT_TRANSLATE_KEY);
+  } catch {
+    /* nothing to forget */
   }
 }
 

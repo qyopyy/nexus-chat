@@ -16,9 +16,14 @@
  *   webDriver        — the browser's SpeechRecognition.
  *   nativeDriver     — @capacitor-community/speech-recognition, which is
  *                      Apple's SFSpeechRecognizer inside the iPhone app.
+ *   serverDriver     — (1.102.0) the Nexus server, a phrase at a time, for
+ *                      languages the device's recognizer does not have.
+ *   routedDriver     — picks one of the above for each language.
  */
 
 import { pickSupportedLocale } from "./speechLangs.ts";
+import { Downsampler, PhraseDetector, encodeWav } from "./speechCapture.ts";
+import type { RecognizeFailure, RecognizeResult } from "./speechServer.ts";
 import {
   classifyMicError,
   nativePermissionGranted,
@@ -45,7 +50,9 @@ export type SpeechProblem =
   /** The engine kept ending without hearing anything. */
   | { kind: "loop" }
   /** The engine would not start at all. */
-  | { kind: "start" };
+  | { kind: "start" }
+  /** The server recognizer could not write a phrase down. */
+  | { kind: "server"; why: RecognizeFailure; tag: string };
 
 export type DriverEvents = {
   /** The utterance in progress, so far. */
@@ -57,7 +64,7 @@ export type DriverEvents = {
 };
 
 export type SpeechDriver = {
-  readonly kind: "web" | "native";
+  readonly kind: "web" | "native" | "server";
   /** How long to wait before listening again after the engine ended by itself. */
   readonly restartDelay: number;
   /** Listen in `lang`. Resolves once the engine accepted; rejects with a SpeechProblem. */
@@ -171,8 +178,10 @@ export class DictationSession {
         if (this.lastFinal && at - this.lastFinal.at < SAME_FINAL_MS && sameUtterance(this.lastFinal.text, clean)) return;
         this.lastFinal = { text: clean, at };
         this.heard = true;
-        this.host.onInterim("");
+        // The finished words first, then "nothing in progress": the box shows the words in
+        // progress, and the final has to replace them before they are let go.
         this.host.onFinal(clean, lang);
+        this.host.onInterim("");
       },
       ended: (problem) => {
         if (run !== this.run) return;
@@ -514,4 +523,186 @@ export async function nativeSupportedLocales(plugin: NativeSpeechPlugin | null):
   } catch {
     return null;
   }
+}
+
+/* ── Server driver (the Nexus server, a phrase at a time) ─────────────── */
+
+export type ServerDeps = {
+  /**
+   * Open the microphone and hand over mono blocks at `rate` until closed.
+   * Reject with the DOMException when the microphone cannot be opened.
+   */
+  capture(onBlock: (samples: Float32Array, rate: number) => void): Promise<{ close(): void }>;
+  /** Have one phrase (a WAV file) written down in `lang`. Never rejects. */
+  recognize(wav: Uint8Array, lang: string): Promise<RecognizeResult>;
+  setTimer?: (fn: () => void, ms: number) => unknown;
+  clearTimer?: (id: unknown) => void;
+};
+
+/** A microphone that opened but delivers no audio at all within this long is treated as one that did not open. */
+export const SERVER_SILENT_MIC_MS = 4000;
+
+/**
+ * Dictation through the server. The microphone is recorded here, cut into
+ * phrases where the talking pauses, and each phrase is sent as soon as it
+ * has ended; its words arrive as a finished utterance a moment later, in
+ * the order they were said. There are no words in progress: the server
+ * hears a phrase only once it is over. Silence is never sent.
+ */
+export function serverDriver(deps: ServerDeps): SpeechDriver {
+  const setTimer = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+  const clearTimer = deps.clearTimer ?? ((id: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>));
+  let watch: unknown = null;
+  let mic: { close(): void } | null = null;
+  let on: DriverEvents | null = null;
+  let lang = "";
+  /** Bumped by begin and kill: answers for an older run are dropped. */
+  let epoch = 0;
+  let pending = 0;
+  let ending = false;
+  let failed: SpeechProblem | undefined;
+  let detector = new PhraseDetector();
+  let down: Downsampler | null = null;
+  let order: Promise<void> = Promise.resolve();
+
+  const closeMic = () => {
+    if (watch !== null) {
+      clearTimer(watch);
+      watch = null;
+    }
+    const m = mic;
+    mic = null;
+    try {
+      m?.close();
+    } catch {
+      /* already closed */
+    }
+  };
+
+  const finish = (mine: number) => {
+    if (mine !== epoch || !on) return;
+    const events = on;
+    on = null;
+    closeMic();
+    events.ended(failed);
+  };
+
+  const send = (samples: Float32Array, mine: number) => {
+    const spokenIn = lang;
+    pending++;
+    const answer = deps.recognize(encodeWav(samples), spokenIn).catch((): RecognizeResult => ({ ok: false, why: "failed" }));
+    // Answers are handed on in the order the phrases were said, whichever comes back first.
+    order = order.then(async () => {
+      const r = await answer;
+      pending--;
+      if (mine !== epoch || !on) return;
+      if (r.ok) {
+        if (r.text) on.final(r.text);
+      } else if (!failed) {
+        failed = { kind: "server", why: r.why, tag: spokenIn };
+      }
+      // One refusal ends it: sending phrase after phrase into a server that says no helps nobody.
+      if (failed || (ending && pending === 0)) finish(mine);
+    });
+  };
+
+  return {
+    kind: "server",
+    restartDelay: 0,
+    async begin(language, events) {
+      const mine = ++epoch;
+      lang = language;
+      ending = false;
+      failed = undefined;
+      pending = 0;
+      detector = new PhraseDetector();
+      down = null;
+      order = Promise.resolve();
+      on = events;
+      try {
+        let heard = false;
+        const opened = await deps.capture((samples, rate) => {
+          if (mine !== epoch || ending || !on) return;
+          if (!heard) {
+            heard = true;
+            if (watch !== null) {
+              clearTimer(watch);
+              watch = null;
+            }
+          }
+          if (!down) down = new Downsampler(rate);
+          for (const phrase of detector.push(down.push(samples))) send(phrase, mine);
+        });
+        if (mine !== epoch) {
+          // Cancelled while the microphone was opening.
+          opened.close();
+          return;
+        }
+        mic = opened;
+        // An audio graph that never starts (a suspended context) would otherwise sit there "listening" for ever.
+        watch = setTimer(() => {
+          watch = null;
+          if (mine !== epoch || !on || ending || heard) return;
+          failed = { kind: "mic", check: "unknown" };
+          finish(mine);
+        }, SERVER_SILENT_MIC_MS);
+      } catch (err) {
+        if (mine === epoch) on = null;
+        const name = err && typeof err === "object" && "name" in err ? String((err as { name: unknown }).name) : null;
+        throw { kind: "mic", check: classifyMicError(name) } satisfies SpeechProblem;
+      }
+    },
+    end() {
+      if (!on || ending) return;
+      ending = true;
+      closeMic();
+      const mine = epoch;
+      // What was being said when it was stopped still counts.
+      const last = detector.flush();
+      if (last) send(last, mine);
+      else if (pending === 0) order = order.then(() => finish(mine));
+    },
+    kill() {
+      epoch++;
+      on = null;
+      pending = 0;
+      closeMic();
+    },
+  };
+}
+
+/* ── Routed driver (the right engine for each language) ───────────────── */
+
+/**
+ * One driver that hands each `begin` to the engine `route` names for that
+ * language. A language switch in the middle of a session therefore also
+ * switches engine, when the new language lives somewhere else. `route`
+ * returning null means nothing here can listen in that language.
+ */
+export function routedDriver(route: (lang: string) => SpeechDriver | null, fallback: SpeechDriver["kind"] = "web"): SpeechDriver {
+  let active: SpeechDriver | null = null;
+  const used = new Set<SpeechDriver>();
+  return {
+    get kind() {
+      return active?.kind ?? fallback;
+    },
+    get restartDelay() {
+      return active?.restartDelay ?? 0;
+    },
+    async begin(lang, on) {
+      const next = route(lang);
+      if (!next) throw { kind: "language", tag: lang } satisfies SpeechProblem;
+      active = next;
+      used.add(next);
+      await next.begin(lang, on);
+    },
+    end() {
+      active?.end();
+    },
+    kill() {
+      for (const d of used) d.kill();
+      used.clear();
+      active = null;
+    },
+  };
 }

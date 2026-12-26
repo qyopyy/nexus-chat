@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import {
   DictationSession,
   NATIVE_SETTLE_MS,
+  SERVER_SILENT_MIC_MS,
   nativeDriver,
   nativeSupportedLocales,
+  routedDriver,
+  serverDriver,
   webDriver,
   type DriverEvents,
   type SessionState,
@@ -13,6 +16,8 @@ import {
   type WebRecognition,
 } from "./speechSession.ts";
 import { RESTART_MAX, type NativeSpeechPlugin } from "./voiceTyping.ts";
+import { CAPTURE_RATE } from "./speechCapture.ts";
+import type { RecognizeResult } from "./speechServer.ts";
 
 const flush = async () => {
   for (let i = 0; i < 12; i++) await Promise.resolve();
@@ -622,4 +627,190 @@ test("nativeSupportedLocales: the device's list, or null when it cannot say", as
     throw new Error("not on Android 13");
   };
   assert.equal(await nativeSupportedLocales(throwing), null);
+});
+
+/* ── Server driver ────────────────────────────────────────────────────── */
+
+/** A tone standing in for a voice, and room noise standing in for a pause, as 48 kHz microphone blocks. */
+function sound(ms: number, level: number, rate = 48000): Float32Array {
+  const out = new Float32Array(Math.round((rate * ms) / 1000));
+  for (let i = 0; i < out.length; i++) out[i] = level * Math.sin((2 * Math.PI * 220 * i) / rate);
+  return out;
+}
+
+function fakeServer() {
+  const f = {
+    onBlock: null as ((samples: Float32Array, rate: number) => void) | null,
+    opened: 0,
+    closed: 0,
+    micError: null as { name: string } | null,
+    /** What the server was sent: the language and the audio's length in milliseconds. */
+    sent: [] as { lang: string; ms: number }[],
+    /** Answers still owed, oldest first. */
+    waiting: [] as ((r: RecognizeResult) => void)[],
+    capture: async (onBlock: (samples: Float32Array, rate: number) => void) => {
+      if (f.micError) throw f.micError;
+      f.opened++;
+      f.onBlock = onBlock;
+      return { close: () => void f.closed++ };
+    },
+    recognize: (wav: Uint8Array, lang: string) => {
+      f.sent.push({ lang, ms: Math.round(((wav.length - 44) / 2 / CAPTURE_RATE) * 1000) });
+      return new Promise<RecognizeResult>((resolve) => f.waiting.push(resolve));
+    },
+    /** Someone talks for `ms`, then is quiet for `pause`. */
+    talk(ms: number, pause = 1000) {
+      const audio = [sound(ms, 0.2), sound(pause, 0.0005)];
+      for (const part of audio) for (let i = 0; i < part.length; i += 2048) f.onBlock?.(part.slice(i, i + 2048), 48000);
+    },
+    answer(text: string | RecognizeResult) {
+      f.waiting.shift()?.(typeof text === "string" ? { ok: true, text } : text);
+    },
+  };
+  return f;
+}
+
+test("server driver: each phrase is sent when the talking pauses, and typed in the order it was said", async () => {
+  const f = fakeServer();
+  const c = clock();
+  const h = host(c);
+  const s = new DictationSession(serverDriver({ capture: f.capture, recognize: f.recognize, setTimer: c.setTimer, clearTimer: c.clearTimer }), h);
+  assert.equal(await s.start("lt-LT"), true);
+  assert.deepEqual(h.states, ["starting", "listening"]);
+  f.talk(1200);
+  f.talk(900);
+  assert.deepEqual(f.sent.map((x) => x.lang), ["lt-LT", "lt-LT"]);
+  assert.ok(f.sent.every((x) => x.ms >= 900 && x.ms <= 2200), JSON.stringify(f.sent));
+  // The second answer comes back first: it still waits its turn.
+  f.waiting[1]({ ok: true, text: "antras sakinys" });
+  await flush();
+  assert.deepEqual(h.finals, []);
+  f.waiting[0]({ ok: true, text: "pirmas sakinys" });
+  await flush();
+  assert.deepEqual(h.finals, [["pirmas sakinys", "lt-LT"], ["antras sakinys", "lt-LT"]]);
+  // Silence sends nothing.
+  f.onBlock?.(sound(3000, 0.0005), 48000);
+  assert.equal(f.sent.length, 2);
+  assert.equal(h.problems.length, 0);
+  assert.equal(c.pending(), 0);
+});
+
+test("server driver: stop sends what was being said and waits for its words; cancel drops them", async () => {
+  const f = fakeServer();
+  const h = host();
+  const s = new DictationSession(serverDriver({ capture: f.capture, recognize: f.recognize }), h);
+  await s.start("bg-BG");
+  // Still talking when it is stopped.
+  f.onBlock?.(sound(1500, 0.2), 48000);
+  assert.equal(f.sent.length, 0);
+  s.stop();
+  assert.equal(f.closed, 1);
+  assert.equal(f.sent.length, 1);
+  assert.deepEqual(h.states, ["starting", "listening", "idle"]);
+  f.answer("последните думи");
+  await flush();
+  assert.deepEqual(h.finals, [["последните думи", "bg-BG"]]);
+  // A phrase with no words in it types nothing.
+  await s.start("bg-BG");
+  f.talk(800);
+  f.answer("");
+  await flush();
+  assert.equal(h.finals.length, 1);
+  // Cancel (Send): what is still on its way never lands.
+  f.talk(800);
+  s.cancel();
+  f.answer("късно");
+  await flush();
+  assert.equal(h.finals.length, 1);
+  assert.equal(f.closed, 2);
+  assert.equal(h.problems.length, 0);
+});
+
+test("server driver: a refusal ends the session once, with the reason and the language", async () => {
+  for (const why of ["not-set-up", "signin", "busy", "offline", "failed"] as const) {
+    const f = fakeServer();
+    const h = host();
+    const s = new DictationSession(serverDriver({ capture: f.capture, recognize: f.recognize }), h);
+    await s.start("et-EE");
+    f.talk(900);
+    f.talk(900);
+    f.answer({ ok: false, why });
+    await flush();
+    assert.deepEqual(h.problems, [{ kind: "server", why, tag: "et-EE" }], why);
+    assert.equal(s.active, false);
+    assert.equal(f.closed, 1);
+    // The phrase that was already on its way is not typed after the session ended, and nothing more is sent.
+    f.answer("hilja");
+    f.onBlock?.(sound(1500, 0.2), 48000);
+    await flush();
+    assert.deepEqual(h.finals, []);
+    assert.equal(f.sent.length, 2);
+  }
+});
+
+test("server driver: a microphone that will not open, or opens and delivers nothing, is named", async () => {
+  const f = fakeServer();
+  f.micError = { name: "NotAllowedError" };
+  const h = host();
+  const s = new DictationSession(serverDriver({ capture: f.capture, recognize: f.recognize }), h);
+  assert.equal(await s.start("lv-LV"), false);
+  assert.deepEqual(h.problems, [{ kind: "mic", check: "denied" }]);
+
+  const g = fakeServer();
+  const c = clock();
+  const h2 = host(c);
+  const s2 = new DictationSession(serverDriver({ capture: g.capture, recognize: g.recognize, setTimer: c.setTimer, clearTimer: c.clearTimer }), h2);
+  await s2.start("lv-LV");
+  await c.advance(SERVER_SILENT_MIC_MS + 10);
+  assert.deepEqual(h2.problems, [{ kind: "mic", check: "unknown" }]);
+  assert.equal(g.closed, 1);
+  // With audio arriving, the same wait passes without a word.
+  const k = fakeServer();
+  const c3 = clock();
+  const h3 = host(c3);
+  const s3 = new DictationSession(serverDriver({ capture: k.capture, recognize: k.recognize, setTimer: c3.setTimer, clearTimer: c3.clearTimer }), h3);
+  await s3.start("lv-LV");
+  k.onBlock?.(sound(200, 0.0005), 48000);
+  await c3.advance(SERVER_SILENT_MIC_MS + 10);
+  assert.equal(h3.problems.length, 0);
+  assert.equal(s3.active, true);
+});
+
+test("routed driver: each language goes to its own engine, also when it is switched mid-session", async () => {
+  const own = fakeDriver("native", 300);
+  const f = fakeServer();
+  const server = serverDriver({ capture: f.capture, recognize: f.recognize });
+  const router = routedDriver((lang) => (lang === "hu-HU" || lang === "en-US" ? own : lang === "lt-LT" ? server : null), "native");
+  const c = clock();
+  const h = host(c);
+  const s = new DictationSession(router, h);
+  assert.equal(router.kind, "native");
+  await s.start("hu-HU");
+  assert.deepEqual(own.begins, ["hu-HU"]);
+  assert.equal(router.kind, "native");
+  // Switch to a language only the server has: the device's engine is asked to finish, then the server listens.
+  s.setLanguage("lt-LT");
+  assert.equal(own.ends, 1);
+  own.on!.ended();
+  await c.advance(400);
+  assert.equal(f.opened, 1);
+  assert.equal(router.kind, "server");
+  f.talk(900);
+  f.answer("labas");
+  await flush();
+  assert.deepEqual(h.finals, [["labas", "lt-LT"]]);
+  // And back.
+  s.setLanguage("en-US");
+  await flush();
+  await c.advance(400);
+  assert.deepEqual(own.begins, ["hu-HU", "en-US"]);
+  assert.equal(f.closed, 1);
+  // A language nothing here has is refused by name.
+  s.setLanguage("ka-GE");
+  own.on!.ended();
+  await c.advance(400);
+  assert.deepEqual(h.problems, [{ kind: "language", tag: "ka-GE" }]);
+  // Cancel reaches every engine that was used.
+  s.cancel();
+  assert.ok(own.kills >= 1);
 });

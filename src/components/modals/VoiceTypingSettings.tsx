@@ -4,19 +4,20 @@ import { useEffect, useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { setPref, usePrefs } from "@/lib/prefs";
 import { useLang } from "@/lib/i18n/store";
-import { MY_LANGS_MAX, resolveMyLangs, speechLangByTag, supportedSpeechLangs, translationLangs } from "@/lib/speechLangs";
+import { MY_LANGS_MAX, SPEECH_LANGS, resolveMyLangs, speechLangByTag } from "@/lib/speechLangs";
 import { nativeSupportedLocales } from "@/lib/speechSession";
-import { translateSupported } from "@/lib/chatTranslate";
-import { VOICE_LANG_AUTO, cleanVoiceLangPref, dictationAvailable, dictationEngine, nativeSpeechPlugin } from "@/lib/voiceTyping";
+import { engineForLang, offeredSpeechLangs, serverSpeechReady } from "@/lib/speechServer";
+import { VOICE_LANG_AUTO, cleanVoiceLangPref, dictationEngine, nativeSpeechPlugin } from "@/lib/voiceTyping";
 import { isNativeApp } from "@/lib/useMobile";
 import { Select, Toggle } from "./settingsUi";
 
 /**
  * Settings → Chat → everything under the "Voice typing" switch (1.100.0):
  * which engine this device uses, the listening language (Auto or one
- * language), the person's own languages, spoken punctuation, and what
- * speak-and-translate does with a sentence. Kept out of MoreSettings so the
- * dictation copy lives in one place.
+ * language), the person's own languages and spoken punctuation. Kept out of
+ * MoreSettings so the dictation copy lives in one place. 1.102.0: dictation
+ * no longer translates, and languages the device's recognizer lacks are
+ * listed when the Nexus server recognises speech.
  */
 export default function VoiceTypingSettings() {
   const voiceLang = usePrefs((s) => s.voiceLang);
@@ -26,6 +27,17 @@ export default function VoiceTypingSettings() {
   const win = typeof window !== "undefined" ? window : null;
   const engine = dictationEngine(win);
   const [supported, setSupported] = useState<string[] | null>(null);
+  const [serverReady, setServerReady] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void serverSpeechReady().then((ok) => {
+      if (alive) setServerReady(ok);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (engine !== "native") return;
@@ -38,7 +50,10 @@ export default function VoiceTypingSettings() {
     };
   }, [engine]);
 
-  const available = useMemo(() => supportedSpeechLangs(supported), [supported]);
+  const available = useMemo(() => offeredSpeechLangs(engine, supported, serverReady), [engine, supported, serverReady]);
+  const onServer = available.filter((l) => engineForLang(l.tag, engine, supported, serverReady) === "server").length;
+  const all = new Set(SPEECH_LANGS.map((l) => l.code)).size;
+  const here = new Set(available.map((l) => l.code)).size;
   const devices = typeof navigator === "undefined" ? [] : navigator.languages?.length ? [...navigator.languages] : [navigator.language];
   const mine = resolveMyLangs(voiceLangs, devices, appLang).filter((tag) => available.some((l) => l.tag === tag));
   const own = voiceLangs.length > 0;
@@ -49,7 +64,7 @@ export default function VoiceTypingSettings() {
   };
   const addable = available.filter((l) => !mine.includes(l.tag));
 
-  if (!dictationAvailable(win)) {
+  if (available.length === 0) {
     return (
       <p className="border-b border-line/60 py-3 text-sm text-sub">
         {isNativeApp()
@@ -65,7 +80,12 @@ export default function VoiceTypingSettings() {
         <span className="font-medium text-txt">Dictation engine: </span>
         {engine === "native"
           ? "Apple speech recognition (in-app). Nexus is listed under iOS Settings → Privacy & Security → Speech Recognition, where you can allow or revoke it any time."
-          : "Web Speech (browser). Dictation runs through this browser's speech recognition."}
+          : engine === "web"
+            ? "Web Speech (browser). Dictation runs through this browser's speech recognition."
+            : "The Nexus server. This browser has no speech recognition of its own, so what you say is sent to the Nexus server a phrase at a time, which passes it to a speech-recognition service, and is typed a moment later. Nexus doesn't keep the audio."}{" "}
+        Dictation types what you say, in the language you say it in.
+        {engine !== "none" && onServer > 0 ? ` ${onServer} of the languages below are not on this device: what you say in them is sent to the Nexus server a phrase at a time, which passes it to a speech-recognition service (Nexus doesn't keep the audio). The listening panel says so when it happens.` : ""}
+        {engine === "native" && !serverReady && here < all ? ` This device's recognizer has ${here} of Nexus's ${all} dictation languages; the others need the Nexus server's speech recognition, which isn't turned on.` : ""}
       </p>
 
       <div className="flex items-center justify-between gap-4 border-b border-line/60 py-3">
@@ -133,13 +153,6 @@ export default function VoiceTypingSettings() {
         onChange={(v) => setPref("voicePunctuation", v)}
       />
 
-      <p className="border-b border-line/60 py-3 text-sm text-sub">
-        <span className="font-medium text-txt">Speak one language, type another: </span>
-        while it is listening, tap Translate and pick the language to type in — speak Hungarian and have English typed, or any of {translationLangs().length} languages. It is remembered per chat and you still read it before sending.{" "}
-        {translateSupported()
-          ? "This browser translates on the device when it already has the language pair; otherwise the sentence is sent to the Nexus server, where an AI model translates it. Nexus doesn't keep it."
-          : "On this device each sentence is sent to the Nexus server, where an AI model translates it. Nexus doesn't keep it."}
-      </p>
     </>
   );
 }

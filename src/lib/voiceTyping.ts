@@ -169,6 +169,72 @@ export function sentenceCase(text: string, atStart: boolean): string {
   return out;
 }
 
+/* ── Words in progress, shown in the message box (1.102.0) ─────────────
+ * Dictation used to type a sentence once the recognizer had finished it.
+ * Apple's recognizer only finishes when it is stopped, so in the iPhone app
+ * the box stayed empty for as long as someone kept talking. The words now
+ * go into the box while they are being said and are replaced as the
+ * recognizer revises them. This is the bookkeeping for that, with no DOM.
+ */
+
+export type LiveDictation = {
+  /** The box before the words in progress… */
+  before: string;
+  /** …and after them. */
+  after: string;
+  /** What the box holds with them in. */
+  shown: string;
+  /** The words in progress, as the recognizer last gave them. */
+  raw: string;
+  /** Words of this utterance that have become ordinary text, because the box was changed by hand while they were in progress. */
+  skip: string;
+};
+
+const spokenKey = (word: string) => word.toLowerCase().replace(/[.,!?…;:]+$/u, "");
+
+/** What `now` adds after the words it shares with `done` at its start, compared word by word without case or closing marks. */
+export function afterSpokenPrefix(done: string, now: string): string {
+  const a = (done ?? "").split(/\s+/).filter(Boolean);
+  const b = (now ?? "").split(/\s+/).filter(Boolean);
+  let k = 0;
+  while (k < a.length && k < b.length && spokenKey(a[k]) === spokenKey(b[k])) k++;
+  return b.slice(k).join(" ");
+}
+
+/**
+ * Put the words in progress (or, at the end of an utterance, its final
+ * words) into the message box. `live` is the state from the previous step
+ * of the same utterance, or null at its start. `box` is the message box
+ * now. While the box still holds what the last step put there, the words
+ * replace their earlier version in place. When it does not (the person
+ * typed, deleted or pasted meanwhile) the words already shown stay as
+ * ordinary text and only what the recognizer adds after them is inserted,
+ * at the caret.
+ */
+export function liveDictationStep(
+  live: LiveDictation | null,
+  box: { text: string; caret: number },
+  raw: string,
+  opts?: { smart?: boolean },
+): { live: LiveDictation; text: string; caret: number } {
+  let before: string;
+  let after: string;
+  let skip: string;
+  if (live && box.text === live.shown) {
+    before = live.before;
+    after = live.after;
+    skip = live.skip;
+  } else {
+    const at = Math.max(0, Math.min(box.caret, box.text.length));
+    before = box.text.slice(0, at);
+    after = box.text.slice(at);
+    skip = live ? live.raw : "";
+  }
+  const words = skip ? afterSpokenPrefix(skip, raw) : raw;
+  const merged = mergeDictation(before + after, before.length, words, opts);
+  return { live: { before, after, shown: merged.text, raw, skip }, text: merged.text, caret: merged.caret };
+}
+
 /* ── Spoken punctuation ────────────────────────────────────────────────
  * Apple's recognizer behind the plugin and Chrome's for most languages
  * return bare words. With the setting on, saying the name of a mark types
@@ -292,14 +358,18 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * Turn spoken mark names into the marks, for the base language given
  * ("hu-HU" and "hu" both work). Unknown languages come back unchanged.
  * Marks close up against the word before them; "new line" becomes a line
- * break with no stray spaces around it.
+ * break with no stray spaces around it. `partial` is for words still in
+ * progress: the everyday words that only count at the very end of what
+ * was said are left alone until it has ended.
  */
-export function spokenPunctuation(text: string, lang: string): string {
+export function spokenPunctuation(text: string, lang: string, opts?: { partial?: boolean }): string {
   const base = String(lang ?? "").toLowerCase().split(/[-_]/)[0];
   const table = SPOKEN[base];
   let out = text ?? "";
   if (!table || !out.trim()) return out;
   for (const { say, type, endOnly } of table) {
+    // While a sentence is still being said its last word is not its end: "pont" may be about to become "pont most".
+    if (endOnly && opts?.partial) continue;
     const phrase = escapeRe(say).replace(/ /g, "\\s+").replace(/'/g, "['’]");
     const re = new RegExp(`(^|[^\\p{L}\\p{N}])${phrase}(?=${endOnly ? "[\\s.!?]*$" : "$|[^\\p{L}\\p{N}]"})`, "giu");
     out = out.replace(re, (_m, pre: string) => `${pre}\u0000${type}\u0000`);

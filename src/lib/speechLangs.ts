@@ -37,7 +37,10 @@ export const SPEECH_LANGS: readonly SpeechLang[] = [
   { tag: "en-US", code: "en", short: "EN", name: "English (US)", en: "English (US)" },
   { tag: "en-GB", code: "en", short: "EN-GB", name: "English (UK)", en: "English (UK)" },
   { tag: "hu-HU", code: "hu", short: "HU", name: "Magyar", en: "Hungarian" },
+  { tag: "am-ET", code: "am", short: "AM", name: "አማርኛ", en: "Amharic" },
   { tag: "ar-SA", code: "ar", short: "AR", name: "العربية", en: "Arabic" },
+  { tag: "hy-AM", code: "hy", short: "HY", name: "Հայերեն", en: "Armenian" },
+  { tag: "bn-BD", code: "bn", short: "BN", name: "বাংলা", en: "Bengali" },
   { tag: "bg-BG", code: "bg", short: "BG", name: "Български", en: "Bulgarian" },
   { tag: "ca-ES", code: "ca", short: "CA", name: "Català", en: "Catalan" },
   { tag: "zh-CN", code: "zh", short: "ZH", name: "中文 (普通话)", en: "Chinese (Mandarin)" },
@@ -50,17 +53,25 @@ export const SPEECH_LANGS: readonly SpeechLang[] = [
   { tag: "fil-PH", code: "fil", short: "FIL", name: "Filipino", en: "Filipino" },
   { tag: "fi-FI", code: "fi", short: "FI", name: "Suomi", en: "Finnish" },
   { tag: "fr-FR", code: "fr", short: "FR", name: "Français", en: "French" },
+  { tag: "ka-GE", code: "ka", short: "KA", name: "ქართული", en: "Georgian" },
   { tag: "de-DE", code: "de", short: "DE", name: "Deutsch", en: "German" },
   { tag: "el-GR", code: "el", short: "EL", name: "Ελληνικά", en: "Greek" },
+  { tag: "gu-IN", code: "gu", short: "GU", name: "ગુજરાતી", en: "Gujarati" },
   { tag: "he-IL", code: "he", short: "HE", name: "עברית", en: "Hebrew" },
   { tag: "hi-IN", code: "hi", short: "HI", name: "हिन्दी", en: "Hindi" },
   { tag: "id-ID", code: "id", short: "ID", name: "Bahasa Indonesia", en: "Indonesian" },
   { tag: "it-IT", code: "it", short: "IT", name: "Italiano", en: "Italian" },
   { tag: "ja-JP", code: "ja", short: "JA", name: "日本語", en: "Japanese" },
+  { tag: "kn-IN", code: "kn", short: "KN", name: "ಕನ್ನಡ", en: "Kannada" },
+  { tag: "km-KH", code: "km", short: "KM", name: "ខ្មែរ", en: "Khmer" },
   { tag: "ko-KR", code: "ko", short: "KO", name: "한국어", en: "Korean" },
+  { tag: "lo-LA", code: "lo", short: "LO", name: "ລາວ", en: "Lao" },
   { tag: "lv-LV", code: "lv", short: "LV", name: "Latviešu", en: "Latvian" },
   { tag: "lt-LT", code: "lt", short: "LT", name: "Lietuvių", en: "Lithuanian" },
   { tag: "ms-MY", code: "ms", short: "MS", name: "Bahasa Melayu", en: "Malay" },
+  { tag: "ml-IN", code: "ml", short: "ML", name: "മലയാളം", en: "Malayalam" },
+  { tag: "mr-IN", code: "mr", short: "MR", name: "मराठी", en: "Marathi" },
+  { tag: "ne-NP", code: "ne", short: "NE", name: "नेपाली", en: "Nepali" },
   { tag: "nb-NO", code: "nb", short: "NO", name: "Norsk", en: "Norwegian" },
   { tag: "fa-IR", code: "fa", short: "FA", name: "فارسی", en: "Persian" },
   { tag: "pl-PL", code: "pl", short: "PL", name: "Polski", en: "Polish" },
@@ -69,14 +80,19 @@ export const SPEECH_LANGS: readonly SpeechLang[] = [
   { tag: "ro-RO", code: "ro", short: "RO", name: "Română", en: "Romanian" },
   { tag: "ru-RU", code: "ru", short: "RU", name: "Русский", en: "Russian" },
   { tag: "sr-RS", code: "sr", short: "SR", name: "Српски", en: "Serbian" },
+  { tag: "si-LK", code: "si", short: "SI", name: "සිංහල", en: "Sinhala" },
   { tag: "sk-SK", code: "sk", short: "SK", name: "Slovenčina", en: "Slovak" },
   { tag: "sl-SI", code: "sl", short: "SL", name: "Slovenščina", en: "Slovenian" },
   { tag: "es-ES", code: "es", short: "ES", name: "Español (España)", en: "Spanish (Spain)" },
   { tag: "es-MX", code: "es", short: "ES-MX", name: "Español (México)", en: "Spanish (Mexico)" },
+  { tag: "sw-KE", code: "sw", short: "SW", name: "Kiswahili", en: "Swahili" },
   { tag: "sv-SE", code: "sv", short: "SV", name: "Svenska", en: "Swedish" },
+  { tag: "ta-IN", code: "ta", short: "TA", name: "தமிழ்", en: "Tamil" },
+  { tag: "te-IN", code: "te", short: "TE", name: "తెలుగు", en: "Telugu" },
   { tag: "th-TH", code: "th", short: "TH", name: "ไทย", en: "Thai" },
   { tag: "tr-TR", code: "tr", short: "TR", name: "Türkçe", en: "Turkish" },
   { tag: "uk-UA", code: "uk", short: "UK", name: "Українська", en: "Ukrainian" },
+  { tag: "ur-PK", code: "ur", short: "UR", name: "اردو", en: "Urdu" },
   { tag: "vi-VN", code: "vi", short: "VI", name: "Tiếng Việt", en: "Vietnamese" },
 ];
 
@@ -305,6 +321,7 @@ const LATIN: Profile[] = [
   profile("id", "", "yang dan di ke dari ini itu tidak ada untuk dengan saya aku kamu anda dia kami kita mereka tapi tetapi bagaimana apa kenapa mengapa kapan dimana ya terima kasih halo tolong sangat baik bagus sekarang hari besok juga atau sudah belum akan bisa harus lagi saja pada adalah nggak gak"),
   profile("ms", "", "yang dan di ke dari ini itu tidak ada untuk dengan saya aku awak anda dia kami kita mereka tetapi tapi bagaimana apa kenapa mengapa bila mana ya terima kasih helo tolong sangat baik bagus sekarang hari esok juga atau sudah belum akan boleh perlu lagi sahaja pada adalah tak nak"),
   profile("vi", "àáâãèéêìíòóôõùúýăđĩũơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ", "và là của có không cho với một này đó tôi bạn anh chị em chúng họ nhưng như thế nào gì tại sao khi đâu vâng cảm ơn xin chào rất tốt bây giờ hôm nay mai cũng hoặc đã sẽ được phải nữa thì ở ra vào lên"),
+  profile("sw", "", "na ya wa ni kwa katika hii hiyo huyu sana lakini pia kama kwamba nini lini wapi ndiyo ndio hapana asante karibu habari jambo tafadhali leo kesho mimi wewe yeye sisi nyinyi wao nina tuna nataka ninataka hakuna kuna bado sasa basi rafiki nyumbani kazi yangu yako wake wetu vizuri nzuri sawa pole sijui unajua tutaonana jioni asubuhi usiku"),
   profile("fil", "ñ", "ang ng sa at ay na mga hindi ito iyon ako ikaw ka siya kami tayo sila pero paano ano bakit kailan saan oo salamat kumusta pakiusap mabuti ngayon bukas din rin para may mayroon wala naman lang po ko mo niya namin natin nila kung dahil kasi"),
 ];
 
@@ -316,10 +333,24 @@ const CYRILLIC: (Profile & { own: string })[] = [
   { ...profile("sr", "", "и је не на ја да он са како а то ово она тако али ти ми ви они хвала здраво молим када где зашто данас сутра веома добро још већ само или такође има нема сам си смо био била ће ме те ако све шта"), own: "јљњћђџ" },
 ];
 
-/** Arabic script: Arabic and Persian. */
+/**
+ * Arabic script: Arabic, Persian and Urdu. The letters each one writes with
+ * and the others do not are what tells them apart: Arabic's own forms of
+ * kaf and yeh, the four letters Persian and Urdu added, and Urdu's own.
+ * The plain heh is in Arabic and Persian words all the time and hardly ever
+ * in Urdu, which has its own.
+ */
 const ARABIC: (Profile & { own: string })[] = [
-  { ...profile("ar", "", "في من على أن هذا لا ما هل شكرا مرحبا نعم أنا أنت هو هي نحن إلى مع كان لكن كيف متى أين لماذا اليوم غدا جدا جيد أيضا أو قد لقد هذه التي الذي عن كل"), own: "ةكيىأإؤئ" },
-  { ...profile("fa", "", "و در به از که این است را با برای من تو او ما شما آنها نه بله سلام ممنون مرسی لطفا چه چرا کی کجا چطور امروز فردا خیلی خوب هم یا هست بود می نمی آن یک هر"), own: "پچژگکی" },
+  { ...profile("ar", "", "في من على أن هذا لا ما هل شكرا مرحبا نعم أنا أنت هو هي نحن إلى مع كان لكن كيف متى أين لماذا اليوم غدا جدا جيد أيضا أو قد لقد هذه التي الذي عن كل"), own: "ةكيىأإؤئه" },
+  { ...profile("fa", "", "و در به از که این است را با برای من تو او ما شما آنها نه بله سلام ممنون مرسی لطفا چه چرا کی کجا چطور امروز فردا خیلی خوب هم یا هست بود می نمی آن یک هر"), own: "پچژگکیه" },
+  { ...profile("ur", "", "ہے ہیں اور نہیں میں کا کی کے کو سے یہ وہ آپ کیا تھا تھی ہوں پر بھی تو کہ لیے ایک اس کر رہا رہی ہو گیا اب آج کل بہت اچھا شکریہ کیوں کب کہاں کیسے میرا تم ہم نے"), own: "پچژگکیٹڈڑںےہھ" },
+];
+
+/** Devanagari: Hindi, Marathi and Nepali, told apart by their commonest words (and Marathi's ळ). */
+const DEVANAGARI: (Profile & { own: string })[] = [
+  { ...profile("hi", "", "है हैं और नहीं में का की के को से यह वह मैं आप क्या था थी हूँ हूं पर भी तो कि लिए एक इस उस कर रहा रही हो गया अब आज कल बहुत अच्छा धन्यवाद नमस्ते क्यों कब कहाँ कैसे मेरा तुम हम"), own: "" },
+  { ...profile("mr", "", "आहे आहेत आणि नाही मी तू तुम्ही आम्ही काय मध्ये हे ते होता होती झाले केले करा आता आज उद्या खूप चांगले धन्यवाद नमस्कार का कधी कुठे कसे माझे तुझे आपण पण तर साठी एक या त्या तुला मला"), own: "ळ" },
+  { ...profile("ne", "", "छ छन् छु छौ हो होइन छैन र म तिमी तपाईं हामी के मा को लाई यो त्यो हुन्छ भयो गर्नुहोस् अहिले आज भोलि धेरै राम्रो धन्यवाद नमस्ते किन कहिले कहाँ कसरी मेरो तिम्रो पनि तर भने लागि एक मैले"), own: "" },
 ];
 
 const SCRIPTS: [string, RegExp][] = [
@@ -331,11 +362,41 @@ const SCRIPTS: [string, RegExp][] = [
   ["devanagari", /\p{Script=Devanagari}/u],
   ["thai", /\p{Script=Thai}/u],
   ["hangul", /\p{Script=Hangul}/u],
+  ["bengali", /\p{Script=Bengali}/u],
+  ["tamil", /\p{Script=Tamil}/u],
+  ["telugu", /\p{Script=Telugu}/u],
+  ["kannada", /\p{Script=Kannada}/u],
+  ["malayalam", /\p{Script=Malayalam}/u],
+  ["gujarati", /\p{Script=Gujarati}/u],
+  ["sinhala", /\p{Script=Sinhala}/u],
+  ["armenian", /\p{Script=Armenian}/u],
+  ["georgian", /\p{Script=Georgian}/u],
+  ["khmer", /\p{Script=Khmer}/u],
+  ["lao", /\p{Script=Lao}/u],
+  ["ethiopic", /\p{Script=Ethiopic}/u],
   ["kana", /[\p{Script=Hiragana}\p{Script=Katakana}]/u],
   ["han", /\p{Script=Han}/u],
 ];
 
-const ONE_SCRIPT: Record<string, string> = { greek: "el", hebrew: "he", devanagari: "hi", thai: "th", hangul: "ko" };
+/** Scripts that only one dictation language is written in: the script alone names the language. */
+const ONE_SCRIPT: Record<string, string> = {
+  greek: "el",
+  hebrew: "he",
+  thai: "th",
+  hangul: "ko",
+  bengali: "bn",
+  tamil: "ta",
+  telugu: "te",
+  kannada: "kn",
+  malayalam: "ml",
+  gujarati: "gu",
+  sinhala: "si",
+  armenian: "hy",
+  georgian: "ka",
+  khmer: "km",
+  lao: "lo",
+  ethiopic: "am",
+};
 
 /**
  * Chat text without the parts that carry no language: the message markup
@@ -411,7 +472,7 @@ export function identifyLanguage(text: string, candidates?: readonly string[]): 
   const scores = new Map<string, number>();
   const bump = (code: string, by: number) => scores.set(code, (scores.get(code) ?? 0) + by);
 
-  const grouped = share(counts.cyrillic ?? 0) >= 0.5 ? CYRILLIC : share(counts.arabic ?? 0) >= 0.5 ? ARABIC : null;
+  const grouped = share(counts.cyrillic ?? 0) >= 0.5 ? CYRILLIC : share(counts.arabic ?? 0) >= 0.5 ? ARABIC : share(counts.devanagari ?? 0) >= 0.5 ? DEVANAGARI : null;
   if (grouped) {
     for (const p of grouped) bump(p.code, 0.5); // the script alone is a hint for every language that uses it
     for (const t of tokens) for (const p of grouped) if (p.words.has(t)) bump(p.code, t.length === 1 ? 0.4 : 1);

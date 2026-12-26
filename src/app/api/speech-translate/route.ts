@@ -9,19 +9,28 @@ export const maxDuration = 30;
 
 /**
  * POST /api/speech-translate { text, from, to, kind? } → { text }
+ * GET  /api/speech-translate → { ready }
  *
- * The server half of speak-and-translate in voice typing: one dictated
- * sentence in, the same sentence in another language out. With
- * `kind: "text"` (1.101.0) it translates written text the same way: a chat
- * message someone asked to read, or a draft, a piece at a time with its
- * line breaks kept. It is only called where the device cannot translate by
- * itself (see lib/speechTranslate.ts). Same Anthropic plumbing as /api/write and
- * /api/translate — ANTHROPIC_API_KEY, optional TRANSLATE_MODEL, no new
- * secrets; without the key it answers 503 and the client types the words
- * as spoken. `from` and `to` are checked against the dictation catalogue,
- * so the only caller text that reaches the model is the sentence itself,
- * as the user message. Nothing is stored or logged here.
+ * Translates written text for a device that cannot translate by itself:
+ * with `kind: "text"` (1.101.0) a chat message someone asked to read, or a
+ * draft, a piece at a time with its line breaks kept (see
+ * lib/speechTranslate.ts). A request without `kind` is one dictated
+ * sentence, as voice typing sent them in 1.100.0 and 1.101.0; voice typing
+ * no longer translates (1.102.0), and this stays for a page loaded before
+ * the update. Same Anthropic plumbing as /api/write and /api/translate —
+ * ANTHROPIC_API_KEY, optional TRANSLATE_MODEL, no new secrets; without the
+ * key it answers 503. `from` and `to` are checked against the language
+ * catalogue, so the only caller text that reaches the model is the text
+ * itself, as the user message. Nothing is stored or logged here.
+ *
+ * GET says only whether the key is there (1.102.0), so a device that cannot
+ * translate by itself shows no Translate controls on a server that cannot
+ * either.
  */
+
+export async function GET() {
+  return Response.json({ ready: !!process.env.ANTHROPIC_API_KEY }, { headers: { "Cache-Control": "no-store" } });
+}
 
 // TRANSLATE_MODEL when it is set, then the names the other Nexus AI routes use. The last one is
 // only reached if both of those have been retired (a model the API no longer knows answers 404).
