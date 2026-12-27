@@ -321,7 +321,8 @@ function EqGraph({ fx, set }: { fx: DawFx; set: (patch: Partial<DawFx>, key: str
         onKeyDown={nudgeCut}
         data-eq-handle="lowCut"
       >
-        <rect x={gx(cutHz) - 16} y={G_TOP + G_PLOT - 22} width={32} height={34} className="dw-eq-hit" />
+        {/* 40 wide in the picture's own units: on the narrowest phone the picture is drawn at about 0.85, and a finger still gets 34 */}
+        <rect x={gx(cutHz) - 20} y={G_TOP + G_PLOT - 22} width={40} height={34} className="dw-eq-hit" />
         <path d={`M${gx(cutHz)} ${G_TOP + G_PLOT - 9}l7 9h-14z`} className="dw-eq-cutmark" />
       </g>
       {BANDS.map((b) => (

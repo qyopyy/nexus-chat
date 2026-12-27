@@ -150,6 +150,13 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
   const sessionRef = useRef<CollabSession<DawProject> | null>(null);
   const [collabState, setCollabState] = useState<CollabState>("live");
   const [peers, setPeers] = useState<Peer[]>([]);
+  /** collaborators on the song, as the live session's last heartbeat counted them */
+  const [memberCount, setMemberCount] = useState(0);
+  const peersRef = useRef<Peer[]>([]);
+  /** the session has reported once: who was already in the song when I opened it is not news, who arrives after is */
+  const peersKnown = useRef(false);
+  /** when each person was last seen in the song: someone whose connection blinked is not announced again */
+  const peerSeen = useRef(new Map<string, number>());
   const mounted = useRef(true);
   const clipsLoading = useRef(new Set<string>());
   const outside = useRef({ onSave, onSynced, onPending, myName });
@@ -319,6 +326,9 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     window.setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), kind === "error" ? 5200 : 2600);
   }, []);
 
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
+
   // -- engine wiring -------------------------------------------------------
 
   useEffect(() => {
@@ -421,8 +431,20 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     const host: CollabHost<DawProject> = {
       getLocal: () => projectRef.current,
       applyRemote: (doc) => applyRemoteRef.current(doc),
-      onPeers: (next) => {
-        if (mounted.current) setPeers((prev) => (samePeers(prev, next) ? prev : next));
+      onPeers: (next, members) => {
+        if (!mounted.current) return;
+        const prev = peersRef.current;
+        const at = Date.now();
+        if (!samePeers(prev, next)) {
+          // Someone came in (by code, link or from their shared list): say so, so whoever read a code out knows it
+          // worked. Not for someone who was here a minute ago: a phone that dozed off and woke is not an arrival.
+          if (peersKnown.current) for (const p of next) if (!prev.some((q) => q.userId === p.userId) && at - (peerSeen.current.get(p.userId) ?? 0) > 60_000) notifyRef.current(`${p.name} is in the song`);
+          peersRef.current = next;
+          setPeers(next);
+        }
+        for (const p of next) peerSeen.current.set(p.userId, at);
+        peersKnown.current = true;
+        setMemberCount((n) => (n === members ? n : members));
       },
       onState: (state) => {
         if (mounted.current) setCollabState(state);
@@ -437,6 +459,9 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     const session = new CollabSession(collabCloud(collab.ownerId, initial.id, () => outside.current.myName, collab.role === "owner"), host, collab.base, 2000);
     if (collab.restored) session.markStashed();
     sessionRef.current = session;
+    peersRef.current = [];
+    peersKnown.current = false;
+    peerSeen.current = new Map();
     session.start();
     return () => {
       if (sessionRef.current === session) sessionRef.current = null;
@@ -524,6 +549,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       });
       setBuffersVersion((v) => v + 1);
       select(home, [region.id]);
+      if (home !== take.trackId) notify("The track you were recording on was removed meanwhile. Your take is on a new track.");
       return;
     }
     // played notes
@@ -538,6 +564,11 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     const first = Math.min(...played.map((n) => n.start));
     const last = Math.max(...played.map((n) => n.start + n.length));
     let newId = "";
+    // notes need the instrument they were played on: when someone removed that track meanwhile, they have nowhere to go
+    if (!p0.tracks.some((t) => t.id === take.trackId)) {
+      notify("The track you were recording on was removed meanwhile, so those notes were not kept.", "error");
+      return;
+    }
     update((p) => {
       const track = p.tracks.find((t) => t.id === take.trackId);
       if (!track) return p;
@@ -1121,6 +1152,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       live: collab !== null,
       state: collabState,
       peers,
+      members: memberCount,
       goLive: () => {
         flushSave();
         return onGoLive();
@@ -1444,11 +1476,11 @@ function Readout({ studio }: { studio: Studio }) {
         0:00.0
       </span>
       <span className="dw-readout-sep" />
-      <span className="dw-readout-val">
+      <span className="dw-readout-val dw-readout-tempo">
         {project.bpm}
         <small>bpm</small>
       </span>
-      <span className="dw-readout-val">{keyLabel(project.root, project.scale)}</span>
+      <span className="dw-readout-val dw-readout-key">{keyLabel(project.root, project.scale)}</span>
       <span className="dw-readout-val dw-readout-sig">{project.beatsPerBar}/4</span>
     </button>
   );

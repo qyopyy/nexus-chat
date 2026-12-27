@@ -6,7 +6,7 @@
 // account) is always stated, never implied.
 
 import { useMemo, useRef, useState } from "react";
-import { Cloud, CloudOff, Copy, Download, Ellipsis, FileAudio, FolderOpen, LogOut, MicVocal, Package, Pencil, Plus, RefreshCw, Search, Trash2, Users, X } from "lucide-react";
+import { ChevronRight, Cloud, CloudOff, Copy, Download, Ellipsis, FileAudio, FolderOpen, KeyRound, LogOut, MicVocal, Package, Pencil, Plus, RefreshCw, Search, Trash2, Users, X } from "lucide-react";
 import {
   type DawProject,
   TRACK_COLORS,
@@ -30,7 +30,9 @@ import { LOOP_PACKS, createStarter } from "@/lib/dawLoops";
 import type { SharedProject } from "@/lib/dawShare";
 import { fxFromPreset } from "@/lib/dawSounds";
 import { getClipBlob, putClipBlob } from "@/lib/dawStore";
+import { isConfigured } from "@/lib/supabase";
 import { SaveReady, Sheet } from "./DawDialogs";
+import { JoinCodeSheet } from "./DawShare";
 import { type PendingFile, deliverFile } from "./dawUi";
 
 export type CloudState = "local" | "syncing" | "synced" | "offline";
@@ -56,6 +58,8 @@ interface Props {
   onSyncNow: () => void;
   onOpen: (id: string) => void;
   onOpenShared: (ref: SharedProject) => void;
+  /** Use someone's six-digit code. Answers with what to tell the person when it did not work, or null when their song is opening. */
+  onJoinCode: (code: string) => Promise<string | null>;
   onCreate: (p: DawProject, open?: boolean) => void;
   onUpdate: (p: DawProject) => void;
   onDelete: (id: string) => void;
@@ -85,8 +89,9 @@ function nextName(projects: DawProject[], base: string): string {
   return base;
 }
 
-export default function DawProjects({ projects, shared, loading, engine, userEmail, cloud, notice, opening, onDismissNotice, onSyncNow, onOpen, onOpenShared, onCreate, onUpdate, onDelete, onSignOut }: Props) {
+export default function DawProjects({ projects, shared, loading, engine, userEmail, cloud, notice, opening, onDismissNotice, onSyncNow, onOpen, onOpenShared, onJoinCode, onCreate, onUpdate, onDelete, onSignOut }: Props) {
   const [query, setQuery] = useState("");
+  const [joining, setJoining] = useState(false);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -286,6 +291,17 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
             <span>A bundle or an exported .json</span>
           </button>
         </div>
+        {/* where there is no Nexus account behind the studio there are no shared songs: no way in to offer */}
+        {isConfigured ? (
+          <button type="button" className="dw-join-row" onClick={() => setJoining(true)} disabled={!!opening}>
+            <KeyRound size={20} />
+            <span>
+              <strong>Join with a code</strong>
+              <small>Six digits from a friend put you on their song</small>
+            </span>
+            <ChevronRight size={18} />
+          </button>
+        ) : null}
         <div className="dw-styles">
           <p>Or start from a 16-bar sketch in a style</p>
           <div className="dw-chips">
@@ -406,6 +422,8 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
           if (file) void importBundle(file);
         }}
       />
+
+      {joining ? <JoinCodeSheet onJoin={onJoinCode} onClose={() => setJoining(false)} /> : null}
 
       {menuProject ? (
         <ProjectMenu
