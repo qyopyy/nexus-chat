@@ -1,5 +1,19 @@
 # Changelog
 
+## December 27, 2026 — Nexus Snap: recordings are never deleted over a share link, and share links work again (1.109.1)
+
+A fix for a bug that lost recordings. Web only: no migration, no new iPhone build (the apps load the site).
+
+Reported by Martin: "fix nexus snap camera because I can't access my uploaded content and it says database error and not even uploads new content".
+
+- **Cause.** Every share link was asked for with a background argument (`p_bg`), as null when none was picked. The live database never got the update that added it, and PostgREST finds a function by its argument names, so each request was answered with 404 "could not find the function". Making a link without a background failed everywhere: in Snap, in Nexus Drive and for the 7-day links Drive makes.
+- **Recordings.** A video goes up while it is being recorded. When its link then failed, Snap treated the whole upload as failed and deleted the finished file. Now nothing that happens after the last byte can delete a recording, except the server saying there is no room for it. A dropped connection while its size is written down is tried again.
+- **Photos.** A photo whose link failed stayed on "Retrying upload" and was sent again and again. It counts as uploaded now, and is sent once.
+- **Links.** `p_bg` is only named when a background was picked (`src/lib/driveShareArgs.ts`). If a link can't be made, the card says the snap is in the gallery and makes the link on the next tap.
+- **Dropped connections.** While a video goes up live, clips up to 120 MB on iPhone (400 MB elsewhere) are also kept in memory until the upload is through. If the live upload breaks off, the clip is uploaded again the ordinary way instead of being lost.
+
+Checks: unit tests for the arguments and the "never delete" rule; Snap driven in Chrome at iPhone size against a stand-in cloud that answers like the live one (photo, video, no link, hiccup while finishing, dropped upload, gallery): 30 checks pass, and the same photo and video checks fail on 1.109.0.
+
 ## December 27, 2026 — 999 Studio: project files, backups, a new icon and a signed iPhone build; Cutroom rebuilt (1.109.0)
 
 Six requests in one release. 999 Studio gets its own project file, a backup of every song, a tile in Apps, a new icon and a place in the signed App Store workflow. Cutroom gets a new player and 152 listed changes. No migration, no server change. One thing starts on merge that did not before: the signed build of 999 Studio, which uploads to App Store Connect (see "The signed iPhone build").

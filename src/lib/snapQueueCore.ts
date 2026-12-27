@@ -66,3 +66,11 @@ export function friendlyUploadError(message: string | null | undefined): { title
   if (/403|permission|not allowed|row-level security/.test(m)) return { title: "Upload isn't allowed", hint: "Your account can't upload right now. Contact support if this keeps happening." };
   return { title: "Couldn't upload", hint: message ? message.slice(0, 140) : "Check your connection and try again." };
 }
+
+/**
+ * A finished live recording whose size could not be written down: is that the server's last word (no room, or the file is
+ * not there), or something to try again? Only "refused" may lead to the recording being removed.
+ */
+export function finalizeProblem(message: string | null | undefined): "refused" | "retry" {
+  return /storage is full|file not found|not finished yet/i.test(message ?? "") ? "refused" : "retry";
+}
