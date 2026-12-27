@@ -1597,11 +1597,11 @@ export function parseProject(json: string): DawProject | null {
 // Project files (added in 1.98.0, kept in 2.0)
 //
 // A small JSON envelope around one or more projects, for backing up every
-// song at once or handing a beat to a friend. Recordings are NOT in it —
-// their audio lives in the device's storage (and in the cloud once sync is
-// on) — so an imported song keeps its parts, notes and mix, and its takes
-// show as missing until the audio is on that device. The bundle in
-// dawExport.ts (.999studio.zip) is the one that carries recordings.
+// song at once. Recordings are NOT in it — their audio lives in the
+// device's storage (and in the cloud once sync is on) — so an imported song
+// keeps its parts, notes and mix, and its takes show as missing until the
+// audio is on that device. The project file of dawProjectFile.ts
+// (.999studio, 1.109.0) is the one that carries a song's recordings.
 
 export type DawBundle = { app: "999-studio"; version: 1; exportedAt: number; projects: DawProject[] };
 
