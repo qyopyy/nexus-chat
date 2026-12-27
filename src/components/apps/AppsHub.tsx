@@ -445,7 +445,7 @@ const TOOLS: {
     name: "999 Studio",
     tag: "Record · beats · mix · project files",
     desc: "A pocket music studio: record vocals, build drums and melodies, mix with effects and AutoPitch, and work on a song with a friend. A song saves as one .999studio file with every recording inside. Also its own iPhone app.",
-    bg: "linear-gradient(135deg,#ff3b30,#3a0a0a 55%,#050505)",
+    bg: "linear-gradient(135deg,#8b5cf6,#2a1068 55%,#0b0422)",
     emoji: "🎛️",
     iconSrc: "/daw-icon.png",
     Icon: Music2,
