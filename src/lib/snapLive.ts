@@ -2,8 +2,12 @@
 
 // Nexus Snap live upload: the video goes to Nexus Drive while it is being recorded (nothing is kept on the phone).
 // 1) register the file (storage limit is checked now, against an estimate), 2) stream it, 3) finalize with the real size, 4) share link.
+// Once every byte has arrived (1.109.1) the recording is never deleted again by anything that goes wrong here. It used to be:
+// a share link that could not be made took the finished video with it.
 import { supabase, errorText } from "./supabase";
-import { createShare, shareLink, type VaultFile, type VaultShare } from "./protect";
+import { type VaultFile } from "./protect";
+import { linkForSnap, type SnapLinkResult } from "./snapLink";
+import { finalizeProblem } from "./snapQueueCore";
 import { SNAP_FOLDER } from "./snap";
 import { TusUnsupported, startTus, type LiveUpload } from "./tusLive";
 export { estimateBytes } from "./tusLive";
@@ -20,7 +24,7 @@ async function who() {
 
 export type LiveSnap = {
   push(b: Blob): void;
-  finish(o: { durationMs: number | null; note: string | null; expiryHours: number | null; maxDownloads: number | null; download: boolean }): Promise<{ vault: VaultFile; share: VaultShare; link: string }>;
+  finish(o: { durationMs: number | null; note: string | null; expiryHours: number | null; maxDownloads: number | null; download: boolean }): Promise<{ vault: VaultFile } & SnapLinkResult>;
   abort(): Promise<void>;
   failed(): string | null;
 };
@@ -55,19 +59,33 @@ export async function startLiveSnap(o: { name: string; mime: string; estBytes: n
       await cleanup();
     },
     async finish(f) {
+      let row = ins.data as VaultFile;
       try {
         await tus.finish();
-        const fin = await supabase.rpc("vault_finalize", { p_id: id });
-        if (fin.error) throw new Error(errorText(fin.error));
-        if (f.durationMs || f.note) await supabase.from("vault_files").update({ duration_ms: f.durationMs, ...(f.note ? { note: f.note.slice(0, 500) } : {}) }).eq("id", id);
-        const row = await supabase.from("vault_files").select().eq("id", id).single();
-        if (row.error) throw new Error(errorText(row.error));
-        const share = await createShare(id, { expiresInHours: f.expiryHours, maxDownloads: f.maxDownloads, password: "", download: f.download });
-        return { vault: row.data as VaultFile, share, link: shareLink(share) };
       } catch (e) {
-        await cleanup();
+        await cleanup(); // only part of it arrived, and a part can't be played: the caller may still hold the whole recording
         throw e;
       }
+      // Every byte is stored. Write down its real size; a dropped connection is tried again and is no reason to lose the video.
+      for (let i = 0; i < 4; i++) {
+        if (i > 0) await new Promise((r) => setTimeout(r, 700 * 2 ** (i - 1)));
+        const fin = await supabase.rpc("vault_finalize", { p_id: id });
+        if (!fin.error) {
+          row = { ...row, bytes: Number(fin.data) || row.bytes };
+          break;
+        }
+        const problem = finalizeProblem(errorText(fin.error));
+        if (problem === "refused") {
+          await cleanup(); // the storage is full, or the server says the file never arrived
+          throw new Error(errorText(fin.error));
+        }
+      }
+      if (f.durationMs || f.note) {
+        const patch = { duration_ms: f.durationMs, ...(f.note ? { note: f.note.slice(0, 500) } : {}) };
+        row = { ...row, ...patch };
+        await supabase.from("vault_files").update(patch).eq("id", id);
+      }
+      return { vault: row, ...(await linkForSnap(id, f)) };
     },
   };
 }

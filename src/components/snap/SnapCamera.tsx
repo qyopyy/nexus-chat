@@ -88,7 +88,7 @@ import { recordSnap, startReminders } from "@/lib/snapSocialNet";
 import SnapFace from "./SnapFace";
 import { dropTo } from "@/lib/snapDropNet";
 import { statusLabel } from "@/lib/snapDrop";
-import { snapAsFile, type SnapUser } from "@/lib/snapShare";
+import { snapAsFile, snapLink, type SnapUser } from "@/lib/snapShare";
 import SnapDrop from "./SnapDrop";
 import SnapVoice from "./SnapVoice";
 import { Act, PanelBox, Sheet, copyText } from "./SnapUi";
@@ -152,7 +152,8 @@ function readDevice(): DeviceInfo {
     effectiveType: n.connection?.effectiveType,
   };
 }
-type Saved = { vault: VaultFile; share: VaultShare; link: string };
+/** `link` is "" while the snap is in Drive but has no share link yet (it is made when it is first asked for). */
+type Saved = { vault: VaultFile; share: VaultShare | null; link: string };
 
 const store = {
   get(k: string): string | null {
@@ -942,7 +943,7 @@ export default function SnapCamera({
         } else if (r.ok) {
           setSaved({ vault: r.vault, share: r.share, link: r.link });
           setPhase("done");
-          if (pr.autoCopyLink) void copyText(r.link).then((ok) => ok && toast("Link copied", "success"));
+          if (pr.autoCopyLink && r.link) void copyText(r.link).then((ok) => ok && toast("Link copied", "success"));
         } else if (r.permanent) {
           setFailMsg(r.message);
           setPhase("failed");
@@ -1103,7 +1104,7 @@ export default function SnapCamera({
 
   /** the recording already went up while it ran: finalize it and show the result (the preview streams from Nexus Drive) */
   const finishLive = useCallback(
-    async (l: LiveSnap, name: string, mime: string, ms: number) => {
+    async (l: LiveSnap, name: string, mime: string, ms: number, spare: File | null) => {
       stop();
       recordSnap();
       const seq = ++saveSeq.current;
@@ -1125,14 +1126,28 @@ export default function SnapCamera({
         setShot((s) => (s ? { ...s, url: url ?? "" } : s));
         setSaved({ vault: r.vault, share: r.share, link: r.link });
         setPhase("done");
-        if (pr.autoCopyLink) void copyText(r.link).then((ok) => ok && toast("Link copied", "success"));
+        if (pr.autoCopyLink && r.link) void copyText(r.link).then((ok) => ok && toast("Link copied", "success"));
       } catch (e) {
         if (!live()) return;
+        if (spare) {
+          // The connection gave out, but the whole recording is still in memory: send it the ordinary way, which waits for the internet.
+          toast("The connection dropped. Uploading your video again.");
+          let url = "";
+          try {
+            url = URL.createObjectURL(spare);
+          } catch {
+            /* the upload below doesn't need the preview */
+          }
+          shotIdRef.current = crypto.randomUUID();
+          setShot({ file: spare, url, video: true, durationMs: ms });
+          await save(spare, ms, geoRef.current);
+          return;
+        }
         setFailMsg(e instanceof Error ? e.message : "The upload didn't finish.");
         setPhase("failed");
       }
     },
-    [stop, expiry],
+    [stop, expiry, save],
   );
 
   const startRecording = useCallback(async () => {
@@ -1234,10 +1249,19 @@ export default function SnapCamera({
     // recordings live in memory only (never on the phone's storage), so cap the size to keep the page alive
     const memCap = (isIos ? 250 : 800) * 1024 * 1024;
     let held = 0;
+    // Until a live upload is through, a clip of normal length is also kept in memory (1.109.1), so a dropped connection can't lose
+    // it. A long one outgrows this and goes on without a copy, as before.
+    const spareCap = (isIos ? 120 : 400) * 1024 * 1024;
+    let spare: Blob[] | null = [];
     rec.ondataavailable = (e) => {
       if (e.data.size === 0) return;
       if (live) {
-        live.push(e.data); // straight out to the cloud, not kept here
+        live.push(e.data); // straight out to the cloud
+        if (spare) {
+          spare.push(e.data);
+          held += e.data.size;
+          if (held > spareCap) spare = null;
+        }
         return;
       }
       chunks.push(e.data);
@@ -1263,7 +1287,7 @@ export default function SnapCamera({
       if (live) {
         const l = live;
         liveRef.current = null;
-        void finishLive(l, recName, recMime, ms);
+        void finishLive(l, recName, recMime, ms, spare?.length ? new File(spare, recName, { type: recMime }) : null);
         return;
       }
       const mime = recMime;
@@ -1575,7 +1599,7 @@ export default function SnapCamera({
       if (r.id === shotIdRef.current && shotRef.current) {
         setSaved({ vault: r.vault, share: r.share, link: r.link });
         setPhase("done");
-        if (prefsRef.current.autoCopyLink) void copyText(r.link).then((ok) => ok && toast("Link copied", "success"));
+        if (prefsRef.current.autoCopyLink && r.link) void copyText(r.link).then((ok) => ok && toast("Link copied", "success"));
       } else {
         toast("Your snap finished uploading", "success");
       }
@@ -1612,15 +1636,30 @@ export default function SnapCamera({
     retake();
   };
 
+  /** The link of the shot on screen. Made now when it could not be made right after the upload. */
+  const linkNow = async (): Promise<string | null> => {
+    if (!saved) return null;
+    if (saved.link) return saved.link;
+    try {
+      const link = await snapLink(saved.vault, expiry);
+      setSaved((s) => (s && s.vault.id === saved.vault.id ? { ...s, link } : s));
+      return link;
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Couldn't make a link", "error");
+      return null;
+    }
+  };
+
   const copyLink = async () => {
-    if (!saved) return;
-    toast((await copyText(saved.link)) ? "Link copied" : saved.link, "success");
+    const link = await linkNow();
+    if (link) toast((await copyText(link)) ? "Link copied" : link, "success");
   };
 
   const shareSheet = async () => {
-    if (!saved) return;
+    const link = await linkNow();
+    if (!link) return;
     try {
-      if (navigator.share) await navigator.share({ title: "Nexus Snap", url: saved.link });
+      if (navigator.share) await navigator.share({ title: "Nexus Snap", url: link });
       else await copyLink();
     } catch {
       /* cancelled */
@@ -1629,8 +1668,10 @@ export default function SnapCamera({
 
   const sendHere = async (convId: string, asLink: boolean) => {
     if (!shot) return;
-    const link = (asLink || shot.live) && saved;
-    await sendMessage(convId, link ? sendText(snapShareText(saved.link, shot.video ? "video" : "image"), geoRef.current, prefsRef.current.locationInSend) : "", asLink || shot.live ? null : shot.file);
+    const viaLink = (asLink || !!shot.live) && !!saved;
+    const link = viaLink ? await linkNow() : null;
+    if (viaLink && !link) return; // it said why
+    await sendMessage(convId, link ? sendText(snapShareText(link, shot.video ? "video" : "image"), geoRef.current, prefsRef.current.locationInSend) : "", asLink || shot.live ? null : shot.file);
     toast("Sent", "success");
     setPicker(false);
     onClose?.();
