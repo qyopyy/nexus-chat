@@ -33,6 +33,11 @@ test("tag matching never mixes the sideload build with the App Store build", () 
   assert.ok(tagMatcher("map", "map-ios-")("map-ios-1"));
   assert.ok(tagMatcher("call", "call-ios-")("call-ios-1"));
   assert.ok(tagMatcher("snap", "snap-ios-")("snap-ios-3"));
+  // 999 Studio (1.109.0): its own builds only, never another app's
+  assert.ok(tagMatcher("daw", "daw-ios-")("daw-ios-1"));
+  assert.ok(!tagMatcher("daw", "daw-ios-")("ios-1"));
+  assert.ok(!tagMatcher("daw", "daw-ios-")("daw-ios-appstore-1"));
+  assert.ok(!tagMatcher("nexus", "ios-")("daw-ios-1"));
 });
 test("map installers do not replace the Nexus phone and desktop downloads", () => {
   assert.equal(platformTag("android")("android-72"), true);

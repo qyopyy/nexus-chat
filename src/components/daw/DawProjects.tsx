@@ -1,11 +1,11 @@
 "use client";
 
 // 999 Studio — home: start a song (empty, voice, a style starter, an
-// audio file or a project bundle) and open, rename, duplicate, back up or
-// delete projects. Where projects live (this device vs. the Nexus
+// audio file or a project file) and open, rename, duplicate, save as a
+// file or delete projects. Where projects live (this device vs. the Nexus
 // account) is always stated, never implied.
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Cloud, CloudOff, Copy, Download, Ellipsis, FileAudio, FolderOpen, History, KeyRound, LogOut, MicVocal, Package, Palette, Pencil, Plus, RefreshCw, Search, Share2, Trash2, Users, X } from "lucide-react";
 import {
   type DawProject,
@@ -15,7 +15,6 @@ import {
   createAudioRegion,
   createProject,
   createTrack,
-  exportProjectsBundle,
   fitLength,
   keyLabel,
   parseProject,
@@ -26,17 +25,34 @@ import {
   uid,
 } from "@/lib/daw";
 import type { DawEngine } from "@/lib/dawEngine";
-import { BUNDLE_EXT, buildBundle, readBundle, safeFileName } from "@/lib/dawExport";
+import { readBundle } from "@/lib/dawExport";
 import { LOOP_PACKS, createStarter } from "@/lib/dawLoops";
 import type { SharedProject } from "@/lib/dawShare";
 import { fxFromPreset } from "@/lib/dawSounds";
 import { loadSnapshots, recordSnapshot, snapshotLabel } from "@/lib/dawHistory";
-import { getClipBlob, putClipBlob } from "@/lib/dawStore";
+import {
+  type ImportedProjectFile,
+  type WrittenProjectFile,
+  BACKUP_FILE_EXT,
+  PROJECT_FILE_EXT,
+  PROJECT_FILE_MIME,
+  ProjectFileError,
+  formatBytes,
+  importBackupFile,
+  importProjectFile,
+  isSafeClipId,
+  kindOfPickedFile,
+  writeBackupFile,
+  writeProjectFile,
+} from "@/lib/dawProjectFile";
+import { type FileSavedMap, type SongSort, SONG_SORTS, fileSavedLine, fileSizeLine, fileState, filterSongs, markFileSaved, parseFileSaved, parseSongSort, sortSongs } from "@/lib/dawSongs";
+import { NEXUS_RELEASE } from "@/lib/releaseNotes";
+import { getClipBlob, getMeta, putClipBlob, setMeta } from "@/lib/dawStore";
 import { isConfigured } from "@/lib/supabase";
 import { SaveReady, Sheet } from "./DawDialogs";
 import { LookSheet } from "./DawLook";
 import { JoinCodeSheet } from "./DawShare";
-import { type PendingFile, deliverFile } from "./dawUi";
+import { type PendingFile, deliverFile, isIosDevice } from "./dawUi";
 
 export type CloudState = "local" | "syncing" | "synced" | "offline";
 
@@ -70,7 +86,7 @@ interface Props {
 }
 
 const CLOUD_TEXT: Record<CloudState, { label: string; detail: string }> = {
-  local: { label: "On this device", detail: "Projects and recordings are stored on this device. Use a project bundle to move one to another device." },
+  local: { label: "On this device", detail: "Projects and recordings are stored on this device. Save a project file to move one to another device." },
   syncing: { label: "Syncing…", detail: "Lining this device up with your Nexus account." },
   synced: { label: "Synced", detail: "Projects are saved to your Nexus account and open on your other devices." },
   offline: { label: "Not synced", detail: "The last sync didn't finish. Your changes are safe on this device and will sync next time." },
@@ -92,6 +108,41 @@ function nextName(projects: DawProject[], base: string): string {
   return base;
 }
 
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** What to tell the person after a project file is saved. */
+function savedNote(w: WrittenProjectFile): string {
+  const n = w.manifest.audio.length;
+  const gone = w.manifest.missing.length;
+  return (
+    `${w.name} (${formatBytes(w.blob.size)}) holds the song${n ? ` and its ${plural(n, "recording")}` : ""}. Open it in 999 Studio on any device.` +
+    (gone ? ` ${plural(gone, "recording")} ${gone === 1 ? "wasn't" : "weren't"} on this device, so ${gone === 1 ? "it is" : "they are"} not in the file.` : "")
+  );
+}
+
+/** What to tell the person after a project file is opened. */
+function openedNote(name: string, got: ImportedProjectFile): string {
+  const n = got.stored + got.reused;
+  const list = (names: string[]) => (names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`);
+  return (
+    `Opened “${name}”${n ? ` with ${plural(n, "recording")}` : ""}.` +
+    (got.missing.length ? ` ${plural(got.missing.length, "recording")} ${got.missing.length === 1 ? "wasn't" : "weren't"} in the file (${list(got.missing)}), so ${got.missing.length === 1 ? "that take shows" : "those takes show"} as missing.` : "") +
+    (got.suspect.length ? ` ${plural(got.suspect.length, "recording")} did not pass ${got.suspect.length === 1 ? "its" : "their"} check and may click or cut off (${list(got.suspect)}).` : "")
+  );
+}
+
+/** True where the system share sheet takes a project file and is something other than plain saving. */
+function canShareProjectFile(): boolean {
+  try {
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof navigator.canShare !== "function") return false;
+    return navigator.canShare({ files: [new File(["x"], `song.${PROJECT_FILE_EXT}`, { type: PROJECT_FILE_MIME })] });
+  } catch {
+    return false;
+  }
+}
+
+const AUDIO_FILE = /\.(wav|mp3|m4a|aac|ogg|flac|aif|aiff)$/i;
+
 export default function DawProjects({ projects, shared, loading, engine, userEmail, cloud, notice, opening, onDismissNotice, onSyncNow, onOpen, onOpenShared, onJoinCode, onCreate, onUpdate, onDelete, onSignOut }: Props) {
   const [query, setQuery] = useState("");
   const [joining, setJoining] = useState(false);
@@ -101,14 +152,62 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingFile | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
+  // Known only in the browser: iPhone saves through the share sheet, and its file picker greys out types it has no name for.
+  const [device, setDevice] = useState({ ios: false, share: false });
   const audioRef = useRef<HTMLInputElement | null>(null);
   const bundleRef = useRef<HTMLInputElement | null>(null);
+  // The order of the list, and when each song was last saved as a file: both kept on the device (1.109.0).
+  const [sort, setSort] = useState<SongSort>("recent");
+  const [fileSaved, setFileSaved] = useState<FileSavedMap>({});
+  const [menuSize, setMenuSize] = useState<string | null>(null);
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = [...projects].sort((a, b) => b.updatedAt - a.updatedAt);
-    return q ? list.filter((p) => p.name.toLowerCase().includes(q)) : list;
-  }, [projects, query]);
+  useEffect(() => {
+    const ios = isIosDevice();
+    setDevice({ ios, share: !ios && canShareProjectFile() });
+    void getMeta<unknown>("songs.sort").then((v) => setSort(parseSongSort(v)));
+    void getMeta<unknown>("songs.fileSaved").then((v) => setFileSaved(parseFileSaved(v)));
+  }, []);
+
+  const chooseSort = (next: SongSort) => {
+    setSort(next);
+    void setMeta("songs.sort", next);
+  };
+
+  /** Remember that these songs now have a file that holds them as they are. */
+  const rememberSaved = (songs: DawProject[]) => {
+    setFileSaved((map) => {
+      const next = markFileSaved(map, songs, Date.now(), projects.map((p) => p.id));
+      void setMeta("songs.fileSaved", next);
+      return next;
+    });
+  };
+
+  // How big the open menu's song would be as a file: its recordings, read where they are stored.
+  useEffect(() => {
+    setMenuSize(null);
+    const p = menuId ? projects.find((x) => x.id === menuId) : null;
+    if (!p) return;
+    let live = true;
+    void (async () => {
+      let bytes = 0;
+      let have = 0;
+      let missing = 0;
+      for (const id of projectClipIds(p)) {
+        const blob = await getClipBlob(id).catch(() => null);
+        if (blob) {
+          bytes += blob.size;
+          have += 1;
+        } else missing += 1;
+      }
+      if (live) setMenuSize(fileSizeLine(have, bytes, missing, formatBytes));
+    })();
+    return () => {
+      live = false;
+    };
+  }, [menuId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const shown = useMemo(() => sortSongs(filterSongs(projects, query), sort), [projects, query, sort]);
 
   const newEmpty = () => onCreate(createProject(nextName(projects, "Untitled song"), 120, 9, "minor"), true);
 
@@ -158,14 +257,55 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
     }
   };
 
-  /** Open a project bundle (.999studio.zip, with recordings) or a project file (.json, one song or many). */
-  const importBundle = async (file: File) => {
+  /**
+   * Open a project file (.999studio: the song with every recording in it). Bundles from before
+   * 1.109.0 (.999studio.zip) and songs exported as .json still open here too.
+   */
+  const openFile = async (file: File) => {
     setError(null);
     setNote(null);
     setBusy("Opening the project…");
     try {
+      const kind = await kindOfPickedFile(file);
+      if (kind === "backup") {
+        // every song of the backup, each as if its own project file had been opened
+        const got = await importBackupFile(
+          file,
+          { getClip: getClipBlob, putClip: putClipBlob },
+          { onSong: (i, total, name) => setBusy(`Opening ${i + 1} of ${total}: ${name}…`) },
+        );
+        const taken = [...projects];
+        for (const one of got.imported) {
+          const named = { ...one.project, name: nextName(taken, one.project.name) };
+          taken.push(named);
+          onCreate(named, false);
+        }
+        const reused = got.imported.reduce((n, g) => n + g.reused, 0);
+        const lost = got.imported.reduce((n, g) => n + g.missing.length + g.suspect.length, 0);
+        setNote(
+          `${plural(got.imported.length, "song")} opened from the backup.` +
+            (reused ? ` ${plural(reused, "recording")} ${reused === 1 ? "was" : "were"} already on this device and ${reused === 1 ? "was" : "were"} not stored twice.` : "") +
+            (lost ? ` ${plural(lost, "recording")} ${lost === 1 ? "was" : "were"} missing or damaged in the backup.` : "") +
+            (got.failed.length ? ` ${plural(got.failed.length, "song")} could not be opened: ${got.failed.map((f) => f.name).join(", ")}.` : ""),
+        );
+        return;
+      }
+      if (kind === "project") {
+        const got = await importProjectFile(
+          file,
+          { getClip: getClipBlob, putClip: putClipBlob },
+          { onProgress: (done, total) => setBusy(total > 0 ? `Opening the project… ${Math.round((done / total) * 100)}%` : "Opening the project…") },
+        );
+        const named = { ...got.project, name: nextName(projects, got.project.name) };
+        // A file that came across whole opens straight into the studio; one with something to say stays here to say it.
+        const whole = got.missing.length === 0 && got.suspect.length === 0;
+        setNote(openedNote(named.name, got));
+        onCreate(named, whole);
+        return;
+      }
       const { projects: incoming, clips, skipped } = await readBundle(new Uint8Array(await file.arrayBuffer()));
-      for (const c of clips) await putClipBlob(c.id, new Blob([c.data as BlobPart]));
+      // Never write over a recording that is already here: in a bundle of one's own the same id is the same take.
+      for (const c of clips) if (isSafeClipId(c.id) && !(await getClipBlob(c.id))) await putClipBlob(c.id, new Blob([c.data as BlobPart]));
       const taken = [...projects];
       let missingAudio = false;
       for (const p of incoming) {
@@ -179,21 +319,36 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
           (missingAudio ? " Its recordings weren't in the file, so those takes show as missing until their audio is on this device." : ""),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "That file couldn't be opened.");
+      const quota = (err as { name?: string } | null)?.name === "QuotaExceededError";
+      setError(quota ? "This device is out of room for the project's recordings. Free up some space and open the file again." : err instanceof Error && err.message ? err.message : "That file couldn't be opened.");
     } finally {
       setBusy(null);
     }
   };
+  const openFileRef = useRef(openFile);
+  openFileRef.current = openFile;
 
-  /** Every project in one .json file (added in 1.98.0). Parts, notes and mixes travel; recordings don't. */
-  const exportAll = async () => {
-    if (!projects.length) return;
-    setError(null);
-    const blob = new Blob([exportProjectsBundle(projects)], { type: "application/json" });
-    const name = "999-studio-projects.json";
-    const done = (await deliverFile(blob, name)) === "saved";
-    setPending(done ? null : { blob, name });
-    setNote(`${projects.length} project${projects.length === 1 ? "" : "s"} in ${name}. Recordings aren't in this file. To move those, save a project bundle from a project's menu.`);
+  // The installed desktop app is the handler for .999studio files: opening one from the computer lands here.
+  useEffect(() => {
+    type Launch = { files?: { getFile: () => Promise<File> }[] };
+    const queue = (window as unknown as { launchQueue?: { setConsumer: (fn: (launch: Launch) => void) => void } }).launchQueue;
+    if (!queue) return;
+    queue.setConsumer((launch) => {
+      const handle = launch.files?.[0];
+      if (!handle) return;
+      void handle
+        .getFile()
+        .then((file) => openFileRef.current(file))
+        .catch(() => setError("That file couldn't be opened."));
+    });
+  }, []);
+
+  /** Files dropped onto the home screen: sounds become a new song, anything else is opened as a project file. */
+  const dropFiles = (files: File[]) => {
+    const sounds = files.filter((f) => f.type.startsWith("audio/") || AUDIO_FILE.test(f.name));
+    const other = files.find((f) => !sounds.includes(f));
+    if (other) void openFile(other);
+    else if (sounds.length) void importAudio(sounds);
   };
 
   const duplicate = (p: DawProject) => {
@@ -211,42 +366,87 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
     onCreate(copy, false);
   };
 
-  const backup = async (p: DawProject) => {
+  /** The song and every recording it uses, packed into one .999studio file. */
+  const pack = (p: DawProject) =>
+    writeProjectFile(p, {
+      getClip: getClipBlob,
+      appVersion: NEXUS_RELEASE.version,
+      onProgress: (done, total) => setBusy(total > 0 ? `Packing the project… ${Math.round((done / total) * 100)}%` : "Packing the project…"),
+    });
+
+  const saveFile = async (p: DawProject) => {
+    setError(null);
+    setNote(null);
     setBusy("Packing the project…");
     try {
-      const clips: { id: string; data: Uint8Array }[] = [];
-      for (const id of projectClipIds(p)) {
-        const blob = await getClipBlob(id);
-        if (blob) clips.push({ id, data: new Uint8Array(await blob.arrayBuffer()) });
-      }
-      const blob = new Blob([buildBundle(p, clips).buffer as ArrayBuffer], { type: "application/zip" });
-      const name = `${safeFileName(p.name)}.${BUNDLE_EXT}`;
-      setPending((await deliverFile(blob, name)) === "saved" ? null : { blob, name });
-    } catch {
-      setError("The project bundle couldn't be created.");
+      const written = await pack(p);
+      const saved = (await deliverFile(written.blob, written.name)) === "saved";
+      setPending(saved ? null : { blob: written.blob, name: written.name });
+      setNote(savedNote(written));
+      rememberSaved([p]);
+    } catch (err) {
+      setError(err instanceof ProjectFileError ? err.message : "The project file couldn't be created.");
     } finally {
       setBusy(null);
     }
   };
 
-  /** Share one project as a JSON file through the system share sheet (1.106.0). */
+  /** Every song, each with its recordings, in one .999backup file (1.109.0; this used to be a .json without recordings). */
+  const backupAll = async () => {
+    if (!projects.length) return;
+    setError(null);
+    setNote(null);
+    setBusy("Packing the backup…");
+    try {
+      const written = await writeBackupFile(projects, {
+        getClip: getClipBlob,
+        appVersion: NEXUS_RELEASE.version,
+        onSong: (i, total, name) => setBusy(`Packing ${i + 1} of ${total}: ${name}…`),
+      });
+      const saved = (await deliverFile(written.blob, written.name)) === "saved";
+      setPending(saved ? null : { blob: written.blob, name: written.name });
+      const recordings = written.manifest.songs.reduce((n, x) => n + x.recordings, 0);
+      const missing = written.manifest.songs.reduce((n, x) => n + x.missing, 0);
+      setNote(
+        `${written.name} (${formatBytes(written.blob.size)}) holds ${plural(projects.length, "song")}${recordings ? ` and ${plural(recordings, "recording")}` : ""}. Open it in 999 Studio on any device to bring them all back.` +
+          (missing ? ` ${plural(missing, "recording")} ${missing === 1 ? "wasn't" : "weren't"} on this device, so ${missing === 1 ? "it is" : "they are"} not in the backup.` : ""),
+      );
+      rememberSaved(projects);
+    } catch (err) {
+      setError(err instanceof ProjectFileError ? err.message : "The backup couldn't be created.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Send the project file through the system share sheet (only offered where that is not the same as saving). */
   const shareProject = async (p: DawProject) => {
     setError(null);
-    const name = `${safeFileName(p.name)}.999studio.json`;
-    const blob = new Blob([exportProjectsBundle([p])], { type: "application/json" });
+    setNote(null);
+    setBusy("Packing the project…");
     try {
-      const file = new File([blob], name, { type: "application/json" });
-      if (typeof navigator !== "undefined" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: p.name });
-        setNote(`Shared “${p.name}”. Whoever gets the file can import it in 999 Studio — recordings stay on this device, so takes travel only in a project bundle.`);
-        return;
+      const written = await pack(p);
+      try {
+        const file = new File([written.blob], written.name, { type: written.blob.type });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: p.name });
+          setNote(`Shared ${written.name}, recordings included. Whoever gets it opens it in 999 Studio.`);
+          return;
+        }
+      } catch (e) {
+        if ((e as Error)?.name === "AbortError") return;
+        /* the sheet would not open: save the file instead */
       }
-    } catch (e) {
-      if ((e as Error)?.name === "AbortError") return;
-      /* fall through to download */
+      const saved = (await deliverFile(written.blob, written.name)) === "saved";
+      setPending(saved ? null : { blob: written.blob, name: written.name });
+      setNote(savedNote(written));
+      // Only this path counts as "saved as a file": a file sent through the share sheet may have gone to someone else.
+      rememberSaved([p]);
+    } catch (err) {
+      setError(err instanceof ProjectFileError ? err.message : "The project file couldn't be created.");
+    } finally {
+      setBusy(null);
     }
-    setPending((await deliverFile(blob, name)) === "saved" ? null : { blob, name });
-    setNote(`Saved “${name}”. Send it to a friend — they import it in 999 Studio. Recordings aren't in this file.`);
   };
 
   /** Restore a history snapshot; the current state is snapshotted first, so a restore can itself be undone. */
@@ -265,7 +465,24 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
   const cloudText = CLOUD_TEXT[cloud];
 
   return (
-    <div className="dw-home">
+    <div
+      className={`dw-home${dropping ? " is-dropping" : ""}`}
+      onDragOver={(e) => {
+        if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+        if (!dropping) setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDropping(false);
+      }}
+      onDrop={(e) => {
+        if (!Array.from(e.dataTransfer.types).includes("Files")) return;
+        e.preventDefault();
+        setDropping(false);
+        if (!busy) dropFiles(Array.from(e.dataTransfer.files));
+      }}
+    >
       <header className="dw-home-top">
         <div className="dw-logo" aria-label="999 Studio">
           <span className="dw-logo-999">999</span>
@@ -327,7 +544,7 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
           <button type="button" className="dw-start-card" onClick={() => bundleRef.current?.click()}>
             <FolderOpen size={22} />
             <strong>Open a project file</strong>
-            <span>A bundle or an exported .json</span>
+            <span>A .{PROJECT_FILE_EXT} file, recordings and all</span>
           </button>
         </div>
         {/* where there is no Nexus account behind the studio there are no shared songs: no way in to offer */}
@@ -379,8 +596,20 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
                 <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search projects" aria-label="Search projects" />
               </label>
             ) : null}
-            <button type="button" className="dw-btn dw-btn-sm" onClick={() => void exportAll()} disabled={projects.length === 0 || !!busy} title="Every project in one .json file, without recordings">
-              <Download size={15} /> Export all
+            {projects.length > 1 ? (
+              <label className="dw-sort">
+                <span className="dw-sr">Sort the projects</span>
+                <select value={sort} onChange={(e) => chooseSort(e.target.value as SongSort)} data-daw-sort>
+                  {SONG_SORTS.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <button type="button" className="dw-btn dw-btn-sm" onClick={() => void backupAll()} disabled={projects.length === 0 || !!busy} title={`Every song and its recordings in one .${BACKUP_FILE_EXT} file`} data-daw-backup>
+              <Download size={15} /> Back up all
             </button>
           </div>
         </div>
@@ -398,7 +627,10 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
                   <span className="dw-card-meta">
                     {p.bpm} bpm, {keyLabel(p.root, p.scale)}, {p.tracks.length} track{p.tracks.length === 1 ? "" : "s"}
                   </span>
-                  <span className="dw-card-date">Edited {ago(p.updatedAt)}</span>
+                  <span className="dw-card-date">
+                    Edited {ago(p.updatedAt)}
+                    {fileState(p, fileSaved[p.id]) === "changed" ? <em className="dw-card-stale" data-daw-stale> · changed since its file</em> : null}
+                  </span>
                 </button>
                 <button type="button" className="dw-card-more" onClick={() => setMenuId(p.id)} aria-label={`${p.name} options`}>
                   <Ellipsis size={18} />
@@ -453,12 +685,13 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
       <input
         ref={bundleRef}
         type="file"
-        accept=".zip,.json,application/zip,application/json"
+        accept={device.ios ? undefined : `.${PROJECT_FILE_EXT},.${BACKUP_FILE_EXT},.zip,.json,application/zip,application/json`}
         hidden
+        data-daw-open-file
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
-          if (file) void importBundle(file);
+          if (file) void openFile(file);
         }}
       />
 
@@ -474,14 +707,20 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
             duplicate(menuProject);
             setMenuId(null);
           }}
-          onBackup={() => {
-            void backup(menuProject);
+          saveLabel={device.ios ? "Save or share project file" : "Save project file"}
+          fileLine={`${fileSavedLine(menuProject, fileSaved[menuProject.id], Date.now())}${menuSize ? ` ${menuSize}` : ""}`}
+          onSaveFile={() => {
+            void saveFile(menuProject);
             setMenuId(null);
           }}
-          onShare={() => {
-            void shareProject(menuProject);
-            setMenuId(null);
-          }}
+          onShare={
+            device.share
+              ? () => {
+                  void shareProject(menuProject);
+                  setMenuId(null);
+                }
+              : null
+          }
           onRestore={(json) => {
             restoreSnapshot(menuProject, json);
             setMenuId(null);
@@ -515,7 +754,32 @@ function Thumb({ project }: { project: DawProject }) {
   );
 }
 
-function ProjectMenu({ project, onClose, onRename, onDuplicate, onBackup, onShare, onRestore, onDelete }: { project: DawProject; onClose: () => void; onRename: (name: string) => void; onDuplicate: () => void; onBackup: () => void; onShare: () => void; onRestore: (json: string) => void; onDelete: () => void }) {
+function ProjectMenu({
+  project,
+  onClose,
+  onRename,
+  onDuplicate,
+  saveLabel,
+  fileLine,
+  onSaveFile,
+  onShare,
+  onRestore,
+  onDelete,
+}: {
+  project: DawProject;
+  onClose: () => void;
+  onRename: (name: string) => void;
+  onDuplicate: () => void;
+  /** "Save project file", or "Save or share project file" where saving goes through the share sheet */
+  saveLabel: string;
+  /** When the song was last saved as a file, whether it changed since, and how big the file will be. */
+  fileLine: string;
+  onSaveFile: () => void;
+  /** null where sharing would be the same thing as saving, or the device cannot share such a file */
+  onShare: (() => void) | null;
+  onRestore: (json: string) => void;
+  onDelete: () => void;
+}) {
   const [name, setName] = useState(project.name);
   const [confirm, setConfirm] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -548,12 +812,17 @@ function ProjectMenu({ project, onClose, onRename, onDuplicate, onBackup, onShar
         <button type="button" onClick={onDuplicate}>
           <Copy size={17} /> Duplicate
         </button>
-        <button type="button" onClick={onShare}>
-          <Share2 size={17} /> Share project file
+        <button type="button" onClick={onSaveFile} data-daw-save-file>
+          <Package size={17} /> {saveLabel}
         </button>
-        <button type="button" onClick={onBackup}>
-          <Package size={17} /> Save a project bundle
-        </button>
+        <p className="dw-menu-hint" data-daw-file-line>
+          {fileLine}
+        </p>
+        {onShare ? (
+          <button type="button" onClick={onShare}>
+            <Share2 size={17} /> Share project file
+          </button>
+        ) : null}
         <button type="button" onClick={() => setShowHistory((v) => !v)} aria-expanded={showHistory}>
           <History size={17} /> History (last 10 saves)
         </button>

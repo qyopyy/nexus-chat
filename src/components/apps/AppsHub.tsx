@@ -161,6 +161,7 @@ type ToolId =
   | "pet"
   | "kreta"
   | "call"
+  | "studio999"
   | "bump"
   | "browser"
   | "linkbio"
@@ -438,6 +439,16 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#34d399,#059669 55%,#022c22)",
     emoji: "📞",
     Icon: Phone,
+  },
+  {
+    id: "studio999",
+    name: "999 Studio",
+    tag: "Record · beats · mix · project files",
+    desc: "A pocket music studio: record vocals, build drums and melodies, mix with effects and AutoPitch, and work on a song with a friend. A song saves as one .999studio file with every recording inside. Also its own iPhone app.",
+    bg: "linear-gradient(135deg,#8b5cf6,#2a1068 55%,#0b0422)",
+    emoji: "🎛️",
+    iconSrc: "/daw-icon.png",
+    Icon: Music2,
   },
   {
     id: "bump",
@@ -1272,6 +1283,20 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
         <h2 className="text-xl font-extrabold">Nexus Call</h2>
         <p className="max-w-sm text-sm text-sub">Call anyone on Nexus with voice or video, keep recents, and dial real phone numbers when the owner has switched that on.</p>
         <a href="/call/app" className="rounded-full bg-accent px-6 py-3 font-bold text-white">Open Nexus Call</a>
+        <button onClick={backToGrid} className="text-sm text-sub hover:text-txt">Back</button>
+      </div>
+    );
+  }
+  if (tool === "studio999") {
+    // 999 Studio is an app of its own at /daw/app (and an iPhone app): this card is the way in from the hub.
+    return (
+      <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 bg-[#070303] p-6 text-center" data-testid="studio999-card">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/daw-icon.png" alt="" width={80} height={80} className="size-20 rounded-3xl" />
+        <h2 className="text-xl font-extrabold">999 Studio</h2>
+        <p className="max-w-sm text-sm text-sub">Record vocals, build beats, mix with effects and AutoPitch, and work on a song together. Each song saves as one .999studio project file with every recording inside.</p>
+        <a href="/daw/app" className="rounded-full bg-accent px-6 py-3 font-bold text-white">Open 999 Studio</a>
+        <a href="/ipa#daw" className="text-sm font-semibold text-sub underline-offset-4 hover:text-txt hover:underline">Get the iPhone app (.ipa)</a>
         <button onClick={backToGrid} className="text-sm text-sub hover:text-txt">Back</button>
       </div>
     );

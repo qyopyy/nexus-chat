@@ -1,10 +1,19 @@
 name: iOS App Store apps (signed)
 
-# Signs Nexus / Wump / Browser / Link for Transporter + App Store Connect.
+# Signs Nexus / Wump / Browser / Link / 999 Studio for Transporter + App Store Connect.
 # Fixes Missing Provisioning Profile (90174) — Sideloadly IPAs have no embedded.mobileprovision.
 # Requires: APPLE_TEAM_ID, APPLE_CERTIFICATE_BASE64, APPLE_CERTIFICATE_PASSWORD,
 # and a per-app App Store profile secret (see mobile/APP_STORE_CI_SETUP.txt).
+#
+# 999 Studio (app key "daw") can also be started by a push: when
+# mobile-daw/APPSTORE_STAMP.txt changes on main, this workflow signs 999 Studio
+# and uploads it to App Store Connect (TestFlight). Nothing else starts on a push,
+# and every other app is still started by hand from the Actions tab.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "mobile-daw/APPSTORE_STAMP.txt"
   workflow_dispatch:
     inputs:
       app:
@@ -19,6 +28,7 @@ on:
           - camera
           - map
           - rider
+          - daw
         default: wump
       url:
         description: "Live site URL override (leave empty for production)"
@@ -36,7 +46,9 @@ jobs:
     runs-on: xcode-27
     env:
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APP_KEY: ${{ github.event.inputs.app }}
+      # A push (see "on:" above) has no inputs: it builds 999 Studio and uploads it.
+      APP_KEY: ${{ github.event.inputs.app || 'daw' }}
+      DO_UPLOAD: ${{ github.event.inputs.upload == 'true' || github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -132,6 +144,18 @@ jobs:
               echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_RIDER" >> "$GITHUB_OUTPUT"
               echo "env_url_key=RIDER_URL" >> "$GITHUB_OUTPUT"
               ;;
+            daw)
+              echo "dir=mobile-daw" >> "$GITHUB_OUTPUT"
+              echo "bundle=hu.qyopy.daw.B44X8B76QR" >> "$GITHUB_OUTPUT"
+              echo "display=999 Studio" >> "$GITHUB_OUTPUT"
+              echo "ipa=999Studio-AppStore.ipa" >> "$GITHUB_OUTPUT"
+              echo "tag_prefix=daw-appstore" >> "$GITHUB_OUTPUT"
+              echo "url=${{ github.event.inputs.url || vars.DAW_URL || 'https://nexusproject.cc/daw/app' }}" >> "$GITHUB_OUTPUT"
+              echo "profile_secret=APPLE_PROVISION_PROFILE_BASE64_DAW" >> "$GITHUB_OUTPUT"
+              echo "env_url_key=DAW_URL" >> "$GITHUB_OUTPUT"
+              # This app's icon is its own (mobile-daw/resources/icon-1024.png), not the Nexus one.
+              echo "icon=own" >> "$GITHUB_OUTPUT"
+              ;;
             *)
               echo "::error::Unknown app ${APP_KEY}"
               exit 1
@@ -148,6 +172,7 @@ jobs:
           PROFILE_CAMERA: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_CAMERA }}
           PROFILE_MAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_MAP }}
           PROFILE_RIDER: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_RIDER }}
+          PROFILE_DAW: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_DAW }}
         run: |
           set -euo pipefail
           missing=""
@@ -167,6 +192,7 @@ jobs:
             APPLE_PROVISION_PROFILE_BASE64_CAMERA) PROFILE="$PROFILE_CAMERA" ;;
             APPLE_PROVISION_PROFILE_BASE64_MAP) PROFILE="$PROFILE_MAP" ;;
             APPLE_PROVISION_PROFILE_BASE64_RIDER) PROFILE="$PROFILE_RIDER" ;;
+            APPLE_PROVISION_PROFILE_BASE64_DAW) PROFILE="$PROFILE_DAW" ;;
           esac
           if [ -z "$PROFILE" ]; then
             if [ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" ] && [ -n "${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}" ]; then
@@ -179,7 +205,7 @@ jobs:
               exit 1
             fi
           fi
-          if [ "${{ github.event.inputs.upload }}" = "true" ]; then
+          if [ "${DO_UPLOAD}" = "true" ]; then
             asc=""
             [ -z "${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}" ] && asc="$asc APP_STORE_CONNECT_API_KEY_ID"
             [ -z "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}" ] && asc="$asc APP_STORE_CONNECT_ISSUER_ID"
@@ -214,6 +240,7 @@ jobs:
           PROFILE_CAMERA: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_CAMERA }}
           PROFILE_MAP: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_MAP }}
           PROFILE_RIDER: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_RIDER }}
+          PROFILE_DAW: ${{ secrets.APPLE_PROVISION_PROFILE_BASE64_DAW }}
           BUNDLE_ID: ${{ steps.app.outputs.bundle }}
         run: |
           set -euo pipefail
@@ -226,6 +253,7 @@ jobs:
             APPLE_PROVISION_PROFILE_BASE64_CAMERA) PROFILE_B64="$PROFILE_CAMERA" ;;
             APPLE_PROVISION_PROFILE_BASE64_MAP) PROFILE_B64="$PROFILE_MAP" ;;
             APPLE_PROVISION_PROFILE_BASE64_RIDER) PROFILE_B64="$PROFILE_RIDER" ;;
+            APPLE_PROVISION_PROFILE_BASE64_DAW) PROFILE_B64="$PROFILE_DAW" ;;
           esac
           CERT_PATH="$RUNNER_TEMP/dist.p12"
           PROFILE_PATH="$RUNNER_TEMP/app.mobileprovision"
@@ -328,6 +356,7 @@ jobs:
           BUMP_URL: ${{ steps.app.outputs.url }}
           BROWSER_URL: ${{ steps.app.outputs.url }}
           LINKBIO_URL: ${{ steps.app.outputs.url }}
+          DAW_URL: ${{ steps.app.outputs.url }}
         run: |
           npx cap add ios
           npx cap sync ios
@@ -370,7 +399,14 @@ jobs:
           pb "Set :NSHumanReadableCopyright © 2026 qyopy"
           pb "Add :NSHumanReadableCopyright string © 2026 qyopy"
           ICONSET=ios/App/App/Assets.xcassets/AppIcon.appiconset
-          if [ -f "$GITHUB_WORKSPACE/mobile/scripts/prepare-app-icons.py" ]; then
+          if [ "${{ steps.app.outputs.icon }}" = "own" ]; then
+            # mobile/scripts/prepare-app-icons.py always reads the Nexus icon (it looks next to itself),
+            # so an app with its own icon builds the set from its own resources/icon-1024.png instead.
+            test -f resources/icon-1024.png
+            rm -f "$ICONSET"/*.png
+            python3 "$GITHUB_WORKSPACE/.github/scripts/prepare-app-icons-fallback.py"
+            test -f "$ICONSET/AppIcon-1024.png"
+          elif [ -f "$GITHUB_WORKSPACE/mobile/scripts/prepare-app-icons.py" ]; then
             python3 "$GITHUB_WORKSPACE/mobile/scripts/prepare-app-icons.py" "$ICONSET" || true
           fi
           if [ ! -f "$ICONSET/AppIcon-1024.png" ] && { [ -f resources/icon-1024.png ] || [ -f resources/icon-1024-opaque.png ]; }; then
@@ -474,7 +510,7 @@ jobs:
           path: ${{ steps.app.outputs.ipa }}
 
       - name: Upload to App Store Connect
-        if: ${{ github.event.inputs.upload == 'true' }}
+        if: ${{ env.DO_UPLOAD == 'true' }}
         env:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}

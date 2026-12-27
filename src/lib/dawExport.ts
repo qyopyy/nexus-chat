@@ -1,6 +1,7 @@
 // 999 Studio — export (2.0): mixdown encoding (WAV 16/24-bit, MP3), the
-// zip writer/reader behind stems, and project bundles (a zip of the
-// project + its recordings, for backup and moving between devices).
+// zip writer/reader behind stems, and the project bundles of before 1.109.0
+// (a zip of the project + its recordings). Bundles are still read, so old
+// backups open; the studio now writes project files (dawProjectFile.ts).
 // Nothing here touches the DOM, so the zip, bundle and naming code is unit
 // tested; rendering goes through DawEngine.render and handing the finished
 // file to the device goes through deliverFile in components/daw/dawUi.ts.
@@ -200,7 +201,7 @@ export async function unzip(data: Uint8Array): Promise<ZipEntry[]> {
 }
 
 // ---------------------------------------------------------------------------
-// Project bundles: project.json + clips/<id>
+// Project bundles (written until 1.108.0, still read): project.json + clips/<id>
 
 export const BUNDLE_EXT = "999studio.zip";
 

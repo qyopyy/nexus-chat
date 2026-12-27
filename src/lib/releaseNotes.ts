@@ -19,39 +19,39 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.108.0",
+  version: "1.109.0",
   items: [
     {
-      title: "Skypost: 29 new couriers 🐦",
-      body: "Pip has company: 29 more couriers to hire with stars, from Tuppence the wren to Cinder the firebird and Fold the paper crane. Each is its own bird, with its own shape, colours, beak and tail. Tap the courier on the title screen to see them all. Who runs is for show: everyone jumps and slides alike.",
+      title: "Cutroom: a new player 🎧",
+      body: "The player follows you through Cutroom: Next and Previous work from every screen, the bar can be dragged, and there is shuffle, repeat, a queue, Stop after this track and speed from 0.5× to 2×. A track picks up where you left it. Pin a note to a moment in a track and jump back to it later.",
     },
     {
-      title: "Music, NexusGram and Videos: a new look ✨",
-      body: "The three media tabs share one look: a near-black canvas with a slow aurora in each tab's own colours, glass panels, and light where you tap. In Music, Listen, Radio and Cutroom are now a row to swipe through. On iPhone the empty band under the countdown is gone, in every hub.",
+      title: "999 Studio: a whole song in one file 📦",
+      body: "Save a song as a .999studio project file: the song and every recording in one file you can keep, send or move to another device. Open it with Open a project file, or drop it on your projects. Opening a file never replaces a song you already have.",
     },
     {
-      title: "Videos: carry on where you stopped ▶️",
-      body: "Videos remembers how far into a video you got and offers it again under Continue watching. New chips under the tabs change the order (newest, most viewed, longest, shortest), filter by length, switch between cards and a list, and pick a video for you with Surprise me.",
+      title: "999 Studio: back up every song",
+      body: "Back up all puts every song, recordings included, into one .999backup file; opening it brings them all back. A song's menu says when it was last saved as a file and how big the file will be, and a song that changed since is marked on its card.",
     },
     {
-      title: "999 Studio: ten new tools 🎹",
-      body: "In the piano roll's Tools row: Staccato, Mirror, Swell, Fade, Accent, Swing, 2× fast, ½ speed, + Octave and Shuffle. They act on the notes you have selected, or on every note. In the mixer, Hear all takes every solo and mute off, and Centre pans puts every track back in the middle.",
+      title: "999 Studio: a new icon, and a place in Apps ✨",
+      body: "999 Studio is a tile in Apps now, with its iPhone app in the downloads list. Its new icon, three nines over the studio's violet sky, is on the iPhone app, the browser tab and your Home Screen.",
     },
     {
-      title: "Music: find, pin and reopen tools",
-      body: "Type in Find a tool to filter the music tools. Tap a tool's star to keep it at the front. The last three tools you opened are a tap away under Recent.",
+      title: "Cutroom: your cuts, easier to run",
+      body: "Search titles and notes, filter by who can open a cut, sort seven ways, and switch between a list and a grid of covers. Totals show your cuts, tracks and listens, and which cuts nobody has heard yet. Rename, pin or delete a cut from its menu.",
     },
     {
-      title: "NexusGram: filter the feed",
-      body: "Chips under the stories narrow the feed to Photos, Videos or Words. Once you have scrolled well down, an arrow takes you back to the top.",
+      title: "Cutroom: tracks you can organise",
+      body: "Sort and search inside a cut, move tracks into folders, write a note on a track, and select several to move or delete together. Uploads show which file is going up, and one file failing no longer stops the rest.",
     },
     {
-      title: "Skypost: real shadows and a new boardwalk",
-      body: "The sun now casts real shadows across the deck, the Morning Isles boardwalk is built from boards of different lengths with inlaid lane edges, and the courier turns into a lane change and flattens on landing. Phones that fall behind drop the shadows by themselves.",
+      title: "Cutroom: share links with a name",
+      body: "Name a link after the person it is for, give it a password that is easy to read out, and choose when it stops working. Each link shows how often it was opened and listened to. Listens are grouped by day and can be downloaded as a spreadsheet.",
     },
     {
-      title: "The countdown is heard again 🎆",
-      body: "Tap the New Year countdown at the top and a firework goes up with a whistle, a thump and a crackle. It follows UI sounds in Settings, and on an iPhone the silent switch.",
+      title: "999 Studio: sort and find your songs",
+      body: "Sort your projects by last changed, name, age or tempo; the order is remembered on the device. With more than five songs a search box appears, and typing a tempo there finds the songs at that speed.",
     },
   ],
 };

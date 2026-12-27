@@ -5,8 +5,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Download, Drum, FileAudio, FileMusic, Guitar, Keyboard, Layers, LogOut, MicVocal, Music, Package, Palette, Piano, Send, Settings, Share2, Users, X } from "lucide-react";
-import { MAX_BARS, MIN_BARS, MIN_BPM, MAX_BPM, NOTE_NAMES, SCALES, SCALE_IDS, type ScaleId, clampBpm, contentEndStep, encodeWav, projectClipIds, stepsPerBar } from "@/lib/daw";
-import { type ExportFormat, type ExportRange, BUNDLE_EXT, FORMAT_INFO, buildBundle, encodeAudio, exportRange, safeFileName, zipStore } from "@/lib/dawExport";
+import { MAX_BARS, MIN_BARS, MIN_BPM, MAX_BPM, NOTE_NAMES, SCALES, SCALE_IDS, type ScaleId, clampBpm, contentEndStep, encodeWav, stepsPerBar } from "@/lib/daw";
+import { type ExportFormat, type ExportRange, FORMAT_INFO, encodeAudio, exportRange, safeFileName, zipStore } from "@/lib/dawExport";
+import { PROJECT_FILE_EXT, formatBytes, writeProjectFile } from "@/lib/dawProjectFile";
+import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import { MASTER_PRESETS, getMasterPreset, getPatch, kitName, patchName } from "@/lib/dawSounds";
 import { encodeMidi, midiTracks } from "@/lib/dawPro";
 import { getClipBlob } from "@/lib/dawStore";
@@ -370,15 +372,13 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
       await hand(new Blob([zipStore(files).buffer as ArrayBuffer], { type: "application/zip" }), `${base} stems.zip`, `Saved ${files.length} stems`);
     });
 
-  const bundle = () =>
+  /** The whole song with every recording in it, as one .999studio file (1.109.0). */
+  const projectFile = () =>
     run(async () => {
       setBusy("bundle");
-      const clips: { id: string; data: Uint8Array }[] = [];
-      for (const id of projectClipIds(project)) {
-        const blob = await getClipBlob(id);
-        if (blob) clips.push({ id, data: new Uint8Array(await blob.arrayBuffer()) });
-      }
-      await hand(new Blob([buildBundle(project, clips).buffer as ArrayBuffer], { type: "application/zip" }), `${base}.${BUNDLE_EXT}`, "Saved the project bundle");
+      const written = await writeProjectFile(project, { getClip: getClipBlob, appVersion: NEXUS_RELEASE.version });
+      const gone = written.manifest.missing.length;
+      await hand(written.blob, written.name, `Saved ${written.name} (${formatBytes(written.blob.size)})${gone ? `. ${gone} recording${gone === 1 ? " was" : "s were"} not on this device and ${gone === 1 ? "is" : "are"} not in it` : ""}`);
     });
 
   // A General MIDI program per instrument category, so the file opens with a fitting sound elsewhere.
@@ -503,11 +503,11 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
               <small>{midiCount === 0 ? "Needs an instrument or drum pattern: recordings are not MIDI." : "Notes and drums as a .mid for any other music app. Recordings and effects stay here."}</small>
             </span>
           </button>
-          <button type="button" className="dw-add" onClick={bundle} disabled={!!busy}>
+          <button type="button" className="dw-add" onClick={projectFile} disabled={!!busy} data-daw-export="project">
             <Package size={20} />
             <span>
-              <strong>Project bundle</strong>
-              <small>The whole project with its recordings in one file. Import it on any device to keep working.</small>
+              <strong>Project file (.{PROJECT_FILE_EXT})</strong>
+              <small>The whole song with every recording in one file. Open it in 999 Studio on any device to keep working.</small>
             </span>
           </button>
         </div>

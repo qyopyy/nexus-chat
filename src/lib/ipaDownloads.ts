@@ -21,6 +21,7 @@ export type IpaKind =
   | "map"
   | "call"
   | "kreta"
+  | "daw"
   | "appstore"
   | "wump-appstore"
   | "browser-appstore"
@@ -138,6 +139,14 @@ export const IPA_KIND_META: Record<
     assetHint: "NexusKreta.ipa",
     query: "KRÉTA iOS",
     bundleId: "hu.qyopy.kreta",
+  },
+  // 999 Studio: built by .github/workflows/daw-ipa.yml, which publishes daw-ios-<run> with NexusDaw.ipa.
+  daw: {
+    label: "999 Studio (Sideloadly)",
+    tagPrefix: "daw-ios-",
+    assetHint: "NexusDaw.ipa",
+    query: "999 Studio iOS",
+    bundleId: "hu.qyopy.daw.B44X8B76QR",
   },
 };
 

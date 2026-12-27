@@ -1,5 +1,61 @@
 # Changelog
 
+## December 27, 2026 — 999 Studio: project files, backups, a new icon and a signed iPhone build; Cutroom rebuilt (1.109.0)
+
+Six requests in one release. 999 Studio gets its own project file, a backup of every song, a tile in Apps, a new icon and a place in the signed App Store workflow. Cutroom gets a new player and 152 listed changes. No migration, no server change. One thing starts on merge that did not before: the signed build of 999 Studio, which uploads to App Store Connect (see "The signed iPhone build").
+
+### 999 Studio: the project file
+
+Requested by Martin: "make a good project file format for 999 studio to save project files easily but with all the files contained ... like fl studio has flp".
+
+- **`.999studio`.** One file holds the song and every recording. It is a plain zip with nothing compressed: `mimetype` first (`application/vnd.nexus.999studio+zip`), then `manifest.json`, `project.json` and `audio/<id>.<ext>`. The reader checks every entry's CRC and reads the picked file in slices. The format is written down in `docs/999studio-project-file.md`; the code is `src/lib/dawProjectFile.ts`.
+- **Save and open.** A project's menu has Save or share project file; inside a song it is under Export. Open a project file takes a `.999studio`, and still takes the project bundles (`.zip`) and `.json` exports written until 1.108.0. A file can be dropped on the projects screen, and the installed web app opens one from the computer's file manager. Opening a file brings the song in as a new one: nothing already on the device is replaced, and a recording the device already has is not stored twice.
+
+### 999 Studio: backups, sorting, and knowing which songs have a file
+
+Requested by Martin: "add more intense updates for 999 studio".
+
+- **Back up all** writes one `.999backup`: a plain zip of whole `.999studio` files under `songs/`, with a `backup.json` that lists them. Any zip tool can take one song out, and that file opens by itself. Opening a backup brings every song in; a song that cannot be opened is named and does not hold up the others.
+- **Export all is gone.** It wrote a `.json` without recordings, and Back up all replaces it. Those `.json` files still open.
+- **Sort** the projects by Last changed, Name A–Z, Oldest first or Tempo; the search box (shown above five songs) also finds a song by its tempo. The order is remembered on the device.
+- **A song's menu** says when it was last saved as a file, whether it changed since, and how big its project file will be. A song that changed since its file carries a mark on its card. A file sent through the share sheet does not count as saved, since it may have gone to someone else.
+
+### 999 Studio in Apps, and a new icon
+
+Requested by Martin: "Add 999 studio also into Nexus under apps with the same as the ipa on GitHub" and "make a better ipa icon for 999 studio".
+
+- **Apps.** 999 Studio is a tile in the Apps hub; its card opens the studio or the iPhone app's download. The iPhone app is in the downloads lists (the hub and `/ipa`), read from the `daw-ios-<run>` releases.
+- **The icon** is an original drawing: three nines built from a ring and a swept tail, over the studio's violet sky, underlined by one track of regions in the studio's track colours. `mobile-daw/scripts/make-icon.py` draws it. The 1024 px file is RGB with no alpha. The web studio used the Nexus icon for its tab, for Add to Home Screen and for the installed app; it now has its own for all three, with a maskable version that keeps the nines inside a round mask.
+- **The shell** opens on the studio's night-sky colour instead of the old dark red, and its no-connection page uses the same colours.
+
+### The signed iPhone build
+
+Requested by Martin: "make it app store signed and also add it to TestFlight" and "upload the build for 999 studio".
+
+- **Apple side, done with Martin signed in:** the App ID `hu.qyopy.daw.B44X8B76QR` is registered, and the app "999 Studio" exists in App Store Connect (iOS, version 1.0, Prepare for Submission).
+- **`ipa-appstore-apps.yml`** has a `daw` entry. It builds the icon set from the app's own `resources/icon-1024.png` and uses the app's own `mobile-daw/scripts/patch-ios-info-plist.py`. That script sets the microphone purpose string, a camera purpose string for the system file menu's Take Photo or Video (iOS closes an app that reaches the camera without one), the dark interface and `ITSAppUsesNonExemptEncryption = false`. `daw-ipa.yml` (the unsigned build) calls the same script.
+- **It starts on merge.** The workflow now also runs when `mobile-daw/APPSTORE_STAMP.txt` changes on main: it signs 999 Studio, uploads it to App Store Connect and publishes `daw-appstore-<run>`. Every other app in that workflow is still started by hand. To get another TestFlight build later, change the first line of that file.
+- **Found, not changed:** for the other apps in that workflow the icon step always uses the Nexus icon, because `mobile/scripts/prepare-app-icons.py` looks next to itself. Wump and Nexus Browser show the Nexus icon in App Store Connect for that reason.
+- **Not done:** nothing is entered in App Store Connect yet for the description, age rating, App Privacy, price or screenshots. A draft of the text is in `mobile-daw/APP_STORE_LISTING.md`. Opening a `.999studio` file from the Files app straight into the iPhone app is not built; inside the app, Open a project file works through the file picker.
+
+### Cutroom
+
+Requested by Martin: "Update cutroom nexus app and make it 100 times better and add better buttons and features and add 100 updates minimum".
+
+- **152 changes**, each one something a person can see or do, numbered in `docs/cutroom-1.109.md`. No database change.
+- **The player** stays for the whole visit and carries its own queue: drag to seek, shuffle, repeat, speed, a queue to jump around in, Stop after this track, loop between two points, notes pinned to a moment, resume, lock-screen controls, and a new link fetched when a track's link has run out.
+- **Your cuts:** search, filters by who can open a cut, seven sort orders, list or grid, totals, pins, and a menu on each cut.
+- **One cut:** tabs for Tracks, Share links and Listens; folders, track notes, reordering that writes only what moved, version history, several tracks selected at once, and uploads that carry on past a file that fails.
+- **Share links:** a name, a password shown once, an end date, and opens and listens per link. **Listens:** by day, by track, as a spreadsheet.
+- **One set of buttons and sheets** for every screen (`CutUi.tsx`), with 44-point targets on phones. The browser's own confirm and prompt boxes are gone from Cutroom.
+- **The guide's Cutroom entry** described a video clip editor. It now describes Cutroom.
+
+### Checked, and not
+
+- Unit tests: 14 for Cutroom's logic, 19 for the project file and backup, 5 for sorting and file memory; the whole suite and the typecheck are run before the pull request.
+- Real browser, desktop and iPhone size, against a stand-in for the cloud: Cutroom 182 checks, the project file 55, backups and sorting 25, the Apps tile and downloads 11. No browser confirm or prompt box appeared and no page error was logged.
+- Not checked: a real iPhone, production data, and the two iPhone builds, which only run on GitHub. The pull request runs the unsigned build once before merge; the signed build runs for the first time after it.
+
 ## December 27, 2026 — Skypost: 29 couriers and real shadows; Music, NexusGram and Videos in a new look; 20 features (1.108.0)
 
 Three requests in one release. Skypost gets 29 more couriers to hire, the sun's real shadows and a rebuilt boardwalk. Music, NexusGram and Videos share one new look, and the empty band under the countdown on iPhone is gone. Ten features for those three tabs, ten for 999 Studio, and the countdown button is heard again. No migration, no server change, nothing new to configure.
