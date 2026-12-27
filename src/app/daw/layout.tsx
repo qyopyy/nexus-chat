@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   description: "999 Studio — record, make beats and mix in the browser or on your iPhone, signed in with your Nexus account.",
   manifest: "/daw.webmanifest",
   appleWebApp: { capable: true, title: "999 Studio", statusBarStyle: "black-translucent" },
+  // The studio's own icon (1.109.0): the tab, and the Home Screen when it is added from Safari.
+  icons: { icon: "/daw-icon-192.png", apple: "/daw-apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = { themeColor: "#07040f" };
