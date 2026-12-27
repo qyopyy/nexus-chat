@@ -1,0 +1,20 @@
+Skypost — signed/App Store build notes
+======================================
+
+The unsigned IPA (skypost-ipa.yml) publishes skypost-ios-<run> releases with
+Skypost.ipa (bundle hu.qyopy.skypost.B44X8B76QR) for Sideloadly / AltStore.
+Its first run needs /skypost/app live on nexusproject.cc: the shell loads
+the game from there.
+
+For a SIGNED App Store / TestFlight build of Skypost, Martin needs to:
+1. Register the bundle id hu.qyopy.skypost.B44X8B76QR in the Apple Developer
+   portal and create the "Skypost" app in App Store Connect.
+2. Generate an App Store provisioning profile for that bundle id against the
+   distribution certificate, base64 it, and save it as the GitHub secret
+   APPLE_PROVISION_PROFILE_BASE64_SKYPOST.
+3. Add a `skypost` entry to .github/workflows/ipa-appstore-apps.yml (dispatch
+   option + `skypost)` case branch pointing at mobile-skypost/ + the
+   PROFILE_SKYPOST check line), mirroring the existing per-app entries.
+
+The game asks for no permissions (no microphone, camera, location or
+tracking) and needs no account. It is portrait on iPhone.
