@@ -17,11 +17,12 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
   BIOMES, BIOME_LEN, BOARD_SKINS, GRACE, GRAVITY, HOUSES, KITE_Y, LANE_SPEED, LANE_W, MAGNET_REACH, OUTFITS, POWER_SECONDS, START_BUBBLE, START_KITE, TILE,
-  type Action, type Chunk, type Course, type Gap, type Gate, type HouseId, type Obstacle, type OutfitId, type Pickup, type Pip, type PowerKind, type RunCount, type Save, type Skin, type SkinId, type Star, type Tally, type UpgradeKind,
-  act, addGate, addMetres, addStars, biomeAt, breakBoard, hits, makeCourse, mixColor, newPip, newRunCount, newTally, obstacleAt, overGap, perksOf, rideBoard, speedAt, startMult, stepPip, takes, upgradeSeconds,
+  type Action, type Chunk, type Course, type CourierId, type Gap, type Gate, type HouseId, type Obstacle, type OutfitId, type Pickup, type Pip, type PowerKind, type RunCount, type Save, type Skin, type SkinId, type Star, type Tally, type UpgradeKind,
+  act, addGate, addMetres, addStars, biomeAt, breakBoard, hits, makeCourse, mixColor, newPip, newRunCount, newTally, obstacleAt, overGap, perksOf, rideBoard, seeded, speedAt, startMult, stepPip, takes, upgradeSeconds,
 } from "@/lib/skypost";
 import { SkyAudio } from "./audio";
-import { type PipMode, type PipRig, makePip } from "./pip";
+import { LOOKS } from "./cast";
+import { type PipMode, type PipRig, makeCourier } from "./pip";
 
 export interface Hud {
   score: number;
@@ -52,9 +53,11 @@ export interface Hooks {
 
 const STEP = 1 / 120;
 /** Pip is drawn a third larger than the box that decides a knock: a near miss looks like one. */
-const PIP_SCALE = 1.32;
+const PIP_SCALE = 1.42;
 /** On the title screen Pip looks back over his shoulder at the player. */
 const MENU_TURN = -2.25;
+/** Half the side of the square of ground the sun's shadows are worked out for, in metres. */
+const SHADE = 24;
 const VIEW = 150; // metres of course drawn ahead
 const TILES = Math.ceil((VIEW + 14) / TILE);
 
@@ -108,11 +111,19 @@ function build(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 function tileShape(): THREE.BufferGeometry {
   const wood = [0xcf9a62, 0xc28b55, 0xd6a36b, 0xc79159];
   const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 4; i++) parts.push(part(box(6.9, 0.14, 0.46), wood[i], 0, -0.07, -0.75 + i * 0.5));
+  // four rows of boards; each row is cut in different places, so the joints never line up
+  const cuts = [[-3.45, -1.3, 1.9, 3.45], [-3.45, -2.2, 0.4, 3.45], [-3.45, -0.6, 2.5, 3.45], [-3.45, -1.9, 1.1, 3.45]];
+  for (let i = 0; i < 4; i++)
+    for (let k = 0; k < 3; k++) {
+      const a = cuts[i][k];
+      const b = cuts[i][k + 1];
+      parts.push(part(box(b - a - 0.012, 0.14, 0.46), wood[(i + k * 3) % 4], (a + b) / 2, -0.07 - ((i + k) % 2) * 0.006, -0.75 + i * 0.5));
+    }
   for (const s of [-1, 1]) {
     parts.push(part(box(0.2, 0.22, 2), 0x8f5f38, 3.5 * s, -0.06, 0)); // the edge beam
     parts.push(part(box(0.22, 0.18, 2), 0x73492b, 1.7 * s, -0.22, 0)); // a joist underneath
-    parts.push(part(box(0.07, 0.014, 0.9), 0xf6e8cc, 1.1 * s, 0.008, 0)); // the painted lane mark
+    parts.push(part(box(0.075, 0.016, 2), 0x8a5a36, 1.1 * s, 0.006, 0)); // the lane edge: a strip of dark wood let into the boards
+    parts.push(part(box(0.045, 0.02, 0.045), 0xe9c46a, 1.1 * s, 0.008, -0.5), part(box(0.045, 0.02, 0.045), 0xe9c46a, 1.1 * s, 0.008, 0.5)); // brass studs along it
     parts.push(part(box(0.1, 0.92, 0.1), 0x73492b, 3.5 * s, 0.46, -0.9)); // rail post
     parts.push(part(box(0.05, 0.05, 2), 0xefe3c8, 3.5 * s, 0.84, 0)); // rope
   }
@@ -332,6 +343,12 @@ class Flock {
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
     if (tinted) this.mesh.setColorAt(0, C3.set(0xffffff));
+  }
+  /** Have these stand in the sun: they throw shadows, and shadows fall on them. */
+  solid(): this {
+    this.mesh.castShadow = true;
+    this.mesh.receiveShadow = true;
+    return this;
   }
   begin(): void {
     this.n = 0;
@@ -559,6 +576,8 @@ export class SkypostGame {
   private starId = 1e6;
 
   private rig: PipRig;
+  private courier: CourierId = "pip";
+  private outfit: { cap: number; scarf: number; bag: number } = OUTFITS[0];
   private decks: Flock[];
   private nightGlow: Flock;
   private arches: THREE.Mesh[] = [];
@@ -607,11 +626,28 @@ export class SkypostGame {
   constructor(
     private canvas: HTMLCanvasElement,
     private hooks: Hooks,
+    /** For browser checks only: place the clouds, islands and balloons from this seed, so that two pictures of the same moment show the same surroundings. Left out, they are placed by chance, as in play. */
+    scenerySeed?: number,
   ) {
+    if (scenerySeed !== undefined) this.rnd = seeded(scenerySeed);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", alpha: false, stencil: false });
     this.scene.fog = this.fog;
     this.sun.position.set(-0.5, 1, 0.4);
-    this.scene.add(this.hemi, this.sun);
+    // the sun casts real shadows over the stretch of deck in view: the rails, the posts, whatever stands in the way, and the courier
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const reach = this.sun.shadow.camera;
+    reach.left = -SHADE;
+    reach.right = SHADE;
+    reach.top = SHADE;
+    reach.bottom = -SHADE;
+    reach.near = 1;
+    reach.far = 120;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.035;
+    this.scene.add(this.hemi, this.sun, this.sun.target);
 
     // the sky: a dome that travels with the camera
     this.skyU = { uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(-0.32, 0.36, -0.88).normalize() }, uNight: { value: 0 }, uTime: { value: 0 } };
@@ -663,7 +699,9 @@ export class SkypostGame {
 
     // Post Town: Pip's home island by the start of the boardwalk, with a plot for each house
     const townMat = painted();
-    this.town.add(new THREE.Mesh(homeIslandShape(), townMat));
+    const homeIsland = new THREE.Mesh(homeIslandShape(), townMat);
+    homeIsland.receiveShadow = true;
+    this.town.add(homeIsland);
     const plotGeo = plotShape();
     for (const h of HOUSES) {
       const [x, z, turn] = PLOTS[h.id];
@@ -684,7 +722,7 @@ export class SkypostGame {
 
     // the course
     const deckMat = painted();
-    this.decks = [0, 1, 2].map((place) => new Flock(deckShape(place), deckMat, TILES));
+    this.decks = [0, 1, 2].map((place) => new Flock(deckShape(place), deckMat, TILES).solid());
     this.nightGlow = new Flock(nightGlowShape(), curved(new THREE.MeshBasicMaterial({ vertexColors: true })), TILES);
     for (const place of [0, 1, 2]) {
       const arch = new THREE.Mesh(archShape(place), deckMat);
@@ -701,17 +739,20 @@ export class SkypostGame {
     this.starFlock = new Flock(starShape(), lambert({ color: 0xffd23a, emissive: 0xc27a00, emissiveIntensity: 0.9 }), 220);
     const lip = [part(box(6.7, 0.05, 0.34), 0x2e3443, 0, 0.115, 0)];
     for (let i = 0; i < 11; i++) lip.push(part(box(0.34, 0.056, 0.345), 0xffc93a, -3.05 + i * 0.61, 0.115, 0));
-    this.lips = new Flock(build(lip), painted(), 12);
+    this.lips = new Flock(build(lip), painted(), 12).solid();
+    this.lamps.solid();
+    this.starFlock.mesh.castShadow = true;
     this.shadows = new Flock(new THREE.CircleGeometry(0.5, 18).rotateX(-Math.PI / 2), curved(new THREE.MeshBasicMaterial({ color: 0x1a1430, transparent: true, opacity: 0.24, depthWrite: false })), 96);
     this.shadows.mesh.renderOrder = 1;
     this.sparkFlock = new Flock(new THREE.OctahedronGeometry(0.5, 0), curved(new THREE.MeshBasicMaterial({ color: 0xffffff })), 200, true);
     this.scene.add(this.decks[0].mesh, this.decks[1].mesh, this.decks[2].mesh, this.nightGlow.mesh, this.lamps.mesh, glass.mesh, this.lips.mesh, this.starFlock.mesh, this.shadows.mesh, this.sparkFlock.mesh);
-    for (const f of Object.values(this.shapes)) this.scene.add(f.mesh);
+    for (const f of Object.values(this.shapes)) this.scene.add(f.solid().mesh);
 
     const gateGeo = gateShape();
     const gateMat = painted();
     for (let i = 0; i < 2; i++) {
       const g = new THREE.Mesh(gateGeo, gateMat);
+      g.castShadow = true;
       g.frustumCulled = false;
       g.visible = false;
       this.gateMeshes.push(g);
@@ -755,8 +796,9 @@ export class SkypostGame {
     }
 
     // Pip, and what the power-ups put round Pip
-    this.rig = makePip(curved);
+    this.rig = makeCourier(curved, LOOKS.pip);
     this.rig.group.scale.setScalar(PIP_SCALE);
+    this.sunlit(this.rig.group);
     this.scene.add(this.rig.group);
     this.bubble = new THREE.Mesh(new THREE.SphereGeometry(0.86, 22, 16), curved(new THREE.MeshBasicMaterial({ color: 0x8fdcff, transparent: true, opacity: 0.26, depthWrite: false })));
     this.bubble.visible = false;
@@ -773,6 +815,7 @@ export class SkypostGame {
     const boardMat = painted();
     for (const skin of BOARD_SKINS) {
       const m = new THREE.Mesh(boardShape(skin), boardMat);
+      m.castShadow = true;
       m.visible = skin.id === this.skin.id;
       this.boardMeshes.set(skin.id, m);
       this.boardRig.add(m);
@@ -921,9 +964,34 @@ export class SkypostGame {
   /** Pip's outfit and the board's design, as picked in the shop: shown on the title screen at once. */
   wear(outfit: OutfitId, skin: SkinId): void {
     const o = OUTFITS.find((x) => x.id === outfit) ?? OUTFITS[0];
+    this.outfit = o;
     this.rig.dress(o);
     this.skin = BOARD_SKINS.find((x) => x.id === skin) ?? BOARD_SKINS[0];
     for (const [id, m] of this.boardMeshes) m.visible = id === this.skin.id;
+  }
+
+  /** Everything in `root` throws a shadow. */
+  private sunlit(root: THREE.Object3D): void {
+    root.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.castShadow = true;
+    });
+  }
+
+  /** Put another courier on the round: a different bird in the same kit, under the same rules. */
+  setCourier(id: CourierId): void {
+    if (id === this.courier || !LOOKS[id]) return;
+    this.courier = id;
+    const old = this.rig;
+    const look = LOOKS[id];
+    this.rig = makeCourier(curved, look);
+    this.rig.group.scale.setScalar(PIP_SCALE * (look.size ?? 1));
+    this.rig.group.position.copy(old.group.position);
+    this.rig.group.rotation.copy(old.group.rotation);
+    this.rig.dress(this.outfit);
+    this.sunlit(this.rig.group);
+    this.scene.remove(old.group);
+    old.dispose();
+    this.scene.add(this.rig.group);
   }
 
   /** The houses bought in Post Town stand on the home island; the rest are pegged-out plots. */
@@ -1065,7 +1133,11 @@ export class SkypostGame {
     if (this.state !== "run") return;
     if (dt > 1 / 45) this.slowFrames++;
     else if (dt < 1 / 55) this.fastFrames++;
-    if (this.slowFrames > 40 && this.sharp > 0.6) {
+    if (this.slowFrames > 40 && this.sharp <= 0.88 && this.sun.castShadow) {
+      // a device that is still behind after one step down in sharpness gives up the sun's shadows next, and keeps the round blots
+      this.sun.castShadow = false;
+      this.slowFrames = this.fastFrames = 0;
+    } else if (this.slowFrames > 40 && this.sharp > 0.6) {
       this.sharp = Math.max(0.6, this.sharp - 0.12);
       this.slowFrames = this.fastFrames = 0;
       this.applySize();
@@ -1245,8 +1317,9 @@ export class SkypostGame {
     this.hemi.groundColor.set(mixColor(A.groundLight, B.groundLight, t));
     this.sun.color.set(mixColor(A.sun, B.sun, t));
     const night = A.night + (B.night - A.night) * t;
-    this.sun.intensity = 1.7 - night * 0.9;
-    this.hemi.intensity = 1.15 + night * 0.35;
+    // a strong sun over a quieter sky light, so that everything has a lit side and a shaded side
+    this.sun.intensity = 2.6 - night * 1.5;
+    this.hemi.intensity = 0.85 + night * 0.5;
     this.skyU.uNight.value = night;
     this.auroraU.uAmount.value = Math.max(0, night - 0.4) / 0.6;
     this.lampGlow.emissiveIntensity = 0.15 + night * 1.6;
@@ -1392,6 +1465,12 @@ export class SkypostGame {
     const lift = Math.max(0, p.y);
     if (!overGap(this.gaps, p.d) && !fallen) this.shadows.put(px, 0.016, z, 0, 0, 0, Math.max(0.4, 1.2 - lift * 0.2), 1, Math.max(0.4, 1.2 - lift * 0.2));
     this.shadows.end();
+    // the round blots are what a device gets that cannot afford the sun's shadows
+    this.shadows.mesh.visible = !this.sun.castShadow;
+    // the square of ground the sun's shadows cover moves down the course with the courier, two metres at a time so that the shadows hold still in between
+    const shadeZ = Math.round((z - (this.state === "menu" ? 0 : 13)) / 2) * 2;
+    this.sun.target.position.set(0, 0, shadeZ);
+    this.sun.position.set(-0.5 * 50, 50, shadeZ + 0.4 * 50);
 
     // stars: turning, bobbing; near Pip under the magnet they lean in
     this.starFlock.begin();
@@ -1518,8 +1597,8 @@ export class SkypostGame {
       [lx, ly, lz] = tall ? [-1.6, 1.5, z - 1.6] : [-1.2, 1.0, z - 1.6];
     } else {
       const lift = Math.min(Math.max(0, py), KITE_Y) * 0.42;
-      [tx, ty, tz] = [px * 0.6, (tall ? 4.4 : 3.4) + lift, z + (tall ? 6.4 : 6.6)];
-      [lx, ly, lz] = [px * 0.76, (tall ? 0.5 : 0.9) + lift * 0.8, z - 7];
+      [tx, ty, tz] = [px * 0.6, (tall ? 3.9 : 3.4) + lift, z + (tall ? 6.4 : 6.6)];
+      [lx, ly, lz] = [px * 0.76, (tall ? 0.95 : 0.9) + lift * 0.8, z - 7];
     }
     const follow = this.state === "menu" ? 2.2 : 9;
     this.camPos.x += (tx - this.camPos.x) * Math.min(1, dt * follow);
@@ -1532,6 +1611,8 @@ export class SkypostGame {
     const jolt = this.calm ? 0 : this.shake * this.shake * 0.5; // no camera shake where the device asks for less motion
     this.camera.position.set(this.camPos.x + (this.rnd() - 0.5) * jolt, this.camPos.y + (this.rnd() - 0.5) * jolt, this.camPos.z);
     this.camera.lookAt(this.camLook);
+    // the picture banks a little into a lane change
+    if (!this.calm && this.state === "run") this.camera.rotateZ(-this.lean * 0.022);
     this.sky.position.copy(this.camera.position);
     this.aurora.position.set(this.camera.position.x, 70, this.camera.position.z);
     this.sea.position.set(this.camera.position.x, -17, this.camera.position.z - 200);
