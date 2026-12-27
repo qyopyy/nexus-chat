@@ -6,12 +6,12 @@ import QRCode from "qrcode";
 import { supabase } from "@/lib/supabase";
 import { useApp, toast } from "@/store/app";
 import { roleRank } from "@/lib/theme";
-import { TF_APPS, betaUrl, inviteBioText, normalizeTf, shareInvite, type TfApp, type TfLink } from "@/lib/testflight";
+import { TF_APPS, betaUrl, inviteBioText, normalizeTf, shareInvite, testerBrief, type TfApp, type TfLink } from "@/lib/testflight";
 import { cn } from "@/lib/utils";
 
 /** QR + copy-ready bio text for one invite link (1.106.0). The QR
  *  encodes the real TestFlight URL, so a scan lands in TestFlight. */
-function InviteQr({ name, url }: { name: string; url: string }) {
+function InviteQr({ app, name, url }: { app: TfApp; name: string; url: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -19,6 +19,10 @@ function InviteQr({ name, url }: { name: string; url: string }) {
     void QRCode.toCanvas(canvas, url, { width: 168, margin: 2, color: { dark: "#0b0f1a", light: "#ffffff" }, errorCorrectionLevel: "M" }).catch(() => undefined);
   }, [url]);
   const bio = inviteBioText(name, url);
+  // "What to try in this build" (1.110.0): the current release's own
+  // highlights, so a tester knows what this build is about. Only the
+  // main Nexus app has a shell build label we can state honestly.
+  const brief = app === "nexus" ? testerBrief(name, "TestFlight build 17 · iOS 1.0 in App Store review") : null;
   return (
     <div className="mt-2.5 flex flex-wrap items-start gap-3 rounded-xl bg-black/25 p-3">
       <canvas ref={canvasRef} width={168} height={168} className="rounded-lg bg-white" role="img" aria-label={`QR code for the ${name} TestFlight invite`} />
@@ -32,6 +36,12 @@ function InviteQr({ name, url }: { name: string; url: string }) {
           <Copy className="size-3.5" /> Copy bio text
         </button>
         <p className="mt-2 text-[11px] text-white/45">Point a phone camera at the code to open the invite.</p>
+        {brief && (
+          <div className="mt-3 rounded-lg bg-white/[.06] p-2">
+            <div className="mb-1 text-[11px] font-bold text-white/80">What to try in this build</div>
+            <p className="text-[11px] leading-relaxed whitespace-pre-line text-white/70">{brief.lines.join("\n")}</p>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -154,7 +164,7 @@ export default function TestFlightInvites() {
                   </button>
                 )}
               </div>
-              {l && qrApp === a.id && <InviteQr name={a.name} url={l.url} />}
+              {l && qrApp === a.id && <InviteQr app={a.id} name={a.name} url={l.url} />}
               {admin && editing === a.id && (
                 <form
                   onSubmit={(e) => {

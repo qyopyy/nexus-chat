@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FIRST_STEPS, ringDash, tourState } from "./firstSteps.ts";
+import { DEMO_STEPS, FIRST_STEPS, demoTourState, parseVisited, ringDash, tourState } from "./firstSteps.ts";
 
 const none = { hasAvatar: false, joinedServer: false, sentMessage: false, hasFriend: false };
 
@@ -38,4 +38,19 @@ test("ring dash clamps to the circle", () => {
   assert.ok(Math.abs(empty.offset - empty.circumference) < 1e-9);
   assert.equal(ringDash(2).offset, 0);
   assert.equal(ringDash(-1).offset, ringDash(0).offset);
+});
+
+test("demo tour tracks visits honestly and completes when all are seen", () => {
+  const fresh = demoTourState([]);
+  assert.equal(fresh.done, 0);
+  assert.equal(fresh.current?.id, "chat");
+  const mid = demoTourState(["chat", "report"]);
+  assert.equal(mid.done, 2);
+  assert.equal(mid.current?.id, "call");
+  const full = demoTourState(DEMO_STEPS.map((s) => s.id));
+  assert.equal(full.complete, true);
+  assert.equal(full.current, null);
+  // Unknown ids in storage are dropped, never counted.
+  assert.deepEqual(parseVisited(["chat", "bogus", 42, null]), ["chat"]);
+  assert.deepEqual(parseVisited("junk"), []);
 });

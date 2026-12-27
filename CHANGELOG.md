@@ -1,5 +1,43 @@
 # Changelog
 
+## December 28, 2026 — Review-week hardening (1.110.0)
+
+Twenty changes that make Nexus quieter, cheaper to run and easier to review while the iOS app sits in App Store review. No migration, no new secrets, no schema change.
+
+### Translation stops hammering a down service
+
+- **Failure guard for /api/translate** (`src/lib/translateGuard.ts`): after 2 consecutive failures the client pauses translation fetches for a growing cooldown (5 → 15 → 30 min, persisted on-device); any success or a manual retry resets it. Wired into the dictionary fetch (`i18n/store.ts`), the extra-phrase flusher (`i18n/auto.ts` — the loop that re-POSTed untranslated strings on every render), and the Guide's answer translation (`GuideSheet.tsx`). Dec 27 saw 145× 503 and zero successful translate calls; the failure is now graceful and quiet. The missing `ANTHROPIC_API_KEY` itself remains Martin's to set.
+- **Language picker honesty**: while the guard is open the picker shows "Translation is unavailable right now — showing English" with the wait time and a **Retry translation** button.
+- **Nexus Write probe**: `GET /api/write` answers `{ ready }`; Write disables its AI tone/deep-review buttons up front with an explanation when the key is missing (on-device checker unaffected). Mirrors the existing speech-translate probe.
+
+### Quota-proofing ahead of the 2027-01-08 Supabase warning
+
+- **Huge-image shrink** (`src/lib/imageShrink.ts`): the >20 MB "large ready image" bypass in chat uploads now downscales to 2048 px WebP/JPEG when the result is smaller. HD originals (an explicit user setting) still upload untouched; GIFs never shrink; Drive keeps originals.
+- **Storage-image caching** (`public/sw.js`): stale-while-revalidate cache for public storage objects only (150-entry bound); signed URLs and API traffic are never cached.
+- **Message-cache cap** (`src/lib/messageCache.ts`): the per-conversation page cache keeps the 12 newest conversations instead of growing without bound.
+- **Storage summary on Nexus Health** (existing `admin_storage_overview`/`admin_storage_breakdown` RPCs): total stored, files, biggest buckets, members with files, quota deadline in view.
+
+### Calls
+
+- **Ephemeral TURN credentials** (`src/lib/turnCreds.ts`, `GET /api/turn-credentials`): coturn `use_auth_secret` minting (HMAC-SHA1, 1 h TTL) behind the server-only `TURN_SECRET`; until it's set the route answers `{ configured: false }` and `iceServers()` in call.ts/live.ts fall back to today's static config. No secret was invented or shipped.
+- **TURN config card** (`src/lib/turnHealth.ts`) on Nexus Health: state, risk and the four exact rotation steps.
+- **Call quality coach** (`src/lib/callCoach.ts`): sustained loss ≥8% or jitter ≥80 ms across 3 samples offers a one-tap low-bandwidth fix in the call chips — once per peer per call.
+
+### Admin & launch
+
+- **Upstreams card** on Nexus Health from `/api/admin/health`'s new presence-only `upstreams` block (anthropic/giphy/cobalt/resend/TURN — booleans, never values).
+- **Founder launch checklist** (`src/lib/launchChecklist.ts`) at the top of the Founder tab: App Store review (dated), TestFlight bridge, quota countdown, AI + cobalt keys, TURN rotation.
+- **Realtime channel audit**: all ~41 channel sites verified to clean up; the two session singletons + the fenced prototype are pinned by `realtimeChannels.test.mts`.
+- **Realtime Replay — parked**: decision + rationale dated into `docs/realtime-replay-readiness.md` and the module header (reconnect resync already covers missed messages; live RLS verification outstanding; PR #433 stays unmerged), plus a supabase-js ≥2.119.0 floor guard test.
+
+### Icons, spotlight, demo
+
+- **Controller glyph retired**: every reference to `/icon-512.png` and `/icon-192.png` (push, favicons, SEO, Drive manifest/layout, share pages, service worker) now points at `/icon-1024.png`, the Nexus "N" artwork; `iconRetire.test.mts` guards it. Per-app branded icons (Acetate/999/Skypost) untouched.
+- **Reviewer demo tour** (`DEMO_STEPS` in firstSteps.ts): the shared demo account gets a visit-tracked guided tour (chat, report & block, call, account deletion) instead of the new-user checklist.
+- **GRINCH spotlight week 2**: rotating copy/accent + karaoke clip prompt from day 7 (`spotlightVariant`).
+- **TestFlight brief**: the invite QR card lists the current release's highlights ("What to try in this build").
+- **What's New launch card**: Nexus-only, independently dismissible — "in review with Apple" + the TestFlight public link.
+
 ## December 27, 2026 — Nexus Snap: recordings are never deleted over a share link, and share links work again (1.109.1)
 
 A fix for a bug that lost recordings. Web only: no migration, no new iPhone build (the apps load the site).

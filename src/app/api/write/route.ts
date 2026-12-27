@@ -72,6 +72,16 @@ function extractJson(text: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * GET /api/write → { ready } (nightly 2026-12-28): says only whether the
+ * AI key is configured, mirroring /api/speech-translate's probe, so
+ * Nexus Write can label its AI modes honestly up front instead of
+ * letting each button discover the 503 on click.
+ */
+export async function GET() {
+  return Response.json({ ready: !!process.env.ANTHROPIC_API_KEY }, { headers: { "Cache-Control": "no-store" } });
+}
+
 export async function POST(req: NextRequest) {
   const limited = rateLimit(req, "write", 15, 60_000);
   if (limited) return limited;

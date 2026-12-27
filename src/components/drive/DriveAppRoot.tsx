@@ -147,7 +147,7 @@ export default function DriveAppRoot() {
     <div className="h-dvh bg-black p-4 text-white" aria-busy="true" aria-label="Opening Nexus Drive">
       <div className="mx-auto max-w-3xl space-y-3">
         <div className="flex items-center gap-3">
-          <img src="/icon-192.png" alt="" className="size-10 rounded-xl" />
+          <img src="/icon-1024.png" alt="" className="size-10 rounded-xl" />
           <div className="h-5 w-32 animate-pulse rounded-full bg-[#1c1c1e]" />
           <div className="ml-auto size-9 animate-pulse rounded-full bg-[#1c1c1e]" />
         </div>

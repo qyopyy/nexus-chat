@@ -27,6 +27,8 @@ import {
   currentVoiceFxLabel,
   cycleNoiseMode,
   flipCamera,
+  applyCoachHint,
+  dismissCoachHint,
   myCallRank,
   noiseModeLabel,
   playSound,
@@ -113,6 +115,7 @@ export function CallStatusChips() {
   const whisper = useCall((s) => !!s.settings.whisper);
   const model = useCall((s) => s.voiceModel);
   const micSilent = useCall((s) => s.micSilent);
+  const coachHint = useCall((s) => s.coachHint);
   const selfMuted = useCall((s) => s.muted);
   const myId = useApp((s) => s.userId);
   const myHand = useCall((s) => s.myHand);
@@ -198,6 +201,20 @@ export function CallStatusChips() {
           title="Your microphone is connected but Nexus hears (almost) nothing from it. Check the device itself, its hardware mute, or pick another input in Voice settings."
         >
           <MicOff className="size-3" /> Mic silent?
+        </span>
+      )}
+      {coachHint && (
+        <span
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#f0b232]/25 py-0.5 pr-1 pl-2 text-[10px] font-bold whitespace-nowrap text-[#f0b232]"
+          title={coachHint.message}
+        >
+          Connection struggling?
+          <button type="button" onClick={applyCoachHint} className="rounded-full bg-[#f0b232] px-1.5 py-px text-[10px] font-bold text-black hover:brightness-110">
+            Low-bandwidth mode
+          </button>
+          <button type="button" onClick={dismissCoachHint} aria-label="Dismiss connection tip" className="rounded-full px-1 text-[10px] hover:bg-white/10">
+            ✕
+          </button>
         </span>
       )}
       {recording && (

@@ -87,3 +87,18 @@ test("channel factory is never touched while the prototype is off", () => {
   assert.equal(ch, null);
   assert.equal(calls, 0);
 });
+
+test("supabase-js stays at or above the 2.119.0 persist floor (2026-12-28 guard)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const root = process.cwd();
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { dependencies?: Record<string, string> };
+  const spec = pkg.dependencies?.["@supabase/supabase-js"] ?? "";
+  const m = spec.match(/(\d+)\.(\d+)\.(\d+)/);
+  assert.ok(m, `unparseable supabase-js spec: ${spec}`);
+  const [maj, min] = [Number(m[1]), Number(m[2])];
+  assert.ok(maj > 2 || (maj === 2 && min >= 119), `supabase-js ${spec} is below the 2.119.0 Realtime Replay persist floor`);
+  // The prototype module stays fenced and unimported by the app.
+  const mod = readFileSync(join(root, "src/lib/realtimeReplay.ts"), "utf8");
+  assert.ok(mod.includes("REPLAY_PROTOTYPE_ENABLED = false"));
+});

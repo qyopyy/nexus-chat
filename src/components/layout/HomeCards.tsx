@@ -18,8 +18,9 @@ import {
   type ChecklistSignals,
 } from "@/lib/onboardingChecklist";
 import { EMPTY_FOLLOWS, latestFollowedPosts, loadFollows, subscribeFollows, type FollowedPost } from "@/lib/announceFollow";
-import { ringDash, tourState, type FirstStep } from "@/lib/firstSteps";
-import { SPOTLIGHT_RELEASE, spotlightCredit, spotlightDismissKey, spotlightVisible } from "@/lib/spotlight";
+import { DEMO_TOUR_KEY, demoTourState, parseVisited, ringDash, tourState, type DemoStep, type FirstStep } from "@/lib/firstSteps";
+import { SPOTLIGHT_RELEASE, spotlightCredit, spotlightDismissKey, spotlightVariant, spotlightVisible } from "@/lib/spotlight";
+import { useIsDemoAccount } from "@/lib/useDemoGate";
 import { cn } from "@/lib/utils";
 
 /** Where each tour step's button takes you (1.106.0). */
@@ -31,6 +32,7 @@ const STEP_TABS: Record<FirstStep["target"], "me" | "spaces" | "chats" | "friend
 };
 
 export function ChecklistCard() {
+  const isDemo = useIsDemoAccount();
   const me = useApp((s) => s.userId);
   const myProfile = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
   const spaceMembers = useApp((s) => s.spaceMembers);
@@ -59,6 +61,9 @@ export function ChecklistCard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me, gone, joinedServer, friendships.length, myProfile?.avatar_url]);
 
+  // The shared demo account gets the reviewer tour instead (1.110.0):
+  // a guided path to chat, report/block and account deletion.
+  if (isDemo && me) return <DemoTourCard />;
   if (!me || gone || !signals) return null;
   const progress = checklistProgress(signals);
 
@@ -159,6 +164,103 @@ export function ChecklistCard() {
   );
 }
 
+const DEMO_DISMISS_KEY = "nexus.demoTour.dismissed.v1";
+
+/**
+ * Reviewer tour card (1.110.0): shown only to the shared demo account
+ * (the one in the App Store review notes). Instead of the new-user
+ * checklist it walks the four things a reviewer verifies — chat,
+ * report & block, calls, and in-app account deletion. Progress is
+ * visit-tracked on this device and labelled as an exploration guide;
+ * nothing here pretends a step was "completed" server-side.
+ */
+function DemoTourCard() {
+  const [gone, setGone] = useState(() => {
+    try {
+      return localStorage.getItem(DEMO_DISMISS_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [visited, setVisited] = useState<string[]>(() => {
+    try {
+      return parseVisited(JSON.parse(localStorage.getItem(DEMO_TOUR_KEY) ?? "[]") as unknown);
+    } catch {
+      return [];
+    }
+  });
+  if (gone) return null;
+  const tour = demoTourState(visited);
+  const RING_R = 15.5;
+  const ring = ringDash(tour.fraction, RING_R);
+  const go = (step: DemoStep) => {
+    const next = [...new Set([...visited, step.id])];
+    setVisited(next);
+    try {
+      localStorage.setItem(DEMO_TOUR_KEY, JSON.stringify(next));
+    } catch {
+      /* private mode */
+    }
+    if (step.target === "settings") openModal("settings");
+    else useApp.setState({ mobileTab: STEP_TABS[step.target], hub: null });
+  };
+  return (
+    <div className="mx-2 mb-2 rounded-2xl bg-side px-3 py-2.5 ring-1 ring-white/[.06]">
+      <div className="mb-1.5 flex items-center gap-2.5">
+        <span className="relative grid size-9 shrink-0 place-items-center" aria-hidden="true">
+          <svg viewBox="0 0 36 36" className="size-9 -rotate-90">
+            <circle cx="18" cy="18" r={RING_R} fill="none" strokeWidth="3.5" className="stroke-white/10" />
+            <circle cx="18" cy="18" r={RING_R} fill="none" strokeWidth="3.5" strokeLinecap="round" className="stroke-accent transition-all" strokeDasharray={ring.circumference} strokeDashoffset={ring.offset} />
+          </svg>
+          <span className="absolute text-[10px] font-extrabold">
+            {tour.done}/{tour.total}
+          </span>
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] font-bold">Reviewer tour</div>
+          <div className="truncate text-[11px] text-sub">You’re on the shared demo account — here’s what to try.</div>
+        </div>
+        <button
+          className="rounded-md p-0.5 hover:bg-hover"
+          aria-label="Dismiss reviewer tour"
+          onClick={() => {
+            try {
+              localStorage.setItem(DEMO_DISMISS_KEY, "1");
+            } catch {
+              /* private mode */
+            }
+            setGone(true);
+          }}
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+      {tour.current ? (
+        <div className="mb-1.5 rounded-xl bg-accent/10 px-2.5 py-2 ring-1 ring-accent/25">
+          <div className="text-[13px] font-bold">{tour.current.title}</div>
+          <p className="mb-2 text-[12px] leading-snug text-sub">{tour.current.body}</p>
+          <button type="button" className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-bold text-white transition hover:brightness-110" onClick={() => go(tour.current!)}>
+            {tour.current.cta}
+          </button>
+        </div>
+      ) : (
+        <p className="mb-1.5 rounded-xl bg-accent/10 px-2.5 py-2 text-[12px] leading-snug ring-1 ring-accent/25">Tour complete — thanks for reviewing Nexus. Everything else in the app works the same on a personal account.</p>
+      )}
+      <ul className="space-y-0.5">
+        {tour.steps.map(({ step, done }) => {
+          if (tour.current?.id === step.id) return null;
+          return (
+            <li key={step.id} className={cn("flex items-center gap-2 rounded-lg px-1.5 py-1 text-[13px]", done && "opacity-55")}>
+              <span className={cn("grid size-4.5 shrink-0 place-items-center rounded-full border", done ? "border-transparent bg-ok text-white" : "border-white/25")}>{done && <Check className="size-3" strokeWidth={3.5} />}</span>
+              <span className={cn("min-w-0 flex-1 truncate", done && "line-through")}>{step.title}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 const WELCOME_SERVER_KEY = "nexus.welcomeServer.dismissed.v1";
 
 /**
@@ -243,16 +345,23 @@ export function SpotlightCard() {
   });
   const spot = SPOTLIGHT_RELEASE;
   if (!me || gone || !spotlightVisible(spot, null)) return null;
+  // Week rotation (1.110.0): week 1 is the launch push; week 2 swaps
+  // the copy and accent and adds the karaoke-clip prompt.
+  const variant = spotlightVariant(spot);
   return (
     <div className="mx-2 mb-2 overflow-hidden rounded-2xl bg-gradient-to-br from-[#14532d]/50 via-side to-side px-3 py-2.5 ring-1 ring-[#22c55e]/30">
       <div className="mb-1 flex items-start gap-2">
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#22c55e]/20 text-lg" aria-hidden="true">🎄</span>
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] font-extrabold tracking-widest text-[#4ade80] uppercase">New release · Spotlight</div>
+          <div className="text-[10px] font-extrabold tracking-widest uppercase" style={{ color: variant.accent }}>
+            {variant.kicker}
+          </div>
           <div className="truncate text-[14px] font-extrabold">
             {spot.title} <span className="font-semibold text-sub">— {spot.artists}</span>
           </div>
-          <p className="text-[12px] leading-snug text-sub">{spotlightCredit(spot)} · Fresh on Nexus — send it to someone who needs to hear it.</p>
+          <p className="text-[12px] leading-snug text-sub">
+            {spotlightCredit(spot)} · {variant.line}
+          </p>
         </div>
         <button
           className="rounded-md p-0.5 hover:bg-hover"
@@ -286,6 +395,15 @@ export function SpotlightCard() {
           Synced lyrics
         </button>
       </div>
+      {variant.clipPrompt && (
+        <button
+          type="button"
+          className="mt-2 w-full rounded-lg bg-white/[.06] px-3 py-1.5 text-[12px] font-bold ring-1 ring-white/10 transition hover:bg-white/[.1]"
+          onClick={() => window.dispatchEvent(new CustomEvent("nexus:global-search", { detail: { query: spot.geniusQuery } }))}
+        >
+          🎤 Week 2: clip your favourite 15 seconds — open the lyrics and tap Share clip
+        </button>
+      )}
     </div>
   );
 }

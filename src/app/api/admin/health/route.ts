@@ -81,6 +81,19 @@ export async function GET(req: Request) {
     };
   }
 
+  // Upstream configuration presence (nightly 2026-12-28): booleans
+  // only — which outside services this server is wired for. A key's
+  // value is never read into the response; presence is all the Admin
+  // health card and the founder launch checklist need.
+  const upstreams = {
+    anthropic: !!process.env.ANTHROPIC_API_KEY,
+    giphy: !!process.env.GIPHY_API_KEY,
+    cobalt: !!process.env.COBALT_API_URL,
+    resend: !!process.env.RESEND_API_KEY,
+    turnStatic: !!(process.env.NEXT_PUBLIC_TURN_URL && process.env.NEXT_PUBLIC_TURN_CREDENTIAL),
+    turnSecret: !!process.env.TURN_SECRET,
+  };
+
   return NextResponse.json(
     {
       ok: db !== "down",
@@ -90,6 +103,7 @@ export async function GET(req: Request) {
       serverLatencyMs: Date.now() - started,
       db,
       dbLatencyMs: domainMs,
+      upstreams,
       ...counts,
     },
     { headers: noStore },
