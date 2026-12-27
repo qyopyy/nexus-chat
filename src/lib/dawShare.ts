@@ -7,11 +7,17 @@
 // dawCollab.ts (merging, the live session) and dawPresets.ts (the preset
 // book and its sync plan) — and in the migration's row-level security;
 // this file only carries them over the wire.
+//
+// 1.105.0: six-digit join codes (they need 20270109000000_daw_join_codes;
+// dawCloud.codesStatus() says whether it is there) and the Nexus friends a
+// song can be opened to. What a code is and how its answers read is in
+// dawJoinCode.ts.
 
 import { errorText, isConfigured, supabase } from "@/lib/supabase";
 import { type DawProject, projectClipIds, sanitizeProject } from "@/lib/daw";
 import { type Beat, type CollabCloud } from "@/lib/dawCollab";
-import { sharingStatus, uploadClips } from "@/lib/dawCloud";
+import { codesStatus, sharingStatus, uploadClips } from "@/lib/dawCloud";
+import { type FriendshipRow, type JoinAnswer, type JoinCode, cleanCode, friendIds, isCode, readCode, readJoinAnswer } from "@/lib/dawJoinCode";
 import { type PresetBook, type SharedPreset, type UserPreset, bookPut, cleanBook, cleanPreset, newShareToken, planPresetSync } from "@/lib/dawPresets";
 import { getMeta, setMeta } from "@/lib/dawStore";
 
@@ -58,6 +64,24 @@ async function usersById(ids: readonly string[]): Promise<Map<string, NexusUser>
   const { data, error } = await supabase.from("profiles").select("id,username,display_name").in("id", [...ids]);
   if (error) fail(error, "Couldn't load names.");
   return new Map(((data ?? []) as ProfileRow[]).map((r) => [r.id, toUser(r)]));
+}
+
+/**
+ * The signed-in person's Nexus friends (accepted friendships, the same ones
+ * Nexus Chat shows), by name. The filter on my own id is here on purpose:
+ * the answer must not depend on how wide the table's read rule is.
+ */
+export async function myFriends(userId: string): Promise<NexusUser[]> {
+  const { data, error } = await supabase
+    .from("friendships")
+    .select("requester_id,addressee_id,status")
+    .eq("status", "accepted")
+    .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`)
+    .limit(500);
+  if (error) fail(error, "Couldn't load your Nexus friends.");
+  const ids = friendIds((data ?? []) as FriendshipRow[], userId);
+  const names = await usersById(ids);
+  return ids.map((id) => names.get(id)).filter((u): u is NexusUser => !!u);
 }
 
 /** The signed-in person's own name as others will see it in a shared song. */
@@ -160,9 +184,19 @@ export interface ShareInfo {
   members: NexusUser[];
   /** the join link in force — only the owner gets to see it */
   invite: Invite | null;
+  /** the six-digit join code in force — the owner's alone too; null as well where codes are not set up */
+  code: JoinCode | null;
 }
 
-/** Who is on a song, and (for its owner) the invite link. */
+/** The join code of one of my songs that is in force right now. Null when there is none, or codes are not set up here. */
+export async function joinCode(ownerId: string, projectId: string): Promise<JoinCode | null> {
+  if ((await codesStatus()) !== "on") return null;
+  const { data, error } = await supabase.from("daw_join_codes").select("code, expires_at").eq("owner_id", ownerId).eq("project_id", projectId).limit(1);
+  if (error) fail(error, "Couldn't load the join code.");
+  return readCode(((data ?? []) as unknown[])[0], Date.now());
+}
+
+/** Who is on a song, and (for its owner) the invite link and the join code. */
 export async function shareInfo(ownerId: string, projectId: string, asOwner: boolean): Promise<ShareInfo> {
   const { data, error } = await supabase.from("daw_project_members").select("user_id").eq("owner_id", ownerId).eq("project_id", projectId);
   if (error) fail(error, "Couldn't load who is on this song.");
@@ -183,14 +217,16 @@ export async function shareInfo(ownerId: string, projectId: string, asOwner: boo
     const row = ((res.data ?? []) as { token: string; expires_at: string }[])[0];
     if (row) invite = { token: row.token, expiresAt: Date.parse(row.expires_at) || 0 };
   }
-  return { members, invite };
+  // the code is an extra: if it cannot be read, the rest of the sheet still stands
+  const code = asOwner ? await joinCode(ownerId, projectId).catch(() => null) : null;
+  return { members, invite, code };
 }
 
-/** Is anyone else on this song, or could someone join by link? (Decides whether its owner needs a live session.) */
+/** Is anyone else on this song, or could someone join by link or code? (Decides whether its owner needs a live session.) */
 export async function isShared(ownerId: string, projectId: string): Promise<boolean> {
   if ((await sharingStatus()) !== "on") return false;
   const info = await shareInfo(ownerId, projectId, true);
-  return info.members.length > 0 || info.invite !== null;
+  return info.members.length > 0 || info.invite !== null || info.code !== null;
 }
 
 export async function addMember(ownerId: string, projectId: string, userId: string): Promise<void> {
@@ -226,6 +262,35 @@ export async function joinProject(token: string): Promise<{ ownerId: string; pro
   const row = ((data ?? []) as { owner_id: string; project_id: string }[])[0];
   if (error || !row) return fail(error, "This invite link has expired or was removed.");
   return { ownerId: row.owner_id, projectId: row.project_id };
+}
+
+/** Make the six-digit join code of one of my songs. Asking again replaces the one in force. */
+export async function createJoinCode(projectId: string): Promise<JoinCode> {
+  const { data, error } = await supabase.rpc("daw_create_join_code", { p_project: projectId });
+  const made = error ? null : readCode(((data ?? []) as unknown[])[0], Date.now());
+  if (!made) return fail(error, "Couldn't make a join code.");
+  return made;
+}
+
+/** Switch a song's join code off. People who already joined stay on the song. */
+export async function revokeJoinCode(ownerId: string, projectId: string): Promise<void> {
+  if ((await codesStatus()) !== "on") return;
+  const { error } = await supabase.from("daw_join_codes").delete().eq("owner_id", ownerId).eq("project_id", projectId);
+  if (error) fail(error, "Couldn't switch the code off.");
+}
+
+/**
+ * Use a join code. The answer is a status, not an exception: "wrong", "wait"
+ * and "gone" are things to tell the person (dawJoinCode.joinProblem). Only a
+ * call that never reached the database throws.
+ */
+export async function joinByCode(code: string): Promise<JoinAnswer> {
+  const digits = cleanCode(code);
+  // not six digits: nothing to ask the database
+  if (!isCode(digits)) return { status: "wrong", ownerId: "", projectId: "" };
+  const { data, error } = await supabase.rpc("daw_join_by_code", { p_code: digits });
+  if (error) fail(error, "That code couldn't be checked. Try again in a moment.");
+  return readJoinAnswer(data);
 }
 
 // ---------------------------------------------------------------------------

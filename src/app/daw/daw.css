@@ -40,7 +40,15 @@
   --c: var(--bone);
   background: var(--ink);
   color: var(--bone);
-  min-height: 100dvh;
+  /* The studio is its own screen: it fills the window whatever the page around it does, and scrolls by
+     itself. The Nexus <body> pads itself for the iPhone's notch and does not scroll on app screens;
+     laid out inside that, the studio sat one notch too low with its transport cut off at the bottom,
+     and the projects screen could not be scrolled by finger (1.105.0). Positioned without a z-index,
+     so it makes no layer of its own: sheets and the studio keep their place among Nexus-wide layers. */
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   font-family: var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
   font-size: 14px;
   line-height: 1.4;
@@ -192,7 +200,10 @@ select.dw-input, .dw-corner-grid select {
 .dw-empty .dw-dim { max-width: 42ch; margin-bottom: 6px; }
 
 /* --- Sign-in + splash ---------------------------------------------------- */
-.dw-signin, .dw-splash { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.dw-signin, .dw-splash {
+  min-height: 100%; display: grid; place-items: center;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
 .dw-splash { align-content: center; gap: 12px; text-align: center; }
 .dw-signin-card { width: min(400px, 100%); display: flex; flex-direction: column; gap: 16px; }
 .dw-signin .dw-logo-999, .dw-splash .dw-logo-999 { font-size: 56px; }
@@ -202,7 +213,7 @@ select.dw-input, .dw-corner-grid select {
 
 /* --- Home ---------------------------------------------------------------- */
 .dw-home {
-  max-width: 1080px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; gap: 28px;
+  max-width: 1080px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; gap: 28px;
   padding: calc(14px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
 }
 .dw-home-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -254,7 +265,7 @@ select.dw-input, .dw-corner-grid select {
 
 /* --- Studio frame -------------------------------------------------------- */
 .dw-studio {
-  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; height: 100dvh; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; height: 100%; overflow: hidden;
   background: rgba(7, 4, 15, 0.54); position: relative; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   /* The working studio sits above Nexus-wide decorations (seasonal snow, garlands): nothing should drift
      across a waveform while you edit or cost frames while you record. The projects home keeps them. */
@@ -321,9 +332,9 @@ select.dw-input, .dw-corner-grid select {
 .dw-toast.is-error { background: #3a1226; color: #ffd0dc; border: 1px solid #8a2440; border-radius: 12px; }
 
 /* --- Arrangement --------------------------------------------------------- */
-.dw-arr { position: relative; min-height: 0; border-top: 1px solid var(--line); }
+.dw-arr { position: relative; min-height: 0; border-top: 1px solid var(--line); background: linear-gradient(var(--deck), var(--deck)) left / env(safe-area-inset-left, 0px) 100% no-repeat; }
 .dw-arr.is-drop::after { content: "Drop audio to import it"; position: absolute; inset: 8px; z-index: 20; display: grid; place-items: center; border: 2px dashed var(--bone); border-radius: 12px; background: rgba(7, 4, 15, 0.82); font-size: 15px; font-weight: 700; pointer-events: none; }
-.dw-arr-scroll { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.dw-arr-scroll { position: absolute; inset: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .dw-arr-inner { position: relative; min-height: 100%; display: flex; flex-direction: column; }
 
 .dw-ruler-row { display: flex; flex: none; position: sticky; top: 0; z-index: 6; height: 30px; background: var(--deck); border-bottom: 1px solid var(--line); }
@@ -349,6 +360,13 @@ select.dw-input, .dw-corner-grid select {
 .dw-trk { display: flex; flex: none; height: var(--row-h); border-bottom: 1px solid var(--line-soft); }
 .dw-th { position: sticky; left: 0; z-index: 5; flex: 0 0 var(--head-w); width: var(--head-w); display: flex; background: var(--deck); border-right: 1px solid var(--line); cursor: pointer; }
 .dw-trk.is-sel .dw-th { background: var(--groove); }
+/* The name row answers a press by itself (1.105.0). The dimming is the visible half; the other half is that
+   a rule like this is how Chrome on a phone knows the row responds to a tap. Without one it hands a finger
+   that lands on the name to the nearest thing that does respond, which is the Mute or Solo button a
+   pixel under it: tapping a track's name muted the track instead of selecting it. */
+.dw-th-row:not(.dw-th-ctl):active { opacity: 0.72; }
+/* the same for a mixer strip's name, which sits right above its effects button */
+.dw-strip-name:active { opacity: 0.72; }
 .dw-th-color { flex: 0 0 4px; background: var(--c); }
 .dw-trk.is-muted .dw-th-color { opacity: 0.4; }
 .dw-th-main { position: relative; flex: 1; min-width: 0; padding: 7px 4px 8px 7px; display: flex; flex-direction: column; justify-content: space-between; }
@@ -437,7 +455,7 @@ select.dw-input, .dw-corner-grid select {
 .dw-selbar-quiet button { color: var(--ash); font-size: 12px; padding: 6px 10px; }
 
 /* --- Bottom panel -------------------------------------------------------- */
-.dw-panel { display: flex; flex-direction: column; min-height: 0; background: var(--deck); border-top: 1px solid var(--line); }
+.dw-panel { display: flex; flex-direction: column; min-height: 0; background: var(--deck); border-top: 1px solid var(--line); padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
 .dw-studio[data-panel="half"] .dw-panel { height: clamp(250px, 46dvh, 440px); }
 .dw-tabs { display: flex; align-items: center; gap: 2px; height: 42px; flex: none; padding: 0 4px; }
 .dw-studio:not([data-panel="min"]) .dw-tabs { border-bottom: 1px solid var(--line-soft); }
@@ -567,13 +585,17 @@ button.dw-seq-label:hover { color: var(--bone); }
 .dw-take-actions { display: flex; gap: 6px; flex-wrap: wrap; align-content: flex-start; }
 
 /* Mixer */
-.dw-mixer { display: flex; flex: 1; min-height: 0; overflow-x: auto; }
-.dw-strips { flex: 1 0 auto; display: flex; gap: 6px; padding: 10px 12px; }
+/* One row, as tall as the panel or as the strips need, whichever is more: in a short panel (a small phone, a
+   phone on its side) the strips keep their full height and the mixer scrolls down to the faders' feet, with
+   the master column running the same height. Before 1.105.0 the strips were squeezed into the panel instead,
+   which folded every track's name away to nothing and let the buttons hang out under the strip. */
+.dw-mixer { display: grid; grid-template-columns: minmax(max-content, 1fr) auto; grid-template-rows: minmax(max-content, 1fr); flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.dw-strips { display: flex; gap: 6px; padding: 10px 12px; }
 .dw-strips-empty { align-self: center; max-width: 30ch; }
 .dw-strip { flex: 0 0 74px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 6px; background: var(--rail); border: 1px solid var(--line-soft); border-top: 3px solid var(--c); border-radius: 10px; }
 .dw-strip.is-sel { background: var(--groove); border-color: var(--line); border-top-color: var(--c); }
 .dw-strip.is-muted .dw-strip-name { color: var(--smoke); }
-.dw-strip-name { font-size: 12px; font-weight: 600; width: 100%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dw-strip-name { flex: none; font-size: 12px; font-weight: 600; width: 100%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dw-strip-fader { display: flex; gap: 5px; align-items: stretch; justify-content: center; flex: 1; min-height: 108px; }
 .dw-strip-fader .dw-fader { height: auto !important; }
 .dw-vmeter { position: relative; width: 5px; border-radius: 3px; background: var(--ink); overflow: hidden; }
@@ -740,27 +762,87 @@ button.dw-add:disabled { opacity: 0.45; }
   .dw-note::after { width: 14px; }
   .dw-ms { width: 30px; height: 26px; }
   .dw-stepper button { width: 36px; height: 36px; }
+  /* 1.105.0: nothing a finger has to hit is under 28 across. Switches take iOS proportions. */
+  .dw-switch { width: 46px; height: 28px; border-radius: 14px; }
+  .dw-switch-thumb { width: 22px; height: 22px; }
+  .dw-switch.is-on .dw-switch-thumb { transform: translateX(18px); }
+  .dw-range { min-height: 30px; }
+  .dw-strip .dw-ms { width: 32px; height: 28px; }
+  .dw-strip .dw-fxchip { min-height: 28px; padding: 5px 9px; }
+}
+/* A finger leaves "hover" behind on the last thing it touched: no card stays lifted after a tap. */
+@media (hover: none) {
+  .dw-start-card:hover:not(:active), .dw-card:hover:not(:active) { transform: none; }
 }
 
 /* --- Small phones -------------------------------------------------------- */
 @media (max-width: 420px) {
-  .dw-selbar button span { display: none; }
+  .dw-selbar button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .dw-selbar button { padding: 10px 14px; }
   .dw-readout { gap: 8px; padding: 7px 10px; }
   .dw-readout-time, .dw-readout-sig { display: none; }
 }
 
-/* --- Phone in landscape -------------------------------------------------- */
+/* --- Short screens ------------------------------------------------------- */
+/* A small upright phone (an iPhone SE, or any iPhone with Display Zoom): the panel gives rows back to the song. */
+@media (max-height: 700px) {
+  .dw-studio[data-panel="half"] .dw-panel { height: clamp(190px, 38dvh, 440px); }
+}
 @media (max-height: 520px) {
-  .dw-studio[data-panel="half"] .dw-panel { height: 56dvh; }
   .dw-dock { padding-top: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
   .dw-dock .dw-tbtn { width: 40px; height: 40px; }
   .dw-dock-btn { flex-direction: row; gap: 6px; }
 }
 
+/* --- Phone on its side (1.105.0) ----------------------------------------- */
+/* Wide and short. Stacked, the two bars, the panel and the transport left the song 7 pixels. So: one
+   bar that carries the transport, and under it the song on the left with the panel beside it. Closing
+   the panel folds it to a strip of tabs under a full-width song; expanding it gives it the whole width.
+   The width floor keeps this away from an upright phone whose keyboard has made the window short. */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  .dw-studio { grid-template-columns: minmax(0, 1fr) calc(clamp(320px, 40vw, 400px) + env(safe-area-inset-right, 0px)); grid-template-rows: auto minmax(0, 1fr); }
+  .dw-sub, .dw-dock { display: none; }
+  .dw-top { grid-column: 1 / -1; gap: 8px; padding-top: calc(4px + env(safe-area-inset-top, 0px)); padding-bottom: 4px; }
+  .dw-top-left { flex: 1 1 0; }
+  .dw-top-mid { display: flex; align-items: center; gap: 10px; flex: none; }
+  .dw-top-toggles { display: flex; gap: 4px; }
+  .dw-share-btn { display: grid; }
+  .dw-readout { gap: 8px; padding: 7px 10px; }
+  .dw-readout-time, .dw-readout-sig { display: none; }
+  .dw-arr { grid-column: 1; grid-row: 2; }
+  .dw-arr-scroll { right: 0; }
+  .dw-arr-inner { padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .dw-selbar { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .dw-panel { grid-column: 2; grid-row: 2; border-top: 1px solid var(--line); border-left: 1px solid var(--line); padding-left: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .dw-studio[data-panel="half"] .dw-panel { height: auto; }
+  .dw-studio[data-panel="min"] { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .dw-studio[data-panel="min"] .dw-arr { grid-column: 1 / -1; }
+  .dw-studio[data-panel="min"] .dw-arr-scroll { right: env(safe-area-inset-right, 0px); }
+  .dw-studio[data-panel="min"] .dw-panel { grid-column: 1 / -1; grid-row: 3; border-left: 0; padding-left: env(safe-area-inset-left, 0px); }
+  .dw-studio[data-panel="full"] { grid-template-rows: auto minmax(0, 1fr); }
+  .dw-studio[data-panel="full"] .dw-panel { grid-column: 1 / -1; border-left: 0; padding-left: env(safe-area-inset-left, 0px); }
+  .dw-toasts { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+}
+/* what the one bar has room for, by how wide the turned phone is */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) and (max-width: 820px) {
+  .dw-selbar button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dw-selbar button { padding: 10px 14px; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) and (max-width: 879px) {
+  .dw-readout-key { display: none; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) and (max-width: 699px) {
+  .dw-title { display: none; }
+  .dw-top-left { flex: none; }
+  .dw-top { justify-content: space-between; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) and (max-width: 619px) {
+  .dw-readout-tempo, .dw-readout-sep { display: none; }
+}
+
 /* --- Tablet + desktop ---------------------------------------------------- */
 @media (min-width: 640px) {
-  .dw-scrim { align-items: center; padding: 24px; }
+  .dw-scrim { align-items: center; padding: max(24px, env(safe-area-inset-top, 0px)) max(24px, env(safe-area-inset-right, 0px)) max(24px, env(safe-area-inset-bottom, 0px)) max(24px, env(safe-area-inset-left, 0px)); }
   .dw-sheet { border-radius: 18px; border-bottom: 1px solid var(--line); padding-bottom: 0; }
   .dw-home-email { display: block; }
   .dw-start-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -769,7 +851,7 @@ button.dw-add:disabled { opacity: 0.45; }
   .dw-toasts { bottom: 28px; }
 }
 
-@media (min-width: 900px) {
+@media (min-width: 900px) and (min-height: 521px) {
   [data-daw-theme="999"] { --head-w: 212px; --row-h: 68px; }
   .dw-ms-auto { display: grid; }
   .dw-auto { --auto-h: 64px; }
@@ -797,6 +879,7 @@ button.dw-add:disabled { opacity: 0.45; }
   .dw-tabs { padding: 0 8px; }
   .dw-tabs-track { display: block; }
   .dw-studio[data-panel="half"] .dw-panel { height: clamp(280px, 42dvh, 440px); }
+  .dw-panel { padding-bottom: env(safe-area-inset-bottom, 0px); }
 
   .dw-inst { flex-direction: row; gap: 14px; padding: 12px; }
   .dw-inst-keys { display: flex; }
@@ -982,7 +1065,7 @@ button.dw-add:disabled { opacity: 0.45; }
   .dw-chain-add { grid-template-columns: 1fr 1fr; }
 }
 
-@media (min-width: 900px) {
+@media (min-width: 900px) and (min-height: 521px) {
   .dw-th-fx { display: inline-block; }
   /* room to spare: the preset beside the chain, and in the editor the picture on the left with the knobs beside it */
   .dw-chain { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; column-gap: 18px; padding: 12px 14px 14px; }
@@ -1052,6 +1135,64 @@ button.dw-add:disabled { opacity: 0.45; }
    sheet opened from a panel is position: fixed inside it, and anything that moves (or fades) around a
    fixed element takes it along and clips it. */
 .dw-panel-body > * > *:not(.dw-scrim) { animation: dw-rise 180ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+
+/* ==========================================================================
+   Join codes, and inviting friends (1.105.0).
+   ========================================================================== */
+
+.dw-invite-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.dw-invite-way { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.dw-invite-way > .dw-friends, .dw-invite-way > .dw-link, .dw-invite-way > .dw-code { align-self: stretch; }
+
+/* The code is the one loud thing in the sheet: six digits someone reads out across a room. The thin
+   line under them is the time it still works, draining to the left. */
+.dw-code { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px 12px 14px; border-radius: 14px; background: var(--ink); border: 1px solid var(--line); box-shadow: inset 0 0 0 1px rgba(var(--glow), 0.14), 0 0 36px -14px rgba(var(--glow), 0.9); animation: dw-pop 220ms cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards; }
+.dw-code-digits { display: flex; gap: 0.36em; font-size: clamp(38px, 12.5vw, 54px); font-weight: 800; line-height: 1; letter-spacing: 0.1em; font-variant-numeric: tabular-nums; color: var(--bone); }
+/* the spacing after a group's last digit is taken back, so the two groups sit centred */
+.dw-code-digits span { margin-right: -0.1em; }
+.dw-code-life { width: 100%; max-width: 250px; height: 3px; border-radius: 2px; background: var(--groove-2); overflow: hidden; }
+.dw-code-life i { display: block; height: 100%; border-radius: 2px; background: var(--accent-text); transform-origin: left; transition: transform 1s linear; }
+.dw-code-left { font-size: 12px; color: var(--ash); font-variant-numeric: tabular-nums; }
+.dw-code-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.dw-friends { display: flex; flex-direction: column; gap: 8px; }
+.dw-friends h4 { margin-top: 6px; font-size: 13px; font-weight: 700; }
+/* a long friends list scrolls by itself, so "Someone else" stays in reach under it */
+.dw-friends-list { max-height: 268px; overflow-y: auto; overscroll-behavior: contain; }
+
+/* On the projects screen: the way in for whoever was given a code. */
+.dw-join-row { margin-top: 10px; width: 100%; min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 14px; text-align: left; background: rgba(21, 12, 44, 0.74); border: 1px solid rgba(226, 214, 255, 0.13); box-shadow: inset 0 1px 0 rgba(226, 214, 255, 0.07); transition: transform 120ms ease-out, border-color 160ms, background-color 160ms; }
+.dw-join-row > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.dw-join-row strong { font-size: 15px; font-weight: 700; }
+.dw-join-row small { font-size: 12px; color: var(--ash); }
+.dw-join-row > svg { flex: none; color: var(--accent-text); }
+.dw-join-row > svg:last-child { color: var(--smoke); }
+.dw-join-row:active:not(:disabled) { transform: scale(0.985); }
+.dw-join-row:disabled { opacity: 0.5; }
+@media (hover: hover) {
+  .dw-join-row:hover:not(:disabled) { background: rgba(31, 19, 64, 0.86); border-color: rgba(226, 214, 255, 0.26); }
+}
+
+/* On a phone turned on its side the sheet is wide and short: who is on the song goes on the left and the
+   ways to invite on the right, so the code is in view without scrolling for it. */
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 560px) {
+  .dw-sheet-wide { max-width: 700px; }
+  .dw-share { display: grid; grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr); column-gap: 20px; row-gap: 12px; align-items: start; }
+  .dw-share > :not(.dw-share-block) { grid-column: 1 / -1; }
+  .dw-share > .dw-share-block:only-of-type { grid-column: 1 / -1; }
+  .dw-code { padding: 14px 12px 10px; gap: 9px; }
+}
+
+.dw-join { display: flex; flex-direction: column; gap: 12px; }
+/* The digits' size lives on the wrapper and the field takes it as 1em. On phones Nexus gives every text field
+   "max(16px, 1em)" with more weight than a class has, so a size set on the field itself came out as 16px. */
+.dw-join-digits { font-size: clamp(30px, 10vw, 40px); }
+/* the left padding is one letter-space: the six digits sit in the middle, not half a space to the left */
+.dw-join-field { width: 100%; min-width: 0; text-align: center; font-size: 1em; font-weight: 800; line-height: 1.1; letter-spacing: 0.28em; padding: 14px 0 14px 0.28em; border-radius: 14px; background: var(--ink); border: 1px solid var(--line); outline: none; font-variant-numeric: tabular-nums; color: var(--bone); caret-color: var(--accent-text); transition: border-color 140ms, box-shadow 140ms; }
+.dw-join-field::placeholder { color: var(--groove-2); }
+.dw-join-field:focus { border-color: var(--accent-text); box-shadow: 0 0 0 3px rgba(var(--glow), 0.28); }
+.dw-join-field[aria-invalid="true"] { border-color: var(--warn); box-shadow: 0 0 0 3px rgba(255, 154, 166, 0.16); }
+.dw-join-field:disabled { opacity: 0.6; }
 
 @media (prefers-reduced-motion: reduce) {
   /* No twinkle, no arrivals, no presses that move: colours still change, and progress still turns. */

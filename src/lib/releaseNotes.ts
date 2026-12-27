@@ -19,8 +19,20 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.104.0",
+  version: "1.105.0",
   items: [
+    {
+      title: "999 Studio: join a song with a six-digit code 🔑",
+      body: "Working on a song with someone is now six digits away. In the song, open Work on this song together and choose Code: the studio shows a six-digit code that works for 15 minutes. Your friend opens 999 Studio, taps Join with a code on the projects screen and types it in. They are on your song as soon as the digits match, and you are told the moment they are in. From there you can both record at the same time, edit and delete, and each of you sees the other's changes within a couple of seconds.",
+    },
+    {
+      title: "999 Studio: invite your Nexus friends 🤝",
+      body: "The same sheet now lists your Nexus friends. Tap Add next to a friend and the song shows up under Shared with you in their 999 Studio. Anyone else can still be found by username, and the invite link is still there under Link.",
+    },
+    {
+      title: "999 Studio fits every iPhone 📱",
+      body: "The studio now fills the screen properly on every iPhone, from the smallest to the largest, upright or turned on its side. Turn your phone and the song sits on the left with the panel beside it, and Play and Record move into the top bar. Nothing hides under the notch or the home bar any more, the projects screen scrolls with your finger, small phones show more of the song, and the switches and mixer buttons are bigger under a thumb.",
+    },
     {
       title: "999 Studio in deep space 🌌",
       body: "999 Studio has a new look: a purple spiral galaxy behind every screen, deep-violet surfaces, and buttons that light up and give way when you press them. Small animations answer what you tap: sheets slide up, a new effect lands in the chain, and a ring of light breathes round Play while your song plays. In a song the sky holds still, so nothing moves behind your work. If your device is set to reduce motion, the animations stay off.",

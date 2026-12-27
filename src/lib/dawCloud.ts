@@ -81,6 +81,29 @@ export async function sharingStatus(force = false): Promise<CloudProbe> {
   return state;
 }
 
+let codesProbe: { state: CloudProbe; at: number } | null = null;
+
+/**
+ * Are six-digit join codes there for this deployment (the
+ * 20270109000000_daw_join_codes migration)? It comes after sharing, so a
+ * deployment can have sharing without codes; then the share sheet offers
+ * friends and the link and says what the code is waiting for.
+ */
+export async function codesStatus(force = false): Promise<CloudProbe> {
+  if (!isConfigured) return "off";
+  const keep = codesProbe ? (codesProbe.state === "on" ? Number.POSITIVE_INFINITY : codesProbe.state === "off" ? 5 * 60_000 : 20_000) : 0;
+  if (!force && codesProbe && Date.now() - codesProbe.at < keep) return codesProbe.state;
+  let state: CloudProbe;
+  try {
+    const { error, status } = await supabase.from("daw_join_codes").select("code").limit(1).retry(false);
+    state = classifyProbe(!!error, status, (error as { code?: string } | null)?.code ?? "");
+  } catch {
+    state = "unreachable";
+  }
+  codesProbe = { state, at: Date.now() };
+  return state;
+}
+
 /** True when this account has synced on this device before: then no answer means offline, not "no cloud". */
 export function cloudExpected(userId: string): boolean {
   try {
