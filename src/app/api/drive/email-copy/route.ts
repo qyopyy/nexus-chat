@@ -78,14 +78,11 @@ export async function POST(req: Request) {
   }
 
   // Link mode: mint a download-allowed share that expires in 7 days and mail
-  // the /s/<token> link. Current RPC takes p_bg (1.37.0); fall back to the
-  // original 5-arg signature like createShare does in reverse.
+  // the /s/<token> link. No background is named: a database without that
+  // argument would not find the function at all (see lib/driveShareArgs.ts).
   const expires = new Date(Date.now() + EMAIL_LINK_EXPIRY_HOURS * 3600_000).toISOString();
   const base = { p_file: fileId, p_expires: expires, p_max: null, p_password: null, p_download: true };
-  let share = await auth.client.rpc("vault_share_create", { ...base, p_bg: null });
-  if (share.error && /p_bg/i.test(share.error.message ?? "")) {
-    share = await auth.client.rpc("vault_share_create", base);
-  }
+  const share = await auth.client.rpc("vault_share_create", base);
   if (share.error || !share.data) {
     return NextResponse.json({ error: "Couldn't create a download link for that file." }, { status: 500, headers: noStore });
   }

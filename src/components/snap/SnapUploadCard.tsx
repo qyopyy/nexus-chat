@@ -93,6 +93,12 @@ export default function SnapUploadCard({ phase, progress, online, name, bytes, l
           <div className="h-full w-1/3 animate-pulse rounded-full bg-amber-300/70" />
         </div>
       )}
+      {phase === "done" && !link && (
+        <button type="button" onClick={onCopy} className="mt-3 flex w-full items-center gap-2 rounded-2xl bg-black/30 py-2 pl-3.5 pr-2 text-left ring-1 ring-white/10 transition active:scale-[0.99]">
+          <span className="min-w-0 flex-1 text-xs text-white/85">It&apos;s in your gallery. The share link couldn&apos;t be made yet: tap to make it.</span>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/15 text-white">{IconCopy}</span>
+        </button>
+      )}
       {phase === "done" && link && (
         <button type="button" onClick={onCopy} className="mt-3 flex w-full items-center gap-2 rounded-2xl bg-black/30 py-2 pl-3.5 pr-2 text-left ring-1 ring-white/10 transition active:scale-[0.99]" aria-label="Copy link">
           <span className="min-w-0 flex-1 truncate font-mono text-xs text-white/85">{link.replace(/^https?:\/\//, "")}</span>

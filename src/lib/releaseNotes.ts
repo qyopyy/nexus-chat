@@ -19,8 +19,12 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.109.0",
+  version: "1.109.1",
   items: [
+    {
+      title: "Snap keeps every recording 📸",
+      body: "Videos recorded with Nexus Snap could disappear right after uploading, and photos could hang on Retrying upload, because their share link failed. Both are fixed: what you record stays in your gallery, and share links work again in Snap and Nexus Drive.",
+    },
     {
       title: "Cutroom: a new player 🎧",
       body: "The player follows you through Cutroom: Next and Previous work from every screen, the bar can be dragged, and there is shuffle, repeat, a queue, Stop after this track and speed from 0.5× to 2×. A track picks up where you left it. Pin a note to a moment in a track and jump back to it later.",

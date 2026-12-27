@@ -3,12 +3,14 @@
 // Nexus Snap upload: a recording goes straight to the cloud (Nexus Drive) and gets its share link. Nothing is saved on the device.
 // If the connection drops, the recording waits in memory only and uploads by itself when the internet is back,
 // so keep the page open until it says done (closing it loses a recording that has not uploaded yet).
-import { createShare, shareLink, uploadVault, type VaultFile, type VaultShare } from "./protect";
+import { uploadVault, type VaultFile } from "./protect";
+import { linkForSnap, type SnapLinkResult } from "./snapLink";
 import { SNAP_FOLDER } from "./snap";
 import { backoffMs, isPermanentError, nextDue, queueSummary, type QueueMeta } from "./snapQueueCore";
 
 type Row = { meta: QueueMeta; blob: Blob; lastTry?: number };
-export type SnapSent = { id: string; vault: VaultFile; share: VaultShare; link: string };
+/** Uploaded. `link` is "" when the file is in Drive but its link could not be made yet. */
+export type SnapSent = { id: string; vault: VaultFile } & SnapLinkResult;
 export type SendResult = ({ ok: true } & SnapSent) | { ok: false; permanent: boolean; message: string };
 
 const mem = new Map<string, Row>(); // memory only: nothing is written to the device's storage
@@ -65,8 +67,8 @@ async function send(row: Row, onProgress?: (p: number) => void): Promise<SendRes
   const file = new File([row.blob], meta.name, { type: meta.mime });
   try {
     const vault = await uploadVault(file, SNAP_FOLDER, onProgress, { id: meta.id, kind: meta.kind, note: meta.note ?? undefined, duration_ms: meta.durationMs, original: true });
-    const share = await createShare(vault.id, { expiresInHours: meta.expiryHours, maxDownloads: meta.maxDownloads, password: "", download: meta.download });
-    return { ok: true, id: meta.id, vault, share, link: shareLink(share) };
+    // The snap is in Drive from here on. Without a link it is still uploaded: sending it again would only use up data.
+    return { ok: true, id: meta.id, vault, ...(await linkForSnap(vault.id, meta)) };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Upload failed";
     return { ok: false, permanent: isPermanentError(message), message };
