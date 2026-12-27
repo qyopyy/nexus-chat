@@ -6,10 +6,9 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Check, Megaphone, Paperclip, PartyPopper, X } from "lucide-react";
-import { useApp } from "@/store/app";
+import { openModal, useApp } from "@/store/app";
 import { friendIds, openConversation } from "@/lib/data";
 import {
-  CHECKLIST_ITEMS,
   checklistCelebrated,
   checklistDismissed,
   checklistProgress,
@@ -19,7 +18,17 @@ import {
   type ChecklistSignals,
 } from "@/lib/onboardingChecklist";
 import { EMPTY_FOLLOWS, latestFollowedPosts, loadFollows, subscribeFollows, type FollowedPost } from "@/lib/announceFollow";
+import { ringDash, tourState, type FirstStep } from "@/lib/firstSteps";
+import { SPOTLIGHT_RELEASE, spotlightCredit, spotlightDismissKey, spotlightVisible } from "@/lib/spotlight";
 import { cn } from "@/lib/utils";
+
+/** Where each tour step's button takes you (1.104.0). */
+const STEP_TABS: Record<FirstStep["target"], "me" | "spaces" | "chats" | "friends"> = {
+  profile: "me",
+  servers: "spaces",
+  chats: "chats",
+  friends: "friends",
+};
 
 export function ChecklistCard() {
   const me = useApp((s) => s.userId);
@@ -75,19 +84,43 @@ export function ChecklistCard() {
     );
   }
 
+  // First Steps tour (1.104.0): the same checklist signals, presented
+  // as a guided tour — a progress ring and one clear next step with a
+  // button that takes you straight there.
+  const tour = tourState(signals);
+  const RING_R = 15.5;
+  const ring = ringDash(tour.fraction, RING_R);
+  const goStep = (target: FirstStep["target"]) => useApp.setState({ mobileTab: STEP_TABS[target], hub: null });
+
   return (
     <div className="mx-2 mb-2 rounded-2xl bg-side px-3 py-2.5 ring-1 ring-white/[.06]">
-      <div className="mb-1.5 flex items-center gap-2">
-        <span className="text-[13px] font-bold">Getting started</span>
-        <span className="text-[11px] font-semibold text-sub">
-          {progress.done}/{progress.total}
+      <div className="mb-1.5 flex items-center gap-2.5">
+        <span className="relative grid size-9 shrink-0 place-items-center" aria-hidden="true">
+          <svg viewBox="0 0 36 36" className="size-9 -rotate-90">
+            <circle cx="18" cy="18" r={RING_R} fill="none" strokeWidth="3.5" className="stroke-white/10" />
+            <circle
+              cx="18"
+              cy="18"
+              r={RING_R}
+              fill="none"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+              className="stroke-accent transition-all"
+              strokeDasharray={ring.circumference}
+              strokeDashoffset={ring.offset}
+            />
+          </svg>
+          <span className="absolute text-[10px] font-extrabold">
+            {tour.done}/{tour.total}
+          </span>
         </span>
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/40">
-          <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] font-bold">First steps</div>
+          <div className="truncate text-[11px] text-sub">Four quick wins to settle into Nexus.</div>
         </div>
         <button
           className="rounded-md p-0.5 hover:bg-hover"
-          aria-label="Dismiss checklist"
+          aria-label="Dismiss first steps"
           onClick={() => {
             dismissChecklist();
             setGone(true);
@@ -96,20 +129,163 @@ export function ChecklistCard() {
           <X className="size-3.5" />
         </button>
       </div>
+      {tour.current ? (
+        <div className="mb-1.5 rounded-xl bg-accent/10 px-2.5 py-2 ring-1 ring-accent/25">
+          <div className="text-[13px] font-bold">{tour.current.title}</div>
+          <p className="mb-2 text-[12px] leading-snug text-sub">{tour.current.body}</p>
+          <button
+            type="button"
+            className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-bold text-white transition hover:brightness-110"
+            onClick={() => goStep(tour.current!.target)}
+          >
+            {tour.current.cta}
+          </button>
+        </div>
+      ) : null}
       <ul className="space-y-0.5">
-        {CHECKLIST_ITEMS.map((item) => {
-          const done = signals[item.id];
+        {tour.steps.map(({ step, done }) => {
+          if (tour.current?.id === step.id) return null;
           return (
-            <li key={item.id} className={cn("flex items-center gap-2 rounded-lg px-1.5 py-1 text-[13px]", done && "opacity-55")}>
+            <li key={step.id} className={cn("flex items-center gap-2 rounded-lg px-1.5 py-1 text-[13px]", done && "opacity-55")}>
               <span className={cn("grid size-4.5 shrink-0 place-items-center rounded-full border", done ? "border-transparent bg-ok text-white" : "border-white/25")}>
                 {done && <Check className="size-3" strokeWidth={3.5} />}
               </span>
-              <span className={cn("min-w-0 flex-1 truncate", done && "line-through")}>{item.label}</span>
-              {!done && <span className="shrink-0 text-[11px] text-sub">{item.hint}</span>}
+              <span className={cn("min-w-0 flex-1 truncate", done && "line-through")}>{step.title}</span>
             </li>
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+const WELCOME_SERVER_KEY = "nexus.welcomeServer.dismissed.v1";
+
+/**
+ * Welcome-server card (1.104.0): while a signed-in user belongs to no
+ * server at all, Home offers the two honest ways in — browse the
+ * servers that exist, or start their own. Nexus ships no official
+ * "HQ" server to auto-join, so nothing here pretends otherwise.
+ * Dismissible, and it disappears for good once they join anything.
+ */
+export function WelcomeServerCard() {
+  const me = useApp((s) => s.userId);
+  const spaceMembers = useApp((s) => s.spaceMembers);
+  const [gone, setGone] = useState(() => {
+    try {
+      return localStorage.getItem(WELCOME_SERVER_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const joinedAny = useMemo(
+    () => (me ? Object.values(spaceMembers).some((arr) => arr.some((m) => m.user_id === me)) : true),
+    [spaceMembers, me],
+  );
+  if (!me || gone || joinedAny) return null;
+  return (
+    <div className="mx-2 mb-2 rounded-2xl bg-side px-3 py-2.5 ring-1 ring-white/[.06]">
+      <div className="mb-1 flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] font-bold">Servers are where Nexus hangs out</div>
+          <p className="text-[12px] leading-snug text-sub">Channels, voice rooms and watch parties live in servers. You haven’t joined one yet — find your people, or start a server and invite them.</p>
+        </div>
+        <button
+          className="rounded-md p-0.5 hover:bg-hover"
+          aria-label="Dismiss welcome server card"
+          onClick={() => {
+            try {
+              localStorage.setItem(WELCOME_SERVER_KEY, "1");
+            } catch {
+              /* private mode */
+            }
+            setGone(true);
+          }}
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className="flex-1 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-bold text-white transition hover:brightness-110"
+          onClick={() => useApp.setState({ mobileTab: "spaces", hub: null })}
+        >
+          Browse servers
+        </button>
+        <button
+          type="button"
+          className="flex-1 rounded-lg bg-white/[.06] px-3 py-1.5 text-[12px] font-bold ring-1 ring-white/10 transition hover:bg-white/[.1]"
+          onClick={() => openModal("createSpace")}
+        >
+          Create your own
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Release spotlight card (1.104.0): the featured release from
+ * `spotlight.ts`, on Home while it's inside its window. Play goes to
+ * the verified Spotify link; the lyrics button opens global search
+ * for the track, where the Genius section carries the synced page.
+ * Dismissing hides it for this release only.
+ */
+export function SpotlightCard() {
+  const me = useApp((s) => s.userId);
+  const [gone, setGone] = useState(() => {
+    try {
+      return localStorage.getItem(spotlightDismissKey()) === SPOTLIGHT_RELEASE.id;
+    } catch {
+      return false;
+    }
+  });
+  const spot = SPOTLIGHT_RELEASE;
+  if (!me || gone || !spotlightVisible(spot, null)) return null;
+  return (
+    <div className="mx-2 mb-2 overflow-hidden rounded-2xl bg-gradient-to-br from-[#14532d]/50 via-side to-side px-3 py-2.5 ring-1 ring-[#22c55e]/30">
+      <div className="mb-1 flex items-start gap-2">
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#22c55e]/20 text-lg" aria-hidden="true">🎄</span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[10px] font-extrabold tracking-widest text-[#4ade80] uppercase">New release · Spotlight</div>
+          <div className="truncate text-[14px] font-extrabold">
+            {spot.title} <span className="font-semibold text-sub">— {spot.artists}</span>
+          </div>
+          <p className="text-[12px] leading-snug text-sub">{spotlightCredit(spot)} · The Christmas drop — send it to the biggest grinch you know.</p>
+        </div>
+        <button
+          className="rounded-md p-0.5 hover:bg-hover"
+          aria-label="Dismiss spotlight"
+          onClick={() => {
+            try {
+              localStorage.setItem(spotlightDismissKey(), spot.id);
+            } catch {
+              /* private mode */
+            }
+            setGone(true);
+          }}
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+      <div className="flex gap-2">
+        <a
+          href={spot.spotifyUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#22c55e] px-3 py-1.5 text-[12px] font-extrabold text-black transition hover:brightness-110"
+        >
+          ▶ Play on Spotify
+        </a>
+        <button
+          type="button"
+          className="flex-1 rounded-lg bg-white/[.06] px-3 py-1.5 text-[12px] font-bold ring-1 ring-white/10 transition hover:bg-white/[.1]"
+          onClick={() => window.dispatchEvent(new CustomEvent("nexus:global-search", { detail: { query: spot.geniusQuery } }))}
+        >
+          Synced lyrics
+        </button>
+      </div>
     </div>
   );
 }

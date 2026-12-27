@@ -8,6 +8,7 @@ import { resolveScoreChallenge } from "@/lib/scoreChallenges";
 import { cn } from "@/lib/utils";
 import LanguagePicker from "@/components/LanguagePicker";
 import Avatar from "@/components/ui/Avatar";
+import EmptyState from "@/components/ui/EmptyState";
 import NameTag from "@/components/ui/NameTag";
 import StreetsLauncher from "./streets/StreetsLauncher";
 import SouthParkNexus from "./southpark/SouthParkNexus";
@@ -473,9 +474,18 @@ export default function GamesHub({ mobile }: { mobile?: boolean }) {
               </button>
             </div>
             {visibleGames.length === 0 && (
-              <p className="rounded-2xl bg-side px-4 py-6 text-center text-sm text-sub">
-                {gameSort === "favorites" && !gameQuery ? "No favorites yet — tap the star on any game to pin it here." : gameSort === "recent" && !gameQuery ? "Nothing played yet — your recent games will land here." : `No games match “${gameQuery}”.`}
-              </p>
+              <EmptyState
+                icon="🎲"
+                title={gameSort === "favorites" && !gameQuery ? "No favorites yet" : gameSort === "recent" && !gameQuery ? "Nothing played yet" : "No games found"}
+                body={gameSort === "favorites" && !gameQuery ? "Tap the star on any game to pin it here." : gameSort === "recent" && !gameQuery ? "Games you play will land here." : `No games match “${gameQuery}”. Try a shorter search.`}
+                action={
+                  gameQuery ? (
+                    <button type="button" onClick={() => setGameQuery("")} className="rounded-full bg-accent px-4 py-2 text-sm font-bold text-white transition hover:brightness-110">
+                      Clear search
+                    </button>
+                  ) : undefined
+                }
+              />
             )}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               {visibleGames.map((g) => (

@@ -1,5 +1,47 @@
 # Changelog
 
+## December 27, 2026 — Launch-ready: first steps, undo send, 999 Studio sections/chop/glide, Genius cards & clips (1.104.0)
+
+The nightly 20, "Launch-ready" slate. Three slate items turned out to have shipped already in earlier batches, so they were swapped for same-pillar work and the swaps are named here: message scheduling (shipped v1.62) → **Undo send**; voice waveform scrub + playback speed (already in VoicePlayer) → **voice-note effects**; chat folders (shipped Dec 23) → **folder unread badges**. No migration, no new secret, no new dependency (`qrcode` was already in the tree).
+
+**First steps tour** (`firstSteps.ts`, new, pure; `HomeCards.tsx`). The v1.70 checklist card becomes a guided tour: progress ring, one current step with a button that deep-links to where it happens (profile / servers / chats / friends), the rest as a compact list. Same detected signals, same dismiss + celebration behaviour.
+
+**Designed empty states** (`EmptyState` already existed in `components/ui` — adopted, not reinvented). Games hub search/favourites/recent, the desktop chat list, Drive list + grid views, and the Genius no-page state on profiles (owner gets a "Create your Genius page" button into Settings; visitors get a plain note) now use the shared component with contextual copy and, where useful, an action.
+
+**TestFlight QR + bio text** (`testflight.ts` `inviteBioText`; `TestFlightInvites.tsx`). Each invite row gains a QR toggle: a canvas QR of the real TestFlight URL plus copy-ready bio text. `testflight.ts` now imports `seo` relatively so the module is unit-testable.
+
+**Welcome-server card** (`HomeCards.tsx`). While a signed-in user belongs to no server, Home explains servers and offers Browse / Create your own. There is no official Nexus HQ server to auto-join, so the card doesn't pretend there is; it disappears once the user joins anything, and it's dismissible.
+
+**Demo-account safety** (`demoAccount.ts`, new, pure; `useDemoGate.ts`). The published review/demo account (test2@example.com) never sees staff surfaces regardless of its profile role: Settings hides the Admin/Dev entries, `AdminPanel` refuses, and the High-Ping Tester shows "Not available on the demo account."
+
+**Global error boundary** (`ErrorBoundary.tsx` `variant="global"`; `Root.tsx`). The authenticated app is wrapped in a last-resort boundary: Reload Nexus (user-tapped — Gentle Updates untouched) and Copy diagnostics, built with the same sanitised report as Settings → Network.
+
+**Slow-connection pill** (`ConnectionBanner.tsx`). When the link is up but quality reads Slow, a dismissible pill says so and notes that sends queue in the outbox and go out on their own. The offline banner is unchanged.
+
+**Push primer** (`pushPrimer.ts`, new, pure; `PushPrimer.tsx`). A one-time sheet explains notifications before the system prompt exists; the prompt itself only fires behind its Turn on button via `enablePush`. Shown once per device, only while permission is "default"; the small PushPrompt card stays as the second chance.
+
+**999 Studio sections** (`dawSections.ts`, new, pure; `DawProject.sections`). A sections lane in the timeline: add (next free preset name/colour), rename, set From/To bars, loop the section, delete. Sanitised on load, carried through collab merge and duplicate.
+
+**999 Studio chop** (`dawChop.ts`, new, pure; `DawChop.tsx`, new Chop tab). Import audio → 8 equal slices → per-slice semitone tune with preview → one stored clip + 8 audio regions (offset/dur/transpose) on a new track, so playback, mixing and export use the normal engine path.
+
+**808 glide** (`DawSynthKnobs.glide`, 0..1 → up to 0.4 s). The engine ramps a touching note from the previous note's pitch and skips the patch pitch envelope while gliding, live and in offline renders; the glide chain resets at loop wrap and on stop. New Glide knob beside Detune.
+
+**Autosave history** (`dawHistory.ts`, new, pure). The save funnel in `DawAppRoot` records a snapshot per project at most every ~45 s into a 10-deep localStorage ring (identical states collapse). Project menu → History restores one — recording the current state first, so a restore is itself undoable. History covers notes/parts/mix; recordings (IndexedDB) are shared by every version, and the UI says so.
+
+**Project share** (project menu). Share one project as its JSON file through the system share sheet where file-sharing exists, else the existing download flow — with a note that recordings travel only in a project bundle.
+
+**GRINCH spotlight** (`spotlight.ts`, new, pure). One curated release config (GRINCH — kicsiden, Martin & mxteen, verified Spotify link) shown on Home and as a Spotlight section in global search during a 14-day window from release; dismissible per release. Play → Spotify; Synced lyrics → global search for the track, where the Genius section carries the synced page.
+
+**Countdown share card** (`countdownCard.ts`, new, pure). The Genius release countdown gains a Share card button: a 1080×1350 story-format PNG (title, artist, live countdown or OUT NOW) via the share sheet or download.
+
+**Karaoke share clip** (`karaokeClip.ts`, new, pure). While a Genius song with synced lyrics plays, a clip button records 15 s of a 720×1280 canvas — current line big, neighbours faded, progress bar — with the song's audio tapped from the page's own WebAudio chain when the host allows it. Video-only with an honest toast where audio capture is blocked; the button doesn't render where canvas capture is unsupported.
+
+**Undo send** (`undoSend.ts` + `pendingSends.ts`, new). Plain text sends wait out the chosen delay (Settings → Chat: Off/3/5/10 s, default 5) in a module-level queue — so switching chats can't lose them — with a countdown pill and Undo above the composer; undo hands the text back. Attachments, effects, modes, commands and edits send immediately, and the settings copy says so.
+
+**Voice-note effects** (`voiceFx.ts`, new, pure; `VoiceRecorder.tsx`). A wand in the recorder opens Natural / Deep / Chipmunk / Robot / Echo. Non-natural effects render offline (rate resample, band-pass, slap echo) into a WAV whose file name carries the new duration and peaks; on render failure the natural take is sent and the user is told.
+
+**Folder unread badges** (`folderBadges.ts`, new, pure). Mobile folder chips and desktop folder tabs sum unread over their chats (muted chats excluded), with a 99+ cap label.
+
 ## December 26, 2026 — 999 Studio: the effect chain, a noise remover and a de-esser, AutoPitch with note keys, artist-style presets, presets brought in by recipe (1.103.0)
 
 Requested by Martin in two messages. The first, with a link to a BandLab preset: "Can you update 999 studio and also add users to be able to import their own Band-lab vocal presets and add nettspend and osamason presets by default in library and also add yeat and juice wrld style presets in ready". The second, with a screen recording of a phone vocal app (track list, a pitch tab with note buttons, an effect chain with an editor per effect, an EQ curve, a mixer): "Make the application style and UI and design one-to-one to this app and also add every feature it shows … Make it professional." What the recording shows was built into 999 Studio in 999 Studio's own design; the look of another app is not copied. No migration, no new dependency, no new secret, no iPhone shell rebuild.

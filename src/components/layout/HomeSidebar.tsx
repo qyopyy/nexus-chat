@@ -14,6 +14,7 @@ import { haptic } from "@/lib/haptics";
 import { createNestFolder, moveChatInList, sortChats, useSpacePrefs } from "@/lib/spacePrefs";
 import NestFolderEditor from "./NestFolderEditor";
 import { deleteChatFolder, loadChatFolders, upsertChatFolder } from "@/lib/chatFolders";
+import { badgeLabel, folderUnread } from "@/lib/folderBadges";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import NotificationPanel, { NotificationBellButton } from "@/components/chat/NotificationPanel";
@@ -24,7 +25,8 @@ import GuideLauncher from "@/components/guide/GuideSheet";
 import type { ChatListItem } from "@/lib/types";
 import { emptySearchCopy, listPreviewAuthor } from "@/lib/hundred";
 import { CatchUpCard } from "@/components/round/DeskCards";
-import { ChecklistCard, FollowingCard } from "./HomeCards";
+import { ChecklistCard, FollowingCard, SpotlightCard, WelcomeServerCard } from "./HomeCards";
+import EmptyState from "@/components/ui/EmptyState";
 import LobbyGiftCard from "./LobbyGiftCard";
 import DraftVaultCard from "@/components/chat/DraftVaultCard";
 import NightlyChatTools from "@/components/chat/NightlyChatTools";
@@ -72,6 +74,7 @@ export default function HomeSidebar() {
   const me = useApp((s) => s.userId);
   const pinned = usePrefs((s) => s.pinned);
   const muted = usePrefs((s) => s.muted);
+  const mutedSet = useMemo(() => new Set(muted ?? []), [muted]);
   const archived = usePrefs((s) => s.archived);
   const lockedChats = usePrefs((s) => s.locked);
   // Chat Lock gate (1.93.0): session unlock state, re-read on lockTick.
@@ -376,19 +379,24 @@ export default function HomeSidebar() {
             {filter === f.id && <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t bg-accent" />}
           </button>
         ))}
-        {chatFolders.map((folder) => (
-          <button
-            key={folder.id}
-            onClick={() => {
-              if (chatFolderId === folder.id) setEditFolder(folder.id);
-              else useApp.setState({ chatFolderId: folder.id });
-            }}
-            className={cn("relative flex items-center gap-1.5 px-3 py-2 text-sm font-medium whitespace-nowrap text-white", chatFolderId === folder.id && "rounded-t-lg")}
-            style={{ color: folder.color }}
-          >
-            {folder.name}
-          </button>
-        ))}
+        {chatFolders.map((folder) => {
+          const n = folderUnread({ id: folder.id, conversationIds: folder.itemIds }, unread, mutedSet);
+          return (
+            <button
+              key={folder.id}
+              onClick={() => {
+                if (chatFolderId === folder.id) setEditFolder(folder.id);
+                else useApp.setState({ chatFolderId: folder.id });
+              }}
+              className={cn("relative flex items-center gap-1.5 px-3 py-2 text-sm font-medium whitespace-nowrap text-white", chatFolderId === folder.id && "rounded-t-lg")}
+              style={{ color: folder.color }}
+              aria-label={n > 0 ? `${folder.name}, ${n} unread` : folder.name}
+            >
+              {folder.name}
+              {n > 0 && <span className="rounded-full bg-accent px-1.5 text-[11px] font-bold text-white">{badgeLabel(n)}</span>}
+            </button>
+          );
+        })}
         <button
           type="button"
           onClick={() => setEditFolder(createNestFolder("chat"))}
@@ -531,6 +539,8 @@ export default function HomeSidebar() {
         <div className="car-extra">
           <LobbyGiftCard />
           <ChecklistCard />
+          <WelcomeServerCard />
+          <SpotlightCard />
           <FollowingCard />
           <DraftVaultCard />
           <NightlyChatTools />
@@ -545,9 +555,19 @@ export default function HomeSidebar() {
         ) : (
           <>
         {visible.length === 0 && newContacts.length === 0 && (
-          <p className="px-3 py-8 text-center text-sm text-sub">
-            {q ? emptySearchCopy(true, false) : filter === "unread" ? `${emptySearchCopy(false, true)} ✨` : filter === "locked" ? "No locked chats yet — open a chat's menu and choose Lock chat." : `${emptySearchCopy(false, false)} — add a friend and say hi!`}
-          </p>
+          <EmptyState
+            className="py-8"
+            icon={filter === "locked" ? "🔒" : "💬"}
+            title={q ? "No matches" : filter === "unread" ? "All caught up" : filter === "locked" ? "No locked chats" : "No chats yet"}
+            body={q ? emptySearchCopy(true, false) : filter === "unread" ? `${emptySearchCopy(false, true)} ✨` : filter === "locked" ? "Open a chat's menu and choose Lock chat to keep it behind your PIN." : `${emptySearchCopy(false, false)} — add a friend and say hi!`}
+            action={
+              !q && filter === "all" ? (
+                <button type="button" onClick={() => useApp.setState({ mobileTab: "friends", hub: null })} className="rounded-full bg-accent px-4 py-2 text-sm font-bold text-white transition hover:brightness-110">
+                  Find friends
+                </button>
+              ) : undefined
+            }
+          />
         )}
 
         {visible.map((c, idx) => {

@@ -51,6 +51,7 @@ import {
   X,
 } from "lucide-react";
 import { CoverEditor, DriveDetailsSheet, DriveMenu, DriveThumb, type DriveMenuItem } from "@/components/drive/DrivePieces";
+import EmptyState from "@/components/ui/EmptyState";
 import DriveSettingsPanel from "@/components/drive/DriveSettingsPanel";
 import { ActivityTab, BulkBar, InsightsTab, MoveSheet, SharesTab, ShortcutsSheet, TrashTab, VaultSheet, moveFolderSubtree } from "@/components/drive/DriveRound2";
 import { DATE_BUCKETS, DRIVE_SORTS, SIZE_BUCKETS, groupByFolder, parseRecentSearches, pushRecentSearch, searchDriveFiles, sortDriveFiles, offlineCapNote, type DateBucket, type DriveSortKey, type KindFilter, type SearchFilters, type SizeBucket } from "@/lib/driveRound2";
@@ -1511,8 +1512,13 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                     </li>
                   ))}
                   {!here.length && !showFolders && (
-                    <li className="rounded-3xl bg-panel p-8 text-center text-sm text-sub">
-                      {q ? "Nothing matches that search." : pill === "folders" ? "No folders yet — create one with the + button." : pill === "shared" ? "Nothing shared yet. Open a file's ⋯ menu and choose “Share link…”." : "Nothing here yet. Tap the + button, or drop files and folders anywhere on this page."}
+                    <li className="rounded-3xl bg-panel">
+                      <EmptyState
+                        className="py-8"
+                        icon={pill === "folders" ? "📁" : pill === "shared" ? "🔗" : "☁️"}
+                        title={q ? "No matches" : pill === "folders" ? "No folders yet" : pill === "shared" ? "Nothing shared yet" : "Nothing here yet"}
+                        body={q ? "Nothing matches that search." : pill === "folders" ? "Create one with the + button." : pill === "shared" ? "Open a file's ⋯ menu and choose “Share link…”." : "Tap the + button, or drop files and folders anywhere on this page."}
+                      />
                     </li>
                   )}
                 </ul>
@@ -1556,9 +1562,14 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
                     ))}
                   </div>
                   {!here.length && !showFolders && (
-                    <p className="rounded-3xl bg-panel p-8 text-center text-sm text-sub">
-                      {q ? "Nothing matches that search." : pill === "folders" ? "No folders yet — create one with the + button." : pill === "shared" ? "Nothing shared yet. Open a file's ⋯ menu and choose “Share link…”." : "Nothing here yet. Tap the + button, or drop files and folders anywhere on this page."}
-                    </p>
+                    <div className="rounded-3xl bg-panel">
+                      <EmptyState
+                        className="py-8"
+                        icon={pill === "folders" ? "📁" : pill === "shared" ? "🔗" : "☁️"}
+                        title={q ? "No matches" : pill === "folders" ? "No folders yet" : pill === "shared" ? "Nothing shared yet" : "Nothing here yet"}
+                        body={q ? "Nothing matches that search." : pill === "folders" ? "Create one with the + button." : pill === "shared" ? "Open a file's ⋯ menu and choose “Share link…”." : "Tap the + button, or drop files and folders anywhere on this page."}
+                      />
+                    </div>
                   )}
                 </div>
               )}

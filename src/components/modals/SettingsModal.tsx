@@ -10,6 +10,9 @@ import { useApp, closeModal, openModal, toast } from "@/store/app";
 import { detectPush, disablePush, enablePush, getPushDiagnostics, sendTestNotification, usePush, type PushDiagnostics } from "@/lib/push";
 import { isNativeApp } from "@/lib/useMobile";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
+import { useStaffSurfacesHidden } from "@/lib/useDemoGate";
+import { UNDO_DELAY_KEY, readUndoDelay } from "@/lib/pendingSends";
+import { UNDO_SEND_DELAYS, sanitizeUndoDelay } from "@/lib/undoSend";
 import { openMicrophone, micFailure, preferredMicDevice, type MicDevice } from "@/lib/microphone";
 import { useAudioInputs } from "@/lib/useAudioInputs";
 import { describeInput, formatTrackInfo, lastGoodMicId } from "@/lib/inputDetect";
@@ -211,8 +214,11 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
     setHome(false);
   };
   const focusUser = initial?.startsWith("admin:") ? initial.slice(6) : null;
-  const isStaff = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null) >= 2);
-  const isAdmin = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null) >= 3);
+  // Demo-account safety (1.104.0): the published review/demo account
+  // never sees staff surfaces, whatever role its profile carries.
+  const demoHidden = useStaffSurfacesHidden();
+  const isStaff = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null) >= 2) && !demoHidden;
+  const isAdmin = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null) >= 3) && !demoHidden;
   const t = useT();
 
   useEffect(() => {
@@ -1378,6 +1384,16 @@ function ApnsBlock() {
 function ChatSection() {
   const fx = useChatFx();
   const [demo, setDemo] = useState("");
+  // Undo send (1.104.0): device-local delay choice, read by the Composer.
+  const [undoDelay, setUndoDelay] = useState<number>(() => sanitizeUndoDelay(readUndoDelay()));
+  const pickUndoDelay = (v: number) => {
+    setUndoDelay(v);
+    try {
+      localStorage.setItem(UNDO_DELAY_KEY, String(v));
+    } catch {
+      /* private mode */
+    }
+  };
   useEffect(() => {
     const full = "this is how my live typing looks ✨";
     let i = 0;
@@ -1398,6 +1414,22 @@ function ChatSection() {
         checked={fx.liveTyping && fx.showTyping}
         onChange={(v) => setChatFx({ liveTyping: v, ...(v ? { showTyping: true } : {}) })}
       />
+
+      <div className="my-8 h-px bg-line" />
+      <Label>Undo send</Label>
+      <p className="mb-3 text-sm text-sub">Text messages wait this long before they really send, with an Undo button counting down. Attachments, effects and commands always send immediately.</p>
+      <div className="flex flex-wrap gap-2">
+        {UNDO_SEND_DELAYS.map((d) => (
+          <button
+            key={d}
+            onClick={() => pickUndoDelay(d)}
+            aria-pressed={undoDelay === d}
+            className={cn("rounded-full px-4 py-2 text-sm font-semibold ring-2 transition", undoDelay === d ? "bg-accent/15 text-txt ring-accent" : "bg-side text-sub ring-transparent hover:bg-hover")}
+          >
+            {d === 0 ? "Off" : `${d} seconds`}
+          </button>
+        ))}
+      </div>
 
       <div className="my-8 h-px bg-line" />
       <Label>Typing animation</Label>

@@ -22,6 +22,7 @@ import {
   type DetectionCheckItem,
 } from "@/lib/pingSim";
 import { announcePingTest } from "@/lib/call";
+import { useStaffSurfacesHidden } from "@/lib/useDemoGate";
 import { cn } from "@/lib/utils";
 
 /**
@@ -35,6 +36,7 @@ import { cn } from "@/lib/utils";
  * (founder section) and in the call More menu.
  */
 export function PingTesterPanel({ rank, compact }: { rank: number; compact?: boolean }) {
+  const demoHidden = useStaffSurfacesHidden();
   const config = usePingSim((s) => s.config);
   const [added, setAdded] = useState(600);
   const [jitter, setJitter] = useState(50);
@@ -56,6 +58,9 @@ export function PingTesterPanel({ rank, compact }: { rank: number; compact?: boo
     return () => clearInterval(t);
   }, [config]);
 
+  if (demoHidden) {
+    return <p className={cn("text-sub", compact ? "px-2 py-1 text-[12px] text-white/50" : "text-sm")}>Not available on the demo account.</p>;
+  }
   if (!canUsePingTester(rank)) {
     return <p className={cn("text-sub", compact ? "px-2 py-1 text-[12px] text-white/50" : "text-sm")}>Founder only — the High-Ping Tester unlocks at rank 5.</p>;
   }

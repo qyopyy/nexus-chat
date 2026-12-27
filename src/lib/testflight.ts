@@ -1,5 +1,5 @@
 /** TestFlight public invite links — shared as nexusproject.cc/beta (all apps) or /beta/<app> (one app). */
-import { SITE } from "@/lib/seo";
+import { SITE } from "./seo.ts";
 
 export type TfApp = "nexus" | "wump" | "browser" | "link" | "tv";
 export type TfLink = { app: TfApp; url: string; note: string | null; opens: number; updated_at: string };
@@ -28,6 +28,12 @@ export function normalizeTf(raw: string): string | null {
 }
 
 export const betaUrl = (app?: TfApp) => `${SITE.url}/beta${app ? `/${app}` : ""}`;
+
+/** Copy-ready bio/link-in-bio text for an invite (1.104.0): short,
+ *  honest about the beta, and ends with the link itself. */
+export function inviteBioText(appName: string, url: string): string {
+  return `📱 Try ${appName} on iPhone before it hits the App Store — free beta on TestFlight:\n${url}\nTap the link, install TestFlight, hit Join. That's it.`;
+}
 
 /** native share sheet when there is one, otherwise copy */
 export async function shareInvite(url: string, title: string): Promise<"shared" | "copied" | "failed"> {
