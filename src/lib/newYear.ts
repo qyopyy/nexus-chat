@@ -125,3 +125,21 @@ export function shellsFor(width: number, lite = false): number {
   const n = Math.round(Math.max(320, Math.min(1920, width)) / 190);
   return Math.max(3, Math.min(lite ? 4 : 10, n));
 }
+
+/** What a tap on the countdown sounds like: a rocket's whistle going up, the thump of the shell, then crackle dying away. Times are in seconds from the tap; pitches in hertz. */
+export interface FireworkSound {
+  whistle: { from: number; to: number; dur: number };
+  pop: { at: number; from: number; to: number; dur: number };
+  crackles: { at: number; gain: number }[];
+}
+
+/** One firework's sound, a little different for every seed: the same shape, never the same pitch twice running. */
+export function fireworkSound(seed = 1): FireworkSound {
+  let s = seed >>> 0 || 1;
+  const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const whistle = { from: 620 + rnd() * 160, to: 1750 + rnd() * 400, dur: 0.34 };
+  const pop = { at: whistle.dur, from: 170, to: 48, dur: 0.22 };
+  const crackles: { at: number; gain: number }[] = [];
+  for (let i = 0; i < 14; i++) crackles.push({ at: pop.at + 0.05 + i * 0.045 + rnd() * 0.03, gain: (1 - i / 14) * (0.35 + rnd() * 0.25) });
+  return { whistle, pop, crackles };
+}

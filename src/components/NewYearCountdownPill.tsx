@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { newYearState, newYearTickMs, type NewYearState } from "@/lib/newYear";
+import { playFireworkSound } from "@/lib/newYearSound";
+import { prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 
 /**
@@ -78,9 +80,16 @@ export default function NewYearCountdownPill({ variant }: { variant: "floating" 
   const state = useNewYearClock();
   if (!state || state.phase === "off" || !fx || dismissed) return null;
 
+  // a tap sends up fireworks, and is heard: the sound follows the app's "UI sounds" setting and volume
+  const launch = () => {
+    window.dispatchEvent(new Event(FIREWORKS_EVENT));
+    const p = prefs();
+    if (p.uiSounds) playFireworkSound(p.uiVolume);
+  };
+
   const chip = (
     <>
-      <button type="button" title="Send up fireworks" className="cursor-pointer tabular-nums" onClick={() => window.dispatchEvent(new Event(FIREWORKS_EVENT))}>
+      <button type="button" title="Send up fireworks" className="cursor-pointer tabular-nums" onClick={launch}>
         {state.label}
       </button>
       <button type="button" aria-label="Hide the New Year countdown" className="grid size-4 cursor-pointer place-items-center rounded-full text-sub hover:bg-hover hover:text-txt" onClick={dismiss}>

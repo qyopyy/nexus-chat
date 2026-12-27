@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BIG_SECONDS, FINAL_SECONDS, FIREWORK_HUES, MIDNIGHT_SHOW_MS, fireworkVolley, newYearSeasonOn, newYearState, newYearTickMs, shellsFor } from "./newYear.ts";
+import { BIG_SECONDS, FINAL_SECONDS, FIREWORK_HUES, MIDNIGHT_SHOW_MS, fireworkSound, fireworkVolley, newYearSeasonOn, newYearState, newYearTickMs, shellsFor } from "./newYear.ts";
 
 const at = (y: number, m: number, d: number, h = 0, mi = 0, s = 0, ms = 0) => new Date(y, m - 1, d, h, mi, s, ms);
 
@@ -91,4 +91,19 @@ test("a wider screen gets more shells, and a device asked to go easy gets few", 
   assert.ok(shellsFor(1440) > shellsFor(393));
   assert.ok(shellsFor(4000) <= 10);
   assert.ok(shellsFor(1920, true) <= 4);
+});
+
+test("a tap on the countdown is heard: a whistle up, a thump, then crackle that dies away", () => {
+  const a = fireworkSound(7);
+  assert.ok(a.whistle.to > a.whistle.from * 2, "the whistle rises more than an octave");
+  assert.ok(a.whistle.dur > 0.2 && a.whistle.dur < 0.5);
+  assert.equal(a.pop.at, a.whistle.dur, "the shell goes off as the whistle ends");
+  assert.ok(a.pop.to < a.pop.from);
+  assert.equal(a.crackles.length, 14);
+  for (let i = 1; i < a.crackles.length; i++) assert.ok(a.crackles[i].at > a.crackles[i - 1].at, "crackles in order");
+  assert.ok(a.crackles[0].at > a.pop.at, "crackle follows the shell");
+  assert.ok(a.crackles[13].gain < a.crackles[0].gain, "and dies away");
+  assert.ok(a.crackles[13].at < 1.2, "all over in about a second");
+  assert.deepEqual(fireworkSound(7), a, "the same seed sounds the same");
+  assert.notEqual(fireworkSound(8).whistle.from, a.whistle.from, "another seed, another pitch");
 });
