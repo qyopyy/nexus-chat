@@ -45,7 +45,7 @@ import { tuneCacheKey } from "@/lib/dawTune";
 import { getLoop, loopFitsTrack, loopRegion, loopTrack } from "@/lib/dawLoops";
 import { fxFromPreset, starterFxPreset } from "@/lib/dawSounds";
 import { scrollIntoRow, tabDirection, tabInk } from "@/lib/dawLook";
-import { type DawSettings, type PendingWork, getClipBlob, loadSettings, putClipBlob, saveSettings } from "@/lib/dawStore";
+import { type DawSettings, type PendingWork, GUEST_ID, getClipBlob, loadSettings, putClipBlob, saveSettings } from "@/lib/dawStore";
 import { fetchCloudClip } from "@/lib/dawCloud";
 import { collabCloud } from "@/lib/dawShare";
 import { type AddTrackOptions, type DialogId, type PanelTab, type PresetsApi, type Studio, isTypingTarget, useFrame } from "./dawUi";
@@ -54,7 +54,9 @@ import { AudioPanel, KeysPanel, PadsPanel } from "./DawInstrument";
 import { AudioEditor, PianoRoll, StepSequencer } from "./DawEditors";
 import { AutoPitchPanel } from "./DawAutoPitch";
 import { useDawLook, useStudioOpen } from "./DawGalaxy";
+import { DriveSongSheet } from "./DawDriveSheets";
 import { LookSheet } from "./DawLook";
+import { PrivacySheet } from "./DawPrivacy";
 import { FxPanel, LoopsPanel, LyricsPanel, MixerPanel } from "./DawPanels";
 import ChopPanel from "./DawChop";
 import { AddTrackDialog, ExportDialog, ShortcutsDialog, SongDialog, StudioMenu } from "./DawDialogs";
@@ -411,8 +413,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         try {
           let blob = await getClipBlob(id);
           if (!blob) {
-            blob = await fetchCloudClip(clipFolder, id);
-            if (blob) void putClipBlob(id, blob).catch(() => undefined);
+            blob = await fetchCloudClip(clipFolder, id); // it keeps a copy on the device
           }
           if (!blob) {
             missing += 1;
@@ -1184,6 +1185,11 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     project,
     engine,
     userId,
+    guest: userId === GUEST_ID,
+    signIn: () => {
+      flushSave();
+      onSignOut();
+    },
     presets,
     share: {
       role: collab?.role ?? "owner",
@@ -1470,6 +1476,8 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       {dialog === "export" ? <ExportDialog studio={studio} userId={userId} onClose={() => setDialog(null)} /> : null}
       {dialog === "keys" ? <ShortcutsDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "look" ? <LookSheet onClose={() => setDialog(null)} /> : null}
+      {dialog === "drive" ? <DriveSongSheet project={project} userId={userId} onClose={() => setDialog(null)} /> : null}
+      {dialog === "privacy" ? <PrivacySheet userId={userId} guest={studio.guest} manage={false} onClose={() => setDialog(null)} /> : null}
       {dialog === "share" ? <ShareDialog studio={studio} onClose={() => setDialog(null)} /> : null}
       {dialog === "menu" ? (
         <StudioMenu

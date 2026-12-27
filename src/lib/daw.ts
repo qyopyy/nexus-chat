@@ -12,6 +12,7 @@
 // Time unit: the STEP — a 16th note. Positions and lengths are steps and
 // may be fractional (32nds, triplets, unquantized recordings).
 
+import { type SongLock, readLock } from "./dawLock.ts";
 import { sanitizeSections, type DawSection } from "./dawSections.ts";
 
 export type { DawSection };
@@ -856,6 +857,8 @@ export interface DawProject {
   sections: DawSection[];
   createdAt: number;
   updatedAt: number;
+  /** The song is locked (1.110.0, dawLock.ts): everything but its name and tempo is sealed in here, and `tracks` is empty. */
+  lock?: SongLock;
 }
 
 export function stepsPerBar(p: Pick<DawProject, "beatsPerBar">): number {
@@ -1578,8 +1581,18 @@ export function sanitizeProject(raw: unknown): DawProject | null {
     createdAt: num(r.createdAt, Date.now()),
     updatedAt: num(r.updatedAt, Date.now()),
   };
+  const lock = readLock(r.lock);
+  if (lock) return { ...project, tracks: [], sections: [], lyrics: "", lock }; // what is in it is only in the seal
   return fitLength(project, isV1 ? 0 : 2);
 }
+
+/**
+ * How a song is written where an older 999 Studio may read it: the device's storage and the account (1.110.0). An older
+ * one would take a locked song for an empty one, and save that over it. Wrapped like this it has no id at the top, which
+ * every version answers by leaving the row alone.
+ */
+export const wrapStored = (p: DawProject): Record<string, unknown> => (p.lock ? { locked: p } : { ...p });
+export const unwrapStored = (raw: unknown): unknown => (raw && typeof raw === "object" && "locked" in raw ? (raw as { locked: unknown }).locked : raw);
 
 export function serializeProject(p: DawProject): string {
   return JSON.stringify(p);
@@ -1649,6 +1662,7 @@ export function parseProjectsBundle(json: string): { projects: DawProject[]; ski
 
 /** Every clip id a project references (for storage clean-up and cloud sync). */
 export function projectClipIds(p: DawProject): string[] {
+  if (p.lock) return [...p.lock.clips];
   const ids = new Set<string>();
   for (const t of p.tracks) for (const r of t.regions) if (r.type === "audio") ids.add(r.clipId);
   return [...ids];

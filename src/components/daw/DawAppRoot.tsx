@@ -1,9 +1,11 @@
 "use client";
 
 // 999 Studio — app root for /daw/app (2.0).
-// Gates on the existing Nexus Supabase session (the same account as Nexus
-// Chat), then owns the project list: device storage first, cloud sync on
-// top when the deployment has it switched on (see dawCloud.cloudStatus).
+// Opens on the Nexus Supabase session (the same account as Nexus Chat), or
+// without an account (1.110.0): then everything stays on the device and
+// belongs to GUEST_ID until someone signs in and takes it with them. Owns
+// the project list: device storage first, cloud sync on top when the
+// deployment has it switched on (see dawCloud.cloudStatus).
 // It also decides how a song is opened: on its own (saved here, uploaded
 // in the background) or live with other people (dawCollab) — the owner's
 // own song once it is shared, or someone else's song as a collaborator.
@@ -16,21 +18,60 @@ import { recordSnapshot } from "@/lib/dawHistory";
 import { merge3 } from "@/lib/dawCollab";
 import { createDemoProject } from "@/lib/dawLoops";
 import { type SharedPreset, readStudioLink } from "@/lib/dawPresets";
-import { deleteProject, loadPending, loadProjects, pruneClips, saveLastProjectId, savePending, saveProject, usingFallbackStorage } from "@/lib/dawStore";
-import { cloudExpected, cloudRemote, cloudStatus, codesStatus, getSynced, markSynced, serial, sharingStatus } from "@/lib/dawCloud";
+import { GUEST_ID, deleteProject, getClipBlob, getMeta, guestSongs, loadPending, loadProjects, pruneClips, saveLastProjectId, savePending, saveProject, setMeta, takeOver, usingFallbackStorage } from "@/lib/dawStore";
+import { cloudAnswers, cloudExpected, cloudRemote, cloudStatus, codesStatus, getSynced, markSynced, serial, setSignedIn, sharingStatus, syncAllowed } from "@/lib/dawCloud";
+import { DriveError, driveFile, fetchFromDrive, songCopies } from "@/lib/dawDrive";
+import { copyState, readDriveLink } from "@/lib/dawDriveRules";
 import { joinProblem } from "@/lib/dawJoinCode";
-import { type SharedProject, fetchShared, isShared, joinByCode, joinProject, listShared, myName, presetByToken, removeMember } from "@/lib/dawShare";
+import { writeProjectFile } from "@/lib/dawProjectFile";
+import { blockedIds, withoutBlocked } from "@/lib/dawSafety";
+import { type SharedProject, fetchShared, isShared, joinByCode, joinProject, listShared, loadBook, myName, presetByToken, removeMember, saveBook } from "@/lib/dawShare";
 import { type SyncDevice, copyName, pushDelete, pushOne, syncAll } from "@/lib/dawSync";
 import { DawEngine } from "@/lib/dawEngine";
+import { NEXUS_RELEASE } from "@/lib/releaseNotes";
+import { useDriveSave } from "./DawDrive";
+import { loadAutoDrive } from "./DawDriveSheets";
 import { DawScope } from "./DawGalaxy";
+import { PrivacyLinks, PrivacySheet } from "./DawPrivacy";
 import DawProjects, { type CloudState, type HomeNotice } from "./DawProjects";
 import { LinkedPresetSheet, usePresets } from "./DawShare";
 import DawStudio, { type CollabLink } from "./DawStudio";
 
 const LS_SEEDED = "daw999.seeded.v2";
+/** The person chose to use the studio without an account: next time it opens straight on their songs. */
+const LS_GUEST = "daw999.guest.v1";
+
+const wasGuest = (): boolean => {
+  try {
+    return localStorage.getItem(LS_GUEST) === "1";
+  } catch {
+    return false;
+  }
+};
+const rememberGuest = (on: boolean) => {
+  try {
+    if (on) localStorage.setItem(LS_GUEST, "1");
+    else localStorage.removeItem(LS_GUEST);
+  } catch {
+    /* asked again next time */
+  }
+};
 
 export default function DawAppRoot() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [guest, setGuest] = useState(false);
+
+  // A link to a song, a preset or a Drive file needs an account: then the sign-in screen comes first, which says so.
+  useEffect(() => {
+    const asked = readStudioLink(window.location.search);
+    setGuest(wasGuest() && !asked.join && !asked.preset && !readDriveLink(window.location.search));
+  }, []);
+  useEffect(() => {
+    if (session) {
+      rememberGuest(false);
+      setGuest(false);
+    }
+  }, [session]);
 
   useEffect(() => {
     if (!isConfigured) {
@@ -49,10 +90,25 @@ export default function DawAppRoot() {
           <Logo />
           <p className="dw-dim">Opening your studio…</p>
         </div>
-      ) : !session ? (
-        <DawSignIn />
-      ) : (
+      ) : session ? (
         <DawApp key={session.user.id} userId={session.user.id} userEmail={session.user.email ?? ""} onSignOut={() => void supabase.auth.signOut()} />
+      ) : guest ? (
+        <DawApp
+          key={GUEST_ID}
+          userId={GUEST_ID}
+          userEmail=""
+          onSignOut={() => {
+            rememberGuest(false);
+            setGuest(false);
+          }}
+        />
+      ) : (
+        <DawSignIn
+          onGuest={() => {
+            rememberGuest(true);
+            setGuest(true);
+          }}
+        />
       )}
     </DawScope>
   );
@@ -68,8 +124,13 @@ function Logo() {
   );
 }
 
-/** The signed-in app: project list + studio. Exported so it can be mounted without the auth gate in tests. */
+/**
+ * The app: project list + studio, for a signed-in account or (GUEST_ID) without one; then `onSignOut` leads to the
+ * sign-in screen. Exported so it can be mounted without the auth gate in tests.
+ */
 export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userEmail: string; onSignOut: () => void }) {
+  const guest = userId === GUEST_ID;
+  useState(() => setSignedIn(!guest)); // before anything below asks the cloud something
   const [projects, setProjects] = useState<DawProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -87,17 +148,32 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
   const syncWanted = useRef(false);
   const syncing = useRef(false);
   const presets = usePresets(userId);
-  const [name, setName] = useState(() => userEmail.split("@")[0] || "Someone");
+  const [name, setName] = useState(() => userEmail.split("@")[0] || (guest ? "You" : "Someone"));
   /** songs other people shared with this account */
   const [shared, setShared] = useState<SharedProject[]>([]);
   /** someone else's song, open here as a collaborator */
-  const [guest, setGuest] = useState<{ ref: SharedProject; project: DawProject; link: CollabLink } | null>(null);
+  const [visiting, setVisiting] = useState<{ ref: SharedProject; project: DawProject; link: CollabLink } | null>(null);
   /** my own open song, once it is worked on live */
   const [live, setLive] = useState<{ id: string; link: CollabLink } | null>(null);
   const liveRef = useRef(live);
   const [notice, setNotice] = useState<HomeNotice | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
   const [linked, setLinked] = useState<SharedPreset | null>(null);
+  /** a file from Drive (the Drive app's "Open in 999 Studio"), handed to the projects screen to open */
+  const [incoming, setIncoming] = useState<File | null>(null);
+  /** songs made here before signing in, offered to this account */
+  const [waiting, setWaiting] = useState(0);
+  const drive = useDriveSave(userId);
+
+  /** What other people shared with this account, minus anyone it has blocked. */
+  const refreshShared = useCallback(async () => {
+    try {
+      const [songs, blocked] = await Promise.all([listShared(), blockedIds(userId)]);
+      setShared(withoutBlocked(songs, blocked));
+    } catch {
+      /* what is on screen stays */
+    }
+  }, [userId]);
 
   /** Change the live list. The ref moves first so cloud jobs that look right after always see the truth. */
   const setList = useCallback((next: DawProject[]) => {
@@ -173,14 +249,14 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
         const res = await serial(() => syncAll(sides.cloud, sides.device));
         if (res.deferred > 0) syncWanted.current = true;
         setCloud(res.failed > 0 ? "offline" : "synced");
-        void listShared().then(setShared, () => undefined);
+        void refreshShared();
       } catch {
         setCloud("offline");
       } finally {
         syncing.current = false;
       }
     },
-    [sides, userId],
+    [refreshShared, sides, userId],
   );
 
   useEffect(() => {
@@ -190,6 +266,11 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
       if (dead) return;
       setList(list);
       if (list.length) setLoading(false);
+      if (!guest) {
+        const left = (await guestSongs()).length;
+        const seen = await getMeta<number>(`guestSeen:${userId}`);
+        if (!dead && left > 0 && seen !== left) setWaiting(left);
+      }
       await runSync(false);
       if (dead) return;
       // First visit on this device with nothing anywhere: open on a playing demo.
@@ -213,7 +294,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
     return () => {
       dead = true;
     };
-  }, [putLocal, runSync, setList, sides, userId]);
+  }, [guest, putLocal, runSync, setList, sides, userId]);
 
   // Coming back to the tab (or the phone app) on the projects screen: pick up what other devices did.
   useEffect(() => {
@@ -254,19 +335,19 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
         const doc = await fetchShared(ref.ownerId, ref.id);
         if (!doc) {
           say(`“${ref.name}” was deleted or is no longer shared with you.`, true);
-          void listShared().then(setShared, () => undefined);
+          void refreshShared();
           return;
         }
         const pending = await loadPending(userId, ref.ownerId, ref.id);
         const project = pending ? merge3(pending.base, pending.local, doc) : doc;
-        setGuest({ ref: { ...ref, name: doc.name }, project, link: { role: "member", ownerId: ref.ownerId, ownerName: ref.ownerName, base: doc, restored: !!pending } });
+        setVisiting({ ref: { ...ref, name: doc.name }, project, link: { role: "member", ownerId: ref.ownerId, ownerName: ref.ownerName, base: doc, restored: !!pending } });
       } catch {
         say(`“${ref.name}” couldn't be opened. Check your connection and try again.`, true);
       } finally {
         setOpening(null);
       }
     },
-    [say, userId],
+    [refreshShared, say, userId],
   );
 
   /**
@@ -292,18 +373,38 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
     [openShared, say, userId],
   );
 
-  // Links: /daw/app?join=… invites this account to a song, /daw/app?preset=… offers a preset.
+  // Links: /daw/app?join=… invites this account to a song, ?preset=… offers a preset, ?drive=… opens a file from its Drive.
   const linkDone = useRef(false);
   useEffect(() => {
-    void myName(userId, userEmail.split("@")[0] || "Someone").then(setName);
+    if (!guest) void myName(userId, userEmail.split("@")[0] || "Someone").then(setName);
     if (linkDone.current) return;
     linkDone.current = true;
     const asked = readStudioLink(window.location.search);
-    if (!asked.join && !asked.preset) return;
+    const fileId = readDriveLink(window.location.search);
+    if (!asked.join && !asked.preset && !fileId) return;
     try {
       window.history.replaceState(null, "", window.location.pathname);
     } catch {
       /* the link stays in the address bar: harmless */
+    }
+    if (guest) {
+      say("That link needs a Nexus account. Sign in, then open it again.", true);
+      return;
+    }
+    if (fileId) {
+      void (async () => {
+        setOpening("Opening from Nexus Drive…");
+        try {
+          const entry = await driveFile(userId, fileId);
+          if (!entry) throw new DriveError("That file is not in your Nexus Drive any more.");
+          setIncoming(await fetchFromDrive(entry, { onProgress: (got, total) => setOpening(`Opening ${entry.name}… ${total > 0 ? Math.round((got / total) * 100) : 0}%`) }));
+        } catch (e) {
+          say(e instanceof Error && e.message ? e.message : "That file couldn’t be opened from Nexus Drive.", true);
+        } finally {
+          setOpening(null);
+        }
+      })();
+      return;
     }
     (async () => {
       const status = await sharingStatus();
@@ -338,7 +439,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
         }
       }
     })();
-  }, [openShared, say, userEmail, userId]);
+  }, [guest, openShared, say, userEmail, userId]);
 
   const pushNow = useCallback(
     (id: string) => {
@@ -392,7 +493,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
     async (id: string): Promise<boolean> => {
       if (liveRef.current?.id === id) return true;
       try {
-        if ((await cloudStatus(userId)) !== "on" || (await sharingStatus()) !== "on") return false;
+        if ((await cloudAnswers()) !== "on" || (await sharingStatus()) !== "on") return false;
         const p = projectsRef.current.find((x) => x.id === id);
         if (!p) return false;
         const timer = pushTimers.current.get(id);
@@ -412,7 +513,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
         const next = { id, link: { role: "owner" as const, ownerId: userId, ownerName: "", base: p } };
         liveRef.current = next;
         setLive(next);
-        cloudOn.current = true;
+        if (syncAllowed(userId)) cloudOn.current = true; // with sync switched off this song is sent, the others stay here
         return true;
       } catch {
         return false;
@@ -429,7 +530,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
       // A song other people are on (or can join by link) is worked on live from the moment it opens.
       void (async () => {
         try {
-          if ((await cloudStatus(userId)) === "on" && (await isShared(userId, id)) && openIdRef.current === id) await goLive(id);
+          if ((await cloudAnswers()) === "on" && (await isShared(userId, id)) && openIdRef.current === id) await goLive(id);
         } catch {
           /* offline: it opens as a normal song and syncs later */
         }
@@ -463,19 +564,61 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
     [removeLocal, sides],
   );
 
+  /** "Keep my songs in Nexus Drive": after a song is closed, its project file replaces the copy in Drive when the song has changed. */
+  const saveDrive = drive.save;
+  const keepInDrive = useCallback(
+    async (id: string) => {
+      if (guest || !(await loadAutoDrive(userId))) return;
+      const p = projectsRef.current.find((x) => x.id === id);
+      if (!p || p.tracks.every((t) => t.regions.length === 0)) return;
+      try {
+        const [copy] = await songCopies(userId, id);
+        if (copyState(copy, p.updatedAt) === "current") return;
+        const written = await writeProjectFile(p, { getClip: getClipBlob, appVersion: NEXUS_RELEASE.version });
+        const saved = await saveDrive({ blob: written.blob, name: written.name, what: "project", title: p.name, song: { id: p.id, version: p.updatedAt } });
+        if (saved) say(`“${p.name}” is up to date in your Nexus Drive.`);
+      } catch (e) {
+        say(`“${p.name}” wasn’t saved to Nexus Drive. ${e instanceof Error && e.message ? e.message : ""}`.trim(), true);
+      }
+    },
+    [guest, saveDrive, say, userId],
+  );
+
+  /** Take in what was made before signing in: the songs, and the presets with them. */
+  const takeGuestSongs = useCallback(async () => {
+    setWaiting(0);
+    try {
+      const songs = await takeOver(userId);
+      const have = new Set(projectsRef.current.map((p) => p.id));
+      setList([...songs.filter((p) => !have.has(p.id)), ...projectsRef.current].sort((a, b) => b.updatedAt - a.updatedAt));
+      const [theirs, mine] = await Promise.all([loadBook(GUEST_ID), loadBook(userId)]);
+      const known = new Set(mine.items.map((p) => p.id));
+      const extra = theirs.items.filter((p) => !known.has(p.id));
+      if (extra.length) {
+        await saveBook(userId, { ...mine, items: [...mine.items, ...extra] });
+        await saveBook(GUEST_ID, { ...theirs, items: [] });
+        presets.reload();
+      }
+      say(`${songs.length === 1 ? "The song" : `${songs.length} songs`} you made here ${songs.length === 1 ? "is" : "are"} in your account now.`);
+      void runSync(true);
+    } catch {
+      say("Those songs couldn’t be moved into your account. They are still here: sign out and continue without an account to see them.", true);
+    }
+  }, [presets, runSync, say, setList, userId]);
+
   const open = projects.find((p) => p.id === openId) ?? null;
 
-  const screen = guest ? (
+  const screen = visiting ? (
     <DawStudio
-      key={`shared:${guest.ref.ownerId}:${guest.ref.id}`}
-      project={guest.project}
+      key={`shared:${visiting.ref.ownerId}:${visiting.ref.id}`}
+      project={visiting.project}
       engine={engine}
       onSave={() => undefined /* someone else's song lives in the cloud only; the session uploads it */}
       onExit={(saved) => {
-        setGuest(null);
+        setVisiting(null);
         void (saved ?? Promise.resolve(true)).then((ok) => {
-          if (!ok) say(`Your last changes to “${guest.ref.name}” couldn't be uploaded. They are kept on this device and go up the next time you open the song.`, true);
-          void listShared().then(setShared, () => undefined);
+          if (!ok) say(`Your last changes to “${visiting.ref.name}” couldn't be uploaded. They are kept on this device and go up the next time you open the song.`, true);
+          void refreshShared();
         });
       }}
       userId={userId}
@@ -483,21 +626,21 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
       onSignOut={onSignOut}
       presets={presets}
       myName={name}
-      collab={guest.link}
+      collab={visiting.link}
       onGoLive={async () => true}
       onSynced={() => undefined}
-      onPending={(work) => void savePending(userId, guest.ref.ownerId, guest.ref.id, work)}
+      onPending={(work) => void savePending(userId, visiting.ref.ownerId, visiting.ref.id, work)}
       onLeave={async () => {
-        await removeMember(guest.ref.ownerId, guest.ref.id, userId);
-        void savePending(userId, guest.ref.ownerId, guest.ref.id, null);
-        setGuest(null);
-        say(`You left “${guest.ref.name}”.`);
-        void listShared().then(setShared, () => undefined);
+        await removeMember(visiting.ref.ownerId, visiting.ref.id, userId);
+        void savePending(userId, visiting.ref.ownerId, visiting.ref.id, null);
+        setVisiting(null);
+        say(`You left “${visiting.ref.name}”.`);
+        void refreshShared();
       }}
       onKeepCopy={(p) => {
-        setGuest(null);
+        setVisiting(null);
         create({ ...p, id: uid("prj"), name: copyName(p.name, "copy"), createdAt: Date.now(), updatedAt: Date.now() });
-        void listShared().then(setShared, () => undefined);
+        void refreshShared();
       }}
     />
   ) : open ? (
@@ -516,8 +659,9 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
         const after = (uploaded: boolean) => {
           if (!uploaded) pushNow(id);
           if (syncWanted.current) void runSync(false);
-          else if (cloudOn.current) void listShared().then(setShared, () => undefined); // what is shared with me may have changed meanwhile
+          else if (cloudOn.current) void refreshShared(); // what is shared with me may have changed meanwhile
         };
+        void keepInDrive(id);
         if (wasLive && saved) void saved.then(after, () => after(false));
         else after(false);
       }}
@@ -535,6 +679,24 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
     />
   ) : (
     <DawProjects
+      userId={userId}
+      guest={guest}
+      waiting={waiting}
+      onTakeWaiting={() => void takeGuestSongs()}
+      onLeaveWaiting={() => {
+        void setMeta(`guestSeen:${userId}`, waiting);
+        setWaiting(0);
+      }}
+      incoming={incoming}
+      onIncoming={() => setIncoming(null)}
+      driveJob={drive.job}
+      onBlocked={(id) => setShared((l) => l.filter((x) => x.ownerId !== id))}
+      onSyncChange={() => void runSync(true)}
+      onGone={(what) => {
+        // Start over from what is stored now. After an account is deleted there is no session left either.
+        if (what === "device" && !guest) onSignOut();
+        else window.location.replace("/daw/app");
+      }}
       projects={projects}
       shared={shared}
       loading={loading}
@@ -572,7 +734,8 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
   );
 }
 
-function DawSignIn() {
+function DawSignIn({ onGuest }: { onGuest: () => void }) {
+  const [reading, setReading] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -581,6 +744,7 @@ function DawSignIn() {
   const [waiting, setWaiting] = useState<string | null>(null);
   useEffect(() => {
     const asked = readStudioLink(window.location.search);
+    if (readDriveLink(window.location.search)) setWaiting("Sign in to open the file from your Nexus Drive.");
     if (asked.join) setWaiting("Sign in to join the song you were invited to.");
     else if (asked.preset && isConfigured) {
       setWaiting("Sign in to add the preset you were sent.");
@@ -629,8 +793,16 @@ function DawSignIn() {
           </button>
         </form>
         <p className="dw-dim dw-signin-note">Use the same account as Nexus Chat. New here? Create your account in Nexus first, then come back.</p>
+        <div className="dw-signin-guest">
+          <button type="button" className="dw-btn dw-btn-big" onClick={onGuest} data-guest>
+            Continue without an account
+          </button>
+          <p className="dw-dim">Everything that makes music works. Your songs stay on this device, and you can sign in later and take them with you.</p>
+        </div>
+        <PrivacyLinks onOpen={() => setReading(true)} />
         <p className="dw-credit">Made with love by Nexus Project Team</p>
       </div>
+      {reading ? <PrivacySheet userId={null} guest={false} manage={false} onClose={() => setReading(false)} /> : null}
     </div>
   );
 }

@@ -11,7 +11,12 @@
 // Cross-device sync is a separate, optional layer — see dawSync.ts (rules)
 // and dawCloud.ts (Supabase).
 
-import { type DawProject, projectClipIds, sanitizeProject } from "./daw.ts";
+import { type DawProject, projectClipIds, sanitizeProject as sanitize, unwrapStored, wrapStored } from "./daw.ts";
+import { clearSnapshots } from "./dawHistory.ts";
+import { isSealed, openClip, sealClip } from "./dawLock.ts";
+
+/** A stored row → its song, whether or not it is wrapped (daw.wrapStored). */
+const sanitizeProject = (raw: unknown) => sanitize(unwrapStored(raw));
 
 const LS_V1 = "daw999.projects.v1";
 const LS_FALLBACK = "daw999.projects.v2";
@@ -86,6 +91,13 @@ function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore)
 // the first account to open the studio after the update takes them, which
 // is what 1.x showed that person anyway.
 
+/**
+ * The studio without an account (1.110.0): what is made that way belongs to
+ * this id on the device, is never sent anywhere, and can be taken into an
+ * account later (takeOver).
+ */
+export const GUEST_ID = "guest";
+
 /** The account a stored row belongs to; null for rows written before 2.0. */
 export function rowOwner(row: unknown): string | null {
   const owner = (row as { owner?: unknown } | null)?.owner;
@@ -118,7 +130,7 @@ function writeFallback(rows: unknown[]) {
 }
 
 const rowId = (row: unknown): string | null => {
-  const id = (row as { id?: unknown } | null)?.id;
+  const id = (unwrapStored(row) as { id?: unknown } | null)?.id;
   return typeof id === "string" ? id : null;
 };
 
@@ -176,7 +188,7 @@ export async function loadProjects(userId: string): Promise<DawProject[]> {
 }
 
 export async function saveProject(p: DawProject, userId: string): Promise<void> {
-  const row = { ...p, owner: userId };
+  const row = { ...wrapStored(p), owner: userId };
   if (!fallbackMode) {
     try {
       await run(PROJECTS, "readwrite", (s) => s.put(row, p.id));
@@ -189,6 +201,7 @@ export async function saveProject(p: DawProject, userId: string): Promise<void> 
 }
 
 export async function deleteProject(id: string): Promise<void> {
+  clearSnapshots(id); // deleted means deleted: its history goes with it
   if (!fallbackMode) {
     try {
       await run(PROJECTS, "readwrite", (s) => s.delete(id));
@@ -222,16 +235,44 @@ export function loadLastProjectId(): string | null {
 /** Clips written in this session. Cleanup never touches them: their project may not be saved yet. */
 const freshClips = new Set<string>();
 
-export function putClipBlob(clipId: string, blob: Blob): Promise<void> {
-  freshClips.add(clipId);
-  return run(CLIPS, "readwrite", (s) => s.put(blob, clipId)).then(() => undefined);
+/**
+ * The locked song that is open right now (1.110.0). While there is one, every recording is sealed with its key on the way
+ * into storage and opened on the way out, so the studio works on it like on any other and nothing readable is ever stored.
+ */
+let openLock: { key: Uint8Array; tag: string } | null = null;
+export function setOpenLock(lock: { key: Uint8Array; tag: string } | null): void {
+  openLock = lock;
 }
 
-export function getClipBlob(clipId: string): Promise<Blob | null> {
+/** A recording as it is stored: sealed when its song is locked. For copies that must stay as they are (sync, project files). */
+export function getStoredClip(clipId: string): Promise<Blob | null> {
   return run<Blob | undefined>(CLIPS, "readonly", (s) => s.get(clipId) as IDBRequest<Blob | undefined>).then(
     (b) => b ?? null,
     () => null,
   );
+}
+
+export function putStoredClip(clipId: string, blob: Blob): Promise<void> {
+  freshClips.add(clipId);
+  return run(CLIPS, "readwrite", (s) => s.put(blob, clipId)).then(() => undefined);
+}
+
+export async function putClipBlob(clipId: string, blob: Blob): Promise<void> {
+  const lock = openLock;
+  freshClips.add(clipId);
+  return putStoredClip(clipId, lock && !(await isSealed(blob)) ? await sealClip(lock.key, lock.tag, clipId, blob) : blob);
+}
+
+/** Open a recording if it is sealed and its song is the open one. Null when it is sealed and can't be opened. */
+export async function openStoredClip(clipId: string, blob: Blob | null): Promise<Blob | null> {
+  if (!blob || !(await isSealed(blob))) return blob;
+  const lock = openLock;
+  if (!lock) return null;
+  return openClip(lock.key, lock.tag, clipId, blob).catch(() => null);
+}
+
+export async function getClipBlob(clipId: string): Promise<Blob | null> {
+  return openStoredClip(clipId, await getStoredClip(clipId));
 }
 
 export function deleteClipBlob(clipId: string): Promise<void> {
@@ -380,6 +421,135 @@ export async function loadPending(userId: string, ownerId: string, projectId: st
   const base = sanitizeProject(raw?.base);
   const local = sanitizeProject(raw?.local);
   return base && local ? { base, local } : null;
+}
+
+// ---------------------------------------------------------------------------
+// An account's data on this device as a whole (1.110.0): how much there is,
+// removing it, and taking over what was made before signing in.
+
+export interface WipePlan {
+  /** songs of this account (and ones nobody owns yet, which this account would be shown) */
+  songs: string[];
+  /** recordings that go: everything no other account on this device still needs */
+  clips: string[];
+}
+
+/**
+ * What leaves the device with an account's data. A recording stays when
+ * another account's song uses it. When another account's song can't be read
+ * by this build, only recordings known to be this account's own go.
+ */
+export function planWipe(rows: readonly unknown[], waiting: readonly { owner: string; doc: unknown }[], stored: readonly string[], userId: string): WipePlan {
+  const songs: string[] = [];
+  const mine = new Set<string>();
+  const theirs = new Set<string>();
+  let unreadable = false;
+  const count = (doc: unknown, own: boolean) => {
+    const p = sanitizeProject(doc);
+    if (p) for (const id of projectClipIds(p)) (own ? mine : theirs).add(id);
+    else if (!own) unreadable = true;
+  };
+  for (const row of rows) {
+    const own = visibleTo(row, userId);
+    const id = rowId(row);
+    if (own && id) songs.push(id);
+    count(row, own);
+  }
+  for (const w of waiting) count(w.doc, w.owner === userId);
+  return { songs, clips: stored.filter((id) => !theirs.has(id) && (!unreadable || mine.has(id))) };
+}
+
+async function wipePlan(userId: string): Promise<WipePlan> {
+  const rows = await run<unknown[]>(PROJECTS, "readonly", (s) => s.getAll() as IDBRequest<unknown[]>);
+  const keys = await run<IDBValidKey[]>(META, "readonly", (s) => s.getAllKeys());
+  const waiting: { owner: string; doc: unknown }[] = [];
+  for (const key of keys) {
+    if (typeof key !== "string" || !key.startsWith(PENDING_PREFIX)) continue;
+    const entry = await getMeta<{ local?: unknown }>(key);
+    waiting.push({ owner: key.slice(PENDING_PREFIX.length).split(":")[0], doc: entry?.local });
+  }
+  return planWipe(rows, waiting, await listClipIds(), userId);
+}
+
+export interface DeviceUsage {
+  songs: number;
+  recordings: number;
+  bytes: number;
+}
+
+/** How much of this account is on the device. */
+export async function deviceUsage(userId: string): Promise<DeviceUsage> {
+  try {
+    const plan = await wipePlan(userId);
+    let bytes = 0;
+    for (const id of plan.clips) bytes += (await getStoredClip(id))?.size ?? 0;
+    return { songs: plan.songs.length, recordings: plan.clips.length, bytes };
+  } catch {
+    const rows = readRows(LS_FALLBACK).filter((r) => visibleTo(r, userId));
+    return { songs: rows.length, recordings: 0, bytes: 0 };
+  }
+}
+
+/** The keys of the small store that belong to one account. */
+const ownsMeta = (key: string, userId: string) => new RegExp(`^[A-Za-z.]+:${userId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(:|$)`).test(key);
+
+/** Remove everything of this account from the device: songs, recordings, history, presets and bookkeeping. Other accounts' data stays. */
+export async function wipeAccount(userId: string): Promise<void> {
+  let songs: string[] = [];
+  if (!fallbackMode) {
+    const plan = await wipePlan(userId);
+    songs = plan.songs;
+    for (const id of plan.songs) await run(PROJECTS, "readwrite", (s) => s.delete(id));
+    for (const id of plan.clips) await deleteClipBlob(id);
+    freshClips.clear();
+    const keys = await run<IDBValidKey[]>(META, "readonly", (s) => s.getAllKeys());
+    for (const key of keys) if (typeof key === "string" && ownsMeta(key, userId)) await delMeta(key);
+  }
+  const gone = new Set(songs);
+  for (const key of [LS_V1, LS_FALLBACK]) {
+    const rows = readRows(key);
+    if (!rows.length) continue;
+    for (const r of rows) if (visibleTo(r, userId)) gone.add(rowId(r) ?? "");
+    const left = rows.filter((r) => !visibleTo(r, userId));
+    try {
+      if (left.length) localStorage.setItem(key, JSON.stringify(left));
+      else localStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+  }
+  for (const id of gone) if (id) clearSnapshots(id);
+  const saved = await getMeta<Record<string, unknown>>("songs.fileSaved");
+  if (saved && typeof saved === "object") {
+    for (const id of gone) delete saved[id];
+    await setMeta("songs.fileSaved", saved);
+  }
+  try {
+    if (gone.has(localStorage.getItem(LS_LAST) ?? "")) localStorage.removeItem(LS_LAST);
+    localStorage.removeItem(`daw999.cloud.${userId}`);
+    for (const key of Object.keys(localStorage)) if (key.startsWith("daw999.meta.") && ownsMeta(key.slice(12), userId)) localStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Songs on this device that were made without an account. */
+export async function guestSongs(): Promise<DawProject[]> {
+  const mine = (rows: unknown[]) => rows.filter((r) => rowOwner(r) === GUEST_ID);
+  let rows: unknown[];
+  try {
+    rows = fallbackMode ? mine(readRows(LS_FALLBACK)) : mine(await run<unknown[]>(PROJECTS, "readonly", (s) => s.getAll() as IDBRequest<unknown[]>));
+  } catch {
+    rows = mine(readRows(LS_FALLBACK));
+  }
+  return rows.map(sanitizeProject).filter((p): p is DawProject => !!p);
+}
+
+/** Hand the songs made without an account to the one that signed in. They stay on the device; only whose they are changes. */
+export async function takeOver(userId: string): Promise<DawProject[]> {
+  const songs = await guestSongs();
+  for (const p of songs) await saveProject(p, userId);
+  return songs;
 }
 
 // ---------------------------------------------------------------------------

@@ -70,8 +70,11 @@ import {
   unsendPreset,
 } from "@/lib/dawShare";
 import { type FxCategory, FX_CATEGORIES, FX_PRESETS, fxFromPreset } from "@/lib/dawSounds";
+import { type ReportTarget, blockedIds, checkPublicName, withoutBlocked } from "@/lib/dawSafety";
 import type { CloudProbe } from "@/lib/dawSync";
 import { Sheet } from "./DawDialogs";
+import { SignInNote } from "./DawDrive";
+import { SafetySheet } from "./DawSafety";
 import { Seg, Switch } from "./Knob";
 import type { PresetCloud, PresetsApi, Studio } from "./dawUi";
 
@@ -225,8 +228,15 @@ export function usePresets(userId: string): PresetsApi {
   );
 
   const refresh = useCallback(() => schedule(0), [schedule]);
+  const reload = useCallback(() => {
+    void loadBook(userId).then((b) => {
+      ref.current = b;
+      setBook(b);
+      schedule(0);
+    });
+  }, [schedule, userId]);
   const mine = useMemo(() => [...book.items].sort((a, b) => a.name.localeCompare(b.name)), [book]);
-  return useMemo(() => ({ mine, cloud, save, update, remove, refresh }), [mine, cloud, save, update, remove, refresh]);
+  return useMemo(() => ({ mine, cloud, save, update, remove, refresh, reload }), [mine, cloud, save, update, remove, refresh, reload]);
 }
 
 // ---------------------------------------------------------------------------
@@ -564,6 +574,7 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [about, setAbout] = useState<ReportTarget | null>(null);
 
   // Loads can overlap (one after a change of mine, one because someone joined): only the newest one's answer is shown,
   // so an answer from before a code was made can never wipe that code off the sheet.
@@ -618,6 +629,7 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
     setBusy(true);
     setError(null);
     try {
+      if (owner) await checkPublicName(project.name); // the people who join read it
       if (owner && !(await share.goLive())) throw new Error("This song couldn’t be put in your Nexus account, so it can’t be shared yet. Check your connection and try again.");
       await job();
       await load();
@@ -648,7 +660,13 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
             : `This song belongs to ${share.ownerName}. What you change reaches everyone on it within a couple of seconds.`}
         </p>
         {status === "checking" ? <p className="dw-dim">Checking…</p> : null}
-        {status === "off" ? <p className="dw-notice">{SHARING_OFF} Until then, export a project bundle to hand a song to someone.</p> : null}
+        {status === "off" ? (
+          studio.guest ? (
+            <SignInNote what="Working together needs a Nexus account, so the people on a song know who is who." onSignIn={studio.signIn} />
+          ) : (
+            <p className="dw-notice">{SHARING_OFF} Until then, save a project file to hand a song to someone.</p>
+          )
+        ) : null}
         {status === "unreachable" ? <p className="dw-notice">{SHARING_OFFLINE}</p> : null}
         {status === "on" ? (
           <>
@@ -662,6 +680,7 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
                     <small>Owner</small>
                   </span>
                   {!owner && here.has(share.ownerId) ? <span className="dw-here">In the song</span> : null}
+                  {!owner ? <PersonMore onOpen={() => setAbout({ kind: "person", ref: share.ownerId, name: share.ownerName, ownerId: share.ownerId, ownerName: share.ownerName })} name={share.ownerName} /> : null}
                 </li>
                 {members.map((m) => (
                   <li key={m.id}>
@@ -671,6 +690,7 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
                       {m.username ? <small>@{m.username}</small> : null}
                     </span>
                     {here.has(m.id) ? <span className="dw-here">In the song</span> : null}
+                    {m.id !== userId ? <PersonMore onOpen={() => setAbout({ kind: "person", ref: m.id, name: m.name, ownerId: m.id, ownerName: m.name })} name={m.name} /> : null}
                     {owner ? (
                       <button type="button" className="dw-ibtn dw-ibtn-sm" disabled={busy} onClick={() => void remove(m.id)} aria-label={`Remove ${m.name} from this song`}>
                         <X size={16} />
@@ -779,7 +799,29 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
         ) : null}
         {error ? <p className="dw-error">{error}</p> : null}
       </div>
+      {about ? (
+        <SafetySheet
+          target={about}
+          userId={userId}
+          onClose={() => setAbout(null)}
+          onBlocked={(id) => {
+            studio.notify(`${about.name} is blocked.`);
+            // The owner is blocked by someone on their song: that person is off it now. Otherwise just show who is left.
+            if (!owner && id === share.ownerId) void share.leave();
+            else void load().catch(() => undefined);
+          }}
+        />
+      ) : null}
     </Sheet>
+  );
+}
+
+/** ⋯ beside someone's name: report or block them. */
+function PersonMore({ name, onOpen }: { name: string; onOpen: () => void }) {
+  return (
+    <button type="button" className="dw-ibtn dw-ibtn-sm" onClick={onOpen} aria-label={`Report or block ${name}`} title="Report or block" data-person-more={name}>
+      <Ellipsis size={16} />
+    </button>
   );
 }
 
@@ -901,6 +943,8 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
   const builtin = FX_PRESETS.find((p) => p.id === fx.preset) ?? null;
   const [source, setSource] = useState<Source>(isStudioPresetRef(fx.preset) ? "shared" : fx.preset.startsWith("user:") ? "mine" : "builtin");
   const [importing, setImporting] = useState(false);
+  /** a preset of someone else, opened with its ⋯: save, take off the list, report, block */
+  const [about, setAbout] = useState<{ preset: SharedPreset; sent: boolean } | null>(null);
   const [category, setCategory] = useState<FxCategory>(builtin?.category ?? KIND_CATEGORY[track.kind]);
   const [saving, setSaving] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -911,7 +955,7 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
   const [loadError, setLoadError] = useState<string | null>(null);
   const seq = useRef(0);
   const editing = editId ? (presets.mine.find((p) => p.id === editId) ?? null) : null;
-  useModalKeys(studio, saving || importing || editing !== null);
+  useModalKeys(studio, saving || importing || editing !== null || about !== null);
 
   const setRack = (next: DawFx) => studio.updateTrack(track.id, (t) => ({ ...t, fx: next }));
 
@@ -926,10 +970,10 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
           if (seq.current !== mine) return;
           setStatus(s);
           if (s !== "on") return;
-          const [a, b] = await Promise.all([presetsSentToMe(), presetLibrary(query)]);
+          const [a, b, hidden] = await Promise.all([presetsSentToMe(), presetLibrary(query), blockedIds(userId)]);
           if (seq.current !== mine) return;
-          setSent(a);
-          setLibrary(b);
+          setSent(withoutBlocked(a, hidden));
+          setLibrary(withoutBlocked(b, hidden));
           setLoadError(null);
         } catch (e) {
           if (seq.current === mine) setLoadError(errText(e, "Couldn’t load shared presets."));
@@ -938,7 +982,7 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
       query ? 300 : 0,
     );
     return () => clearTimeout(t);
-  }, [source, query]);
+  }, [source, query, userId]);
 
   const refreshPresets = presets.refresh;
   useEffect(() => {
@@ -971,9 +1015,9 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
           <Plus size={16} />
         </button>
       ) : null}
-      {mine ? (
-        <button type="button" className="dw-ibtn dw-ibtn-sm" onClick={() => void drop(p)} aria-label={`Remove ${p.name} from presets sent to me`} title="Remove from this list">
-          <X size={15} />
+      {p.ownerId !== userId && p.ownerId !== STUDIO_OWNER.id ? (
+        <button type="button" className="dw-ibtn dw-ibtn-sm" onClick={() => setAbout({ preset: p, sent: mine })} aria-label={`${p.name}: ${mine ? "remove, " : ""}report or block`} title={mine ? "Remove, report or block" : "Report or block"} data-preset-more={p.name}>
+          <Ellipsis size={16} />
         </button>
       ) : null}
     </div>
@@ -1058,7 +1102,13 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
           </div>
           {status === "checking" ? <p className="dw-hint dw-preset-where">Checking for presets from other people…</p> : null}
           {status === "on" && !query ? <p className="dw-hint dw-preset-where">Publish one of yours from Mine and it is listed here for everyone.</p> : null}
-          {status === "off" ? <p className="dw-hint dw-preset-where">{SHARING_OFF} The studio’s own shelf and your presets work without it.</p> : null}
+          {status === "off" ? (
+            studio.guest ? (
+              <SignInNote what="Presets from other people need a Nexus account. The studio’s own shelf works without one." onSignIn={studio.signIn} />
+            ) : (
+              <p className="dw-hint dw-preset-where">{SHARING_OFF} The studio’s own shelf and your presets work without it.</p>
+            )
+          ) : null}
           {status === "unreachable" ? <p className="dw-hint dw-preset-where">{SHARING_OFFLINE} The studio’s own shelf is still here.</p> : null}
           {loadError ? <p className="dw-error">{loadError}</p> : null}
         </>
@@ -1089,6 +1139,32 @@ export function PresetBrowser({ studio, track, clean }: { studio: Studio; track:
         />
       ) : null}
       {editing ? <PresetSheet studio={studio} preset={editing} track={track} onClose={() => setEditId(null)} /> : null}
+      {about ? (
+        <SafetySheet
+          target={{ kind: "preset", ref: about.preset.id, name: about.preset.name, ownerId: about.preset.ownerId, ownerName: about.preset.ownerName }}
+          userId={userId}
+          onClose={() => setAbout(null)}
+          onBlocked={(id) => {
+            seq.current += 1; // a list still loading was asked for before the block
+            setSent((l) => l.filter((x) => x.ownerId !== id));
+            setLibrary((l) => l.filter((x) => x.ownerId !== id));
+            studio.notify(`${about.preset.ownerName} is blocked. Their presets are hidden.`);
+          }}
+          more={
+            about.sent ? (
+              <button
+                type="button"
+                onClick={() => {
+                  void drop(about.preset);
+                  setAbout(null);
+                }}
+              >
+                <X size={17} /> Remove from this list
+              </button>
+            ) : null
+          }
+        />
+      ) : null}
     </aside>
   );
 }
@@ -1230,17 +1306,27 @@ function PresetSheet({ studio, preset, track, onClose }: { studio: Studio; prese
     };
   }, [userId, preset.id]);
 
-  const commitName = () => {
+  const commitName = async () => {
     const next = cleanPresetName(name);
-    if (next && next !== preset.name) presets.update(preset.id, { name: next });
-    else setName(preset.name);
+    if (!next || next === preset.name) return setName(preset.name);
+    const seen = sharing && (sharing.isPublic || sharing.token || sharing.people.length > 0);
+    if (seen) {
+      try {
+        await checkPublicName(next);
+      } catch (e) {
+        setError(errText(e, "That name can’t be used."));
+        return setName(preset.name);
+      }
+    }
+    presets.update(preset.id, { name: next });
   };
 
   /** Run a sharing change, then show how the preset is shared now. */
-  const act = async (job: () => Promise<void>) => {
+  const act = async (job: () => Promise<void>, shows = false) => {
     setBusy(true);
     setError(null);
     try {
+      if (shows) await checkPublicName(presetRef.current.name); // from here on other people read it
       await job();
       setSharing(await presetSharing(userId, presetRef.current));
     } catch (e) {
@@ -1262,7 +1348,7 @@ function PresetSheet({ studio, preset, track, onClose }: { studio: Studio; prese
             value={name}
             maxLength={PRESET_NAME_MAX}
             onChange={(e) => setName(e.target.value)}
-            onBlur={commitName}
+            onBlur={() => void commitName()}
             onKeyDown={(e) => {
               if (e.key === "Enter") (e.target as HTMLInputElement).blur();
             }}
@@ -1296,7 +1382,7 @@ function PresetSheet({ studio, preset, track, onClose }: { studio: Studio; prese
             <Users size={15} /> Share
           </h3>
           {status === "checking" ? <p className="dw-dim">Checking…</p> : null}
-          {status === "off" ? <p className="dw-notice">{SHARING_OFF} The preset works and stays on this device.</p> : null}
+          {status === "off" ? studio.guest ? <SignInNote what="Sharing a preset needs a Nexus account." onSignIn={studio.signIn} /> : <p className="dw-notice">{SHARING_OFF} The preset works and stays on this device.</p> : null}
           {status === "unreachable" ? <p className="dw-notice">{SHARING_OFFLINE}</p> : null}
           {status === "on" && sharing ? (
             <>
@@ -1305,7 +1391,7 @@ function PresetSheet({ studio, preset, track, onClose }: { studio: Studio; prese
                   <strong>In the library</strong>
                   <p className="dw-dim">Every Nexus user can find it under Shared and use it.</p>
                 </div>
-                <Switch on={sharing.isPublic} label="Show this preset in the library" onChange={(on) => void act(() => setPresetPublic(preset.id, on))} />
+                <Switch on={sharing.isPublic} label="Show this preset in the library" onChange={(on) => void act(() => setPresetPublic(preset.id, on), on)} />
               </div>
 
               <div className="dw-share-sub">
@@ -1326,7 +1412,7 @@ function PresetSheet({ studio, preset, track, onClose }: { studio: Studio; prese
                     ))}
                   </ul>
                 ) : null}
-                <PeoplePicker exclude={[userId, ...sharing.people.map((u) => u.id)]} action="Send" disabled={busy} onPick={(u) => act(() => sendPreset(preset.id, u.id))} />
+                <PeoplePicker exclude={[userId, ...sharing.people.map((u) => u.id)]} action="Send" disabled={busy} onPick={(u) => act(() => sendPreset(preset.id, u.id), true)} />
               </div>
 
               <div className="dw-share-sub">
@@ -1340,7 +1426,7 @@ function PresetSheet({ studio, preset, track, onClose }: { studio: Studio; prese
                     </button>
                   </>
                 ) : (
-                  <button type="button" className="dw-btn" disabled={busy} onClick={() => void act(async () => void (await setPresetLink(preset.id, true)))}>
+                  <button type="button" className="dw-btn" disabled={busy} onClick={() => void act(async () => void (await setPresetLink(preset.id, true)), true)}>
                     <Link2 size={15} /> Create link
                   </button>
                 )}

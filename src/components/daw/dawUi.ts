@@ -14,7 +14,7 @@ import type { DawSettings } from "@/lib/dawStore";
 import { isIosLike, saveBlob } from "@/lib/saveFile";
 
 export type PanelTab = "instrument" | "tune" | "editor" | "fx" | "mixer" | "loops" | "lyrics" | "chop";
-export type DialogId = "add" | "song" | "export" | "keys" | "menu" | "share" | "look";
+export type DialogId = "add" | "song" | "export" | "keys" | "menu" | "share" | "look" | "drive" | "privacy";
 
 /** Where the person's own presets are kept: only on this device, or level with their Nexus account. */
 export type PresetCloud = "local" | "synced" | "offline";
@@ -30,6 +30,8 @@ export interface PresetsApi {
   remove: (id: string) => void;
   /** Line up with the account now. */
   refresh: () => void;
+  /** The book on the device was changed from outside: read it again. */
+  reload: () => void;
 }
 
 /** Working on this song with other people (dawCollab.ts). */
@@ -62,8 +64,12 @@ export interface AddTrackOptions {
 export interface Studio {
   project: DawProject;
   engine: DawEngine;
-  /** the signed-in Nexus account */
+  /** the signed-in Nexus account, or dawStore.GUEST_ID */
   userId: string;
+  /** used without an account: nothing that needs one is offered as if it worked */
+  guest: boolean;
+  /** Save the song and go to the sign-in screen. */
+  signIn: () => void;
   share: ShareView;
   presets: PresetsApi;
   settings: DawSettings;

@@ -4,9 +4,12 @@
 // audio file or a project file) and open, rename, duplicate, save as a
 // file or delete projects. Where projects live (this device vs. the Nexus
 // account) is always stated, never implied.
+//
+// 1.110.0: opens songs and sounds from Nexus Drive and saves songs and
+// backups there, works without an account, and has Privacy and data.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Cloud, CloudOff, Copy, Download, Ellipsis, FileAudio, FolderOpen, History, KeyRound, LogOut, MicVocal, Package, Palette, Pencil, Plus, RefreshCw, Search, Share2, Trash2, Users, X } from "lucide-react";
+import { ChevronRight, Cloud, CloudDownload, CloudOff, CloudUpload, Copy, Download, Ellipsis, FileAudio, FolderOpen, History, KeyRound, LogIn, LogOut, MicVocal, Package, Palette, Pencil, Plus, RefreshCw, Search, Share2, Trash2, Users, X } from "lucide-react";
 import {
   type DawProject,
   TRACK_COLORS,
@@ -48,9 +51,14 @@ import {
 import { type FileSavedMap, type SongSort, SONG_SORTS, fileSavedLine, fileSizeLine, fileState, filterSongs, markFileSaved, parseFileSaved, parseSongSort, sortSongs } from "@/lib/dawSongs";
 import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import { getClipBlob, getMeta, putClipBlob, setMeta } from "@/lib/dawStore";
+import type { DriveSaved } from "@/lib/dawDrive";
 import { isConfigured } from "@/lib/supabase";
 import { SaveReady, Sheet } from "./DawDialogs";
+import { type DriveJob, DriveProgress, DriveResult, SignInNote, useDriveSave } from "./DawDrive";
+import { BackupSheet, DriveOpenSheet, DriveSongSheet } from "./DawDriveSheets";
 import { LookSheet } from "./DawLook";
+import { PrivacyLinks, PrivacySheet } from "./DawPrivacy";
+import { SafetySheet } from "./DawSafety";
 import { JoinCodeSheet } from "./DawShare";
 import { type PendingFile, deliverFile, isIosDevice } from "./dawUi";
 
@@ -63,6 +71,21 @@ export interface HomeNotice {
 }
 
 interface Props {
+  userId: string;
+  /** used without an account: songs stay on this device */
+  guest: boolean;
+  /** how many songs were made on this device before signing in, to offer them to this account */
+  waiting: number;
+  onTakeWaiting: () => void;
+  onLeaveWaiting: () => void;
+  /** a file from Nexus Drive that was asked for by a link: opened here like a picked one */
+  incoming: File | null;
+  onIncoming: () => void;
+  /** a song on its way to Drive by itself ("Keep my songs in Nexus Drive") */
+  driveJob: DriveJob | null;
+  onBlocked: (id: string) => void;
+  onSyncChange: (on: boolean) => void;
+  onGone: (what: "device" | "studio" | "account") => void;
   projects: DawProject[];
   /** songs other people shared with this account */
   shared: SharedProject[];
@@ -143,10 +166,18 @@ function canShareProjectFile(): boolean {
 
 const AUDIO_FILE = /\.(wav|mp3|m4a|aac|ogg|flac|aif|aiff)$/i;
 
-export default function DawProjects({ projects, shared, loading, engine, userEmail, cloud, notice, opening, onDismissNotice, onSyncNow, onOpen, onOpenShared, onJoinCode, onCreate, onUpdate, onDelete, onSignOut }: Props) {
+export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onLeaveWaiting, incoming, onIncoming, driveJob, onBlocked, onSyncChange, onGone, projects, shared, loading, engine, userEmail, cloud, notice, opening, onDismissNotice, onSyncNow, onOpen, onOpenShared, onJoinCode, onCreate, onUpdate, onDelete, onSignOut }: Props) {
   const [query, setQuery] = useState("");
   const [joining, setJoining] = useState(false);
   const [looking, setLooking] = useState(false);
+  const [sheet, setSheet] = useState<"drive" | "backup" | "privacy" | "account" | null>(null);
+  /** the song whose copy in Drive is being looked at */
+  const [driveId, setDriveId] = useState<string | null>(null);
+  const [aboutShared, setAboutShared] = useState<SharedProject | null>(null);
+  const [inDrive, setInDrive] = useState<DriveSaved | null>(null);
+  const drive = useDriveSave(userId);
+  /** is there a Drive to save to and open from? */
+  const hasDrive = isConfigured && !guest;
   const [menuId, setMenuId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -343,6 +374,20 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
     });
   }, []);
 
+  /** One file from Nexus Drive: a sound becomes a new song, anything else is opened as a project file. */
+  const openOne = (file: File) => {
+    setInDrive(null);
+    if (file.type.startsWith("audio/") || AUDIO_FILE.test(file.name)) void importAudio([file]);
+    else void openFile(file);
+  };
+  const openOneRef = useRef(openOne);
+  openOneRef.current = openOne;
+  useEffect(() => {
+    if (!incoming || loading) return; // with the songs that are here loaded first, the new one gets a free name
+    onIncoming();
+    openOneRef.current(incoming);
+  }, [incoming, loading, onIncoming]);
+
   /** Files dropped onto the home screen: sounds become a new song, anything else is opened as a project file. */
   const dropFiles = (files: File[]) => {
     const sounds = files.filter((f) => f.type.startsWith("audio/") || AUDIO_FILE.test(f.name));
@@ -392,10 +437,11 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
   };
 
   /** Every song, each with its recordings, in one .999backup file (1.109.0; this used to be a .json without recordings). */
-  const backupAll = async () => {
+  const backupAll = async (to: "device" | "drive") => {
     if (!projects.length) return;
     setError(null);
     setNote(null);
+    setInDrive(null);
     setBusy("Packing the backup…");
     try {
       const written = await writeBackupFile(projects, {
@@ -403,6 +449,12 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
         appVersion: NEXUS_RELEASE.version,
         onSong: (i, total, name) => setBusy(`Packing ${i + 1} of ${total}: ${name}…`),
       });
+      if (to === "drive") {
+        setBusy(null);
+        const kept = await drive.save({ blob: written.blob, name: written.name, what: "backup", title: `${plural(projects.length, "song")} from 999 Studio` });
+        if (kept) setInDrive(kept);
+        return;
+      }
       const saved = (await deliverFile(written.blob, written.name)) === "saved";
       setPending(saved ? null : { blob: written.blob, name: written.name });
       const recordings = written.manifest.songs.reduce((n, x) => n + x.recordings, 0);
@@ -413,7 +465,7 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
       );
       rememberSaved(projects);
     } catch (err) {
-      setError(err instanceof ProjectFileError ? err.message : "The backup couldn't be created.");
+      setError(err instanceof ProjectFileError || (to === "drive" && err instanceof Error && err.message) ? (err as Error).message : "The backup couldn't be created.");
     } finally {
       setBusy(null);
     }
@@ -462,6 +514,7 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
   };
 
   const menuProject = projects.find((p) => p.id === menuId) ?? null;
+  const driveProject = projects.find((p) => p.id === driveId) ?? null;
   const cloudText = CLOUD_TEXT[cloud];
 
   return (
@@ -489,21 +542,46 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
           <span className="dw-logo-word">Studio</span>
         </div>
         <div className="dw-home-acct">
-          <button type="button" className={`dw-cloud is-${cloud}`} onClick={onSyncNow} title={cloudText.detail} disabled={cloud === "syncing"}>
-            {cloud === "local" || cloud === "offline" ? <CloudOff size={15} /> : cloud === "syncing" ? <RefreshCw size={15} className="dw-spin" /> : <Cloud size={15} />}
-            <span>{cloudText.label}</span>
-          </button>
+          {guest ? null : (
+            <button type="button" className={`dw-cloud is-${cloud}`} onClick={onSyncNow} title={cloudText.detail} disabled={cloud === "syncing"}>
+              {cloud === "local" || cloud === "offline" ? <CloudOff size={15} /> : cloud === "syncing" ? <RefreshCw size={15} className="dw-spin" /> : <Cloud size={15} />}
+              <span>{cloudText.label}</span>
+            </button>
+          )}
           <span className="dw-home-email" title={userEmail}>
-            {userEmail}
+            {guest ? "Without an account" : userEmail}
           </span>
           <button type="button" className="dw-ibtn" onClick={() => setLooking(true)} aria-label="Look and motion" title="Look and motion">
             <Palette size={17} />
           </button>
-          <button type="button" className="dw-ibtn" onClick={onSignOut} aria-label="Sign out" title="Sign out">
-            <LogOut size={17} />
-          </button>
+          {guest ? (
+            <button type="button" className="dw-btn dw-btn-sm" onClick={onSignOut} data-sign-in>
+              <LogIn size={15} /> Sign in
+            </button>
+          ) : (
+            <button type="button" className="dw-ibtn" onClick={onSignOut} aria-label="Sign out" title="Sign out">
+              <LogOut size={17} />
+            </button>
+          )}
         </div>
       </header>
+
+      {waiting > 0 ? (
+        <div className="dw-privacy-row dw-home-waiting" data-waiting>
+          <p>
+            {waiting === 1 ? "A song was" : `${waiting} songs were`} made on this device before you signed in. Bring {waiting === 1 ? "it" : "them"} into this account?
+          </p>
+          <div className="dw-drive-acts">
+            <button type="button" className="dw-btn dw-btn-primary dw-btn-sm" onClick={onTakeWaiting}>
+              Bring {waiting === 1 ? "it" : "them"} in
+            </button>
+            <button type="button" className="dw-btn dw-btn-sm" onClick={onLeaveWaiting}>
+              Not now
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {driveJob ? <DriveProgress job={driveJob} /> : null}
 
       {notice || opening ? (
         <div className="dw-home-notice" role="status">
@@ -549,14 +627,24 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
         </div>
         {/* where there is no Nexus account behind the studio there are no shared songs: no way in to offer */}
         {isConfigured ? (
-          <button type="button" className="dw-join-row" onClick={() => setJoining(true)} disabled={!!opening}>
-            <KeyRound size={20} />
-            <span>
-              <strong>Join with a code</strong>
-              <small>Six digits from a friend put you on their song</small>
-            </span>
-            <ChevronRight size={18} />
-          </button>
+          <div className="dw-ways">
+            <button type="button" className="dw-join-row" onClick={() => setSheet(guest ? "account" : "drive")} disabled={!!opening || !!busy} data-open-drive>
+              <CloudDownload size={20} />
+              <span>
+                <strong>Open from Nexus Drive</strong>
+                <small>Songs, backups and audio in your Drive</small>
+              </span>
+              <ChevronRight size={18} />
+            </button>
+            <button type="button" className="dw-join-row" onClick={() => (guest ? setSheet("account") : setJoining(true))} disabled={!!opening}>
+              <KeyRound size={20} />
+              <span>
+                <strong>Join with a code</strong>
+                <small>Six digits from a friend put you on their song</small>
+              </span>
+              <ChevronRight size={18} />
+            </button>
+          </div>
         ) : null}
         <div className="dw-styles">
           <p>Or start from a 16-bar sketch in a style</p>
@@ -582,6 +670,8 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
           </p>
         ) : null}
         {pending && !busy ? <SaveReady file={pending} onSaved={() => setPending(null)} /> : null}
+        {drive.job ? <DriveProgress job={drive.job} /> : null}
+        {inDrive && !drive.job ? <DriveResult key={inDrive.file.id} done={inDrive} onDismiss={() => setInDrive(null)} /> : null}
       </section>
 
       <section className="dw-lib" aria-label="Your projects">
@@ -608,7 +698,7 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
                 </select>
               </label>
             ) : null}
-            <button type="button" className="dw-btn dw-btn-sm" onClick={() => void backupAll()} disabled={projects.length === 0 || !!busy} title={`Every song and its recordings in one .${BACKUP_FILE_EXT} file`} data-daw-backup>
+            <button type="button" className="dw-btn dw-btn-sm" onClick={() => (hasDrive ? setSheet("backup") : void backupAll("device"))} disabled={projects.length === 0 || !!busy || !!drive.job} title={`Every song and its recordings in one .${BACKUP_FILE_EXT} file`} data-daw-backup>
               <Download size={15} /> Back up all
             </button>
           </div>
@@ -659,6 +749,9 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
                   <span className="dw-card-meta">You work on this song together. It lives in {s.ownerName}’s account.</span>
                   <span className="dw-card-date">Edited {ago(s.updatedMs)}</span>
                 </button>
+                <button type="button" className="dw-card-more" onClick={() => setAboutShared(s)} aria-label={`${s.name}: report or block`} data-shared-more={s.name}>
+                  <Ellipsis size={18} />
+                </button>
               </article>
             ))}
           </div>
@@ -666,7 +759,8 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
       ) : null}
 
       <footer className="dw-home-foot">
-        <p>{cloudText.detail}</p>
+        <p>{guest ? "You are using the studio without an account: songs and recordings stay on this device. Sign in to have them on your others." : cloudText.detail}</p>
+        <PrivacyLinks onOpen={() => setSheet("privacy")} />
         <p className="dw-credit">Made with love by Nexus Project Team</p>
       </footer>
 
@@ -697,6 +791,49 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
 
       {joining ? <JoinCodeSheet onJoin={onJoinCode} onClose={() => setJoining(false)} /> : null}
       {looking ? <LookSheet onClose={() => setLooking(false)} /> : null}
+      {sheet === "drive" ? (
+        <DriveOpenSheet
+          userId={userId}
+          onClose={() => setSheet(null)}
+          onPick={(file) => {
+            setSheet(null);
+            openOne(file);
+          }}
+        />
+      ) : null}
+      {sheet === "backup" ? (
+        <BackupSheet
+          userId={userId}
+          songs={projects.length}
+          onClose={() => setSheet(null)}
+          onDevice={() => {
+            setSheet(null);
+            void backupAll("device");
+          }}
+          onDrive={() => {
+            setSheet(null);
+            void backupAll("drive");
+          }}
+        />
+      ) : null}
+      {sheet === "privacy" ? <PrivacySheet userId={userId} guest={guest} manage onSyncChange={onSyncChange} onGone={onGone} onClose={() => setSheet(null)} /> : null}
+      {sheet === "account" ? (
+        <Sheet title="With a Nexus account" onClose={() => setSheet(null)}>
+          <SignInNote what="Nexus Drive, working on songs together, presets from other people and your songs on every device need a Nexus account." onSignIn={onSignOut} />
+        </Sheet>
+      ) : null}
+      {driveProject ? <DriveSongSheet project={driveProject} userId={userId} onClose={() => setDriveId(null)} /> : null}
+      {aboutShared ? (
+        <SafetySheet
+          target={{ kind: "song", ref: `${aboutShared.ownerId}/${aboutShared.id}`, name: aboutShared.name, ownerId: aboutShared.ownerId, ownerName: aboutShared.ownerName }}
+          userId={userId}
+          onBlocked={(id) => {
+            onBlocked(id);
+            setNote(`${aboutShared.ownerName} is blocked, and you are off their songs.`);
+          }}
+          onClose={() => setAboutShared(null)}
+        />
+      ) : null}
 
       {menuProject ? (
         <ProjectMenu
@@ -717,6 +854,14 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
             device.share
               ? () => {
                   void shareProject(menuProject);
+                  setMenuId(null);
+                }
+              : null
+          }
+          onDrive={
+            hasDrive
+              ? () => {
+                  setDriveId(menuProject.id);
                   setMenuId(null);
                 }
               : null
@@ -763,6 +908,7 @@ function ProjectMenu({
   fileLine,
   onSaveFile,
   onShare,
+  onDrive,
   onRestore,
   onDelete,
 }: {
@@ -777,6 +923,8 @@ function ProjectMenu({
   onSaveFile: () => void;
   /** null where sharing would be the same thing as saving, or the device cannot share such a file */
   onShare: (() => void) | null;
+  /** null where there is no Nexus Drive to save to */
+  onDrive: (() => void) | null;
   onRestore: (json: string) => void;
   onDelete: () => void;
 }) {
@@ -821,6 +969,11 @@ function ProjectMenu({
         {onShare ? (
           <button type="button" onClick={onShare}>
             <Share2 size={17} /> Share project file
+          </button>
+        ) : null}
+        {onDrive ? (
+          <button type="button" onClick={onDrive} data-daw-to-drive>
+            <CloudUpload size={17} /> Save to Nexus Drive…
           </button>
         ) : null}
         <button type="button" onClick={() => setShowHistory((v) => !v)} aria-expanded={showHistory}>

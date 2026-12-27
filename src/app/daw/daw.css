@@ -1601,3 +1601,74 @@ button.dw-add:disabled { opacity: 0.45; }
 
 /* the mixer's two resets, above the mastering list (1.108.0) */
 .dw-mix-resets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+
+/* ==========================================================================
+   Nexus Drive, privacy, and the studio without an account (1.110.0)
+   ========================================================================== */
+
+/* Two ways in below the start cards: from Drive, and with a code. */
+.dw-ways { display: grid; gap: 10px; margin-top: 10px; }
+.dw-ways .dw-join-row { margin-top: 0; }
+@media (min-width: 760px) { .dw-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.dw-seg-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* An upload to Drive: what, how far, and a way to stop it. */
+.dw-drive-job { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px; padding: 10px 8px 10px 12px; border-radius: 12px; background: var(--rail); border: 1px solid var(--line); font-size: 13px; }
+.dw-drive-job > svg { color: var(--accent-text); }
+.dw-drive-job > span:nth-of-type(1) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dw-drive-job > b { font-variant-numeric: tabular-nums; }
+.dw-drive-job > .dw-drive-bar { grid-column: 1 / -1; }
+.dw-drive-bar { display: block; height: 3px; border-radius: 2px; background: var(--groove-2); overflow: hidden; }
+.dw-drive-bar > i { display: block; height: 100%; border-radius: 2px; background: var(--accent-text); transform-origin: left; transition: transform 200ms linear; }
+.dw-start .dw-drive-job, .dw-start .dw-drive-done { margin-top: 12px; }
+
+.dw-drive-done > p:first-child { align-items: flex-start; }
+.dw-drive-done > p:first-child svg { flex: none; margin-top: 2px; }
+.dw-drive-done > p:first-child span { min-width: 0; overflow-wrap: anywhere; }
+.dw-drive-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.dw-drive-ok { display: flex; gap: 8px; align-items: center; font-weight: 600; color: var(--ok); }
+
+/* What is in Drive. */
+.dw-drive { display: flex; flex-direction: column; gap: 12px; }
+.dw-drive .dw-people-search input { width: 100%; }
+.dw-drive-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: min(52vh, 460px); overflow-y: auto; overscroll-behavior: contain; }
+.dw-drive-list li + li { border-top: 1px solid var(--line-soft); }
+.dw-drive-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 6px; border-radius: 9px; text-align: left; transition: background-color 120ms; }
+.dw-drive-list button:hover:not(:disabled) { background: var(--groove); }
+.dw-drive-list button:disabled { opacity: 0.55; }
+.dw-drive-list button:has(.dw-drive-bar):disabled { opacity: 1; }
+.dw-drive-list svg { flex: none; color: var(--accent-text); }
+.dw-drive-list button > span { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.dw-drive-list strong { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.dw-drive-list small { font-size: 12px; color: var(--ash); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dw-drive-empty { padding: 14px 0; }
+
+/* Something here needs an account. */
+.dw-signin-note-box { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px; border-radius: 12px; background: var(--rail); border: 1px solid var(--line); font-size: 13px; }
+.dw-signin-guest { display: flex; flex-direction: column; gap: 6px; }
+.dw-signin-guest .dw-btn { width: 100%; justify-content: center; }
+.dw-signin-guest p { font-size: 13px; }
+.dw-links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; }
+.dw-links a, .dw-links button, .dw-privacy footer a { color: var(--ash); text-decoration: underline; text-decoration-color: rgba(var(--hair), 0.3); text-underline-offset: 3px; padding: 6px 0; }
+.dw-links a:hover, .dw-links button:hover, .dw-privacy footer a:hover { color: var(--bone); }
+
+/* Privacy and data: one column of short facts, each with what can be done about it right below. */
+.dw-privacy { display: flex; flex-direction: column; font-size: 14px; }
+.dw-privacy section { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 0; border-top: 1px solid var(--line-soft); }
+.dw-privacy section:first-child { padding-top: 2px; border-top: 0; }
+.dw-privacy h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.dw-privacy h3 svg { color: var(--accent-text); flex: none; }
+.dw-privacy section > p { color: var(--ash); max-width: 68ch; }
+.dw-privacy section > .dw-privacy-now { color: var(--bone); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dw-privacy section > .dw-check, .dw-privacy section > .dw-people-list, .dw-privacy section > .dw-menu-list, .dw-privacy section > .dw-delete { width: 100%; }
+.dw-privacy footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding-top: 14px; border-top: 1px solid var(--line-soft); font-size: 12px; }
+.dw-privacy footer > a { display: inline-flex; align-items: center; gap: 5px; }
+.dw-privacy-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; width: 100%; padding: 12px; border-radius: 12px; background: var(--rail); border: 1px solid var(--line); font-size: 13px; }
+.dw-privacy-row > p { flex: 1 1 220px; min-width: 0; }
+.dw-delete { gap: 12px; }
+.dw-delete .dw-btn { justify-content: center; }
+.dw-reasons { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.dw-reasons legend { padding: 0 0 6px; font-size: 13px; font-weight: 700; }
+.dw-reasons label { display: flex; align-items: center; gap: 10px; min-height: 42px; border-top: 1px solid var(--line-soft); font-size: 14px; }
+.dw-reasons input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
