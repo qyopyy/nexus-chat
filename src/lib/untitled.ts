@@ -5,6 +5,8 @@
 import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { create } from "zustand";
+import { clampVolume, neighbour, nextRepeat, playOrder, reorder, type RepeatMode } from "./cutroomKit.ts";
+import { hasPlayerPrefs, noteRecent, readPlayerPrefs, writePlayerPrefs } from "./cutroomDevice.ts";
 
 export type Visibility = "private" | "unlisted" | "public";
 export type SharePermission = "listen" | "download" | "edit";
@@ -109,10 +111,16 @@ export type UntitledRoute =
 
 export type PlayingState = {
   projectId: string;
+  /** The cut's title, for the lock screen and the queue. */
+  projectTitle: string;
   trackId: string;
   title: string;
   url: string;
   queue: string[];
+  /** The queue's own tracks, kept with it so Next and Previous work from any screen. */
+  tracks: UntitledTrack[];
+  /** Goes up each time a track is started, so starting the same track again restarts it. */
+  nonce: number;
 };
 
 export const useUntitled = create<{
@@ -125,7 +133,101 @@ export const useUntitled = create<{
   loopB: number | null;
   /** When true and both points set, seek to A when currentTime >= B. */
   loopOn: boolean;
-}>(() => ({ stack: [{ view: "home" }], playing: null, rate: 1, loopA: null, loopB: null, loopOn: false }));
+  /** 0..1 (ignored by iPhones, where the side buttons set the volume). */
+  volume: number;
+  muted: boolean;
+  repeat: RepeatMode;
+  shuffle: boolean;
+  /** Fixes the shuffled order for as long as a queue plays, so Previous walks back through it. */
+  shuffleSeed: number;
+  /** The track the shuffled order starts from: the one playing when shuffle went on or the queue began. */
+  shuffleFrom: string | null;
+  /** Stop when the current track ends instead of going on. */
+  stopAfter: boolean;
+  /** The row of tools under the transport is open. */
+  expanded: boolean;
+  /** True once the settings this device remembered have been read. */
+  prefsLoaded: boolean;
+  /** Whether the sound is stopped right now (the player keeps this in step). */
+  paused: boolean;
+}>(() => ({
+  stack: [{ view: "home" }],
+  playing: null,
+  rate: 1,
+  loopA: null,
+  loopB: null,
+  loopOn: false,
+  volume: 1,
+  muted: false,
+  repeat: "off",
+  shuffle: false,
+  shuffleSeed: 1,
+  shuffleFrom: null,
+  stopAfter: false,
+  expanded: true,
+  prefsLoaded: false,
+  paused: true,
+}));
+
+// The <audio> element lives in the player; a track row asks it to play or pause through here.
+let playerToggle: (() => void) | null = null;
+export function registerPlayerToggle(fn: (() => void) | null) {
+  playerToggle = fn;
+}
+/** Play or pause what is loaded. Does nothing when no player is on screen. */
+export function togglePlayback() {
+  playerToggle?.();
+}
+
+/** Read the player settings this device remembered. Safe to call more than once. */
+export function loadPlayerPrefs() {
+  if (useUntitled.getState().prefsLoaded) return;
+  const p = readPlayerPrefs();
+  // until the person chooses: every control on a wide screen, the small player on a phone
+  const expanded = hasPlayerPrefs() ? p.expanded : typeof window === "undefined" || window.innerWidth >= 768;
+  useUntitled.setState({ volume: p.volume, muted: p.muted, rate: p.rate, repeat: p.repeat, shuffle: p.shuffle, expanded, prefsLoaded: true });
+}
+
+function savePlayerPrefs() {
+  const s = useUntitled.getState();
+  if (!s.prefsLoaded) return;
+  writePlayerPrefs({ volume: s.volume, muted: s.muted, rate: s.rate, repeat: s.repeat, shuffle: s.shuffle, expanded: s.expanded });
+}
+
+export function setVolume(volume: number) {
+  const v = clampVolume(volume);
+  useUntitled.setState({ volume: v, muted: v === 0 });
+  savePlayerPrefs();
+}
+
+export function setMuted(muted: boolean) {
+  useUntitled.setState((s) => ({ muted, volume: !muted && s.volume === 0 ? 0.5 : s.volume }));
+  savePlayerPrefs();
+}
+
+export function cycleRepeat() {
+  useUntitled.setState((s) => ({ repeat: nextRepeat(s.repeat) }));
+  savePlayerPrefs();
+  return useUntitled.getState().repeat;
+}
+
+export function setShuffle(shuffle: boolean) {
+  useUntitled.setState((s) => ({ shuffle, shuffleSeed: (Date.now() & 0x7fffffff) || 1, shuffleFrom: s.playing?.trackId ?? null }));
+  savePlayerPrefs();
+}
+
+export function setStopAfter(stopAfter: boolean) {
+  useUntitled.setState({ stopAfter });
+}
+
+export function setPlayerExpanded(expanded: boolean) {
+  useUntitled.setState({ expanded });
+  savePlayerPrefs();
+}
+
+export function closePlayer() {
+  useUntitled.setState({ playing: null, loopA: null, loopB: null, loopOn: false, stopAfter: false, paused: true });
+}
 
 export function clearLoopPoints() {
   useUntitled.setState({ loopA: null, loopB: null, loopOn: false });
@@ -439,6 +541,31 @@ export async function uploadMany(projectId: string, files: File[], folder?: stri
   return out;
 }
 
+/**
+ * Upload several files one after another. A file that fails does not stop the ones after it:
+ * the tracks that made it and the files that did not are both returned.
+ */
+export async function uploadAll(
+  projectId: string,
+  files: File[],
+  folder: string | null,
+  onProgress?: (p: { index: number; total: number; name: string; fraction: number }) => void,
+) {
+  const tracks: UntitledTrack[] = [];
+  const failed: { name: string; reason: string }[] = [];
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i]!;
+    const report = (part: number) => onProgress?.({ index: i, total: files.length, name: file.name, fraction: (i + part) / files.length });
+    report(0);
+    try {
+      tracks.push(await uploadTrack(projectId, file, report, folder));
+    } catch (e) {
+      failed.push({ name: file.name || "file", reason: String((e as Error)?.message ?? e) });
+    }
+  }
+  return { tracks, failed };
+}
+
 export async function renameTrack(id: string, title: string) {
   const { error } = await supabase.from("untitled_tracks").update({ title: title.trim().slice(0, 200) || "Untitled track" }).eq("id", id).eq("owner_id", me());
   if (error) toast(errorText(error), "error");
@@ -455,19 +582,57 @@ export async function setTrackFolder(id: string, folder: string | null) {
   return !error;
 }
 
-export async function moveTrack(projectId: string, trackId: string, dir: -1 | 1) {
+/**
+ * Put a cut's tracks in this order (ids not named keep their place at the end).
+ * Only the tracks whose number actually changes are written.
+ */
+export async function reorderTracks(projectId: string, orderedIds: string[]) {
   const tracks = await listTracks(projectId);
-  const i = tracks.findIndex((t) => t.id === trackId);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= tracks.length) return false;
-  const a = tracks[i]!;
-  const b = tracks[j]!;
-  await supabase.from("untitled_tracks").update({ position: b.position }).eq("id", a.id);
-  await supabase.from("untitled_tracks").update({ position: a.position }).eq("id", b.id);
-  // normalize
-  const refreshed = await listTracks(projectId);
-  await Promise.all(refreshed.map((t, idx) => supabase.from("untitled_tracks").update({ position: idx + 1 }).eq("id", t.id)));
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  const named = orderedIds.filter((id, i) => byId.has(id) && orderedIds.indexOf(id) === i);
+  const order = [...named, ...tracks.filter((t) => !named.includes(t.id)).map((t) => t.id)];
+  const changes = order.map((id, i) => ({ id, position: i + 1 })).filter((c) => byId.get(c.id)!.position !== c.position);
+  if (!changes.length) return true;
+  const results = await Promise.all(changes.map((c) => supabase.from("untitled_tracks").update({ position: c.position }).eq("id", c.id).eq("owner_id", me())));
+  const failed = results.find((r) => r.error);
+  if (failed?.error) {
+    toast(errorText(failed.error), "error");
+    return false;
+  }
   return true;
+}
+
+export async function moveTrack(projectId: string, trackId: string, dir: -1 | 1) {
+  const ids = (await listTracks(projectId)).map((t) => t.id);
+  const i = ids.indexOf(trackId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return false;
+  return reorderTracks(projectId, reorder(ids, i, j));
+}
+
+/** Move several tracks into a folder (or out of every folder with null) in one write. */
+export async function setTracksFolder(ids: string[], folder: string | null) {
+  if (!ids.length) return true;
+  const { error } = await supabase
+    .from("untitled_tracks")
+    .update({ folder: folder?.trim().slice(0, 80) || null })
+    .in("id", ids)
+    .eq("owner_id", me());
+  if (error) toast(errorText(error), "error");
+  return !error;
+}
+
+/** Remove several tracks. Returns how many went. */
+export async function removeTracks(tracks: UntitledTrack[]) {
+  let removed = 0;
+  for (const t of tracks) if (await removeTrack(t)) removed += 1;
+  return removed;
+}
+
+export async function setTrackNote(id: string, note: string) {
+  const { error } = await supabase.from("untitled_tracks").update({ note: note.trim().slice(0, 500) || null }).eq("id", id).eq("owner_id", me());
+  if (error) toast(errorText(error), "error");
+  return !error;
 }
 
 export async function replaceTrackAudio(track: UntitledTrack, file: File, onProgress?: (p: number) => void) {
@@ -574,6 +739,12 @@ export async function updateSharePermission(id: string, permission: SharePermiss
   return !error;
 }
 
+export async function renameShare(id: string, label: string) {
+  const { error } = await supabase.from("untitled_shares").update({ label: label.trim().slice(0, 80) || null }).eq("id", id).eq("owner_id", me());
+  if (error) toast(errorText(error), "error");
+  return !error;
+}
+
 export async function revokeShare(id: string) {
   const { error } = await supabase.from("untitled_shares").update({ revoked: true }).eq("id", id).eq("owner_id", me());
   if (error) toast(errorText(error), "error");
@@ -641,40 +812,103 @@ export async function explorePublic(limit = 24) {
   return (data ?? []) as UntitledProject[];
 }
 
-export async function playTrack(projectId: string, track: UntitledTrack, queue?: UntitledTrack[]) {
-  const q = (queue ?? [track]).map((t) => t.id);
+let playNonce = 0;
+
+export async function playTrack(projectId: string, track: UntitledTrack, queue?: UntitledTrack[], projectTitle?: string) {
+  const tracks = queue?.length ? queue : [track];
   const url = await trackUrl(track.path);
   if (!url) {
-    toast("Couldn't load this track — try again or re-upload", "error");
-    return;
+    toast("That track did not load. Try again, or upload it again.", "error");
+    return false;
   }
-  useUntitled.setState({
-    playing: { projectId, trackId: track.id, title: track.title, url, queue: q },
+  const before = useUntitled.getState().playing;
+  const sameQueue = !!before && before.projectId === projectId && before.queue.length === tracks.length && before.queue.every((id, i) => id === tracks[i]!.id);
+  useUntitled.setState((s) => ({
+    playing: {
+      projectId,
+      projectTitle: projectTitle ?? (before?.projectId === projectId ? before.projectTitle : ""),
+      trackId: track.id,
+      title: track.title,
+      url,
+      queue: tracks.map((t) => t.id),
+      tracks,
+      nonce: ++playNonce,
+    },
+    // a new queue gets a new shuffled order; the same queue keeps the one it has
+    shuffleSeed: sameQueue ? s.shuffleSeed : (Date.now() & 0x7fffffff) || 1,
+    shuffleFrom: sameQueue ? s.shuffleFrom : track.id,
     loopA: null,
     loopB: null,
     loopOn: false,
-  });
+  }));
+  noteRecent({ projectId, trackId: track.id, title: track.title, at: Date.now() });
   void recordListen(projectId, track.id);
+  return true;
 }
 
-export async function playNextInQueue(tracks: UntitledTrack[]) {
-  const playing = useUntitled.getState().playing;
-  if (!playing) return;
-  const idx = playing.queue.indexOf(playing.trackId);
-  const nextId = playing.queue[idx + 1];
-  const next = tracks.find((t) => t.id === nextId);
-  if (next) await playTrack(playing.projectId, next, tracks.filter((t) => playing.queue.includes(t.id)));
+/**
+ * Go to the track after (1) or before (-1) the one playing, by the queue's order, shuffle and repeat.
+ * `ended` is true when the track finished by itself. Returns false when there is nowhere to go.
+ */
+export async function playNeighbour(dir: -1 | 1, ended = false) {
+  const s = useUntitled.getState();
+  const playing = s.playing;
+  if (!playing) return false;
+  // the order is fixed by the seed and its first track, so it is the same list every time it is asked for
+  const order = playOrder(playing.queue, s.shuffle, s.shuffleSeed, s.shuffleFrom ?? undefined);
+  const id = neighbour(order, playing.trackId, dir, s.repeat, ended);
+  const next = id ? playing.tracks.find((t) => t.id === id) : null;
+  if (!next) return false;
+  return playTrack(playing.projectId, next, playing.tracks, playing.projectTitle);
 }
 
-export async function playPrevInQueue(tracks: UntitledTrack[]) {
+/** Jump straight to a track of the playing queue. */
+export async function playFromQueue(trackId: string) {
   const playing = useUntitled.getState().playing;
-  if (!playing) return;
-  const idx = playing.queue.indexOf(playing.trackId);
-  const prevId = playing.queue[idx - 1];
-  const prev = tracks.find((t) => t.id === prevId);
-  if (prev) await playTrack(playing.projectId, prev, tracks.filter((t) => playing.queue.includes(t.id)));
+  const track = playing?.tracks.find((t) => t.id === trackId);
+  if (!playing || !track) return false;
+  return playTrack(playing.projectId, track, playing.tracks, playing.projectTitle);
+}
+
+/** Put a track right after the one playing (or start it when nothing plays). */
+export async function playNextUp(projectId: string, track: UntitledTrack, projectTitle?: string) {
+  const playing = useUntitled.getState().playing;
+  if (!playing) return playTrack(projectId, track, [track], projectTitle);
+  if (playing.trackId === track.id) return true;
+  const rest = playing.tracks.filter((t) => t.id !== track.id);
+  const at = rest.findIndex((t) => t.id === playing.trackId) + 1;
+  const tracks = [...rest.slice(0, at), track, ...rest.slice(at)];
+  // straight order from here on: "next" has to mean next
+  useUntitled.setState({ playing: { ...playing, tracks, queue: tracks.map((t) => t.id) }, shuffle: false });
+  savePlayerPrefs();
+  return true;
+}
+
+/** A track's link runs out after an hour: get a new one for what is playing. */
+export async function refreshPlayingUrl() {
+  const playing = useUntitled.getState().playing;
+  const track = playing?.tracks.find((t) => t.id === playing.trackId);
+  if (!playing || !track) return null;
+  const url = await trackUrl(track.path);
+  if (!url) return null;
+  const now = useUntitled.getState().playing;
+  if (!now || now.trackId !== playing.trackId || now.nonce !== playing.nonce) return null;
+  useUntitled.setState({ playing: { ...now, url } });
+  return url;
+}
+
+/** When a cut's tracks change (renamed, replaced, removed), keep the playing queue in step. */
+export function syncPlayingTracks(projectId: string, tracks: UntitledTrack[]) {
+  const playing = useUntitled.getState().playing;
+  if (!playing || playing.projectId !== projectId) return;
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  const kept = playing.tracks.map((t) => byId.get(t.id)).filter((t): t is UntitledTrack => !!t);
+  const current = byId.get(playing.trackId);
+  if (!current) return; // the playing track was removed: let it finish; Next falls back to the start of the queue
+  useUntitled.setState({ playing: { ...playing, title: current.title, tracks: kept, queue: kept.map((t) => t.id) } });
 }
 
 export function setPlaybackRate(rate: number) {
   useUntitled.setState({ rate: Math.min(2, Math.max(0.5, rate)) });
+  savePlayerPrefs();
 }
