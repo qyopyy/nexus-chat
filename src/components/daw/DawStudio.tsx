@@ -45,7 +45,7 @@ import { tuneCacheKey } from "@/lib/dawTune";
 import { getLoop, loopFitsTrack, loopRegion, loopTrack } from "@/lib/dawLoops";
 import { fxFromPreset, starterFxPreset } from "@/lib/dawSounds";
 import { scrollIntoRow, tabDirection, tabInk } from "@/lib/dawLook";
-import { type DawSettings, type PendingWork, GUEST_ID, getClipBlob, loadSettings, putClipBlob, saveSettings } from "@/lib/dawStore";
+import { type DawSettings, type PendingWork, GUEST_ID, clipShelf, loadSettings, putClipBlob, saveSettings } from "@/lib/dawStore";
 import { fetchCloudClip } from "@/lib/dawCloud";
 import { collabCloud } from "@/lib/dawShare";
 import { type AddTrackOptions, type DialogId, type PanelTab, type PresetsApi, type Studio, isTypingTarget, useFrame } from "./dawUi";
@@ -79,8 +79,11 @@ interface Props {
   engine: DawEngine;
   /** persist an edit (debounced by the studio) */
   onSave: (p: DawProject) => void;
-  /** @param saved with a live session: resolves true once everything is uploaded */
-  onExit: (saved?: Promise<boolean>) => void;
+  /**
+   * @param saved with a live session: resolves true once everything is uploaded
+   * @param away a locked song closed itself because the studio was in the background for a long time
+   */
+  onExit: (saved?: Promise<boolean>, away?: boolean) => void;
   userId: string;
   userEmail: string;
   onSignOut: () => void;
@@ -97,6 +100,12 @@ interface Props {
   onPending: (work: PendingWork | null) => void;
   onLeave: () => Promise<void>;
   onKeepCopy: (p: DawProject) => void;
+  /** the song is locked (1.110.0): what its recordings are sealed with. Never changes while the song is open. */
+  seal: { key: Uint8Array; tag: string } | null;
+  /** the song as it goes into a file: for a locked one, its sealed record */
+  toPack: (p: DawProject) => Promise<DawProject>;
+  /** open the sheet that locks the song, or changes its lock. Null for someone else's song. */
+  onLock: (() => void) | null;
 }
 
 /** One undo step: the song right before and right after it. */
@@ -119,6 +128,9 @@ interface AudioTake {
   trackId: string;
   startStep: number;
 }
+
+/** how long a locked song stays open while the studio is in the background */
+const LOCKED_AWAY_MS = 15 * 60_000;
 
 const TABS: { id: PanelTab; label: string }[] = [
   { id: "instrument", label: "Instrument" },
@@ -149,7 +161,8 @@ function findRegion(p: DawProject, regionId: string): { track: DawTrack; region:
   return null;
 }
 
-export default function DawStudio({ project: initial, engine, onSave, onExit, userId, userEmail, onSignOut, presets, myName, collab, onGoLive, onSynced, onPending, onLeave, onKeepCopy }: Props) {
+export default function DawStudio({ project: initial, engine, onSave, onExit, userId, userEmail, onSignOut, presets, myName, collab, onGoLive, onSynced, onPending, onLeave, onKeepCopy, seal, toPack, onLock }: Props) {
+  const [clips] = useState(() => clipShelf(seal));
   const [project, setProject] = useState<DawProject>(initial);
   const projectRef = useRef(project);
   const hist = useRef<{ past: Step[]; future: Step[]; key: string; at: number }>({ past: [], future: [], key: "", at: 0 });
@@ -411,9 +424,11 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         if (engine.buffers.has(id) || clipsLoading.current.has(id)) continue;
         clipsLoading.current.add(id);
         try {
-          let blob = await getClipBlob(id);
+          let blob = await clips.get(id);
           if (!blob) {
-            blob = await fetchCloudClip(clipFolder, id); // it keeps a copy on the device
+            const theirs = await fetchCloudClip(clipFolder, id);
+            if (theirs) void putClipBlob(id, theirs).catch(() => undefined); // kept as it came: a sealed one stays sealed
+            blob = await clips.open(id, theirs);
           }
           if (!blob) {
             missing += 1;
@@ -429,7 +444,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       }
       return missing;
     },
-    [clipFolder, engine],
+    [clipFolder, clips, engine],
   );
 
   useEffect(() => {
@@ -574,7 +589,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         return;
       }
       const clipId = uid("clp");
-      void putClipBlob(clipId, rec.wav).catch(() => notify("This take couldn't be stored on the device. Export it before you close the studio.", "error"));
+      void clips.put(clipId, rec.wav).catch(() => notify("This take couldn't be stored on the device. Export it before you close the studio.", "error"));
       engine.setClip(clipId, rec.buffer);
       const track = projectRef.current.tracks.find((t) => t.id === take.trackId);
       const n = (track?.regions.length ?? 0) + 1;
@@ -843,7 +858,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         }
         const clipId = uid("clp");
         engine.setClip(clipId, buffer);
-        void putClipBlob(clipId, file).catch(() => undefined);
+        void clips.put(clipId, file).catch(() => undefined);
         const name = file.name.replace(/\.[^.]+$/, "").slice(0, 40) || "Audio";
         const at = floorStep(engine.positionSteps(), 1);
         const region = createAudioRegion(at, clipId, buffer.duration, name);
@@ -1190,6 +1205,14 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       flushSave();
       onSignOut();
     },
+    locked: seal !== null,
+    openLock: onLock
+      ? () => {
+          setDialog(null);
+          onLock();
+        }
+      : null,
+    toPack: () => toPack(projectRef.current),
     presets,
     share: {
       role: collab?.role ?? "owner",
@@ -1243,13 +1266,29 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     keyScope,
   };
 
-  const exit = () => {
+  const exit = (away = false) => {
     if (takeRef.current) finishRecording();
     flushSave();
     // a live session uploads what is pending and says goodbye; whoever opens the projects screen waits for that
     const session = sessionRef.current;
-    onExit(session ? session.stop() : undefined);
+    onExit(session ? session.stop() : undefined, away);
   };
+  const exitRef = useRef(exit);
+  exitRef.current = exit;
+  // A locked song doesn't stay open for whoever picks the device up later. Never in the middle of a recording.
+  useEffect(() => {
+    if (!seal) return;
+    let left = 0;
+    const onVisible = () => {
+      if (document.visibilityState === "hidden") left = Date.now();
+      else {
+        if (left && Date.now() - left > LOCKED_AWAY_MS && !takeRef.current) exitRef.current(true);
+        left = 0;
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [seal]);
 
   const editorRegion = selRegion && selTrack && selTrack.regions.some((r) => r.id === selRegion.id) ? selRegion : null;
   const h = hist.current;
@@ -1303,7 +1342,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     <div className="dw-studio" data-panel={panelSize} data-recording={recording ? "true" : undefined}>
       <header className="dw-top">
         <div className="dw-top-left">
-          <button type="button" className="dw-ibtn" onClick={exit} aria-label="Back to projects">
+          <button type="button" className="dw-ibtn" onClick={() => exit()} aria-label="Back to projects">
             <ArrowLeft size={19} />
           </button>
           <input
@@ -1476,7 +1515,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       {dialog === "export" ? <ExportDialog studio={studio} userId={userId} onClose={() => setDialog(null)} /> : null}
       {dialog === "keys" ? <ShortcutsDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "look" ? <LookSheet onClose={() => setDialog(null)} /> : null}
-      {dialog === "drive" ? <DriveSongSheet project={project} userId={userId} onClose={() => setDialog(null)} /> : null}
+      {dialog === "drive" ? <DriveSongSheet project={project} userId={userId} toPack={studio.toPack} onClose={() => setDialog(null)} /> : null}
       {dialog === "privacy" ? <PrivacySheet userId={userId} guest={studio.guest} manage={false} onClose={() => setDialog(null)} /> : null}
       {dialog === "share" ? <ShareDialog studio={studio} onClose={() => setDialog(null)} /> : null}
       {dialog === "menu" ? (
@@ -1484,7 +1523,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
           studio={studio}
           userEmail={userEmail}
           onClose={() => setDialog(null)}
-          onExit={exit}
+          onExit={() => exit()}
           onSignOut={() => {
             flushSave();
             onSignOut();

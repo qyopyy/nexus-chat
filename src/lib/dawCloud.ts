@@ -12,7 +12,7 @@
 
 import { errorText, isConfigured, supabase } from "@/lib/supabase";
 import { type DawProject, projectClipIds, sanitizeProject as sanitize, unwrapStored, wrapStored } from "@/lib/daw";
-import { getMeta, getStoredClip, openStoredClip, putStoredClip, setMeta } from "@/lib/dawStore";
+import { getClipBlob, getMeta, setMeta } from "@/lib/dawStore";
 import { type CloudProbe, type CloudRemote, type RemoteInfo, classifyProbe } from "@/lib/dawSync";
 
 /** A row of the account → its song, whether or not it is wrapped (daw.wrapStored). */
@@ -193,7 +193,7 @@ export async function uploadClips(folder: string, ids: string[], replace = true)
   try {
     for (const id of ids) {
       if (done.has(id)) continue;
-      const blob = await getStoredClip(id); // a sealed recording goes up sealed
+      const blob = await getClipBlob(id); // one of a locked song goes up sealed
       if (!blob) continue; // not on this device — it either came from the cloud or is gone; nothing to send
       const type = AUDIO_TYPES.has(blob.type) ? blob.type : "application/octet-stream";
       const body = blob.type === type ? blob : blob.slice(0, blob.size, type);
@@ -320,7 +320,7 @@ export function cloudRemote(userId: string): CloudRemote<DawProject> {
           its.filter((clip) => !used.has(clip)),
         );
       } catch {
-        /* the song is deleted; what is left of it shows under Privacy and data, where it can be removed */
+        /* the song is deleted; what is left of it shows under Privacy and security, where it can be removed */
       }
     },
   };
@@ -340,9 +340,7 @@ export async function fetchCloudClip(folder: string, clipId: string): Promise<Bl
       done.add(clipId);
       await setMeta(clipKey(folder), [...done]);
     }
-    // Kept as it came (a sealed one stays sealed), handed over as it sounds.
-    await putStoredClip(clipId, data).catch(() => undefined);
-    return await openStoredClip(clipId, data);
+    return data;
   } catch {
     return null;
   }

@@ -6,10 +6,10 @@
 // account) is always stated, never implied.
 //
 // 1.110.0: opens songs and sounds from Nexus Drive and saves songs and
-// backups there, works without an account, and has Privacy and data.
+// backups there, works without an account, and has Privacy and security.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Cloud, CloudDownload, CloudOff, CloudUpload, Copy, Download, Ellipsis, FileAudio, FolderOpen, History, KeyRound, LogIn, LogOut, MicVocal, Package, Palette, Pencil, Plus, RefreshCw, Search, Share2, Trash2, Users, X } from "lucide-react";
+import { ChevronRight, Cloud, CloudDownload, CloudOff, CloudUpload, Copy, Download, Ellipsis, FileAudio, FolderOpen, History, KeyRound, LockKeyhole, LogIn, LogOut, MicVocal, Package, Palette, Pencil, Plus, RefreshCw, Search, Share2, Trash2, Users, X } from "lucide-react";
 import {
   type DawProject,
   TRACK_COLORS,
@@ -106,6 +106,8 @@ interface Props {
   onUpdate: (p: DawProject) => void;
   onDelete: (id: string) => void;
   onSignOut: () => void;
+  /** lock a song, or change its lock (1.110.0) */
+  onLock: (id: string) => void;
 }
 
 const CLOUD_TEXT: Record<CloudState, { label: string; detail: string }> = {
@@ -166,7 +168,7 @@ function canShareProjectFile(): boolean {
 
 const AUDIO_FILE = /\.(wav|mp3|m4a|aac|ogg|flac|aif|aiff)$/i;
 
-export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onLeaveWaiting, incoming, onIncoming, driveJob, onBlocked, onSyncChange, onGone, projects, shared, loading, engine, userEmail, cloud, notice, opening, onDismissNotice, onSyncNow, onOpen, onOpenShared, onJoinCode, onCreate, onUpdate, onDelete, onSignOut }: Props) {
+export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onLeaveWaiting, incoming, onIncoming, driveJob, onBlocked, onSyncChange, onGone, projects, shared, loading, engine, userEmail, cloud, notice, opening, onDismissNotice, onSyncNow, onOpen, onOpenShared, onJoinCode, onCreate, onUpdate, onDelete, onSignOut, onLock }: Props) {
   const [query, setQuery] = useState("");
   const [joining, setJoining] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -504,12 +506,14 @@ export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onL
   /** Restore a history snapshot; the current state is snapshotted first, so a restore can itself be undone. */
   const restoreSnapshot = (p: DawProject, projectJson: string) => {
     const restored = parseProject(projectJson);
-    if (!restored || restored.id !== p.id) {
+    if (!restored || restored.id !== p.id || restored.lock?.tag !== p.lock?.tag) {
       setError("That history entry couldn't be read.");
       return;
     }
     recordSnapshot(p.id, p.name, JSON.stringify(p));
-    onUpdate({ ...restored, updatedAt: Date.now() });
+    // an earlier version of a locked song still opens with the PIN or password it has now
+    const lock = restored.lock && p.lock ? { ...restored.lock, kind: p.lock.kind, kdf: p.lock.kdf, wrapped: p.lock.wrapped } : undefined;
+    onUpdate({ ...restored, ...(lock ? { lock } : {}), updatedAt: Date.now() });
     setNote(`Restored “${p.name}” from its history. The version you just left is in the history too.`);
   };
 
@@ -710,12 +714,12 @@ export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onL
         ) : (
           <div className="dw-grid">
             {shown.map((p) => (
-              <article key={p.id} className="dw-card">
+              <article key={p.id} className="dw-card" data-locked={p.lock ? "" : undefined}>
                 <button type="button" className="dw-card-open" onClick={() => onOpen(p.id)} aria-label={`Open ${p.name}`}>
                   <Thumb project={p} />
                   <span className="dw-card-name">{p.name}</span>
                   <span className="dw-card-meta">
-                    {p.bpm} bpm, {keyLabel(p.root, p.scale)}, {p.tracks.length} track{p.tracks.length === 1 ? "" : "s"}
+                    {p.bpm} bpm, {keyLabel(p.root, p.scale)}, {p.lock ? "locked" : `${p.tracks.length} track${p.tracks.length === 1 ? "" : "s"}`}
                   </span>
                   <span className="dw-card-date">
                     Edited {ago(p.updatedAt)}
@@ -870,6 +874,10 @@ export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onL
             restoreSnapshot(menuProject, json);
             setMenuId(null);
           }}
+          onLock={() => {
+            setMenuId(null);
+            onLock(menuProject.id);
+          }}
           onDelete={() => {
             onDelete(menuProject.id);
             setMenuId(null);
@@ -882,6 +890,14 @@ export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onL
 
 /** Miniature of the arrangement: each track a row, each region a block in the track colour. */
 function Thumb({ project }: { project: DawProject }) {
+  if (project.lock)
+    return (
+      <span className="dw-thumb" aria-hidden="true">
+        <span className="dw-thumb-locked">
+          <LockKeyhole size={26} />
+        </span>
+      </span>
+    );
   const total = Math.max(contentEndStep(project), stepsPerBar(project) * 8, 1);
   const tracks = project.tracks.slice(0, 6);
   return (
@@ -910,6 +926,7 @@ function ProjectMenu({
   onShare,
   onDrive,
   onRestore,
+  onLock,
   onDelete,
 }: {
   project: DawProject;
@@ -926,6 +943,8 @@ function ProjectMenu({
   /** null where there is no Nexus Drive to save to */
   onDrive: (() => void) | null;
   onRestore: (json: string) => void;
+  /** lock the song, or change its lock */
+  onLock: () => void;
   onDelete: () => void;
 }) {
   const [name, setName] = useState(project.name);
@@ -976,6 +995,9 @@ function ProjectMenu({
             <CloudUpload size={17} /> Save to Nexus Drive…
           </button>
         ) : null}
+        <button type="button" onClick={onLock} data-daw-lock>
+          <LockKeyhole size={17} /> {project.lock ? "Change or remove the lock…" : "Lock this song…"}
+        </button>
         <button type="button" onClick={() => setShowHistory((v) => !v)} aria-expanded={showHistory}>
           <History size={17} /> History (last 10 saves)
         </button>

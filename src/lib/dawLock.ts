@@ -16,7 +16,7 @@
 // read while a locked song is open.
 
 import type { DawProject } from "./daw.ts"; // types only: daw.ts imports this file
-import { type Kdf, KDF_STRONG, b64, checkKdf, deriveKey, newKdf, newVaultKey, openJson, sealJson, unb64 } from "./passCrypto.ts";
+import { type Kdf, b64, checkKdf, deriveKey, newKdf, newVaultKey, openJson, sealJson, unb64 } from "./passCrypto.ts";
 
 export type LockKind = "pin" | "password";
 
@@ -35,8 +35,8 @@ export interface SongLock {
   clips: string[];
 }
 
-/** PINs are short, so each guess is made as slow as a phone can bear. */
-export const KDF_SONG_PIN = { m: 65536, t: 4, p: 1 } as const;
+/** How slow one guess is: 32 MB of memory, three rounds. About a second or two on a phone. */
+export const KDF_SONG = { m: 32768, t: 3, p: 1 } as const;
 export const PIN_LENGTH = 6;
 export const PASSWORD_MIN = 8;
 
@@ -75,15 +75,51 @@ const clipAad = (tag: string, id: string) => `999-studio:clip:${tag}:${id}`;
 
 const randomTag = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 24);
 
-export async function wrapKey(key: Uint8Array, tag: string, kind: LockKind, secret: string): Promise<{ kdf: Kdf; wrapped: string }> {
-  const kdf = newKdf(kind === "pin" ? KDF_SONG_PIN : KDF_STRONG);
-  return { kdf, wrapped: await sealJson(await deriveKey(secret, kdf), b64(key), wrapAad(tag)) };
+const utf8 = (text: string) => new TextEncoder().encode(text);
+const aes = (key: Uint8Array) => globalThis.crypto.subtle.importKey("raw", key as BufferSource, "AES-GCM", false, ["encrypt", "decrypt"]);
+
+/** 12 bytes of nonce, then the sealed bytes. `aad` is what it belongs to: it opens for nothing else. */
+async function sealBytes(key: Uint8Array, plain: Uint8Array, aad: string): Promise<Uint8Array> {
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await globalThis.crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as BufferSource, additionalData: utf8(aad) as BufferSource }, await aes(key), plain as BufferSource));
+  const out = new Uint8Array(12 + ct.length);
+  out.set(iv);
+  out.set(ct, 12);
+  return out;
+}
+async function openBytes(key: Uint8Array, sealed: Uint8Array, aad: string): Promise<Uint8Array> {
+  if (sealed.length < 28) throw new Error("Damaged data");
+  return new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: "AES-GCM", iv: sealed.slice(0, 12) as BufferSource, additionalData: utf8(aad) as BufferSource }, await aes(key), sealed.subarray(12) as BufferSource));
+}
+
+/** Sealed text can't be made smaller afterwards, so a song is packed first. */
+async function through(bytes: Uint8Array, by: CompressionStream | DecompressionStream): Promise<Uint8Array> {
+  return new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(by as unknown as ReadableWritablePair<Uint8Array, Uint8Array>)).arrayBuffer());
+}
+async function packJson(value: unknown): Promise<Uint8Array> {
+  const plain = utf8(JSON.stringify(value));
+  const packed = typeof CompressionStream === "undefined" ? null : await through(plain, new CompressionStream("deflate")).catch(() => null);
+  const body = packed ?? plain;
+  const out = new Uint8Array(1 + body.length);
+  out[0] = packed ? 1 : 0;
+  out.set(body, 1);
+  return out;
+}
+async function unpackJson(bytes: Uint8Array): Promise<unknown> {
+  const body = bytes.subarray(1);
+  return JSON.parse(new TextDecoder().decode(bytes[0] === 1 ? await through(body, new DecompressionStream("deflate")) : body));
+}
+
+export async function wrapKey(key: Uint8Array, tag: string, secret: string, onProgress?: (f: number) => void): Promise<{ kdf: Kdf; wrapped: string }> {
+  const kdf = newKdf(KDF_SONG);
+  return { kdf, wrapped: await sealJson(await deriveKey(secret, kdf, onProgress), b64(key), wrapAad(tag)) };
 }
 
 /** The song's key, or null when the PIN or password is wrong. */
-export async function openKey(lock: SongLock, secret: string): Promise<Uint8Array | null> {
+export async function openKey(lock: SongLock, secret: string, onProgress?: (f: number) => void): Promise<Uint8Array | null> {
+  const made = await deriveKey(secret, lock.kdf, onProgress);
   try {
-    const key = unb64(await openJson<string>(await deriveKey(secret, lock.kdf), lock.wrapped, wrapAad(lock.tag)));
+    const key = unb64(await openJson<string>(made, lock.wrapped, wrapAad(lock.tag)));
     return key.length === 32 ? key : null;
   } catch {
     return null;
@@ -98,19 +134,27 @@ export async function keyFits(lock: SongLock, key: Uint8Array): Promise<boolean>
   );
 }
 
+export type LockHead = Omit<SongLock, "doc" | "clips">;
+
 /** Start a lock: a new key, wrapped with the PIN or password. The song is put in with sealSong. */
-export async function newLock(kind: LockKind, secret: string): Promise<{ lock: Omit<SongLock, "doc" | "clips">; key: Uint8Array }> {
+export async function newLock(kind: LockKind, secret: string, onProgress?: (f: number) => void): Promise<{ lock: LockHead; key: Uint8Array }> {
   const key = newVaultKey();
   const tag = randomTag();
-  return { key, lock: { v: 1, kind, tag, ...(await wrapKey(key, tag, kind, secret)) } };
+  return { key, lock: { v: 1, kind, tag, ...(await wrapKey(key, tag, secret, onProgress)) } };
 }
 
-/** The record that is stored for a locked song: its name and tempo for the list, everything else sealed. */
-export async function sealSong(lock: Omit<SongLock, "doc" | "clips">, key: Uint8Array, song: DawProject): Promise<DawProject> {
-  const { lock: _old, ...plain } = song as DawProject & { lock?: SongLock };
+/** The same song and key behind another PIN or password. Copies made before still open with the old one. */
+export async function changeSecret(lock: SongLock, key: Uint8Array, kind: LockKind, secret: string, onProgress?: (f: number) => void): Promise<SongLock> {
+  return { ...lock, kind, ...(await wrapKey(key, lock.tag, secret, onProgress)) };
+}
+
+/** The record that is stored for a locked song: its name, tempo and key for the list, everything else sealed. */
+export async function sealSong(lock: LockHead, key: Uint8Array, song: DawProject): Promise<DawProject> {
+  const plain = { ...song };
+  delete plain.lock;
   const clips = new Set<string>();
   for (const t of plain.tracks) for (const r of t.regions) if (r.type === "audio") clips.add(r.clipId);
-  const doc = await sealJson(key, plain, docAad(lock.tag));
+  const doc = `v1.${b64(await sealBytes(key, await packJson(plain), docAad(lock.tag)))}`;
   return {
     version: 2,
     id: song.id,
@@ -120,7 +164,7 @@ export async function sealSong(lock: Omit<SongLock, "doc" | "clips">, key: Uint8
     scale: song.scale,
     beatsPerBar: song.beatsPerBar,
     lengthBars: song.lengthBars,
-    loop: { on: false, start: 0, end: 16 } as DawProject["loop"],
+    loop: { on: false, start: 0, end: 16 },
     metronome: false,
     countIn: false,
     master: { ...song.master },
@@ -134,42 +178,35 @@ export async function sealSong(lock: Omit<SongLock, "doc" | "clips">, key: Uint8
 }
 
 /** The song inside. Throws when the key is not its key, or the song was tampered with. Not cleaned up yet: sanitizeProject does that. */
-export async function openSong(lock: SongLock, key: Uint8Array): Promise<unknown> {
-  return openJson(key, lock.doc, docAad(lock.tag));
+export async function openSong(lock: Pick<SongLock, "doc" | "tag">, key: Uint8Array): Promise<unknown> {
+  return unpackJson(await openBytes(key, unb64(lock.doc.slice(3)), docAad(lock.tag)));
 }
 
 // ---------------------------------------------------------------------------
-// Recordings: "999SEAL1", 12 bytes of nonce, then the sealed type and sound.
+// Recordings: "999SEAL1", then the sealed type and sound.
 
-const MAGIC = new Uint8Array([0x39, 0x39, 0x39, 0x53, 0x45, 0x41, 0x4c, 0x31]);
-const HEAD = MAGIC.length + 12;
+const MAGIC = utf8("999SEAL1");
 export const SEALED_MIME = "application/octet-stream";
 
 export async function isSealed(blob: Blob): Promise<boolean> {
-  if (blob.size < HEAD + 16) return false;
+  if (blob.size < MAGIC.length + 28) return false;
   const head = new Uint8Array(await blob.slice(0, MAGIC.length).arrayBuffer());
   return MAGIC.every((b, i) => head[i] === b);
 }
 
-const aes = (key: Uint8Array) => globalThis.crypto.subtle.importKey("raw", key as BufferSource, "AES-GCM", false, ["encrypt", "decrypt"]);
-const aad = (tag: string, id: string) => new TextEncoder().encode(clipAad(tag, id)) as BufferSource;
-
 export async function sealClip(key: Uint8Array, tag: string, id: string, blob: Blob): Promise<Blob> {
-  const type = new TextEncoder().encode((blob.type || "").slice(0, 100));
+  const type = utf8((blob.type || "").slice(0, 100));
   const sound = new Uint8Array(await blob.arrayBuffer());
   const plain = new Uint8Array(1 + type.length + sound.length);
   plain[0] = type.length;
   plain.set(type, 1);
   plain.set(sound, 1 + type.length);
-  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
-  const sealed = await globalThis.crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as BufferSource, additionalData: aad(tag, id) }, await aes(key), plain as BufferSource);
-  return new Blob([MAGIC as BlobPart, iv as BlobPart, sealed], { type: SEALED_MIME });
+  return new Blob([MAGIC as BlobPart, (await sealBytes(key, plain, clipAad(tag, id))) as BlobPart], { type: SEALED_MIME });
 }
 
 /** The recording inside. Throws when the key is wrong, it belongs to another song or id, or a byte of it changed. */
 export async function openClip(key: Uint8Array, tag: string, id: string, blob: Blob): Promise<Blob> {
-  const all = new Uint8Array(await blob.arrayBuffer());
-  const plain = new Uint8Array(await globalThis.crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(MAGIC.length, HEAD) as BufferSource, additionalData: aad(tag, id) }, await aes(key), all.subarray(HEAD) as BufferSource));
+  const plain = await openBytes(key, new Uint8Array(await blob.slice(MAGIC.length).arrayBuffer()), clipAad(tag, id));
   const n = plain[0];
   return new Blob([plain.subarray(1 + n) as BlobPart], { type: new TextDecoder().decode(plain.subarray(1, 1 + n)) });
 }

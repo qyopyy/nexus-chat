@@ -116,7 +116,7 @@ export function SafetySheet({ target, userId, more, onBlocked, onClose }: { targ
         {view === "block" ? (
           <>
             <p>You won’t see their presets or songs here, and neither of you stays on the other’s songs. In Nexus Chat they can’t message, call or add you. They are not told.</p>
-            <p className="dw-dim">To undo it: Privacy and data → Blocked people.</p>
+            <p className="dw-dim">To undo it: Privacy and security → Blocked people.</p>
             {error ? <p className="dw-error">{error}</p> : null}
             <div className="dw-export-actions">
               <button type="button" className="dw-btn dw-btn-danger" onClick={() => void block()} disabled={busy} data-safety-confirm>

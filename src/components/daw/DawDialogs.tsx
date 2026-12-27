@@ -8,7 +8,7 @@
 // song's waveform joined the list.
 
 import { useEffect, useRef, useState } from "react";
-import { AudioWaveform, Check, CloudUpload, Copy, Download, Drum, FileAudio, FileMusic, Guitar, Keyboard, Layers, LogIn, LogOut, MicVocal, Music, Package, Palette, Piano, Send, Settings, Share2, ShieldCheck, Users, X } from "lucide-react";
+import { AudioWaveform, Check, CloudUpload, Copy, Download, Drum, FileAudio, FileMusic, Guitar, Keyboard, Layers, LockKeyhole, LogIn, LogOut, MicVocal, Music, Package, Palette, Piano, Send, Settings, Share2, ShieldCheck, Users, X } from "lucide-react";
 import { type DawProject, MAX_BARS, MIN_BARS, MIN_BPM, MAX_BPM, NOTE_NAMES, SCALES, SCALE_IDS, type ScaleId, clampBpm, contentEndStep, encodeWav, keyLabel, stepsPerBar, stepsToSec } from "@/lib/daw";
 import type { DriveSaved } from "@/lib/dawDrive";
 import { type DriveWhat, fitsInDrive } from "@/lib/dawDriveRules";
@@ -498,7 +498,7 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
   const projectFile = () =>
     run(async () => {
       setBusy("bundle");
-      const written = await writeProjectFile(project, { getClip: getClipBlob, appVersion: NEXUS_RELEASE.version });
+      const written = await writeProjectFile(await studio.toPack(), { getClip: getClipBlob, appVersion: NEXUS_RELEASE.version });
       const gone = written.manifest.missing.length;
       await hand(written.blob, written.name, `Saved ${written.name} (${formatBytes(written.blob.size)})${gone ? `. ${gone} recording${gone === 1 ? " was" : "s were"} not on this device and ${gone === 1 ? "is" : "are"} not in it` : ""}`, "project", { song: { id: project.id, version: project.updatedAt } });
     });
@@ -789,11 +789,16 @@ export function StudioMenu({ studio, userEmail, onClose, onExit, onSignOut, canU
             <CloudUpload size={17} /> Save to Nexus Drive
           </button>
         ) : null}
+        {studio.openLock ? (
+          <button type="button" onClick={studio.openLock} data-menu-lock>
+            <LockKeyhole size={17} /> {studio.locked ? "Change or remove the lock" : "Lock this song"}
+          </button>
+        ) : null}
         <button type="button" onClick={() => studio.openDialog("look")}>
           <Palette size={17} /> Look and motion
         </button>
         <button type="button" onClick={() => studio.openDialog("privacy")} data-menu-privacy>
-          <ShieldCheck size={17} /> Privacy and data
+          <ShieldCheck size={17} /> Privacy and security
         </button>
         {!studio.isTouch ? (
           <button type="button" onClick={() => studio.openDialog("keys")}>

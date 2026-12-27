@@ -174,7 +174,7 @@ export function DriveOpenSheet({ userId, only = "all", onPick, onClose }: { user
 // ---------------------------------------------------------------------------
 // One song's copy in Drive
 
-export function DriveSongSheet({ project, userId, onClose }: { project: DawProject; userId: string; onClose: () => void }) {
+export function DriveSongSheet({ project, userId, toPack, onClose }: { project: DawProject; userId: string; /** the song as it goes into the file, when that isn't `project`: a locked one that is open stays sealed */ toPack?: () => Promise<DawProject>; onClose: () => void }) {
   const [copy, setCopy] = useState<DriveEntry | null | undefined>(undefined);
   const [packing, setPacking] = useState(false);
   const [done, setDone] = useState<DriveSaved | null>(null);
@@ -201,7 +201,7 @@ export function DriveSongSheet({ project, userId, onClose }: { project: DawProje
     setDone(null);
     setPacking(true);
     try {
-      const written = await writeProjectFile(project, { getClip: getClipBlob, appVersion: NEXUS_RELEASE.version });
+      const written = await writeProjectFile(toPack ? await toPack() : project, { getClip: getClipBlob, appVersion: NEXUS_RELEASE.version });
       setPacking(false);
       const saved = await save({ blob: written.blob, name: written.name, what: "project", title: project.name, song: { id: project.id, version: project.updatedAt } });
       if (!saved) return;

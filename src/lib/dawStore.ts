@@ -235,44 +235,61 @@ export function loadLastProjectId(): string | null {
 /** Clips written in this session. Cleanup never touches them: their project may not be saved yet. */
 const freshClips = new Set<string>();
 
-/**
- * The locked song that is open right now (1.110.0). While there is one, every recording is sealed with its key on the way
- * into storage and opened on the way out, so the studio works on it like on any other and nothing readable is ever stored.
- */
-let openLock: { key: Uint8Array; tag: string } | null = null;
-export function setOpenLock(lock: { key: Uint8Array; tag: string } | null): void {
-  openLock = lock;
+/** Store a recording as it is: of a locked song, that is the sealed one (see clipShelf). */
+export function putClipBlob(clipId: string, blob: Blob): Promise<void> {
+  freshClips.add(clipId);
+  return run(CLIPS, "readwrite", (s) => s.put(blob, clipId)).then(() => undefined);
 }
 
-/** A recording as it is stored: sealed when its song is locked. For copies that must stay as they are (sync, project files). */
-export function getStoredClip(clipId: string): Promise<Blob | null> {
+export function getClipBlob(clipId: string): Promise<Blob | null> {
   return run<Blob | undefined>(CLIPS, "readonly", (s) => s.get(clipId) as IDBRequest<Blob | undefined>).then(
     (b) => b ?? null,
     () => null,
   );
 }
 
-export function putStoredClip(clipId: string, blob: Blob): Promise<void> {
-  freshClips.add(clipId);
-  return run(CLIPS, "readwrite", (s) => s.put(blob, clipId)).then(() => undefined);
+/** Take recordings off this device now. The caller has made sure no song uses them. */
+export async function dropClips(ids: readonly string[]): Promise<void> {
+  for (const id of ids) {
+    freshClips.delete(id);
+    await run(CLIPS, "readwrite", (s) => s.delete(id));
+  }
 }
 
-export async function putClipBlob(clipId: string, blob: Blob): Promise<void> {
-  const lock = openLock;
-  freshClips.add(clipId);
-  return putStoredClip(clipId, lock && !(await isSealed(blob)) ? await sealClip(lock.key, lock.tag, clipId, blob) : blob);
+/**
+ * The recordings of one open song, as sound (1.110.0). For a locked song they are opened on the way out of storage and
+ * sealed on the way in, with the key that only the open song has, so nothing readable is ever stored. Everything else
+ * (sync, project files, backups) uses getClipBlob and putClipBlob and moves them sealed.
+ */
+export interface ClipShelf {
+  get: (id: string) => Promise<Blob | null>;
+  put: (id: string, blob: Blob) => Promise<void>;
+  /** a recording that came from elsewhere (the account), as sound. Null when it can't be opened. */
+  open: (id: string, blob: Blob | null) => Promise<Blob | null>;
+}
+const storing = new Set<Promise<void>>();
+/** Resolves once every recording handed to a shelf so far is stored: a take that is still being written belongs to its song. */
+export async function clipsSettled(): Promise<void> {
+  while (storing.size) await Promise.allSettled([...storing]);
 }
 
-/** Open a recording if it is sealed and its song is the open one. Null when it is sealed and can't be opened. */
-export async function openStoredClip(clipId: string, blob: Blob | null): Promise<Blob | null> {
-  if (!blob || !(await isSealed(blob))) return blob;
-  const lock = openLock;
-  if (!lock) return null;
-  return openClip(lock.key, lock.tag, clipId, blob).catch(() => null);
-}
-
-export async function getClipBlob(clipId: string): Promise<Blob | null> {
-  return openStoredClip(clipId, await getStoredClip(clipId));
+export function clipShelf(lock: { key: Uint8Array; tag: string } | null): ClipShelf {
+  const open: ClipShelf["open"] = async (id, blob) => {
+    if (!blob || !(await isSealed(blob))) return blob;
+    return lock ? openClip(lock.key, lock.tag, id, blob).catch(() => null) : null;
+  };
+  return {
+    open,
+    get: async (id) => open(id, await getClipBlob(id)),
+    put: (id, blob) => {
+      freshClips.add(id);
+      const job = (async () => putClipBlob(id, lock ? await sealClip(lock.key, lock.tag, id, blob) : blob))();
+      storing.add(job);
+      const done = () => void storing.delete(job);
+      job.then(done, done);
+      return job;
+    },
+  };
 }
 
 export function deleteClipBlob(clipId: string): Promise<void> {
@@ -482,7 +499,7 @@ export async function deviceUsage(userId: string): Promise<DeviceUsage> {
   try {
     const plan = await wipePlan(userId);
     let bytes = 0;
-    for (const id of plan.clips) bytes += (await getStoredClip(id))?.size ?? 0;
+    for (const id of plan.clips) bytes += (await getClipBlob(id))?.size ?? 0;
     return { songs: plan.songs.length, recordings: plan.clips.length, bytes };
   } catch {
     const rows = readRows(LS_FALLBACK).filter((r) => visibleTo(r, userId));

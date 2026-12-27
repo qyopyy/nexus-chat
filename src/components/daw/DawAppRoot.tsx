@@ -13,18 +13,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, isConfigured } from "@/lib/supabase";
-import { type DawProject, serializeProject, uid } from "@/lib/daw";
-import { recordSnapshot } from "@/lib/dawHistory";
+import { type DawProject, projectClipIds, serializeProject, uid } from "@/lib/daw";
+import { signedInAgain, markForgot } from "@/lib/dawAppLock";
+import { facePut } from "@/lib/dawFace";
+import { clearSnapshots, recordSnapshot } from "@/lib/dawHistory";
+import { sealSong } from "@/lib/dawLock";
 import { merge3 } from "@/lib/dawCollab";
 import { createDemoProject } from "@/lib/dawLoops";
 import { type SharedPreset, readStudioLink } from "@/lib/dawPresets";
-import { GUEST_ID, deleteProject, getClipBlob, getMeta, guestSongs, loadPending, loadProjects, pruneClips, saveLastProjectId, savePending, saveProject, setMeta, takeOver, usingFallbackStorage } from "@/lib/dawStore";
-import { cloudAnswers, cloudExpected, cloudRemote, cloudStatus, codesStatus, getSynced, markSynced, serial, setSignedIn, sharingStatus, syncAllowed } from "@/lib/dawCloud";
+import { GUEST_ID, clipsSettled, deleteProject, dropClips, getClipBlob, getMeta, guestSongs, loadPending, loadProjects, pruneClips, saveLastProjectId, savePending, saveProject, setMeta, takeOver, usingFallbackStorage } from "@/lib/dawStore";
+import { clipsInUse, cloudAnswers, cloudExpected, cloudRemote, cloudStatus, codesStatus, getSynced, markSynced, removeCloudClips, serial, setSignedIn, sharingStatus, syncAllowed } from "@/lib/dawCloud";
 import { DriveError, driveFile, fetchFromDrive, songCopies } from "@/lib/dawDrive";
 import { copyState, readDriveLink } from "@/lib/dawDriveRules";
 import { joinProblem } from "@/lib/dawJoinCode";
 import { writeProjectFile } from "@/lib/dawProjectFile";
 import { blockedIds, withoutBlocked } from "@/lib/dawSafety";
+import { type OpenSong, forgetTraces, leftInAccount, openRecord, sealUp, setLeftInAccount, setSongFace, songFace, unseal, withNewSecret } from "@/lib/dawSongLock";
 import { type SharedProject, fetchShared, isShared, joinByCode, joinProject, listShared, loadBook, myName, presetByToken, removeMember, saveBook } from "@/lib/dawShare";
 import { type SyncDevice, copyName, pushDelete, pushOne, syncAll } from "@/lib/dawSync";
 import { DawEngine } from "@/lib/dawEngine";
@@ -32,6 +36,7 @@ import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import { useDriveSave } from "./DawDrive";
 import { loadAutoDrive } from "./DawDriveSheets";
 import { DawScope } from "./DawGalaxy";
+import { AppLockGate, SongLockSheet, type SongLockJob, UnlockSheet } from "./DawLocks";
 import { PrivacyLinks, PrivacySheet } from "./DawPrivacy";
 import DawProjects, { type CloudState, type HomeNotice } from "./DawProjects";
 import { LinkedPresetSheet, usePresets } from "./DawShare";
@@ -73,13 +78,25 @@ export default function DawAppRoot() {
     }
   }, [session]);
 
+  /** Forgot the PIN of the app: signing in again takes the lock off. Answers with what went wrong, or null. */
+  const forgotLock = useCallback(async (): Promise<string | null> => {
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) return "You couldn’t be signed out. Check your connection and try again.";
+    markForgot();
+    return null;
+  }, []);
+
   useEffect(() => {
     if (!isConfigured) {
       setSession(null);
       return;
     }
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    const got = (s: Session | null) => {
+      if (s) signedInAgain(); // someone who forgot the PIN of the app has just proved who they are
+      setSession(s);
+    };
+    supabase.auth.getSession().then(({ data }) => got(data.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => got(s));
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -91,17 +108,20 @@ export default function DawAppRoot() {
           <p className="dw-dim">Opening your studio…</p>
         </div>
       ) : session ? (
-        <DawApp key={session.user.id} userId={session.user.id} userEmail={session.user.email ?? ""} onSignOut={() => void supabase.auth.signOut()} />
+        <AppLockGate key={session.user.id} onForgot={forgotLock}>
+          <DawApp userId={session.user.id} userEmail={session.user.email ?? ""} onSignOut={() => void supabase.auth.signOut({ scope: "local" })} />
+        </AppLockGate>
       ) : guest ? (
-        <DawApp
-          key={GUEST_ID}
-          userId={GUEST_ID}
-          userEmail=""
-          onSignOut={() => {
-            rememberGuest(false);
-            setGuest(false);
-          }}
-        />
+        <AppLockGate key={GUEST_ID} onForgot={null}>
+          <DawApp
+            userId={GUEST_ID}
+            userEmail=""
+            onSignOut={() => {
+              rememberGuest(false);
+              setGuest(false);
+            }}
+          />
+        </AppLockGate>
       ) : (
         <DawSignIn
           onGuest={() => {
@@ -164,6 +184,13 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
   /** songs made here before signing in, offered to this account */
   const [waiting, setWaiting] = useState(0);
   const drive = useDriveSave(userId);
+  /** the locked song that is open, with its key. Only ever in memory. */
+  const [unlocked, setUnlocked] = useState<OpenSong | null>(null);
+  const unlockedRef = useRef<OpenSong | null>(null);
+  /** a locked song someone wants to open: its PIN or password is being asked for */
+  const [asking, setAsking] = useState<DawProject | null>(null);
+  /** the song whose lock is being set, changed or taken off. `shared`: null while that is being looked up. */
+  const [locking, setLocking] = useState<{ id: string; shared: boolean | null } | null>(null);
 
   /** What other people shared with this account, minus anyone it has blocked. */
   const refreshShared = useCallback(async () => {
@@ -185,6 +212,8 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
   const putLocal = useCallback(
     (p: DawProject): Promise<void> => {
       const cur = projectsRef.current;
+      // Locked, here or on another device: earlier versions that can be read don't stay behind.
+      if (p.lock && cur.find((x) => x.id === p.id)?.lock?.tag !== p.lock.tag) clearSnapshots(p.id);
       setList(cur.some((x) => x.id === p.id) ? cur.map((x) => (x.id === p.id ? p : x)) : [p, ...cur]);
       // Autosave history (1.106.0): one snapshot per project per ~45s is
       // plenty for a 10-deep ring; identical states collapse in the ring.
@@ -249,6 +278,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
         const res = await serial(() => syncAll(sides.cloud, sides.device));
         if (res.deferred > 0) syncWanted.current = true;
         setCloud(res.failed > 0 ? "offline" : "synced");
+        if (res.failed === 0 && res.deferred === 0) void tidyRef.current(true);
         void refreshShared();
       } catch {
         setCloud("offline");
@@ -456,7 +486,10 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
         if (res.copy) await pushOne(sides.cloud, sides.device, res.copy);
         if (res.status === "stale") syncWanted.current = true; // another device got there first: the next sync sorts it out
       }).then(
-        () => setCloud("synced"),
+        () => {
+          setCloud("synced");
+          void tidyRef.current(false);
+        },
         () => setCloud("offline"),
       );
     },
@@ -484,6 +517,106 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
     [putLocal, queuePush],
   );
 
+  // -- locked songs ---------------------------------------------------------
+
+  /** the newest version waiting to be sealed: ones that were overtaken are skipped */
+  const toSeal = useRef<DawProject | null>(null);
+  const sealing = useRef<Promise<void>>(Promise.resolve());
+  /** What the studio saves while a locked song is open: sealed first, then stored and uploaded like any other. */
+  const persistSealed = useCallback(
+    (p: DawProject) => {
+      const open = unlockedRef.current;
+      if (!open || open.id !== p.id) return;
+      toSeal.current = p;
+      sealing.current = sealing.current.then(async () => {
+        if (toSeal.current !== p) return;
+        try {
+          const now = unlockedRef.current?.id === p.id ? unlockedRef.current : open; // its PIN may have been changed meanwhile
+          await putLocal(await sealSong(now.head, now.key, p));
+          queuePush(p.id);
+        } catch {
+          say(`“${p.name}” couldn’t be saved. Keep it open and try again, or take the lock off.`, true);
+        }
+      });
+    },
+    [putLocal, queuePush, say],
+  );
+
+  /** Recordings a song no longer uses, because it was locked or unlocked: off this device, and out of the account once that has the new version. */
+  const tidyAccount = useCallback(
+    async (last: boolean) => {
+      if (guest || !cloudOn.current) return;
+      const left = await leftInAccount(userId);
+      if (!left.length) return;
+      try {
+        const used = await clipsInUse(userId);
+        const gone = left.filter((id) => !used.has(id));
+        await removeCloudClips(userId, gone);
+        await setLeftInAccount(userId, last ? [] : left.filter((id) => used.has(id)));
+      } catch {
+        /* tried again after the next sync */
+      }
+    },
+    [guest, userId],
+  );
+  const tidyRef = useRef(tidyAccount);
+  tidyRef.current = tidyAccount;
+  const dropOld = useCallback(
+    async (ids: string[]) => {
+      const used = new Set(projectsRef.current.flatMap((p) => projectClipIds(p)));
+      const old = ids.filter((id) => !used.has(id));
+      if (!old.length) return;
+      await dropClips(old).catch(() => undefined);
+      if (!guest) await setLeftInAccount(userId, [...new Set([...(await leftInAccount(userId)), ...old])]);
+    },
+    [guest, userId],
+  );
+
+  /** Close the open song without going anywhere: what it still had to save is stored when this resolves. */
+  const putAway = useCallback(async () => {
+    const was = unlockedRef.current;
+    openIdRef.current = null;
+    setOpenId(null);
+    await new Promise((r) => window.setTimeout(r, 80)); // the studio saves as it leaves the page
+    await clipsSettled();
+    await sealing.current;
+    if (was) {
+      unlockedRef.current = null;
+      setUnlocked(null);
+      engine.buffers.forEach((_b, id) => engine.dropClip(id)); // what it sounded like goes too
+      was.key.fill(0);
+    }
+  }, [engine]);
+
+  const enterLocked = useCallback((open: OpenSong) => {
+    unlockedRef.current = open;
+    setUnlocked(open);
+    setAsking(null);
+    saveLastProjectId(open.id);
+    openIdRef.current = open.id;
+    setOpenId(open.id);
+  }, []);
+
+  /** Open the lock sheet for a song, once it is known whether other people are on it. */
+  const askLock = useCallback(
+    (id: string) => {
+      const p = projectsRef.current.find((x) => x.id === id);
+      if (!p) return;
+      setLocking({ id, shared: p.lock || guest ? false : liveRef.current?.id === id ? true : null });
+      if (p.lock || guest || liveRef.current?.id === id) return;
+      void (async () => {
+        try {
+          const shared = (await cloudAnswers()) === "on" && (await isShared(userId, id));
+          setLocking((l) => (l?.id === id ? { id, shared } : l));
+        } catch {
+          setLocking((l) => (l?.id === id ? null : l));
+          say("Nexus couldn’t be asked whether other people are on this song. Check your connection, then lock it.", true);
+        }
+      })();
+    },
+    [guest, say, userId],
+  );
+
   /**
    * Start working live on one of my own songs: put what this device has in
    * the cloud (never over newer work of someone else), then hand the studio
@@ -495,7 +628,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
       try {
         if ((await cloudAnswers()) !== "on" || (await sharingStatus()) !== "on") return false;
         const p = projectsRef.current.find((x) => x.id === id);
-        if (!p) return false;
+        if (!p || p.lock) return false; // a locked song is its owner's alone
         const timer = pushTimers.current.get(id);
         if (timer !== undefined) {
           clearTimeout(timer);
@@ -524,6 +657,11 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
 
   const openOwn = useCallback(
     (id: string) => {
+      const rec = projectsRef.current.find((x) => x.id === id);
+      if (rec?.lock) {
+        setAsking(rec);
+        return;
+      }
       saveLastProjectId(id);
       openIdRef.current = id;
       setOpenId(id);
@@ -539,10 +677,77 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
     [goLive, userId],
   );
 
+  /** Lock a song, change its PIN or password, or take the lock off. Answers with what went wrong, or null. */
+  const doLock = useCallback(
+    async (id: string, job: SongLockJob, step: (text: string) => void): Promise<string | null> => {
+      const inStudio = openIdRef.current === id;
+      try {
+        if (job.do === "change") {
+          await sealing.current;
+          const rec = projectsRef.current.find((x) => x.id === id);
+          if (!rec?.lock) return "That song isn’t locked any more.";
+          const next = await withNewSecret(rec, job.open.key, job.kind, job.secret, step);
+          clearSnapshots(id); // they still open with the old one
+          await putLocal(next);
+          const open = unlockedRef.current;
+          if (open?.id === id && next.lock) unlockedRef.current = { ...open, head: { ...open.head, kind: next.lock.kind, kdf: next.lock.kdf, wrapped: next.lock.wrapped } };
+          pushNow(id);
+          return null;
+        }
+        step("Saving the song…");
+        if (inStudio) await putAway();
+        const rec = projectsRef.current.find((x) => x.id === id);
+        if (!rec) return "That song isn’t here any more.";
+        const store = async (next: DawProject) => {
+          step("Storing it…");
+          try {
+            await putLocal(next);
+          } catch (e) {
+            await dropClips(projectClipIds(next).filter((c) => !projectClipIds(rec).includes(c)));
+            setList(projectsRef.current.map((x) => (x.id === id ? rec : x)));
+            throw e;
+          }
+        };
+        if (job.do === "lock") {
+          const done = await sealUp(rec, job.kind, job.secret, userId, step);
+          await store(done.record);
+          await forgetTraces(id, null);
+          await dropOld(done.old);
+          if (job.face && done.record.lock) {
+            const tag = done.record.lock.tag;
+            if ((await facePut(songFace(tag), done.open.key)) === "ok") await setSongFace(tag, true);
+          }
+          pushNow(id);
+          if (done.missing) say(`“${rec.name}” is locked, but ${done.missing === 1 ? "one of its recordings wasn’t" : `${done.missing} of its recordings weren’t`} on this device or in your account, so ${done.missing === 1 ? "it isn’t" : "they aren’t"} encrypted.`, true);
+          if (inStudio) enterLocked(done.open);
+          return null;
+        }
+        if (!rec.lock) return "That song isn’t locked any more.";
+        const tag = rec.lock.tag;
+        const open = await openRecord(rec, job.open.key); // as it is stored now, with what the studio saved last
+        const done = await unseal(open, userId, step);
+        await store(done.record);
+        await forgetTraces(id, tag);
+        await dropOld(done.old);
+        pushNow(id);
+        if (inStudio) {
+          openIdRef.current = id;
+          setOpenId(id);
+        }
+        return null;
+      } catch (e) {
+        const full = (e as { name?: string } | null)?.name === "QuotaExceededError";
+        return full ? "This device has no room to encrypt the recordings: it needs space for a second copy for a moment. Free some up and try again." : e instanceof Error && e.message ? e.message : "That didn’t work. Nothing was changed.";
+      }
+    },
+    [dropOld, enterLocked, pushNow, putAway, putLocal, say, setList, userId],
+  );
+
   const create = useCallback(
     (p: DawProject, open = true) => {
       persist(p);
-      if (open) {
+      if (open && p.lock) setAsking(p);
+      else if (open) {
         saveLastProjectId(p.id);
         openIdRef.current = p.id;
         setOpenId(p.id);
@@ -553,7 +758,9 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
 
   const remove = useCallback(
     (id: string) => {
+      const tag = projectsRef.current.find((x) => x.id === id)?.lock?.tag;
       void removeLocal(id);
+      if (tag && !projectsRef.current.some((x) => x.lock?.tag === tag)) void forgetTraces(id, tag);
       const t = pushTimers.current.get(id);
       if (t !== undefined) {
         clearTimeout(t);
@@ -570,7 +777,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
     async (id: string) => {
       if (guest || !(await loadAutoDrive(userId))) return;
       const p = projectsRef.current.find((x) => x.id === id);
-      if (!p || p.tracks.every((t) => t.regions.length === 0)) return;
+      if (!p || (!p.lock && p.tracks.every((t) => t.regions.length === 0))) return;
       try {
         const [copy] = await songCopies(userId, id);
         if (copyState(copy, p.updatedAt) === "current") return;
@@ -606,7 +813,10 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
     }
   }, [presets, runSync, say, setList, userId]);
 
-  const open = projects.find((p) => p.id === openId) ?? null;
+  const record = projects.find((p) => p.id === openId) ?? null;
+  /** what the studio works on: for a locked song, the one inside */
+  const open = record?.lock ? (unlocked?.id === record.id ? unlocked.project : null) : record;
+  const lockRecord = locking ? (projects.find((p) => p.id === locking.id) ?? null) : null;
 
   const screen = visiting ? (
     <DawStudio
@@ -642,14 +852,33 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
         create({ ...p, id: uid("prj"), name: copyName(p.name, "copy"), createdAt: Date.now(), updatedAt: Date.now() });
         void refreshShared();
       }}
+      seal={null}
+      toPack={async (p) => p}
+      onLock={null}
     />
   ) : open ? (
     <DawStudio
-      key={open.id}
+      key={`${open.id}${unlocked?.id === open.id ? ":locked" : ""}`}
       project={open}
       engine={engine}
-      onSave={persist}
-      onExit={(saved) => {
+      onSave={unlocked?.id === open.id ? persistSealed : persist}
+      seal={unlocked?.id === open.id ? { key: unlocked.key, tag: unlocked.head.tag } : null}
+      toPack={async (p) => {
+        const now = unlockedRef.current;
+        return now?.id === p.id ? sealSong(now.head, now.key, p) : p;
+      }}
+      onLock={() => askLock(open.id)}
+      onExit={(saved, away) => {
+        if (unlockedRef.current?.id === open.id) {
+          const { id, name: title } = open;
+          void putAway().then(() => {
+            pushNow(id);
+            void keepInDrive(id);
+            if (away) say(`“${title}” was closed and locked again: the studio was in the background for a while.`);
+            if (syncWanted.current) void runSync(false);
+          });
+          return;
+        }
         const id = open.id;
         const wasLive = liveRef.current?.id === id;
         openIdRef.current = null;
@@ -714,12 +943,26 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
       onUpdate={persist}
       onDelete={remove}
       onSignOut={onSignOut}
+      onLock={askLock}
     />
   );
 
   return (
     <>
       {screen}
+      {asking ? <UnlockSheet key={`ask:${asking.id}`} record={asking} onOpen={enterLocked} onClose={() => setAsking(null)} /> : null}
+      {locking && lockRecord ? (
+        <SongLockSheet
+          key={`lock:${locking.id}`}
+          record={lockRecord}
+          shared={locking.shared}
+          onJob={(job, step) => doLock(locking.id, job, step)}
+          onClose={(note) => {
+            setLocking(null);
+            if (note && !openIdRef.current) say(note);
+          }}
+        />
+      ) : null}
       {linked ? (
         <LinkedPresetSheet
           preset={linked}

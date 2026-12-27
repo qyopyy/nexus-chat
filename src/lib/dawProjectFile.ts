@@ -31,8 +31,8 @@ export const PROJECT_FILE_MIME = "application/vnd.nexus.999studio+zip";
 export const PROJECT_FILE_FORMAT = "999-studio-project";
 /** The version this build writes. */
 export const PROJECT_FILE_VERSION = 1;
-/** The newest "minReaderVersion" this build can open. */
-export const PROJECT_FILE_READS = 1;
+/** The newest "minReaderVersion" this build can open. 2 is a locked song (1.110.0). */
+export const PROJECT_FILE_READS = 2;
 
 /** Upper bounds a file must stay inside to be opened. They keep a broken or hostile file from eating the device. */
 export const PROJECT_FILE_LIMITS = {

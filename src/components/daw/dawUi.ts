@@ -70,6 +70,12 @@ export interface Studio {
   guest: boolean;
   /** Save the song and go to the sign-in screen. */
   signIn: () => void;
+  /** the song is encrypted with a PIN or password */
+  locked: boolean;
+  /** Lock the song, or change its lock. Null where that is not this person's to do. */
+  openLock: (() => void) | null;
+  /** The song as it goes into a file: a locked one stays sealed. */
+  toPack: () => Promise<DawProject>;
   share: ShareView;
   presets: PresetsApi;
   settings: DawSettings;

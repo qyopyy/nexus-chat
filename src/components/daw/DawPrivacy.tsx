@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio (1.110.0) — Privacy and data: what the studio keeps and where,
+// 999 Studio (1.110.0) — Privacy and security: what the studio keeps and where,
 // who can see it, and the switches and buttons that change that, down to
 // deleting the account. Reached from the sign-in screen, the projects
 // screen and the studio menu. What it says has to stay true: when the studio
@@ -14,6 +14,7 @@ import { formatBytes } from "@/lib/dawProjectFile";
 import { type Blocked, listBlocked, unblockPerson } from "@/lib/dawSafety";
 import { type DeviceUsage, deviceUsage, wipeAccount } from "@/lib/dawStore";
 import { Sheet } from "./DawDialogs";
+import { AppLockSection } from "./DawLocks";
 import { Switch } from "./Knob";
 
 const said = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
@@ -26,7 +27,7 @@ export function PrivacyLinks({ onOpen }: { onOpen?: () => void }) {
     <span className="dw-links">
       {onOpen ? (
         <button type="button" onClick={onOpen} data-open-privacy>
-          Privacy and data
+          Privacy and security
         </button>
       ) : null}
       {/* a new window: in the iPhone app that is Safari, so the studio is not replaced by a page without a way back */}
@@ -104,8 +105,9 @@ export function PrivacySheet({
   };
 
   return (
-    <Sheet title="Privacy and data" onClose={onClose} wide>
+    <Sheet title="Privacy and security" onClose={onClose} wide>
       <div className="dw-privacy" data-privacy>
+        {userId ? <AppLockSection /> : null}
         <section>
           <h3>
             <Smartphone size={17} /> On this device

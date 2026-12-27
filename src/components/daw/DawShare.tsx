@@ -561,6 +561,23 @@ const INVITE_WAYS: { id: InviteWay; label: string }[] = [
 // Working on a song together
 
 export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () => void }) {
+  if (studio.locked)
+    return (
+      <Sheet title="Work on this song together" onClose={onClose}>
+        <div className="dw-lock-sheet" data-share-locked>
+          <p>This song is locked, so it is yours alone. To work on it with other people, take the lock off first.</p>
+          {studio.openLock ? (
+            <button type="button" className="dw-btn dw-btn-primary" onClick={studio.openLock}>
+              Change or remove the lock
+            </button>
+          ) : null}
+        </div>
+      </Sheet>
+    );
+  return <Sharing studio={studio} onClose={onClose} />;
+}
+
+function Sharing({ studio, onClose }: { studio: Studio; onClose: () => void }) {
   const { share, project, userId } = studio;
   const owner = share.role === "owner";
   const [status, setStatus] = useState<CloudProbe | "checking">("checking");
