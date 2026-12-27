@@ -3,8 +3,8 @@
 // 999 Studio — sheets and dialogs: add track, song settings, export /
 // share / publish, keyboard shortcuts and the studio menu.
 
-import { useRef, useState } from "react";
-import { Check, Copy, Download, Drum, FileAudio, FileMusic, Guitar, Keyboard, Layers, LogOut, MicVocal, Music, Package, Piano, Send, Settings, Share2, Users, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, Copy, Download, Drum, FileAudio, FileMusic, Guitar, Keyboard, Layers, LogOut, MicVocal, Music, Package, Palette, Piano, Send, Settings, Share2, Users, X } from "lucide-react";
 import { MAX_BARS, MIN_BARS, MIN_BPM, MAX_BPM, NOTE_NAMES, SCALES, SCALE_IDS, type ScaleId, clampBpm, contentEndStep, encodeWav, projectClipIds, stepsPerBar } from "@/lib/daw";
 import { type ExportFormat, type ExportRange, BUNDLE_EXT, FORMAT_INFO, buildBundle, encodeAudio, exportRange, safeFileName, zipStore } from "@/lib/dawExport";
 import { MASTER_PRESETS, getMasterPreset, getPatch, kitName, patchName } from "@/lib/dawSounds";
@@ -15,12 +15,36 @@ import { Seg, Stepper, Switch } from "./Knob";
 import { type PendingFile, type Studio, deliverFile, isIosDevice, shareFile } from "./dawUi";
 
 export function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+  const scrim = useRef<HTMLDivElement>(null);
+  const [closing, setClosing] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  /**
+   * Closed by its X or by a tap beside it, a sheet leaves the way it came
+   * (1.107.0): the stylesheet says for how long (--sheet-out × --mo, in
+   * milliseconds; nothing when motion is off or the device asks for less of
+   * it), and the owner is told once the sheet is out of sight.
+   */
+  const close = () => {
+    if (closing) return;
+    let ms = 0;
+    if (scrim.current) {
+      const cs = getComputedStyle(scrim.current);
+      ms = (parseFloat(cs.getPropertyValue("--sheet-out")) || 0) * (parseFloat(cs.getPropertyValue("--mo")) || 1);
+    }
+    if (!(ms >= 1)) {
+      onClose();
+      return;
+    }
+    setClosing(true);
+    timer.current = window.setTimeout(onClose, ms);
+  };
   return (
-    <div className="dw-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={scrim} className={`dw-scrim${closing ? " is-closing" : ""}`} onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className={`dw-sheet${wide ? " dw-sheet-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <header className="dw-sheet-head">
           <h2>{title}</h2>
-          <button type="button" className="dw-ibtn" onClick={onClose} aria-label="Close">
+          <button type="button" className="dw-ibtn" onClick={close} aria-label="Close">
             <X size={18} />
           </button>
         </header>
@@ -578,6 +602,9 @@ export function StudioMenu({ studio, userEmail, onClose, onExit, onSignOut, canU
         </button>
         <button type="button" onClick={() => studio.openDialog("export")}>
           <Share2 size={17} /> Export, share or publish
+        </button>
+        <button type="button" onClick={() => studio.openDialog("look")}>
+          <Palette size={17} /> Look and motion
         </button>
         {!studio.isTouch ? (
           <button type="button" onClick={() => studio.openDialog("keys")}>

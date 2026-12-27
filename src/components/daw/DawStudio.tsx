@@ -5,7 +5,7 @@
 // shortcuts and the panel layout. Playback itself runs in DawEngine; the
 // playhead and meters are drawn outside React state (see dawUi.useFrame).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronUp, Ellipsis, Maximize2, Metronome, Minimize2, Pause, Play, Plus, Redo2, Repeat, Share2, SkipBack, Square, Undo2, Users } from "lucide-react";
 import {
   type AudioRegion,
@@ -44,6 +44,7 @@ import { type DawEngine, tuneParamsFor } from "@/lib/dawEngine";
 import { tuneCacheKey } from "@/lib/dawTune";
 import { getLoop, loopFitsTrack, loopRegion, loopTrack } from "@/lib/dawLoops";
 import { fxFromPreset, starterFxPreset } from "@/lib/dawSounds";
+import { scrollIntoRow, tabDirection, tabInk } from "@/lib/dawLook";
 import { type DawSettings, type PendingWork, getClipBlob, loadSettings, putClipBlob, saveSettings } from "@/lib/dawStore";
 import { fetchCloudClip } from "@/lib/dawCloud";
 import { collabCloud } from "@/lib/dawShare";
@@ -52,7 +53,8 @@ import DawTimeline from "./DawTimeline";
 import { AudioPanel, KeysPanel, PadsPanel } from "./DawInstrument";
 import { AudioEditor, PianoRoll, StepSequencer } from "./DawEditors";
 import { AutoPitchPanel } from "./DawAutoPitch";
-import { useStudioOpen } from "./DawGalaxy";
+import { useDawLook, useStudioOpen } from "./DawGalaxy";
+import { LookSheet } from "./DawLook";
 import { FxPanel, LoopsPanel, LyricsPanel, MixerPanel } from "./DawPanels";
 import ChopPanel from "./DawChop";
 import { AddTrackDialog, ExportDialog, ShortcutsDialog, SongDialog, StudioMenu } from "./DawDialogs";
@@ -198,6 +200,42 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
   tabsRef.current = tabs;
   // Left on AutoPitch when another kind of track is picked, the panel shows that track's effects.
   const shownTab: PanelTab = tab === "tune" && selTrack?.kind !== "audio" ? "fx" : tab;
+
+  // Which way the panel arrives when the open tab changes (Slide and Spring bring it in from the side you
+  // are heading to), worked out as the tab changes so the new panel is already marked when it appears.
+  const lastTab = useRef<PanelTab>(shownTab);
+  const tabDir = useRef<"fwd" | "back" | "none">("none");
+  if (lastTab.current !== shownTab) {
+    tabDir.current = tabDirection(tabs.map((t) => t.id), lastTab.current, shownTab);
+    lastTab.current = shownTab;
+  }
+
+  // The line under the open tab is one line that travels from tab to tab. It is put where the open tab
+  // is after every change that can move it (another tab, the panel closing, a tab appearing, a new
+  // width), and the row is scrolled so the open tab is in view.
+  const { look } = useDawLook();
+  const tabsRow = useRef<HTMLDivElement>(null);
+  const [ink, setInk] = useState({ x: 0, w: 0, on: false });
+  useLayoutEffect(() => {
+    const row = tabsRow.current;
+    if (!row) return;
+    const place = () => {
+      const open = row.querySelector<HTMLElement>(".dw-tab.is-on");
+      if (!open) {
+        setInk((prev) => (prev.on ? { ...prev, on: false } : prev));
+        return;
+      }
+      const next = tabInk(open.offsetLeft, open.offsetWidth);
+      setInk((prev) => (prev.on && Math.abs(prev.x - next.x) < 0.5 && Math.abs(prev.w - next.w) < 0.5 ? prev : { ...next, on: true }));
+      const left = scrollIntoRow(row.scrollLeft, row.clientWidth, open.offsetLeft, open.offsetWidth);
+      if (Math.abs(left - row.scrollLeft) > 1) row.scrollTo({ left, behavior: look.motion === "none" ? "auto" : "smooth" });
+    };
+    place();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(place);
+    watch.observe(row);
+    return () => watch.disconnect();
+  }, [shownTab, panelSize, tabs.length, look.motion]);
   const selRegion = selRegionIds.length === 1 ? (findRegion(project, selRegionIds[0])?.region ?? null) : null;
 
   // -- persistence ---------------------------------------------------------
@@ -1311,7 +1349,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
 
       <section className="dw-panel" aria-label="Track panel">
         <nav className="dw-tabs">
-          <div className="dw-tabs-scroll" role="tablist">
+          <div className="dw-tabs-scroll" role="tablist" ref={tabsRow}>
             {tabs.map((t) => (
               <button
                 key={t.id}
@@ -1328,6 +1366,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
                 {t.label}
               </button>
             ))}
+            <span className={`dw-tab-ink${ink.on ? " is-on" : ""}`} style={{ transform: `translate3d(${ink.x}px, 0, 0)`, width: ink.w }} aria-hidden="true" />
           </div>
           <span className="dw-tabs-track" style={selTrack ? { color: selTrack.color } : undefined}>
             {selTrack ? selTrack.name : ""}
@@ -1350,7 +1389,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
           </button>
         </nav>
         {panelSize !== "min" ? (
-          <div className="dw-panel-body">
+          <div className="dw-panel-body" data-dir={tabDir.current}>
             {shownTab === "mixer" ? (
               <MixerPanel studio={studio} />
             ) : shownTab === "loops" ? (
@@ -1430,6 +1469,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       {dialog === "song" ? <SongDialog studio={studio} onClose={() => setDialog(null)} /> : null}
       {dialog === "export" ? <ExportDialog studio={studio} userId={userId} onClose={() => setDialog(null)} /> : null}
       {dialog === "keys" ? <ShortcutsDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === "look" ? <LookSheet onClose={() => setDialog(null)} /> : null}
       {dialog === "share" ? <ShareDialog studio={studio} onClose={() => setDialog(null)} /> : null}
       {dialog === "menu" ? (
         <StudioMenu

@@ -6,7 +6,7 @@
 // account) is always stated, never implied.
 
 import { useMemo, useRef, useState } from "react";
-import { ChevronRight, Cloud, CloudOff, Copy, Download, Ellipsis, FileAudio, FolderOpen, History, KeyRound, LogOut, MicVocal, Package, Pencil, Plus, RefreshCw, Search, Share2, Trash2, Users, X } from "lucide-react";
+import { ChevronRight, Cloud, CloudOff, Copy, Download, Ellipsis, FileAudio, FolderOpen, History, KeyRound, LogOut, MicVocal, Package, Palette, Pencil, Plus, RefreshCw, Search, Share2, Trash2, Users, X } from "lucide-react";
 import {
   type DawProject,
   TRACK_COLORS,
@@ -34,6 +34,7 @@ import { loadSnapshots, recordSnapshot, snapshotLabel } from "@/lib/dawHistory";
 import { getClipBlob, putClipBlob } from "@/lib/dawStore";
 import { isConfigured } from "@/lib/supabase";
 import { SaveReady, Sheet } from "./DawDialogs";
+import { LookSheet } from "./DawLook";
 import { JoinCodeSheet } from "./DawShare";
 import { type PendingFile, deliverFile } from "./dawUi";
 
@@ -94,6 +95,7 @@ function nextName(projects: DawProject[], base: string): string {
 export default function DawProjects({ projects, shared, loading, engine, userEmail, cloud, notice, opening, onDismissNotice, onSyncNow, onOpen, onOpenShared, onJoinCode, onCreate, onUpdate, onDelete, onSignOut }: Props) {
   const [query, setQuery] = useState("");
   const [joining, setJoining] = useState(false);
+  const [looking, setLooking] = useState(false);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -277,6 +279,9 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
           <span className="dw-home-email" title={userEmail}>
             {userEmail}
           </span>
+          <button type="button" className="dw-ibtn" onClick={() => setLooking(true)} aria-label="Look and motion" title="Look and motion">
+            <Palette size={17} />
+          </button>
           <button type="button" className="dw-ibtn" onClick={onSignOut} aria-label="Sign out" title="Sign out">
             <LogOut size={17} />
           </button>
@@ -458,6 +463,7 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
       />
 
       {joining ? <JoinCodeSheet onJoin={onJoinCode} onClose={() => setJoining(false)} /> : null}
+      {looking ? <LookSheet onClose={() => setLooking(false)} /> : null}
 
       {menuProject ? (
         <ProjectMenu
