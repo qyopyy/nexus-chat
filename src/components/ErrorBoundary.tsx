@@ -14,7 +14,7 @@ type Props = {
   /** when this changes, a crashed boundary clears itself (e.g. user switched hub) */
   resetKey?: string | null;
   /**
-   * "global" (1.104.0) is the last-resort boundary around the whole
+   * "global" (1.106.0) is the last-resort boundary around the whole
    * authenticated app: instead of a per-view retry it offers a full
    * reload (user-tapped, so Gentle Updates still holds) and a
    * copyable diagnostics report for support.

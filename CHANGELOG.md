@@ -2,6 +2,8 @@
 
 ## December 27, 2026 — Launch-ready: first steps, undo send, 999 Studio sections/chop/glide, Genius cards & clips (1.106.0)
 
+Numbered 1.106.0. This slate was written as 1.104.0 on the night that 1.104.0 (999 Studio in deep space) and 1.105.0 (join codes, Nexus friends, the iPhone fit) went live first, so it takes the next free number; its notes sit on top of theirs in What's New, and its code and guide entries carry 1.106.0.
+
 The nightly 20, "Launch-ready" slate. Three slate items turned out to have shipped already in earlier batches, so they were swapped for same-pillar work and the swaps are named here: message scheduling (shipped v1.62) → **Undo send**; voice waveform scrub + playback speed (already in VoicePlayer) → **voice-note effects**; chat folders (shipped Dec 23) → **folder unread badges**. No migration, no new secret, no new dependency (`qrcode` was already in the tree).
 
 **First steps tour** (`firstSteps.ts`, new, pure; `HomeCards.tsx`). The v1.70 checklist card becomes a guided tour: progress ring, one current step with a button that deep-links to where it happens (profile / servers / chats / friends), the rest as a compact list. Same detected signals, same dismiss + celebration behaviour.

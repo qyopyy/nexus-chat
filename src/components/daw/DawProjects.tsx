@@ -227,7 +227,7 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
     }
   };
 
-  /** Share one project as a JSON file through the system share sheet (1.104.0). */
+  /** Share one project as a JSON file through the system share sheet (1.106.0). */
   const shareProject = async (p: DawProject) => {
     setError(null);
     const name = `${safeFileName(p.name)}.999studio.json`;

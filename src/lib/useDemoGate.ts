@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Demo-account gate hook (1.104.0). The public demo account
+ * Demo-account gate hook (1.106.0). The public demo account
  * (test2@example.com — the one in the App Store review notes) must
  * never see staff surfaces, whatever role its profile carries: it is
  * a shared, published credential. Components that render an Admin

@@ -1,5 +1,5 @@
 /**
- * Live undo-send queue (1.104.0) — the runtime half of undoSend.ts.
+ * Live undo-send queue (1.106.0) — the runtime half of undoSend.ts.
  *
  * Held messages live here, not in the Composer, because the Composer
  * unmounts when you switch chats: a held message must still send on

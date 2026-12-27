@@ -29,7 +29,7 @@ export function normalizeTf(raw: string): string | null {
 
 export const betaUrl = (app?: TfApp) => `${SITE.url}/beta${app ? `/${app}` : ""}`;
 
-/** Copy-ready bio/link-in-bio text for an invite (1.104.0): short,
+/** Copy-ready bio/link-in-bio text for an invite (1.106.0): short,
  *  honest about the beta, and ends with the link itself. */
 export function inviteBioText(appName: string, url: string): string {
   return `📱 Try ${appName} on iPhone before it hits the App Store — free beta on TestFlight:\n${url}\nTap the link, install TestFlight, hit Join. That's it.`;

@@ -92,7 +92,7 @@ export default function GlobalSearch({ open, onClose, initialQuery }: { open: bo
     () => searchGeniusProfiles(Object.values(profiles), parsed.text, 6),
     [profiles, parsed.text],
   );
-  // Release spotlight (1.104.0): while the featured release is in its
+  // Release spotlight (1.106.0): while the featured release is in its
   // window (and not dismissed on this device), a matching search gets
   // the spotlight card above everything.
   const spotDismissed = (() => {

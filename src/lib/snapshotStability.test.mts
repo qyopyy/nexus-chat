@@ -136,7 +136,7 @@ function collectCallSites(): Record<string, string[]> {
  * update this list.
  */
 const ALLOWLIST: Record<string, string[]> = {
-  // 1.104.0: pendingSendsSnapshot returns the module queue array, whose
+  // 1.106.0: pendingSendsSnapshot returns the module queue array, whose
   // identity changes only when the queue mutates (send/undo/flush assign
   // a fresh array); the server snapshot is a module constant.
   "src/components/chat/Composer.tsx": [

@@ -35,7 +35,7 @@ function wavBlob(buffer: AudioBuffer): Blob {
 }
 
 /**
- * Render a voice effect offline (1.104.0): decode the take, resample
+ * Render a voice effect offline (1.106.0): decode the take, resample
  * it at the effect's rate through the optional band-pass / echo, and
  * hand back a WAV file whose name carries the NEW duration + peaks,
  * so the sent bubble draws the effected note honestly.
@@ -155,7 +155,7 @@ export default function VoiceRecorder({
   const [ms, setMs] = useState(0);
   const [levels, setLevels] = useState<number[]>(() => Array(BARS).fill(0.08));
   const [ccOn, setCcOn] = useState(false);
-  // Voice-note FX (1.104.0): picked before send, rendered into the file.
+  // Voice-note FX (1.106.0): picked before send, rendered into the file.
   const [fxId, setFxId] = useState<VoiceFxId>("none");
   const [fxOpen, setFxOpen] = useState(false);
   const [rendering, setRendering] = useState(false);

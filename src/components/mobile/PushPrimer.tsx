@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Push permission primer (1.104.0). The system notification prompt
+ * Push permission primer (1.106.0). The system notification prompt
  * can only be asked once — fired cold, a denial is forever. So the
  * first ask is this sheet: what notifications are for, with the real
  * prompt behind its "Turn on" button (enablePush). Shown once per

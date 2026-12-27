@@ -432,7 +432,7 @@ export interface DawSynthKnobs {
   attack: number; // seconds added 0..0.4
   release: number; // seconds 0.05..2
   detune: number; // cents -50..50
-  /** 0..1 → pitch glide between consecutive notes (808 slides), 0 = off. Added 1.104.0. */
+  /** 0..1 → pitch glide between consecutive notes (808 slides), 0 = off. Added 1.106.0. */
   glide: number;
 }
 
@@ -633,7 +633,7 @@ export interface DawProject {
   master: DawMaster;
   tracks: DawTrack[];
   lyrics: string;
-  /** Named song sections over the bar timeline (1.104.0, dawSections.ts). */
+  /** Named song sections over the bar timeline (1.106.0, dawSections.ts). */
   sections: DawSection[];
   createdAt: number;
   updatedAt: number;

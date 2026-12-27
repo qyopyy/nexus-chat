@@ -22,7 +22,7 @@ import { ringDash, tourState, type FirstStep } from "@/lib/firstSteps";
 import { SPOTLIGHT_RELEASE, spotlightCredit, spotlightDismissKey, spotlightVisible } from "@/lib/spotlight";
 import { cn } from "@/lib/utils";
 
-/** Where each tour step's button takes you (1.104.0). */
+/** Where each tour step's button takes you (1.106.0). */
 const STEP_TABS: Record<FirstStep["target"], "me" | "spaces" | "chats" | "friends"> = {
   profile: "me",
   servers: "spaces",
@@ -84,7 +84,7 @@ export function ChecklistCard() {
     );
   }
 
-  // First Steps tour (1.104.0): the same checklist signals, presented
+  // First Steps tour (1.106.0): the same checklist signals, presented
   // as a guided tour — a progress ring and one clear next step with a
   // button that takes you straight there.
   const tour = tourState(signals);
@@ -162,7 +162,7 @@ export function ChecklistCard() {
 const WELCOME_SERVER_KEY = "nexus.welcomeServer.dismissed.v1";
 
 /**
- * Welcome-server card (1.104.0): while a signed-in user belongs to no
+ * Welcome-server card (1.106.0): while a signed-in user belongs to no
  * server at all, Home offers the two honest ways in — browse the
  * servers that exist, or start their own. Nexus ships no official
  * "HQ" server to auto-join, so nothing here pretends otherwise.
@@ -226,7 +226,7 @@ export function WelcomeServerCard() {
 }
 
 /**
- * Release spotlight card (1.104.0): the featured release from
+ * Release spotlight card (1.106.0): the featured release from
  * `spotlight.ts`, on Home while it's inside its window. Play goes to
  * the verified Spotify link; the lyrics button opens global search
  * for the track, where the Genius section carries the synced page.

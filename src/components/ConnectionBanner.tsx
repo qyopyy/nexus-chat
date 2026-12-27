@@ -17,7 +17,7 @@ export default function ConnectionBanner() {
     return () => window.removeEventListener("nexus:link", on);
   }, []);
   if (state === "live") {
-    // Slow-connection pill (1.104.0): the link is up but poor — say so
+    // Slow-connection pill (1.106.0): the link is up but poor — say so
     // once, quietly, and note that anything sent now queues in the
     // outbox and goes out on its own when the link improves.
     const quality = connectionQuality(net);

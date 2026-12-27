@@ -214,7 +214,7 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
     setHome(false);
   };
   const focusUser = initial?.startsWith("admin:") ? initial.slice(6) : null;
-  // Demo-account safety (1.104.0): the published review/demo account
+  // Demo-account safety (1.106.0): the published review/demo account
   // never sees staff surfaces, whatever role its profile carries.
   const demoHidden = useStaffSurfacesHidden();
   const isStaff = useApp((s) => roleRank(s.userId ? s.profiles[s.userId]?.site_role : null) >= 2) && !demoHidden;
@@ -1384,7 +1384,7 @@ function ApnsBlock() {
 function ChatSection() {
   const fx = useChatFx();
   const [demo, setDemo] = useState("");
-  // Undo send (1.104.0): device-local delay choice, read by the Composer.
+  // Undo send (1.106.0): device-local delay choice, read by the Composer.
   const [undoDelay, setUndoDelay] = useState<number>(() => sanitizeUndoDelay(readUndoDelay()));
   const pickUndoDelay = (v: number) => {
     setUndoDelay(v);

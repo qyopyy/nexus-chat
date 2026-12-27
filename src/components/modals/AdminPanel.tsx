@@ -49,7 +49,7 @@ const EMPTY: string[] = [];
 
 export default function AdminPanel({ focusUser }: { focusUser: string | null }) {
   const me = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
-  // Demo-account safety (1.104.0): the published demo account never
+  // Demo-account safety (1.106.0): the published demo account never
   // reaches the Admin Panel, whatever role its profile carries.
   const demoHidden = useStaffSurfacesHidden();
   const rank = roleRank(me?.site_role);

@@ -53,7 +53,7 @@ const PolishSheet = dynamic(() => import("./PolishSheet"), { ssr: false });
 const PresetImageEdit = dynamic(() => import("../snap/PresetImageEdit"), { ssr: false });
 
 /**
- * Undo-send pills (1.104.0): one per held message in this chat, with
+ * Undo-send pills (1.106.0): one per held message in this chat, with
  * the countdown and the Undo button that hands the text back to the
  * composer. Attachments, effects and commands are never held — they
  * send immediately, and Settings → Chat says exactly that.
@@ -389,7 +389,7 @@ export default function Composer({
         }
       });
     };
-    // Undo send (1.104.0): a plain text message (no attachment, effect,
+    // Undo send (1.106.0): a plain text message (no attachment, effect,
     // mode or command, not an edit) waits out the undo window in the
     // module queue first. Everything else sends immediately, as before.
     const undoDelay = sanitizeUndoDelay(readUndoDelay());

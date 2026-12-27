@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio — sample chop (1.104.0): import an audio file, slice it
+// 999 Studio — sample chop (1.106.0): import an audio file, slice it
 // into 8 equal pads, tune each slice, and lay the slices on a new
 // track as ordinary audio regions (one stored clip, eight windows
 // into it). Previews play the decoded buffer directly; the project

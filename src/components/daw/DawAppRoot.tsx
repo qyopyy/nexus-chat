@@ -110,7 +110,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
     (p: DawProject): Promise<void> => {
       const cur = projectsRef.current;
       setList(cur.some((x) => x.id === p.id) ? cur.map((x) => (x.id === p.id ? p : x)) : [p, ...cur]);
-      // Autosave history (1.104.0): one snapshot per project per ~45s is
+      // Autosave history (1.106.0): one snapshot per project per ~45s is
       // plenty for a 10-deep ring; identical states collapse in the ring.
       const now = Date.now();
       if (now - (historyAt.current.get(p.id) ?? 0) > 45_000) {

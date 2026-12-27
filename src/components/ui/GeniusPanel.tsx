@@ -73,7 +73,7 @@ const FONT_KEY = "genius.fontSize";
  * intact.
  */
 /** Next-release countdown card (1.98.0): ticks once a minute, flips to
- *  "Out now" on release day, and hides itself a day later. 1.104.0
+ *  "Out now" on release day, and hides itself a day later. 1.106.0
  *  adds a shareable countdown card image (story format). */
 function ReleaseCountdownCard({ rc, artist }: { rc: GeniusReleaseCountdown | null; artist: string }) {
   const [now, setNow] = useState(() => Date.now());
@@ -292,7 +292,7 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
   }, [playing, lineChangedAt]);
 
   if (!p) return null;
-  // Designed no-page state (1.104.0): a profile without a Genius page
+  // Designed no-page state (1.106.0): a profile without a Genius page
   // gets a real empty state instead of a silent gap — the owner gets
   // the way in, visitors get a plain note.
   if (!preview && !hasGeniusContent(genius)) {
@@ -414,7 +414,7 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
     }
   };
 
-  // Karaoke share clip (1.104.0): record 15 seconds of the song with
+  // Karaoke share clip (1.106.0): record 15 seconds of the song with
   // the synced line big on a story-size canvas, straight from the
   // playing element — no uploads, no server. Where the browser can't
   // capture a canvas stream the button simply doesn't render, and

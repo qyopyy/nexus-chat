@@ -9,7 +9,7 @@ import { roleRank } from "@/lib/theme";
 import { TF_APPS, betaUrl, inviteBioText, normalizeTf, shareInvite, type TfApp, type TfLink } from "@/lib/testflight";
 import { cn } from "@/lib/utils";
 
-/** QR + copy-ready bio text for one invite link (1.104.0). The QR
+/** QR + copy-ready bio text for one invite link (1.106.0). The QR
  *  encodes the real TestFlight URL, so a scan lands in TestFlight. */
 function InviteQr({ name, url }: { name: string; url: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
