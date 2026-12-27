@@ -1,10 +1,99 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Mic, Pause, SendHorizontal, Trash2 } from "lucide-react";
+import { Mic, Pause, SendHorizontal, Trash2, Wand2 } from "lucide-react";
 import { openMicrophone, micErrorInfo, currentMicBlocker, classifyMicKind } from "@/lib/microphone";
 import { cn } from "@/lib/utils";
 import { clock, downsamplePeaks, elapsedMs, levelFromBytes, voiceName } from "@/lib/voiceWave";
+import { VOICE_FX, fxDuration, fxNeedsRender, voiceFxDef, type VoiceFxDef, type VoiceFxId } from "@/lib/voiceFx";
+
+/** Encode a rendered AudioBuffer as a 16-bit PCM WAV blob (voice notes are mono after FX). */
+function wavBlob(buffer: AudioBuffer): Blob {
+  const ch = buffer.getChannelData(0);
+  const sr = buffer.sampleRate;
+  const out = new DataView(new ArrayBuffer(44 + ch.length * 2));
+  const wstr = (off: number, s: string) => {
+    for (let i = 0; i < s.length; i++) out.setUint8(off + i, s.charCodeAt(i));
+  };
+  wstr(0, "RIFF");
+  out.setUint32(4, 36 + ch.length * 2, true);
+  wstr(8, "WAVEfmt ");
+  out.setUint32(16, 16, true);
+  out.setUint16(20, 1, true);
+  out.setUint16(22, 1, true);
+  out.setUint32(24, sr, true);
+  out.setUint32(28, sr * 2, true);
+  out.setUint16(32, 2, true);
+  out.setUint16(34, 16, true);
+  wstr(36, "data");
+  out.setUint32(40, ch.length * 2, true);
+  for (let i = 0; i < ch.length; i++) {
+    const v = Math.max(-1, Math.min(1, ch[i]));
+    out.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+  }
+  return new Blob([out.buffer], { type: "audio/wav" });
+}
+
+/**
+ * Render a voice effect offline (1.104.0): decode the take, resample
+ * it at the effect's rate through the optional band-pass / echo, and
+ * hand back a WAV file whose name carries the NEW duration + peaks,
+ * so the sent bubble draws the effected note honestly.
+ */
+async function renderVoiceFx(blob: Blob, fx: VoiceFxDef): Promise<{ file: File; secs: number }> {
+  const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const decodeCtx = new AC();
+  let src: AudioBuffer;
+  try {
+    src = await decodeCtx.decodeAudioData(await blob.arrayBuffer());
+  } finally {
+    void decodeCtx.close().catch(() => undefined);
+  }
+  const outSecs = fxDuration(src.duration, fx);
+  const sr = 44100;
+  const frames = Math.max(1, Math.ceil((outSecs + fx.delaySec * 3) * sr));
+  const off = new OfflineAudioContext(1, frames, sr);
+  const source = off.createBufferSource();
+  source.buffer = src;
+  source.playbackRate.value = fx.rate;
+  let head: AudioNode = source;
+  if (fx.bandpassHz) {
+    const bp = off.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = fx.bandpassHz;
+    bp.Q.value = 0.8;
+    head.connect(bp);
+    head = bp;
+  }
+  head.connect(off.destination);
+  if (fx.delaySec > 0 && fx.delayMix > 0) {
+    const delay = off.createDelay(1);
+    delay.delayTime.value = fx.delaySec;
+    const wet = off.createGain();
+    wet.gain.value = fx.delayMix;
+    const fb = off.createGain();
+    fb.gain.value = fx.delayMix * 0.6;
+    head.connect(delay);
+    delay.connect(wet);
+    wet.connect(off.destination);
+    delay.connect(fb);
+    fb.connect(delay);
+  }
+  source.start();
+  const rendered = await off.startRendering();
+  const data = rendered.getChannelData(0);
+  const buckets: number[] = [];
+  const bars = 72;
+  for (let b = 0; b < bars; b++) {
+    const from = Math.floor((b * data.length) / bars);
+    const to = Math.max(from + 1, Math.floor(((b + 1) * data.length) / bars));
+    let peak = 0;
+    for (let i = from; i < to; i++) peak = Math.max(peak, Math.abs(data[i]));
+    buckets.push(peak);
+  }
+  const wav = wavBlob(rendered);
+  return { file: new File([wav], voiceName(Date.now(), outSecs, downsamplePeaks(buckets), "wav"), { type: "audio/wav" }), secs: outSecs };
+}
 import { speechRecognitionSupported, startLiveTranscript } from "@/lib/voiceTranscript";
 import { chatSpeechLang } from "@/lib/speechChat";
 import { usePrefs } from "@/lib/prefs";
@@ -66,6 +155,10 @@ export default function VoiceRecorder({
   const [ms, setMs] = useState(0);
   const [levels, setLevels] = useState<number[]>(() => Array(BARS).fill(0.08));
   const [ccOn, setCcOn] = useState(false);
+  // Voice-note FX (1.104.0): picked before send, rendered into the file.
+  const [fxId, setFxId] = useState<VoiceFxId>("none");
+  const [fxOpen, setFxOpen] = useState(false);
+  const [rendering, setRendering] = useState(false);
   const liveTx = useRef<{ stop: () => string } | null>(null);
   const cb = useRef({ onDone, onError, maxSec });
   cb.current = { onDone, onError, maxSec };
@@ -294,12 +387,47 @@ export default function VoiceRecorder({
     const transcript = liveTx.current?.stop() ?? "";
     liveTx.current = null;
     // the waveform and length travel in the file name, so the sent bubble draws instantly (see voiceWave.ts)
-    cb.current.onDone(new File([blob], voiceName(Date.now(), secs, downsamplePeaks(s.peaks), ext), { type }), transcript || undefined);
+    const natural = new File([blob], voiceName(Date.now(), secs, downsamplePeaks(s.peaks), ext), { type });
+    if (!fxNeedsRender(fxId)) {
+      cb.current.onDone(natural, transcript || undefined);
+      return;
+    }
+    // Bake the chosen effect into the file that actually gets sent;
+    // if rendering fails, the natural take goes out and we say so.
+    setRendering(true);
+    try {
+      const { file } = await renderVoiceFx(blob, voiceFxDef(fxId));
+      cb.current.onDone(file, transcript || undefined);
+    } catch {
+      cb.current.onError("That effect couldn't be applied — your natural voice was sent instead.");
+      cb.current.onDone(natural, transcript || undefined);
+    }
   }
 
   const btn = "grid size-11 shrink-0 touch-manipulation place-items-center rounded-full active:scale-90";
   return (
-    <div className="flex animate-fade items-center gap-2" data-testid="voice-recorder">
+    <div className="animate-fade" data-testid="voice-recorder">
+      {fxOpen && (
+        <div className="mb-2 rounded-2xl bg-side p-2.5">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Voice effect">
+            {VOICE_FX.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFxId(f.id)}
+                aria-pressed={fxId === f.id}
+                className={cn("rounded-full px-3 py-1.5 text-[13px] font-semibold ring-2 transition", fxId === f.id ? "bg-accent/20 text-txt ring-accent" : "bg-white/[.05] text-sub ring-transparent hover:bg-white/10")}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 px-1 text-[11px] text-sub">
+            {fxId === "none" ? "Your voice, untouched." : `${voiceFxDef(fxId).blurb}. The effect is baked into the note you send — it can't be undone afterwards.`}
+          </p>
+        </div>
+      )}
+      <div className="flex items-center gap-2">
       <button type="button" onClick={discard} className={cn(btn, "text-dnd")} aria-label="Delete recording">
         <Trash2 className="size-[22px]" />
       </button>
@@ -332,9 +460,19 @@ export default function VoiceRecorder({
       <button type="button" onClick={togglePause} disabled={!ready} className={cn(btn, "bg-side text-txt disabled:opacity-40")} aria-label={paused ? "Resume recording" : "Pause recording"}>
         {paused ? <Mic className="size-5 text-accent" /> : <Pause className="size-5 fill-current" />}
       </button>
-      <button type="button" onClick={() => void finish()} disabled={!ready} className={cn(btn, "animate-pop bg-accent text-white shadow-lg shadow-accent/30 disabled:opacity-40")} aria-label="Send voice message">
+      <button
+        type="button"
+        onClick={() => setFxOpen((v) => !v)}
+        aria-expanded={fxOpen}
+        aria-label={fxId === "none" ? "Voice effects" : `Voice effect: ${voiceFxDef(fxId).label}`}
+        className={cn(btn, "bg-side", fxId !== "none" ? "text-accent ring-2 ring-accent" : "text-txt")}
+      >
+        <Wand2 className="size-5" />
+      </button>
+      <button type="button" onClick={() => void finish()} disabled={!ready || rendering} className={cn(btn, "animate-pop bg-accent text-white shadow-lg shadow-accent/30 disabled:opacity-40")} aria-label={rendering ? "Applying effect" : "Send voice message"}>
         <SendHorizontal className="size-5" />
       </button>
+      </div>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { Archive, ArchiveRestore, BellOff, Bell, CheckCheck, Lock, LockOpen, Mai
 import { useApp, openModal, toast } from "@/store/app";
 import { usePrefs, toggleArchive, toggleLock, toggleMute, togglePin } from "@/store/prefs";
 import { createNestFolder, useSpacePrefs } from "@/lib/spacePrefs";
+import { badgeLabel, folderUnread } from "@/lib/folderBadges";
 import NestFolderEditor from "@/components/layout/NestFolderEditor";
 import { friendIds, markRead, openConversation, openDM } from "@/lib/data";
 import { cn, formatListTime } from "@/lib/utils";
@@ -52,6 +53,7 @@ export default function MobileChats() {
   const [editFolder, setEditFolder] = useState<string | null>(null);
   const me = useApp((s) => s.userId);
   const { pinned, muted, archived, locked } = usePrefs();
+  const mutedSet = useMemo(() => new Set(muted ?? []), [muted]);
   // Chat Lock gate (1.94.0): the mobile list shipped without any lock
   // handling in 1.93.0 — locked chats stayed fully visible here. Mirror
   // the desktop sidebar: hidden everywhere except the Locked filter,
@@ -211,26 +213,31 @@ export default function MobileChats() {
                 </button>
               );
             })}
-            {chatFolders.map((folder) => (
-              <button
-                key={folder.id}
-                onClick={() => {
-                  if (chatFolderId === folder.id) setEditFolder(folder.id);
-                  else useApp.setState({ chatFolderId: folder.id });
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setEditFolder(folder.id);
-                }}
-                className={cn(
-                  "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[14px] font-semibold text-white",
-                  chatFolderId === folder.id ? "ring-2 ring-white" : "opacity-90",
-                )}
-                style={{ background: folder.color }}
-              >
-                {folder.name}
-              </button>
-            ))}
+            {chatFolders.map((folder) => {
+              const n = folderUnread({ id: folder.id, conversationIds: folder.itemIds }, unread, mutedSet);
+              return (
+                <button
+                  key={folder.id}
+                  onClick={() => {
+                    if (chatFolderId === folder.id) setEditFolder(folder.id);
+                    else useApp.setState({ chatFolderId: folder.id });
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setEditFolder(folder.id);
+                  }}
+                  className={cn(
+                    "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[14px] font-semibold text-white",
+                    chatFolderId === folder.id ? "ring-2 ring-white" : "opacity-90",
+                  )}
+                  style={{ background: folder.color }}
+                  aria-label={n > 0 ? `${folder.name}, ${n} unread` : folder.name}
+                >
+                  {folder.name}
+                  {n > 0 && <span className="rounded-full bg-black/35 px-1.5 text-[11px] font-bold text-white">{badgeLabel(n)}</span>}
+                </button>
+              );
+            })}
             <button
               onClick={() => setEditFolder(createNestFolder("chat"))}
               className="shrink-0 rounded-full bg-white/[.07] px-3 py-1.5 text-[14px] font-semibold text-sub"
