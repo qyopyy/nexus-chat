@@ -2,6 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createMidiRegion, createNote, createProject, createTrack, pitchForDrum, type DawNote } from "./daw.ts";
 import {
+  accentBeats,
+  centrePans,
+  clearSoloMute,
+  doubleNotes,
+  mirrorNotes,
+  rampVelocity,
+  shufflePitches,
+  staccatoNotes,
+  stretchNotes,
+  swingNotes,
   CHORD_STYLES,
   GM_DRUM_NOTES,
   MIDI_PPQ,
@@ -282,4 +292,91 @@ test("encodeMidi: an empty song is still a readable file; var-len numbers are ri
   const channels = readMidi(encodeMidi(big)).tracks.slice(1).map((t) => t.find((e) => (e.status & 0xf0) === 0x90)!.status & 0x0f);
   assert.ok(!channels.includes(9));
   assert.equal(new Set(channels).size, 15);
+});
+
+// ---- shaping tools (1.108.0)
+const nt = (id: string, pitch: number, start: number, length = 1, velocity = 0.8): DawNote => ({ id, pitch, start, length, velocity });
+
+test("Staccato halves every note and never goes under a quarter step", () => {
+  const out = staccatoNotes([nt("a", 60, 0, 4), nt("b", 62, 4, 1), nt("c", 64, 5, 0.3)]);
+  assert.deepEqual(out.map((n) => n.length), [2, 0.5, 0.25]);
+  assert.deepEqual(out.map((n) => [n.id, n.pitch, n.start]), [["a", 60, 0], ["b", 62, 4], ["c", 64, 5]], "nothing else moves");
+});
+
+test("Mirror turns the tune upside down about the middle of its range, and stays in key when given one", () => {
+  const tune = [nt("a", 60, 0), nt("b", 64, 1), nt("c", 67, 2), nt("d", 72, 3)];
+  assert.deepEqual(mirrorNotes(tune).map((n) => n.pitch), [72, 68, 65, 60]);
+  assert.deepEqual(mirrorNotes(mirrorNotes(tune)).map((n) => n.pitch), [60, 64, 67, 72], "twice is back where it began");
+  const inKey = mirrorNotes(tune, 0, "major").map((n) => n.pitch);
+  for (const p of inKey) assert.ok([0, 2, 4, 5, 7, 9, 11].includes(p % 12), `${p} is in C major`);
+  assert.equal(inKey[0], 72);
+  assert.equal(inKey[3], 60);
+  assert.deepEqual(mirrorNotes([]), []);
+  assert.deepEqual(mirrorNotes([nt("x", 127, 0), nt("y", 0, 1)]).map((n) => n.pitch), [0, 127], "never off the keyboard");
+});
+
+test("Swell and Fade ramp the loudness evenly across the notes by where they start", () => {
+  const notes = [nt("a", 60, 0), nt("b", 60, 2), nt("c", 60, 4), nt("d", 60, 8)];
+  assert.deepEqual(rampVelocity(notes, 0.3, 1).map((n) => n.velocity), [0.3, 0.475, 0.65, 1]);
+  assert.deepEqual(rampVelocity(notes, 1, 0.3).map((n) => n.velocity), [1, 0.825, 0.65, 0.3]);
+  assert.deepEqual(rampVelocity([nt("a", 60, 4), nt("b", 64, 4)], 0.3, 1).map((n) => n.velocity), [1, 1], "one moment: all at the end value");
+  assert.deepEqual(rampVelocity(notes, -1, 3).map((n) => n.velocity), [0.05, 0.05, 1, 1], "kept inside what a note can be");
+});
+
+test("Double time and Half time keep the shape and respect the end of the pattern", () => {
+  const notes = [nt("a", 60, 4, 2), nt("b", 62, 8, 2), nt("c", 64, 12, 4)];
+  assert.deepEqual(stretchNotes(notes, 0.5, 4, 16).map((n) => [n.start, n.length]), [[4, 1], [6, 1], [8, 2]]);
+  assert.deepEqual(stretchNotes(notes, 2, 4, 16).map((n) => [n.id, n.start, n.length]), [["a", 4, 4], ["b", 12, 4]], "the note that would start past the end is left out");
+  assert.deepEqual(stretchNotes([nt("a", 60, 0, 6)], 2, 0, 8).map((n) => n.length), [8], "and one that would run past it is cut there");
+  assert.deepEqual(stretchNotes([nt("a", 60, 0, 0.25)], 0.5, 0, 8).map((n) => n.length), [0.25], "nothing shorter than a quarter step");
+});
+
+test("Add octave copies each note twelve up, quieter, and never doubles up or leaves the keyboard", () => {
+  const out = doubleNotes([nt("a", 60, 0, 2, 0.8), nt("b", 72, 0, 2, 0.8), nt("c", 120, 4)]);
+  assert.equal(out.length, 4, "a gets a copy at 72? no: b is already there. b gets 84. c would be 132: off the keyboard");
+  const extra = out.filter((n) => !["a", "b", "c"].includes(n.id));
+  assert.deepEqual(extra.map((n) => [n.pitch, n.start, n.length, n.velocity]), [[84, 0, 2, 0.64]]);
+  assert.deepEqual(doubleNotes([nt("a", 60, 0)], -12).map((n) => n.pitch), [60, 48]);
+  assert.equal(new Set(doubleNotes([nt("a", 60, 0), nt("b", 62, 1)], 12, (n) => n.id + "!").map((n) => n.id)).size, 4, "the copies have ids of their own");
+});
+
+test("Shuffle deals the same pitches out in another order, the same way for the same seed", () => {
+  const tune = [nt("a", 60, 0), nt("b", 62, 1), nt("c", 64, 2), nt("d", 65, 3), nt("e", 67, 4), nt("f", 69, 5)];
+  const one = shufflePitches(tune, 3);
+  assert.deepEqual(one.map((n) => [n.id, n.start]), tune.map((n) => [n.id, n.start]), "the rhythm is untouched");
+  assert.deepEqual(one.map((n) => n.pitch).sort((x, y) => x - y), [60, 62, 64, 65, 67, 69], "the same pitches");
+  assert.notDeepEqual(one.map((n) => n.pitch), tune.map((n) => n.pitch), "in another order");
+  assert.deepEqual(shufflePitches(tune, 3), one);
+  assert.notDeepEqual(shufflePitches(tune, 4).map((n) => n.pitch), one.map((n) => n.pitch));
+});
+
+test("Accent brings out the beat: on it louder, between softer", () => {
+  const out = accentBeats([nt("a", 60, 0, 1, 0.6), nt("b", 60, 2, 1, 0.6), nt("c", 60, 4, 1, 0.95), nt("d", 60, 5, 1, 0.1)], 4, 0.15);
+  assert.deepEqual(out.map((n) => n.velocity), [0.75, 0.45, 1, 0.05]);
+});
+
+test("Swing brings the off-beat in late and ends it where it ended; a second press changes nothing", () => {
+  const notes = [nt("a", 60, 0, 2), nt("b", 60, 2, 2), nt("c", 60, 4, 1), nt("d", 60, 6, 0.5), nt("e", 60, 7, 1)];
+  const out = swingNotes(notes, 4, 1);
+  assert.deepEqual(out.map((n) => n.start), [0, 2.6667, 4, 6.6667, 7]);
+  assert.deepEqual(out.map((n) => n.length), [2, 1.3333, 1, 0.25, 1]);
+  assert.deepEqual(swingNotes(out, 4, 1), out, "already swung: left alone");
+  assert.deepEqual(swingNotes(notes, 4, 0).map((n) => n.start), [0, 2, 4, 6, 7], "no swing asked for, none given");
+  assert.deepEqual(swingNotes(notes, 4, 0.6).map((n) => n.start), [0, 2.4, 4, 6.4, 7]);
+});
+
+test("the mixer's two resets: every track heard again, every track back in the middle", () => {
+  const p = createProject("Mix");
+  const a = { ...createTrack("drums", 0), mute: true, pan: -0.5 };
+  const b = { ...createTrack("synth", 1), solo: true, pan: 0.25, auto: { pan: [{ id: "p", t: 0, v: 0.25 }] } };
+  const c = createTrack("synth", 2);
+  const project = { ...p, tracks: [a, b, c] };
+  const heard = clearSoloMute(project);
+  assert.ok(heard.tracks.every((t) => !t.solo && !t.mute));
+  assert.equal(heard.tracks[2], c, "a track with nothing to clear is the same object");
+  assert.equal(clearSoloMute(heard), heard, "nothing to clear: the same project");
+  const mid = centrePans(project);
+  assert.equal(mid.tracks[0].pan, 0);
+  assert.equal(mid.tracks[1].pan, 0.25, "a pan drawn as a lane is left to its lane");
+  assert.equal(centrePans(mid), mid);
 });

@@ -6,11 +6,11 @@
 // what is kept on the device are in src/lib/skypost.ts.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, ChevronsUp, House, Magnet, Music, Pause, Play, RotateCcw, Shield, Shirt, Star, Store, Target, Volume2, VolumeX, Wind, X } from "lucide-react";
+import { Bird, Check, ChevronsUp, House, Magnet, Music, Pause, Play, RotateCcw, Shield, Shirt, Star, Store, Target, Volume2, VolumeX, Wind, X } from "lucide-react";
 import {
-  BOARD_PACKS, BOARD_SKINS, HOUSES, MAX_BOARDS, MAX_LEVEL, MISSION_SETS, OUTFITS, RENT, SAVE_KEY, UPGRADE_COST, UPGRADE_KINDS,
-  type Action, type HouseId, type OutfitId, type PowerKind, type Save, type SkinId, type UpgradeKind,
-  bankRun, buyBoards, buyHouse, buyUpgrade, newSave, openMissions, parseSave, pickOutfit, pickSkin, startMult, swipeAction, upgradeSeconds,
+  BOARD_PACKS, BOARD_SKINS, COURIERS, HOUSES, MAX_BOARDS, MAX_LEVEL, MISSION_SETS, OUTFITS, RENT, SAVE_KEY, UPGRADE_COST, UPGRADE_KINDS,
+  type Action, type CourierId, type HouseId, type OutfitId, type PowerKind, type Save, type SkinId, type UpgradeKind,
+  bankRun, buyBoards, buyHouse, buyUpgrade, newSave, openMissions, parseSave, pickCourier, pickOutfit, pickSkin, startMult, swipeAction, upgradeSeconds,
 } from "@/lib/skypost";
 import { haptic } from "@/lib/haptics";
 import type { Hud, RunResult, SkypostGame } from "./engine";
@@ -18,10 +18,10 @@ import type { Hud, RunResult, SkypostGame } from "./engine";
 type Screen = "loading" | "menu" | "run" | "pause" | "over" | "nogl";
 
 const POWER: Record<UpgradeKind, { name: string; what: string }> = {
-  magnet: { name: "Magnet", what: "Stars fly to Pip from every lane." },
+  magnet: { name: "Magnet", what: "Stars fly in from every lane." },
   shield: { name: "Bubble", what: "Takes one knock for Pip." },
   double: { name: "Double", what: "Every star counts twice." },
-  kite: { name: "Kite", what: "Lifts Pip over everything, along a ribbon of stars." },
+  kite: { name: "Kite", what: "Lifts the courier over everything, along a ribbon of stars." },
   board: { name: "Skyboard", what: "Floats over gaps and takes one knock." },
 };
 
@@ -46,7 +46,7 @@ function PowerIcon({ kind, size = 18 }: { kind: UpgradeKind; size?: number }) {
 
 const fmt = (n: number) => Math.floor(n).toLocaleString("en-US");
 const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
-const SHEET = { missions: "Missions", upgrades: "Upgrades", shop: "Shop", town: "Post Town" } as const;
+const SHEET = { missions: "Missions", upgrades: "Upgrades", shop: "Shop", town: "Post Town", staff: "Couriers" } as const;
 
 function Price({ n }: { n: number }) {
   return (
@@ -78,7 +78,9 @@ export default function SkypostApp() {
   const [hud, setHud] = useState<Hud>({ score: 0, stars: 0, mult: 1, metres: 0, powers: [], board: null, boards: 0 });
   const [note, setNote] = useState<{ id: number; text: string; tone: string } | null>(null);
   const [end, setEnd] = useState<EndCard | null>(null);
-  const [sheet, setSheet] = useState<"missions" | "upgrades" | "shop" | "town" | null>(null);
+  const [sheet, setSheet] = useState<"missions" | "upgrades" | "shop" | "town" | "staff" | null>(null);
+  /** the staff board's pictures: drawn the first time the board is opened */
+  const [faces, setFaces] = useState<Partial<Record<CourierId, string>>>({});
   const [teach, setTeach] = useState(false);
   /** true where there is a keyboard and no touch screen: the first-run hints name keys there */
   const [keys, setKeys] = useState(false);
@@ -116,6 +118,9 @@ export default function SkypostApp() {
     import("./engine")
       .then(({ SkypostGame }) => {
         if (dead || !canvasRef.current || !rootRef.current) return;
+        // a browser check that names a seed gets the same surroundings every time, not only the same course
+        const asked = new URLSearchParams(window.location.search);
+        const scenerySeed = asked.has("probe") && asked.has("seed") ? Number(asked.get("seed")) || 1 : undefined;
         game = new SkypostGame(canvasRef.current, {
           hud: setHud,
           over: (result) => {
@@ -136,7 +141,7 @@ export default function SkypostApp() {
             else if (kind === "gate") say(`Gate ${text} · delivered!`, "gate");
             else say(POWER[text as PowerKind]?.name ?? text, "power");
           },
-        });
+        }, scenerySeed);
         gameRef.current = game;
         const fit = () => {
           const el = rootRef.current;
@@ -147,6 +152,7 @@ export default function SkypostApp() {
         watch.observe(rootRef.current);
         window.addEventListener("orientationchange", fit);
         game.setSound(stored.music, stored.sound);
+        game.setCourier(stored.courier);
         game.wear(stored.outfit, stored.skin);
         game.setTown(stored.houses);
         // ?probe: a browser check drives the game itself, with the clock stopped until it moves it.
@@ -155,6 +161,8 @@ export default function SkypostApp() {
           if (query.has("seed")) seedRef.current = Number(query.get("seed")) || 1;
           game.hold();
           (window as unknown as { __skypost?: SkypostGame }).__skypost = game;
+          // the same check can ask for every courier's picture, from the front or from behind
+          (window as unknown as { __skypostFaces?: unknown }).__skypostFaces = (size: number, view: "front" | "back") => import("./portraits").then((m) => m.drawPortraits(size, view));
         }
         setScreen("menu");
         cleanup = () => {
@@ -288,6 +296,7 @@ export default function SkypostApp() {
   const spend = (next: Save | null, bought = true) => {
     if (!next) return;
     keep(next);
+    gameRef.current?.setCourier(next.courier);
     gameRef.current?.wear(next.outfit, next.skin);
     gameRef.current?.setTown(next.houses);
     if (bought) gameRef.current?.chime();
@@ -298,13 +307,26 @@ export default function SkypostApp() {
   const skin = (id: SkinId) => spend(pickSkin(save, id), !save.skins.includes(id));
   const outfit = (id: OutfitId) => spend(pickOutfit(save, id), !save.outfits.includes(id));
   const house = (id: HouseId) => spend(buyHouse(save, id));
+  const hire = (id: CourierId) => spend(pickCourier(save, id), !save.couriers.includes(id));
+  const who = COURIERS.find((c) => c.id === save.courier) ?? COURIERS[0];
+  const staffOpen = sheet === "staff";
+  useEffect(() => {
+    if (!staffOpen || faces.pip) return;
+    let gone = false;
+    void import("./portraits").then(({ drawPortraits }) => {
+      if (!gone) setFaces(drawPortraits());
+    });
+    return () => {
+      gone = true;
+    };
+  }, [staffOpen, faces.pip]);
 
   const missions = openMissions(save);
   const inRun = screen === "run" || screen === "pause" || screen === "over";
 
   return (
     <div ref={rootRef} className="sky-root" data-screen={screen} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
-      <canvas ref={canvasRef} className="sky-canvas" aria-label="Skypost: Pip runs the boardwalk between the islands" />
+      <canvas ref={canvasRef} className="sky-canvas" aria-label={`Skypost: ${who.name} runs the boardwalk between the islands`} />
 
       {screen === "loading" ? (
         <div className="sky-center">
@@ -401,11 +423,20 @@ export default function SkypostApp() {
           </header>
           <div className="sky-title">
             <h1>Skypost</h1>
-            <p>Pip has mail for every island. Mind the gaps.</p>
+            <p>{who.name} has mail for every island. Mind the gaps.</p>
           </div>
           <div className="sky-menu-foot">
             <button type="button" className="sky-play" onClick={play}>
               <Play size={24} fill="currentColor" /> Run
+            </button>
+            <button type="button" className="sky-ticket sky-ticket-wide" onClick={() => setSheet("staff")}>
+              <Bird size={18} />
+              <span>
+                {who.name} the {who.kind.toLowerCase()}
+                <small>
+                  Couriers · {save.couriers.length} of {COURIERS.length} hired
+                </small>
+              </span>
             </button>
             <div className="sky-menu-row">
               <button type="button" className="sky-ticket" onClick={() => setSheet("missions")}>
@@ -549,7 +580,7 @@ export default function SkypostApp() {
                   </ul>
                 </>
               ) : (
-                <p>Every mission is delivered. Pip starts each run at ×5, the highest there is.</p>
+                <p>Every mission is delivered. Each run starts at ×5, the highest there is.</p>
               )
             ) : sheet === "upgrades" ? (
               <>
@@ -581,6 +612,29 @@ export default function SkypostApp() {
                         ) : (
                           <span className="sky-buy is-max">Max</span>
                         )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : sheet === "staff" ? (
+              <>
+                <p>
+                  <b>{who.name}</b> the {who.kind.toLowerCase()} is on the round. {who.line} Hire the others with stars: every courier runs, jumps and slides alike.
+                </p>
+                <ul className="sky-staff">
+                  {COURIERS.map((c) => {
+                    const owned = save.couriers.includes(c.id);
+                    const on = save.courier === c.id;
+                    return (
+                      <li key={c.id}>
+                        <button type="button" className={`sky-staffer${on ? " is-on" : ""}${owned ? "" : " is-out"}`} onClick={() => hire(c.id)} disabled={!owned && save.stars < c.cost} aria-pressed={on} title={c.line}>
+                          <span className="sky-face" style={faces[c.id] ? { backgroundImage: `url(${faces[c.id]})` } : undefined} />
+                          <b>{c.name}</b>
+                          <i>{c.kind}</i>
+                          <small>{on ? "On the round" : owned ? "Hired" : <Price n={c.cost} />}</small>
+                          {on ? <Check size={15} className="sky-look-tick" /> : null}
+                        </button>
                       </li>
                     );
                   })}
@@ -627,7 +681,7 @@ export default function SkypostApp() {
                   })}
                 </ul>
                 <h3>
-                  <Shirt size={16} /> Outfits for Pip
+                  <Shirt size={16} /> Outfits
                 </h3>
                 <ul className="sky-looks">
                   {OUTFITS.map((o) => {

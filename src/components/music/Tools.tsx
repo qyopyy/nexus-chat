@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { AudioWaveform, Barcode, Calculator, Clapperboard, Copy, Disc3, Download, Drum, Fingerprint, Gauge, Grid3x3, ImageIcon, Mic, MicVocal, Music2, PenLine, Piano, Printer, Scissors, ShieldAlert, ShieldCheck, Signature, SlidersHorizontal, Tags, Upload, Waves } from "lucide-react";
+import { AudioWaveform, Barcode, Calculator, Clapperboard, Copy, Disc3, Download, Drum, Fingerprint, Gauge, Grid3x3, ImageIcon, Mic, MicVocal, Music2, PenLine, Piano, Printer, Scissors, Search, ShieldAlert, ShieldCheck, Signature, SlidersHorizontal, Star, Tags, Upload, Waves, X } from "lucide-react";
 import { BeatTool, ConvertTool, KaraokeTool, MasterTool, ScaleTool } from "./Tools2";
 import VibeStudio from "./VibeStudio";
 import VisualizerMaker from "@/components/media/VisualizerMaker";
@@ -21,6 +21,7 @@ import { myRank } from "@/lib/admin";
 import { analyzeAudio, checkStatus, decodeLimit, clipFromFile, copyrightCheck, decodeFile, myToolChecks, type AudioCheck, type AudioReport } from "@/lib/audio";
 import { toast } from "@/store/app";
 import { musicGo } from "@/store/music";
+import { cleanIds, findTools, noteUse, shelfOrder, togglePin } from "@/lib/toolShelf";
 import { cn } from "@/lib/utils";
 import { sp, type SpTrack } from "@/lib/music";
 import { completeCode, drawUpcBars, sequentialBody, validateCode, type UpcMode } from "@/lib/upc";
@@ -78,6 +79,94 @@ export function ToolsGrid({ onPick, active }: { onPick?: (t: ToolId) => void; ac
           </span>
         </button>
       ))}
+    </div>
+  );
+}
+
+const SHELF_KEY = "nexus:musicShelf";
+type Shelf = { pinned: string[]; recent: string[] };
+function loadShelf(): Shelf {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SHELF_KEY) ?? "null") as { pinned?: unknown; recent?: unknown } | null;
+    const known = TOOLS.map((t) => t.id as string);
+    return { pinned: cleanIds(raw?.pinned, known, 6), recent: cleanIds(raw?.recent, known, 3) };
+  } catch {
+    return { pinned: [], recent: [] };
+  }
+}
+
+/** The Music tab's tools as a shelf (1.108.0): a finder, favourites first, and the last three that were opened. Kept on this device. */
+export function ToolShelf() {
+  const [q, setQ] = useState("");
+  const [shelf, setShelf] = useState<Shelf>({ pinned: [], recent: [] });
+  useEffect(() => setShelf(loadShelf()), []);
+  const change = (next: Shelf) => {
+    setShelf(next);
+    try {
+      localStorage.setItem(SHELF_KEY, JSON.stringify(next));
+    } catch {
+      /* private mode: the shelf lasts as long as the page */
+    }
+  };
+  const open = (id: ToolId) => {
+    change({ ...shelf, recent: noteUse(shelf.recent, id) });
+    musicGo({ view: "tool", tool: id });
+  };
+  const shown = findTools(shelfOrder(TOOLS, shelf.pinned), q);
+  const recent = shelf.recent.map((id) => TOOLS.find((t) => t.id === id)).filter((t): t is (typeof TOOLS)[number] => !!t);
+  return (
+    <div data-tool-shelf>
+      <label className="nx-field mb-2.5">
+        <Search className="size-4 shrink-0 text-sub" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a tool" aria-label="Find a tool" className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-sub" />
+        {q && (
+          <button type="button" onClick={() => setQ("")} aria-label="Clear">
+            <X className="size-4 text-sub" />
+          </button>
+        )}
+      </label>
+      {!q && recent.length > 0 && (
+        <div className="no-scrollbar mb-2.5 flex items-center gap-2 overflow-x-auto" data-tool-recent>
+          <span className="shrink-0 text-xs text-sub">Recent</span>
+          {recent.map((t) => (
+            <button key={t.id} type="button" onClick={() => open(t.id)} className="nx-chip">
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {shown.length === 0 ? (
+        <p className="nx-empty">No tool is called that. Try a shorter word.</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {shown.map((t) => {
+            const pinned = shelf.pinned.includes(t.id);
+            return (
+              <div key={t.id} className="relative" data-tool={t.id} data-pinned={pinned || undefined}>
+                <button type="button" onClick={() => open(t.id)} className="nx-tile nx-glass nx-press w-full pr-8">
+                  <span className="nx-lens" style={{ "--c": t.color } as React.CSSProperties}>
+                    {t.icon}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm leading-snug font-semibold text-balance">{t.label}</span>
+                    <span className="mt-0.5 block text-xs leading-snug text-pretty text-sub">{t.sub}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => change({ ...shelf, pinned: togglePin(shelf.pinned, t.id) })}
+                  aria-pressed={pinned}
+                  aria-label={pinned ? `Unpin ${t.label}` : `Pin ${t.label} to the top`}
+                  title={pinned ? "Unpin" : "Pin to the top"}
+                  className={cn("absolute top-1 right-1 grid size-8 place-items-center rounded-full transition", pinned ? "text-[#ffd34a]" : "text-white/30 hover:text-white/80")}
+                >
+                  <Star className="size-3.5" fill={pinned ? "currentColor" : "none"} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

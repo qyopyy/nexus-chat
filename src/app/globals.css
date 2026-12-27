@@ -1655,3 +1655,215 @@ html.reduce-motion .genius-stage-spin .genius-line { animation: none; }
 }
 html.reduce-motion .genius-line-flicker, html.reduce-motion .genius-word-wave, html.reduce-motion .genius-word-pop, html.reduce-motion .genius-word-pop-in, html.reduce-motion .genius-line-gradient { animation: none; }
 html.reduce-motion .genius-line-gradient { color: #fff; -webkit-background-clip: initial; background-clip: initial; }
+
+/* ── Nightglass (1.108.0): the look of Music, NexusGram and Videos ───────────
+   One surface language for the three media tabs: a near-black canvas, a slow
+   aurora in each tab's own two colours, glass panels with hairline edges, and
+   light as the accent. A hub opts in with .nx-hub plus .nx-music, .nx-videos
+   or .nx-gram; the rules re-point colour tokens inside the hub and style the
+   .nx-* classes, so nothing outside these three screens changes. */
+.nx-hub {
+  --nx-a: #2fe3c4;
+  --nx-b: #6d5cff;
+  --nx-void: #07080d;
+  --nx-ink: #eef1f8;
+  --nx-dim: #8f97ad;
+  --nx-edge: rgba(255, 255, 255, 0.09);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--nx-void);
+  color: var(--nx-ink);
+}
+.nx-music, .nx-videos {
+  --color-rail: #05060a; --color-chat: #07080d; --color-side: #11141d; --color-panel: #0d1018; --color-menu: #0f121a; --color-input: #141826;
+  --color-hover: #1a1e2b; --color-active: #222738; --color-line: rgba(255, 255, 255, 0.09);
+  --color-txt: #eef1f8; --color-sub: #8f97ad; --color-faint: #6b7288;
+}
+.nx-videos { --nx-a: #ff5a7a; --nx-b: #ffb04d; }
+.nx-gram { --nx-a: #2aa9ff; --nx-b: #b25cff; --nx-void: #150a24; --nx-ink: #f3efff; --nx-dim: #a794c9; --nx-edge: rgba(190, 160, 255, 0.16); }
+.nx-hub::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: min(58vh, 520px);
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(70% 90% at 8% -10%, color-mix(in oklab, var(--nx-a) 30%, transparent) 0%, transparent 62%),
+    radial-gradient(60% 80% at 96% -6%, color-mix(in oklab, var(--nx-b) 34%, transparent) 0%, transparent 66%);
+  animation: nx-aurora 16s ease-in-out infinite alternate;
+}
+.nx-hub::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 32px 32px;
+  -webkit-mask-image: linear-gradient(#000 0%, transparent 62%);
+  mask-image: linear-gradient(#000 0%, transparent 62%);
+}
+@keyframes nx-aurora {
+  from { transform: translate3d(-2%, 0, 0) scale(1); opacity: 0.82; }
+  to { transform: translate3d(3%, 2%, 0) scale(1.08); opacity: 1; }
+}
+/* the bar across the top of a hub: glass, with a line of the hub's light under it */
+.nx-bar {
+  position: relative;
+  z-index: 5;
+  background: rgba(7, 8, 13, 0.6);
+  background: color-mix(in oklab, var(--nx-void) 64%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  border-bottom: 1px solid var(--nx-edge);
+}
+.nx-bar::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, var(--nx-a) 28%, var(--nx-b) 72%, transparent 100%);
+  opacity: 0.6;
+}
+.nx-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.8rem;
+  color: #05060a;
+  font-weight: 900;
+  background: linear-gradient(135deg, var(--nx-a), var(--nx-b));
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.24) inset, 0 8px 22px -8px var(--nx-a);
+}
+.nx-title {
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--nx-ink);
+  background: linear-gradient(90deg, #fff 20%, color-mix(in oklab, var(--nx-a) 62%, #fff));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.nx-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0.025));
+  border: 1px solid var(--nx-edge, rgba(255, 255, 255, 0.09));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 20px 44px -28px rgba(0, 0, 0, 0.9);
+}
+.nx-press { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.2s, background-color 0.2s, box-shadow 0.2s; }
+.nx-press:hover { border-color: rgba(255, 255, 255, 0.22); border-color: color-mix(in oklab, var(--nx-a) 50%, var(--nx-edge)); }
+.nx-press:active { transform: scale(0.975); }
+.nx-press:focus-visible, .nx-chip:focus-visible, .nx-field:focus-visible { outline: 2px solid var(--nx-a); outline-offset: 2px; }
+.nx-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.75rem;
+  padding: 0 0.85rem;
+  border-radius: 0.95rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--nx-edge);
+  transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+}
+.nx-field.is-round { border-radius: 999px; }
+.nx-field:focus-within {
+  border-color: var(--nx-a);
+  box-shadow: 0 0 0 3px rgba(120, 160, 255, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--nx-a) 20%, transparent);
+  background: rgba(255, 255, 255, 0.07);
+}
+/* the strip that stays put while the page scrolls under it: one band across the whole width, not a box in the column */
+.nx-sticky {
+  background: var(--nx-void);
+  box-shadow: 0 0 0 100vmax var(--nx-void);
+  clip-path: inset(0 -100vmax);
+}
+.nx-h { display: flex; align-items: center; gap: 0.55rem; font-size: 1.06rem; line-height: 1.2; font-weight: 800; letter-spacing: -0.015em; }
+.nx-h::before { content: ""; flex: none; width: 3px; height: 1.05em; border-radius: 2px; background: linear-gradient(var(--nx-a), var(--nx-b)); box-shadow: 0 0 12px var(--nx-a); }
+/* an icon under glass, lit in its own colour (--c) */
+.nx-lens {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 0.85rem;
+  color: var(--c, var(--nx-a, #7aa2ff));
+  background: rgba(255, 255, 255, 0.06);
+  background: radial-gradient(120% 120% at 30% 20%, color-mix(in oklab, var(--c, var(--nx-a, #7aa2ff)) 32%, transparent), color-mix(in oklab, var(--c, var(--nx-a, #7aa2ff)) 10%, transparent));
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14) inset;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--c, var(--nx-a, #7aa2ff)) 44%, transparent) inset, 0 10px 24px -12px var(--c, var(--nx-a, #7aa2ff));
+}
+.nx-lens.is-sm { width: 2.2rem; height: 2.2rem; border-radius: 0.7rem; }
+.nx-tile { display: flex; align-items: center; gap: 0.75rem; min-height: 4.6rem; padding: 0.7rem 0.75rem; border-radius: 1.1rem; text-align: left; }
+/* the places a hub leads to: a row to swipe through on a phone, a grid on a wide screen */
+.nx-dests { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(13.25rem, 1fr); gap: 0.65rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin-inline: -0.75rem; padding-inline: 0.75rem; scroll-padding-inline: 0.75rem; }
+.nx-dests::-webkit-scrollbar { display: none; }
+.nx-dests.is-pair { grid-auto-flow: row; grid-template-columns: 1fr 1fr; overflow: visible; margin-inline: 0; padding-inline: 0; }
+@media (min-width: 640px) {
+  .nx-dests { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); overflow: visible; margin-inline: 0; padding-inline: 0; }
+  .nx-dests.is-pair { grid-template-columns: 1fr 1fr; }
+}
+.nx-dest { position: relative; overflow: hidden; scroll-snap-align: start; display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; min-height: 9rem; padding: 0.95rem; border-radius: 1.25rem; text-align: left; color: var(--nx-ink); }
+.nx-dest::before {
+  content: "";
+  position: absolute;
+  width: 11rem;
+  height: 11rem;
+  right: -4.5rem;
+  top: -5rem;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--c) 55%, transparent), transparent);
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.nx-dest:hover::before { transform: scale(1.18); }
+.nx-dest small { display: block; font-size: 0.7rem; font-weight: 600; color: var(--nx-dim); color: color-mix(in oklab, var(--c) 68%, #fff); }
+.nx-dest b { display: block; font-size: 1.06rem; line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; }
+.nx-dest p { margin: 0; font-size: 0.8rem; line-height: 1.35; color: var(--nx-dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nx-chip { flex: none; height: 2.15rem; padding: 0 0.9rem; border-radius: 999px; font-size: 0.86rem; font-weight: 600; white-space: nowrap; color: var(--nx-dim); background: rgba(255, 255, 255, 0.045); border: 1px solid var(--nx-edge); transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, transform 0.2s; }
+.nx-chip:hover { color: var(--nx-ink); }
+.nx-chip:active { transform: scale(0.96); }
+.nx-chip.is-on { color: #05060a; font-weight: 800; border-color: transparent; background: linear-gradient(90deg, var(--nx-a), var(--nx-b)); box-shadow: 0 8px 22px -10px var(--nx-a); }
+.nx-btn { display: flex; align-items: center; gap: 0.4rem; flex: none; height: 2.5rem; padding: 0 0.8rem; border-radius: 999px; font-size: 0.875rem; font-weight: 600; color: var(--nx-ink); }
+.nx-navon { color: var(--nx-ink); background: rgba(255, 255, 255, 0.07); box-shadow: 0 0 0 1px var(--nx-edge) inset, 0 -2px 0 0 var(--nx-a) inset; }
+.nx-underline { background: linear-gradient(90deg, var(--nx-a), var(--nx-b)); box-shadow: 0 0 14px var(--nx-a); }
+.nx-fab { color: #fff; background: linear-gradient(135deg, var(--nx-a), var(--nx-b)); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22) inset, 0 14px 34px -10px var(--nx-a), 0 0 44px -10px var(--nx-b); transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.2s; }
+.nx-fab:hover { filter: brightness(1.08); }
+.nx-fab:active { transform: scale(0.94); }
+.nx-skel { position: relative; overflow: hidden; background: rgba(255, 255, 255, 0.05); }
+.nx-skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent); animation: nx-sweep 1.4s ease-in-out infinite; }
+@keyframes nx-sweep { to { transform: translateX(100%); } }
+.nx-empty { border-radius: 1.2rem; padding: 1.1rem; font-size: 0.88rem; line-height: 1.45; color: var(--nx-dim); border: 1px dashed var(--nx-edge); background: rgba(255, 255, 255, 0.025); }
+/* a video with no picture of its own: a lit screen with a play mark, not an emoji */
+.nx-blank {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: #fff;
+  background:
+    radial-gradient(60% 80% at 20% 10%, rgba(77, 157, 255, 0.34), transparent 70%),
+    radial-gradient(60% 80% at 90% 100%, rgba(178, 92, 255, 0.34), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 22px),
+    #0a0c14;
+}
+.nx-blank > span { display: grid; place-items: center; width: 3.1rem; height: 3.1rem; border-radius: 50%; background: rgba(255, 255, 255, 0.1); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22) inset, 0 10px 30px -10px rgba(77, 157, 255, 0.9); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+@media (prefers-reduced-motion: reduce) {
+  .nx-hub::before, .nx-skel::after { animation: none; }
+  .nx-press, .nx-chip, .nx-fab, .nx-dest::before { transition: none; }
+}
+html.reduce-motion .nx-hub::before, html.reduce-motion .nx-skel::after, html[data-perf="lite"] .nx-hub::before, html[data-saver="on"] .nx-hub::before { animation: none; }
+html[data-perf="lite"] .nx-bar { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--nx-void); }
+
+/* The page itself already stands clear of the status bar (the body's padding), so a hub's header that sits in a
+   phone tab does not leave that room a second time. A screen laid over everything (.fixed) still does: it starts
+   at the very top of the glass. */
+[data-flow-tab] header.pt-safe:not(.fixed *) { padding-top: 0; }
+[data-flow-tab] header.pt-safe-2:not(.fixed *) { padding-top: 0.5rem; }
+[data-flow-tab] header.pt-safe-3:not(.fixed *) { padding-top: 0.75rem; }
+[data-flow-tab] header.pt-safe-4:not(.fixed *) { padding-top: 1rem; }

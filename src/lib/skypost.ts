@@ -663,6 +663,54 @@ export const OUTFITS: readonly Outfit[] = [
   { id: "festival", name: "Festival red", cost: 1500, cap: 0xc2313a, scarf: 0xffc93a, bag: 0x1f9a5e },
 ];
 
+// The couriers of the Sky Post. Pip is everyone's first; the others are hired with stars. Who carries the mail
+// changes how a run looks, never how it plays: every courier jumps, slides and is knocked over alike.
+export type CourierId =
+  | "pip" | "tuppence" | "bramble" | "pidge" | "saffron" | "marlow" | "tock" | "flint" | "swoop" | "pistachio"
+  | "indigo" | "ember" | "pocket" | "nib" | "dart" | "barnaby" | "odette" | "thimble" | "reveille" | "meringue"
+  | "mango" | "gulliver" | "bundle" | "coralie" | "calypso" | "summit" | "biscuit" | "lazuli" | "cinder" | "fold";
+export interface Courier {
+  id: CourierId;
+  name: string;
+  /** what kind of bird */
+  kind: string;
+  /** a line about them, for the staff board */
+  line: string;
+  cost: number;
+}
+export const COURIERS: readonly Courier[] = [
+  { id: "pip", name: "Pip", kind: "Puffin", line: "First on the round every morning.", cost: 0 },
+  { id: "tuppence", name: "Tuppence", kind: "Wren", line: "Smallest on the staff, loudest in the sorting room.", cost: 150 },
+  { id: "bramble", name: "Bramble", kind: "Robin", line: "Brings the winter cards, whatever the weather.", cost: 200 },
+  { id: "pidge", name: "Pidge", kind: "Carrier pigeon", line: "Five generations in the post.", cost: 250 },
+  { id: "saffron", name: "Saffron", kind: "Canary", line: "Sings the house numbers on the way.", cost: 300 },
+  { id: "marlow", name: "Marlow", kind: "Mallard", line: "Takes the river round, and the puddles too.", cost: 350 },
+  { id: "tock", name: "Tock", kind: "Woodpecker", line: "Knocks on every door. Twice.", cost: 400 },
+  { id: "flint", name: "Flint", kind: "Crow", line: "Never forgets an address.", cost: 450 },
+  { id: "swoop", name: "Swoop", kind: "Swallow", line: "Back every spring with the far mail.", cost: 500 },
+  { id: "pistachio", name: "Pistachio", kind: "Budgerigar", line: "Reads the postcards out loud. All of them.", cost: 600 },
+  { id: "indigo", name: "Indigo", kind: "Jay", line: "Hides the spare stamps, then finds them again.", cost: 700 },
+  { id: "ember", name: "Ember", kind: "Cardinal", line: "Easy to spot against the snow.", cost: 800 },
+  { id: "pocket", name: "Pocket", kind: "Magpie", line: "Lost property goes missing when Pocket is in.", cost: 900 },
+  { id: "nib", name: "Nib", kind: "Kiwi", line: "Works the night round, nose first.", cost: 1000 },
+  { id: "dart", name: "Dart", kind: "Kingfisher", line: "Fastest across the water.", cost: 1100 },
+  { id: "barnaby", name: "Barnaby", kind: "Horned owl", line: "Sorts the mail by moonlight.", cost: 1200 },
+  { id: "odette", name: "Odette", kind: "Snowy owl", line: "Flies the northern round without a sound.", cost: 1400 },
+  { id: "thimble", name: "Thimble", kind: "Hummingbird", line: "Small parcels only.", cost: 1600 },
+  { id: "reveille", name: "Reveille", kind: "Rooster", line: "The early post. The very early post.", cost: 1800 },
+  { id: "meringue", name: "Meringue", kind: "Cockatoo", line: "Crest up means the parcel is fragile.", cost: 2000 },
+  { id: "mango", name: "Mango", kind: "Toucan", line: "Carries the letters in that beak.", cost: 2200 },
+  { id: "gulliver", name: "Gulliver", kind: "Pelican", line: "Does the bulk mail in one go.", cost: 2400 },
+  { id: "bundle", name: "Bundle", kind: "Stork", line: "Special deliveries a speciality.", cost: 2700 },
+  { id: "coralie", name: "Coralie", kind: "Flamingo", line: "Stands on one leg at every doorstep.", cost: 3000 },
+  { id: "calypso", name: "Calypso", kind: "Macaw", line: "Brings the island mail, and the gossip.", cost: 3300 },
+  { id: "summit", name: "Summit", kind: "Eagle", line: "Takes the mountain round nobody else will.", cost: 3600 },
+  { id: "biscuit", name: "Biscuit", kind: "Dodo", line: "Not extinct. Just late.", cost: 4000 },
+  { id: "lazuli", name: "Lazuli", kind: "Peacock", line: "Every delivery is an entrance.", cost: 4500 },
+  { id: "cinder", name: "Cinder", kind: "Firebird", line: "Keeps the night mail warm.", cost: 5000 },
+  { id: "fold", name: "Fold", kind: "Paper crane", line: "A letter that learned to deliver itself.", cost: 6000 },
+];
+
 // Post Town. Stars buy houses on Pip's home island; each house changes the game a little for good
 // and pays a share of every run's stars on top.
 export type HouseId = "cottage" | "office" | "bakery" | "dock" | "lighthouse" | "tower";
@@ -719,6 +767,9 @@ export interface Save {
   skin: SkinId;
   outfits: OutfitId[];
   outfit: OutfitId;
+  /** the couriers hired, and the one on the round */
+  couriers: CourierId[];
+  courier: CourierId;
   /** the houses bought in Post Town */
   houses: HouseId[];
   music: boolean;
@@ -731,7 +782,7 @@ export const SAVE_KEY = "skypost.save.v1";
 
 export function newSave(): Save {
   // a new courier is handed two Skyboards to try
-  return { best: 0, stars: 0, runs: 0, set: 0, progress: [0, 0, 0], rank: 0, levels: { magnet: 0, shield: 0, double: 0, kite: 0, board: 0 }, boards: 2, skins: ["driftwood"], skin: "driftwood", outfits: ["courier"], outfit: "courier", houses: [], music: true, sound: true, taught: false };
+  return { best: 0, stars: 0, runs: 0, set: 0, progress: [0, 0, 0], rank: 0, levels: { magnet: 0, shield: 0, double: 0, kite: 0, board: 0 }, boards: 2, skins: ["driftwood"], skin: "driftwood", outfits: ["courier"], outfit: "courier", couriers: ["pip"], courier: "pip", houses: [], music: true, sound: true, taught: false };
 }
 
 const whole = (v: unknown, max: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0);
@@ -759,6 +810,9 @@ export function cleanSave(raw: unknown): Save {
   s.skin = s.skins.includes(r.skin as SkinId) ? (r.skin as SkinId) : "driftwood";
   s.outfits = owned(r.outfits, OUTFITS, "courier");
   s.outfit = s.outfits.includes(r.outfit as OutfitId) ? (r.outfit as OutfitId) : "courier";
+  // a save from before the staff board has nobody hired: Pip is on the round
+  s.couriers = owned(r.couriers, COURIERS, "pip");
+  s.courier = s.couriers.includes(r.courier as CourierId) ? (r.courier as CourierId) : "pip";
   s.houses = Array.isArray(r.houses) ? HOUSES.map((h) => h.id).filter((id) => (r.houses as unknown[]).includes(id)) : [];
   s.music = r.music !== false;
   s.sound = r.sound !== false;
@@ -869,6 +923,15 @@ export function pickOutfit(save: Save, id: OutfitId): Save | null {
   if (save.outfits.includes(id)) return { ...save, outfit: id };
   if (save.stars < outfit.cost) return null;
   return { ...save, stars: save.stars - outfit.cost, outfits: [...save.outfits, id], outfit: id };
+}
+
+/** Put a courier on the round: hires them first when they are not on the staff yet. Null when the stars are short. */
+export function pickCourier(save: Save, id: CourierId): Save | null {
+  const who = COURIERS.find((c) => c.id === id);
+  if (!who) return null;
+  if (save.couriers.includes(id)) return { ...save, courier: id };
+  if (save.stars < who.cost) return null;
+  return { ...save, stars: save.stars - who.cost, couriers: [...save.couriers, id], courier: id };
 }
 
 /** Buy a house in Post Town, once. */

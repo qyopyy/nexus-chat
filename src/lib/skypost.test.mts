@@ -506,7 +506,7 @@ test("a kite that runs out near a gap carries Pip on to whole boards", () => {
 
 // ---------------------------------------------------------------------------
 // The Skyboard, the shop and Post Town.
-import { type Save, BOARD_END_MARGIN, BOARD_PACKS, BOARD_SECONDS, BOARD_SKINS, HOUSES, MAX_BOARDS, NO_PERKS, OUTFITS, RENT, UPGRADE_KINDS, breakBoard, buyBoards, buyHouse, perksOf, pickOutfit, pickSkin, rideBoard, upgradeSeconds } from "./skypost.ts";
+import { type Save, BOARD_END_MARGIN, BOARD_PACKS, BOARD_SECONDS, BOARD_SKINS, COURIERS, HOUSES, MAX_BOARDS, NO_PERKS, OUTFITS, RENT, UPGRADE_KINDS, breakBoard, buyBoards, buyHouse, perksOf, pickCourier, pickOutfit, pickSkin, rideBoard, upgradeSeconds } from "./skypost.ts";
 
 test("on a Skyboard Pip floats over gaps, and without one falls in", () => {
   const gaps: Gap[] = [{ d: 20, len: 6 }];
@@ -632,6 +632,46 @@ test("board designs and outfits are bought once and then just picked", () => {
   assert.equal(s.outfit, "storm");
   assert.equal(s.stars, 0);
   assert.equal(pickOutfit(s, "bogus" as never), null);
+});
+
+test("the staff board: 30 couriers, Pip first and free, each hired once and then just picked", () => {
+  assert.equal(COURIERS.length, 30);
+  assert.equal(COURIERS[0].id, "pip");
+  assert.equal(COURIERS[0].cost, 0);
+  assert.equal(new Set(COURIERS.map((c) => c.id)).size, 30, "no courier twice");
+  assert.equal(new Set(COURIERS.map((c) => c.name)).size, 30, "no name twice");
+  assert.equal(new Set(COURIERS.map((c) => c.kind)).size, 30, "no kind of bird twice");
+  for (let i = 1; i < COURIERS.length; i++) assert.ok(COURIERS[i].cost > COURIERS[i - 1].cost, `${COURIERS[i].name} costs more than ${COURIERS[i - 1].name}`);
+  for (const c of COURIERS) assert.ok(c.name.length > 0 && c.kind.length > 0 && c.line.length > 0 && c.line.length <= 60, c.id);
+
+  let s: Save = { ...newSave(), stars: 199 };
+  assert.deepEqual(s.couriers, ["pip"]);
+  assert.equal(s.courier, "pip");
+  assert.equal(pickCourier(s, "bramble"), null, "one star short");
+  s = pickCourier(s, "tuppence")!;
+  assert.equal(s.stars, 49);
+  assert.equal(s.courier, "tuppence");
+  assert.deepEqual(s.couriers, ["pip", "tuppence"]);
+  s = pickCourier(s, "pip")!;
+  assert.equal(s.stars, 49, "on the staff already: picking costs nothing");
+  assert.equal(s.courier, "pip");
+  s = pickCourier(s, "tuppence")!;
+  assert.equal(s.stars, 49, "and going back costs nothing either");
+  assert.deepEqual(s.couriers, ["pip", "tuppence"], "hired once");
+  assert.equal(pickCourier(s, "bogus" as never), null);
+});
+
+test("a save keeps its couriers, and one from before the staff board has Pip on the round", () => {
+  const old = cleanSave({ best: 900, stars: 40, outfits: ["courier", "storm"], outfit: "storm" });
+  assert.deepEqual(old.couriers, ["pip"]);
+  assert.equal(old.courier, "pip");
+  assert.equal(old.outfit, "storm", "and nothing else about it changes");
+  const kept = parseSave(JSON.stringify({ ...newSave(), couriers: ["pip", "fold", "odette"], courier: "odette" }));
+  assert.deepEqual(kept.couriers, ["pip", "odette", "fold"], "in staff-board order");
+  assert.equal(kept.courier, "odette");
+  const odd = cleanSave({ couriers: ["nobody", "fold", "fold", 7], courier: "odette" });
+  assert.deepEqual(odd.couriers, ["pip", "fold"], "unknown names dropped, Pip always there");
+  assert.equal(odd.courier, "pip", "a courier who was never hired is not on the round");
 });
 
 test("houses are bought once, cost more as they go, and each changes the game", () => {

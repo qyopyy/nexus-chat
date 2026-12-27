@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Bookmark, Clapperboard, Copy, Download, ExternalLink, ListVideo, MessageCircle, Pin, Plus, Scissors, Search, Send, Share2, Sparkles, ThumbsDown, ThumbsUp, Trash2, Tv, Upload, X } from "lucide-react";
+import { Activity, ArrowLeft, Bookmark, Clapperboard, Copy, Download, ExternalLink, ListVideo, MessageCircle, Pin, Plus, Scissors, Search, Send, Share2, Sparkles, ThumbsDown, ThumbsUp, Trash2, Tv, Upload, X, ArrowUpDown, LayoutGrid, List, Shuffle, Timer } from "lucide-react";
 import { addHistory, clearHistory, history, isLater, toggleLater, watchLater } from "@/lib/videoLists";
+import { VIDEO_LENGTHS, VIDEO_SORTS, byLength, nextOf, pickOne, resumable, sortVideos, watchedShare, type VideoLength, type VideoSort, type Watched } from "@/lib/videoBrowse";
 import ClipToShort from "./ClipToShort";
 import VisualizerMaker from "@/components/media/VisualizerMaker";
 import { useApp, openProfileCard, toast } from "@/store/app";
@@ -36,7 +37,7 @@ import { linkLabel, platformById } from "@/lib/links";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import Sheet from "@/components/ui/Sheet";
-import VideoCard from "./VideoCard";
+import VideoCard, { Thumb } from "./VideoCard";
 import Player from "./Player";
 import type { Video, VideoChapter, VideoComment } from "@/lib/types";
 
@@ -46,7 +47,7 @@ export default function VideosHub({ mobile }: { mobile?: boolean }) {
   const stack = useStudio((s) => s.videoStack);
   const route = stack[stack.length - 1];
   return (
-    <div className="flex h-full min-h-0 flex-col bg-chat">
+    <div className="nx-hub nx-videos flex h-full min-h-0 flex-col">
       <TopBar mobile={mobile} canBack={stack.length > 1} route={route} />
       <div key={JSON.stringify(route)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {route.view === "home" && <Home q={route.q} tab={route.tab} />}
@@ -69,24 +70,24 @@ function TopBar({ mobile, canBack, route }: { mobile?: boolean; canBack: boolean
   const t = useT();
   const [q, setQ] = useState(route.view === "home" ? (route.q ?? "") : "");
   return (
-    <header className={cn("flex shrink-0 items-center gap-2 border-b border-black/20 px-3", mobile ? "pt-safe-3 pb-2" : "h-14")}>
+    <header className={cn("nx-bar flex shrink-0 items-center gap-2 px-3", mobile ? "pt-safe-3 pb-2" : "h-14")}>
       {canBack ? (
         <button onClick={videosBack} className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-hover active:scale-90" aria-label="Back">
           <ArrowLeft className="size-5" />
         </button>
       ) : null}
       <button onClick={videosHome} className="flex shrink-0 items-center gap-1.5 font-black tracking-tight">
-        <span className="grid size-7 place-items-center rounded-lg bg-gradient-to-br from-accent to-[#eb459e] text-white">
-          <Clapperboard className="size-4" />
+        <span className="nx-mark">
+          <Clapperboard className="size-[18px]" />
         </span>
-        <span className={cn(mobile ? "text-xl" : "text-lg", "hidden min-[400px]:inline")}>{t("Videos")}</span>
+        <span className={cn("nx-title", mobile ? "text-xl" : "text-lg", "hidden min-[400px]:inline")}>{t("Videos")}</span>
       </button>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           videosGo({ view: "home", q: q.trim() || undefined });
         }}
-        className="mx-auto flex h-10 min-w-0 flex-1 items-center rounded-full bg-side pl-3 md:max-w-xl"
+        className="nx-field is-round mx-auto min-w-0 flex-1 !gap-0 !pr-1 md:max-w-xl"
       >
         <Search className="size-4 shrink-0 text-sub" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search videos")} className="min-w-0 flex-1 bg-transparent px-2 text-[15px] outline-none placeholder:text-sub" />
@@ -96,7 +97,7 @@ function TopBar({ mobile, canBack, route }: { mobile?: boolean; canBack: boolean
           </button>
         )}
       </form>
-      <button onClick={() => videosGo({ view: "create" })} className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-side px-3 text-sm font-semibold hover:bg-hover" title="Create a music visualizer video">
+      <button onClick={() => videosGo({ view: "create" })} className="nx-btn nx-glass nx-press" title="Create a music visualizer video">
         <Sparkles className="size-4" /> <span className="hidden sm:inline">{t("Create")}</span>
       </button>
       <button
@@ -104,7 +105,7 @@ function TopBar({ mobile, canBack, route }: { mobile?: boolean; canBack: boolean
           useApp.setState({ hub: "studio" });
           useStudio.setState({ uploadOpen: true, section: "content" });
         }}
-        className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-side px-3 text-sm font-semibold hover:bg-hover"
+        className="nx-btn nx-glass nx-press"
         title="Upload a video"
       >
         <Upload className="size-4" /> <span className="hidden sm:inline">{t("Upload")}</span>
@@ -120,6 +121,22 @@ async function byIds(ids: string[]) {
   const vids = await Promise.all(ids.slice(0, 60).map((id) => getVideo(id).catch(() => null)));
   return vids.filter((x): x is Video => !!x);
 }
+type Browse = { sort: VideoSort; len: VideoLength; layout: "grid" | "list" };
+const BROWSE: Browse = { sort: "new", len: "any", layout: "grid" };
+const BROWSE_KEY = "nexus:videoBrowse";
+function loadBrowse(): Browse {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BROWSE_KEY) ?? "null") as Partial<Browse> | null;
+    return {
+      sort: VIDEO_SORTS.some((x) => x.id === raw?.sort) ? (raw!.sort as VideoSort) : "new",
+      len: VIDEO_LENGTHS.some((x) => x.id === raw?.len) ? (raw!.len as VideoLength) : "any",
+      layout: raw?.layout === "list" ? "list" : "grid",
+    };
+  } catch {
+    return BROWSE;
+  }
+}
+
 function Home({ q, tab = "all" }: { q?: string; tab?: "all" | "subs" | "later" | "history" | "playlists" }) {
   const t = useT();
   const [list, setList] = useState<Video[] | null>(null);
@@ -132,6 +149,38 @@ function Home({ q, tab = "all" }: { q?: string; tab?: "all" | "subs" | "later" |
     else if (tab === "playlists") void myPlaylists().then(setPls);
     else void feed({ q, subsOnly: tab === "subs" }).then(setList);
   }, [q, tab]);
+  // how the list is shown (1.108.0): its order, a filter by length, and cards or a list. Kept on this device.
+  const [view, setView] = useState<Browse>(BROWSE);
+  useEffect(() => setView(loadBrowse()), []);
+  const change = (next: Browse) => {
+    setView(next);
+    try {
+      localStorage.setItem(BROWSE_KEY, JSON.stringify(next));
+    } catch {
+      /* private mode: lasts as long as the page */
+    }
+  };
+  // Watch later and History come in an order of their own; "Newest" leaves it alone there.
+  const ownOrder = (tab === "later" || tab === "history") && view.sort === "new";
+  const shown = list ? byLength(ownOrder ? list : sortVideos(list, view.sort), view.len) : null;
+  // what was started and not finished, offered on the first page
+  const [cont, setCont] = useState<{ v: Video; h: Watched }[]>([]);
+  useEffect(() => {
+    if (tab !== "all" || q) return setCont([]);
+    const hs = resumable(history());
+    if (!hs.length) return setCont([]);
+    let gone = false;
+    void byIds(hs.map((h) => h.id)).then((vs) => {
+      if (gone) return;
+      setCont(hs.flatMap((h) => {
+        const v = vs.find((x) => (x.slug ?? x.id) === h.id || x.id === h.id);
+        return v ? [{ v, h }] : [];
+      }));
+    });
+    return () => {
+      gone = true;
+    };
+  }, [q, tab]);
   useEffect(() => {
     if (tab === "playlists" || tab === "later" || tab === "history") return;
     const on = () => void feed({ q, subsOnly: tab === "subs" }).then(setList);
@@ -141,35 +190,50 @@ function Home({ q, tab = "all" }: { q?: string; tab?: "all" | "subs" | "later" |
 
   return (
     <div className="mx-auto max-w-[1600px] px-3 pt-3 pb-12 sm:px-5">
-      <div className="mb-4 grid gap-2 sm:grid-cols-2">
-        <button
-          onClick={() => openLiveHub()}
-          className="flex items-center gap-3 rounded-2xl p-4 text-left text-white"
-          style={{ background: "linear-gradient(135deg,#9146ff 0%,#2a0a4a 55%,#0e0e10 100%)" }}
-        >
-          <span className="grid size-11 place-items-center rounded-xl bg-white/15">
+      <div className="nx-dests is-pair mb-4">
+        <button onClick={() => openLiveHub()} className="nx-dest nx-glass nx-press" style={{ "--c": "#a35cff" } as React.CSSProperties}>
+          <span className="nx-lens">
             <Tv className="size-5" />
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-semibold tracking-[0.2em] text-[#bf94ff] uppercase">Live</span>
-            <span className="block text-lg font-black">Nexus Live</span>
-            <span className="block text-sm text-white/75">{t("Go live in HD or 4K · camera and screen share")}</span>
+          <span>
+            <small>Live</small>
+            <b>Nexus Live</b>
           </span>
+          <p>{t("Go live in HD or 4K · camera and screen share")}</p>
         </button>
-        <button
-          onClick={() => openPulse()}
-          className="flex items-center gap-3 rounded-2xl p-4 text-left text-white"
-          style={{ background: "linear-gradient(135deg,#1d9bf0 0%,#0a2540 55%,#0e0e10 100%)" }}
-        >
-          <span className="grid size-11 place-items-center rounded-xl bg-white/15 text-lg font-black">𝕏</span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-semibold tracking-[0.2em] text-[#8ecdf8] uppercase">Social</span>
-            <span className="block text-lg font-black">Pulse</span>
-            <span className="block text-sm text-white/75">{t("Twitter-style posts, likes, follows and reposts")}</span>
+        <button onClick={() => openPulse()} className="nx-dest nx-glass nx-press" style={{ "--c": "#3aa6ff" } as React.CSSProperties}>
+          <span className="nx-lens">
+            <Activity className="size-5" />
           </span>
+          <span>
+            <small>Social</small>
+            <b>Pulse</b>
+          </span>
+          <p>{t("Twitter-style posts, likes, follows and reposts")}</p>
         </button>
       </div>
-      <div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto">
+      {cont.length > 0 && (
+        <section className="mb-4" data-continue>
+          <h2 className="nx-h mb-2.5">Continue watching</h2>
+          <div className="no-scrollbar -mx-3 flex gap-3 overflow-x-auto px-3 sm:-mx-5 sm:px-5">
+            {cont.map(({ v, h }) => (
+              <button key={v.id} onClick={() => videosGo({ view: "watch", key: v.slug ?? v.id, t: h.t })} className="group w-56 shrink-0 text-left">
+                <span className="relative block overflow-hidden rounded-2xl">
+                  <Thumb v={v} />
+                  <span className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
+                    <span className="nx-underline block h-full" style={{ width: `${Math.round(watchedShare(h) * 100)}%` }} />
+                  </span>
+                </span>
+                <span className="mt-1.5 line-clamp-1 block text-sm font-semibold">{v.title}</span>
+                <span className="block text-xs text-sub tabular-nums">
+                  {fmtTime(h.t)} of {fmtTime(h.d ?? 0)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      <div className="no-scrollbar mb-3 flex gap-2 overflow-x-auto">
         {(
           [
             ["all", "All"],
@@ -182,7 +246,7 @@ function Home({ q, tab = "all" }: { q?: string; tab?: "all" | "subs" | "later" |
           <button
             key={id}
             onClick={() => videosGo({ view: "home", q, tab: id })}
-            className={cn("shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold", tab === id ? "bg-txt text-chat" : "bg-side hover:bg-hover")}
+            className={cn("nx-chip", tab === id && "is-on")}
           >
             {t(label)}
           </button>
@@ -207,6 +271,31 @@ function Home({ q, tab = "all" }: { q?: string; tab?: "all" | "subs" | "later" |
           </button>
         )}
       </div>
+      {tab !== "playlists" && (
+        <div className="no-scrollbar mb-4 flex gap-2 overflow-x-auto" data-video-tools>
+          <button type="button" className="nx-chip flex items-center gap-1.5" onClick={() => change({ ...view, sort: nextOf(VIDEO_SORTS, view.sort) })} aria-label={`Order: ${VIDEO_SORTS.find((x) => x.id === view.sort)?.label}. Tap for the next order`} data-video-sort={view.sort}>
+            <ArrowUpDown className="size-3.5" /> {VIDEO_SORTS.find((x) => x.id === view.sort)?.label}
+          </button>
+          <button type="button" className={cn("nx-chip flex items-center gap-1.5", view.len !== "any" && "is-on")} onClick={() => change({ ...view, len: nextOf(VIDEO_LENGTHS, view.len) })} aria-label={`Length: ${VIDEO_LENGTHS.find((x) => x.id === view.len)?.label}. Tap for the next`} data-video-len={view.len}>
+            <Timer className="size-3.5" /> {VIDEO_LENGTHS.find((x) => x.id === view.len)?.label}
+          </button>
+          <button type="button" className="nx-chip flex items-center gap-1.5" onClick={() => change({ ...view, layout: view.layout === "grid" ? "list" : "grid" })} aria-label={view.layout === "grid" ? "Show as a list" : "Show as cards"} data-video-layout={view.layout}>
+            {view.layout === "grid" ? <List className="size-3.5" /> : <LayoutGrid className="size-3.5" />} {view.layout === "grid" ? "List" : "Cards"}
+          </button>
+          <button
+            type="button"
+            className="nx-chip flex items-center gap-1.5 disabled:opacity-40"
+            disabled={!shown?.length}
+            onClick={() => {
+              const v = pickOne(shown ?? []);
+              if (v) videosGo({ view: "watch", key: v.slug ?? v.id });
+            }}
+            data-video-surprise
+          >
+            <Shuffle className="size-3.5" /> Surprise me
+          </button>
+        </div>
+      )}
       {tab === "playlists" ? (
         pls === null ? (
           <p className="text-sub">Loading…</p>
@@ -237,15 +326,17 @@ function Home({ q, tab = "all" }: { q?: string; tab?: "all" | "subs" | "later" |
         <Grid>
           {Array.from({ length: 8 }, (_, i) => (
             <div key={i}>
-              <div className="aspect-video animate-pulse rounded-xl bg-side" />
-              <div className="mt-3 h-4 w-3/4 animate-pulse rounded bg-side" />
-              <div className="mt-2 h-3 w-1/2 animate-pulse rounded bg-side" />
+              <div className="nx-skel aspect-video rounded-2xl" />
+              <div className="nx-skel mt-3 h-4 w-3/4 rounded" />
+              <div className="nx-skel mt-2 h-3 w-1/2 rounded" />
             </div>
           ))}
         </Grid>
       ) : list.length === 0 ? (
         <div className="mx-auto max-w-sm py-16 text-center">
-          <div className="mx-auto mb-3 grid size-16 place-items-center rounded-full bg-side text-3xl">🎬</div>
+          <div className="nx-lens mx-auto mb-3 !size-16 !rounded-full">
+            <Clapperboard className="size-7" />
+          </div>
           <div className="text-lg font-bold">{q ? "No videos found" : tab === "subs" ? "Nothing from your subscriptions yet" : tab === "later" ? "Nothing saved yet — tap Save on any video" : tab === "history" ? "No watch history on this device" : "No videos yet"}</div>
           <p className="mt-1 text-sm text-sub">Upload the first one in 1080p or 4K from Studio.</p>
           <button
@@ -258,9 +349,22 @@ function Home({ q, tab = "all" }: { q?: string; tab?: "all" | "subs" | "later" |
             Upload video
           </button>
         </div>
+      ) : !shown || shown.length === 0 ? (
+        <div className="nx-empty mx-auto max-w-sm text-center" data-video-none>
+          Nothing here is that length.{" "}
+          <button type="button" className="font-semibold text-txt underline" onClick={() => change({ ...view, len: "any" })}>
+            Show any length
+          </button>
+        </div>
+      ) : view.layout === "list" ? (
+        <div className="mx-auto max-w-3xl space-y-1.5" data-video-list>
+          {shown.map((v) => (
+            <VideoCard key={v.id} v={v} compact />
+          ))}
+        </div>
       ) : (
         <Grid>
-          {list.map((v) => (
+          {shown.map((v) => (
             <VideoCard key={v.id} v={v} />
           ))}
         </Grid>

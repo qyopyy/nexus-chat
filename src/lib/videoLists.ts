@@ -1,6 +1,7 @@
 "use client";
 
 // Watch later + watch history, kept on this device.
+import { withProgress, type Watched } from "./videoBrowse";
 
 const LATER = "nexus:watchLater";
 const HIST = "nexus:watchHistory";
@@ -28,9 +29,15 @@ export function toggleLater(id: string) {
   return on;
 }
 
-export const history = () => read<{ id: string; at: number; t: number }[]>(HIST, []);
+export const history = () => read<Watched[]>(HIST, []);
+/** Note that a video was opened. How far the viewer had got in it before is kept, so that it can still be carried on with. */
 export function addHistory(id: string, t = 0) {
-  write(HIST, [{ id, at: Date.now(), t }, ...history().filter((h) => h.id !== id)].slice(0, 200));
+  const old = history().find((h) => h.id === id);
+  write(HIST, [{ id, at: Date.now(), t: t || old?.t || 0, ...(old?.d ? { d: old.d } : {}) }, ...history().filter((h) => h.id !== id)].slice(0, 200));
+}
+/** Remember how far into a video the viewer is (seconds in, of how many), so that the Videos tab can offer to carry on. */
+export function saveProgress(id: string, t: number, d: number) {
+  write(HIST, withProgress(history(), id, t, d, Date.now()));
 }
 export function clearHistory() {
   write(HIST, []);

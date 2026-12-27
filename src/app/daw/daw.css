@@ -1588,3 +1588,6 @@ button.dw-add:disabled { opacity: 0.45; }
   .daw-scope .dw-tab-ink { transition: none !important; }
   .daw-scope .dw-motion-demo i { animation: none !important; }
 }
+
+/* the mixer's two resets, above the mastering list (1.108.0) */
+.dw-mix-resets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }

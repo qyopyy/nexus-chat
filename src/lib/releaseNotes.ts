@@ -19,55 +19,39 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.107.0",
+  version: "1.108.0",
   items: [
     {
-      title: "Counting down to 2027 🎆",
-      body: "The Christmas lights, snow and theme are down and Nexus is counting down to the New Year: a pill at the top shows the days and hours, then the minutes and seconds. The last ten seconds show as big numbers, and at midnight there are fireworks. Tap the countdown for fireworks any time. The New Year theme is midnight blue and old gold; switch the countdown off, or go back to your own theme, in Settings → Appearance.",
+      title: "Skypost: 29 new couriers 🐦",
+      body: "Pip has company: 29 more couriers to hire with stars, from Tuppence the wren to Cinder the firebird and Fold the paper crane. Each is its own bird, with its own shape, colours, beak and tail. Tap the courier on the title screen to see them all. Who runs is for show: everyone jumps and slides alike.",
     },
     {
-      title: "999 Studio: eight new plugins 🎛️",
-      body: "Cassette (a worn tape, with Age, Wobble and Hiss), Toy (an old toy's little speaker), Half Speed (the track an octave down at half speed, in time with the song), Chop (gates, a stutter and a pumping swell, on the beat), Lo-fi, Phaser, Tremolo and Width. Add them from Effects. Compare, at the top of the rack, lets you hear the track without its effects for a moment.",
+      title: "Music, NexusGram and Videos: a new look ✨",
+      body: "The three media tabs share one look: a near-black canvas with a slow aurora in each tab's own colours, glass panels, and light where you tap. In Music, Listen, Radio and Cutroom are now a row to swipe through. On iPhone the empty band under the countdown is gone, in every hub.",
     },
     {
-      title: "999 Studio: 26 themes 🎨",
-      body: "Look and motion now has twenty more themes beside Galaxy, Midnight, Aurora, Ember, Orchid and Graphite: Ocean, Lagoon, Forest, Moss, Citrus, Gold, Amber, Copper, Crimson, Rose, Magenta, Violet, Indigo, Cobalt, Ice, Steel, Slate, Mono, Sunset and Neon. The surfaces, the main colour and the sky behind them change together. Find it under the palette button on your projects, or in the studio menu.",
+      title: "Videos: carry on where you stopped ▶️",
+      body: "Videos remembers how far into a video you got and offers it again under Continue watching. New chips under the tabs change the order (newest, most viewed, longest, shortest), filter by length, switch between cards and a list, and pick a video for you with Surprise me.",
     },
     {
-      title: "Skypost: a new game on the sky boardwalk 📮",
-      body: "Meet Pip, a puffin courier with mail for every island. Skypost is an original three-lane runner in 3D: swipe sideways to change lanes, up to hop parcels, barrels and gaps, down to belly-slide under sign beams. Play it at nexusproject.cc/skypost/app, with no account needed. On iPhone, add it to your Home Screen and it opens full screen.",
+      title: "999 Studio: ten new tools 🎹",
+      body: "In the piano roll's Tools row: Staccato, Mirror, Swell, Fade, Accent, Swing, 2× fast, ½ speed, + Octave and Shuffle. They act on the notes you have selected, or on every note. In the mixer, Hear all takes every solo and mute off, and Centre pans puts every track back in the middle.",
     },
     {
-      title: "999 Studio: tabs that slide, and you pick how ✨",
-      body: "Open a tab and its panel slides in from the side you are moving towards, while a line under the tabs travels to the open one. Sheets come up from the bottom and leave the way they came. Prefer something else? Choose Slide, Rise, Fade, Zoom, Spring or Off, each with a preview.",
+      title: "Music: find, pin and reopen tools",
+      body: "Type in Find a tool to filter the music tools. Tap a tool's star to keep it at the front. The last three tools you opened are a tap away under Recent.",
     },
     {
-      title: "Skypost: ride a Skyboard, build Post Town 🏠",
-      body: "Step onto a Skyboard in a run (the board button, or a double tap) and Pip floats over gaps; a knock breaks the board instead of ending the run. And stars now buy houses for Pip's home island: six of them, each changing the game for good, from a Bubble at every start to a multiplier that climbs to ×12. Every house also pays a share of each run's stars on top.",
+      title: "NexusGram: filter the feed",
+      body: "Chips under the stories narrow the feed to Photos, Videos or Words. Once you have scrolled well down, an arrow takes you back to the top.",
     },
     {
-      title: "Skypost: gates, power-ups, missions and upgrades ⭐",
-      body: "A mailbox gate every 250 m raises your multiplier. Magnet pulls stars in from every lane, Bubble takes one knock, Double counts every star twice, and Kite lifts Pip over everything along a ribbon of stars. Finish a set of three missions to rank up, which starts every run at a higher multiplier, and spend stars to make power-ups last longer.",
+      title: "Skypost: real shadows and a new boardwalk",
+      body: "The sun now casts real shadows across the deck, the Morning Isles boardwalk is built from boards of different lengths with inlaid lane edges, and the courier turns into a lane change and flattens on landing. Phones that fall behind drop the shadows by themselves.",
     },
     {
-      title: "Skypost: a shop 🛍️",
-      body: "Skyboards come one at a time or in fives. There are four board designs and four outfits for Pip, bought once and then yours to switch between, and the Skyboard has an upgrade track of its own beside the four power-ups.",
-    },
-    {
-      title: "Skypost: three skies and its own tune 🌌",
-      body: "The route runs through Morning Isles, Amber Cliffs and Aurora Night, each with its own deck underfoot: a wooden boardwalk, a sandstone causeway, frosted glass with lit edges. It sweeps from side to side and rolls over crests, above a sea of cloud, with far islands in the haze, gulls by day and a moon at night. The music is Skypost's own: it picks up speed with Pip and turns minor at night.",
-    },
-    {
-      title: "999 Studio: 18 new presets 🎚️",
-      body: "Ready-made chains built on the new plugins: 90s Cassette, Slowed Down, Half Speed Melody, Gated Pad, Pumping Bass, Toy Phone, Music Box, Tape Kit and more, plus two more artist-style vocal chains, Juice WRLD style on tape and Nettspend style blown out. They are built from the studio's own effects, not made with or endorsed by the artists.",
-    },
-    {
-      title: "999 Studio: three animation speeds 🎚️",
-      body: "Calm, Normal or Quick sets how long every animation in the studio takes. If your device is set to reduce motion, the studio holds still whatever you pick.",
-    },
-    {
-      title: "Skypost plays fair 🎯",
-      body: "Every stretch of the course can be passed, and the game is checked for it by a script that runs kilometres of it. A jump pressed a moment early still happens on landing, a jump a moment after an edge still takes off, and the kite never sets Pip down into a gap.",
+      title: "The countdown is heard again 🎆",
+      body: "Tap the New Year countdown at the top and a firework goes up with a whistle, a thump and a crackle. It follows UI sounds in Settings, and on an iPhone the silent switch.",
     },
   ],
 };

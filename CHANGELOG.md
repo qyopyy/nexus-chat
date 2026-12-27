@@ -1,5 +1,76 @@
 # Changelog
 
+## December 27, 2026 — Skypost: 29 couriers and real shadows; Music, NexusGram and Videos in a new look; 20 features (1.108.0)
+
+Three requests in one release. Skypost gets 29 more couriers to hire, the sun's real shadows and a rebuilt boardwalk. Music, NexusGram and Videos share one new look, and the empty band under the countdown on iPhone is gone. Ten features for those three tabs, ten for 999 Studio, and the countdown button is heard again. No migration, no server change, nothing new to configure.
+
+### Skypost
+
+Requested by Martin: "please fix it and make it more professional graphics map, character and background and movement implementation logics and better engine and also add 29 characters". The cast is Skypost's own: birds invented for this game, each with its own name, shape and colours. That was said to Martin before the work began.
+
+- **30 couriers.** Pip, and 29 to hire with stars (150 to 6,000): Tuppence the wren, Bramble the robin, Pidge the carrier pigeon, Saffron, Marlow, Tock, Flint, Swoop, Pistachio, Indigo, Ember, Pocket, Nib, Dart, Barnaby, Odette, Thimble, Reveille, Meringue, Mango, Gulliver, Bundle, Coralie, Calypso, Summit, Biscuit, Lazuli, Cinder the firebird and Fold the paper crane. Every one is the same rig (`pip.ts`) with its own proportions, colours, beak (seven kinds), crest (six) and tail (eight); `cast.ts` holds the looks, `lib/skypost.ts` the names and prices. Who runs is for show only: the rules never ask. `Save` gains `couriers` and `courier`; a save from before has Pip on the round. The staff board on the title screen draws each courier's picture once, with a renderer of its own that is let go afterwards.
+- **Real shadows.** The sun now casts shadows over the stretch of deck in view (a 2048 map over a 48 m square that follows the courier two metres at a time, so the shadows hold still in between): rails, posts, signs, parcels, stars and the courier. A device that falls behind gives up one step of sharpness first, then the shadows (the round blots come back), then more sharpness.
+- **Boardwalk.** The Morning Isles deck is boards cut to different lengths, and the lane edges are dark strips let into the wood with brass studs, in place of painted dashes.
+- **Movement.** The courier turns into a lane change and straightens, flattens for a moment on landing and stretches at take-off; tails lag behind the body; the picture banks a little into a lane change (not where the device asks for less motion).
+- **Smaller things.** The courier is a little larger (scale 1.32 to 1.42). An outfit's colours now reach the cap's band and peak and both halves of each scarf tail, which used to stay blue and dark red whatever was worn. In test mode a seed fixes the scenery as well as the course.
+- **Not done: the size.** Martin asked for Skypost to be "like 50mb size so it will be high end". The size of a file does not make a game look or play better, and filling it with files nobody sees would only slow the download, so nothing was added for size. The game is still drawn from shapes in code and has no picture or sound files of its own.
+
+### One look for Music, NexusGram and Videos
+
+Requested by Martin: "Add a big update to the music UI, nexusgram, videos UI and revamp it and make it more high end, futuristic".
+
+- **Nightglass** (`globals.css`, classes `.nx-*`). A near-black canvas, a slow aurora in each tab's own two colours (Music teal to violet, Videos coral to amber, NexusGram blue to violet), glass panels with hairline edges, a bar across the top with a line of the tab's light under it, icons under tinted glass in place of solid colour squares, and chips whose chosen state is the tab's light. Motion stops where the device, the app's own setting, lite mode or data saver asks for less.
+- **Music.** Listen, Radio and Cutroom are a row to swipe through in place of three stacked boxes. The search strip is solid, so the page no longer shows through it (the "Loading your tracks…" under the search box in Martin's screenshot).
+- **Videos.** Dark whatever theme the app is in, like Music and NexusGram already were. Nexus Live and Pulse sit side by side. A video with no picture of its own shows a lit screen with a play mark, not an emoji. Pulse's card has a pulse-line icon.
+- **NexusGram.** The same bar, a lit tab in the navigation, a lit underline for For you and Following, and a compose button in the tab's light.
+- **The empty band under the countdown on iPhone.** The page already stands clear of the status bar, and each hub's header left that room a second time: on an iPhone with a 59-point inset that was 59 empty points between the countdown and every hub's header. A header that sits in a phone tab now leaves only its own small margin; a screen laid over everything still leaves the full room. This applies to every hub in a phone tab, not just these three.
+
+### Ten features for Music, Videos and NexusGram
+
+Requested by Martin: "add 20 more new features to nexus and 999 studio", read as ten each. All ten are kept on the device where they need keeping; none needs the server.
+
+1. **Music: find a tool.** A box over the tools that filters by name and description as you type.
+2. **Music: pin tools.** A star on each tool; pinned tools come first (up to six).
+3. **Music: recent tools.** The last three opened, as a row above the grid.
+4. **Videos: order.** A chip that steps through Newest, Most viewed, Longest, Shortest. Watch later and History keep their own order under "Newest".
+5. **Videos: length.** A chip that steps through Any length, Under 4 min, 4 to 20 min, Over 20 min.
+6. **Videos: cards or a list.** The list uses the compact card. Order, length and layout are remembered.
+7. **Videos: continue watching.** The player writes down how far in you are every five seconds of playing; the first page offers what was started and not nearly finished, with a bar for how far, and opens it where you stopped.
+8. **Videos: Surprise me.** Opens one of the listed videos by chance.
+9. **NexusGram: filter the feed.** All, Photos, Videos, Words.
+10. **NexusGram: back to the top.** A button that appears once the feed is scrolled well down.
+
+### Ten features for 999 Studio
+
+Eight shaping tools in the piano roll's Tools row, which act on the selected notes or on every note, and two resets in the mixer (`dawPro.ts`).
+
+1. **Staccato.** Every note half as long.
+2. **Mirror.** The tune upside down about the middle of its range, kept in the song's key.
+3. **Swell and Fade.** Loudness that climbs, or falls, evenly across the notes.
+4. **Accent.** Notes on the beat harder, the ones between softer.
+5. **Swing.** Every off-beat eighth comes in late and ends where it did. A second press changes nothing.
+6. **2× fast and ½ speed.** The same notes in half or twice the time; what no longer fits in the pattern is left out.
+7. **+ Octave.** Each note again twelve higher, a little quieter.
+8. **Shuffle.** The same rhythm with the pitches dealt out in another order.
+9. **Mixer: Hear all.** Takes every solo and mute off.
+10. **Mixer: Centre pans.** Every track back in the middle; a pan drawn as a lane keeps its lane.
+
+A press that leaves every note as it was writes nothing, so it does not use up a step of Undo. (The first version of these did; a browser check caught it.)
+
+### The countdown button is heard again
+
+Requested by Martin: "bring back the clicking sound fx to the new year button at the top of the screen". The Christmas button played a jingle on a tap; the New Year one sent up fireworks in silence. A tap now plays one firework, made from oscillators and noise (`newYearSound.ts`): a whistle up, a thump, crackle that dies away. It follows "UI sounds" and its volume. On an iPhone it also follows the silent switch, like every sound a web page makes.
+
+### Checks
+
+- Unit tests: 2,390 of 2,390, with 20 new ones (the staff board and old saves, the firework sound's plan, the tool shelf, video order, length and progress, the feed filter, the ten studio tools). Typecheck and the production build pass with CI's settings.
+- In a browser at iPhone size, with the phone's 59-point inset in place: the three tabs' headers start 12 points under the countdown (measured), no sideways overflow at phone or computer width.
+- The ten Nexus features and the countdown's sound: 27 of 27 browser checks, with sample videos and posts served in place of the cloud, because this build runs without one. The sound check counts what is created on a tap (two oscillators and one noise source, on a running audio context); nobody listened to it.
+- The ten studio tools: 32 of 32 in the real studio, each pressed and the saved notes read back. The earlier note tools (22 of 22) and the studio's panels at four screen sizes (37 of 37) still pass.
+- Skypost: rules 36 of 36, eight screen sizes 133 of 133, a 1.7 km run by the test player through all three places. All 30 couriers were drawn from the front and from behind and looked at, and twelve were looked at mid-run.
+- The New Year suite: 19 of 19, after one run of 18 of 19 in which the test's own clock had ticked past the hour while the test server was busy.
+- Not checked: any of this on a real iPhone; the feeds with real accounts and real posts; how fast the shadows are on a phone (this machine has no graphics card, so no frame rate here means anything).
+
 ## December 27, 2026 — New Year takes over from Christmas; 999 Studio: eight plugins, 26 themes and motion; Skypost, a new game (1.107.0)
 
 Four things in one release. Nexus packs Christmas away and counts down to the New Year. 999 Studio gets eight new plugins, two of which keep time with the song, a choice of look (26 themes) and of movement. And Nexus gets Skypost, an original three-lane runner drawn with three.js, with its own iPhone shell. No migration, no server changes; one new dependency, `three` (with `@types/three` for the build), loaded only on `/skypost/app`.
