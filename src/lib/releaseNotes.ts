@@ -22,12 +22,20 @@ export const NEXUS_RELEASE: ReleaseNote = {
   version: "1.107.0",
   items: [
     {
-      title: "Skypost: a new game on the sky boardwalk 📮",
-      body: "Meet Pip, a puffin courier with mail for every island. Skypost is an original three-lane runner in 3D: swipe sideways to change lanes, up to hop parcels, barrels and gaps, down to belly-slide under sign beams. Play it at nexusproject.cc/skypost/app, with no account needed. On iPhone, add it to your Home Screen and it opens full screen.",
+      title: "Counting down to 2027 🎆",
+      body: "The Christmas lights, snow and theme are down and Nexus is counting down to the New Year: a pill at the top shows the days and hours, then the minutes and seconds. The last ten seconds show as big numbers, and at midnight there are fireworks. Tap the countdown for fireworks any time. The New Year theme is midnight blue and old gold; switch the countdown off, or go back to your own theme, in Settings → Appearance.",
     },
     {
-      title: "999 Studio: six themes 🎨",
-      body: "Look and motion gives the studio six themes: Galaxy, Midnight, Aurora, Ember, Orchid and Graphite. The surfaces, the main colour and the sky behind them change together, and your theme is in place before the studio appears. Find it under the palette button on your projects, or in the studio menu.",
+      title: "999 Studio: eight new plugins 🎛️",
+      body: "Cassette (a worn tape, with Age, Wobble and Hiss), Toy (an old toy's little speaker), Half Speed (the track an octave down at half speed, in time with the song), Chop (gates, a stutter and a pumping swell, on the beat), Lo-fi, Phaser, Tremolo and Width. Add them from Effects. Compare, at the top of the rack, lets you hear the track without its effects for a moment.",
+    },
+    {
+      title: "999 Studio: 26 themes 🎨",
+      body: "Look and motion now has twenty more themes beside Galaxy, Midnight, Aurora, Ember, Orchid and Graphite: Ocean, Lagoon, Forest, Moss, Citrus, Gold, Amber, Copper, Crimson, Rose, Magenta, Violet, Indigo, Cobalt, Ice, Steel, Slate, Mono, Sunset and Neon. The surfaces, the main colour and the sky behind them change together. Find it under the palette button on your projects, or in the studio menu.",
+    },
+    {
+      title: "Skypost: a new game on the sky boardwalk 📮",
+      body: "Meet Pip, a puffin courier with mail for every island. Skypost is an original three-lane runner in 3D: swipe sideways to change lanes, up to hop parcels, barrels and gaps, down to belly-slide under sign beams. Play it at nexusproject.cc/skypost/app, with no account needed. On iPhone, add it to your Home Screen and it opens full screen.",
     },
     {
       title: "999 Studio: tabs that slide, and you pick how ✨",
@@ -48,6 +56,10 @@ export const NEXUS_RELEASE: ReleaseNote = {
     {
       title: "Skypost: three skies and its own tune 🌌",
       body: "The route runs through Morning Isles, Amber Cliffs and Aurora Night, each with its own deck underfoot: a wooden boardwalk, a sandstone causeway, frosted glass with lit edges. It sweeps from side to side and rolls over crests, above a sea of cloud, with far islands in the haze, gulls by day and a moon at night. The music is Skypost's own: it picks up speed with Pip and turns minor at night.",
+    },
+    {
+      title: "999 Studio: 18 new presets 🎚️",
+      body: "Ready-made chains built on the new plugins: 90s Cassette, Slowed Down, Half Speed Melody, Gated Pad, Pumping Bass, Toy Phone, Music Box, Tape Kit and more, plus two more artist-style vocal chains, Juice WRLD style on tape and Nettspend style blown out. They are built from the studio's own effects, not made with or endorsed by the artists.",
     },
     {
       title: "999 Studio: three animation speeds 🎚️",
