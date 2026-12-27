@@ -93,6 +93,15 @@ export default function Root({ mode, initialVideo, initialRelease, initialGram, 
     window.location.replace("/daw/app" + window.location.search);
   }, []);
 
+  // Standalone Skypost IPA stays on /skypost/app (never the main chat shell)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (!/NexusSkypost/i.test(navigator.userAgent)) return;
+    const p = window.location.pathname;
+    if (p === "/skypost" || p.startsWith("/skypost/")) return;
+    window.location.replace("/skypost/app" + window.location.search);
+  }, []);
+
   useEffect(() => {
     if (!isConfigured) return;
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
