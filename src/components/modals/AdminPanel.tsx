@@ -21,7 +21,6 @@ import AdminManage from "@/components/admin/AdminManage";
 import FounderPowers from "@/components/admin/FounderPowers";
 import AdminOps from "@/components/admin/AdminOps";
 import NexusHealth from "@/components/admin/NexusHealth";
-import AdminPresents from "@/components/admin/AdminPresents";
 import { useApp } from "@/store/app";
 import {
   adminStats,
@@ -150,7 +149,6 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
       {tab === "gifts" && rank >= 2 && (
         <div className="space-y-6">
           <GiftLinksPanel />
-          {rank >= 3 && <AdminPresents />}
         </div>
       )}
       {tab === "dev" && rank >= 3 && (

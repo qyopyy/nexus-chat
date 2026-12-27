@@ -298,9 +298,10 @@ export const THEMES: Record<string, ThemeDef> = {
     name: "Vinyl",
     colors: { rail: "#12100c", side: "#1a1712", chat: "#221e18", panel: "#16130f", hover: "#2c271e", active: "#3a3328", input: "#28231b", line: "#3a3328", txt: "#f6efe4", sub: "#c2b49a", faint: "#8a7c66", accent: "#e8b86d", accent2: "#d4a054", bubbleMe: "#5a4324", bubble: "#28231b", menu: "#0c0a08", wall: "#1a1712" },
   },
-  christmas: {
-    name: "Winter Christmas 🎄",
-    colors: { rail: "#0a1a12", side: "#10241a", chat: "#0d2018", panel: "#0c1e15", hover: "#1a3527", active: "#254a36", input: "#16301f", line: "#2a4a38", txt: "#f2f7ee", sub: "#b9cdb4", faint: "#7f9a80", accent: "#e63946", accent2: "#f4c542", bubbleMe: "#7a1f2b", bubble: "#16301f", menu: "#07130c", wall: "#0a1a12" },
+  // New Year (1.107.0): midnight blue with old gold. Took the place of the Winter Christmas theme.
+  newyear: {
+    name: "New Year 🎆",
+    colors: { rail: "#070a17", side: "#0c1124", chat: "#090d1d", panel: "#0a0f20", hover: "#161d38", active: "#212b52", input: "#121830", line: "#28315a", txt: "#f7f2e6", sub: "#c2bca8", faint: "#8a88a0", accent: "#b7791f", accent2: "#f4c542", bubbleMe: "#6b4e12", bubble: "#141a33", menu: "#060814", wall: "#070a17" },
   },
   pentagon: {
     name: "Pentagon Black-Red",
@@ -385,7 +386,7 @@ export const THEME_GROUPS: { id: string; label: string; themes: string[] }[] = [
   {
     id: "seasonal",
     label: "Seasonal",
-    themes: ["christmas"],
+    themes: ["newyear"],
   },
   {
     id: "core",
@@ -721,7 +722,7 @@ export function paint(
   root.classList.toggle("a11y-solid", !!a.reduceTransparency);
   root.classList.toggle("compact", !!a.compact);
   root.setAttribute("data-theme", a.theme);
-  root.classList.toggle("christmas-theme", a.theme === "christmas");
+  root.classList.toggle("newyear-theme", a.theme === "newyear");
   // animated CSS wallpaper class
   var prevAnim = root.getAttribute("data-bg-anim");
   if (prevAnim) root.classList.remove("bg-anim-" + prevAnim);

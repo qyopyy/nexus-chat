@@ -2,15 +2,16 @@
 
 import { create } from "zustand";
 import { APPEARANCE_KEY, BG_ANIMS, DEFAULT_APPEARANCE, FONTS, THEMES, paint, type Appearance } from "@/lib/theme";
-import { WINTER_SEASON, resolveAppearance, themeChoicePatch } from "@/lib/winter";
+import { resolveAppearance, themeChoicePatch } from "@/lib/winter";
+import { NEWYEAR_SEASON } from "@/lib/newYear";
 
 function load(): Appearance {
   if (typeof window === "undefined") return resolveAppearance(null);
   try {
     const raw = localStorage.getItem(APPEARANCE_KEY);
-    // Seasonal default: Winter Christmas shows until the user explicitly
-    // picks a theme in Settings (see resolveAppearance). The stored
-    // appearance is left untouched until then.
+    // Seasonal default: the New Year theme shows through the season to whoever
+    // had the festive look (see resolveAppearance). The stored appearance is
+    // left untouched by it.
     return resolveAppearance(raw ? JSON.parse(raw) : null);
   } catch {
     return resolveAppearance(null);
@@ -35,7 +36,7 @@ export function setAppearance(patch: Partial<Appearance>, opts?: { fromSync?: bo
   // resolved state is not this user picking a theme here.
   const full =
     !opts?.fromSync && stamped.theme !== undefined && stamped.themeChoiceSeason === undefined
-      ? { ...themeChoicePatch(stamped.theme, useAppearance.getState()), ...stamped, themeChoiceSeason: WINTER_SEASON }
+      ? { ...themeChoicePatch(stamped.theme, useAppearance.getState()), ...stamped, themeChoiceSeason: NEWYEAR_SEASON }
       : stamped;
   useAppearance.setState(full);
   const next = useAppearance.getState();
@@ -51,7 +52,7 @@ export function resetAppearance() {
   // Reset goes back to the plain default — and stays there (season stamped).
   setAppearance({
     ...DEFAULT_APPEARANCE,
-    themeChoiceSeason: WINTER_SEASON,
+    themeChoiceSeason: NEWYEAR_SEASON,
     snowFxChoice: "off",
     christmasLightsChoice: false,
   });

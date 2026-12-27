@@ -212,7 +212,7 @@ export const MOODS: Mood[] = [
   { id: "focused", emoji: "🎯", label: "Focused", color: "#38bdf8" },
   { id: "studio", emoji: "🎧", label: "In the studio", color: "#f472b6" },
   { id: "sleepy", emoji: "😴", label: "Sleepy", color: "#94a3b8" },
-  { id: "festive", emoji: "🎄", label: "Festive", color: "#4ade80" },
+  { id: "festive", emoji: "🎆", label: "Festive", color: "#4ade80" },
   { id: "grinding", emoji: "💪", label: "Grinding", color: "#fb923c" },
   { id: "chill", emoji: "😌", label: "Chill", color: "#2dd4bf" },
   { id: "hype", emoji: "🔥", label: "Hype", color: "#f87171" },

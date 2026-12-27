@@ -1378,32 +1378,26 @@ html.car-mode [class*="group-hover:opacity-100"] {
 html.car-mode .wump-look header p { display: none; }
 html.car-mode .wump-search .car-chip { min-height: 48px; padding-inline: 14px; font-size: 16px; }
 
-/* ── Winter Christmas ─────────────────────────────────────────────── */
-.christmas-garland { height: 14px; }
-.christmas-bulb {
-  width: 7px; height: 10px; border-radius: 50% 50% 55% 55%;
-  animation: christmasTwinkle 1.9s ease-in-out infinite alternate;
-}
-@keyframes christmasTwinkle {
-  from { opacity: .45; filter: brightness(.8); }
-  to { opacity: 1; filter: brightness(1.35); }
-}
-html.christmas-theme body {
+/* ── New Year (took the place of Winter Christmas, 1.107.0) ─────── */
+html.newyear-theme body {
   background:
-    radial-gradient(ellipse 90% 55% at 50% -12%, rgba(230,57,70,.16), transparent 58%),
-    radial-gradient(circle at 8% 90%, rgba(244,197,66,.08), transparent 42%),
-    radial-gradient(circle at 94% 78%, rgba(42,157,90,.12), transparent 44%),
+    radial-gradient(ellipse 90% 55% at 50% -12%, rgba(244,197,66,.15), transparent 58%),
+    radial-gradient(circle at 8% 90%, rgba(99,102,241,.12), transparent 42%),
+    radial-gradient(circle at 94% 78%, rgba(183,121,31,.12), transparent 44%),
     var(--color-chat);
 }
-html.christmas-theme aside, html.christmas-theme nav[aria-label="Servers"] {
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.14), inset 0 -18px 28px -22px rgba(255,255,255,.35);
+html.newyear-theme aside, html.newyear-theme nav[aria-label="Servers"] {
+  box-shadow: inset 0 1px 0 rgba(244,197,66,.16);
 }
+/* the last ten seconds of the year, and the greeting: each number lands, then settles */
+@keyframes newyearPop { from { opacity: 0; transform: scale(1.35); } to { opacity: 1; transform: scale(1); } }
+.newyear-pop { animation: newyearPop 420ms cubic-bezier(.2,.8,.2,1) both; }
 @media (prefers-reduced-motion: reduce) {
-  .christmas-bulb { animation: none; }
+  .newyear-pop { animation: none; }
 }
-html.reduce-motion .christmas-bulb { animation: none; }
+html.reduce-motion .newyear-pop { animation: none; }
 
-/* ---- Christmas / extra avatar decorations ---- */
+/* ---- Seasonal / extra avatar decorations ---- */
 .deco-wreath::before { background: conic-gradient(#14532d, #2a9d5a, #14532d, #e63946, #14532d, #2a9d5a, #14532d); animation: deco-spin 6s linear infinite; }
 .deco-wreath::after, .deco-santa::after, .deco-candy::after {
   inset: auto; z-index: 2; line-height: 1; pointer-events: none;
@@ -1503,7 +1497,7 @@ html.reduce-motion .christmas-bulb { animation: none; }
 }
 html.reduce-motion .namefx, html.reduce-motion .namefx-letter, html.reduce-motion .deco::before, html.reduce-motion .deco::after { animation: none !important; }
 /* Data Saver pauses the Pentagon / Obsidian background glow (the
-   data-saver attribute is mirrored onto <html> by ChristmasFx). */
+   data-saver attribute is mirrored onto <html> by NewYearFx). */
 html[data-saver="on"].bg-anim-pentagon body::before,
 html[data-saver="on"].bg-anim-obsidian body::before { animation-play-state: paused !important; }
 

@@ -6,7 +6,7 @@ import ScaleBoot from "@/components/ScaleBoot";
 import ScrollBoot from "@/components/ScrollBoot";
 import PerfBoot from "@/components/PerfBoot";
 import TvHint from "@/components/TvHint";
-import ChristmasFx from "@/components/ChristmasFx";
+import NewYearFx from "@/components/NewYearFx";
 import AppearanceSync from "@/components/AppearanceSync";
 import SoundBoot from "@/components/SoundBoot";
 import CarBoot from "@/components/car/CarBoot";
@@ -119,7 +119,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         {children}
-        <ChristmasFx />
+        <NewYearFx />
         <AppearanceSync />
         <SoundBoot />
         <ScaleBoot />
