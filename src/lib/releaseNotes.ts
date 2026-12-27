@@ -19,63 +19,35 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.106.0",
+  version: "1.107.0",
   items: [
     {
-      title: "First steps: a tour that takes you there 🧭",
-      body: "New to Nexus? Home now opens with First steps — a progress ring and one clear next step at a time: set an avatar, join a server, say hi, add a friend. Each step's button takes you straight to the place it happens. The first-week checklist still tracks everything behind it.",
+      title: "Skypost: a new game on the sky boardwalk 📮",
+      body: "Meet Pip, a puffin courier with mail for every island. Skypost is an original three-lane runner in 3D: swipe sideways to change lanes, up to hop parcels, barrels and gaps, down to belly-slide under sign beams. Play it at nexusproject.cc/skypost/app, with no account needed. On iPhone, add it to your Home Screen and it opens full screen.",
     },
     {
-      title: "GRINCH is in the spotlight 🎄",
-      body: "The Christmas drop from kicsiden, Martin & mxteen is featured on Home and at the top of search while it's fresh: play it on Spotify, or jump to its synced lyrics in Genius search. Dismiss it and it's gone for this release.",
+      title: "999 Studio: six themes 🎨",
+      body: "Look and motion gives the studio six themes: Galaxy, Midnight, Aurora, Ember, Orchid and Graphite. The surfaces, the main colour and the sky behind them change together, and your theme is in place before the studio appears. Find it under the palette button on your projects, or in the studio menu.",
     },
     {
-      title: "TestFlight invites with a QR code 📱",
-      body: "Apps → Invite testers now shows a QR code for each TestFlight invite — point a phone camera at it to join — plus copy-ready bio text with the link, ready to paste anywhere.",
+      title: "999 Studio: tabs that slide, and you pick how ✨",
+      body: "Open a tab and its panel slides in from the side you are moving towards, while a line under the tabs travels to the open one. Sheets come up from the bottom and leave the way they came. Prefer something else? Choose Slide, Rise, Fade, Zoom, Spring or Off, each with a preview.",
     },
     {
-      title: "Undo send ⏪",
-      body: "Text messages now wait 5 seconds before they really send, with an Undo button counting down above the composer. Tap it and the text is back in the box. Change the wait — or turn it off — in Settings → Chat. Attachments, effects and commands still send immediately.",
+      title: "Skypost: gates, power-ups, missions and upgrades ⭐",
+      body: "A mailbox gate every 250 m raises your multiplier. Magnet pulls stars in from every lane, Bubble takes one knock, Double counts every star twice, and Kite lifts Pip over everything along a ribbon of stars. Finish a set of three missions to rank up, which starts every run at a higher multiplier, and spend stars to make power-ups last longer.",
     },
     {
-      title: "999 Studio: arrange with sections 🧱",
-      body: "A Sections lane under the timeline ruler: mark Intro, Verse, Hook and more, rename them, drag their edges by typing bar numbers, and loop a whole section in one tap. Sections are saved with the project.",
+      title: "Skypost: three skies and its own tune 🌌",
+      body: "The run goes from Morning Isles to Amber Cliffs to Aurora Night, with lamps that light as it gets dark. The music is Skypost's own: it picks up speed with Pip and turns minor at night. Music and sound each have a switch on the title screen.",
     },
     {
-      title: "999 Studio: chop a sample to pads 🔪",
-      body: "The new Chop tab slices any audio file into 8 equal pads. Preview each slice, tune it up or down in semitones, then add the chops to your project as a track you can move, trim and mix like any take.",
+      title: "999 Studio: three animation speeds 🎚️",
+      body: "Calm, Normal or Quick sets how long every animation in the studio takes. If your device is set to reduce motion, the studio holds still whatever you pick.",
     },
     {
-      title: "999 Studio: 808 glide 🎚️",
-      body: "The instrument knobs gain Glide: notes that touch slide into each other instead of re-triggering — the classic 808 slide. Off by default; turn the knob and adjacent notes melt together, in playback and in exports.",
-    },
-    {
-      title: "999 Studio: history & share 📜",
-      body: "Every project keeps its last 10 saves on this device: open a project's menu → History to restore an earlier version (restoring keeps the version you left, too). The same menu can share the project as a file through the share sheet — recordings stay on the device, and the menu says so.",
-    },
-    {
-      title: "Genius: countdown cards & karaoke clips 🎤",
-      body: "A release countdown on a Genius page now has a Share card button — a story-size image with the title, artist and the ticking countdown. And while a song with synced lyrics plays, the new clip button records a 15-second vertical karaoke clip of the current lines, ready to post.",
-    },
-    {
-      title: "Voice-note effects 🪄",
-      body: "Before you send a voice note, tap the wand: Natural, Deep, Chipmunk, Robot or Echo. The effect is rendered into the note itself, so it sounds the same for everyone — the picker says that's permanent before you send.",
-    },
-    {
-      title: "Chat folders show what's unread 🔢",
-      body: "Folder chips on mobile and folder tabs on desktop now carry unread counts, so a quiet folder stays quiet and a busy one shows it. Muted chats don't count.",
-    },
-    {
-      title: "A welcome for the server-less 🏠",
-      body: "If you haven't joined any server yet, Home explains what servers are and offers the two ways in: browse the ones that exist, or create your own. No fake official server — just the real doors.",
-    },
-    {
-      title: "Safer demo, kinder crashes, honest network 🛡️",
-      body: "The public demo account no longer sees any staff surfaces. If the app ever crashes, the new full-screen boundary offers Reload and a Copy diagnostics button (no messages or secrets in it). And on a slow connection a small pill tells you what's happening — messages queue and send on their own when it improves. Empty screens across Chats, Drive, Games and Genius got proper designed states, too.",
-    },
-    {
-      title: "One kind ask about notifications 🔔",
-      body: "The first time notifications come up, Nexus now explains what they're for before the system prompt appears — the real prompt only fires when you tap Turn on. Miss it and the quiet card in Chats remains as a second chance.",
+      title: "Skypost plays fair 🎯",
+      body: "Every stretch of the course can be passed, and the game is checked for it by a script that runs kilometres of it. A jump pressed a moment early still happens on landing, a jump a moment after an edge still takes off, and the kite never sets Pip down into a gap.",
     },
   ],
 };
