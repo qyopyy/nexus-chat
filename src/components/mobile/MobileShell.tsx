@@ -60,7 +60,7 @@ export default function MobileShell() {
       <NewYearCountdownPill variant="inline" />
       <div className="relative min-h-0 flex-1">
         {/* tab content stays mounted so scroll position survives opening a chat */}
-        <div className={cn("absolute inset-0 transition-transform duration-300", inChat && !dx && "-translate-x-[22%]")} style={dx ? { transform: `translateX(${-22 + (dx / window.innerWidth) * 22}%)` } : undefined} aria-hidden={inChat}>
+        <div data-flow-tab className={cn("absolute inset-0 transition-transform duration-300", inChat && !dx && "-translate-x-[22%]")} style={dx ? { transform: `translateX(${-22 + (dx / window.innerWidth) * 22}%)` } : undefined} aria-hidden={inChat}>
           <ErrorBoundary label="This tab" resetKey={`${tab}:${hub ?? ""}`}>
           {hub === "updates" ? (
             <UpdatesHub mobile />

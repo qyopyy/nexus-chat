@@ -3,18 +3,23 @@
 import { useApp, openProfileCard } from "@/store/app";
 import { videosGo } from "@/store/studio";
 import { fmtDuration, fmtViews, isHD, qualityLabel, timeAgo } from "@/lib/videos";
+import { Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Avatar from "@/components/ui/Avatar";
 import NameTag from "@/components/ui/NameTag";
 import type { Video } from "@/lib/types";
 
-export function Thumb({ v, className, rounded = "rounded-xl" }: { v: Video; className?: string; rounded?: string }) {
+export function Thumb({ v, className, rounded = "rounded-2xl" }: { v: Video; className?: string; rounded?: string }) {
   return (
-    <div className={cn("relative aspect-video w-full overflow-hidden bg-black/40", rounded, className)}>
+    <div className={cn("relative aspect-video w-full overflow-hidden bg-black/40 ring-1 ring-white/10", rounded, className)}>
       {v.thumb_url ? (
         <img src={v.thumb_url} alt="" loading="lazy" className="size-full object-cover transition duration-300 group-hover:scale-[1.03]" />
       ) : (
-        <div className="grid size-full place-items-center bg-gradient-to-br from-accent/30 to-black text-3xl">▶</div>
+        <div className="nx-blank">
+          <span>
+            <Play className="size-5 translate-x-px" fill="currentColor" />
+          </span>
+        </div>
       )}
       {v.duration ? <span className="absolute right-1.5 bottom-1.5 rounded-md bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold text-white tabular-nums">{fmtDuration(v.duration)}</span> : null}
       {isHD(v) && (

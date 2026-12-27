@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bell, Bookmark, Clapperboard, Compass, Feather, Heart, House, Loader2, Megaphone, Play, Plus, RotateCw, Search, Shield, Sparkles, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowUp, Bell, Bookmark, Clapperboard, Compass, Feather, Heart, House, Loader2, Megaphone, Play, Plus, RotateCw, Search, Shield, Sparkles, UserRound } from "lucide-react";
 import { useApp } from "@/store/app";
 import { myRank } from "@/lib/admin";
 import { cn } from "@/lib/utils";
@@ -38,6 +38,7 @@ import {
 import { openPulse } from "@/lib/pulse";
 import Avatar from "@/components/ui/Avatar";
 import PostCard from "./PostCard";
+import { FEED_KINDS, ofKind, type FeedKind } from "@/lib/feedKinds";
 import Shorts from "./Shorts";
 import Profile from "./Profile";
 import Create from "./Create";
@@ -60,6 +61,8 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
   const staff = myRank() >= 2;
   const r = stack[stack.length - 1];
   const scroller = useRef<HTMLDivElement>(null);
+  /** far enough down the feed for a way back to the top to be worth showing (1.108.0) */
+  const [far, setFar] = useState(false);
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 });
@@ -113,7 +116,7 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
   ];
 
   return (
-    <div data-gram-theme="og" className={cn("gram-scope relative flex h-full min-h-0 flex-col bg-[#150a24] text-[#f3efff]", trio.contrast && "gram-contrast", trio.reduceMotion && "gram-calm")} style={trio.bigText ? { zoom: 1.12 } : undefined}>
+    <div data-gram-theme="og" className={cn("gram-scope nx-hub nx-gram relative flex h-full min-h-0 flex-col text-[#f3efff]", trio.contrast && "gram-contrast", trio.reduceMotion && "gram-calm")} style={trio.bigText ? { zoom: 1.12 } : undefined}>
       {(trio.contrast || trio.reduceMotion) && (
         <style>{`
           .gram-contrast [class*="text-[#a794c9]"] { color: #d9ccff !important; }
@@ -121,7 +124,7 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
           .gram-calm *, .gram-calm *::before, .gram-calm *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
         `}</style>
       )}
-      <header className={cn("z-20 shrink-0 border-b border-[#37215c] bg-[#150a24]", mobile ? "pt-safe" : "")}>
+      <header className={cn("nx-bar !z-20 shrink-0", mobile ? "pt-safe" : "")}>
         <div className={cn("flex items-center gap-1.5", mobile ? "min-h-12 px-2.5 py-1.5" : "h-14 px-3")}>
           {stack.length > 1 ? (
             <button onClick={gramBack} className="tap-target grid place-items-center rounded-full hover:bg-[#1e0f33]" aria-label="Back">
@@ -129,8 +132,8 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
             </button>
           ) : null}
           <button onClick={() => gramHome()} className="flex min-w-0 items-center gap-2">
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#1da1f2] text-sm font-black text-white">N</span>
-            <span className={cn("truncate text-[16px] font-bold tracking-tight", mobile && "max-[380px]:hidden")}>NexusGram</span>
+            <span className="nx-mark text-sm">N</span>
+            <span className={cn("nx-title truncate text-[17px]", mobile && "max-[380px]:hidden")}>NexusGram</span>
           </button>
           {!mobile && (
             <nav className="ml-2 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
@@ -169,7 +172,7 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
                 onClick={n.go}
                 className={cn(
                   "flex min-h-11 min-w-[3.1rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[10px] font-semibold leading-none tracking-wide",
-                  n.on ? "bg-[#25123f] text-[#f3efff]" : "text-[#a794c9] active:bg-[#1e0f33]",
+                  n.on ? "nx-navon" : "text-[#a794c9] active:bg-[#1e0f33]",
                 )}
                 aria-label={t(n.label)}
                 title={t(n.label)}
@@ -195,7 +198,17 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
               </span>
             </div>
           )}
-          <div ref={scroller} onTouchStart={onPullStart} onTouchMove={onPullMove} onTouchEnd={onPullEnd} className="h-full overflow-y-auto overscroll-contain">
+          <div
+            ref={scroller}
+            onTouchStart={onPullStart}
+            onTouchMove={onPullMove}
+            onTouchEnd={onPullEnd}
+            onScroll={(e) => {
+              const f = e.currentTarget.scrollTop > 900;
+              setFar((was) => (was === f ? was : f));
+            }}
+            className="h-full overflow-y-auto overscroll-contain"
+          >
             <div className="mx-auto w-full max-w-[640px] pb-6">
               {r.view === "home" && <Home mobile={mobile} />}
               {r.view === "explore" && <Explore tag={r.tag} mood={r.mood} genre={r.genre} />}
@@ -222,10 +235,22 @@ export default function NexusGram({ mobile }: { mobile?: boolean }) {
         </div>
       )}
 
+      {far && r.view !== "shorts" && (
+        <button
+          type="button"
+          onClick={() => scroller.current?.scrollTo({ top: 0, behavior: "smooth" })}
+          className={cn("nx-press absolute right-5 z-30 grid size-11 place-items-center rounded-full border border-white/15 bg-[#1e0f33]/90 text-[#f3efff] shadow-lg backdrop-blur", mobile ? "bottom-[5.5rem]" : "bottom-5")}
+          aria-label={t("Back to the top")}
+          title={t("Back to the top")}
+          data-feed-top
+        >
+          <ArrowUp className="size-5" />
+        </button>
+      )}
       {mobile && r.view !== "shorts" && (
         <button
           onClick={() => useGram.setState({ create: "post", remixOf: null })}
-          className="absolute right-4 bottom-4 z-30 grid size-14 place-items-center rounded-full bg-[#1d9bf0] text-white shadow-lg shadow-[#1d9bf0]/30 transition hover:bg-[#1a8cd8] active:scale-95"
+          className="nx-fab absolute right-4 bottom-4 z-30 grid size-14 place-items-center rounded-full"
           aria-label={t("Create")}
           title={t("Create")}
         >
@@ -308,7 +333,9 @@ function Home({ mobile }: { mobile?: boolean }) {
   const trained = rawRows && scope === "discover" ? applyFeedTraining(rawRows, training) : rawRows;
   // Trio: muted words never reach the feed; followed hashtags float up.
   const cleaned = trained ? applyMutedWords(trained, mutedWords) : trained;
-  const rows = cleaned && scope === "discover" ? boostFollowedTags(cleaned, followedTags) : cleaned;
+  const allRows = cleaned && scope === "discover" ? boostFollowedTags(cleaned, followedTags) : cleaned;
+  const [kind, setKind] = useState<FeedKind>("all");
+  const rows = allRows ? ofKind(allRows, kind) : allRows;
   // Pull-to-refresh from the Gram shell (mobile gesture) reloads this feed.
   useEffect(() => {
     const h = () => reload();
@@ -329,7 +356,7 @@ function Home({ mobile }: { mobile?: boolean }) {
         ).map(([k, l]) => (
           <button key={k} onClick={() => setScope(k)} className="relative flex-1 py-3.5 text-[15px] transition hover:bg-[#1e0f33]" aria-pressed={scope === k}>
             <span className={scope === k ? "font-bold text-[#f3efff]" : "font-medium text-[#a794c9]"}>{t(l)}</span>
-            {scope === k && <span className="absolute inset-x-0 bottom-0 mx-auto h-1 w-14 rounded-full bg-[#1d9bf0]" />}
+            {scope === k && <span className="nx-underline absolute inset-x-0 bottom-0 mx-auto h-[3px] w-14 rounded-full" />}
           </button>
         ))}
         {!mobile && (
@@ -341,6 +368,14 @@ function Home({ mobile }: { mobile?: boolean }) {
       <QuietBanner />
       <StoryTray />
       <GramSuggest />
+      {/* the feed narrowed to one kind of post (1.108.0) */}
+      <div className="no-scrollbar flex gap-2 overflow-x-auto px-3 pt-1 pb-2.5" role="group" aria-label={t("Show")} data-feed-kinds>
+        {FEED_KINDS.map((k) => (
+          <button key={k.id} type="button" className={cn("nx-chip", kind === k.id && "is-on")} aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
+            {t(k.label)}
+          </button>
+        ))}
+      </div>
       {error && !rows?.length ? (
         <div className="px-6 py-16 text-center">
           <p className="font-bold">{t("Couldn't load the feed")}</p>
@@ -361,6 +396,14 @@ function Home({ mobile }: { mobile?: boolean }) {
               </div>
             </div>
           ))}
+        </div>
+      ) : rows.length === 0 && kind !== "all" && (allRows?.length ?? 0) > 0 ? (
+        <div className="px-6 py-12 text-center" data-feed-none>
+          <p className="text-sm text-[#a794c9]">{t("None of what has loaded so far is that kind of post.")}</p>
+          <button type="button" onClick={() => setKind("all")} className="nx-chip mt-3">
+            {t("Show everything")}
+          </button>
+          {!done && <Sentinel onHit={more} />}
         </div>
       ) : rows.length === 0 ? (
         <Empty following={scope === "following"} />

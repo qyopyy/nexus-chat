@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Camera, Download, Gauge, Link2, PictureInPicture2, Repeat, VolumeX } from "lucide-react";
 import { preparePlayback } from "@/lib/mediaAudio";
 import { toast } from "@/store/app";
+import { saveProgress } from "@/lib/videoLists";
 import { canDownloadVideos, downloadVideo, playbackUrl, qualityLabel, recordView, videoLink } from "@/lib/videos";
 import { cn } from "@/lib/utils";
 import type { Video } from "@/lib/types";
@@ -19,6 +20,8 @@ export default function Player({ v, start, className, tools }: { v: Video; start
   const [silent, setSilent] = useState(false); // autoplay was only allowed muted → show "tap for sound"
   const counted = useRef(false);
   const watched = useRef(0);
+  /** where the place in the video was last written down */
+  const placed = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -164,6 +167,10 @@ export default function Player({ v, start, className, tools }: { v: Video; start
           onTimeUpdate={(e) => {
             const el = e.currentTarget;
             watched.current = Math.max(watched.current, el.currentTime);
+            if (Math.abs(el.currentTime - placed.current) >= 5) {
+              placed.current = el.currentTime;
+              saveProgress(v.slug ?? v.id, el.currentTime, el.duration);
+            }
             const need = Math.min(5, (el.duration || 10) * 0.3);
             if (!counted.current && el.currentTime >= need) {
               counted.current = true;

@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/store";
 import { VerifiedCheck } from "@/components/ui/NameTag";
 import ArtistView, { ReleaseGrid } from "./ArtistView";
-import ToolView, { ToolsGrid } from "./Tools";
+import ToolView, { ToolShelf } from "./Tools";
 import Lookup from "./Lookup";
 import Library from "./Library";
 import { PostCard } from "./Posts";
@@ -27,18 +27,18 @@ export default function MusicHub({ mobile }: { mobile?: boolean }) {
   const route = stack[stack.length - 1];
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#0b0e14]">
-      <header className={cn("flex shrink-0 items-center gap-2 border-b border-white/10 px-3", mobile ? "min-h-12 pt-safe-3 pb-2" : "h-14")}>
+    <div className="nx-hub nx-music flex h-full min-h-0 flex-col">
+      <header className={cn("nx-bar flex shrink-0 items-center gap-2 px-3", mobile ? "min-h-12 pt-safe-3 pb-2" : "h-14")}>
         {stack.length > 1 ? (
           <button onClick={musicBack} className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-white/5 active:scale-90" aria-label="Back">
             <ArrowLeft className="size-5" />
           </button>
         ) : (
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/5 text-white">
-            <Headphones className="size-4" />
+          <span className="nx-mark">
+            <Headphones className="size-[18px]" />
           </span>
         )}
-        <button onClick={musicHome} className={cn("min-w-0 truncate font-semibold tracking-tight", mobile ? "text-lg" : "text-base")}>
+        <button onClick={musicHome} className={cn("nx-title min-w-0 truncate", mobile ? "text-xl" : "text-lg")}>
           {t("Music")}
         </button>
         <div className="ml-auto flex min-w-0 items-center gap-1.5">
@@ -116,8 +116,8 @@ function Home() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-3 pt-3 pb-12 sm:px-5">
       {/* search */}
-      <div className="sticky top-0 z-10 -mx-3 bg-chat/90 px-3 pt-1 pb-2 backdrop-blur sm:-mx-5 sm:px-5">
-        <label className="flex h-11 items-center gap-2 rounded-xl bg-side px-3">
+      <div className="nx-sticky sticky top-0 z-10 -mx-3 px-3 pt-1 pb-2 sm:-mx-5 sm:px-5">
+        <label className="nx-field">
           <Search className="size-4 text-sub" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search artists on Spotify")} className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-sub" />
           {q && (
@@ -156,53 +156,45 @@ function Home() {
             </div>
           )}
 
-          <a
-            href="/originals?tab=listen"
-            className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[.04] p-4 text-left text-white hover:bg-white/[.07]"
-          >
-            <span className="grid size-11 place-items-center rounded-lg border border-white/10 bg-white/5">
-              <Headphones className="size-5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[10px] font-semibold tracking-[0.18em] text-white/45 uppercase">Spotify</span>
-              <span className="block text-base font-semibold">Nexus Listen</span>
-              <span className="block text-sm text-white/55">{t("Search, playlists, and playback on this phone or in the browser. Copyright lines included.")}</span>
-            </span>
-          </a>
-
-          <button
-            onClick={() => void openRadio()}
-            className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[.04] p-4 text-left text-white hover:bg-white/[.07]"
-          >
-            <span className="grid size-11 place-items-center rounded-lg border border-white/10 bg-white/5">
-              <Radio className="size-5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[10px] font-semibold tracking-[0.18em] text-white/45 uppercase">Live</span>
-              <span className="block text-base font-semibold">Nexus Radio</span>
-              <span className="block text-sm text-white/55">{t("Add any song — everyone listens together and can jam live")}</span>
-            </span>
-          </button>
-
-          <button
-            onClick={() => openUntitled()}
-            className="flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[.04] p-4 text-left text-white hover:bg-white/[.07]"
-          >
-            <span className="grid size-11 place-items-center rounded-lg border border-white/10 bg-white/5">
-              <Scissors className="size-5" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[10px] font-semibold tracking-[0.18em] text-white/45 uppercase">Studio</span>
-              <span className="block text-base font-semibold">Cutroom</span>
-              <span className="block text-sm text-white/55">{t("Versioned cuts, share links, profiles and follows — pin a track to Link")}</span>
-            </span>
-          </button>
+          {/* where Music leads: a row to swipe through on a phone */}
+          <div className="nx-dests">
+            <a href="/originals?tab=listen" className="nx-dest nx-glass nx-press" style={{ "--c": "#1fdf7a" } as React.CSSProperties}>
+              <span className="nx-lens">
+                <Headphones className="size-5" />
+              </span>
+              <span>
+                <small>Spotify</small>
+                <b>Nexus Listen</b>
+              </span>
+              <p>{t("Search, playlists, and playback on this phone or in the browser. Copyright lines included.")}</p>
+            </a>
+            <button onClick={() => void openRadio()} className="nx-dest nx-glass nx-press" style={{ "--c": "#ff7a59" } as React.CSSProperties}>
+              <span className="nx-lens">
+                <Radio className="size-5" />
+              </span>
+              <span>
+                <small>Live</small>
+                <b>Nexus Radio</b>
+              </span>
+              <p>{t("Add any song — everyone listens together and can jam live")}</p>
+            </button>
+            <button onClick={() => openUntitled()} className="nx-dest nx-glass nx-press" style={{ "--c": "#8f7bff" } as React.CSSProperties}>
+              <span className="nx-lens">
+                <Scissors className="size-5" />
+              </span>
+              <span>
+                <small>Studio</small>
+                <b>Cutroom</b>
+              </span>
+              <p>{t("Versioned cuts, share links, profiles and follows — pin a track to Link")}</p>
+            </button>
+          </div>
 
           <PinToLinkPanel />
 
           <section>
-            <h2 className="mb-2 text-lg font-bold">{t("Music tools")}</h2>
-            <ToolsGrid />
+            <h2 className="nx-h mb-2.5">{t("Music tools")}</h2>
+            <ToolShelf />
           </section>
 
           {/* tools */}
@@ -215,7 +207,7 @@ function Home() {
           {/* showcase */}
           {showcase.length > 0 && (
             <section>
-              <h2 className="mb-2.5 text-xl font-black">{t("Artist showcase")}</h2>
+              <h2 className="nx-h mb-2.5">{t("Artist showcase")}</h2>
               <div className="no-scrollbar -mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 sm:-mx-5 sm:px-5">
                 {showcase.map((p) => {
                   const info = p.spotify_id ? spInfo[p.spotify_id] : undefined;
@@ -224,7 +216,7 @@ function Home() {
                     <button
                       key={p.id}
                       onClick={() => musicGo(p.spotify_id ? { view: "artist", id: p.spotify_id } : { view: "page", handle: p.handle })}
-                      className="group relative h-56 w-44 shrink-0 snap-start overflow-hidden rounded-2xl bg-side text-left shadow-lg sm:h-64 sm:w-52"
+                      className="nx-press group relative h-56 w-44 shrink-0 snap-start overflow-hidden rounded-[1.25rem] border border-white/10 bg-side text-left shadow-lg sm:h-64 sm:w-52"
                     >
                       {img && <img src={img} alt="" className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-105" />}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
@@ -248,7 +240,7 @@ function Home() {
           {/* watchlist releases */}
           <section>
             <div className="mb-2.5 flex items-center gap-2">
-              <h2 className="text-xl font-black">{t("New from your watchlist")}</h2>
+              <h2 className="nx-h">{t("New from your watchlist")}</h2>
               <BellRing className="size-4 text-sub" />
             </div>
             {watch.length > 0 && (
@@ -262,7 +254,7 @@ function Home() {
               </div>
             )}
             {watch.length === 0 ? (
-              <p className="rounded-2xl bg-side p-5 text-sm text-sub">{t("Search an artist and tap Watch releases — their new drops land here.")}</p>
+              <p className="nx-empty">{t("Search an artist and tap Watch releases — their new drops land here.")}</p>
             ) : releases === null ? (
               <p className="text-sm text-sub">{t("Loading releases…")}</p>
             ) : releases.length ? (
@@ -275,7 +267,7 @@ function Home() {
           {/* posts */}
           {posts.length > 0 && (
             <section>
-              <h2 className="mb-2.5 text-xl font-black">{t("Latest from artists")}</h2>
+              <h2 className="nx-h mb-2.5">{t("Latest from artists")}</h2>
               <div className="space-y-3">
                 {posts.map((p) => (
                   <PostCard key={p.id} post={p} page={pageById[p.page_id]} onRemoved={() => setPosts((l) => l.filter((x) => x.id !== p.id))} />
@@ -286,7 +278,7 @@ function Home() {
 
           {fresh.length > 0 && (
             <section>
-              <h2 className="mb-2.5 text-xl font-black">{t("Fresh on Spotify")}</h2>
+              <h2 className="nx-h mb-2.5">{t("Fresh on Spotify")}</h2>
               <ReleaseGrid items={fresh.slice(0, 12)} />
             </section>
           )}
@@ -299,8 +291,8 @@ function Home() {
 function Tool({ icon, label, onClick, color }: { icon: React.ReactNode; label: string; onClick: () => void; color: string }) {
   const t = useT();
   return (
-    <button onClick={onClick} className="flex shrink-0 items-center gap-2.5 rounded-2xl bg-side py-2.5 pr-4 pl-2.5 text-sm font-semibold hover:bg-hover active:scale-[.98]">
-      <span className="grid size-9 place-items-center rounded-xl text-white" style={{ background: color }}>
+    <button onClick={onClick} className="nx-glass nx-press flex shrink-0 items-center gap-2.5 rounded-2xl py-2 pr-4 pl-2 text-sm font-semibold">
+      <span className="nx-lens is-sm" style={{ "--c": color } as React.CSSProperties}>
         {icon}
       </span>
       {t(label)}
