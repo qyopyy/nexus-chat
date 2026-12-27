@@ -43,6 +43,8 @@ export interface ShareView {
   state: CollabState;
   /** who else has the song open right now */
   peers: Peer[];
+  /** how many collaborators the song has, as the last heartbeat counted them (0 until a live session has answered) */
+  members: number;
   /** Owner: put the song in the cloud and start working live. False when the cloud can't be reached or sharing isn't switched on. */
   goLive: () => Promise<boolean>;
   /** Collaborator: step out of the song for good. */

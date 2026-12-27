@@ -1,0 +1,24 @@
+# Read by Supabase's GitHub integration on every push, and by the Supabase CLI for local work.
+#
+# Why this file exists (1.105.0). The integration runs on every push to main and tries to bring the
+# database in line with supabase/migrations. This project's migrations are applied by hand (SQL
+# editor, dashboard, MCP), under the time they were applied, so the database's migration history and
+# the files here do not match: versions recorded in the database have no file here, and files here
+# have no record there. The integration's migrate step fails on the first kind ("Remote migration
+# versions not found in local migrations directory"), which put a red X on every commit to main from
+# 25 December 2026. Had it got past that, it would have run every unrecorded file against production
+# a second time.
+#
+# So branching must not run migrations for this project. Nothing else is configured, and there is
+# deliberately no [remotes.*] entry: without one the integration leaves the production project's
+# API, Auth and Storage settings alone. Do not add one without meaning to manage those from here.
+#
+# To hand migrations back to the integration one day: first make the two sides agree (a file for
+# every recorded version, a record for every file that is already applied), then delete the
+# [db.migrations] block below.
+
+# a local name for the CLI; this is not the hosted project's reference
+project_id = "nexus-chat"
+
+[db.migrations]
+enabled = false

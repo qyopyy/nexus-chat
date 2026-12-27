@@ -17,10 +17,12 @@ import { merge3 } from "@/lib/dawCollab";
 import { createDemoProject } from "@/lib/dawLoops";
 import { type SharedPreset, readStudioLink } from "@/lib/dawPresets";
 import { deleteProject, loadPending, loadProjects, pruneClips, saveLastProjectId, savePending, saveProject, usingFallbackStorage } from "@/lib/dawStore";
-import { cloudExpected, cloudRemote, cloudStatus, getSynced, markSynced, serial, sharingStatus } from "@/lib/dawCloud";
-import { type SharedProject, fetchShared, isShared, joinProject, listShared, myName, presetByToken, removeMember } from "@/lib/dawShare";
+import { cloudExpected, cloudRemote, cloudStatus, codesStatus, getSynced, markSynced, serial, sharingStatus } from "@/lib/dawCloud";
+import { joinProblem } from "@/lib/dawJoinCode";
+import { type SharedProject, fetchShared, isShared, joinByCode, joinProject, listShared, myName, presetByToken, removeMember } from "@/lib/dawShare";
 import { type SyncDevice, copyName, pushDelete, pushOne, syncAll } from "@/lib/dawSync";
 import { DawEngine } from "@/lib/dawEngine";
+import { DawScope } from "./DawGalaxy";
 import DawProjects, { type CloudState, type HomeNotice } from "./DawProjects";
 import { LinkedPresetSheet, usePresets } from "./DawShare";
 import DawStudio, { type CollabLink } from "./DawStudio";
@@ -41,7 +43,7 @@ export default function DawAppRoot() {
   }, []);
 
   return (
-    <div className="daw-scope" data-daw-theme="999">
+    <DawScope>
       {session === undefined ? (
         <div className="dw-splash">
           <Logo />
@@ -52,9 +54,10 @@ export default function DawAppRoot() {
       ) : (
         <DawApp key={session.user.id} userId={session.user.id} userEmail={session.user.email ?? ""} onSignOut={() => void supabase.auth.signOut()} />
       )}
-    </div>
+    </DawScope>
   );
 }
+
 
 function Logo() {
   return (
@@ -264,6 +267,29 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
       }
     },
     [say, userId],
+  );
+
+  /**
+   * Someone's six-digit code, entered on the projects screen. Answers with what to tell the person when it did
+   * not get them in, or null when it did (their song is opening, or a note says whose it is).
+   */
+  const joinWithCode = useCallback(
+    async (code: string): Promise<string | null> => {
+      const codes = await codesStatus();
+      if (codes === "off") return "Join codes need a database update that hasn't been applied to this Nexus yet. Ask for the invite link instead.";
+      if (codes === "unreachable") return "No answer from Nexus. Check your connection and try again.";
+      const answer = await joinByCode(code);
+      if (answer.status !== "ok") return joinProblem(answer.status);
+      if (answer.ownerId === userId) {
+        say("That code is for your own song. It is in your projects below.");
+        return null;
+      }
+      const list = await listShared().catch(() => null);
+      if (list) setShared(list);
+      void openShared(list?.find((x) => x.ownerId === answer.ownerId && x.id === answer.projectId) ?? { ownerId: answer.ownerId, id: answer.projectId, name: "Shared song", updatedMs: 0, ownerName: "Someone" });
+      return null;
+    },
+    [openShared, say, userId],
   );
 
   // Links: /daw/app?join=… invites this account to a song, /daw/app?preset=… offers a preset.
@@ -521,6 +547,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
       onSyncNow={() => void runSync(true)}
       onOpen={openOwn}
       onOpenShared={(ref) => void openShared(ref)}
+      onJoinCode={joinWithCode}
       onCreate={create}
       onUpdate={persist}
       onDelete={remove}

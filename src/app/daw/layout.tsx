@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "999 Studio", statusBarStyle: "black-translucent" },
 };
 
-export const viewport: Viewport = { themeColor: "#0b0708" };
+export const viewport: Viewport = { themeColor: "#07040f" };
 
 export default function DawLayout({ children }: { children: ReactNode }) {
   return children;

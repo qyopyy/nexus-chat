@@ -7,15 +7,21 @@
 // your own. The rules are in dawCollab.ts and dawPresets.ts, the Supabase
 // calls in dawShare.ts; this file is the screens.
 //
+// 1.105.0: three ways onto a song, side by side in the share sheet: a
+// six-digit code to read out (it works for 15 minutes), your Nexus friends
+// one tap away, and the invite link. The person on the other end enters the
+// code in JoinCodeSheet, which the projects screen opens.
+//
 // 1.103.0: the browser opens in a sheet from the effect chain's preset bar
 // (DawFxChain.tsx). The library has a shelf of its own that ships with the
 // app, so it is never empty and is there without the cloud. Mine can bring a
 // preset in from another app by its list of effects (lib/dawImport.ts).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Copy, Download, Ellipsis, Link2, Plus, Save, Search, Trash2, UserPlus, Users, X } from "lucide-react";
+import { Check, Copy, Download, Ellipsis, KeyRound, Link2, Plus, Save, Search, Trash2, UserPlus, Users, X } from "lucide-react";
 import type { DawFx, DawTrack } from "@/lib/daw";
-import { sharingStatus } from "@/lib/dawCloud";
+import { codesStatus, sharingStatus } from "@/lib/dawCloud";
+import { type JoinCode, CODE_LENGTH, CODE_MINUTES, cleanCode, codeMessage, invitable, isCode, timeLeft } from "@/lib/dawJoinCode";
 import { CHAIN_TEXT_MAX, readChain } from "@/lib/dawImport";
 import {
   type PresetBook,
@@ -45,13 +51,16 @@ import {
   type PresetSharing,
   addMember,
   createInvite,
+  createJoinCode,
   findUsers,
   loadBook,
+  myFriends,
   presetLibrary,
   presetSharing,
   presetsSentToMe,
   removeMember,
   revokeInvites,
+  revokeJoinCode,
   saveBook,
   sendPreset,
   setPresetLink,
@@ -379,6 +388,164 @@ function PeoplePicker({ exclude, action, onPick, disabled }: { exclude: readonly
 
 const SHARING_OFF = "Sharing needs a database update that hasn’t been applied to this Nexus yet.";
 const SHARING_OFFLINE = "No answer from Nexus right now. Check your connection and try again.";
+const CODES_OFF = "Join codes need a database update that hasn’t been applied to this Nexus yet.";
+
+/** The time, kept current while something on screen counts down. */
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [active]);
+  return now;
+}
+
+/** The join code, large enough to read out across a room, with how long it still works. */
+function CodeCard({ code, songName, busy, onNew, onOff }: { code: JoinCode; songName: string; busy: boolean; onNew: () => void; onOff: () => void }) {
+  const now = useNow(true);
+  const left = timeLeft(code.expiresAt, now);
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+
+  if (left.over) {
+    return (
+      <>
+        <p className="dw-dim">That code has run out. A code works for {CODE_MINUTES} minutes.</p>
+        <button type="button" className="dw-btn" disabled={busy} onClick={onNew}>
+          <KeyRound size={15} /> Show a new code
+        </button>
+      </>
+    );
+  }
+  const copy = async () => {
+    const ok = await copyText(code.code);
+    setCopied(ok);
+    setFailed(!ok);
+    if (ok) window.setTimeout(() => setCopied(false), 1800);
+  };
+  const send = () => void navigator.share({ text: codeMessage(songName, code.code, `${window.location.origin}/daw/app`) }).catch(() => undefined);
+  return (
+    <>
+      <div className="dw-code" role="group" aria-label={`Join code: ${code.code.split("").join(" ")}`} data-code={code.code}>
+        <span className="dw-code-digits" aria-hidden="true">
+          <span>{code.code.slice(0, 3)}</span>
+          <span>{code.code.slice(3)}</span>
+        </span>
+        <span className="dw-code-life" aria-hidden="true">
+          <i style={{ transform: `scaleX(${Math.min(1, left.ms / (CODE_MINUTES * 60_000))})` }} />
+        </span>
+        <span className="dw-code-left">Works for another {left.text}</span>
+      </div>
+      <div className="dw-code-actions">
+        <button type="button" className="dw-btn" onClick={() => void copy()}>
+          {copied ? <Check size={15} /> : <Copy size={15} />} {copied ? "Copied" : "Copy"}
+        </button>
+        {canShare ? (
+          <button type="button" className="dw-btn" onClick={send}>
+            Send
+          </button>
+        ) : null}
+        <button type="button" className="dw-btn" disabled={busy} onClick={onNew}>
+          New code
+        </button>
+      </div>
+      {failed ? <p className="dw-error">Copy didn’t work here. Read the six digits out, or type them.</p> : null}
+      <p className="dw-dim">
+        They open 999 Studio, choose “Join with a code” on the projects screen and enter it. More than one person can use the same code.
+      </p>
+      <button type="button" className="dw-btn dw-btn-sm dw-code-off" disabled={busy} onClick={onOff}>
+        Switch the code off
+      </button>
+    </>
+  );
+}
+
+/** My Nexus friends who are not on the song yet, one tap from being on it; anyone else by username underneath. */
+function FriendsPanel({ userId, onSong, disabled, onAdd }: { userId: string; onSong: readonly string[]; disabled: boolean; onAdd: (u: NexusUser) => Promise<void> }) {
+  const [friends, setFriends] = useState<NexusUser[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let dead = false;
+    myFriends(userId).then(
+      (list) => {
+        if (!dead) setFriends(list);
+      },
+      (e) => {
+        if (dead) return;
+        setFriends([]);
+        setError(errText(e, "Couldn’t load your Nexus friends."));
+      },
+    );
+    return () => {
+      dead = true;
+    };
+  }, [userId]);
+
+  const free = friends ? invitable(friends, onSong) : [];
+  const shown = friends ? invitable(friends, onSong, filter) : [];
+  return (
+    <div className="dw-friends">
+      {friends === null ? <p className="dw-dim">Loading your Nexus friends…</p> : null}
+      {friends !== null && friends.length === 0 && !error ? <p className="dw-dim">No Nexus friends yet. Add friends in Nexus Chat and they show up here. Anyone else can be found by username below.</p> : null}
+      {friends !== null && friends.length > 0 && free.length === 0 ? <p className="dw-dim">All your Nexus friends are on this song already.</p> : null}
+      {free.length > 8 ? (
+        <label className="dw-search dw-people-search">
+          <Search size={15} />
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter your friends" aria-label="Filter your friends" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        </label>
+      ) : null}
+      {free.length > 0 && shown.length === 0 ? <p className="dw-dim">No friend matches “{filter.trim()}”.</p> : null}
+      {shown.length > 0 ? (
+        <ul className="dw-people-list dw-friends-list" aria-label="Your Nexus friends">
+          {shown.map((u) => (
+            <li key={u.id}>
+              <Avatar id={u.id} name={u.name} />
+              <span className="dw-people-name">
+                <strong>{u.name}</strong>
+                {u.username ? <small>@{u.username}</small> : null}
+              </span>
+              <button
+                type="button"
+                className="dw-btn dw-btn-sm"
+                disabled={disabled || busyId !== null}
+                aria-label={`Add ${u.name} to this song`}
+                onClick={() => {
+                  setBusyId(u.id);
+                  setError(null);
+                  onAdd(u).then(
+                    () => setBusyId(null),
+                    (e) => {
+                      setBusyId(null);
+                      setError(errText(e, "That didn’t work. Try again."));
+                    },
+                  );
+                }}
+              >
+                {busyId === u.id ? "…" : "Add"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {error ? <p className="dw-error">{error}</p> : null}
+      <p className="dw-dim">Whoever you add finds the song under “Shared with you” in their 999 Studio.</p>
+      <h4>Someone else</h4>
+      <PeoplePicker exclude={[userId, ...onSong]} action="Add" disabled={disabled} onPick={onAdd} />
+    </div>
+  );
+}
+
+type InviteWay = "code" | "friends" | "link";
+const INVITE_WAYS: { id: InviteWay; label: string }[] = [
+  { id: "code", label: "Code" },
+  { id: "friends", label: "Friends" },
+  { id: "link", label: "Link" },
+];
 
 // ---------------------------------------------------------------------------
 // Working on a song together
@@ -389,14 +556,25 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
   const [status, setStatus] = useState<CloudProbe | "checking">("checking");
   const [members, setMembers] = useState<NexusUser[]>([]);
   const [invite, setInvite] = useState<Invite | null>(null);
+  const [code, setCode] = useState<JoinCode | null>(null);
+  /** are six-digit codes set up on this Nexus? (they came after sharing itself) */
+  const [codes, setCodes] = useState<CloudProbe | "checking">("checking");
+  /** which way of inviting is showing; until one is picked: the code where there are codes, friends otherwise */
+  const [picked, setPicked] = useState<InviteWay | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
 
+  // Loads can overlap (one after a change of mine, one because someone joined): only the newest one's answer is shown,
+  // so an answer from before a code was made can never wipe that code off the sheet.
+  const loadSeq = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++loadSeq.current;
     const info = await shareInfo(share.ownerId, project.id, owner);
+    if (loadSeq.current !== mine) return;
     setMembers(info.members);
     setInvite(info.invite);
+    setCode(info.code);
   }, [owner, project.id, share.ownerId]);
 
   useEffect(() => {
@@ -406,6 +584,9 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
       if (dead) return;
       setStatus(s);
       if (s !== "on") return;
+      const c = owner ? await codesStatus(true) : "off";
+      if (dead) return;
+      setCodes(c);
       try {
         await load();
       } catch (e) {
@@ -415,7 +596,22 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
     return () => {
       dead = true;
     };
-  }, [load]);
+  }, [load, owner]);
+
+  // Someone came onto the song while the sheet is open (they entered the code, or opened the link): show them.
+  const counted = share.members;
+  const loaded = status === "on";
+  const lastCount = useRef<number | null>(null);
+  useEffect(() => {
+    if (!loaded) return;
+    if (lastCount.current === null) {
+      lastCount.current = counted; // the sheet has just loaded the list itself
+      return;
+    }
+    if (lastCount.current === counted) return;
+    lastCount.current = counted;
+    void load().catch(() => undefined);
+  }, [counted, load, loaded]);
 
   /** Run a sharing change; for the owner, make sure the song is in the cloud and live first. */
   const act = async (job: () => Promise<void>) => {
@@ -434,6 +630,14 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
 
   const here = new Set(share.peers.map((p) => p.userId));
   const link = invite ? studioLink(window.location.origin, "join", invite.token) : null;
+  const way: InviteWay = picked ?? (codes === "on" || codes === "checking" ? "code" : "friends");
+  const onSong = members.map((m) => m.id);
+  /** Taking someone off the song also switches its join code off: otherwise the same six digits would let them straight back in. */
+  const remove = (id: string) =>
+    act(async () => {
+      await removeMember(share.ownerId, project.id, id);
+      if (code) await revokeJoinCode(share.ownerId, project.id);
+    });
 
   return (
     <Sheet title={owner ? "Work on this song together" : "Shared song"} onClose={onClose} wide>
@@ -468,7 +672,7 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
                     </span>
                     {here.has(m.id) ? <span className="dw-here">In the song</span> : null}
                     {owner ? (
-                      <button type="button" className="dw-ibtn dw-ibtn-sm" disabled={busy} onClick={() => void act(() => removeMember(share.ownerId, project.id, m.id))} aria-label={`Remove ${m.name} from this song`}>
+                      <button type="button" className="dw-ibtn dw-ibtn-sm" disabled={busy} onClick={() => void remove(m.id)} aria-label={`Remove ${m.name} from this song`}>
                         <X size={16} />
                       </button>
                     ) : null}
@@ -479,37 +683,68 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
             </section>
 
             {owner ? (
-              <>
-                <section className="dw-share-block" aria-label="Add a Nexus user">
+              <section className="dw-share-block dw-invite" aria-label="Invite someone">
+                <div className="dw-invite-head">
                   <h3>
-                    <UserPlus size={15} /> Add a Nexus user
+                    <UserPlus size={15} /> Invite someone
                   </h3>
-                  <PeoplePicker exclude={[userId, ...members.map((m) => m.id)]} action="Add" disabled={busy} onPick={(u) => act(() => addMember(share.ownerId, project.id, u.id))} />
-                </section>
-                <section className="dw-share-block" aria-label="Invite link">
-                  <h3>
-                    <Link2 size={15} /> Invite by link
-                  </h3>
-                  {link && invite ? (
-                    <>
-                      <LinkRow link={link} label="Invite link" title={`Work on “${project.name}” with me in 999 Studio`} />
-                      <p className="dw-dim">
-                        Anyone with a Nexus account who opens this link joins the song. It works until {new Date(invite.expiresAt).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.
-                      </p>
-                      <button type="button" className="dw-btn dw-btn-sm" disabled={busy} onClick={() => void act(() => revokeInvites(share.ownerId, project.id))}>
-                        Switch the link off
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <p className="dw-dim">A link you can send in Nexus Chat or anywhere else. Whoever opens it joins the song.</p>
-                      <button type="button" className="dw-btn" disabled={busy} onClick={() => void act(async () => void (await createInvite(share.ownerId, project.id)))}>
-                        <Link2 size={15} /> Create invite link
-                      </button>
-                    </>
-                  )}
-                </section>
-              </>
+                  <Seg value={way} options={INVITE_WAYS} onChange={setPicked} label="How to invite" />
+                </div>
+                {way === "code" ? (
+                  <div className="dw-invite-way" data-way="code">
+                    {codes === "checking" ? <p className="dw-dim">Checking…</p> : null}
+                    {codes === "off" ? <p className="dw-notice">{CODES_OFF} Friends and the link work now.</p> : null}
+                    {codes === "unreachable" ? <p className="dw-notice">{SHARING_OFFLINE}</p> : null}
+                    {codes === "on" && code ? (
+                      <CodeCard
+                        key={code.code}
+                        code={code}
+                        songName={project.name}
+                        busy={busy}
+                        onNew={() => void act(async () => void (await createJoinCode(project.id)))}
+                        onOff={() => void act(() => revokeJoinCode(share.ownerId, project.id))}
+                      />
+                    ) : null}
+                    {codes === "on" && !code ? (
+                      <>
+                        <p className="dw-dim">
+                          Six digits to read out or type in a chat. Whoever enters them under “Join with a code” in their 999 Studio is on this song. A code works for {CODE_MINUTES} minutes.
+                        </p>
+                        <button type="button" className="dw-btn dw-btn-primary" disabled={busy} onClick={() => void act(async () => void (await createJoinCode(project.id)))}>
+                          <KeyRound size={15} /> Show a join code
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
+                {way === "friends" ? (
+                  <div className="dw-invite-way" data-way="friends">
+                    <FriendsPanel userId={userId} onSong={onSong} disabled={busy} onAdd={(u) => act(() => addMember(share.ownerId, project.id, u.id))} />
+                  </div>
+                ) : null}
+                {way === "link" ? (
+                  <div className="dw-invite-way" data-way="link">
+                    {link && invite ? (
+                      <>
+                        <LinkRow link={link} label="Invite link" title={`Work on “${project.name}” with me in 999 Studio`} />
+                        <p className="dw-dim">
+                          Anyone with a Nexus account who opens this link joins the song. It works until {new Date(invite.expiresAt).toLocaleDateString(undefined, { day: "numeric", month: "long" })}.
+                        </p>
+                        <button type="button" className="dw-btn dw-btn-sm" disabled={busy} onClick={() => void act(() => revokeInvites(share.ownerId, project.id))}>
+                          Switch the link off
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <p className="dw-dim">A link you can send in Nexus Chat or anywhere else. Whoever opens it joins the song. It works for two weeks.</p>
+                        <button type="button" className="dw-btn" disabled={busy} onClick={() => void act(async () => void (await createInvite(share.ownerId, project.id)))}>
+                          <Link2 size={15} /> Create invite link
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : null}
+              </section>
             ) : (
               <section className="dw-share-block">
                 <div className="dw-menu-list">
@@ -544,6 +779,104 @@ export function ShareDialog({ studio, onClose }: { studio: Studio; onClose: () =
         ) : null}
         {error ? <p className="dw-error">{error}</p> : null}
       </div>
+    </Sheet>
+  );
+}
+
+/**
+ * Entering someone's six-digit code, from the projects screen. `onJoin` does the joining and answers with what to
+ * tell the person when it did not work, or null when the song is opening.
+ */
+export function JoinCodeSheet({ onJoin, onClose }: { onJoin: (code: string) => Promise<string | null>; onClose: () => void }) {
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [codes, setCodes] = useState<CloudProbe | "checking">("checking");
+  const sent = useRef("");
+  const field = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let dead = false;
+    void codesStatus(true).then((c) => {
+      if (!dead) setCodes(c);
+    });
+    return () => {
+      dead = true;
+    };
+  }, []);
+
+  const join = async (digits: string) => {
+    if (busy || !isCode(digits)) return;
+    sent.current = digits;
+    setBusy(true);
+    setError(null);
+    let problem: string | null;
+    try {
+      problem = await onJoin(digits);
+    } catch (e) {
+      problem = errText(e, "That code couldn’t be checked. Try again in a moment.");
+    }
+    setBusy(false);
+    if (problem === null) return onClose();
+    setError(problem);
+    field.current?.select();
+  };
+
+  return (
+    <Sheet title="Join with a code" onClose={onClose}>
+      <form
+        className="dw-join"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void join(value);
+        }}
+      >
+        <p className="dw-dim">Enter the six digits the song’s owner showed you. You are on their song as soon as they match.</p>
+        {codes === "off" ? <p className="dw-notice">{CODES_OFF} Ask for the invite link instead.</p> : null}
+        {/* The size is set on this wrapper, not on the field: on phones Nexus sizes every text field from its
+            parent ("max(16px, 1em)", so iPhone does not zoom in), and a rule on the field itself loses to that. */}
+        <div className="dw-join-digits">
+          <input
+            ref={field}
+            className="dw-join-field"
+            value={value}
+            onChange={(e) => {
+              const digits = cleanCode(e.target.value);
+              setValue(digits);
+              if (error) setError(null);
+              // The sixth digit sends it. Six digits that were just refused are not sent again by themselves
+              // (a paste of the same code); once the field has been edited, typing them again is a new try.
+              if (digits.length < CODE_LENGTH) sent.current = "";
+              else if (digits !== sent.current) void join(digits);
+            }}
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete="off"
+            enterKeyHint="go"
+            maxLength={11}
+            placeholder="000000"
+            aria-label="Six-digit join code"
+            aria-invalid={error ? true : undefined}
+            disabled={busy || codes === "off"}
+            autoFocus
+          />
+        </div>
+        {busy ? (
+          <p className="dw-busy" role="status">
+            <span className="dw-spinner" />
+            Checking the code…
+          </p>
+        ) : null}
+        {error ? (
+          <p className="dw-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <button type="submit" className="dw-btn dw-btn-primary dw-btn-big" disabled={busy || !isCode(value) || codes === "off"}>
+          Join the song
+        </button>
+        <p className="dw-dim">A code works for {CODE_MINUTES} minutes. If theirs has run out, they can show a new one from the song’s sharing sheet.</p>
+      </form>
     </Sheet>
   );
 }

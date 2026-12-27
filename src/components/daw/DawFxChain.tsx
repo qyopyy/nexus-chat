@@ -321,7 +321,8 @@ function EqGraph({ fx, set }: { fx: DawFx; set: (patch: Partial<DawFx>, key: str
         onKeyDown={nudgeCut}
         data-eq-handle="lowCut"
       >
-        <rect x={gx(cutHz) - 16} y={G_TOP + G_PLOT - 22} width={32} height={34} className="dw-eq-hit" />
+        {/* 40 wide in the picture's own units: on the narrowest phone the picture is drawn at about 0.85, and a finger still gets 34 */}
+        <rect x={gx(cutHz) - 20} y={G_TOP + G_PLOT - 22} width={40} height={34} className="dw-eq-hit" />
         <path d={`M${gx(cutHz)} ${G_TOP + G_PLOT - 9}l7 9h-14z`} className="dw-eq-cutmark" />
       </g>
       {BANDS.map((b) => (
@@ -489,7 +490,8 @@ export function FxChainPanel({ studio, track }: { studio: Studio; track: DawTrac
           ))}
         </div>
       ) : mod && current ? (
-        <section className={`dw-fxed${mod.on(fx) ? "" : " is-off"}`} aria-label={mod.name} data-fx-editor={current}>
+        // keyed by the effect, so tapping another tile brings a new editor in (it arrives from below) instead of silently swapping the knobs
+        <section key={current} className={`dw-fxed${mod.on(fx) ? "" : " is-off"}`} aria-label={mod.name} data-fx-editor={current}>
           <header className="dw-fxed-head">
             <Switch on={mod.on(fx)} onChange={(on) => toggle(current, on)} label={`${mod.name} on`} />
             <h3 className="dw-fxed-title">{mod.name}</h3>
