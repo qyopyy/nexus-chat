@@ -6,7 +6,7 @@
 // account) is always stated, never implied.
 
 import { useMemo, useRef, useState } from "react";
-import { Cloud, CloudOff, Copy, Download, Ellipsis, FileAudio, FolderOpen, LogOut, MicVocal, Package, Pencil, Plus, RefreshCw, Search, Trash2, Users, X } from "lucide-react";
+import { Cloud, CloudOff, Copy, Download, Ellipsis, FileAudio, FolderOpen, History, LogOut, MicVocal, Package, Pencil, Plus, RefreshCw, Search, Share2, Trash2, Users, X } from "lucide-react";
 import {
   type DawProject,
   TRACK_COLORS,
@@ -18,6 +18,7 @@ import {
   exportProjectsBundle,
   fitLength,
   keyLabel,
+  parseProject,
   projectClipIds,
   regionLength,
   songSteps,
@@ -29,6 +30,7 @@ import { BUNDLE_EXT, buildBundle, readBundle, safeFileName } from "@/lib/dawExpo
 import { LOOP_PACKS, createStarter } from "@/lib/dawLoops";
 import type { SharedProject } from "@/lib/dawShare";
 import { fxFromPreset } from "@/lib/dawSounds";
+import { loadSnapshots, recordSnapshot, snapshotLabel } from "@/lib/dawHistory";
 import { getClipBlob, putClipBlob } from "@/lib/dawStore";
 import { SaveReady, Sheet } from "./DawDialogs";
 import { type PendingFile, deliverFile } from "./dawUi";
@@ -218,6 +220,38 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
     } finally {
       setBusy(null);
     }
+  };
+
+  /** Share one project as a JSON file through the system share sheet (1.104.0). */
+  const shareProject = async (p: DawProject) => {
+    setError(null);
+    const name = `${safeFileName(p.name)}.999studio.json`;
+    const blob = new Blob([exportProjectsBundle([p])], { type: "application/json" });
+    try {
+      const file = new File([blob], name, { type: "application/json" });
+      if (typeof navigator !== "undefined" && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: p.name });
+        setNote(`Shared “${p.name}”. Whoever gets the file can import it in 999 Studio — recordings stay on this device, so takes travel only in a project bundle.`);
+        return;
+      }
+    } catch (e) {
+      if ((e as Error)?.name === "AbortError") return;
+      /* fall through to download */
+    }
+    setPending((await deliverFile(blob, name)) === "saved" ? null : { blob, name });
+    setNote(`Saved “${name}”. Send it to a friend — they import it in 999 Studio. Recordings aren't in this file.`);
+  };
+
+  /** Restore a history snapshot; the current state is snapshotted first, so a restore can itself be undone. */
+  const restoreSnapshot = (p: DawProject, projectJson: string) => {
+    const restored = parseProject(projectJson);
+    if (!restored || restored.id !== p.id) {
+      setError("That history entry couldn't be read.");
+      return;
+    }
+    recordSnapshot(p.id, p.name, JSON.stringify(p));
+    onUpdate({ ...restored, updatedAt: Date.now() });
+    setNote(`Restored “${p.name}” from its history. The version you just left is in the history too.`);
   };
 
   const menuProject = projects.find((p) => p.id === menuId) ?? null;
@@ -420,6 +454,14 @@ export default function DawProjects({ projects, shared, loading, engine, userEma
             void backup(menuProject);
             setMenuId(null);
           }}
+          onShare={() => {
+            void shareProject(menuProject);
+            setMenuId(null);
+          }}
+          onRestore={(json) => {
+            restoreSnapshot(menuProject, json);
+            setMenuId(null);
+          }}
           onDelete={() => {
             onDelete(menuProject.id);
             setMenuId(null);
@@ -449,9 +491,11 @@ function Thumb({ project }: { project: DawProject }) {
   );
 }
 
-function ProjectMenu({ project, onClose, onRename, onDuplicate, onBackup, onDelete }: { project: DawProject; onClose: () => void; onRename: (name: string) => void; onDuplicate: () => void; onBackup: () => void; onDelete: () => void }) {
+function ProjectMenu({ project, onClose, onRename, onDuplicate, onBackup, onShare, onRestore, onDelete }: { project: DawProject; onClose: () => void; onRename: (name: string) => void; onDuplicate: () => void; onBackup: () => void; onShare: () => void; onRestore: (json: string) => void; onDelete: () => void }) {
   const [name, setName] = useState(project.name);
   const [confirm, setConfirm] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const snapshots = showHistory ? loadSnapshots(project.id) : [];
   const commit = () => {
     const next = name.trim().slice(0, 60);
     if (next && next !== project.name) onRename(next);
@@ -480,9 +524,37 @@ function ProjectMenu({ project, onClose, onRename, onDuplicate, onBackup, onDele
         <button type="button" onClick={onDuplicate}>
           <Copy size={17} /> Duplicate
         </button>
+        <button type="button" onClick={onShare}>
+          <Share2 size={17} /> Share project file
+        </button>
         <button type="button" onClick={onBackup}>
           <Package size={17} /> Save a project bundle
         </button>
+        <button type="button" onClick={() => setShowHistory((v) => !v)} aria-expanded={showHistory}>
+          <History size={17} /> History (last 10 saves)
+        </button>
+        {showHistory ? (
+          <div className="dw-history">
+            {snapshots.length === 0 ? (
+              <p className="dw-dim">No earlier saves yet — history starts with the next autosave.</p>
+            ) : (
+              snapshots
+                .slice()
+                .reverse()
+                .map((s) => (
+                  <div key={s.at} className="dw-history-row">
+                    <span>
+                      {snapshotLabel(s.at)} · {s.name}
+                    </span>
+                    <button type="button" className="dw-btn dw-btn-sm" onClick={() => onRestore(s.project)}>
+                      Restore
+                    </button>
+                  </div>
+                ))
+            )}
+            <p className="dw-dim">History holds the project's notes, parts and mix. Recordings live on this device and are shared by every version.</p>
+          </div>
+        ) : null}
         {confirm ? (
           <div className="dw-confirm">
             <p>Delete “{project.name}” and its recordings? This can’t be undone.</p>

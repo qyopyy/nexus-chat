@@ -12,6 +12,10 @@
 // Time unit: the STEP — a 16th note. Positions and lengths are steps and
 // may be fractional (32nds, triplets, unquantized recordings).
 
+import { sanitizeSections, type DawSection } from "./dawSections.ts";
+
+export type { DawSection };
+
 export const STEPS_PER_BEAT = 4;
 /** Steps in a 4/4 bar. Projects carry their own beatsPerBar — see stepsPerBar(). */
 export const STEPS_PER_BAR = 16;
@@ -428,10 +432,17 @@ export interface DawSynthKnobs {
   attack: number; // seconds added 0..0.4
   release: number; // seconds 0.05..2
   detune: number; // cents -50..50
+  /** 0..1 → pitch glide between consecutive notes (808 slides), 0 = off. Added 1.104.0. */
+  glide: number;
 }
 
 export function defaultKnobs(): DawSynthKnobs {
-  return { tone: 0.6, attack: 0, release: 0.3, detune: 0 };
+  return { tone: 0.6, attack: 0, release: 0.3, detune: 0, glide: 0 };
+}
+
+/** Glide time in seconds for a knob value: 0 = instant, 1 = a lazy 0.4s slide. */
+export function glideSeconds(glide: number): number {
+  return Math.round(clamp(glide, 0, 1) * 400) / 1000;
 }
 
 export type TrackKind = "drums" | "keys" | "audio";
@@ -622,6 +633,8 @@ export interface DawProject {
   master: DawMaster;
   tracks: DawTrack[];
   lyrics: string;
+  /** Named song sections over the bar timeline (1.104.0, dawSections.ts). */
+  sections: DawSection[];
   createdAt: number;
   updatedAt: number;
 }
@@ -824,6 +837,7 @@ export function createProject(name: string, bpm = 120, root = 9, scale: ScaleId 
     master: { volume: 0.85, preset: "balanced" },
     tracks: [],
     lyrics: "",
+    sections: [],
     createdAt: now,
     updatedAt: now,
   };
@@ -1263,6 +1277,7 @@ function sanitizeTrack(raw: unknown, index: number, v1LoopSteps: number | null):
       attack: clamp(num(k.attack, 0), 0, 0.4),
       release: clamp(num(k.release, 0.3), 0.05, 2),
       detune: clamp(num(k.detune, 0), -50, 50),
+      glide: clamp(num(k.glide, 0), 0, 1),
     },
     monitor: !!r.monitor,
     auto: sanitizeAuto(r.auto),
@@ -1316,6 +1331,7 @@ export function sanitizeProject(raw: unknown): DawProject | null {
     master: { volume: clamp(num(m.volume, 0.85), 0, 1), preset: str(m.preset, "balanced", 40) },
     tracks,
     lyrics: typeof r.lyrics === "string" ? r.lyrics.slice(0, 20000) : "",
+    sections: sanitizeSections((r as { sections?: unknown }).sections, lengthBars),
     createdAt: num(r.createdAt, Date.now()),
     updatedAt: num(r.updatedAt, Date.now()),
   };

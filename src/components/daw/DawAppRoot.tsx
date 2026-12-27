@@ -11,7 +11,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, isConfigured } from "@/lib/supabase";
-import { type DawProject, uid } from "@/lib/daw";
+import { type DawProject, serializeProject, uid } from "@/lib/daw";
+import { recordSnapshot } from "@/lib/dawHistory";
 import { merge3 } from "@/lib/dawCollab";
 import { createDemoProject } from "@/lib/dawLoops";
 import { type SharedPreset, readStudioLink } from "@/lib/dawPresets";
@@ -101,10 +102,22 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
     setProjects(next);
   }, []);
 
+  const historyAt = useRef(new Map<string, number>());
   const putLocal = useCallback(
     (p: DawProject): Promise<void> => {
       const cur = projectsRef.current;
       setList(cur.some((x) => x.id === p.id) ? cur.map((x) => (x.id === p.id ? p : x)) : [p, ...cur]);
+      // Autosave history (1.104.0): one snapshot per project per ~45s is
+      // plenty for a 10-deep ring; identical states collapse in the ring.
+      const now = Date.now();
+      if (now - (historyAt.current.get(p.id) ?? 0) > 45_000) {
+        historyAt.current.set(p.id, now);
+        try {
+          recordSnapshot(p.id, p.name, serializeProject(p), now);
+        } catch {
+          /* history is best-effort */
+        }
+      }
       return saveProject(p, userId);
     },
     [setList, userId],

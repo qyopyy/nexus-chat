@@ -391,7 +391,7 @@ test("1.x loop projects migrate into regions and keep cycling", () => {
   assert.equal(d.fx.delayAmt, 0.4);
   assert.equal(d.fx.cutoff, 0.8);
   assert.equal(k.instrument, "glass-keys");
-  assert.deepEqual(k.knobs, { tone: 0.5, attack: 0.1, release: 0.6, detune: 5 });
+  assert.deepEqual(k.knobs, { tone: 0.5, attack: 0.1, release: 0.6, detune: 5, glide: 0 });
   assert.equal((k.regions[0] as MidiRegion).notes.length, 1); // the note past the 2-bar loop is dropped
   const ar = a.regions[0] as AudioRegion;
   assert.equal(ar.clipId, "clp_1");
