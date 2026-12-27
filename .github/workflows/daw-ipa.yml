@@ -62,6 +62,8 @@ jobs:
       - name: Icon and app settings
         run: |
           PLIST=ios/App/App/Info.plist
+          # Name and purpose strings: the same script the signed App Store build uses (1.109.0).
+          python3 scripts/patch-ios-info-plist.py "$PLIST"
           pb() { /usr/libexec/PlistBuddy -c "$1" "$PLIST" 2>/dev/null || true; }
           pb "Set :CFBundleDisplayName 999 Studio"
           pb "Add :CFBundleDisplayName string 999 Studio"
