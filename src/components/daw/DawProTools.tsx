@@ -8,7 +8,7 @@
 // hand the result to the studio's update path, so each tap is one undo step.
 
 import { useRef, useState } from "react";
-import { type DawNote, type DawTrack, type MidiRegion, DRUMS, dedupeNotes, keyLabel, snapNotesToScale, stepsPerBar } from "@/lib/daw";
+import { type DawNote, type DawTrack, type MidiRegion, DRUMS, dedupeNotes, keyLabel, snapNotesToScale, stepsPerBar, STEPS_PER_BEAT, uid } from "@/lib/daw";
 import {
   CHORD_STYLES,
   PROGRESSIONS,
@@ -18,9 +18,17 @@ import {
   chordName,
   clearDrumRow,
   drumRowCount,
+  accentBeats,
+  doubleNotes,
   humanizeNotes,
   legatoNotes,
+  mirrorNotes,
   notesSpan,
+  rampVelocity,
+  shufflePitches,
+  staccatoNotes,
+  stretchNotes,
+  swingNotes,
   progressionChords,
   repeatFirstBar,
   reverseNotes,
@@ -52,6 +60,18 @@ export function RollTools({ studio, region, ids, setNotes }: { studio: Studio; t
       const changed = new Map(fn(ns.filter((n) => ids.has(n.id))).map((n) => [n.id, n]));
       return ns.map((n) => changed.get(n.id) ?? n);
     });
+
+  /**
+   * Press a shaping tool. A press that leaves every picked note exactly as it was is not a step to undo, so nothing is
+   * written then. `replace` is for tools that add notes or leave some out: the picked notes become what the tool returns.
+   */
+  const shape = (fn: (picked: DawNote[]) => DawNote[], replace = false) => {
+    const picked = region.notes.filter((n) => ids.has(n.id));
+    const next = fn(picked);
+    if (next.length === picked.length && next.every((n, i) => n.id === picked[i].id && n.pitch === picked[i].pitch && n.start === picked[i].start && n.length === picked[i].length && n.velocity === picked[i].velocity)) return;
+    if (replace) setNotes((ns) => dedupeNotes([...ns.filter((n) => !ids.has(n.id)), ...next]));
+    else onPicked(() => next);
+  };
 
   const write = () => {
     setNotes(() => buildProgressionNotes(chords, region.loopLength, style));
@@ -146,6 +166,42 @@ export function RollTools({ studio, region, ids, setNotes }: { studio: Studio; t
       >
         Bar 1 → all bars
       </button>
+      <span className="dw-tools-sep" aria-hidden="true" />
+      {/* shaping tools (1.108.0): length, loudness, speed and order of the picked notes */}
+      <div className="dw-btn-group" role="group" aria-label={whole ? "Shaping tools for every note" : "Shaping tools for the selected notes"}>
+        <button type="button" className="dw-btn dw-btn-sm" disabled={none} onClick={() => shape((p) => staccatoNotes(p))} title="Make every note half as long" data-daw-tool="staccato">
+          Staccato
+        </button>
+        <button type="button" className="dw-btn dw-btn-sm" disabled={none} onClick={() => shape((p) => mirrorNotes(p, project.root, project.scale), true)} title={`Turn the tune upside down, staying in ${keyLabel(project.root, project.scale)}`} data-daw-tool="mirror">
+          Mirror
+        </button>
+        <button type="button" className="dw-btn dw-btn-sm" disabled={none} onClick={() => shape((p) => rampVelocity(p, 0.35, 1))} title="Start soft and grow to full" data-daw-tool="swell">
+          Swell
+        </button>
+        <button type="button" className="dw-btn dw-btn-sm" disabled={none} onClick={() => shape((p) => rampVelocity(p, 1, 0.35))} title="Start full and die away" data-daw-tool="fade">
+          Fade
+        </button>
+        <button type="button" className="dw-btn dw-btn-sm" disabled={none} onClick={() => shape((p) => accentBeats(p, STEPS_PER_BEAT))} title="Play the notes on the beat harder and the ones between softer" data-daw-tool="accent">
+          Accent
+        </button>
+        <button type="button" className="dw-btn dw-btn-sm" disabled={none} onClick={() => shape((p) => swingNotes(p, STEPS_PER_BEAT))} title="Bring every off-beat in a little late" data-daw-tool="swing">
+          Swing
+        </button>
+      </div>
+      <div className="dw-btn-group" role="group" aria-label="Speed, octave and order">
+        <button type="button" className="dw-btn dw-btn-sm" disabled={none} onClick={() => shape((p) => stretchNotes(p, 0.5, whole ? 0 : (notesSpan(p)?.from ?? 0), region.loopLength), true)} title="Play the notes twice as fast" data-daw-tool="double-time">
+          2× fast
+        </button>
+        <button type="button" className="dw-btn dw-btn-sm" disabled={none} onClick={() => shape((p) => stretchNotes(p, 2, whole ? 0 : (notesSpan(p)?.from ?? 0), region.loopLength), true)} title="Play the notes half as fast; what no longer fits in the pattern is left out" data-daw-tool="half-time">
+          ½ speed
+        </button>
+        <button type="button" className="dw-btn dw-btn-sm" disabled={none} onClick={() => shape((p) => doubleNotes(p, 12, () => uid()), true)} title="Add each note again an octave higher" data-daw-tool="add-octave">
+          + Octave
+        </button>
+        <button type="button" className="dw-btn dw-btn-sm" disabled={none} onClick={() => shape((p) => shufflePitches(p, seed.current++), true)} title="Keep the rhythm and deal the pitches out in a new order" data-daw-tool="shuffle">
+          Shuffle
+        </button>
+      </div>
       <span className="dw-ed-hint">{whole ? "Note tools act on every note" : `Note tools act on ${ids.size} selected`}</span>
     </div>
   );

@@ -11,6 +11,7 @@ import { Drum, Piano, Play, Plus, Square } from "lucide-react";
 import { type DawTrack, isAutomated, keyLabel } from "@/lib/daw";
 import { faderGain, masterGain } from "@/lib/dawEngine";
 import { type LoopDef, type LoopKind, LOOPS, LOOP_KINDS, LOOP_PACKS, loopNotes, loopSoundName } from "@/lib/dawLoops";
+import { centrePans, clearSoloMute } from "@/lib/dawPro";
 import { MASTER_PRESETS, getMasterPreset } from "@/lib/dawSounds";
 import { rackModules } from "@/lib/dawPresets";
 import { FxChainPanel } from "./DawFxChain";
@@ -101,6 +102,14 @@ export function MixerPanel({ studio }: { studio: Studio }) {
           <div className="dw-strip-db">{dbLabel(masterGain(project.master.volume))} dB</div>
         </div>
         <div className="dw-mastering">
+          <div className="dw-mix-resets" role="group" aria-label="Mixer resets">
+            <button type="button" className="dw-btn dw-btn-sm" disabled={!project.tracks.some((t) => t.solo || t.mute)} onClick={() => studio.update((p) => clearSoloMute(p))} title="Take every solo and every mute off" data-daw-tool="hear-all">
+              Hear all
+            </button>
+            <button type="button" className="dw-btn dw-btn-sm" disabled={!project.tracks.some((t) => t.pan !== 0 && !isAutomated(t, "pan"))} onClick={() => studio.update((p) => centrePans(p))} title="Put every track back in the middle" data-daw-tool="centre-pans">
+              Centre pans
+            </button>
+          </div>
           <p className="dw-side-title">Mastering</p>
           <div className="dw-master-list" role="radiogroup" aria-label="Mastering preset">
             {MASTER_PRESETS.map((m) => (

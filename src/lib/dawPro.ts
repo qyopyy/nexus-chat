@@ -17,7 +17,9 @@ import {
   createNote,
   degreeToMidi,
   drumForPitch,
+  isAutomated,
   NOTE_NAMES,
+  snapNotesToScale,
   unrollMidi,
   type DawNote,
   type DawProject,
@@ -404,3 +406,110 @@ export function encodeMidi(project: DawProject, programFor?: (track: DawTrack) =
 
 /** Pads in the order the step sequencer shows them, for pickers. */
 export const DRUM_PADS = DRUMS.map((d) => ({ id: d.id, label: d.label, pitch: d.pitch }));
+
+// ---------------------------------------------------------------------------
+// Shaping tools (1.108.0): eight more ways to work on the picked notes, and two
+// for the mixer. All of them are plain functions of the notes or the project.
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+
+/** Halve the length of every note, never shorter than a quarter of a step: the opposite of Legato. */
+export function staccatoNotes(notes: readonly DawNote[]): DawNote[] {
+  return notes.map((n) => ({ ...n, length: Math.max(0.25, r4(n.length / 2)) }));
+}
+
+/** Turn the melody upside down about the middle of its range. With a key, each note then lands on the nearest note of it. */
+export function mirrorNotes(notes: readonly DawNote[], root?: number, scale?: ScaleId): DawNote[] {
+  if (!notes.length) return [];
+  let lo = 127;
+  let hi = 0;
+  for (const n of notes) {
+    lo = Math.min(lo, n.pitch);
+    hi = Math.max(hi, n.pitch);
+  }
+  const flipped = notes.map((n) => ({ ...n, pitch: clamp(lo + hi - n.pitch, 0, 127) }));
+  return root === undefined || scale === undefined ? flipped : snapNotesToScale(flipped, root, scale);
+}
+
+/** Loudness that climbs or falls evenly from the first note to the last, by where each starts: a swell (from low to high) or a fade. */
+export function rampVelocity(notes: readonly DawNote[], from: number, to: number): DawNote[] {
+  if (!notes.length) return [];
+  let first = Infinity;
+  let last = -Infinity;
+  for (const n of notes) {
+    first = Math.min(first, n.start);
+    last = Math.max(last, n.start);
+  }
+  return notes.map((n) => ({ ...n, velocity: r3(clamp(from + (to - from) * (last > first ? (n.start - first) / (last - first) : 1), 0.05, 1)) }));
+}
+
+/** The same notes at another speed, measured from `from`: 0.5 plays them twice as fast, 2 half as fast. A note that would start at or past `end` is left out, and one that would run past it is cut there. */
+export function stretchNotes(notes: readonly DawNote[], factor: number, from: number, end: number): DawNote[] {
+  const f = clamp(factor, 0.125, 8);
+  const out: DawNote[] = [];
+  for (const n of notes) {
+    const start = r4(from + (n.start - from) * f);
+    if (start >= end - EPS) continue;
+    out.push({ ...n, start, length: Math.max(0.25, Math.min(r4(n.length * f), r4(end - start))) });
+  }
+  return out;
+}
+
+/** A copy of every note `semis` away (12 is an octave up), a little quieter. A copy that would leave the keyboard, or land on a note that is already there, is left out. */
+export function doubleNotes(notes: readonly DawNote[], semis = 12, makeId: (n: DawNote) => string = (n) => `${n.id}:${semis}`): DawNote[] {
+  const have = new Set(notes.map((n) => `${n.pitch}@${n.start}`));
+  const extra: DawNote[] = [];
+  for (const n of notes) {
+    const pitch = n.pitch + semis;
+    const key = `${pitch}@${n.start}`;
+    if (pitch < 0 || pitch > 127 || have.has(key)) continue;
+    have.add(key);
+    extra.push({ ...n, id: makeId(n), pitch, velocity: r3(Math.max(0.05, n.velocity * 0.8)) });
+  }
+  return [...notes, ...extra];
+}
+
+/** The same rhythm with the pitches dealt out in another order: the same hand for the same seed, and never a pitch that was not there. */
+export function shufflePitches(notes: readonly DawNote[], seed = 1): DawNote[] {
+  const order = [...notes].sort((x, y) => x.start - y.start || x.pitch - y.pitch || x.id.localeCompare(y.id));
+  const pitches = order.map((n) => n.pitch);
+  const rand = mulberry(seed);
+  for (let i = pitches.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [pitches[i], pitches[j]] = [pitches[j], pitches[i]];
+  }
+  const next = new Map(order.map((n, i) => [n.id, pitches[i]]));
+  return notes.map((n) => ({ ...n, pitch: next.get(n.id) ?? n.pitch }));
+}
+
+/** Notes that start on a beat a little louder, the ones between a little softer: the pulse brought out. */
+export function accentBeats(notes: readonly DawNote[], stepsPerBeat: number, amount = 0.15): DawNote[] {
+  return notes.map((n) => {
+    const beats = n.start / stepsPerBeat;
+    const on = Math.abs(beats - Math.round(beats)) < 1e-4;
+    return { ...n, velocity: r3(clamp(n.velocity + (on ? amount : -amount), 0.05, 1)) };
+  });
+}
+
+/** Swing: every note that starts halfway through a beat comes in late, by up to a third of the half beat (amount 1), and ends where it did. Notes that are not on the half beat are left alone, so swinging twice changes nothing more. */
+export function swingNotes(notes: readonly DawNote[], stepsPerBeat: number, amount = 0.6): DawNote[] {
+  const late = (clamp(amount, 0, 1) * stepsPerBeat) / 6;
+  return notes.map((n) => {
+    const inBeat = n.start - Math.floor(n.start / stepsPerBeat + 1e-9) * stepsPerBeat;
+    if (Math.abs(inBeat - stepsPerBeat / 2) > 1e-4 || late <= 0) return { ...n };
+    return { ...n, start: r4(n.start + late), length: Math.max(0.25, r4(n.length - late)) };
+  });
+}
+
+/** Every track heard again: no solos, no mutes. The same project when there was nothing to clear. */
+export function clearSoloMute(project: DawProject): DawProject {
+  if (!project.tracks.some((t) => t.solo || t.mute)) return project;
+  return { ...project, tracks: project.tracks.map((t) => (t.solo || t.mute ? { ...t, solo: false, mute: false } : t)) };
+}
+
+/** Every track back in the middle of the picture. A track whose pan is drawn as a lane keeps it. The same project when nothing was off centre. */
+export function centrePans(project: DawProject): DawProject {
+  const off = (t: DawTrack) => t.pan !== 0 && !isAutomated(t, "pan");
+  if (!project.tracks.some(off)) return project;
+  return { ...project, tracks: project.tracks.map((t) => (off(t) ? { ...t, pan: 0 } : t)) };
+}
