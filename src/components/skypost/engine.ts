@@ -16,9 +16,9 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
-  BIOMES, GRACE, KITE_Y, LANE_W, MAGNET_REACH, POWER_SECONDS, TILE,
-  type Action, type Chunk, type Course, type Gap, type Gate, type Obstacle, type Pickup, type Pip, type PowerKind, type RunCount, type Save, type Star, type Tally,
-  act, addGate, addMetres, addStars, biomeAt, hits, makeCourse, mixColor, newPip, newRunCount, newTally, obstacleAt, overGap, speedAt, startMult, stepPip, takes,
+  BIOMES, BIOME_LEN, BOARD_SKINS, GRACE, GRAVITY, HOUSES, KITE_Y, LANE_SPEED, LANE_W, MAGNET_REACH, OUTFITS, POWER_SECONDS, START_BUBBLE, START_KITE, TILE,
+  type Action, type Chunk, type Course, type Gap, type Gate, type HouseId, type Obstacle, type OutfitId, type Pickup, type Pip, type PowerKind, type RunCount, type Save, type Skin, type SkinId, type Star, type Tally, type UpgradeKind,
+  act, addGate, addMetres, addStars, biomeAt, breakBoard, hits, makeCourse, mixColor, newPip, newRunCount, newTally, obstacleAt, overGap, perksOf, rideBoard, speedAt, startMult, stepPip, takes, upgradeSeconds,
 } from "@/lib/skypost";
 import { SkyAudio } from "./audio";
 import { type PipMode, type PipRig, makePip } from "./pip";
@@ -30,6 +30,9 @@ export interface Hud {
   metres: number;
   /** the power-ups that are on: how much is left of how much */
   powers: { kind: PowerKind; left: number; of: number }[];
+  /** the Skyboard under Pip, if any, and how many are left in the bag */
+  board: { left: number; of: number } | null;
+  boards: number;
 }
 
 export interface RunResult {
@@ -41,8 +44,8 @@ export interface RunResult {
 export interface Hooks {
   hud(h: Hud): void;
   over(r: RunResult): void;
-  /** "place" (a new sky, with its name), "gate" (with its number), "power" (with its kind) */
-  note(kind: "place" | "gate" | "power", text: string): void;
+  /** "place" (a new sky, with its name), "gate" (with its number), "power" (with its kind), "word" (the text itself) */
+  note(kind: "place" | "gate" | "power" | "word", text: string): void;
   /** a moment worth a tap in the hand, on a phone that can give one */
   feel?(kind: "knock" | "gate" | "power" | "pop"): void;
 }
@@ -77,6 +80,7 @@ const Q4 = new THREE.Quaternion();
 const S3 = new THREE.Vector3();
 const E3 = new THREE.Euler();
 const C3 = new THREE.Color();
+const S3C = new THREE.Color();
 
 function part(geo: THREE.BufferGeometry, color: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -112,6 +116,60 @@ function tileShape(): THREE.BufferGeometry {
     parts.push(part(box(0.1, 0.92, 0.1), 0x73492b, 3.5 * s, 0.46, -0.9)); // rail post
     parts.push(part(box(0.05, 0.05, 2), 0xefe3c8, 3.5 * s, 0.84, 0)); // rope
   }
+  return build(parts);
+}
+
+/** Two metres of deck. Morning Isles has the wooden boardwalk; Amber Cliffs a sandstone causeway; Aurora Night frosted glass on iron. */
+function deckShape(place: number): THREE.BufferGeometry {
+  if (place === 0) return tileShape();
+  const parts: THREE.BufferGeometry[] = [];
+  if (place === 1) {
+    const stone = [0xe0b07a, 0xd7a36c, 0xe6b985, 0xdcaa74, 0xd29c66, 0xe3b47f];
+    let k = 0;
+    for (const zc of [-0.5, 0.5]) for (const xc of [-2.3, 0, 2.3]) parts.push(part(box(2.27, 0.16, 0.97), stone[k++], xc, -0.08, zc));
+    for (const s of [-1, 1]) {
+      parts.push(part(box(0.34, 0.52, 2), 0xc98d5a, 3.62 * s, 0.18, 0)); // the wall
+      parts.push(part(box(0.46, 0.1, 0.86), 0xa9523a, 3.62 * s, 0.49, -0.5)); // its capstones
+      parts.push(part(box(0.46, 0.1, 0.86), 0xb85f44, 3.62 * s, 0.49, 0.5));
+      parts.push(part(box(0.09, 0.014, 0.9), 0x8a5a3c, 1.1 * s, 0.008, 0)); // the lane mark, inlaid
+      parts.push(part(box(0.5, 0.34, 2), 0xb07a4c, 2.4 * s, -0.33, 0)); // the corbel underneath
+    }
+  } else {
+    const pane = [0x8fb4d6, 0x86abd0];
+    for (let i = 0; i < 2; i++) parts.push(part(box(6.9, 0.1, 0.97), pane[i], 0, -0.05, -0.5 + i));
+    for (const s of [-1, 1]) {
+      parts.push(part(box(0.18, 0.2, 2), 0x2b3350, 3.5 * s, -0.06, 0)); // the iron edge
+      parts.push(part(box(0.2, 0.16, 2), 0x232a44, 1.7 * s, -0.2, 0)); // a girder underneath
+      parts.push(part(box(0.07, 0.9, 0.07), 0x2b3350, 3.5 * s, 0.45, -0.9)); // rail post
+      parts.push(part(box(0.04, 0.04, 2), 0x3b4670, 3.5 * s, 0.84, 0)); // rail
+    }
+  }
+  return build(parts);
+}
+
+/** What glows on two metres of the night deck: the edges, the lane marks and the tips of the rail posts. Drawn unlit. */
+function nightGlowShape(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const s of [-1, 1]) {
+    parts.push(part(box(0.06, 0.03, 2), 0x7ef0d0, 3.36 * s, 0.012, 0));
+    parts.push(part(box(0.07, 0.016, 0.9), 0xb9a6ff, 1.1 * s, 0.01, 0));
+    parts.push(part(box(0.1, 0.1, 0.1), 0x7ef0d0, 3.5 * s, 0.93, -0.9));
+  }
+  return build(parts);
+}
+
+/** The arch that stands where one place ends and the next begins: two posts, a crossbeam, a lantern and long banners in the new place's colours. */
+function archShape(place: number): THREE.BufferGeometry {
+  const post = [0x73492b, 0xc98d5a, 0x2b3350][place];
+  const banner = [[0x3f7de0, 0xfbf6ea, 0x3f7de0], [0xff8a2a, 0xffd166, 0xb5305a], [0x7ef0d0, 0xb9a6ff, 0x7ef0d0]][place];
+  const parts = [part(box(0.5, 5.2, 0.5), post, -4.5, 2.6, 0), part(box(0.5, 5.2, 0.5), post, 4.5, 2.6, 0), part(box(10.2, 0.5, 0.6), post, 0, 5.2, 0), part(box(8.2, 0.24, 0.4), post, 0, 4.6, 0)];
+  for (const s of [-1, 1]) parts.push(part(box(1.5, 0.3, 0.4), post, 3.9 * s, 4.25, 0, 0, 0, 0.7 * s)); // braces
+  banner.forEach((c, i) => {
+    const x = -2.4 + i * 2.4;
+    parts.push(part(box(1.1, 1.5, 0.05), c, x, 3.72, 0.05));
+    parts.push(part(new THREE.ConeGeometry(0.55, 0.5, 3), c, x, 2.72, 0.05, Math.PI, 0, 0, 1, 1, 0.08)); // the banner's point
+  });
+  parts.push(part(new THREE.SphereGeometry(0.26, 12, 10), 0xfff1b0, 0, 5.75, 0), part(box(0.12, 0.3, 0.12), post, 0, 5.5, 0));
   return build(parts);
 }
 
@@ -224,6 +282,20 @@ function balloonShape(a: number, b: number): THREE.BufferGeometry {
   return build(parts);
 }
 
+/** The Skyboard: a plank with a turned-up nose, a stripe down the middle, two runners and a fin, in a design's colours. */
+function boardShape(skin: Skin): THREE.BufferGeometry {
+  return build([
+    part(box(0.56, 0.07, 1.5), skin.deck, 0, 0, 0),
+    part(box(0.5, 0.07, 0.36), skin.deck, 0, 0.06, -0.88, 0.4, 0, 0), // the nose, turned up
+    part(box(0.5, 0.07, 0.26), skin.deck, 0, 0.035, 0.84, -0.28, 0, 0), // the tail
+    part(box(0.13, 0.075, 1.46), skin.stripe, 0, 0.004, 0),
+    part(box(0.13, 0.075, 0.34), skin.stripe, 0, 0.066, -0.88, 0.4, 0, 0),
+    part(box(0.05, 0.05, 1.3), skin.rail, -0.3, -0.035, 0),
+    part(box(0.05, 0.05, 1.3), skin.rail, 0.3, -0.035, 0),
+    part(box(0.05, 0.14, 0.3), skin.rail, 0, -0.09, 0.56), // the fin
+  ]);
+}
+
 /** The kite that carries Pip: a diamond in two colours on crossed spars, with a tail of bows. */
 function kiteShape(): THREE.BufferGeometry {
   const sail = (color: number, x: number, flip: number) => part(new THREE.OctahedronGeometry(0.7, 0), color, x, 0.1, 0, 0, 0, 0, 0.42 * flip, 1.25, 0.05);
@@ -290,6 +362,8 @@ interface Spark {
   color: number;
   /** pulled towards Pip (a star on its way in) instead of thrown */
   homing: boolean;
+  /** a streak of air: drawn long, and does not fall */
+  long?: boolean;
 }
 
 interface Drift {
@@ -311,6 +385,11 @@ void main() {
   vec3 col = mix(uHorizon, uTop, pow(h, 0.6));
   float s = max(dot(d, uSunDir), 0.0);
   col += uSun * (smoothstep(0.99935, 0.99975, s) * 0.95 + pow(s, 180.0) * 0.35 + pow(s, 24.0) * 0.22 + pow(s, 4.0) * 0.07);
+  vec3 md = normalize(vec3(0.3, 0.33, -0.9));
+  float m = dot(d, md);
+  float disc = smoothstep(0.99905, 0.99935, m);
+  float bite = smoothstep(0.99895, 0.99925, dot(d, normalize(md + vec3(0.02, 0.012, 0.0))));
+  col += vec3(0.93, 0.96, 1.0) * (disc * (1.0 - bite * 0.94) + pow(max(m, 0.0), 420.0) * 0.2) * uNight;
   vec3 g = floor(d * 170.0);
   float n = fract(sin(dot(g, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
   col += vec3(step(0.9962, n) * smoothstep(0.03, 0.35, d.y) * uNight * (0.55 + 0.45 * sin(uTime * 2.2 + n * 90.0)));
@@ -332,6 +411,108 @@ void main() {
   gl_FragColor = vec4(col * rise * fade * fade * folds * rays * edge * uAmount * 0.5, 1.0);
   #include <colorspace_fragment>
 }`;
+
+const SEA_VERT = `
+uniform vec2 uBend; varying vec2 vXZ; varying float vDist;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vXZ = wp.xz;
+  vec4 mv = viewMatrix * wp;
+  float bz = mv.z * mv.z; mv.y -= uBend.x * bz; mv.x += uBend.y * bz;
+  vDist = -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+const SEA_FRAG = `
+uniform vec3 uFog; uniform vec3 uLight; uniform vec3 uShade; uniform float uTime;
+varying vec2 vXZ; varying float vDist;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+void main() {
+  vec2 q = vXZ * 0.03 + vec2(uTime * 0.012, 0.0);
+  float n = noise(q) * 0.55 + noise(q * 2.7 + 9.1) * 0.3 + noise(q * 6.3 + 3.7) * 0.15;
+  vec3 col = mix(uShade, uLight, smoothstep(0.3, 0.74, n));
+  gl_FragColor = vec4(mix(col, uFog, smoothstep(26.0, 165.0, vDist)), 1.0);
+  #include <colorspace_fragment>
+}`;
+
+/** A far island, seen only as a flat shape in the haze: a mesa with a tapering root and two low hills. */
+function farShape(): THREE.BufferGeometry {
+  return build([
+    part(new THREE.CylinderGeometry(1, 0.86, 0.34, 9), 0xffffff, 0, 0, 0),
+    part(new THREE.CylinderGeometry(0.86, 0.12, 1.5, 9), 0xffffff, 0, -0.92, 0),
+    part(new THREE.SphereGeometry(0.42, 8, 6), 0xffffff, -0.3, 0.2, 0.1, 0, 0, 0, 1.3, 0.7, 1),
+    part(new THREE.SphereGeometry(0.3, 8, 6), 0xffffff, 0.42, 0.18, -0.1, 0, 0, 0, 1.2, 0.8, 1),
+  ]);
+}
+
+/** A house of Post Town, built like everything else from coloured boxes, cones and cylinders. Each has its own outline. */
+function houseShape(id: HouseId): THREE.BufferGeometry {
+  const cyl = (r0: number, r1: number, h: number, seg = 12) => new THREE.CylinderGeometry(r0, r1, h, seg);
+  const roof = (w: number, h: number, color: number, y: number, x = 0, z = 0) => part(new THREE.ConeGeometry(w * 0.74, h, 4), color, x, y + h / 2, z, 0, Math.PI / 4, 0);
+  const P: THREE.BufferGeometry[] = [];
+  if (id === "cottage") {
+    P.push(part(box(2.2, 1.5, 2), 0xf3ead8, 0, 0.75, 0), roof(2.5, 1.25, 0xc2513f, 1.5), part(box(0.5, 0.9, 0.08), 0x3f6fb0, 0, 0.45, 1.02));
+    for (const x of [-0.68, 0.68]) P.push(part(box(0.46, 0.46, 0.08), 0xbfe3ff, x, 0.98, 1.02));
+    P.push(part(box(0.34, 0.9, 0.34), 0xb9b0a0, 0.62, 2.15, -0.3), part(box(0.7, 0.5, 0.3), 0x49a35c, -1.0, 0.25, 1.2));
+  } else if (id === "office") {
+    P.push(part(box(3.4, 1.9, 2.2), 0x4f7fc9, 0, 0.95, 0), part(box(3.7, 0.22, 2.5), 0xfbf6ea, 0, 2.0, 0), part(box(0.7, 1.1, 0.08), 0x73492b, 0, 0.55, 1.12));
+    P.push(part(box(1.3, 0.8, 0.1), 0xfbf6ea, 0, 2.7, 1.0), part(box(0.72, 0.07, 0.12), 0xd8423f, -0.3, 2.78, 1.02, 0, 0, -0.55), part(box(0.72, 0.07, 0.12), 0xd8423f, 0.3, 2.78, 1.02, 0, 0, 0.55)); // the envelope sign
+    P.push(part(box(0.07, 2.6, 0.07), 0xfbf6ea, 1.5, 3.3, -0.8), part(box(0.8, 0.5, 0.04), 0xd8423f, 1.92, 4.3, -0.8)); // flag
+    for (const [x, c] of [[-1.3, 0xb0703c], [-0.9, 0xc98f52]] as const) P.push(part(box(0.5, 0.5, 0.5), c, x, 0.25, 1.4));
+  } else if (id === "bakery") {
+    P.push(part(box(2.6, 1.7, 2.2), 0xf2c66b, 0, 0.85, 0), roof(3.0, 1.1, 0x8d5528, 1.7), part(box(0.6, 1.0, 0.08), 0x73492b, -0.6, 0.5, 1.12), part(box(0.9, 0.7, 0.08), 0xbfe3ff, 0.6, 0.95, 1.12));
+    for (let i = 0; i < 5; i++) P.push(part(box(0.5, 0.08, 0.7), i % 2 ? 0xfbf6ea : 0xd8423f, -1.0 + i * 0.5, 1.5, 1.4, 0.35, 0, 0)); // the awning
+    P.push(part(box(0.4, 1.2, 0.4), 0xb9b0a0, -0.8, 2.3, -0.4), part(new THREE.SphereGeometry(0.34, 10, 8), 0xffffff, -0.8, 3.25, -0.4), part(new THREE.SphereGeometry(0.24, 10, 8), 0xffffff, -0.55, 3.65, -0.4));
+  } else if (id === "dock") {
+    P.push(part(box(3.2, 0.25, 2.6), 0xb0703c, 0, 0.5, 0));
+    for (const [x, z] of [[-1.4, -1.1], [1.4, -1.1], [-1.4, 1.1], [1.4, 1.1]]) P.push(part(box(0.2, 0.6, 0.2), 0x73492b, x, 0.25, z));
+    P.push(part(box(1.1, 1.0, 1.0), 0xf3ead8, -0.9, 1.13, -0.6), roof(1.3, 0.6, 0x3f7de0, 1.63, -0.9, -0.6));
+    P.push(part(new THREE.SphereGeometry(1.15, 16, 12), 0xd8423f, 0.7, 4.3, 0.2), part(new THREE.SphereGeometry(1.16, 16, 6, 0, Math.PI * 2, Math.PI * 0.36, Math.PI * 0.2), 0xfbf6ea, 0.7, 4.3, 0.2));
+    P.push(part(box(0.5, 0.4, 0.5), 0x8d5528, 0.7, 2.5, 0.2), part(box(0.03, 1.9, 0.03), 0xfbf6ea, 0.7, 1.55, 0.2));
+  } else if (id === "lighthouse") {
+    const bands = [0xfbf6ea, 0xd8423f, 0xfbf6ea, 0xd8423f, 0xfbf6ea];
+    bands.forEach((c, i) => P.push(part(cyl(0.95 - (i + 1) * 0.09, 0.95 - i * 0.09, 1.1), c, 0, 0.55 + i * 1.1, 0)));
+    P.push(part(cyl(0.75, 0.75, 0.14), 0x2e3443, 0, 5.57, 0), part(cyl(0.42, 0.42, 0.7, 10), 0xffe27a, 0, 5.99, 0), part(new THREE.ConeGeometry(0.62, 0.6, 10), 0x2e3443, 0, 6.64, 0), part(box(0.5, 0.9, 0.08), 0x3f6fb0, 0, 0.45, 0.93));
+  } else {
+    P.push(part(box(1.5, 5.2, 1.5), 0xcfc7b8, 0, 2.6, 0), part(box(1.8, 0.2, 1.8), 0xa9a091, 0, 5.3, 0), roof(1.9, 1.6, 0x1f9a8a, 5.4));
+    for (const [x, z, ry] of [[0, 0.77, 0], [0.77, 0, Math.PI / 2]] as const) {
+      P.push(part(cyl(0.52, 0.52, 0.06, 20), 0xfbf6ea, x, 4.3, z, Math.PI / 2, 0, ry));
+      P.push(part(box(0.06, 0.4, 0.04), 0x2e3443, x * 1.05, 4.44, z * 1.05, 0, ry, 0), part(box(0.3, 0.06, 0.04), 0x2e3443, x * 1.05 + (ry ? 0 : 0.12), 4.3, z * 1.05 + (ry ? -0.12 : 0), 0, ry, 0));
+    }
+    P.push(part(box(0.5, 1.0, 0.08), 0x73492b, 0, 0.5, 0.77), part(new THREE.SphereGeometry(0.16, 10, 8), 0xffc93a, 0, 7.1, 0));
+  }
+  return build(P);
+}
+
+/** Pip's home island: a flat green top on a wedge of rock, a jetty out to the boardwalk, and a pegged-out plot where each house can go. */
+const PLOTS: Record<HouseId, [number, number, number]> = { cottage: [2.6, 2.4, -0.5], office: [-2.8, 2.6, 0.4], bakery: [3.6, -1.6, -0.9], dock: [-3.8, -1.4, 0.7], lighthouse: [0.6, -4.2, 0], tower: [-0.3, -0.3, 0.2] };
+function homeIslandShape(): THREE.BufferGeometry {
+  const parts = [
+    part(new THREE.CylinderGeometry(6.6, 6.0, 0.7, 18), 0x6fbf5e, 0, -0.35, 0),
+    part(new THREE.CylinderGeometry(6.0, 1.2, 6.5, 12), 0x8d7a66, 0, -3.95, 0),
+    part(new THREE.CylinderGeometry(2.2, 0.3, 3.4, 8), 0x7b6a58, 1.5, -8.4, -0.6),
+    part(box(4.6, 0.12, 1.2), 0xc98f52, 8.2, -0.02, 2.6), // the jetty to the boardwalk
+    part(box(0.16, 0.9, 0.16), 0x73492b, 6.2, -0.4, 3.1),
+    part(box(0.16, 0.9, 0.16), 0x73492b, 6.2, -0.4, 2.1),
+    part(cylPath(), 0xe6d3a3, 0, 0.012, 0),
+  ];
+  for (const [x, z, s] of [[-5.2, 0.8, 1], [4.9, 1.2, 0.8], [-1.6, -5.4, 0.9], [5.2, -3.6, 1.1], [-4.6, -3.8, 0.7]]) {
+    parts.push(part(box(0.22 * s, 0.9 * s, 0.22 * s), 0x73492b, x, 0.45 * s, z), part(new THREE.ConeGeometry(0.8 * s, 1.5 * s, 7), 0x2f8f4e, x, 1.5 * s, z), part(new THREE.ConeGeometry(0.6 * s, 1.1 * s, 7), 0x3aa35c, x, 2.25 * s, z));
+  }
+  return build(parts);
+}
+/** The sandy path that runs through the middle of the home island. */
+function cylPath(): THREE.BufferGeometry {
+  return new THREE.CylinderGeometry(1.5, 1.5, 0.02, 14);
+}
+/** A plot waiting for its house: four pegs and a string, and a little sign. */
+function plotShape(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const [x, z] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) parts.push(part(box(0.08, 0.4, 0.08), 0x73492b, x, 0.2, z));
+  for (const [x, z, w, d] of [[0, -0.9, 1.8, 0.03], [0, 0.9, 1.8, 0.03], [-0.9, 0, 0.03, 1.8], [0.9, 0, 0.03, 1.8]]) parts.push(part(box(w, 0.03, d), 0xfbf6ea, x, 0.34, z));
+  parts.push(part(box(0.07, 0.7, 0.07), 0x73492b, 0, 0.35, 0), part(box(0.6, 0.36, 0.05), 0xfbf6ea, 0, 0.78, 0), part(box(0.6, 0.08, 0.06), 0xd8423f, 0, 0.92, 0));
+  return build(parts);
+}
 
 export class SkypostGame {
   private renderer: THREE.WebGLRenderer;
@@ -360,7 +541,14 @@ export class SkypostGame {
   private gates: Gate[] = [];
   private timers: Record<PowerKind, number> = { magnet: 0, shield: 0, double: 0, kite: 0 };
   private spans: Record<PowerKind, number> = { magnet: 0, shield: 0, double: 0, kite: 0 };
-  private levels: Record<PowerKind, number> = { magnet: 0, shield: 0, double: 0, kite: 0 };
+  private levels: Record<UpgradeKind, number> = { magnet: 0, shield: 0, double: 0, kite: 0, board: 0 };
+  /** Skyboards left in the bag for this run, how long the one under Pip was good for, and whether the second wind is still unused */
+  private boardsLeft = 0;
+  private boardSpan = 0;
+  private wind = false;
+  private boardMeshes = new Map<SkinId, THREE.Mesh>();
+  private boardRig = new THREE.Group();
+  private skin: Skin = BOARD_SKINS[0];
   private overFor = 0;
   private overTold = false;
   private cause = "";
@@ -371,8 +559,11 @@ export class SkypostGame {
   private starId = 1e6;
 
   private rig: PipRig;
-  private tiles: Flock;
-  private tileAt: Int32Array;
+  private decks: Flock[];
+  private nightGlow: Flock;
+  private arches: THREE.Mesh[] = [];
+  private tileFirst = -1e9;
+  private tileGaps = -1;
   private lamps: Flock;
   private lips: Flock;
   private shapes: Record<Obstacle["kind"], Flock>;
@@ -392,6 +583,13 @@ export class SkypostGame {
   private aurora: THREE.Mesh;
   private auroraU: { uTime: { value: number }; uAmount: { value: number } };
   private sea: THREE.Mesh;
+  private seaU: { uBend: { value: THREE.Vector2 }; uFog: { value: THREE.Color }; uLight: { value: THREE.Color }; uShade: { value: THREE.Color }; uTime: { value: number } };
+  private farIsles: Flock;
+  private far: Drift[] = [];
+  private gulls: [Flock, Flock];
+  private halo: Flock;
+  private town = new THREE.Group();
+  private houses = new Map<HouseId, { house: THREE.Mesh; plot: THREE.Mesh }>();
   private hemi = new THREE.HemisphereLight(0xffffff, 0xcdbb9c, 1.15);
   private sun = new THREE.DirectionalLight(0xfff3d6, 1.7);
   private lampGlow: THREE.MeshLambertMaterial;
@@ -428,14 +626,73 @@ export class SkypostGame {
     this.aurora.renderOrder = -9;
     this.aurora.frustumCulled = false;
     // the sea of cloud far below
-    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), curved(new THREE.MeshBasicMaterial({ color: 0xffffff })));
+    this.seaU = { uBend: bend, uFog: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, uShade: { value: new THREE.Color() }, uTime: { value: 0 } };
+    this.sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 900, 24, 60), new THREE.ShaderMaterial({ uniforms: this.seaU, vertexShader: SEA_VERT, fragmentShader: SEA_FRAG, fog: false }));
     this.sea.rotation.x = -Math.PI / 2;
     this.sea.frustumCulled = false;
-    this.scene.add(this.sky, this.aurora, this.sea);
+    // far islands: flat shapes in the haze of the horizon, beyond the bend of the near world, that come up out of the haze as Pip nears them
+    this.farIsles = new Flock(farShape(), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), 16, true);
+    this.farIsles.mesh.renderOrder = -8;
+    for (let i = 0; i < 14; i++) {
+      const d: Drift = { x: 0, y: 0, z: 0, s: 1, r: 0, kind: 0 };
+      this.placeFar(d, true);
+      this.far.push(d);
+    }
+    // gulls: two wings each, wheeling in the distance by day
+    const wing = (side: number) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([0, 0, -0.16, 0, 0, 0.16, 1.0 * side, 0, 0.05]), 3));
+      g.computeVertexNormals();
+      return g;
+    };
+    const gullMat = curved(new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+    this.gulls = [new Flock(wing(-1), gullMat, 12), new Flock(wing(1), gullMat, 12)];
+    // the light round a lamp at night: a soft disc that adds to what is behind it
+    const glowPx = new Uint8Array(64 * 64 * 4);
+    for (let y = 0; y < 64; y++)
+      for (let x = 0; x < 64; x++) {
+        const r = Math.min(1, Math.hypot(x - 31.5, y - 31.5) / 31.5);
+        const a = (1 - r) * (1 - r);
+        glowPx.set([255, 255, 255, Math.round(a * 255)], (y * 64 + x) * 4);
+      }
+    const glowMap = new THREE.DataTexture(glowPx, 64, 64, THREE.RGBAFormat);
+    glowMap.needsUpdate = true;
+    this.halo = new Flock(new THREE.PlaneGeometry(1, 1), curved(new THREE.MeshBasicMaterial({ map: glowMap, color: 0xffd98a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })), 40);
+    this.halo.mesh.renderOrder = 3;
+    this.scene.add(this.sky, this.aurora, this.farIsles.mesh, this.sea, this.gulls[0].mesh, this.gulls[1].mesh, this.halo.mesh);
+
+    // Post Town: Pip's home island by the start of the boardwalk, with a plot for each house
+    const townMat = painted();
+    this.town.add(new THREE.Mesh(homeIslandShape(), townMat));
+    const plotGeo = plotShape();
+    for (const h of HOUSES) {
+      const [x, z, turn] = PLOTS[h.id];
+      const house = new THREE.Mesh(houseShape(h.id), townMat);
+      const plot = new THREE.Mesh(plotGeo, townMat);
+      for (const m of [house, plot]) {
+        m.position.set(x, 0, z);
+        m.rotation.y = turn;
+        this.town.add(m);
+      }
+      house.visible = false;
+      this.houses.set(h.id, { house, plot });
+    }
+    this.town.position.set(-12.2, -0.25, -15.5);
+    this.town.rotation.y = 0.5;
+    this.town.traverse((o) => (o.frustumCulled = false));
+    this.scene.add(this.town);
 
     // the course
-    this.tiles = new Flock(tileShape(), painted(), TILES);
-    this.tileAt = new Int32Array(TILES).fill(-1e9);
+    const deckMat = painted();
+    this.decks = [0, 1, 2].map((place) => new Flock(deckShape(place), deckMat, TILES));
+    this.nightGlow = new Flock(nightGlowShape(), curved(new THREE.MeshBasicMaterial({ vertexColors: true })), TILES);
+    for (const place of [0, 1, 2]) {
+      const arch = new THREE.Mesh(archShape(place), deckMat);
+      arch.frustumCulled = false;
+      arch.visible = false;
+      this.arches.push(arch);
+      this.scene.add(arch);
+    }
     this.lampGlow = lambert({ color: 0xfff1b0, emissive: 0xffc24a, emissiveIntensity: 0.2 });
     this.lamps = new Flock(build([part(box(0.09, 1.9, 0.09), 0x4a3524, 0, 0.95, 0), part(box(0.36, 0.06, 0.09), 0x4a3524, -0.14, 1.86, 0)]), painted(), 40);
     const glass = new Flock(new THREE.SphereGeometry(0.15, 10, 8), this.lampGlow, 40);
@@ -448,7 +705,7 @@ export class SkypostGame {
     this.shadows = new Flock(new THREE.CircleGeometry(0.5, 18).rotateX(-Math.PI / 2), curved(new THREE.MeshBasicMaterial({ color: 0x1a1430, transparent: true, opacity: 0.24, depthWrite: false })), 96);
     this.shadows.mesh.renderOrder = 1;
     this.sparkFlock = new Flock(new THREE.OctahedronGeometry(0.5, 0), curved(new THREE.MeshBasicMaterial({ color: 0xffffff })), 200, true);
-    this.scene.add(this.tiles.mesh, this.lamps.mesh, glass.mesh, this.lips.mesh, this.starFlock.mesh, this.shadows.mesh, this.sparkFlock.mesh);
+    this.scene.add(this.decks[0].mesh, this.decks[1].mesh, this.decks[2].mesh, this.nightGlow.mesh, this.lamps.mesh, glass.mesh, this.lips.mesh, this.starFlock.mesh, this.shadows.mesh, this.sparkFlock.mesh);
     for (const f of Object.values(this.shapes)) this.scene.add(f.mesh);
 
     const gateGeo = gateShape();
@@ -513,7 +770,15 @@ export class SkypostGame {
     line.rotation.x = -0.42;
     this.kite.add(kiteBody, line);
     this.kite.visible = false;
-    this.scene.add(this.bubble, this.kite);
+    const boardMat = painted();
+    for (const skin of BOARD_SKINS) {
+      const m = new THREE.Mesh(boardShape(skin), boardMat);
+      m.visible = skin.id === this.skin.id;
+      this.boardMeshes.set(skin.id, m);
+      this.boardRig.add(m);
+    }
+    this.boardRig.visible = false;
+    this.scene.add(this.bubble, this.kite, this.boardRig);
 
     this.reset(1);
     this.applySky(0);
@@ -543,6 +808,15 @@ export class SkypostGame {
     d.s = 2.6 + this.rnd() * 4.6 + (Math.abs(d.x) > 30 ? 3 : 0);
     d.r = this.rnd() * 6.28;
     d.kind = this.rnd() < 0.36 ? 1 : 0;
+    // nothing drifts between the start of the route and Post Town: the home island is not to be hidden
+    if (d.z > -36 && d.z < 14 && d.x < -2 && d.x > -30) d.x = -34 - this.rnd() * 18;
+  }
+  private placeFar(d: Drift, first: boolean): void {
+    d.x = this.side(95, 190);
+    d.y = -38 + this.rnd() * 62;
+    d.z = -this.pip.d - (first ? 80 + this.rnd() * 250 : 330);
+    d.s = 14 + this.rnd() * 18;
+    d.r = this.rnd() * 6.28;
   }
   private placeBalloon(d: Drift, first: boolean): void {
     d.x = this.side(16, 44);
@@ -550,6 +824,7 @@ export class SkypostGame {
     d.z = this.ahead(first);
     d.s = 2.2 + this.rnd() * 1.6;
     d.r = this.rnd() * 6.28;
+    if (d.z > -36 && d.z < 14 && d.x < 0) d.x = -d.x; // nor a balloon
   }
 
   // --- a run ---------------------------------------------------------------
@@ -562,8 +837,9 @@ export class SkypostGame {
     this.gaps = [];
     this.gates = [];
     this.timers = { magnet: 0, shield: 0, double: 0, kite: 0 };
+    this.wind = false;
     this.sparks = [];
-    this.tileAt.fill(-1e9);
+    this.tileFirst = -1e9;
     this.overFor = 0;
     this.overTold = false;
     this.acc = 0;
@@ -571,6 +847,7 @@ export class SkypostGame {
     this.lay();
     for (const list of [this.drift.clouds, this.drift.islands]) for (const d of list) (list === this.drift.clouds ? this.placeCloud : this.placeIsland).call(this, d, true);
     for (const b of this.drift.balloons) this.placeBalloon(b.d, true);
+    for (const d of this.far) this.placeFar(d, true);
   }
 
   private lay(): void {
@@ -591,8 +868,17 @@ export class SkypostGame {
     this.audio.setSound(save.sound);
     this.reset(seed ?? (((Date.now() % 2147483000) ^ (save.runs * 7919)) >>> 0 || 1));
     this.levels = { ...save.levels };
-    this.tally = newTally(startMult(save));
+    const perks = perksOf(save);
+    this.tally = newTally(startMult(save), perks);
     this.count = newRunCount();
+    this.boardsLeft = save.boards;
+    this.wind = perks.secondWind;
+    this.wear(save.outfit, save.skin);
+    if (perks.startBubble) this.timers.shield = this.spans.shield = START_BUBBLE;
+    if (perks.startKite) {
+      this.pip.kite = this.spans.kite = START_KITE;
+      this.ribbon(START_KITE);
+    }
     this.state = "run";
     this.audio.suspend(false);
     this.audio.start();
@@ -614,6 +900,50 @@ export class SkypostGame {
       this.lean = this.pip.lane - was;
       this.audio.play("lane");
     }
+  }
+
+  /** Step onto a Skyboard, if there is one in the bag and Pip is not on one already. */
+  useBoard(): boolean {
+    if (this.state !== "run" || this.boardsLeft <= 0) return false;
+    const span = upgradeSeconds("board", this.levels.board);
+    if (!rideBoard(this.pip, span)) return false;
+    this.boardsLeft--;
+    this.count.boards++;
+    this.boardSpan = span;
+    this.audio.play("board");
+    this.hooks.feel?.("power");
+    this.hooks.note("word", "Skyboard");
+    this.burst(this.pip.x, 0.2, -this.pip.d, 18, this.skin.stripe, 5, 0.5);
+    this.pushHud(true);
+    return true;
+  }
+
+  /** Pip's outfit and the board's design, as picked in the shop: shown on the title screen at once. */
+  wear(outfit: OutfitId, skin: SkinId): void {
+    const o = OUTFITS.find((x) => x.id === outfit) ?? OUTFITS[0];
+    this.rig.dress(o);
+    this.skin = BOARD_SKINS.find((x) => x.id === skin) ?? BOARD_SKINS[0];
+    for (const [id, m] of this.boardMeshes) m.visible = id === this.skin.id;
+  }
+
+  /** The houses bought in Post Town stand on the home island; the rest are pegged-out plots. */
+  setTown(owned: readonly HouseId[]): void {
+    for (const [id, m] of this.houses) {
+      m.house.visible = owned.includes(id);
+      m.plot.visible = !m.house.visible;
+    }
+  }
+
+  /** A ribbon of stars at the kite's height, weaving from lane to lane, for as long as the kite will fly. */
+  private ribbon(span: number): void {
+    const p = this.pip;
+    const speed = speedAt(p.d);
+    let lane = p.lane;
+    for (let d = p.d + 8; d < p.d + speed * span - 6; d += 1.7) {
+      if (Math.floor((d - p.d) / 14) % 2 === 1 && Math.floor((d - 1.7 - p.d) / 14) % 2 === 0) lane = lane >= 1 ? 0 : lane + 1;
+      this.stars.push({ id: this.starId++, lane, d, y: KITE_Y + 0.55 });
+    }
+    this.stars.sort((a, b) => a.d - b.d);
   }
 
   pause(): void {
@@ -647,6 +977,11 @@ export class SkypostGame {
 
   click(): void {
     this.audio.play("tap");
+  }
+
+  /** The sound of something bought. */
+  chime(): void {
+    this.audio.play("buy");
   }
 
   setSize(w: number, h: number, dpr: number): void {
@@ -780,6 +1115,29 @@ export class SkypostGame {
         this.shake = 0.25;
         continue;
       }
+      if (breakBoard(p)) {
+        // the board takes it and is gone: splinters, and Pip runs on
+        this.obstacles.splice(i--, 1);
+        this.audio.play("crack");
+        this.hooks.feel?.("pop");
+        this.hooks.note("word", "Board broke");
+        this.burst(p.x, 0.3, -p.d, 24, this.skin.deck, 6, 0.6);
+        this.shake = 0.3;
+        this.pushHud(true);
+        continue;
+      }
+      if (this.wind) {
+        // the bakery's second wind: once a run, a knock is only a stumble
+        this.wind = false;
+        p.grace = GRACE * 1.5;
+        this.obstacles.splice(i--, 1);
+        this.audio.play("wind");
+        this.hooks.feel?.("pop");
+        this.hooks.note("word", "Second wind");
+        this.burst(o.lane * LANE_W, 0.8, -od, 22, 0xffc93a, 6, 0.6);
+        this.shake = 0.3;
+        continue;
+      }
       return this.end(o.kind);
     }
 
@@ -808,14 +1166,7 @@ export class SkypostGame {
       this.spans[u.kind] = span;
       if (u.kind === "kite") {
         p.kite = span;
-        // a ribbon of stars at the kite's height, weaving from lane to lane
-        const speed = speedAt(p.d);
-        let lane = p.lane;
-        for (let d = p.d + 8; d < p.d + speed * span - 6; d += 1.7) {
-          if (Math.floor((d - p.d) / 14) % 2 === 1 && Math.floor((d - 1.7 - p.d) / 14) % 2 === 0) lane = lane >= 1 ? 0 : lane + 1;
-          this.stars.push({ id: this.starId++, lane, d, y: KITE_Y + 0.55 });
-        }
-        this.stars.sort((a, b) => a.d - b.d);
+        this.ribbon(span);
       } else this.timers[u.kind] = span;
       this.count.powers++;
       this.audio.play("power");
@@ -851,7 +1202,8 @@ export class SkypostGame {
     this.hudAt = force ? 0 : 0.1;
     const powers: Hud["powers"] = [];
     for (const k of ["magnet", "shield", "double", "kite"] as const) if (this.timers[k] > 0) powers.push({ kind: k, left: this.timers[k], of: this.spans[k] || 1 });
-    this.hooks.hud({ score: Math.floor(this.tally.score), stars: this.tally.stars, mult: this.tally.mult, metres: Math.floor(this.pip.d), powers });
+    const board = this.pip.board > 0 ? { left: this.pip.board, of: this.boardSpan || 1 } : null;
+    this.hooks.hud({ score: Math.floor(this.tally.score), stars: this.tally.stars, mult: this.tally.mult, metres: Math.floor(this.pip.d), powers, board, boards: this.boardsLeft });
   }
 
   private end(cause: string): void {
@@ -888,7 +1240,7 @@ export class SkypostGame {
     this.skyU.uSun.value.set(mixColor(A.sun, B.sun, t));
     const fog = mixColor(A.fog, B.fog, t);
     this.fog.color.set(fog);
-    (this.sea.material as THREE.MeshBasicMaterial).color.set(fog);
+    this.seaU.uFog.value.set(fog);
     this.hemi.color.set(mixColor(A.skyLight, B.skyLight, t));
     this.hemi.groundColor.set(mixColor(A.groundLight, B.groundLight, t));
     this.sun.color.set(mixColor(A.sun, B.sun, t));
@@ -898,6 +1250,10 @@ export class SkypostGame {
     this.skyU.uNight.value = night;
     this.auroraU.uAmount.value = Math.max(0, night - 0.4) / 0.6;
     this.lampGlow.emissiveIntensity = 0.15 + night * 1.6;
+    this.seaU.uLight.value.set(fog).lerp(C3.set(0xffffff), 0.55 - night * 0.4);
+    this.seaU.uShade.value.set(fog).lerp(C3.set(night > 0.5 ? 0x0c1030 : 0x6f93c4), 0.3);
+    (this.halo.mesh.material as THREE.MeshBasicMaterial).opacity = night * 0.8;
+    this.halo.mesh.visible = night > 0.04;
     (this.clouds.mesh.material as THREE.MeshLambertMaterial).color.set(mixColor(0xffffff, 0x9aa0e0, night * 0.7));
     if (t === 0 && this.placeAt !== a && this.state === "run") {
       this.placeAt = a;
@@ -910,20 +1266,33 @@ export class SkypostGame {
   private draw(dt: number): void {
     const p = this.pip;
     const t = this.clock;
-    const z = -p.d;
     const running = this.state === "run";
+    // The simulation moves in steps of 1/120 s; a frame rarely ends on a step. What is left over (acc) is
+    // time Pip has already run but the steps have not counted yet: draw him that much further on, so that
+    // he moves the same distance every frame on a 60, 90 or 120 Hz screen instead of in uneven hops.
+    const over = running ? this.acc : 0;
+    const z = -(p.d + speedAt(p.d) * over);
+    const toLane = p.lane * LANE_W - p.x;
+    const px = p.x + Math.sign(toLane) * Math.min(Math.abs(toLane), LANE_SPEED * over);
+    const py = p.air && p.kite === 0 && over > 0 ? Math.max(overGap(this.gaps, p.d) && p.board === 0 ? -9 : 0, p.y + p.vy * over - 0.5 * GRAVITY * over * over) : p.y;
     const night = this.applySky(p.d);
     this.skyU.uTime.value = t;
     this.auroraU.uTime.value = t;
-    bend.value.y = Math.sin(p.d * 0.0045) * 0.00055;
+    this.seaU.uTime.value = t;
+    // the route sweeps from side to side and rolls over crests and into dips: two slow waves each way, so it never repeats by eye
+    const rd = -z;
+    bend.value.y = (Math.sin(rd * 0.0045) * 0.62 + Math.sin(rd * 0.0113 + 2) * 0.38) * 0.00085;
+    bend.value.x = 0.00095 + Math.sin(rd * 0.0031 + 1.3) * 0.00045 + Math.sin(rd * 0.0079) * 0.00012;
     this.audio.setMood((speedAt(p.d) - 10) / 10, night);
 
     // Pip
-    const mode: PipMode = this.state === "menu" ? "idle" : this.state === "over" ? "dead" : p.kite > 0 ? "kite" : p.slide > 0 ? "slide" : p.air ? "air" : "run";
+    const riding = p.board > 0 && this.state !== "menu";
+    const mode: PipMode = this.state === "menu" ? "idle" : this.state === "over" ? "dead" : p.kite > 0 ? "kite" : p.slide > 0 ? "slide" : riding ? "board" : p.air ? "air" : "run";
     this.lean += (0 - this.lean) * Math.min(1, dt * 7);
     const fallen = this.state === "over" && this.cause === "fell";
     const lie = this.state === "over" && !fallen ? Math.min(1, this.overFor / 0.5) : 0;
-    this.rig.group.position.set(p.x, Math.max(fallen ? -30 : 0, p.y - (fallen ? this.overFor * this.overFor * 14 : 0)) + lie * 0.12, z + lie * 0.9);
+    const onBoard = riding && p.kite === 0 ? 0.17 : 0; // feet on the board, not through it
+    this.rig.group.position.set(px, Math.max(fallen ? -30 : 0, py - (fallen ? this.overFor * this.overFor * 14 : 0)) + lie * 0.12 + onBoard, z + lie * 0.9);
     this.rig.group.visible = !(p.grace > 0 && running && Math.floor(t * 14) % 2 === 0); // blinking during grace
     const turnTo = this.state === "menu" ? MENU_TURN : 0;
     this.turn += (turnTo - this.turn) * Math.min(1, dt * 9);
@@ -931,44 +1300,69 @@ export class SkypostGame {
     this.rig.update({ mode, speed: running ? speedAt(p.d) : 0, vy: p.vy, lean: this.lean, deadFor: this.overFor }, t, this.state === "pause" ? 0 : dt);
     this.bubble.visible = this.timers.shield > 0 && this.state !== "menu";
     if (this.bubble.visible) {
-      this.bubble.position.set(p.x, p.y + 0.62, z);
+      this.bubble.position.set(px, py + 0.62, z);
       this.bubble.scale.setScalar(1 + Math.sin(t * 6) * 0.04);
       (this.bubble.material as THREE.MeshBasicMaterial).opacity = this.timers.shield < 1.5 ? 0.12 + 0.14 * Math.abs(Math.sin(t * 12)) : 0.26;
     }
     this.kite.visible = p.kite > 0;
     if (this.kite.visible) {
-      this.kite.position.set(p.x, p.y, z);
+      this.kite.position.set(px, py, z);
       this.kite.rotation.z = Math.sin(t * 2.3) * 0.12;
     }
+    // the Skyboard: floats a hand above the boards, tips with the jump, banks with the lane change, leaves a wake
+    this.boardRig.visible = riding && this.state !== "over";
+    if (this.boardRig.visible) {
+      const hover = 0.13 + Math.sin(t * 5.2) * 0.025;
+      this.boardRig.position.set(px, py + hover, z);
+      this.boardRig.rotation.set(THREE.MathUtils.clamp(p.vy * 0.035, -0.45, 0.45), this.lean * -0.25, this.lean * -0.5 + Math.sin(t * 3.1) * 0.04);
+      // going out: it blinks for its last two seconds
+      this.boardRig.visible = p.board > 2 || Math.floor(t * 9) % 2 === 0;
+      if (running && this.rnd() < 0.7) this.spark(px + (this.rnd() - 0.5) * 0.4, py + 0.1, z + 0.8, (this.rnd() - 0.5) * 0.8, 0.4 + this.rnd() * 0.8, 4 + this.rnd() * 3, 0.32, 0.08, this.rnd() < 0.5 ? this.skin.stripe : 0xffffff);
+      // streaks of air past the board
+      if (running && !this.calm && this.rnd() < 0.45) {
+        this.spark(this.side(2.6, 6), 0.4 + this.rnd() * 2.6, z - 12 - this.rnd() * 22, 0, 0, speedAt(p.d) * 0.7, 0.3, 0.07, 0xffffff);
+        this.sparks[this.sparks.length - 1].long = true;
+      }
+    }
 
-    // boards: each slot keeps one tile of the course; a slot is rewritten only when its tile changes
+    // the deck: laid again only when Pip has moved on a tile or a gap has come into view; each tile is in the deck of its place
     const first = Math.floor((p.d - 12) / TILE);
-    let changed = false;
-    for (let i = first; i < first + TILES; i++) {
-      const slot = ((i % TILES) + TILES) % TILES;
-      if (this.tileAt[slot] === i) continue;
-      this.tileAt[slot] = i;
-      changed = true;
-      const mid = i * TILE + TILE / 2;
-      const gone = overGap(this.gaps, mid);
-      this.tiles.mesh.setMatrixAt(slot, M4.compose(P3.set(0, 0, -mid), Q4.identity(), S3.setScalar(gone ? 0 : 1)));
+    if (first !== this.tileFirst || this.gaps.length !== this.tileGaps) {
+      this.tileFirst = first;
+      this.tileGaps = this.gaps.length;
+      for (const f of this.decks) f.begin();
+      this.nightGlow.begin();
+      for (let i = first; i < first + TILES; i++) {
+        const mid = i * TILE + TILE / 2;
+        if (overGap(this.gaps, mid)) continue;
+        const place = Math.floor(Math.max(0, mid) / BIOME_LEN) % 3;
+        this.decks[place].put(0, 0, -mid);
+        if (place === 2) this.nightGlow.put(0, 0, -mid);
+      }
+      for (const f of this.decks) f.end();
+      this.nightGlow.end();
     }
-    if (changed) {
-      this.tiles.mesh.count = TILES;
-      this.tiles.mesh.instanceMatrix.needsUpdate = true;
-    }
+    // the arch into the next place
+    const border = (Math.floor(p.d / BIOME_LEN) + 1) * BIOME_LEN;
+    this.arches.forEach((m, i) => {
+      m.visible = i === Math.floor(border / BIOME_LEN) % 3 && border - p.d < VIEW && !overGap(this.gaps, border);
+      if (m.visible) m.position.set(0, 0, -border);
+    });
     // a lamp every eight tiles, on alternate sides
     this.lamps.begin();
     this.lampGlass.begin();
+    this.halo.begin();
     for (let i = Math.floor(first / 8) * 8; i < first + TILES; i += 8) {
       const d = i * TILE;
       if (overGap(this.gaps, d + 0.5)) continue;
       const side = (i / 8) % 2 === 0 ? 1 : -1;
       this.lamps.put(3.5 * side, 0, -d, 0, side > 0 ? 0 : Math.PI);
       this.lampGlass.put(3.5 * side - 0.3 * side, 1.72, -d);
+      this.halo.put(3.5 * side - 0.3 * side, 1.72, -d + 0.05, 0, 0, 0, 2.8);
     }
     this.lamps.end();
     this.lampGlass.end();
+    this.halo.end();
 
     this.lips.begin();
     for (const g of this.gaps) {
@@ -996,7 +1390,7 @@ export class SkypostGame {
     }
     for (const f of Object.values(this.shapes)) f.end();
     const lift = Math.max(0, p.y);
-    if (!overGap(this.gaps, p.d) && !fallen) this.shadows.put(p.x, 0.016, z, 0, 0, 0, Math.max(0.4, 1.2 - lift * 0.2), 1, Math.max(0.4, 1.2 - lift * 0.2));
+    if (!overGap(this.gaps, p.d) && !fallen) this.shadows.put(px, 0.016, z, 0, 0, 0, Math.max(0.4, 1.2 - lift * 0.2), 1, Math.max(0.4, 1.2 - lift * 0.2));
     this.shadows.end();
 
     // stars: turning, bobbing; near Pip under the magnet they lean in
@@ -1037,17 +1431,18 @@ export class SkypostGame {
       }
       if (s.homing) {
         const k = 1 - s.life / s.max;
-        s.x += (p.x - s.x) * k * 0.5;
-        s.y += (p.y + 0.6 - s.y) * k * 0.5;
+        s.x += (px - s.x) * k * 0.5;
+        s.y += (py + 0.6 - s.y) * k * 0.5;
         s.z += (z - s.z) * k * 0.5;
       } else {
-        s.vy -= 9 * dt;
+        if (!s.long) s.vy -= 9 * dt;
         s.x += s.vx * dt;
         s.y += s.vy * dt;
         s.z += s.vz * dt - (running ? 0 : 0);
       }
       const f = s.life / s.max;
-      this.sparkFlock.put(s.x, s.y, s.z, t * 5 + i, t * 3, 0, s.size * (0.4 + f * 0.8), s.size * (0.4 + f * 0.8), s.size * (0.4 + f * 0.8), C3.set(s.color));
+      if (s.long) this.sparkFlock.put(s.x, s.y, s.z, 0, 0, 0, s.size * 0.5, s.size * 0.5, s.size * 26 * f, C3.set(s.color));
+      else this.sparkFlock.put(s.x, s.y, s.z, t * 5 + i, t * 3, 0, s.size * (0.4 + f * 0.8), s.size * (0.4 + f * 0.8), s.size * (0.4 + f * 0.8), C3.set(s.color));
     }
     this.sparkFlock.end();
 
@@ -1070,6 +1465,37 @@ export class SkypostGame {
     }
     this.islands[0].end();
     this.islands[1].end();
+    // far islands: the colour of the haze where they first show, darker as they near, and gone round again before they could pass close
+    const haze = this.skyU.uHorizon.value;
+    this.farIsles.begin();
+    for (const d of this.far) {
+      if (d.z > z - 75) this.placeFar(d, false);
+      const dist = z - d.z;
+      const shown = THREE.MathUtils.smoothstep(330 - dist, 0, 80) * (0.3 + 0.25 * Math.min(1, (330 - dist) / 250));
+      C3.copy(haze).lerp(S3C.set(night > 0.5 ? 0x10163a : 0x5d7fa8), shown);
+      this.farIsles.put(d.x, d.y, d.z, 0, d.r, 0, d.s * 1.5, d.s, d.s * 1.5, C3);
+    }
+    this.farIsles.end();
+    // gulls wheel in threes, off to the sides, by day
+    this.gulls[0].begin();
+    this.gulls[1].begin();
+    if (night < 0.55) {
+      for (let i = 0; i < 9; i++) {
+        const flock = Math.floor(i / 3);
+        const a = t * (0.22 + flock * 0.05) + i * 0.5 + flock * 2.1;
+        const R = 9 + flock * 4 + (i % 3) * 1.6;
+        const cx = (flock % 2 ? 1 : -1) * (15 + flock * 6);
+        const gx = cx + Math.cos(a) * R;
+        const gy = 9 + flock * 3.5 + Math.sin(a * 2 + i) * 0.8;
+        const gz = z - 42 - flock * 16 + Math.sin(a) * R;
+        const flap = Math.sin(t * (6 + (i % 3)) + i) * 0.55 + 0.15;
+        const heading = -a;
+        this.gulls[0].put(gx, gy, gz, 0, heading, -flap, 1.3);
+        this.gulls[1].put(gx, gy, gz, 0, heading, flap, 1.3);
+      }
+    }
+    this.gulls[0].end();
+    this.gulls[1].end();
     for (const b of this.drift.balloons) {
       if (b.d.z > back) this.placeBalloon(b.d, false);
       b.mesh.position.set(b.d.x, b.d.y + Math.sin(t * 0.4 + b.d.r) * 0.8, b.d.z);
@@ -1087,12 +1513,13 @@ export class SkypostGame {
     const tall = this.camera.aspect < 1;
     if (this.state === "menu") {
       const sway = Math.sin(t * 0.3) * 0.35;
-      [tx, ty, tz] = tall ? [1.9 + sway, 1.9, z + 4.3] : [3.2 + sway, 1.7, z + 3.6];
-      [lx, ly, lz] = tall ? [-0.1, 1.5, z - 1.6] : [-1.2, 1.0, z - 1.6];
+      // Pip to the right of the picture, Post Town on its island behind his shoulder
+      [tx, ty, tz] = tall ? [2.6 + sway, 2.0, z + 4.6] : [3.2 + sway, 1.7, z + 3.6];
+      [lx, ly, lz] = tall ? [-1.6, 1.5, z - 1.6] : [-1.2, 1.0, z - 1.6];
     } else {
-      const lift = Math.min(p.y, KITE_Y) * 0.42;
-      [tx, ty, tz] = [p.x * 0.6, (tall ? 4.4 : 3.4) + lift, z + (tall ? 6.4 : 6.6)];
-      [lx, ly, lz] = [p.x * 0.76, (tall ? 0.5 : 0.9) + lift * 0.8, z - 7];
+      const lift = Math.min(Math.max(0, py), KITE_Y) * 0.42;
+      [tx, ty, tz] = [px * 0.6, (tall ? 4.4 : 3.4) + lift, z + (tall ? 6.4 : 6.6)];
+      [lx, ly, lz] = [px * 0.76, (tall ? 0.5 : 0.9) + lift * 0.8, z - 7];
     }
     const follow = this.state === "menu" ? 2.2 : 9;
     this.camPos.x += (tx - this.camPos.x) * Math.min(1, dt * follow);
@@ -1113,8 +1540,8 @@ export class SkypostGame {
   }
 
   /** For checks in a browser: where things stand. */
-  probe(): { state: string; cause: string; d: number; lane: number; y: number; stars: number; score: number; mult: number; obstacles: number; sharp: number; calls: number; triangles: number; powers: Record<PowerKind, number> } {
-    return { state: this.state, cause: this.cause, d: this.pip.d, lane: this.pip.lane, y: this.pip.y, stars: this.tally.stars, score: Math.floor(this.tally.score), mult: this.tally.mult, obstacles: this.obstacles.length, sharp: this.sharp, calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles, powers: { ...this.timers } };
+  probe(): { state: string; cause: string; d: number; lane: number; y: number; stars: number; score: number; mult: number; obstacles: number; sharp: number; calls: number; triangles: number; powers: Record<PowerKind, number>; board: number; boards: number } {
+    return { board: this.pip.board, boards: this.boardsLeft, state: this.state, cause: this.cause, d: this.pip.d, lane: this.pip.lane, y: this.pip.y, stars: this.tally.stars, score: Math.floor(this.tally.score), mult: this.tally.mult, obstacles: this.obstacles.length, sharp: this.sharp, calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles, powers: { ...this.timers } };
   }
 
   /** For checks in a browser: what is coming, so a script can play. */

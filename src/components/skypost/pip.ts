@@ -5,7 +5,7 @@
 
 import * as THREE from "three";
 
-export type PipMode = "idle" | "run" | "air" | "slide" | "kite" | "dead";
+export type PipMode = "idle" | "run" | "air" | "slide" | "kite" | "board" | "dead";
 
 export interface PipPose {
   mode: PipMode;
@@ -23,6 +23,8 @@ export interface PipRig {
   group: THREE.Group;
   /** Move the joints towards `pose`. `t` is the clock in seconds, `dt` the frame's length. */
   update(pose: PipPose, t: number, dt: number): void;
+  /** Change the colours of the cap, the scarf and the satchel: Pip's outfit. */
+  dress(colors: { cap: number; scarf: number; bag: number }): void;
 }
 
 const SLATE = 0x2a2f3d;
@@ -54,6 +56,10 @@ function twoTone(geo: THREE.BufferGeometry, front: number, back: number, edge = 
 export function makePip(patch: (m: THREE.Material) => THREE.Material): PipRig {
   const lambert = (color: number, extra: THREE.MeshLambertMaterialParameters = {}) => patch(new THREE.MeshLambertMaterial({ color, ...extra })) as THREE.MeshLambertMaterial;
   const tone = patch(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  // what an outfit colours: one material each, so that dress() can repaint them
+  const capMat = lambert(CAP);
+  const scarfMat = lambert(SCARF);
+  const bagMat = lambert(SATCHEL);
   const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D, x = 0, y = 0, z = 0) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
@@ -99,7 +105,7 @@ export function makePip(patch: (m: THREE.Material) => THREE.Material): PipRig {
   cap.position.set(0, 0.1, 0);
   cap.rotation.x = -0.12;
   head.add(cap);
-  mesh(new THREE.SphereGeometry(0.245, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.46), lambert(CAP), cap, 0, 0.0, 0);
+  mesh(new THREE.SphereGeometry(0.245, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.46), capMat, cap, 0, 0.0, 0);
   const band = mesh(new THREE.CylinderGeometry(0.246, 0.246, 0.05, 20, 1, true), lambert(0x1f4fb0, { side: THREE.DoubleSide }), cap, 0, 0.035, 0);
   band.renderOrder = 1;
   const peak = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.025, 16, 1, false, Math.PI * 0.5, Math.PI), lambert(0x1f4fb0), cap, 0, 0.02, -0.2);
@@ -139,20 +145,20 @@ export function makePip(patch: (m: THREE.Material) => THREE.Material): PipRig {
   bag.position.set(-0.33, 0.22, 0.1);
   bag.rotation.y = 0.35;
   torso.add(bag);
-  mesh(new THREE.BoxGeometry(0.13, 0.22, 0.3), lambert(SATCHEL), bag);
+  mesh(new THREE.BoxGeometry(0.13, 0.22, 0.3), bagMat, bag);
   mesh(new THREE.BoxGeometry(0.135, 0.08, 0.31), lambert(0x6b4326), bag, 0, 0.08, 0);
   mesh(new THREE.BoxGeometry(0.02, 0.16, 0.22), lambert(0xfdfaf2), bag, 0.02, 0.15, 0);
-  mesh(new THREE.SphereGeometry(0.026, 8, 6), lambert(SCARF), bag, 0.035, 0.17, 0);
+  mesh(new THREE.SphereGeometry(0.026, 8, 6), scarfMat, bag, 0.035, 0.17, 0);
 
   // scarf: a ring at the neck and two tails that stream behind
-  const neck = mesh(new THREE.TorusGeometry(0.2, 0.058, 10, 22), lambert(SCARF), torso, 0, 0.66, -0.01);
+  const neck = mesh(new THREE.TorusGeometry(0.2, 0.058, 10, 22), scarfMat, torso, 0, 0.66, -0.01);
   neck.rotation.x = Math.PI / 2;
   neck.scale.set(1, 1, 0.9);
   const tailOf = (x: number, len: number) => {
     const a = new THREE.Group();
     a.position.set(x, 0.66, 0.2);
     torso.add(a);
-    mesh(new THREE.BoxGeometry(0.1, 0.035, len), lambert(SCARF), a, 0, 0, len / 2);
+    mesh(new THREE.BoxGeometry(0.1, 0.035, len), scarfMat, a, 0, 0, len / 2);
     const b = new THREE.Group();
     b.position.set(0, 0, len);
     a.add(b);
@@ -219,6 +225,18 @@ export function makePip(patch: (m: THREE.Material) => THREE.Material): PipRig {
       wL = wR = 2.5; // holding the line overhead
       roll += Math.sin(t * 2.3) * 0.12;
       headTilt = 0.3;
+    } else if (pose.mode === "board") {
+      // riding the Skyboard: side on, knees bent, wings out for balance, leaning hard into every lane change
+      yaw = -0.95;
+      pitch = -0.08;
+      drop = 0.05;
+      lL = 0.38;
+      lR = -0.3;
+      roll = pose.lean * 0.5 + Math.sin(t * 3.1) * 0.05;
+      wL = 1.05 + pose.lean * 0.5 + Math.sin(t * 2.3) * 0.08;
+      wR = 1.05 - pose.lean * 0.5 - Math.sin(t * 2.3) * 0.08;
+      headTilt = 0.05;
+      bob = Math.sin(t * 4.2) * 0.015;
     } else if (pose.mode === "dead") {
       // knocked over backwards: a tumble, then flat out
       const k = Math.min(1, pose.deadFor / 0.55);
@@ -271,5 +289,11 @@ export function makePip(patch: (m: THREE.Material) => THREE.Material): PipRig {
     scarf2.b.rotation.set(Math.sin(t * 11.3 + 0.9) * flutter * 1.6, Math.sin(t * 6.3 + 0.2) * flutter * 1.5, 0);
   };
 
-  return { group, update };
+  const dress = (colors: { cap: number; scarf: number; bag: number }) => {
+    capMat.color.set(colors.cap);
+    scarfMat.color.set(colors.scarf);
+    bagMat.color.set(colors.bag);
+  };
+
+  return { group, update, dress };
 }

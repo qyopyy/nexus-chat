@@ -6,21 +6,38 @@
 // what is kept on the device are in src/lib/skypost.ts.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronsUp, Magnet, Music, Pause, Play, RotateCcw, Shield, Star, Target, Volume2, VolumeX, Wind, X } from "lucide-react";
-import { MAX_LEVEL, MISSION_SETS, POWER_KINDS, POWER_SECONDS, SAVE_KEY, UPGRADE_COST, type Action, type PowerKind, type Save, bankRun, buyUpgrade, newSave, openMissions, parseSave, startMult, swipeAction } from "@/lib/skypost";
+import { Check, ChevronsUp, House, Magnet, Music, Pause, Play, RotateCcw, Shield, Shirt, Star, Store, Target, Volume2, VolumeX, Wind, X } from "lucide-react";
+import {
+  BOARD_PACKS, BOARD_SKINS, HOUSES, MAX_BOARDS, MAX_LEVEL, MISSION_SETS, OUTFITS, RENT, SAVE_KEY, UPGRADE_COST, UPGRADE_KINDS,
+  type Action, type HouseId, type OutfitId, type PowerKind, type Save, type SkinId, type UpgradeKind,
+  bankRun, buyBoards, buyHouse, buyUpgrade, newSave, openMissions, parseSave, pickOutfit, pickSkin, startMult, swipeAction, upgradeSeconds,
+} from "@/lib/skypost";
 import { haptic } from "@/lib/haptics";
 import type { Hud, RunResult, SkypostGame } from "./engine";
 
 type Screen = "loading" | "menu" | "run" | "pause" | "over" | "nogl";
 
-const POWER: Record<PowerKind, { name: string; what: string }> = {
+const POWER: Record<UpgradeKind, { name: string; what: string }> = {
   magnet: { name: "Magnet", what: "Stars fly to Pip from every lane." },
   shield: { name: "Bubble", what: "Takes one knock for Pip." },
   double: { name: "Double", what: "Every star counts twice." },
   kite: { name: "Kite", what: "Lifts Pip over everything, along a ribbon of stars." },
+  board: { name: "Skyboard", what: "Floats over gaps and takes one knock." },
 };
 
-function PowerIcon({ kind, size = 18 }: { kind: PowerKind; size?: number }) {
+/** The Skyboard, seen from the side: a plank with a turned-up nose and a fin. */
+function BoardIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 14.5h15.5c2 0 3.2-1.2 3.6-3.2" />
+      <path d="M7 14.5v3" />
+      <path d="M5.5 19.5c1.3-.9 2.6-.9 3.9 0s2.6.9 3.9 0 2.6-.9 3.9 0" opacity="0.55" />
+    </svg>
+  );
+}
+
+function PowerIcon({ kind, size = 18 }: { kind: UpgradeKind; size?: number }) {
+  if (kind === "board") return <BoardIcon size={size} />;
   if (kind === "magnet") return <Magnet size={size} />;
   if (kind === "shield") return <Shield size={size} />;
   if (kind === "double") return <ChevronsUp size={size} />;
@@ -28,12 +45,24 @@ function PowerIcon({ kind, size = 18 }: { kind: PowerKind; size?: number }) {
 }
 
 const fmt = (n: number) => Math.floor(n).toLocaleString("en-US");
+const hex = (n: number) => `#${n.toString(16).padStart(6, "0")}`;
+const SHEET = { missions: "Missions", upgrades: "Upgrades", shop: "Shop", town: "Post Town" } as const;
+
+function Price({ n }: { n: number }) {
+  return (
+    <>
+      <Star size={11} fill="currentColor" /> {fmt(n)}
+    </>
+  );
+}
 
 interface EndCard {
   result: RunResult;
   done: string[];
   rankUp: boolean;
   newBest: boolean;
+  /** stars the houses of Post Town paid on top */
+  rent: number;
 }
 
 export default function SkypostApp() {
@@ -46,10 +75,10 @@ export default function SkypostApp() {
   const [save, setSave] = useState<Save>(newSave);
   const saveRef = useRef(save);
   saveRef.current = save;
-  const [hud, setHud] = useState<Hud>({ score: 0, stars: 0, mult: 1, metres: 0, powers: [] });
+  const [hud, setHud] = useState<Hud>({ score: 0, stars: 0, mult: 1, metres: 0, powers: [], board: null, boards: 0 });
   const [note, setNote] = useState<{ id: number; text: string; tone: string } | null>(null);
   const [end, setEnd] = useState<EndCard | null>(null);
-  const [sheet, setSheet] = useState<"missions" | "upgrades" | null>(null);
+  const [sheet, setSheet] = useState<"missions" | "upgrades" | "shop" | "town" | null>(null);
   const [teach, setTeach] = useState(false);
   /** true where there is a keyboard and no touch screen: the first-run hints name keys there */
   const [keys, setKeys] = useState(false);
@@ -92,7 +121,7 @@ export default function SkypostApp() {
           over: (result) => {
             const banked = bankRun(saveRef.current, result.run, result.score);
             keep({ ...banked.save, taught: true });
-            setEnd({ result, done: banked.done, rankUp: banked.rankUp, newBest: banked.newBest && result.score > 0 });
+            setEnd({ result, done: banked.done, rankUp: banked.rankUp, newBest: banked.newBest && result.score > 0, rent: banked.rent });
             setScreen("over");
           },
           feel: (kind) => {
@@ -103,7 +132,8 @@ export default function SkypostApp() {
           note: (kind, text) => {
             if (kind === "place") {
               if (!teachRef.current) say(text, "place");
-            } else if (kind === "gate") say(`Gate ${text} · delivered!`, "gate");
+            } else if (kind === "word") say(text, "power");
+            else if (kind === "gate") say(`Gate ${text} · delivered!`, "gate");
             else say(POWER[text as PowerKind]?.name ?? text, "power");
           },
         });
@@ -117,6 +147,8 @@ export default function SkypostApp() {
         watch.observe(rootRef.current);
         window.addEventListener("orientationchange", fit);
         game.setSound(stored.music, stored.sound);
+        game.wear(stored.outfit, stored.skin);
+        game.setTown(stored.houses);
         // ?probe: a browser check drives the game itself, with the clock stopped until it moves it.
         const query = new URLSearchParams(window.location.search);
         if (query.has("probe")) {
@@ -150,7 +182,7 @@ export default function SkypostApp() {
     setEnd(null);
     setSheet(null);
     setNote(null);
-    setHud({ score: 0, stars: 0, mult: startMult(saveRef.current), metres: 0, powers: [] });
+    setHud({ score: 0, stars: 0, mult: startMult(saveRef.current), metres: 0, powers: [], board: null, boards: saveRef.current.boards });
     // a first run opens with the three swipes, one after another, where the place name would be
     teachRef.current = !saveRef.current.taught;
     setTeach(teachRef.current);
@@ -202,7 +234,7 @@ export default function SkypostApp() {
       if (a && screenRef.current === "run") {
         e.preventDefault();
         game.action(a);
-      }
+      } else if ((e.key === "b" || e.key === "B" || e.key === "Shift") && screenRef.current === "run") game.useBoard();
     };
     const onHide = () => {
       if (document.hidden) pause();
@@ -232,8 +264,18 @@ export default function SkypostApp() {
     t.fired = true;
     gameRef.current?.action(a);
   };
+  const lastTap = useRef(0);
   const onUp = (e: React.PointerEvent) => {
-    if (touch.current?.id === e.pointerId) touch.current = null;
+    const t = touch.current;
+    if (t?.id !== e.pointerId) return;
+    touch.current = null;
+    if (t.fired) return;
+    // a tap, not a swipe: two in quick succession step onto a Skyboard
+    const now = performance.now();
+    if (now - lastTap.current < 320) {
+      lastTap.current = 0;
+      gameRef.current?.useBoard();
+    } else lastTap.current = now;
   };
 
   const toggle = (what: "music" | "sound") => {
@@ -242,12 +284,20 @@ export default function SkypostApp() {
     gameRef.current?.setSound(next.music, next.sound);
     gameRef.current?.click();
   };
-  const upgrade = (kind: PowerKind) => {
-    const next = buyUpgrade(save, kind);
+  /** A purchase or a pick in a sheet: keep it, show it on Pip and in the town at once, and chime. */
+  const spend = (next: Save | null, bought = true) => {
     if (!next) return;
     keep(next);
-    gameRef.current?.click();
+    gameRef.current?.wear(next.outfit, next.skin);
+    gameRef.current?.setTown(next.houses);
+    if (bought) gameRef.current?.chime();
+    else gameRef.current?.click();
   };
+  const upgrade = (kind: UpgradeKind) => spend(buyUpgrade(save, kind));
+  const pack = (i: number) => spend(buyBoards(save, i));
+  const skin = (id: SkinId) => spend(pickSkin(save, id), !save.skins.includes(id));
+  const outfit = (id: OutfitId) => spend(pickOutfit(save, id), !save.outfits.includes(id));
+  const house = (id: HouseId) => spend(buyHouse(save, id));
 
   const missions = openMissions(save);
   const inRun = screen === "run" || screen === "pause" || screen === "over";
@@ -286,8 +336,16 @@ export default function SkypostApp() {
           <button type="button" className="sky-round" onClick={pause} aria-label="Pause" disabled={screen !== "run"}>
             <Pause size={20} fill="currentColor" />
           </button>
-          {hud.powers.length ? (
+          {hud.powers.length || hud.board ? (
             <div className="sky-powers">
+              {hud.board ? (
+                <div className="sky-power" data-kind="board" aria-label={`Skyboard: ${Math.ceil(hud.board.left)} seconds left`}>
+                  <BoardIcon size={16} />
+                  <span className="sky-power-bar">
+                    <i style={{ transform: `scaleX(${Math.max(0, Math.min(1, hud.board.left / hud.board.of))})` }} />
+                  </span>
+                </div>
+              ) : null}
               {hud.powers.map((p) => (
                 <div key={p.kind} className="sky-power" data-kind={p.kind} aria-label={`${POWER[p.kind].name}: ${Math.ceil(p.left)} seconds left`}>
                   <PowerIcon kind={p.kind} size={16} />
@@ -299,6 +357,13 @@ export default function SkypostApp() {
             </div>
           ) : null}
         </div>
+      ) : null}
+
+      {screen === "run" && (hud.boards > 0 || hud.board) ? (
+        <button type="button" className="sky-board" onClick={() => gameRef.current?.useBoard()} disabled={!!hud.board || hud.boards <= 0} aria-label={hud.board ? "Riding a Skyboard" : `Ride a Skyboard: ${hud.boards} left`}>
+          <BoardIcon size={26} />
+          <b>{hud.boards}</b>
+        </button>
       ) : null}
 
       {note && screen === "run" ? (
@@ -357,6 +422,24 @@ export default function SkypostApp() {
                   <small>Longer power-ups</small>
                 </span>
               </button>
+              <button type="button" className="sky-ticket" onClick={() => setSheet("shop")}>
+                <Store size={18} />
+                <span>
+                  Shop
+                  <small>
+                    {save.boards} board{save.boards === 1 ? "" : "s"} · outfits
+                  </small>
+                </span>
+              </button>
+              <button type="button" className="sky-ticket" onClick={() => setSheet("town")}>
+                <House size={18} />
+                <span>
+                  Post Town
+                  <small>
+                    {save.houses.length} of {HOUSES.length} houses
+                  </small>
+                </span>
+              </button>
             </div>
           </div>
         </div>
@@ -404,8 +487,13 @@ export default function SkypostApp() {
                 <dd>{end.result.run.gates}</dd>
               </div>
             </dl>
-            {end.done.length || end.rankUp ? (
+            {end.done.length || end.rankUp || end.rent > 0 ? (
               <ul className="sky-over-done">
+                {end.rent > 0 ? (
+                  <li className="is-rent">
+                    <House size={15} /> Post Town paid +{fmt(end.rent)} stars
+                  </li>
+                ) : null}
                 {end.done.map((d) => (
                   <li key={d}>
                     <Target size={15} /> {d}
@@ -426,9 +514,13 @@ export default function SkypostApp() {
 
       {sheet ? (
         <div className="sky-center sky-veil" onPointerDown={(e) => e.target === e.currentTarget && setSheet(null)}>
-          <div className="sky-card sky-sheet" role="dialog" aria-modal="true" aria-label={sheet === "missions" ? "Missions" : "Upgrades"}>
+          <div className="sky-card sky-sheet" role="dialog" aria-modal="true" aria-label={SHEET[sheet]}>
             <header>
-              <h2>{sheet === "missions" ? "Missions" : "Upgrades"}</h2>
+              <h2>{SHEET[sheet]}</h2>
+              <span className="sky-pill sky-stars sky-purse">
+                <Star size={15} fill="currentColor" />
+                <b>{fmt(save.stars)}</b>
+              </span>
               <button type="button" className="sky-round sky-round-sm" onClick={() => setSheet(null)} aria-label="Close">
                 <X size={17} />
               </button>
@@ -459,13 +551,11 @@ export default function SkypostApp() {
               ) : (
                 <p>Every mission is delivered. Pip starts each run at ×5, the highest there is.</p>
               )
-            ) : (
+            ) : sheet === "upgrades" ? (
               <>
-                <p>
-                  Stars in the bag: <b>{fmt(save.stars)}</b>. Each level makes a power-up last longer.
-                </p>
+                <p>Each level makes a power-up, or a Skyboard, last longer.</p>
                 <ul className="sky-upgrades">
-                  {POWER_KINDS.map((k) => {
+                  {UPGRADE_KINDS.map((k) => {
                     const level = save.levels[k];
                     const cost = level < MAX_LEVEL ? UPGRADE_COST[level] : null;
                     return (
@@ -476,7 +566,7 @@ export default function SkypostApp() {
                         <span className="sky-up-text">
                           <b>{POWER[k].name}</b>
                           <small>
-                            {POWER[k].what} {POWER_SECONDS[level]} s{cost !== null ? ` → ${POWER_SECONDS[level + 1]} s` : ""}
+                            {POWER[k].what} {upgradeSeconds(k, level)} s{cost !== null ? ` → ${upgradeSeconds(k, level + 1)} s` : ""}
                           </small>
                           <span className="sky-pips" aria-label={`Level ${level} of ${MAX_LEVEL}`}>
                             {Array.from({ length: MAX_LEVEL }, (_, i) => (
@@ -490,6 +580,102 @@ export default function SkypostApp() {
                           </button>
                         ) : (
                           <span className="sky-buy is-max">Max</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : sheet === "shop" ? (
+              <>
+                <h3>Skyboards</h3>
+                <p>
+                  A board floats over gaps and takes one knock. Tap the board button in a run, or double-tap the screen. In the bag: <b>{save.boards}</b>.
+                </p>
+                <ul className="sky-packs">
+                  {BOARD_PACKS.map((pk, i) => (
+                    <li key={pk.n}>
+                      <span className="sky-up-icon" data-kind="board">
+                        <BoardIcon size={20} />
+                      </span>
+                      <b>
+                        {pk.n} board{pk.n === 1 ? "" : "s"}
+                      </b>
+                      <button type="button" className="sky-buy" onClick={() => pack(i)} disabled={save.stars < pk.cost || save.boards + pk.n > MAX_BOARDS}>
+                        <Star size={14} fill="currentColor" /> {fmt(pk.cost)}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <h3>Board designs</h3>
+                <ul className="sky-looks">
+                  {BOARD_SKINS.map((k) => {
+                    const owned = save.skins.includes(k.id);
+                    const on = save.skin === k.id;
+                    return (
+                      <li key={k.id}>
+                        <button type="button" className={`sky-look${on ? " is-on" : ""}`} onClick={() => skin(k.id)} disabled={!owned && save.stars < k.cost} aria-pressed={on}>
+                          <span className="sky-swatch sky-swatch-board" style={{ background: hex(k.deck), borderColor: hex(k.rail) }}>
+                            <i style={{ background: hex(k.stripe) }} />
+                          </span>
+                          <b>{k.name}</b>
+                          <small>{on ? "In use" : owned ? "Owned" : <Price n={k.cost} />}</small>
+                          {on ? <Check size={15} className="sky-look-tick" /> : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <h3>
+                  <Shirt size={16} /> Outfits for Pip
+                </h3>
+                <ul className="sky-looks">
+                  {OUTFITS.map((o) => {
+                    const owned = save.outfits.includes(o.id);
+                    const on = save.outfit === o.id;
+                    return (
+                      <li key={o.id}>
+                        <button type="button" className={`sky-look${on ? " is-on" : ""}`} onClick={() => outfit(o.id)} disabled={!owned && save.stars < o.cost} aria-pressed={on}>
+                          <span className="sky-swatch sky-swatch-outfit">
+                            <i style={{ background: hex(o.cap) }} />
+                            <i style={{ background: hex(o.scarf) }} />
+                            <i style={{ background: hex(o.bag) }} />
+                          </span>
+                          <b>{o.name}</b>
+                          <small>{on ? "Wearing" : owned ? "Owned" : <Price n={o.cost} />}</small>
+                          {on ? <Check size={15} className="sky-look-tick" /> : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : (
+              <>
+                <p>
+                  Buy houses for Pip&apos;s home island. Each one changes the game for good, and every house pays {Math.round(RENT * 100)}% of a run&apos;s stars on top
+                  {save.houses.length ? <>: yours pay <b>{Math.round(RENT * 100 * save.houses.length)}%</b> now.</> : "."}
+                </p>
+                <ul className="sky-houses">
+                  {HOUSES.map((h) => {
+                    const owned = save.houses.includes(h.id);
+                    return (
+                      <li key={h.id} className={owned ? "is-owned" : ""}>
+                        <span className="sky-up-icon" data-house={h.id}>
+                          <House size={20} />
+                        </span>
+                        <span className="sky-up-text">
+                          <b>{h.name}</b>
+                          <small>{h.perk}</small>
+                        </span>
+                        {owned ? (
+                          <span className="sky-buy is-max">
+                            <Check size={15} /> Yours
+                          </span>
+                        ) : (
+                          <button type="button" className="sky-buy" onClick={() => house(h.id)} disabled={save.stars < h.cost}>
+                            <Star size={14} fill="currentColor" /> {fmt(h.cost)}
+                          </button>
                         )}
                       </li>
                     );

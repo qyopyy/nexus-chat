@@ -192,7 +192,7 @@ export class SkyAudio {
   }
 
   /** One of the game's effects. */
-  play(name: "star" | "jump" | "land" | "slide" | "hit" | "fell" | "gate" | "power" | "shield" | "tap" | "lane" | "best"): void {
+  play(name: "star" | "jump" | "land" | "slide" | "hit" | "fell" | "gate" | "power" | "shield" | "tap" | "lane" | "best" | "board" | "crack" | "buy" | "wind"): void {
     const ctx = this.ctx;
     const out = this.sfx;
     if (!ctx || !out || !this.soundOn || ctx.state !== "running") return;
@@ -237,6 +237,28 @@ export class SkyAudio {
       case "shield":
         this.hiss(out, at, 0.25, 0.22, 5200, 1600, 2.2);
         this.tone(out, "sine", 1180, at, 0.2, 0.1, 420);
+        break;
+      case "board":
+        // onto the board: a rush of air and two notes up
+        this.hiss(out, at, 0.5, 0.2, 500, 5200, 0.9);
+        this.tone(out, "triangle", hz(7), at + 0.05, 0.22, 0.16);
+        this.tone(out, "triangle", hz(14), at + 0.16, 0.34, 0.16);
+        break;
+      case "crack":
+        // the board breaks: a dry snap over a thump
+        this.hiss(out, at, 0.09, 0.4, 3600, 900, 1.6);
+        this.hiss(out, at + 0.06, 0.16, 0.22, 1500, 300, 0.8);
+        this.tone(out, "sine", 170, at, 0.2, 0.3, 58);
+        break;
+      case "buy":
+        this.tone(out, "sine", hz(12), at, 0.09, 0.18);
+        this.tone(out, "sine", hz(19), at + 0.07, 0.3, 0.2);
+        this.tone(out, "sine", hz(31), at + 0.07, 0.2, 0.05);
+        break;
+      case "wind":
+        // a second wind: breath in, and back up
+        this.hiss(out, at, 0.4, 0.14, 700, 3800, 0.8);
+        [0, 5, 9, 12].forEach((n, i) => this.tone(out, "triangle", hz(n), at + 0.1 + i * 0.06, 0.26, 0.15));
         break;
       case "best":
         [5, 9, 12, 17, 21].forEach((n, i) => this.tone(out, "triangle", hz(n), at + i * 0.09, 0.4, 0.18));

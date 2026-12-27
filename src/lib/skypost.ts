@@ -53,6 +53,8 @@ export const MAGNET_REACH = 5.2;
 /** The air time and the height of a jump, from the two numbers above. */
 /** After the kite sets Pip down, this long on whole boards before any gap. */
 export const KITE_LAND_MARGIN = 0.45;
+/** A Skyboard that runs out leaves this long on whole boards before any gap. */
+export const BOARD_END_MARGIN = 0.45;
 /** How long the drop from the kite's height takes. */
 export const KITE_DROP_TIME = Math.sqrt((2 * KITE_Y) / GRAVITY);
 export const JUMP_TIME = (2 * JUMP_V) / GRAVITY;
@@ -342,12 +344,14 @@ export interface Pip {
   /** an action asked for while it could not be done yet, and how long it is still wanted */
   queued: Action | null;
   queuedFor: number;
+  /** seconds of Skyboard left: on it Pip floats over gaps, and a knock breaks the board instead of ending the run */
+  board: number;
   /** how far along the course */
   d: number;
 }
 
 export function newPip(): Pip {
-  return { lane: 0, x: 0, y: 0, vy: 0, air: false, slide: 0, kite: 0, grace: 0, coyote: 0, queued: null, queuedFor: 0, d: 0 };
+  return { lane: 0, x: 0, y: 0, vy: 0, air: false, slide: 0, kite: 0, grace: 0, coyote: 0, queued: null, queuedFor: 0, board: 0, d: 0 };
 }
 
 /** The band of height Pip fills right now. */
@@ -390,6 +394,21 @@ export function act(p: Pip, a: Action): boolean {
     return false;
   }
   p.slide = SLIDE_TIME;
+  return true;
+}
+
+/** Step onto a Skyboard for `seconds`. False when Pip is already on one, or under the kite. */
+export function rideBoard(p: Pip, seconds: number): boolean {
+  if (p.board > 0 || p.kite > 0 || !(seconds > 0)) return false;
+  p.board = seconds;
+  return true;
+}
+
+/** A knock while on the board: the board is gone, Pip runs on with a moment of grace. False when there was no board. */
+export function breakBoard(p: Pip): boolean {
+  if (!(p.board > 0)) return false;
+  p.board = 0;
+  p.grace = Math.max(p.grace, GRACE);
   return true;
 }
 
@@ -439,12 +458,24 @@ export function stepPip(p: Pip, dt: number, speed: number, gaps: readonly Gap[])
     return ev;
   }
 
+  // On the Skyboard the gaps do not count: it floats. Like the kite, it never gives out over a gap or
+  // so close before one that there is no time to jump it.
+  const floating = p.board > 0;
+  if (floating) {
+    p.board = Math.max(0, p.board - dt);
+    if (p.board === 0) {
+      const to = p.d + speed * BOARD_END_MARGIN;
+      if (gaps.some((g) => g.d < to && g.d + g.len > p.d - 1)) p.board = dt;
+    }
+  }
+  const hole = !floating && overGap(gaps, p.d);
+
   if (p.air) {
     // exact for a steady pull, whatever the step: the arc is the same at 60 and at 120 pictures a second
     p.y += p.vy * dt - 0.5 * GRAVITY * dt * dt;
     p.vy -= GRAVITY * dt;
     if (p.y <= 0 && p.vy <= 0) {
-      if (overGap(gaps, p.d)) {
+      if (hole) {
         if (p.y < -1.4) ev.push("fell");
       } else if (p.y > -0.45) {
         // back on the boards (a foot that has only just dipped under the edge still counts)
@@ -464,7 +495,7 @@ export function stepPip(p: Pip, dt: number, speed: number, gaps: readonly Gap[])
         }
       } else if (p.y < -1.4) ev.push("fell");
     }
-  } else if (overGap(gaps, p.d)) {
+  } else if (hole) {
     // ran off the edge: falling, but a jump in the next moment still takes off
     p.air = true;
     p.vy = 0;
@@ -509,10 +540,14 @@ export interface Tally {
   gates: number;
   mult: number;
   score: number;
+  /** what a star and a gate score (times the multiplier), and how high the multiplier goes: the houses change these */
+  starScore: number;
+  gateScore: number;
+  maxMult: number;
 }
 
-export function newTally(startMult = 1): Tally {
-  return { metres: 0, stars: 0, gates: 0, mult: Math.max(1, Math.min(MAX_MULT, startMult)), score: 0 };
+export function newTally(startMult = 1, perks: Perks = NO_PERKS): Tally {
+  return { metres: 0, stars: 0, gates: 0, mult: Math.max(1, Math.min(perks.maxMult, startMult)), score: 0, starScore: perks.starScore, gateScore: perks.gateScore, maxMult: perks.maxMult };
 }
 
 /** Pip ran `metres` more. */
@@ -524,14 +559,14 @@ export function addMetres(t: Tally, metres: number): void {
 /** Pip took `n` stars (two for one while Double is on). */
 export function addStars(t: Tally, n: number): void {
   t.stars += n;
-  t.score += n * 10 * t.mult;
+  t.score += n * t.starScore * t.mult;
 }
 
 /** Pip ran through a mailbox gate. */
 export function addGate(t: Tally): void {
   t.gates += 1;
-  t.mult = Math.min(MAX_MULT, t.mult + 1);
-  t.score += 100 * t.mult;
+  t.mult = Math.min(t.maxMult, t.mult + 1);
+  t.score += t.gateScore * t.mult;
 }
 
 // ---------------------------------------------------------------------------
@@ -579,8 +614,94 @@ export const MISSION_SETS: readonly (readonly Mission[])[] = [
 
 /** The seconds each power-up lasts at upgrade level 0..4, and what the next level costs in stars. */
 export const POWER_SECONDS = [6, 7.5, 9, 10.5, 12] as const;
+/** How long a Skyboard lasts, by its level. */
+export const BOARD_SECONDS = [18, 22, 26, 30, 35] as const;
 export const UPGRADE_COST = [150, 320, 640, 1200] as const;
 export const MAX_LEVEL = POWER_SECONDS.length - 1;
+/** Everything with levels to buy: the four power-ups and the Skyboard. */
+export type UpgradeKind = PowerKind | "board";
+export const UPGRADE_KINDS: readonly UpgradeKind[] = ["magnet", "shield", "double", "kite", "board"];
+export function upgradeSeconds(kind: UpgradeKind, level: number): number {
+  return (kind === "board" ? BOARD_SECONDS : POWER_SECONDS)[Math.max(0, Math.min(MAX_LEVEL, level))];
+}
+
+// The shop. Skyboards are used up, one a ride; board designs and Pip's outfits are kept.
+export const BOARD_PACKS = [
+  { n: 1, cost: 60 },
+  { n: 5, cost: 250 },
+] as const;
+export const MAX_BOARDS = 99;
+export type SkinId = "driftwood" | "airmail" | "sunset" | "aurora";
+export interface Skin {
+  id: SkinId;
+  name: string;
+  cost: number;
+  /** the deck, its stripe and its rails */
+  deck: number;
+  stripe: number;
+  rail: number;
+}
+export const BOARD_SKINS: readonly Skin[] = [
+  { id: "driftwood", name: "Driftwood", cost: 0, deck: 0xc98f52, stripe: 0xfbf6ea, rail: 0x73492b },
+  { id: "airmail", name: "Airmail", cost: 300, deck: 0xfbf6ea, stripe: 0xd8423f, rail: 0x3f7de0 },
+  { id: "sunset", name: "Sunset", cost: 600, deck: 0xff8a2a, stripe: 0xffd166, rail: 0xb5305a },
+  { id: "aurora", name: "Aurora", cost: 1000, deck: 0x1f9a8a, stripe: 0x9b6bff, rail: 0x16324f },
+];
+export type OutfitId = "courier" | "storm" | "night" | "festival";
+export interface Outfit {
+  id: OutfitId;
+  name: string;
+  cost: number;
+  cap: number;
+  scarf: number;
+  bag: number;
+}
+export const OUTFITS: readonly Outfit[] = [
+  { id: "courier", name: "Courier blue", cost: 0, cap: 0x2f6fd6, scarf: 0xd8423f, bag: 0x8d5528 },
+  { id: "storm", name: "Storm yellow", cost: 500, cap: 0xf2b705, scarf: 0x2e3443, bag: 0x3f7de0 },
+  { id: "night", name: "Night post", cost: 900, cap: 0x2b2f5e, scarf: 0x7ee0c3, bag: 0x4a3f7a },
+  { id: "festival", name: "Festival red", cost: 1500, cap: 0xc2313a, scarf: 0xffc93a, bag: 0x1f9a5e },
+];
+
+// Post Town. Stars buy houses on Pip's home island; each house changes the game a little for good
+// and pays a share of every run's stars on top.
+export type HouseId = "cottage" | "office" | "bakery" | "dock" | "lighthouse" | "tower";
+export interface House {
+  id: HouseId;
+  name: string;
+  cost: number;
+  perk: string;
+}
+export const HOUSES: readonly House[] = [
+  { id: "cottage", name: "Puffin Cottage", cost: 300, perk: "Every run starts inside a Bubble." },
+  { id: "office", name: "Sorting Office", cost: 900, perk: "Gates pay double." },
+  { id: "bakery", name: "Bakery", cost: 1800, perk: "The first knock of a run does not end it." },
+  { id: "dock", name: "Balloon Dock", cost: 3000, perk: "Every run starts with a kite flight." },
+  { id: "lighthouse", name: "Lighthouse", cost: 4500, perk: "Every star scores half as much again." },
+  { id: "tower", name: "Clock Tower", cost: 7000, perk: "The multiplier climbs to ×12." },
+];
+/** The share of a run's stars that each house pays on top. */
+export const RENT = 0.04;
+/** How long the cottage's Bubble and the dock's kite flight last. */
+export const START_BUBBLE = 30;
+export const START_KITE = 5;
+
+/** What the houses change. */
+export interface Perks {
+  startBubble: boolean;
+  startKite: boolean;
+  secondWind: boolean;
+  starScore: number;
+  gateScore: number;
+  maxMult: number;
+  /** stars paid on top of a run's stars, as a share */
+  rent: number;
+}
+export const NO_PERKS: Perks = { startBubble: false, startKite: false, secondWind: false, starScore: 10, gateScore: 100, maxMult: MAX_MULT, rent: 0 };
+export function perksOf(save: Pick<Save, "houses">): Perks {
+  const has = (id: HouseId) => save.houses.includes(id);
+  return { startBubble: has("cottage"), startKite: has("dock"), secondWind: has("bakery"), starScore: has("lighthouse") ? 15 : 10, gateScore: has("office") ? 200 : 100, maxMult: has("tower") ? 12 : MAX_MULT, rent: RENT * save.houses.length };
+}
 
 export interface Save {
   /** best score, and the stars in the wallet */
@@ -591,7 +712,15 @@ export interface Save {
   set: number;
   progress: [number, number, number];
   rank: number;
-  levels: Record<PowerKind, number>;
+  levels: Record<UpgradeKind, number>;
+  /** Skyboards in the bag, the board designs and outfits owned, and the ones in use */
+  boards: number;
+  skins: SkinId[];
+  skin: SkinId;
+  outfits: OutfitId[];
+  outfit: OutfitId;
+  /** the houses bought in Post Town */
+  houses: HouseId[];
   music: boolean;
   sound: boolean;
   /** shown the controls once */
@@ -601,7 +730,8 @@ export interface Save {
 export const SAVE_KEY = "skypost.save.v1";
 
 export function newSave(): Save {
-  return { best: 0, stars: 0, runs: 0, set: 0, progress: [0, 0, 0], rank: 0, levels: { magnet: 0, shield: 0, double: 0, kite: 0 }, music: true, sound: true, taught: false };
+  // a new courier is handed two Skyboards to try
+  return { best: 0, stars: 0, runs: 0, set: 0, progress: [0, 0, 0], rank: 0, levels: { magnet: 0, shield: 0, double: 0, kite: 0, board: 0 }, boards: 2, skins: ["driftwood"], skin: "driftwood", outfits: ["courier"], outfit: "courier", houses: [], music: true, sound: true, taught: false };
 }
 
 const whole = (v: unknown, max: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0);
@@ -618,7 +748,18 @@ export function cleanSave(raw: unknown): Save {
   s.set = Math.min(whole(r.set, MISSION_SETS.length), s.rank);
   if (Array.isArray(r.progress)) s.progress = [whole(r.progress[0], 1e9), whole(r.progress[1], 1e9), whole(r.progress[2], 1e9)];
   const lv = (r.levels && typeof r.levels === "object" ? r.levels : {}) as Record<string, unknown>;
-  for (const k of POWER_KINDS) s.levels[k] = whole(lv[k], MAX_LEVEL);
+  for (const k of UPGRADE_KINDS) s.levels[k] = whole(lv[k], MAX_LEVEL);
+  // a save from before the shop and the town has none of these: it keeps the starter boards and the first design and outfit
+  if (r.boards !== undefined) s.boards = whole(r.boards, MAX_BOARDS);
+  const owned = <T extends string>(v: unknown, all: readonly { id: T }[], first: T): T[] => {
+    const got = Array.isArray(v) ? all.map((x) => x.id).filter((id) => v.includes(id)) : [];
+    return got.includes(first) ? got : [first, ...got];
+  };
+  s.skins = owned(r.skins, BOARD_SKINS, "driftwood");
+  s.skin = s.skins.includes(r.skin as SkinId) ? (r.skin as SkinId) : "driftwood";
+  s.outfits = owned(r.outfits, OUTFITS, "courier");
+  s.outfit = s.outfits.includes(r.outfit as OutfitId) ? (r.outfit as OutfitId) : "courier";
+  s.houses = Array.isArray(r.houses) ? HOUSES.map((h) => h.id).filter((id) => (r.houses as unknown[]).includes(id)) : [];
   s.music = r.music !== false;
   s.sound = r.sound !== false;
   s.taught = r.taught === true;
@@ -647,10 +788,12 @@ export interface RunCount {
   slides: number;
   gates: number;
   powers: number;
+  /** Skyboards used up in the run */
+  boards: number;
 }
 
 export function newRunCount(): RunCount {
-  return { stars: 0, metres: 0, jumps: 0, slides: 0, gates: 0, powers: 0 };
+  return { stars: 0, metres: 0, jumps: 0, slides: 0, gates: 0, powers: 0, boards: 0 };
 }
 
 /** The open missions, or none when every set is finished. */
@@ -662,11 +805,15 @@ export function openMissions(save: Save): readonly Mission[] {
  * Bank a finished run: the stars go to the wallet, the best score is kept,
  * the missions move on (a "run" mission keeps the best single run, a
  * "total" one adds up), and a finished set opens the next and raises the
- * rank. Returns the new save and what was finished, for the end screen.
+ * rank. The houses pay their share of the run's stars on top, and the
+ * Skyboards used are gone from the bag. Returns the new save and what was
+ * finished and paid, for the end screen.
  */
-export function bankRun(save: Save, run: RunCount, score: number): { save: Save; done: string[]; rankUp: boolean; newBest: boolean } {
-  const s: Save = { ...save, levels: { ...save.levels }, progress: [...save.progress] as [number, number, number] };
-  s.stars += Math.floor(run.stars);
+export function bankRun(save: Save, run: RunCount, score: number): { save: Save; done: string[]; rankUp: boolean; newBest: boolean; rent: number } {
+  const s: Save = { ...save, levels: { ...save.levels }, progress: [...save.progress] as [number, number, number], skins: [...save.skins], outfits: [...save.outfits], houses: [...save.houses] };
+  const rent = Math.floor(Math.floor(run.stars) * perksOf(save).rent);
+  s.stars += Math.floor(run.stars) + rent;
+  s.boards = Math.max(0, s.boards - Math.floor(run.boards));
   s.runs += 1;
   const newBest = Math.floor(score) > s.best;
   if (newBest) s.best = Math.floor(score);
@@ -687,16 +834,48 @@ export function bankRun(save: Save, run: RunCount, score: number): { save: Save;
       rankUp = true;
     }
   }
-  return { save: s, done, rankUp, newBest };
+  return { save: s, done, rankUp, newBest, rent };
 }
 
-/** Buy the next level of a power-up, when the wallet has the stars and there is a next level. */
-export function buyUpgrade(save: Save, kind: PowerKind): Save | null {
+/** Buy the next level of a power-up or of the Skyboard, when the wallet has the stars and there is a next level. */
+export function buyUpgrade(save: Save, kind: UpgradeKind): Save | null {
   const level = save.levels[kind];
   if (level >= MAX_LEVEL) return null;
   const cost = UPGRADE_COST[level];
   if (save.stars < cost) return null;
   return { ...save, stars: save.stars - cost, levels: { ...save.levels, [kind]: level + 1 } };
+}
+
+/** Buy a pack of Skyboards (by its place in BOARD_PACKS), when the stars are there and the bag has room. */
+export function buyBoards(save: Save, pack: number): Save | null {
+  const p = BOARD_PACKS[pack];
+  if (!p || save.stars < p.cost || save.boards + p.n > MAX_BOARDS) return null;
+  return { ...save, stars: save.stars - p.cost, boards: save.boards + p.n };
+}
+
+/** Pick a board design: buys it first when it is not owned yet. Null when the stars are short. */
+export function pickSkin(save: Save, id: SkinId): Save | null {
+  const skin = BOARD_SKINS.find((k) => k.id === id);
+  if (!skin) return null;
+  if (save.skins.includes(id)) return { ...save, skin: id };
+  if (save.stars < skin.cost) return null;
+  return { ...save, stars: save.stars - skin.cost, skins: [...save.skins, id], skin: id };
+}
+
+/** Pick an outfit for Pip: buys it first when it is not owned yet. Null when the stars are short. */
+export function pickOutfit(save: Save, id: OutfitId): Save | null {
+  const outfit = OUTFITS.find((o) => o.id === id);
+  if (!outfit) return null;
+  if (save.outfits.includes(id)) return { ...save, outfit: id };
+  if (save.stars < outfit.cost) return null;
+  return { ...save, stars: save.stars - outfit.cost, outfits: [...save.outfits, id], outfit: id };
+}
+
+/** Buy a house in Post Town, once. */
+export function buyHouse(save: Save, id: HouseId): Save | null {
+  const house = HOUSES.find((h) => h.id === id);
+  if (!house || save.houses.includes(id) || save.stars < house.cost) return null;
+  return { ...save, stars: save.stars - house.cost, houses: HOUSES.map((h) => h.id).filter((h) => h === id || save.houses.includes(h)) };
 }
 
 // ---------------------------------------------------------------------------

@@ -407,7 +407,7 @@ test("a save is cleaned part by part, and text that is not a save starts fresh",
   assert.equal(s.rank, 2);
   assert.equal(s.set, 2, "the open set is never ahead of the rank");
   assert.deepEqual(s.progress, [1, 0, 7]);
-  assert.deepEqual(s.levels, { magnet: MAX_LEVEL, shield: 0, double: 0, kite: 2 });
+  assert.deepEqual(s.levels, { magnet: MAX_LEVEL, shield: 0, double: 0, kite: 2, board: 0 });
   assert.equal(s.music, false);
   assert.equal(s.sound, true);
   assert.equal(s.taught, true);
@@ -502,4 +502,192 @@ test("a kite that runs out near a gap carries Pip on to whole boards", () => {
   for (let i = 0; i < 121; i++) stepPip(q, 1 / 120, 18, []);
   assert.equal(q.kite, 0);
   assert.ok(q.grace > 1, "a moment of grace to land in");
+});
+
+// ---------------------------------------------------------------------------
+// The Skyboard, the shop and Post Town.
+import { type Save, BOARD_END_MARGIN, BOARD_PACKS, BOARD_SECONDS, BOARD_SKINS, HOUSES, MAX_BOARDS, NO_PERKS, OUTFITS, RENT, UPGRADE_KINDS, breakBoard, buyBoards, buyHouse, perksOf, pickOutfit, pickSkin, rideBoard, upgradeSeconds } from "./skypost.ts";
+
+test("on a Skyboard Pip floats over gaps, and without one falls in", () => {
+  const gaps: Gap[] = [{ d: 20, len: 6 }];
+  const on = newPip();
+  assert.equal(rideBoard(on, 10), true);
+  assert.equal(rideBoard(on, 10), false, "one board at a time");
+  let fell = false;
+  for (let i = 0; i < 120 * 3 && !fell; i++) fell = stepPip(on, 1 / 120, 14, gaps).includes("fell");
+  assert.equal(fell, false);
+  assert.equal(on.y, 0, "level across the gap");
+  assert.equal(on.air, false);
+  assert.ok(on.d > 26);
+  const off = newPip();
+  fell = false;
+  for (let i = 0; i < 120 * 3 && !fell; i++) fell = stepPip(off, 1 / 120, 14, gaps).includes("fell");
+  assert.equal(fell, true);
+});
+
+test("a jump on the board lands on the board, over a gap or not", () => {
+  const p = newPip();
+  rideBoard(p, 10);
+  p.d = 19;
+  act(p, "jump");
+  const ev: string[] = [];
+  for (let i = 0; i < 120 && ev.indexOf("land") < 0; i++) ev.push(...stepPip(p, 1 / 120, 8, [{ d: 20, len: 8 }]));
+  assert.ok(ev.includes("land"), "came down");
+  assert.ok(p.d > 20 && p.d < 28, "over the gap when it landed");
+  assert.equal(p.y, 0);
+});
+
+test("a board that runs out near a gap carries on to whole boards, and leaves time to jump the next", () => {
+  for (const offset of [0, 1, 3, 5, 7]) {
+    const p = newPip();
+    const speed = 18;
+    const gaps: Gap[] = [{ d: 30 + offset, len: 6 }];
+    rideBoard(p, 30 / speed); // runs out just as the gap comes up
+    let fell = false;
+    let ended = -1;
+    for (let i = 0; i < 120 * 6 && !fell; i++) {
+      fell = stepPip(p, 1 / 120, speed, gaps).includes("fell");
+      if (ended < 0 && p.board === 0) ended = p.d;
+      // once the board is gone a player jumps what is ahead; nothing may be ahead that could not be jumped
+      if (p.board === 0 && !p.air) {
+        const next = gaps.find((g) => g.d + g.len > p.d);
+        if (next && next.d - p.d < 0.6) act(p, "jump");
+      }
+    }
+    assert.equal(fell, false, `offset ${offset}`);
+    assert.ok(ended > gaps[0].d + gaps[0].len, `offset ${offset}: the board lasted past the gap (${ended.toFixed(1)})`);
+  }
+  // a gap further off than the margin is the player's to jump: the board ends on time
+  const q = newPip();
+  rideBoard(q, 1);
+  for (let i = 0; i < 121; i++) stepPip(q, 1 / 120, 18, [{ d: 18 + 18 * BOARD_END_MARGIN + 2, len: 4 }]);
+  assert.equal(q.board, 0);
+});
+
+test("a knock breaks the board and gives a moment of grace; the kite keeps the board for later", () => {
+  const p = newPip();
+  assert.equal(breakBoard(p), false, "nothing to break");
+  rideBoard(p, 10);
+  assert.equal(breakBoard(p), true);
+  assert.equal(p.board, 0);
+  assert.ok(p.grace > 1);
+  const o: Obstacle = { id: 1, kind: "pillar", lane: 0, d: p.d, len: 1, y0: 0, y1: 3, v: 0 };
+  assert.equal(hits(p, o), false, "grace covers the next moment");
+  // under the kite the board's time stands still, and a board cannot be started
+  const k = newPip();
+  rideBoard(k, 10);
+  k.kite = 2;
+  for (let i = 0; i < 120; i++) stepPip(k, 1 / 120, 12, []);
+  assert.equal(k.board, 10);
+  const j = newPip();
+  j.kite = 2;
+  assert.equal(rideBoard(j, 10), false);
+});
+
+test("the board's level sets how long it lasts, and it is bought like the power-ups", () => {
+  assert.deepEqual([...UPGRADE_KINDS], ["magnet", "shield", "double", "kite", "board"]);
+  for (let i = 1; i < BOARD_SECONDS.length; i++) assert.ok(BOARD_SECONDS[i] > BOARD_SECONDS[i - 1]);
+  assert.equal(upgradeSeconds("board", 0), BOARD_SECONDS[0]);
+  assert.equal(upgradeSeconds("kite", MAX_LEVEL), POWER_SECONDS[MAX_LEVEL]);
+  assert.equal(upgradeSeconds("board", 99), BOARD_SECONDS[MAX_LEVEL]);
+  let s: Save = { ...newSave(), stars: UPGRADE_COST[0] };
+  s = buyUpgrade(s, "board")!;
+  assert.equal(s.levels.board, 1);
+  assert.equal(s.stars, 0);
+  assert.equal(buyUpgrade(s, "board"), null, "no stars, no level");
+});
+
+test("boards are bought in packs, used up by a run, and never go below none", () => {
+  assert.equal(newSave().boards, 2, "a new courier starts with two");
+  let s: Save = { ...newSave(), stars: BOARD_PACKS[1].cost + BOARD_PACKS[0].cost - 1 };
+  s = buyBoards(s, 1)!;
+  assert.equal(s.boards, 2 + BOARD_PACKS[1].n);
+  assert.equal(buyBoards(s, 0), null, "one star short");
+  assert.equal(buyBoards(s, 7), null, "no such pack");
+  assert.equal(buyBoards({ ...s, stars: 9999, boards: MAX_BOARDS }, 0), null, "the bag is full");
+  assert.ok(BOARD_PACKS[1].cost / BOARD_PACKS[1].n < BOARD_PACKS[0].cost, "the bigger pack is the better price");
+  const run = { ...newRunCount(), boards: 3 };
+  assert.equal(bankRun(s, run, 0).save.boards, s.boards - 3);
+  assert.equal(bankRun({ ...s, boards: 1 }, run, 0).save.boards, 0);
+});
+
+test("board designs and outfits are bought once and then just picked", () => {
+  assert.equal(BOARD_SKINS[0].cost, 0);
+  assert.equal(OUTFITS[0].cost, 0);
+  assert.equal(new Set(BOARD_SKINS.map((k) => k.id)).size, BOARD_SKINS.length);
+  assert.equal(new Set(OUTFITS.map((o) => o.id)).size, OUTFITS.length);
+  let s: Save = { ...newSave(), stars: 350 };
+  assert.equal(pickSkin(s, "sunset"), null, "too dear");
+  s = pickSkin(s, "airmail")!;
+  assert.equal(s.stars, 50);
+  assert.equal(s.skin, "airmail");
+  assert.deepEqual(s.skins, ["driftwood", "airmail"]);
+  s = pickSkin(s, "driftwood")!;
+  assert.equal(s.stars, 50, "owned: picking it costs nothing");
+  assert.equal(s.skin, "driftwood");
+  s = pickSkin(s, "airmail")!;
+  assert.equal(s.stars, 50, "and going back costs nothing either");
+  assert.equal(pickOutfit(s, "storm"), null);
+  s = pickOutfit({ ...s, stars: 500 }, "storm")!;
+  assert.equal(s.outfit, "storm");
+  assert.equal(s.stars, 0);
+  assert.equal(pickOutfit(s, "bogus" as never), null);
+});
+
+test("houses are bought once, cost more as they go, and each changes the game", () => {
+  for (let i = 1; i < HOUSES.length; i++) assert.ok(HOUSES[i].cost > HOUSES[i - 1].cost);
+  assert.deepEqual(perksOf(newSave()), NO_PERKS);
+  let s: Save = { ...newSave(), stars: 100000 };
+  assert.equal(buyHouse({ ...s, stars: HOUSES[0].cost - 1 }, HOUSES[0].id), null);
+  for (const h of [...HOUSES].reverse()) s = buyHouse(s, h.id)!; // bought in any order, kept in the town's order
+  assert.deepEqual(s.houses, HOUSES.map((h) => h.id));
+  assert.equal(s.stars, 100000 - HOUSES.reduce((n, h) => n + h.cost, 0));
+  assert.equal(buyHouse(s, "cottage"), null, "once");
+  const perks = perksOf(s);
+  assert.deepEqual(perks, { startBubble: true, startKite: true, secondWind: true, starScore: 15, gateScore: 200, maxMult: 12, rent: RENT * HOUSES.length });
+  // the score answers to them
+  const plain = newTally(1);
+  const rich = newTally(1, perks);
+  for (const t of [plain, rich]) {
+    addStars(t, 10);
+    for (let i = 0; i < 14; i++) addGate(t);
+  }
+  assert.equal(plain.mult, MAX_MULT);
+  assert.equal(rich.mult, 12);
+  assert.ok(rich.score > plain.score);
+  assert.equal(newTally(5, perks).mult, 5);
+  // one perk at a time
+  assert.equal(perksOf({ houses: ["office"] }).gateScore, 200);
+  assert.equal(perksOf({ houses: ["office"] }).starScore, 10);
+});
+
+test("the houses pay their share of a run's stars on top", () => {
+  const run = { ...newRunCount(), stars: 250 };
+  const none = bankRun({ ...newSave() }, run, 100);
+  assert.equal(none.rent, 0);
+  assert.equal(none.save.stars, 250);
+  const two = bankRun({ ...newSave(), houses: ["cottage", "office"] }, run, 100);
+  assert.equal(two.rent, Math.floor(250 * RENT * 2));
+  assert.equal(two.save.stars, 250 + two.rent);
+  assert.equal(bankRun({ ...newSave(), houses: ["cottage"] }, { ...newRunCount(), stars: 0 }, 0).rent, 0, "no stars, no rent: a run thrown away pays nothing");
+});
+
+test("an older save keeps its place and gains the starter kit; a tampered one is put right", () => {
+  const old = cleanSave({ best: 500, stars: 40, runs: 3, levels: { magnet: 1 } });
+  assert.equal(old.boards, 2);
+  assert.deepEqual(old.skins, ["driftwood"]);
+  assert.equal(old.skin, "driftwood");
+  assert.deepEqual(old.outfits, ["courier"]);
+  assert.deepEqual(old.houses, []);
+  assert.equal(old.levels.board, 0);
+  const odd = cleanSave({ boards: 5000, skins: ["aurora", "bogus"], skin: "sunset", outfits: "all", outfit: "night", houses: ["tower", "castle", "cottage"], levels: { board: 9 } });
+  assert.equal(odd.boards, MAX_BOARDS);
+  assert.deepEqual(odd.skins, ["driftwood", "aurora"]);
+  assert.equal(odd.skin, "driftwood", "a design that is not owned is not worn");
+  assert.deepEqual(odd.outfits, ["courier"]);
+  assert.equal(odd.outfit, "courier");
+  assert.deepEqual(odd.houses, ["cottage", "tower"]);
+  assert.equal(odd.levels.board, MAX_LEVEL);
+  assert.deepEqual(parseSave(JSON.stringify(odd)), odd);
+  assert.equal(cleanSave({ boards: 0 }).boards, 0, "a bag emptied on purpose stays empty");
 });
