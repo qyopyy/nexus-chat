@@ -644,6 +644,8 @@ export function cleanManifest(raw: unknown): ProjectFileManifest {
 
 /** What a picked file turned out to be. */
 export type PickedFileKind =
+  /** a .999backup file: every song, each as a whole project file (1.109.0) */
+  | "backup"
   /** a .999studio project file */
   | "project"
   /** a bundle from before 1.109.0 (.999studio.zip): a zip with project.json and clips/ */
@@ -675,6 +677,7 @@ export async function kindOfPickedFile(file: Blob): Promise<PickedFileKind> {
   const zipped = head.length === 4 && head[0] === 0x50 && head[1] === 0x4b && (head[2] === 3 || head[2] === 5) && (head[3] === 4 || head[3] === 6);
   if (!zipped) return "text";
   const { entries } = await readDirectory(file);
+  if (entries.some((e) => e.name === BACKUP_INDEX)) return "backup";
   if (entries.some((e) => e.name === "manifest.json")) return "project";
   if (entries.some((e) => e.name === "project.json" || e.name.endsWith("/project.json"))) return "bundle";
   throw new ProjectFileError("not-a-project", "That zip isn't a 999 Studio project.");
@@ -852,4 +855,169 @@ export function formatBytes(n: number): string {
     u += 1;
   }
   return `${v >= 100 ? Math.round(v) : Math.round(v * 10) / 10} ${units[u]}`;
+}
+
+// ---------------------------------------------------------------------------
+// A backup: every song in one file (1.109.0).
+//
+// A .999backup is a plain zip, written the same way as a project file (nothing compressed,
+// no zip64, no encryption). Its first entry is `mimetype`; `backup.json` lists the songs;
+// each song is a whole .999studio project file under songs/. So any zip tool can take one
+// song out of a backup, and that file opens in the studio by itself.
+
+export const BACKUP_FILE_EXT = "999backup";
+export const BACKUP_FILE_MIME = "application/vnd.nexus.999backup+zip";
+export const BACKUP_FILE_FORMAT = "999-studio-backup";
+export const BACKUP_FILE_VERSION = 1;
+const BACKUP_INDEX = "backup.json";
+const BACKUP_SONG = /^songs\/[^/]+\.999studio$/;
+
+export interface BackupSong {
+  /** where the song's project file is inside the backup */
+  path: string;
+  name: string;
+  /** size of that project file */
+  bytes: number;
+  tracks: number;
+  recordings: number;
+  /** recordings the device did not have when the backup was made */
+  missing: number;
+}
+
+export interface BackupManifest {
+  format: typeof BACKUP_FILE_FORMAT;
+  formatVersion: number;
+  minReaderVersion: number;
+  app: { name: string; version: string };
+  savedAt: string;
+  songs: BackupSong[];
+}
+
+export interface WrittenBackupFile {
+  blob: Blob;
+  /** "999 Studio backup 2026-12-27.999backup" */
+  name: string;
+  manifest: BackupManifest;
+}
+
+/** "999 Studio backup 2026-12-27.999backup", by the device's own calendar. */
+export function backupFileName(now: number): string {
+  const d = new Date(now);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `999 Studio backup ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}.${BACKUP_FILE_EXT}`;
+}
+
+export function isBackupFileName(name: string): boolean {
+  return name.toLowerCase().endsWith(`.${BACKUP_FILE_EXT}`);
+}
+
+/** Pack every song, each with its recordings, into one backup file. */
+export async function writeBackupFile(
+  projects: DawProject[],
+  opts: WriteProjectFileOptions & { /** called before each song is packed */ onSong?: (index: number, total: number, name: string) => void },
+): Promise<WrittenBackupFile> {
+  if (!projects.length) throw new ProjectFileError("not-a-project", "There are no songs to back up yet.");
+  const now = opts.now ?? Date.now();
+  const entries: OutEntry[] = [];
+  const songs: BackupSong[] = [];
+  let total = 0;
+  for (let i = 0; i < projects.length; i++) {
+    const p = projects[i];
+    opts.onSong?.(i, projects.length, p.name);
+    const written = await writeProjectFile(p, { getClip: opts.getClip, appVersion: opts.appVersion, now, onProgress: opts.onProgress });
+    // numbered, so two songs with one name never share a path
+    const path = `songs/${String(i + 1).padStart(3, "0")} ${fileStem(p.name)}.${PROJECT_FILE_EXT}`;
+    total += written.blob.size;
+    if (total > PROJECT_FILE_LIMITS.fileBytes - (1 << 20)) {
+      throw new ProjectFileError("too-big", "These songs together are over 4 GB, more than one backup file can hold. Save the biggest songs as their own project files.");
+    }
+    entries.push({ name: path, data: written.blob, crc: await crc32OfBlob(written.blob) });
+    songs.push({ path, name: p.name, bytes: written.blob.size, tracks: p.tracks.length, recordings: written.manifest.audio.length, missing: written.manifest.missing.length });
+  }
+  const manifest: BackupManifest = {
+    format: BACKUP_FILE_FORMAT,
+    formatVersion: BACKUP_FILE_VERSION,
+    minReaderVersion: 1,
+    app: { name: "999 Studio", version: opts.appVersion ?? "" },
+    savedAt: new Date(now).toISOString(),
+    songs,
+  };
+  const zip = zipOf([textEntry("mimetype", BACKUP_FILE_MIME), textEntry(BACKUP_INDEX, JSON.stringify(manifest, null, 2)), ...entries], now);
+  return { blob: new Blob([zip], { type: BACKUP_FILE_MIME }), name: backupFileName(now), manifest };
+}
+
+export interface OpenedBackupFile {
+  manifest: BackupManifest;
+  /** Each song's project file, as a blob that points into the backup (nothing is copied). */
+  songs: { name: string; path: string; file: Blob }[];
+}
+
+/** Open a backup far enough to list its songs. The songs themselves are checked when each is opened. */
+export async function openBackupFile(file: Blob): Promise<OpenedBackupFile> {
+  const { entries, dirStart } = await readDirectory(file);
+  const byName = new Map<string, DirEntry>();
+  for (const e of entries) if (!byName.has(e.name)) byName.set(e.name, e);
+  const index = byName.get(BACKUP_INDEX);
+  if (!index) throw new ProjectFileError("not-a-project", "That file isn't a 999 Studio backup.");
+  const raw = parseJson(await readSmall(file, index, dirStart, PROJECT_FILE_LIMITS.manifestBytes, "That backup's list of songs is too big to be real.")) as Record<string, unknown> | null;
+  if (!raw || typeof raw !== "object" || raw.format !== BACKUP_FILE_FORMAT) throw new ProjectFileError("not-a-project", "That file isn't a 999 Studio backup.");
+  if (whole(raw.minReaderVersion, 1) > BACKUP_FILE_VERSION) {
+    throw new ProjectFileError("newer", "That backup was made by a newer 999 Studio. Update the studio, then open it again.");
+  }
+  const listed = new Map<string, string>();
+  const rows = Array.isArray(raw.songs) ? raw.songs.slice(0, PROJECT_FILE_LIMITS.entries) : [];
+  for (const row of rows) {
+    const r = row as Record<string, unknown> | null;
+    if (r && typeof r.path === "string" && typeof r.name === "string") listed.set(r.path, r.name.slice(0, 200));
+  }
+  // The archive's own table of contents says which songs are here; the list only lends them their names.
+  const songs: OpenedBackupFile["songs"] = [];
+  for (const e of entries) {
+    if (!BACKUP_SONG.test(e.name) || byName.get(e.name) !== e) continue;
+    if (e.method !== 0) throw new ProjectFileError("unsupported", "That backup was repacked by another program. Unzip it and open the .999studio files inside one by one.");
+    const { from, to } = await locate(file, e, dirStart);
+    songs.push({ path: e.name, name: listed.get(e.name) ?? e.name.slice(6, -PROJECT_FILE_EXT.length - 1).replace(/^\d+ /, ""), file: file.slice(from, to) });
+  }
+  if (!songs.length) throw new ProjectFileError("not-a-project", "That backup has no songs in it.");
+  const app = (raw.app ?? {}) as Record<string, unknown>;
+  const manifest: BackupManifest = {
+    format: BACKUP_FILE_FORMAT,
+    formatVersion: whole(raw.formatVersion, 1),
+    minReaderVersion: whole(raw.minReaderVersion, 1),
+    app: { name: text(app.name, 60, "999 Studio"), version: text(app.version, 40) },
+    savedAt: text(raw.savedAt, 40),
+    songs: songs.map((s) => ({ path: s.path, name: s.name, bytes: s.file.size, tracks: 0, recordings: 0, missing: 0 })),
+  };
+  return { manifest, songs };
+}
+
+export interface ImportedBackupFile {
+  manifest: BackupManifest;
+  /** the songs that opened, in the backup's order */
+  imported: ImportedProjectFile[];
+  /** songs that could not be opened, with the reason; the others are not held up by them */
+  failed: { name: string; reason: string }[];
+}
+
+/** Open a backup and put every song in it on the device, each as if its own project file had been opened. */
+export async function importBackupFile(
+  file: Blob,
+  store: ProjectFileStore,
+  opts: { newId?: (prefix: string) => string; now?: number; onSong?: (index: number, total: number, name: string) => void } = {},
+): Promise<ImportedBackupFile> {
+  const opened = await openBackupFile(file);
+  const imported: ImportedProjectFile[] = [];
+  const failed: ImportedBackupFile["failed"] = [];
+  for (let i = 0; i < opened.songs.length; i++) {
+    const song = opened.songs[i];
+    opts.onSong?.(i, opened.songs.length, song.name);
+    try {
+      imported.push(await importProjectFile(song.file, store, { newId: opts.newId, now: opts.now }));
+    } catch (err) {
+      // out of room is not one song's problem: stop, and say so
+      if ((err as { name?: string } | null)?.name === "QuotaExceededError") throw err;
+      failed.push({ name: song.name, reason: err instanceof Error && err.message ? err.message : "It couldn't be opened." });
+    }
+  }
+  return { manifest: opened.manifest, imported, failed };
 }

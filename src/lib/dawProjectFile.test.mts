@@ -763,3 +763,125 @@ test("sizes read the way people say them", () => {
   assert.equal(formatBytes(Number.NaN), "0 B");
   assert.equal(formatBytes(-4), "0 B");
 });
+
+// ---------------------------------------------------------------------------
+// Backups (1.109.0): every song in one file
+
+import { BACKUP_FILE_MIME, backupFileName, importBackupFile, isBackupFileName, openBackupFile, writeBackupFile } from "./dawProjectFile.ts";
+
+function backupFixture() {
+  const clips = new Map<string, Blob>();
+  const takeA = noise(4000, 11);
+  const takeB = noise(2500, 12);
+  clips.set("clip_a", new Blob([takeA as BlobPart], { type: "audio/wav" }));
+  clips.set("clip_b", new Blob([takeB as BlobPart], { type: "audio/mpeg" }));
+  const one = createProject("Night drive", 140, 9, "minor");
+  const t1 = createTrack("audio", 0, "Vocal");
+  t1.regions.push(createAudioRegion(0, "clip_a", 2, "Verse take"));
+  one.tracks.push(t1);
+  const two = createProject("Night drive", 92, 0, "major"); // the same name on purpose
+  const t2 = createTrack("audio", 0, "Vocal");
+  t2.regions.push(createAudioRegion(0, "clip_a", 2, "Verse take"), createAudioRegion(8, "clip_b", 1, "Hook"), createAudioRegion(16, "clip_gone", 1, "Lost take"));
+  two.tracks.push(t2);
+  const three = createProject("Empty idea", 100, 2, "minor");
+  return { clips, takeA, takeB, songs: [one, two, three] };
+}
+
+test("a backup holds every song as a whole project file, and each opens on its own", async () => {
+  const { clips, songs } = backupFixture();
+  const now = Date.parse("2026-12-27T20:00:00Z");
+  const seen: string[] = [];
+  const backup = await writeBackupFile(songs, { getClip: async (id) => clips.get(id) ?? null, appVersion: "1.109.0", now, onSong: (i, n, name) => seen.push(`${i + 1}/${n} ${name}`) });
+  assert.deepEqual(seen, ["1/3 Night drive", "2/3 Night drive", "3/3 Empty idea"]);
+  assert.equal(backup.blob.type, BACKUP_FILE_MIME);
+  assert.equal(backup.name, backupFileName(now));
+  assert.match(backup.name, /^999 Studio backup \d{4}-\d{2}-\d{2}\.999backup$/);
+  assert.equal(isBackupFileName("My Backup.999BACKUP"), true);
+  assert.equal(isBackupFileName("song.999studio"), false);
+  assert.deepEqual(backup.manifest.songs.map((s) => [s.path, s.recordings, s.missing]), [
+    ["songs/001 Night drive.999studio", 1, 0],
+    ["songs/002 Night drive.999studio", 2, 1],
+    ["songs/003 Empty idea.999studio", 0, 0],
+  ]);
+  assert.equal(await kindOfPickedFile(backup.blob), "backup");
+
+  // any zip tool reads it: nothing is compressed, mimetype is first
+  const files = await unzip(new Uint8Array(await backup.blob.arrayBuffer()));
+  assert.deepEqual(files.map((e) => e.name), ["mimetype", "backup.json", "songs/001 Night drive.999studio", "songs/002 Night drive.999studio", "songs/003 Empty idea.999studio"]);
+  assert.equal(new TextDecoder().decode(files[0].data), BACKUP_FILE_MIME);
+  // a song lifted out of the backup is a project file in its own right
+  const lifted = new Blob([files[3].data as BlobPart]);
+  assert.equal(await kindOfPickedFile(lifted), "project");
+  const alone = await openProjectFile(lifted);
+  assert.equal(alone.project.bpm, 92);
+  assert.deepEqual(alone.absent, ["clip_gone"]);
+
+  const opened = await openBackupFile(backup.blob);
+  assert.deepEqual(opened.songs.map((s) => s.name), ["Night drive", "Night drive", "Empty idea"]);
+  assert.deepEqual(opened.songs.map((s) => s.file.size), backup.manifest.songs.map((s) => s.bytes));
+});
+
+test("opening a backup on a fresh device brings every song and stores each recording once", async () => {
+  const { clips, takeA, takeB, songs } = backupFixture();
+  const backup = await writeBackupFile(songs, { getClip: async (id) => clips.get(id) ?? null, now: 1_800_000_000_000 });
+  const device = new Map<string, Blob>();
+  let n = 0;
+  const steps: string[] = [];
+  const got = await importBackupFile(
+    backup.blob,
+    { getClip: async (id) => device.get(id) ?? null, putClip: async (id, blob) => void device.set(id, blob) },
+    { newId: (prefix) => `${prefix}_new${++n}`, onSong: (i, total, name) => steps.push(`${i + 1}/${total} ${name}`) },
+  );
+  assert.deepEqual(steps, ["1/3 Night drive", "2/3 Night drive", "3/3 Empty idea"]);
+  assert.equal(got.failed.length, 0);
+  assert.deepEqual(got.imported.map((g) => [g.project.name, g.project.bpm, g.stored, g.reused, g.missing.length]), [
+    ["Night drive", 140, 1, 0, 0],
+    ["Night drive", 92, 1, 1, 1], // clip_a was stored by the first song: not stored twice
+    ["Empty idea", 100, 0, 0, 0],
+  ]);
+  assert.equal(new Set(got.imported.map((g) => g.project.id)).size, 3, "every song gets an id of its own");
+  assert.ok(got.imported.every((g) => !songs.some((s) => s.id === g.project.id)), "and none keeps the id it was saved with");
+  assert.equal(device.size, 2);
+  assert.deepEqual(new Uint8Array(await device.get("clip_a")!.arrayBuffer()), takeA);
+  assert.deepEqual(new Uint8Array(await device.get("clip_b")!.arrayBuffer()), takeB);
+});
+
+test("a backup with one bad song still opens the others, and says which one failed", async () => {
+  const { clips, songs } = backupFixture();
+  const backup = await writeBackupFile(songs, { getClip: async (id) => clips.get(id) ?? null, now: 1_800_000_000_000 });
+  const bytes = new Uint8Array(await backup.blob.arrayBuffer());
+  // spoil the first song's own manifest inside the backup (the bytes of its "format" value)
+  const needle = new TextEncoder().encode('"format": "999-studio-project"');
+  let at = -1;
+  outer: for (let i = 0; i < bytes.length - needle.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (bytes[i + j] !== needle[j]) continue outer;
+    at = i;
+    break;
+  }
+  assert.ok(at > 0, "the first song's manifest is in the backup as plain text");
+  bytes[at + 12] ^= 0x20;
+  const device = new Map<string, Blob>();
+  const got = await importBackupFile(new Blob([bytes as BlobPart]), { getClip: async (id) => device.get(id) ?? null, putClip: async (id, blob) => void device.set(id, blob) });
+  assert.equal(got.imported.length, 2);
+  assert.deepEqual(got.failed.map((f) => f.name), ["Night drive"]);
+  assert.match(got.failed[0].reason, /damaged/);
+});
+
+test("what is not a backup is refused in plain words", async () => {
+  const codeOf = async (fn: () => Promise<unknown>) => fn().then(() => "opened", (e) => (e as { code?: string }).code ?? String(e));
+  const { clips, songs } = backupFixture();
+  await assert.rejects(() => writeBackupFile([], { getClip: async () => null }), /no songs to back up/);
+  const project = await writeProjectFile(songs[0], { getClip: async (id) => clips.get(id) ?? null });
+  assert.equal(await codeOf(() => openBackupFile(project.blob)), "not-a-project", "a single project file is not a backup");
+  const enc = (s: string) => new TextEncoder().encode(s);
+  const index = (over: Record<string, unknown>) => enc(JSON.stringify({ format: "999-studio-backup", formatVersion: 1, minReaderVersion: 1, songs: [], ...over }));
+  assert.equal(await codeOf(() => openBackupFile(new Blob([rawZip([{ name: "backup.json", data: index({}) }]) as BlobPart]))), "not-a-project", "no songs inside");
+  assert.equal(await codeOf(() => openBackupFile(new Blob([rawZip([{ name: "backup.json", data: index({ format: "something-else" }) }]) as BlobPart]))), "not-a-project");
+  const inner = new Uint8Array(await project.blob.arrayBuffer());
+  assert.equal(await codeOf(() => openBackupFile(new Blob([rawZip([{ name: "backup.json", data: index({ minReaderVersion: 2 }) }, { name: "songs/001 a.999studio", data: inner }]) as BlobPart]))), "newer");
+  assert.equal(await codeOf(() => openBackupFile(new Blob([rawZip([{ name: "backup.json", data: index({}) }, { name: "songs/001 a.999studio", data: inner, method: 8 }]) as BlobPart]))), "unsupported", "repacked with compression");
+  // a path that tries to leave songs/ is simply not a song of this backup
+  const sly = await openBackupFile(new Blob([rawZip([{ name: "backup.json", data: index({}) }, { name: "songs/../evil.999studio", data: inner }, { name: "songs/001 ok.999studio", data: inner }]) as BlobPart]));
+  assert.deepEqual(sly.songs.map((s) => s.path), ["songs/001 ok.999studio"]);
+  assert.equal(sly.songs[0].name, "ok", "with no list to name it, a song is named after its file");
+});

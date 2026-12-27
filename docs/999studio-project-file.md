@@ -111,3 +111,28 @@ When a file is opened onto a device (`importProjectFile`):
 
 Bundles saved before 1.109.0 (`.999studio.zip`: `project.json` plus `clips/<id>`) and songs exported as
 `.json` still open through "Open a project file". The studio no longer writes bundles.
+
+## Backups: every song in one file (`.999backup`)
+
+"Back up all" on the songs screen writes one file that holds every song, each with its recordings.
+
+- It is a plain zip written the same way as a project file: nothing compressed, no zip64, no encryption.
+- Its first entry is `mimetype`, holding `application/vnd.nexus.999backup+zip`.
+- `backup.json` lists the songs: `format` (`999-studio-backup`), `formatVersion` 1, `minReaderVersion` 1,
+  the studio's name and version, `savedAt`, and for each song its `path`, `name`, `bytes`, `tracks`,
+  `recordings` and `missing`.
+- Each song is a whole `.999studio` project file under `songs/`, numbered so two songs with one name
+  never share a path: `songs/001 Night drive.999studio`.
+
+So any zip tool can take one song out of a backup, and that file opens in the studio by itself.
+
+Opening a backup opens each song as if its own project file had been picked: a fresh id for the song,
+a recording the device already has under the same id and with the same bytes is not stored twice, and
+nothing on the device is replaced. A song that cannot be opened is named and does not hold up the others.
+The archive's own table of contents decides which songs are in a backup; `backup.json` only lends them
+their names. A backup that another program has repacked with compression is refused, with the advice to
+unzip it and open the `.999studio` files one by one.
+
+The songs screen also remembers, on the device, when each song was last saved to a file (its own project
+file or a backup). A song's menu says so, says whether the song has changed since, and says how big its
+project file will be before you save or share it.
