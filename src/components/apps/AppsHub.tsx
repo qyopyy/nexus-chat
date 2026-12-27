@@ -133,13 +133,13 @@ import { BeatLeaseApp, CaptionPackApp, EarTrainerApp, FanLinkApp, WaveformPoster
 import { SamplePackBuilder, SplitSheetPro } from "./CreatorSlate";
 import { BeatTagPlacer, PresaveBuilder, SetlistFlow } from "./CreatorSlate2";
 import { BpmKeyDetector, CollabBriefBoard, CoverSafeZone, LoudnessChecker, MetadataSheet } from "./CreatorSlate3";
-import { NewYearPartyRoom, PhotoWall, StickerPackMaker, VisionBoard } from "./SeasonalSlate2";
+import { NewYearPartyRoom, StickerPackMaker, VisionBoard } from "./SeasonalSlate2";
 import { ChannelQaPanel, MessageBookmarks, RankedPolls, ScheduledMessages, VoiceBookmarks } from "./ChatSlate";
 import { CohortChart, DriveSyncStatus, ReportSlaDashboard, StorageForecast, VersionAdoptionPanel } from "./AdminSlate";
 import CommunityBoard from "./CommunityBoard";
 import DownloadsPanel from "./DownloadsPanel";
 import AppFrame from "./AppFrame";
-import { FireworksApp, PhotoFrameApp, ResolutionsApp, WrappedApp } from "./SeasonalApps";
+import { FireworksApp, ResolutionsApp, WrappedApp } from "./SeasonalApps";
 import { ThankYouCards } from "./SeasonalSlate";
 import { KaraokeApp, WatchPartyApp } from "./PartyApps";
 import { OnboardingApp, RemindersApp } from "./LifeApps";
@@ -223,7 +223,6 @@ type ToolId =
   | "waveform"
   | "eartrain"
   | "thanks"
-  | "photoframe"
   | "fireworks"
   | "wrapped"
   | "resolutions"
@@ -236,7 +235,6 @@ type ToolId =
   | "safezone"
   | "metasheet"
   | "collabbrief"
-  | "photowall"
   | "nyparty"
   | "visionboard"
   | "stickerpack"
@@ -921,15 +919,6 @@ const TOOLS: {
     Icon: Heart,
   },
   {
-    id: "photoframe",
-    name: "Holiday photo frames",
-    tag: "Lights, snow, gold",
-    desc: "Frame a photo with Christmas lights, snowfall, New Year gold or candy cane, add a caption and download the PNG.",
-    bg: "linear-gradient(135deg,#3cd6ff,#0b3550)",
-    emoji: "🖼️",
-    Icon: Camera,
-  },
-  {
     id: "fireworks",
     name: "New Year fireworks",
     tag: "Countdown + show",
@@ -1036,15 +1025,6 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#818cf8,#1e1b4b)",
     emoji: "🤝",
     Icon: Users,
-  },
-  {
-    id: "photowall",
-    name: "Christmas Photo Wall",
-    tag: "Dec 25, framed",
-    desc: "A shared-feel photo wall for Christmas Day pictures: frames, captions and a one-tap PNG export of the whole wall. Kept on this device.",
-    bg: "linear-gradient(135deg,#ef4444,#450a0a)",
-    emoji: "🎄",
-    Icon: Camera,
   },
   {
     id: "nyparty",
@@ -1360,7 +1340,6 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "safezone") return <CoverSafeZone mobile={mobile} onBack={backToGrid} />;
   if (tool === "metasheet") return <MetadataSheet mobile={mobile} onBack={backToGrid} />;
   if (tool === "collabbrief") return <CollabBriefBoard mobile={mobile} onBack={backToGrid} />;
-  if (tool === "photowall") return <PhotoWall mobile={mobile} onBack={backToGrid} />;
   if (tool === "nyparty") return <NewYearPartyRoom mobile={mobile} onBack={backToGrid} />;
   if (tool === "visionboard") return <VisionBoard mobile={mobile} onBack={backToGrid} />;
   if (tool === "stickerpack") return <StickerPackMaker mobile={mobile} onBack={backToGrid} />;
@@ -1389,7 +1368,6 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "waveform") return <WaveformPosterApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "eartrain") return <EarTrainerApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "thanks") return <ThankYouCards mobile={mobile} onBack={backToGrid} />;
-  if (tool === "photoframe") return <PhotoFrameApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "fireworks") return <FireworksApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "wrapped") return <WrappedApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "resolutions") return <ResolutionsApp mobile={mobile} onBack={backToGrid} />;
