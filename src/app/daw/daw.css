@@ -286,8 +286,9 @@ select.dw-input, .dw-corner-grid select {
 .dw-studio {
   display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; height: 100%; overflow: hidden;
   background: color-mix(in srgb, var(--ink) 54%, transparent); position: relative; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  /* The working studio sits above Nexus-wide decorations (seasonal snow, garlands): nothing should drift
-     across a waveform while you edit or cost frames while you record. The projects home keeps them. */
+  /* The working studio sits above anything Nexus lays over its pages: nothing should drift across a
+     waveform while you edit or cost frames while you record. (The New Year overlay stays out of the
+     studio altogether; see NewYearFx.) */
   z-index: 40;
 }
 .dw-studio[data-panel="full"] { grid-template-rows: auto auto minmax(0, 1fr) auto; }
@@ -966,6 +967,13 @@ button.dw-add:disabled { opacity: 0.45; }
 .dw-chain-preset-k { font-size: 11px; font-weight: 600; color: var(--smoke); }
 .dw-chain-preset-v { font-size: 13px; font-weight: 700; color: var(--bone); min-width: 0; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dw-chain-count { font-size: 12px; color: var(--smoke); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Compare: hear the track without its rack. Lit while the rack is not heard; the rack itself dims. */
+.dw-chain-cmp { flex: none; padding: 6px 12px; border-radius: 999px; background: var(--groove); border: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--ash); white-space: nowrap; transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms ease; }
+.dw-chain-cmp:hover:not(:disabled) { color: var(--bone); border-color: var(--line-hi); }
+.dw-chain-cmp:active:not(:disabled) { transform: scale(0.95); }
+.dw-chain-cmp:disabled { opacity: 0.4; }
+.dw-chain-cmp.is-on { background: var(--bone); color: var(--ink); border-color: transparent; }
+.dw-chain.is-compare .dw-chain-row, .dw-chain.is-compare .dw-fxed { opacity: 0.45; }
 
 .dw-chain-row { display: flex; gap: 8px; flex: none; overflow-x: auto; scrollbar-width: none; padding: 1px 1px 3px; }
 .dw-chain-row::-webkit-scrollbar { display: none; }
@@ -1005,6 +1013,9 @@ button.dw-add:disabled { opacity: 0.45; }
 .dw-fxed-knobs { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-start; justify-content: space-around; }
 .dw-fxed-split { display: grid; grid-template-columns: minmax(0, 190px) 1fr; gap: 14px; align-items: center; }
 .dw-fxed-note { font-size: 12px; color: var(--smoke); max-width: 64ch; }
+/* Chop: its rhythms, as a row of choices that wraps */
+.dw-chop-pats { display: flex; flex-wrap: wrap; gap: 6px; }
+.dw-chop-pats .dw-chip:disabled { opacity: 0.45; cursor: default; }
 .dw-fxed.is-off .dw-pic-big, .dw-fxed.is-off .dw-eq, .dw-fxed.is-off .dw-down { opacity: 0.45; }
 
 .dw-eq { display: block; width: 100%; height: auto; background: var(--ink); border: 1px solid var(--line-soft); border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -1151,7 +1162,7 @@ button.dw-add:disabled { opacity: 0.45; }
 .dw-sky-stars.is-far { background-size: 310px 310px; background-position: 140px 86px; animation-duration: 8.6s; animation-delay: -3.1s; }
 @keyframes dw-twinkle { from { opacity: 0.12; } to { opacity: 0.95; } }
 /* In a song (the frame is data-working) nothing moves behind the work: no star may cost a frame while
-   you record. The sky also moves up, above the Nexus-wide decorations (snow and garlands sit at 30) and
+   you record. The sky also moves up, above anything Nexus lays over its pages (those sit at 30) and
    under the studio (40): it is opaque, so nothing of them shows through the studio's see-through parts. */
 .daw-scope[data-working] .dw-sky { z-index: 39; }
 .daw-scope[data-working] .dw-sky-stars { animation: none; opacity: 0.3; will-change: auto; }
@@ -1282,6 +1293,166 @@ button.dw-add:disabled { opacity: 0.45; }
   --accent: #6b7fa8; --accent-hi: #778bb4; --accent-lo: #5c6f96; --accent-text: #c5d0e8;
   --glow: 150, 170, 214; --glow-2: 110, 125, 160;
   --space-0: #121316; --space-1: #09090a; --space-2: #060708;
+}
+.daw-scope[data-look="ocean"] {
+  --ink: #050a0e; --deck: #0a161e; --rail: #0e1e2a; --groove: #162d3d; --groove-2: #203d52; --line: #2d516b; --line-hi: #4c7da1;
+  --line-soft: rgba(217, 237, 252, 0.08); --hair: 217, 237, 252;
+  --bone: #eef7fe; --ash: #adc4d4; --smoke: #7c98ac;
+  --accent: #0a8ec7; --accent-hi: #0b9ad8; --accent-lo: #097dae; --accent-text: #66d1ff;
+  --glow: 61, 190, 245; --glow-2: 24, 231, 224;
+  --space-0: #081620; --space-1: #050a0e; --space-2: #04080a;
+}
+.daw-scope[data-look="lagoon"] {
+  --ink: #060d0d; --deck: #0c1b1c; --rail: #112527; --groove: #1a3639; --groove-2: #244a4e; --line: #336065; --line-hi: #539299;
+  --line-soft: rgba(220, 246, 249, 0.08); --hair: 220, 246, 249;
+  --bone: #f0fbfc; --ash: #b0ced1; --smoke: #80a4a8;
+  --accent: #11978e; --accent-hi: #13a89e; --accent-lo: #0e8179; --accent-text: #6ef7ee;
+  --glow: 71, 235, 224; --glow-2: 36, 219, 146;
+  --space-0: #0a1c1e; --space-1: #060d0d; --space-2: #04090a;
+}
+.daw-scope[data-look="forest"] {
+  --ink: #060d09; --deck: #0d1b12; --rail: #122619; --groove: #1c3726; --groove-2: #274b34; --line: #366246; --line-hi: #58946e;
+  --line-soft: rgba(222, 247, 231, 0.08); --hair: 222, 247, 231;
+  --bone: #f1fbf5; --ash: #b2cfbd; --smoke: #83a590;
+  --accent: #259d49; --accent-hi: #28ab50; --accent-lo: #20883f; --accent-text: #7bea9c;
+  --glow: 90, 216, 128; --glow-2: 61, 199, 56;
+  --space-0: #0c1c12; --space-1: #060d09; --space-2: #050906;
+}
+.daw-scope[data-look="moss"] {
+  --ink: #090c07; --deck: #13190f; --rail: #1b2315; --groove: #283320; --groove-2: #36462c; --line: #495b3d; --line-hi: #728b61;
+  --line-soft: rgba(233, 243, 226, 0.08); --hair: 233, 243, 226;
+  --bone: #f5faf2; --ash: #bfcab7; --smoke: #92a088;
+  --accent: #64962c; --accent-hi: #6ea430; --accent-lo: #578226; --accent-text: #b6e481;
+  --glow: 157, 209, 97; --glow-2: 174, 191, 64;
+  --space-0: #131a0e; --space-1: #090c07; --space-2: #070905;
+}
+.daw-scope[data-look="citrus"] {
+  --ink: #0c0c07; --deck: #181a0e; --rail: #222414; --groove: #32351e; --groove-2: #44482a; --line: #595e3a; --line-hi: #888f5d;
+  --line-soft: rgba(242, 245, 224, 0.08); --hair: 242, 245, 224;
+  --bone: #f9fbf2; --ash: #c9ccb5; --smoke: #9ea286;
+  --accent: #9b8c08; --accent-hi: #ac9c09; --accent-lo: #837607; --accent-text: #fff066;
+  --glow: 245, 226, 61; --glow-2: 231, 141, 24;
+  --space-0: #191b0d; --space-1: #0c0c07; --space-2: #080905;
+}
+.daw-scope[data-look="gold"] {
+  --ink: #0d0b06; --deck: #1b170d; --rail: #262012; --groove: #372f1c; --groove-2: #4b4027; --line: #625536; --line-hi: #948258;
+  --line-soft: rgba(247, 239, 222, 0.08); --hair: 247, 239, 222;
+  --bone: #fbf8f1; --ash: #cfc6b2; --smoke: #a59b83;
+  --accent: #aa800e; --accent-hi: #ba8d0f; --accent-lo: #926e0c; --accent-text: #fbd46a;
+  --glow: 240, 193, 66; --glow-2: 225, 108, 30;
+  --space-0: #1c170c; --space-1: #0d0b06; --space-2: #090805;
+}
+.daw-scope[data-look="amber"] {
+  --ink: #0d0a06; --deck: #1c150c; --rail: #271d11; --groove: #382a1b; --groove-2: #4d3a25; --line: #644e34; --line-hi: #977855;
+  --line-soft: rgba(248, 235, 221, 0.08); --hair: 248, 235, 221;
+  --bone: #fcf6f0; --ash: #d0c2b1; --smoke: #a69582;
+  --accent: #c2720a; --accent-hi: #d37c0b; --accent-lo: #aa6409; --accent-text: #ffbd66;
+  --glow: 245, 165, 61; --glow-2: 231, 72, 24;
+  --space-0: #1d150b; --space-1: #0d0a06; --space-2: #0a0704;
+}
+.daw-scope[data-look="copper"] {
+  --ink: #0d0806; --deck: #1b110d; --rail: #251813; --groove: #36241d; --groove-2: #4a3129; --line: #604338; --line-hi: #92695b;
+  --line-soft: rgba(246, 229, 223, 0.08); --hair: 246, 229, 223;
+  --bone: #fbf4f1; --ash: #cdbab4; --smoke: #a38d85;
+  --accent: #db5b24; --accent-hi: #de6633; --accent-lo: #c55220; --accent-text: #f19974;
+  --glow: 226, 124, 80; --glow-2: 210, 45, 50;
+  --space-0: #1c100c; --space-1: #0d0806; --space-2: #090605;
+}
+.daw-scope[data-look="crimson"] {
+  --ink: #0d0607; --deck: #1c0c0f; --rail: #261215; --groove: #381b20; --groove-2: #4d262c; --line: #63353c; --line-hi: #975660;
+  --line-soft: rgba(248, 221, 226, 0.08); --hair: 248, 221, 226;
+  --bone: #fcf0f2; --ash: #d0b1b6; --smoke: #a68288;
+  --accent: #e73c53; --accent-hi: #e94c61; --accent-lo: #e4253f; --accent-text: #f77e8e;
+  --glow: 233, 73, 95; --glow-2: 217, 38, 122;
+  --space-0: #1d0b0e; --space-1: #0d0607; --space-2: #0a0405;
+}
+.daw-scope[data-look="rose"] {
+  --ink: #0d0609; --deck: #1b0d13; --rail: #25131a; --groove: #371c27; --groove-2: #4a2836; --line: #613748; --line-hi: #935970;
+  --line-soft: rgba(246, 223, 232, 0.08); --hair: 246, 223, 232;
+  --bone: #fbf1f5; --ash: #ceb3be; --smoke: #a48491;
+  --accent: #e33b78; --accent-hi: #e54a83; --accent-lo: #e02469; --accent-text: #f580ab;
+  --glow: 230, 76, 133; --glow-2: 214, 41, 162;
+  --space-0: #1c0c12; --space-1: #0d0609; --space-2: #090507;
+}
+.daw-scope[data-look="magenta"] {
+  --ink: #0e050a; --deck: #1e0a16; --rail: #290f1f; --groove: #3c182d; --groove-2: #51213e; --line: #692f52; --line-hi: #9e4e7e;
+  --line-soft: rgba(251, 218, 238, 0.08); --hair: 251, 218, 238;
+  --bone: #fdeff7; --ash: #d3aec4; --smoke: #aa7e98;
+  --accent: #ed1d92; --accent-hi: #ee2d9a; --accent-lo: #de1285; --accent-text: #fb74c1;
+  --glow: 240, 66, 165; --glow-2: 225, 30, 206;
+  --space-0: #1f0916; --space-1: #0e050a; --space-2: #0a0408;
+}
+.daw-scope[data-look="violet"] {
+  --ink: #0a050e; --deck: #160a1e; --rail: #1f0e2a; --groove: #2d163d; --groove-2: #3e2052; --line: #522d6b; --line-hi: #7e4ca1;
+  --line-soft: rgba(238, 217, 252, 0.08); --hair: 238, 217, 252;
+  --bone: #f8eefe; --ash: #c4add4; --smoke: #997cac;
+  --accent: #a447eb; --accent-hi: #ac57ec; --accent-lo: #9830e8; --accent-text: #c786f9;
+  --glow: 164, 71, 235; --glow-2: 79, 36, 219;
+  --space-0: #160820; --space-1: #0a050e; --space-2: #08040a;
+}
+.daw-scope[data-look="indigo"] {
+  --ink: #05050e; --deck: #0a0a1e; --rail: #0f0f29; --groove: #18183c; --groove-2: #212151; --line: #2f2f69; --line-hi: #4e4e9e;
+  --line-soft: rgba(218, 218, 251, 0.08); --hair: 218, 218, 251;
+  --bone: #efeffd; --ash: #aeaed3; --smoke: #7e7eaa;
+  --accent: #4f49e9; --accent-hi: #5e59eb; --accent-lo: #3933e6; --accent-text: #9996f8;
+  --glow: 79, 73, 233; --glow-2: 38, 92, 217;
+  --space-0: #09091f; --space-1: #05050e; --space-2: #04040a;
+}
+.daw-scope[data-look="cobalt"] {
+  --ink: #04090f; --deck: #09131f; --rail: #0d1b2b; --groove: #14283f; --groove-2: #1d3756; --line: #2a4a6e; --line-hi: #4773a6;
+  --line-soft: rgba(215, 233, 254, 0.08); --hair: 215, 233, 254;
+  --bone: #edf5ff; --ash: #aabfd7; --smoke: #7992af;
+  --accent: #107df9; --accent-hi: #2286f9; --accent-lo: #0670ea; --accent-text: #66adff;
+  --glow: 56, 147, 250; --glow-2: 18, 193, 237;
+  --space-0: #071321; --space-1: #04090f; --space-2: #03070b;
+}
+.daw-scope[data-look="ice"] {
+  --ink: #080a0b; --deck: #101518; --rail: #171e21; --groove: #222c31; --groove-2: #2f3c43; --line: #405058; --line-hi: #657c87;
+  --line-soft: rgba(228, 237, 242, 0.08); --hair: 228, 237, 242;
+  --bone: #f3f7f9; --ash: #b9c3c8; --smoke: #8a979e;
+  --accent: #1b8fc0; --accent-hi: #1e9ad0; --accent-lo: #187eaa; --accent-text: #71cdf4;
+  --glow: 76, 184, 230; --glow-2: 41, 214, 208;
+  --space-0: #0f1619; --space-1: #080a0b; --space-2: #060708;
+}
+.daw-scope[data-look="steel"] {
+  --ink: #080a0b; --deck: #121416; --rail: #191c1f; --groove: #252a2e; --groove-2: #33393f; --line: #454c53; --line-hi: #6c7680;
+  --line-soft: rgba(231, 235, 239, 0.08); --hair: 231, 235, 239;
+  --bone: #f4f6f8; --ash: #bcc1c5; --smoke: #8e949a;
+  --accent: #4e86b7; --accent-hi: #5a8ebc; --accent-lo: #4479a7; --accent-text: #8bb5da;
+  --glow: 110, 156, 196; --glow-2: 79, 163, 176;
+  --space-0: #111417; --space-1: #080a0b; --space-2: #060708;
+}
+.daw-scope[data-look="slate"] {
+  --ink: #09090a; --deck: #131315; --rail: #1b1a1e; --groove: #28272c; --groove-2: #37353d; --line: #494850; --line-hi: #72707c;
+  --line-soft: rgba(233, 232, 237, 0.08); --hair: 233, 232, 237;
+  --bone: #f5f5f7; --ash: #bfbec3; --smoke: #929197;
+  --accent: #7a66cc; --accent-hi: #8673d0; --accent-lo: #6a53c6; --accent-text: #ac9de7;
+  --glow: 122, 102, 204; --glow-2: 70, 85, 185;
+  --space-0: #131216; --space-1: #09090a; --space-2: #070707;
+}
+.daw-scope[data-look="mono"] {
+  --ink: #09090a; --deck: #141414; --rail: #1c1c1c; --groove: #29292a; --groove-2: #38393a; --line: #4b4c4d; --line-hi: #757677;
+  --line-soft: rgba(234, 234, 235, 0.08); --hair: 234, 234, 235;
+  --bone: #f6f6f6; --ash: #c0c0c1; --smoke: #939495;
+  --accent: #7d828c; --accent-hi: #878b94; --accent-lo: #71757f; --accent-text: #a6aebf;
+  --glow: 128, 145, 179; --glow-2: 102, 136, 153;
+  --space-0: #141414; --space-1: #09090a; --space-2: #070707;
+}
+.daw-scope[data-look="sunset"] {
+  --ink: #0b060d; --deck: #180d1b; --rail: #211226; --groove: #311c37; --groove-2: #43274b; --line: #583662; --line-hi: #865894;
+  --line-soft: rgba(241, 222, 247, 0.08); --hair: 241, 222, 247;
+  --bone: #f9f1fb; --ash: #c8b2cf; --smoke: #9d83a5;
+  --accent: #df590c; --accent-hi: #f0600d; --accent-lo: #c74f0a; --accent-text: #ff9e66;
+  --glow: 245, 129, 61; --glow-2: 231, 31, 24;
+  --space-0: #180c1c; --space-1: #0b060d; --space-2: #080509;
+}
+.daw-scope[data-look="neon"] {
+  --ink: #05050e; --deck: #090b1f; --rail: #0e102a; --groove: #15183e; --groove-2: #1e2254; --line: #2c306c; --line-hi: #494fa3;
+  --line-soft: rgba(216, 219, 253, 0.08); --hair: 216, 219, 253;
+  --bone: #eeeffe; --ash: #abaed6; --smoke: #7b7ead;
+  --accent: #ff0090; --accent-hi: #ff1298; --accent-lo: #e50082; --accent-text: #ff66bd;
+  --glow: 255, 51, 167; --glow-2: 242, 13, 219;
+  --space-0: #070921; --space-1: #05050e; --space-2: #03040b;
 }
 
 /* --mo multiplies every duration below; the two curves are "arrive and settle" and "arrive, overshoot, settle". */

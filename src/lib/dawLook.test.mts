@@ -11,7 +11,7 @@ const css = fs.readFileSync(new URL("../app/daw/daw.css", import.meta.url), "utf
 
 test("a stored look is kept when it is one, and falls back part by part when it is not", () => {
   assert.deepEqual(cleanLook({ theme: "ember", motion: "zoom", speed: "quick" }), { theme: "ember", motion: "zoom", speed: "quick" });
-  assert.deepEqual(cleanLook({ theme: "neon", motion: "zoom", speed: 3 }), { theme: DEFAULT_LOOK.theme, motion: "zoom", speed: DEFAULT_LOOK.speed });
+  assert.deepEqual(cleanLook({ theme: "plaid", motion: "zoom", speed: 3 }), { theme: DEFAULT_LOOK.theme, motion: "zoom", speed: DEFAULT_LOOK.speed });
   assert.deepEqual(cleanLook(null), DEFAULT_LOOK);
   assert.deepEqual(cleanLook("slide"), DEFAULT_LOOK);
   assert.deepEqual(parseLook('{"theme":"aurora"}'), { ...DEFAULT_LOOK, theme: "aurora" });

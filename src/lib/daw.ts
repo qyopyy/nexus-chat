@@ -254,6 +254,72 @@ export interface DawFx {
   deessOn: boolean;
   deessAmt: number; // 0..1 → how early and how far it turns them down
   deessTone: number; // 0..1 → where it listens, 3..9 kHz
+  /** Lo-fi (1.107.0): fewer steps of loudness and a darker top, like an old sampler. */
+  crushOn: boolean;
+  crushAmt: number; // 0..1 → 256..6 steps, 12..2.2 kHz
+  /** Phaser (1.107.0): notches that sweep slowly through the sound. */
+  phaserOn: boolean;
+  phaserAmt: number; // 0..1 → how deep and how wide the sweep is
+  phaserRate: number; // 0..1 → 0.08..5 Hz
+  /** Tremolo (1.107.0): the level pulses. */
+  tremOn: boolean;
+  tremAmt: number; // 0..1 → how far it dips
+  tremRate: number; // 0..1 → 1..14 Hz
+  /** Width (1.107.0): spreads a sound across the speakers; in mono it folds back to exactly what went in. */
+  widthOn: boolean;
+  widthAmt: number; // 0..1
+  /** Toy (1.107.0): the sound through the small plastic speaker of an old toy. */
+  toyOn: boolean;
+  toyAmt: number; // 0..1 → how much of the toy is heard beside the sound itself
+  toyTone: number; // 0..1 → the size of the speaker: a big dull one to a tiny shrill one
+  /** Cassette (1.107.0): a worn tape: it darkens, saturates, wobbles in pitch and hisses. */
+  tapeOn: boolean;
+  tapeAge: number; // 0..1 → a fresh tape to one played a thousand times
+  tapeWobble: number; // 0..1 → how far the pitch drifts and flutters
+  tapeHiss: number; // 0..1 → how loud the hiss under the sound is
+  /** Half Speed (1.107.0): each stretch of the song is played at half speed, an octave down, in time. */
+  halfOn: boolean;
+  halfLen: HalfLen;
+  halfMix: number; // 0..1 → the song as it is, to the half-speed sound alone
+  /** Chop (1.107.0): the level follows a rhythm, in time with the song. */
+  chopOn: boolean;
+  chopPattern: ChopPatternId;
+  chopDepth: number; // 0..1 → how quiet the gaps are
+  chopSmooth: number; // 0..1 → hard edges to soft ones
+}
+
+/** Half Speed: the stretch of song that is slowed and then begun again. */
+export type HalfLen = "half" | "bar" | "two";
+export const HALF_LENS: { id: HalfLen; label: string; bars: number }[] = [
+  { id: "half", label: "½ bar", bars: 0.5 },
+  { id: "bar", label: "1 bar", bars: 1 },
+  { id: "two", label: "2 bars", bars: 2 },
+];
+
+/** Chop: the rhythms on offer. Each is a row of level steps that repeats every `beats` beats. */
+export type ChopPatternId = "eighths" | "sixteenths" | "triplets" | "offbeat" | "tresillo" | "stutter" | "pump";
+export interface ChopPattern {
+  id: ChopPatternId;
+  name: string;
+  what: string;
+  /** how many beats the row covers before it repeats */
+  beats: number;
+  /** the level in each equal slot of the row, 0 (gap) to 1 (full) */
+  slots: readonly number[];
+  /** each slot starts at its level and climbs to full by its end, the way a ducked sound comes back */
+  rise?: boolean;
+}
+export const CHOP_PATTERNS: readonly ChopPattern[] = [
+  { id: "eighths", name: "Eighths", what: "On for an eighth note, off for the next.", beats: 1, slots: [1, 0] },
+  { id: "sixteenths", name: "Sixteenths", what: "Twice as fast: a buzzing, machine-gun gate.", beats: 1, slots: [1, 0, 1, 0] },
+  { id: "triplets", name: "Triplets", what: "Three pulses to every beat.", beats: 1, slots: [1, 0, 1, 0, 1, 0] },
+  { id: "offbeat", name: "Offbeat", what: "Silent on the beat, sounding between the beats.", beats: 1, slots: [0, 1] },
+  { id: "tresillo", name: "Three-three-two", what: "Long, long, short across two beats.", beats: 2, slots: [1, 1, 0, 1, 1, 0, 1, 0] },
+  { id: "stutter", name: "Stutter", what: "A held note, then four quick cuts, every two beats.", beats: 2, slots: [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0] },
+  { id: "pump", name: "Pump", what: "Ducks on every beat and swells back, like a kick pushing the mix down.", beats: 1, slots: [0], rise: true },
+];
+export function chopPatternOf(id: string): ChopPattern {
+  return CHOP_PATTERNS.find((p) => p.id === id) ?? CHOP_PATTERNS[0];
 }
 
 /** AutoPitch character. natural/classic/hard differ only in strength and speed; the others add a voice or flatten the melody. */
@@ -312,7 +378,160 @@ export function defaultFx(): DawFx {
     deessOn: false,
     deessAmt: 0.5,
     deessTone: 0.5,
+    crushOn: false,
+    crushAmt: 0.45,
+    phaserOn: false,
+    phaserAmt: 0.5,
+    phaserRate: 0.35,
+    tremOn: false,
+    tremAmt: 0.5,
+    tremRate: 0.45,
+    widthOn: false,
+    widthAmt: 0.5,
+    toyOn: false,
+    toyAmt: 0.7,
+    toyTone: 0.5,
+    tapeOn: false,
+    tapeAge: 0.5,
+    tapeWobble: 0.4,
+    tapeHiss: 0.35,
+    halfOn: false,
+    halfLen: "bar",
+    halfMix: 1,
+    chopOn: false,
+    chopPattern: "eighths",
+    chopDepth: 1,
+    chopSmooth: 0.3,
   };
+}
+
+// --- Toy ---------------------------------------------------------------------------------------------
+/** Toy: where the little speaker rings, from a big dull one (900 Hz) to a tiny shrill one (2.6 kHz). */
+export function toyPeakHz(tone: number): number {
+  return 900 * Math.pow(2600 / 900, clamp(tone, 0, 1));
+}
+/** Toy: nothing below this gets out of the speaker. */
+export function toyLowHz(tone: number): number {
+  return toyPeakHz(tone) * 0.3;
+}
+/** Toy: nothing above this does either. */
+export function toyTopHz(tone: number): number {
+  return toyPeakHz(tone) * 1.9;
+}
+/** Toy: how hard the speaker rings at its peak. */
+export const TOY_PEAK_DB = 10;
+/** Toy: the cheap chip inside has only this many steps of loudness. */
+export const TOY_STEPS = 22;
+/** Toy: how much of the toy is mixed in, and how much of the sound itself is left. Equal power, so it does not dip half-way. */
+export function toyMix(amt: number): { dry: number; wet: number } {
+  const a = clamp(amt, 0, 1);
+  return { dry: Math.cos((a * Math.PI) / 2), wet: Math.sin((a * Math.PI) / 2) };
+}
+
+// --- Cassette ----------------------------------------------------------------------------------------
+/** Cassette: where the top end is gone by, from 15 kHz (fresh) to 4.2 kHz (worn out). */
+export function tapeToneHz(age: number): number {
+  return 15000 * Math.pow(4200 / 15000, clamp(age, 0, 1));
+}
+/** Cassette: how hard the tape is driven. 1 is clean. */
+export function tapeDrive(age: number): number {
+  return 0.8 + clamp(age, 0, 1) * 1.7;
+}
+/** Cassette: one sample through the tape: loud peaks are rounded off, quiet sound is left nearly alone. */
+export function tapeShape(age: number, x: number): number {
+  const k = tapeDrive(age);
+  // partly made up for, so a track at an everyday level is about as loud as it was
+  return (Math.tanh(k * x) / Math.tanh(k)) * Math.pow(Math.tanh(k) / k, 0.6);
+}
+/** Cassette: the lift around 100 Hz that a tape head adds, in dB. */
+export function tapeBumpDb(age: number): number {
+  return 1 + clamp(age, 0, 1) * 3;
+}
+/** Cassette: how far the slow drift moves the sound in time, in seconds (two slow waves share it). */
+export function tapeWowSec(wobble: number): number {
+  const w = clamp(wobble, 0, 1);
+  return w <= 0 ? 0 : 0.0002 + w * w * 0.0022;
+}
+/** Cassette: the same for the fast flutter. */
+export function tapeFlutterSec(wobble: number): number {
+  return clamp(wobble, 0, 1) * 0.00012;
+}
+/** Cassette: the slow drift and the fast flutter, in Hz. Two drifts that never line up, so it does not sound like a machine. */
+export const TAPE_WOW_HZ: readonly [number, number] = [0.47, 1.13];
+export const TAPE_FLUTTER_HZ = 6.7;
+/** Cassette: the sound is this late through the tape, so the wobble has room either side. */
+export const TAPE_BASE_SEC = 0.004;
+/** Cassette: the most the pitch is ever off, in cents, for a wobble setting (both drifts and the flutter at their steepest together). */
+export function tapeWobbleCents(wobble: number): number {
+  const wow = tapeWowSec(wobble);
+  const rate = 2 * Math.PI * (TAPE_WOW_HZ[0] * wow * 0.6 + TAPE_WOW_HZ[1] * wow * 0.4 + TAPE_FLUTTER_HZ * tapeFlutterSec(wobble));
+  return 1200 * Math.log2(1 + rate);
+}
+/** Cassette: how loud the hiss is against the sound it sits under (it follows the sound, so a silent track does not hiss). */
+export function tapeHissGain(hiss: number): number {
+  const h = clamp(hiss, 0, 1);
+  return 0.12 * h * h;
+}
+
+// --- Half Speed and Chop -----------------------------------------------------------------------------
+/** Half Speed: the longest the slowed sound may lag behind (the end of a stretch lags by half its length). */
+export const HALF_MAX_LAG_SEC = 6;
+/** Half Speed: how long one stretch is, in seconds. Halved until its lag fits, at very slow tempos. */
+export function halfWindowSec(len: HalfLen, bpm: number, beatsPerBar: number): number {
+  const bars = HALF_LENS.find((l) => l.id === len)?.bars ?? 1;
+  let sec = bars * Math.max(1, beatsPerBar) * (60 / Math.max(1, bpm));
+  while (sec / 2 > HALF_MAX_LAG_SEC) sec /= 2;
+  return sec;
+}
+/** Chop: how quiet the gaps are: all the way down at 1. */
+export function chopDepth(v: number): number {
+  return clamp(v, 0, 1);
+}
+/** Chop: how long each edge takes, from a hard 2 ms to a soft 40 ms. */
+export function chopSmoothSec(v: number): number {
+  return 0.002 * Math.pow(20, clamp(v, 0, 1));
+}
+
+/** Lo-fi: how many steps of loudness are left, from 256 (barely heard) down to 6 (a buzz). */
+export function crushSteps(v: number): number {
+  return Math.max(6, Math.round(Math.pow(2, 8 - clamp(v, 0, 1) * 5.4)));
+}
+
+/** Lo-fi: where its top end is rolled off, from 12 kHz down to 2.2 kHz. */
+export function crushToneHz(v: number): number {
+  return 12000 * Math.pow(2200 / 12000, clamp(v, 0, 1));
+}
+
+/** Phaser: one sweep every twelve seconds at the slow end, five a second at the fast end. */
+/** Phaser: where its four all-pass stages sit before the sweep moves them, and how sharp each is. */
+export const PHASER_STAGES_HZ: readonly number[] = [420, 760, 1280, 2100];
+export const PHASER_Q = 0.6;
+/** Phaser: how loud the swept copy is beside the dry sound (deepest notches near 1). */
+export function phaserWet(v: number): number {
+  return 0.45 + clamp(v, 0, 1) * 0.5;
+}
+/**
+ * Phaser: what the dry-plus-swept sum is scaled by. Away from the notches the two copies are in step and
+ * add up fully, so this is one over that sum: nothing is ever louder than it went in.
+ */
+export function phaserTrim(v: number): number {
+  return 1 / (1 + phaserWet(v));
+}
+/** Tremolo: how far the level dips at the bottom of each pulse (0 = not at all, 1 = to silence). */
+export function tremDip(v: number): number {
+  return 0.15 + clamp(v, 0, 1) * 0.8;
+}
+/** Width: how loud the late copy is that goes to the left and comes off the right. */
+export function widthSide(v: number): number {
+  return 0.2 + clamp(v, 0, 1) * 0.6;
+}
+export function phaserRateHz(v: number): number {
+  return 0.08 * Math.pow(5 / 0.08, clamp(v, 0, 1));
+}
+
+/** Tremolo: one to fourteen pulses a second. */
+export function tremRateHz(v: number): number {
+  return 1 * Math.pow(14, clamp(v, 0, 1));
 }
 
 /** Noise remover: the level under which the channel closes, in dBFS. */
@@ -1125,6 +1344,30 @@ function sanitizeFx(raw: unknown): DawFx {
     deessOn: !!r.deessOn,
     deessAmt: n01(r.deessAmt, d.deessAmt),
     deessTone: n01(r.deessTone, d.deessTone),
+    crushOn: !!r.crushOn,
+    crushAmt: n01(r.crushAmt, d.crushAmt),
+    phaserOn: !!r.phaserOn,
+    phaserAmt: n01(r.phaserAmt, d.phaserAmt),
+    phaserRate: n01(r.phaserRate, d.phaserRate),
+    tremOn: !!r.tremOn,
+    tremAmt: n01(r.tremAmt, d.tremAmt),
+    tremRate: n01(r.tremRate, d.tremRate),
+    widthOn: !!r.widthOn,
+    widthAmt: n01(r.widthAmt, d.widthAmt),
+    toyOn: !!r.toyOn,
+    toyAmt: n01(r.toyAmt, d.toyAmt),
+    toyTone: n01(r.toyTone, d.toyTone),
+    tapeOn: !!r.tapeOn,
+    tapeAge: n01(r.tapeAge, d.tapeAge),
+    tapeWobble: n01(r.tapeWobble, d.tapeWobble),
+    tapeHiss: n01(r.tapeHiss, d.tapeHiss),
+    halfOn: !!r.halfOn,
+    halfLen: HALF_LENS.some((l) => l.id === r.halfLen) ? (r.halfLen as HalfLen) : d.halfLen,
+    halfMix: n01(r.halfMix, d.halfMix),
+    chopOn: !!r.chopOn,
+    chopPattern: CHOP_PATTERNS.some((c) => c.id === r.chopPattern) ? (r.chopPattern as ChopPatternId) : d.chopPattern,
+    chopDepth: n01(r.chopDepth, d.chopDepth),
+    chopSmooth: n01(r.chopSmooth, d.chopSmooth),
   };
 }
 

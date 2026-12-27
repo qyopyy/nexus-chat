@@ -7,8 +7,8 @@
 // layers of stars twinkle over it on the screens where nobody is recording.
 //
 // While a song is open the frame is marked data-working: the stylesheet
-// then lifts the sky above the Nexus-wide decorations (snow, garlands), so
-// nothing drifts behind a waveform, and stills the twinkle.
+// then lifts the sky above anything Nexus lays over its pages, so nothing
+// drifts behind a waveform, and stills the twinkle.
 //
 // The frame also carries the look (1.107.0): data-look is the theme,
 // data-motion the style of motion, data-speed how fast it runs. The choice

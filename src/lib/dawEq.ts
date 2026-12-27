@@ -155,3 +155,35 @@ export function echoLevels(mix: number, feedback: number, max = 8): number[] {
   }
   return out;
 }
+
+
+/**
+ * Phaser: the level at one frequency with the sweep at its middle, in dB. It is the dry sound plus `wet` of
+ * the same sound through all-pass stages (each leaves the level alone and turns the phase), scaled by `trim`.
+ * Where the stages have turned the phase half-way round, the two cancel: that is a notch.
+ */
+export function phaserResponseDb(hz: number, wet: number, trim: number, stagesHz: readonly number[], q: number, sampleRate = 48000): number {
+  const w = (2 * Math.PI * clamp(hz, 1, sampleRate * 0.4999)) / sampleRate;
+  const c1 = Math.cos(w);
+  const s1 = -Math.sin(w);
+  const c2 = Math.cos(2 * w);
+  const s2 = -Math.sin(2 * w);
+  let re = 1;
+  let im = 0;
+  for (const f0 of stagesHz) {
+    const w0 = (2 * Math.PI * clamp(f0, 1, sampleRate * 0.4999)) / sampleRate;
+    const alpha = Math.sin(w0) / (2 * Math.max(0.0001, q));
+    const k = -2 * Math.cos(w0);
+    // (1 - a) + k z^-1 + (1 + a) z^-2  over  (1 + a) + k z^-1 + (1 - a) z^-2
+    const nr = 1 - alpha + k * c1 + (1 + alpha) * c2;
+    const ni = k * s1 + (1 + alpha) * s2;
+    const dr = 1 + alpha + k * c1 + (1 - alpha) * c2;
+    const di = k * s1 + (1 - alpha) * s2;
+    const den = dr * dr + di * di || 1e-12;
+    const hr = (nr * dr + ni * di) / den;
+    const hi = (ni * dr - nr * di) / den;
+    [re, im] = [re * hr - im * hi, re * hi + im * hr];
+  }
+  const mag = Math.hypot(1 + wet * re, wet * im) * trim;
+  return 20 * Math.log10(Math.max(mag, 1e-6));
+}
