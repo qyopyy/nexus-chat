@@ -1,19 +1,48 @@
 999 Studio — signed/App Store build notes
 ==========================================
 
-The unsigned IPA (daw-ipa.yml) works today: it publishes daw-ios-<run>
-releases with NexusDaw.ipa (bundle hu.qyopy.daw.B44X8B76QR) for
-Sideloadly / AltStore.
+Two builds of the same shell (bundle hu.qyopy.daw.B44X8B76QR):
 
-For a SIGNED App Store / TestFlight build of 999 Studio, Martin needs to:
-1. Register the bundle id hu.qyopy.daw.B44X8B76QR in the Apple Developer
-   portal and create the "999 Studio" app in App Store Connect.
-2. Generate an App Store provisioning profile for that bundle id against
-   the Dec 1 2026 distribution certificate, base64 it, and save it as the
-   GitHub secret APPLE_PROVISION_PROFILE_BASE64_DAW.
-3. Add a `daw` entry to .github/workflows/ipa-appstore-apps.yml (dispatch
-   option + `daw)` case branch pointing at mobile-daw/ + the PROFILE_DAW
-   check line), mirroring the existing per-app entries.
+1. Unsigned (daw-ipa.yml): publishes daw-ios-<run> releases with NexusDaw.ipa
+   for Sideloadly / AltStore. Starts on any change under mobile-daw/ on main.
 
-Shared cert / team / App Store Connect API-key secrets already exist.
-The microphone usage string is set by daw-ipa.yml (vocal recording).
+2. Signed (ipa-appstore-apps.yml, app key "daw"): signs with the team's Apple
+   Distribution certificate, uploads to App Store Connect (TestFlight) and
+   publishes daw-appstore-<run> with 999Studio-AppStore.ipa.
+   It starts in two ways:
+   - when mobile-daw/APPSTORE_STAMP.txt changes on main (change its first line), or
+   - by hand: Actions > "iOS App Store apps (signed)" > Run workflow > app: daw.
+
+Done on the Apple side (2026-12-27)
+-----------------------------------
+- App ID hu.qyopy.daw.B44X8B76QR is registered ("999 Studio App Store").
+- The app "999 Studio" exists in App Store Connect (iOS, English (U.S.),
+  SKU studio999), version 1.0 in Prepare for Submission.
+- No profile secret is needed: with the App Store Connect API key in the
+  repo's secrets, .github/scripts/asc-profile.py creates an App Store profile
+  for the App ID on each run. APPLE_PROVISION_PROFILE_BASE64_DAW is optional.
+
+What the build sets
+-------------------
+- Icon: mobile-daw/resources/icon-1024.png (1024 px, RGB, no alpha). Redraw
+  it with mobile-daw/scripts/make-icon.py. The signed workflow builds the
+  icon set from this file; it does not use the Nexus icon.
+- Info.plist: mobile-daw/scripts/patch-ios-info-plist.py, used by both builds.
+  Microphone (recording vocals) and camera (only the system file menu's
+  "Take Photo or Video") purpose strings, dark interface, and
+  ITSAppUsesNonExemptEncryption = false (only iOS's own HTTPS).
+- Version 1.<run number>, build <run number>, like the other signed apps.
+
+Still to do in App Store Connect before a public release
+--------------------------------------------------------
+- Listing text and screenshots (a draft is in mobile-daw/APP_STORE_LISTING.md).
+- Age rating, App Privacy answers, content rights, price: the account holder's
+  own answers.
+- TestFlight: internal testers can install a build once Apple has processed it;
+  external testers need Test Information and Apple's beta review.
+
+Not built yet
+-------------
+- Opening a .999studio file from the Files app straight into 999 Studio. That
+  needs document types in Info.plist and native code that hands the file to
+  the page. In the app, Open a project file works through the file picker.
