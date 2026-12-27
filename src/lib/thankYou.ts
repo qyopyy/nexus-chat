@@ -44,7 +44,7 @@ export function cardLines(card: ThankYouCard): { title: string; body: string[]; 
   return {
     title: card.to.trim() ? `Thank you, ${card.to.trim()}!` : "Thank you!",
     body: card.giftLine ? [...body, "", card.giftLine] : body,
-    footer: card.from.trim() ? `— ${card.from.trim()}` : "— with thanks, via Nexus 🎄",
+    footer: card.from.trim() ? `— ${card.from.trim()}` : "— with thanks, via Nexus",
   };
 }
 

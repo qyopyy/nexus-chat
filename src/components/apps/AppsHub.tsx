@@ -1046,11 +1046,11 @@ const TOOLS: {
   },
   {
     id: "stickerpack",
-    name: "Winter Sticker Pack Maker",
+    name: "Sticker Pack Maker",
     tag: "Photos into stickers",
-    desc: "Turn photos and drawings into winter-framed sticker PNGs, export the pack, and share the pack's sticker creation into chats.",
+    desc: "Turn photos and drawings into framed sticker PNGs, export the pack, and share the pack's sticker creation into chats.",
     bg: "linear-gradient(135deg,#7dd3fc,#0c2436)",
-    emoji: "❄️",
+    emoji: "🏷️",
     Icon: Sticker,
   },
   {

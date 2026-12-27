@@ -82,7 +82,7 @@ export const FEATURES: Feature[] = [
   {
     emoji: "🧰",
     title: "Nightly 20 — December 25",
-    blurb: "Twenty upgrades in one Christmas-night drop (1.87.0).",
+    blurb: "Twenty upgrades in one overnight drop (1.87.0).",
     points: ["Games: Nexus Sokoban, Slide Puzzle, Code Breaker & Tower of Hanoi", "Chat tools: Drafts Manager, Pin History & Quick Phrases", "Chat search by calendar date, with an exact-day on: filter", "Banner gradient editor, avatar frame shapes & profile share card", "Music: Polyrhythm Explorer, Lyric Sheet Transposer & Vinyl Side Planner", "Apps Dock with pinned favourites, Readable Font pack & settings backup"],
     color: "#7dd3fc",
   },

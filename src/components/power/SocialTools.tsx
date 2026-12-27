@@ -35,7 +35,7 @@ export function ScheduledTool() {
     <Tool id="scheduled" emoji="⏰" title="Scheduled messages" blurb="Queue messages on this device and get them ready to send at the right moment. Due messages surface here with a one-tap copy — nothing sends without you.">
       <div className="grid gap-2 sm:grid-cols-3">
         <label className="block"><span className={label}>Chat / channel</span><input className={field} value={chatLabel} onChange={(e) => setChatLabel(e.target.value)} placeholder="e.g. Audia Music" /></label>
-        <label className="block sm:col-span-2"><span className={label}>Message</span><input className={field} value={text} onChange={(e) => setText(e.target.value)} placeholder="Release drops at midnight 🎄" /></label>
+        <label className="block sm:col-span-2"><span className={label}>Message</span><input className={field} value={text} onChange={(e) => setText(e.target.value)} placeholder="Release drops at midnight" /></label>
         <label className="block"><span className={label}>Send at</span><input type="datetime-local" className={field} value={when} onChange={(e) => setWhen(e.target.value)} /></label>
         <div className="flex items-end"><button className={btn} onClick={add}>Schedule</button></div>
       </div>
@@ -63,7 +63,7 @@ export function GuestbookTool() {
   const [entries, setEntries] = useState<GuestbookEntry[]>(() => loadGuestbook());
   const [author, setAuthor] = useStored("social.guestbook.name", "");
   const [text, setText] = useState("");
-  const [emoji, setEmoji] = useState("🎄");
+  const [emoji, setEmoji] = useState("🔥");
   const [error, setError] = useState("");
   const stats = guestbookStats(entries);
   const sign = () => {

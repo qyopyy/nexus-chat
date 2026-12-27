@@ -204,27 +204,27 @@ export function ExpenseSplit({ onBack, mobile }: P) {
 
 /* 27 ─ Group picker */
 export function GroupPicker({ onBack, mobile }: P) {
-  const [mode, setMode] = useState<"Teams" | "Secret Santa" | "Pick one">("Teams");
+  const [mode, setMode] = useState<"Teams" | "Secret pairs" | "Pick one">("Teams");
   const [raw, setRaw] = useStored("group.names", "");
   const [teams, setTeams] = useState(2);
   const [result, setResult] = useState<string[]>([]);
   const names = raw.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
   const run = () => {
     if (mode === "Teams") setResult(C.teamSplit(names, teams).map((t, i) => `Team ${i + 1}: ${t.join(", ")}`));
-    else if (mode === "Secret Santa") setResult(C.secretSanta(names).map((p) => `${p.from} → ${p.to}`));
+    else if (mode === "Secret pairs") setResult(C.secretSanta(names).map((p) => `${p.from} → ${p.to}`));
     else setResult(names.length ? [C.shuffle(names)[0]] : []);
   };
   return (
     <AppFrame title="Group picker" Icon={Users} iconClass="text-[#fb923c]" mobile={mobile} onBack={onBack}>
       <div className={cn(box, "space-y-3")}>
-        <Pills items={["Teams", "Secret Santa", "Pick one"] as const} value={mode} onChange={setMode} />
+        <Pills items={["Teams", "Secret pairs", "Pick one"] as const} value={mode} onChange={setMode} />
         <textarea value={raw} onChange={(e) => setRaw(e.target.value)} rows={5} placeholder="Names, one per line or comma-separated" className={field} />
         {mode === "Teams" && (
           <Field title="Number of teams">
             <Num value={teams} onChange={(n) => setTeams(Math.max(1, n || 1))} min={1} />
           </Field>
         )}
-        <button onClick={run} disabled={names.length < (mode === "Secret Santa" ? 2 : 1)} className={cn(btn, "inline-flex items-center gap-1.5")}>
+        <button onClick={run} disabled={names.length < (mode === "Secret pairs" ? 2 : 1)} className={cn(btn, "inline-flex items-center gap-1.5")}>
           <Shuffle size={14} /> {mode === "Pick one" ? "Pick" : "Shuffle"}
         </button>
         {result.length > 0 && (
@@ -236,8 +236,8 @@ export function GroupPicker({ onBack, mobile }: P) {
                 </div>
               ))}
             </div>
-            {mode !== "Secret Santa" && <CopyBtn text={result.join("\n")} />}
-            {mode === "Secret Santa" && <Hint>Each person should only see their own line — reveal one at a time.</Hint>}
+            {mode !== "Secret pairs" && <CopyBtn text={result.join("\n")} />}
+            {mode === "Secret pairs" && <Hint>Each person should only see their own line — reveal one at a time.</Hint>}
           </>
         )}
       </div>
