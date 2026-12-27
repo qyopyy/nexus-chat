@@ -34,12 +34,20 @@ export const NEXUS_RELEASE: ReleaseNote = {
       body: "Open a tab and its panel slides in from the side you are moving towards, while a line under the tabs travels to the open one. Sheets come up from the bottom and leave the way they came. Prefer something else? Choose Slide, Rise, Fade, Zoom, Spring or Off, each with a preview.",
     },
     {
+      title: "Skypost: ride a Skyboard, build Post Town 🏠",
+      body: "Step onto a Skyboard in a run (the board button, or a double tap) and Pip floats over gaps; a knock breaks the board instead of ending the run. And stars now buy houses for Pip's home island: six of them, each changing the game for good, from a Bubble at every start to a multiplier that climbs to ×12. Every house also pays a share of each run's stars on top.",
+    },
+    {
       title: "Skypost: gates, power-ups, missions and upgrades ⭐",
       body: "A mailbox gate every 250 m raises your multiplier. Magnet pulls stars in from every lane, Bubble takes one knock, Double counts every star twice, and Kite lifts Pip over everything along a ribbon of stars. Finish a set of three missions to rank up, which starts every run at a higher multiplier, and spend stars to make power-ups last longer.",
     },
     {
+      title: "Skypost: a shop 🛍️",
+      body: "Skyboards come one at a time or in fives. There are four board designs and four outfits for Pip, bought once and then yours to switch between, and the Skyboard has an upgrade track of its own beside the four power-ups.",
+    },
+    {
       title: "Skypost: three skies and its own tune 🌌",
-      body: "The run goes from Morning Isles to Amber Cliffs to Aurora Night, with lamps that light as it gets dark. The music is Skypost's own: it picks up speed with Pip and turns minor at night. Music and sound each have a switch on the title screen.",
+      body: "The route runs through Morning Isles, Amber Cliffs and Aurora Night, each with its own deck underfoot: a wooden boardwalk, a sandstone causeway, frosted glass with lit edges. It sweeps from side to side and rolls over crests, above a sea of cloud, with far islands in the haze, gulls by day and a moon at night. The music is Skypost's own: it picks up speed with Pip and turns minor at night.",
     },
     {
       title: "999 Studio: three animation speeds 🎚️",
