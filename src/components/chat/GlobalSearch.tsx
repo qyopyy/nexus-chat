@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Music2, Search, X } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { searchAllMessages, type GlobalSearchKind } from "@/lib/chatDelight";
+import { SPOTLIGHT_RELEASE, spotlightCredit, spotlightDismissKey, spotlightVisible } from "@/lib/spotlight";
 import { hasActiveFilters, parseSearchQuery } from "@/lib/searchFilters";
 import { openConversation } from "@/lib/data";
 import { searchGeniusProfiles } from "@/lib/geniusTools";
@@ -91,6 +92,23 @@ export default function GlobalSearch({ open, onClose, initialQuery }: { open: bo
     () => searchGeniusProfiles(Object.values(profiles), parsed.text, 6),
     [profiles, parsed.text],
   );
+  // Release spotlight (1.104.0): while the featured release is in its
+  // window (and not dismissed on this device), a matching search gets
+  // the spotlight card above everything.
+  const spotDismissed = (() => {
+    try {
+      return localStorage.getItem(spotlightDismissKey()) === SPOTLIGHT_RELEASE.id;
+    } catch {
+      return false;
+    }
+  })();
+  const showSpot =
+    !spotDismissed &&
+    spotlightVisible(SPOTLIGHT_RELEASE, null) &&
+    parsed.text
+      .toLowerCase()
+      .split(/\s+/)
+      .some((w) => w.length >= 3 && `${SPOTLIGHT_RELEASE.title} ${SPOTLIGHT_RELEASE.artists}`.toLowerCase().includes(w));
 
   function openPerson(userId: string) {
     const dm = chatList.find((c) => c.kind === "dm" && c.other_user_id === userId);
@@ -186,6 +204,23 @@ export default function GlobalSearch({ open, onClose, initialQuery }: { open: bo
               <span className="shrink-0 text-xs text-sub">@{p.username}</span>
             </button>
           ))}
+        </div>
+      )}
+      {showSpot && (
+        <div className="mb-3">
+          <p className="px-1 text-[11px] font-bold tracking-wide text-sub uppercase">Spotlight</p>
+          <a
+            href={SPOTLIGHT_RELEASE.spotifyUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-1 flex w-full items-center gap-3 rounded-xl bg-gradient-to-r from-[#14532d]/60 to-transparent px-3 py-2.5 text-left ring-1 ring-[#22c55e]/30 transition hover:ring-[#22c55e]/60"
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#22c55e]/20 text-base" aria-hidden="true">🎄</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-extrabold">{SPOTLIGHT_RELEASE.title} — {SPOTLIGHT_RELEASE.artists}</span>
+              <span className="block truncate text-xs text-sub">{spotlightCredit(SPOTLIGHT_RELEASE)} · ▶ Play on Spotify</span>
+            </span>
+          </a>
         </div>
       )}
       {geniusHits.length > 0 && (

@@ -1,8 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BadgeCheck, Copy, ExternalLink, Heart, ImageDown, ListMusic, Maximize2, Music2, Pause, Play, Repeat, Share2 } from "lucide-react";
-import { toast, useApp } from "@/store/app";
+import { BadgeCheck, Clapperboard, Copy, ExternalLink, Heart, ImageDown, ListMusic, Maximize2, Music2, Pause, Play, Repeat, Share2 } from "lucide-react";
+import { openModal, toast, useApp } from "@/store/app";
+import EmptyState from "@/components/ui/EmptyState";
+import { CLIP_H, CLIP_SECONDS, CLIP_W, clipProgress, clipSupport, clipWindow, syncedLines } from "@/lib/karaokeClip";
+import { CARD_H, CARD_W, countdownCardModel } from "@/lib/countdownCard";
+
+/** True when this browser can record a canvas clip at all. */
+const canClip = () =>
+  clipSupport(typeof MediaRecorder !== "undefined", typeof HTMLCanvasElement !== "undefined" && "captureStream" in HTMLCanvasElement.prototype);
 import { usePrefs } from "@/lib/prefs";
 import { useAppearance } from "@/store/appearance";
 import { connectionHints, effectiveDataSaver } from "@/lib/dataSaver";
@@ -66,8 +73,9 @@ const FONT_KEY = "genius.fontSize";
  * intact.
  */
 /** Next-release countdown card (1.98.0): ticks once a minute, flips to
- *  "Out now" on release day, and hides itself a day later. */
-function ReleaseCountdownCard({ rc }: { rc: GeniusReleaseCountdown | null }) {
+ *  "Out now" on release day, and hides itself a day later. 1.104.0
+ *  adds a shareable countdown card image (story format). */
+function ReleaseCountdownCard({ rc, artist }: { rc: GeniusReleaseCountdown | null; artist: string }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!rc) return;
@@ -76,6 +84,70 @@ function ReleaseCountdownCard({ rc }: { rc: GeniusReleaseCountdown | null }) {
   }, [rc]);
   const st = releaseCountdownState(rc, now);
   if (!rc || !st) return null;
+
+  const shareCard = async () => {
+    try {
+      const m = countdownCardModel(rc, artist, Date.now());
+      if (!m) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = CARD_W;
+      canvas.height = CARD_H;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("no 2d context");
+      const grad = ctx.createLinearGradient(0, 0, 0, CARD_H);
+      grad.addColorStop(0, "#1a0505");
+      grad.addColorStop(1, "#0b0f1a");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, CARD_W, CARD_H);
+      ctx.fillStyle = "#e10600";
+      ctx.fillRect(0, 0, CARD_W, 18);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = "#fca5a5";
+      ctx.font = "800 44px system-ui, sans-serif";
+      ctx.fillText(m.outNow ? "THE NEW SINGLE" : "NEW MUSIC COMING", CARD_W / 2, 150);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 92px system-ui, sans-serif";
+      const title = m.title.length > 24 ? `${m.title.slice(0, 23)}…` : m.title;
+      ctx.fillText(title, CARD_W / 2, 260);
+      ctx.fillStyle = "#e5e7eb";
+      ctx.font = "600 44px system-ui, sans-serif";
+      ctx.fillText(m.artist, CARD_W / 2, 380);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 170px system-ui, sans-serif";
+      ctx.fillText(m.big, CARD_W / 2, 560);
+      ctx.fillStyle = "#fca5a5";
+      ctx.font = "700 52px system-ui, sans-serif";
+      ctx.fillText(m.caption, CARD_W / 2, 780);
+      ctx.fillStyle = "#9ca3af";
+      ctx.font = "600 40px system-ui, sans-serif";
+      ctx.fillText(m.dateLine, CARD_W / 2, 880);
+      ctx.fillStyle = "#e10600";
+      ctx.font = "800 38px system-ui, sans-serif";
+      ctx.fillText("Nexus Genius", CARD_W / 2, CARD_H - 130);
+      const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
+      if (!blob) throw new Error("no blob");
+      const name = `countdown-${(m.title || "release").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
+      try {
+        const file = new File([blob], name, { type: "image/png" });
+        if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: m.title });
+          return;
+        }
+      } catch (e) {
+        if ((e as Error)?.name === "AbortError") return;
+        /* fall through to download */
+      }
+      const a = document.createElement("a");
+      a.href = canvas.toDataURL("image/png");
+      a.download = name;
+      a.click();
+      toast("Countdown card downloaded", "success");
+    } catch {
+      toast("Couldn't build the countdown card", "error");
+    }
+  };
+
   return (
     <div className="mb-3 flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#e10600]/25 via-[#7a0c1e]/20 to-transparent px-4 py-3 ring-1 ring-[#e10600]/30">
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#e10600]/20 text-lg" aria-hidden="true">⏳</span>
@@ -86,6 +158,14 @@ function ReleaseCountdownCard({ rc }: { rc: GeniusReleaseCountdown | null }) {
       <div className="shrink-0 font-mono text-lg font-black tabular-nums" aria-live="off">
         {st.kind === "outnow" ? "OUT NOW" : st.label}
       </div>
+      <button
+        type="button"
+        onClick={() => void shareCard()}
+        className="flex shrink-0 items-center gap-1.5 rounded-full bg-[#e10600] px-3 py-1.5 text-xs font-bold text-white transition hover:brightness-110"
+        aria-label="Share a countdown card image"
+      >
+        <Share2 className="size-3.5" /> Share card
+      </button>
     </div>
   );
 }
@@ -211,7 +291,26 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
     return () => cancelAnimationFrame(raf);
   }, [playing, lineChangedAt]);
 
-  if (!p || (!preview && !hasGeniusContent(genius))) return null;
+  if (!p) return null;
+  // Designed no-page state (1.104.0): a profile without a Genius page
+  // gets a real empty state instead of a silent gap — the owner gets
+  // the way in, visitors get a plain note.
+  if (!preview && !hasGeniusContent(genius)) {
+    return isOwner ? (
+      <EmptyState
+        icon="🎤"
+        title="Your Genius page is empty"
+        body="Put your song on your profile with synced, karaoke-style lyrics — it takes a minute, and it's the page your releases link to."
+        action={
+          <button type="button" onClick={() => openModal("settings", "account")} className="rounded-full bg-accent px-4 py-2 text-sm font-bold text-white transition hover:brightness-110">
+            Create your Genius page
+          </button>
+        }
+      />
+    ) : (
+      <EmptyState icon="🎤" title="No Genius page yet" body="This artist hasn't put a song and synced lyrics on their profile." />
+    );
+  }
 
   const hookAnalyser = () => {
     const el = audioRef.current;
@@ -313,6 +412,120 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
     } catch {
       toast("Couldn't build the lyrics card", "error");
     }
+  };
+
+  // Karaoke share clip (1.104.0): record 15 seconds of the song with
+  // the synced line big on a story-size canvas, straight from the
+  // playing element — no uploads, no server. Where the browser can't
+  // capture a canvas stream the button simply doesn't render, and
+  // where a song's host blocks audio capture the clip is video-only
+  // and the toast says so.
+  const [clipLeft, setClipLeft] = useState<number | null>(null);
+  const clipStopRef = useRef<(() => void) | null>(null);
+
+  const startClip = () => {
+    const el = audioRef.current;
+    if (!el || clipStopRef.current) return;
+    const lines = syncedLines(genius.lines);
+    if (!lines.length) return;
+    if (!canClip()) return toast("This browser can't record clips", "error");
+    hookAnalyser();
+    const startAt = el.paused || el.currentTime < lines[0].t || el.currentTime > lines[lines.length - 1].t ? lines[0].t : el.currentTime;
+    if (el.paused || Math.abs(el.currentTime - startAt) > 0.05) {
+      el.currentTime = startAt;
+      void el.play().catch(() => {});
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = CLIP_W;
+    canvas.height = CLIP_H;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return toast("Couldn't start the clip", "error");
+    const videoStream = canvas.captureStream(30);
+    let audioTrack: MediaStreamTrack | null = null;
+    let dest: MediaStreamAudioDestinationNode | null = null;
+    const an = analyserRef.current;
+    if (an) {
+      try {
+        dest = an.ctx.createMediaStreamDestination();
+        an.node.connect(dest);
+        audioTrack = dest.stream.getAudioTracks()[0] ?? null;
+      } catch {
+        dest = null;
+      }
+    }
+    const stream = new MediaStream([...videoStream.getVideoTracks(), ...(audioTrack ? [audioTrack] : [])]);
+    const rec = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported("video/mp4") ? "video/mp4" : "video/webm" });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => {
+      if (e.data.size) chunks.push(e.data);
+    };
+    const startedAt = performance.now();
+    let raf = 0;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      clipStopRef.current = null;
+      setClipLeft(null);
+      try {
+        if (dest && an) an.node.disconnect(dest);
+      } catch {
+        /* already disconnected */
+      }
+      if (rec.state !== "inactive") rec.stop();
+    };
+    rec.onstop = () => {
+      const blob = new Blob(chunks, { type: rec.mimeType });
+      const ext = rec.mimeType.includes("mp4") ? "mp4" : "webm";
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `genius-clip-${(genius.songTitle || "song").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.${ext}`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      toast(audioTrack ? "Clip saved — 15 seconds, ready to post" : "Clip saved (video only — this song's host blocks audio capture)", audioTrack ? "success" : "info");
+    };
+    const draw = () => {
+      if (done) return;
+      const t = el.currentTime;
+      const elapsed = (performance.now() - startedAt) / 1000;
+      setClipLeft(Math.max(0, Math.ceil(CLIP_SECONDS - elapsed)));
+      ctx.fillStyle = "#0b0f1a";
+      ctx.fillRect(0, 0, CLIP_W, CLIP_H);
+      ctx.fillStyle = "#e10600";
+      ctx.fillRect(0, 0, CLIP_W, 10);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "800 40px system-ui, sans-serif";
+      ctx.fillText((genius.songTitle || "Untitled").slice(0, 30), CLIP_W / 2, 70);
+      ctx.fillStyle = "#9ca3af";
+      ctx.font = "600 30px system-ui, sans-serif";
+      ctx.fillText((genius.songArtist || "").slice(0, 34), CLIP_W / 2, 128);
+      const win = clipWindow(lines, t);
+      let y = 420;
+      win.lines.forEach((l, i) => {
+        const isActive = i === win.active;
+        ctx.font = isActive ? "800 54px system-ui, sans-serif" : "600 40px system-ui, sans-serif";
+        ctx.fillStyle = isActive ? "#ffffff" : "rgba(255,255,255,0.45)";
+        const text = l.text.length > 26 ? `${l.text.slice(0, 25)}…` : l.text;
+        ctx.fillText(text, CLIP_W / 2, y);
+        y += isActive ? 84 : 66;
+      });
+      ctx.fillStyle = "rgba(255,255,255,0.18)";
+      ctx.fillRect(60, CLIP_H - 90, CLIP_W - 120, 10);
+      ctx.fillStyle = "#e10600";
+      ctx.fillRect(60, CLIP_H - 90, (CLIP_W - 120) * clipProgress(startedAt, performance.now()), 10);
+      ctx.fillStyle = "#9ca3af";
+      ctx.font = "700 26px system-ui, sans-serif";
+      ctx.fillText("Nexus Genius", CLIP_W / 2, CLIP_H - 60);
+      if (elapsed >= CLIP_SECONDS || el.ended) finish();
+      else raf = requestAnimationFrame(draw);
+    };
+    clipStopRef.current = finish;
+    rec.start(250);
+    raf = requestAnimationFrame(draw);
+    toast(`Recording a ${CLIP_SECONDS}-second clip…`, "info");
   };
 
   const copyLrc = async () => {
@@ -475,7 +688,7 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
           )}
         </span>
       </div>
-      <ReleaseCountdownCard rc={genius.releaseCountdown} />
+      <ReleaseCountdownCard rc={genius.releaseCountdown} artist={genius.songArtist ?? ""} />
       <div
         ref={stageRef}
         className={cn("genius-stage genius-showcase", style.stageClass, FRAME_CLASS[genius.frame], fsFallback && "genius-stage-fs-fallback")}
@@ -534,6 +747,17 @@ export default function GeniusPanel({ userId, previewGenius }: { userId: string;
                 {countSyncedLines(genius.lines) > 0 ? " · lyrics sync to the song — tap a line to play from there" : genius.lines.length > 0 ? " · lyrics aren't synced to the song yet" : ""}
               </div>
             </div>
+            {countSyncedLines(genius.lines) > 0 && canClip() && (
+              <button
+                type="button"
+                onClick={() => (clipStopRef.current ? clipStopRef.current() : startClip())}
+                aria-label={clipLeft != null ? `Stop the clip (${clipLeft} seconds left)` : `Record a ${CLIP_SECONDS}-second karaoke clip`}
+                title={clipLeft != null ? "Stop clip" : "Make a share clip"}
+                className={cn("grid size-10 shrink-0 touch-manipulation place-items-center rounded-full", clipLeft != null ? "bg-[#e10600] text-white" : "opacity-70 hover:opacity-100")}
+              >
+                {clipLeft != null ? <span className="text-xs font-black tabular-nums">{clipLeft}</span> : <Clapperboard className="size-4" />}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setLoopIdx((cur) => (cur != null ? null : active >= 0 ? active : null))}
