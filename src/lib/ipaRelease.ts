@@ -51,6 +51,7 @@ export function tagMatcher(kind: string, prefix: string): (tag: string) => boole
     map: /^map-ios-\d+$/,
     call: /^call-ios-\d+$/,
     kreta: /^kreta-ios-\d+$/,
+    daw: /^daw-ios-\d+$/,
   };
   const re = exact[kind];
   return re ? (t) => re.test(t) : (t) => t.startsWith(prefix);
