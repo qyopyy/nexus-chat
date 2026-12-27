@@ -9,20 +9,18 @@ import {
   GREETING_STYLES,
   SOUND_PACKS,
   VOICE_TYPES,
-  effectiveChristmasSound,
   effectiveWelcomeFx,
   effectiveWelcomeVoice,
   resolveSoundPack,
   type SoundPackId,
 } from "@/lib/soundFx";
-import { playChristmasSound } from "@/lib/winterSound";
 import { effectiveFxSounds } from "@/lib/profileClean";
 import { previewVoice } from "@/lib/welcomeVoice";
 import { sfx } from "@/lib/sounds";
 import { Label, Select, Slider, Toggle } from "./settingsUi";
 
 /**
- * Sound update settings: Christmas sound (on by default), welcome
+ * Sound update settings: welcome
  * boss TTS voice + voice type, UI sound packs, volume + master mute.
  * Choices persist in appearance (server-synced) / prefs (device).
  */
@@ -31,7 +29,6 @@ export default function SoundSettings() {
   const a = useAppearance((s) => s);
   const p = usePrefs((s) => s);
   const name = useApp((s) => (s.userId ? s.profiles[s.userId]?.display_name || s.profiles[s.userId]?.username : null));
-  const christmasOn = effectiveChristmasSound(a.christmasSoundChoice);
   const welcomeOn = effectiveWelcomeVoice(a.welcomeVoice);
   const pack = resolveSoundPack(a.soundPack, a.theme);
 
@@ -40,7 +37,7 @@ export default function SoundSettings() {
       <Label>Sound FX & voice 🔊</Label>
       <Toggle
         label="FX sounds"
-        hint="On by default for everyone — UI clicks, send/receive, Christmas bells and the welcome jingle. Turn it off here and it stays off on all your devices. (Ringtones and the welcome voice have their own toggles.)"
+        hint="On by default for everyone — UI clicks, send/receive and the welcome jingle. Turn it off here and it stays off on all your devices. (Ringtones and the welcome voice have their own toggles.)"
         checked={effectiveFxSounds(a.fxSoundsChoice)}
         onChange={(v) => {
           setAppearance({ fxSoundsChoice: v });
@@ -49,33 +46,13 @@ export default function SoundSettings() {
         }}
       />
       <Toggle
-        label="Christmas sound FX"
-        hint="Sleigh bells, chime and gentle wind — on by default for the season. Starts after your first tap (browser autoplay rules)."
-        checked={christmasOn}
-        onChange={(v) => {
-          setAppearance({ christmasSoundChoice: v, christmasSound: v });
-          if (v) playChristmasSound(p.uiVolume);
-          else sfx.toggleOff();
-        }}
-      />
-      <Toggle
-        label="Welcome boss voice"
-        hint="Speaks “Welcome back, boss” when Nexus opens. On by default."
-        checked={welcomeOn}
-        onChange={(v) => {
-          setAppearance({ welcomeVoice: v });
-          if (v) void previewVoice(a.voiceType, name, a.greetingStyle, p.welcomeVolume);
-        }}
-      />
-      <Toggle
         label="Welcome sound FX"
-        hint="A short jingle when Nexus opens — sleigh bells on the Christmas theme, a welcome chime otherwise. On by default, plays before the boss voice."
+        hint="A short welcome chime when Nexus opens. On by default, plays before the boss voice."
         checked={effectiveWelcomeFx(a.welcomeFx)}
         onChange={(v) => {
           setAppearance({ welcomeFx: v });
           if (v) {
-            if (a.theme === "christmas") playChristmasSound(p.uiVolume * p.welcomeVolume);
-            else sfx.welcomeSuccess(p.welcomeVolume);
+            sfx.welcomeSuccess(p.welcomeVolume);
           } else sfx.toggleOff();
         }}
       />
@@ -144,7 +121,7 @@ export default function SoundSettings() {
 
       <Toggle
         label="App sounds (master)"
-        hint="Master mute for all UI sounds, Christmas FX and the welcome voice."
+        hint="Master mute for all UI sounds and the welcome voice."
         checked={p.uiSounds}
         onChange={(v) => setPref("uiSounds", v)}
       />
@@ -157,13 +134,6 @@ export default function SoundSettings() {
         <div className="mb-2 text-xs text-sub">{t("How loud the “Welcome back, boss” voice and the welcome jingle play. 50% by default — half the old level.")}</div>
         <Slider value={p.welcomeVolume} max={1} onChange={(v) => setPref("welcomeVolume", v)} format={(v) => `${Math.round(v * 100)}%`} />
       </div>
-      <button
-        type="button"
-        onClick={() => playChristmasSound(p.uiVolume)}
-        className="min-h-10 rounded-lg bg-hover px-3 py-2 text-sm font-semibold text-sub hover:text-txt"
-      >
-        🔔 {t("Play Christmas preview")}
-      </button>
     </div>
   );
 }

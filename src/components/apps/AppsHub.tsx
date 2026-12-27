@@ -129,25 +129,23 @@ import PhoneCheck from "@/components/apps/PhoneCheck";
 import LinkShortener from "./LinkShortener";
 import MediaGalleryApp from "./MediaGalleryApp";
 import { FocusSoundsApp, IntervalTimerApp, SoundMeterApp, StopwatchApp } from "./AppsWave2";
-import ChristmasGifts from "./ChristmasGifts";
 import { BeatLeaseApp, CaptionPackApp, EarTrainerApp, FanLinkApp, WaveformPosterApp } from "./CreatorApps";
 import { SamplePackBuilder, SplitSheetPro } from "./CreatorSlate";
 import { BeatTagPlacer, PresaveBuilder, SetlistFlow } from "./CreatorSlate2";
 import { BpmKeyDetector, CollabBriefBoard, CoverSafeZone, LoudnessChecker, MetadataSheet } from "./CreatorSlate3";
-import { NewYearPartyRoom, PhotoWall, SecretSantaRoom, StickerPackMaker, VisionBoard } from "./SeasonalSlate2";
+import { NewYearPartyRoom, StickerPackMaker, VisionBoard } from "./SeasonalSlate2";
 import { ChannelQaPanel, MessageBookmarks, RankedPolls, ScheduledMessages, VoiceBookmarks } from "./ChatSlate";
 import { CohortChart, DriveSyncStatus, ReportSlaDashboard, StorageForecast, VersionAdoptionPanel } from "./AdminSlate";
 import CommunityBoard from "./CommunityBoard";
 import DownloadsPanel from "./DownloadsPanel";
 import AppFrame from "./AppFrame";
-import { FireworksApp, GiftRoomApp, PhotoFrameApp, ResolutionsApp, WrappedApp } from "./SeasonalApps";
+import { FireworksApp, ResolutionsApp, WrappedApp } from "./SeasonalApps";
 import { ThankYouCards } from "./SeasonalSlate";
 import { KaraokeApp, WatchPartyApp } from "./PartyApps";
 import { OnboardingApp, RemindersApp } from "./LifeApps";
 import TeamsApp from "./TeamsApp";
 import NexusAiApp from "./NexusAiApp";
 import CreationsApp from "./CreationsApp";
-import ChristmasStudio from "./ChristmasStudio";
 import { openDistributionHub } from "@/components/distribution/DistributionPanelHub";
 import { useDistributionPanelEnabled } from "@/lib/distributionPanel";
 
@@ -168,8 +166,6 @@ type ToolId =
   | "linkbio"
   | "shorten"
   | "teams"
-  | "gifts"
-  | "xmasstudio"
   | "image"
   | "pdf"
   | "music"
@@ -226,9 +222,7 @@ type ToolId =
   | "fanlink"
   | "waveform"
   | "eartrain"
-  | "giftroom"
   | "thanks"
-  | "photoframe"
   | "fireworks"
   | "wrapped"
   | "resolutions"
@@ -241,8 +235,6 @@ type ToolId =
   | "safezone"
   | "metasheet"
   | "collabbrief"
-  | "photowall"
-  | "secretsanta"
   | "nyparty"
   | "visionboard"
   | "stickerpack"
@@ -484,24 +476,6 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#faa61a,#b45309 55%,#1c1005)",
     emoji: "🏆",
     Icon: Trophy,
-  },
-  {
-    id: "gifts",
-    name: "Christmas Gifts",
-    tag: "Daily December gifts · Premium days · unique tokens",
-    desc: "Open one Advent door every day of December: Premium days (up to a week) and a one-of-a-kind emoji token with a rarity tier and serial ID, kept in your inventory.",
-    bg: "linear-gradient(135deg,#e63946,#7a0c18 55%,#0b2417)",
-    emoji: "🎁",
-    Icon: Gift,
-  },
-  {
-    id: "xmasstudio",
-    name: "Christmas Studio",
-    tag: "Secret Santa · cards · advent finale · wishlist",
-    desc: "Draw Secret Santa names (nobody draws themselves), make a downloadable Christmas card, open the final Advent doors Dec 22–25, and keep a shareable gift wishlist.",
-    bg: "linear-gradient(135deg,#16a34a,#14532d 55%,#7a0c18)",
-    emoji: "🎄",
-    Icon: Gift,
   },
   {
     id: "shorten",
@@ -936,15 +910,6 @@ const TOOLS: {
     Icon: GraduationCap,
   },
   {
-    id: "giftroom",
-    name: "Christmas Eve gift room",
-    tag: "The big countdown",
-    desc: "A festive room counting down to the Dec 24 18:00 gift-door opening, with your claimed doors and a wish wall.",
-    bg: "linear-gradient(135deg,#e63950,#5e0b18)",
-    emoji: "🎄",
-    Icon: Gift,
-  },
-  {
     id: "thanks",
     name: "Thank-You Cards",
     tag: "For gifts & kind humans",
@@ -952,15 +917,6 @@ const TOOLS: {
     bg: "linear-gradient(135deg,#e63946,#450a0a)",
     emoji: "💌",
     Icon: Heart,
-  },
-  {
-    id: "photoframe",
-    name: "Holiday photo frames",
-    tag: "Lights, snow, gold",
-    desc: "Frame a photo with Christmas lights, snowfall, New Year gold or candy cane, add a caption and download the PNG.",
-    bg: "linear-gradient(135deg,#3cd6ff,#0b3550)",
-    emoji: "🖼️",
-    Icon: Camera,
   },
   {
     id: "fireworks",
@@ -1071,24 +1027,6 @@ const TOOLS: {
     Icon: Users,
   },
   {
-    id: "photowall",
-    name: "Christmas Photo Wall",
-    tag: "Dec 25, framed",
-    desc: "A shared-feel photo wall for Christmas Day pictures: frames, captions and a one-tap PNG export of the whole wall. Kept on this device.",
-    bg: "linear-gradient(135deg,#ef4444,#450a0a)",
-    emoji: "🎄",
-    Icon: Camera,
-  },
-  {
-    id: "secretsanta",
-    name: "Secret Santa Reveal Room",
-    tag: "Draw, codes, timed reveal",
-    desc: "Draw Secret Santa assignments on this device (nobody draws themselves), hand out reveal codes, and unlock the reveal at the time you pick.",
-    bg: "linear-gradient(135deg,#dc2626,#052e16)",
-    emoji: "🎅",
-    Icon: Gift,
-  },
-  {
     id: "nyparty",
     name: "New Year Party Room",
     tag: "Countdown to midnight",
@@ -1108,11 +1046,11 @@ const TOOLS: {
   },
   {
     id: "stickerpack",
-    name: "Winter Sticker Pack Maker",
+    name: "Sticker Pack Maker",
     tag: "Photos into stickers",
-    desc: "Turn photos and drawings into winter-framed sticker PNGs, export the pack, and share the pack's sticker creation into chats.",
+    desc: "Turn photos and drawings into framed sticker PNGs, export the pack, and share the pack's sticker creation into chats.",
     bg: "linear-gradient(135deg,#7dd3fc,#0c2436)",
-    emoji: "❄️",
+    emoji: "🏷️",
     Icon: Sticker,
   },
   {
@@ -1391,7 +1329,6 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   }
   if (tool === "shorten") return <LinkShortener mobile={mobile} onBack={backToGrid} />;
   if (tool === "teams") return <TeamsApp mobile={mobile} onBack={backToGrid} />;
-  if (tool === "gifts") return <ChristmasGifts mobile={mobile} onBack={backToGrid} />;
   if (tool === "lease") return <BeatLeaseApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "splitsheet") return <SplitSheetPro mobile={mobile} onBack={backToGrid} />;
   if (tool === "samplepack") return <SamplePackBuilder mobile={mobile} onBack={backToGrid} />;
@@ -1403,8 +1340,6 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "safezone") return <CoverSafeZone mobile={mobile} onBack={backToGrid} />;
   if (tool === "metasheet") return <MetadataSheet mobile={mobile} onBack={backToGrid} />;
   if (tool === "collabbrief") return <CollabBriefBoard mobile={mobile} onBack={backToGrid} />;
-  if (tool === "photowall") return <PhotoWall mobile={mobile} onBack={backToGrid} />;
-  if (tool === "secretsanta") return <SecretSantaRoom mobile={mobile} onBack={backToGrid} />;
   if (tool === "nyparty") return <NewYearPartyRoom mobile={mobile} onBack={backToGrid} />;
   if (tool === "visionboard") return <VisionBoard mobile={mobile} onBack={backToGrid} />;
   if (tool === "stickerpack") return <StickerPackMaker mobile={mobile} onBack={backToGrid} />;
@@ -1432,9 +1367,7 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "fanlink") return <FanLinkApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "waveform") return <WaveformPosterApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "eartrain") return <EarTrainerApp mobile={mobile} onBack={backToGrid} />;
-  if (tool === "giftroom") return <GiftRoomApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "thanks") return <ThankYouCards mobile={mobile} onBack={backToGrid} />;
-  if (tool === "photoframe") return <PhotoFrameApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "fireworks") return <FireworksApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "wrapped") return <WrappedApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "resolutions") return <ResolutionsApp mobile={mobile} onBack={backToGrid} />;
@@ -1442,7 +1375,6 @@ export default function AppsHub({ mobile }: { mobile?: boolean }) {
   if (tool === "watchparty") return <WatchPartyApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "reminders") return <RemindersApp mobile={mobile} onBack={backToGrid} />;
   if (tool === "onboarding") return <OnboardingApp mobile={mobile} onBack={backToGrid} />;
-  if (tool === "xmasstudio") return <ChristmasStudio mobile={mobile} onBack={backToGrid} />;
   if (tool === "image") return <ImageStudio mobile={mobile} onBack={backToGrid} />;
   if (tool === "pdf") return <PdfEditor mobile={mobile} onBack={backToGrid} />;
   if (tool === "music") return <MusicCheck mobile={mobile} onBack={backToGrid} />;

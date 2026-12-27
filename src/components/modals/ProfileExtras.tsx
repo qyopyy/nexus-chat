@@ -116,7 +116,7 @@ export default function ProfileExtras() {
             />
           ))}
         </div>
-        <p className="mt-1 text-xs text-sub">Gradient presets incl. Christmas 🎄 — picking one replaces the uploaded background.</p>
+        <p className="mt-1 text-xs text-sub">Gradient presets — picking one replaces the uploaded background.</p>
       </div>
 
       {/* social links */}

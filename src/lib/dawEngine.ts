@@ -38,6 +38,8 @@ import {
   collectEvents,
   contentEndStep,
   createTrack,
+  crushSteps,
+  crushToneHz,
   cutoffHz,
   deessHz,
   deessMaxCutDb,
@@ -47,6 +49,34 @@ import {
   delaySteps,
   gateFadeSec,
   gateThresholdDb,
+  PHASER_Q,
+  PHASER_STAGES_HZ,
+  phaserRateHz,
+  phaserTrim,
+  phaserWet as phaserWetOf,
+  tremDip,
+  widthSide,
+  tremRateHz,
+  HALF_MAX_LAG_SEC,
+  TAPE_BASE_SEC,
+  TAPE_FLUTTER_HZ,
+  TAPE_WOW_HZ,
+  TOY_PEAK_DB,
+  TOY_STEPS,
+  chopDepth,
+  chopPatternOf,
+  chopSmoothSec,
+  halfWindowSec,
+  tapeBumpDb,
+  tapeFlutterSec,
+  tapeHissGain,
+  tapeShape,
+  tapeToneHz,
+  tapeWowSec,
+  toyLowHz,
+  toyMix,
+  toyPeakHz,
+  toyTopHz,
   drumForPitch,
   encodeWav,
   glideSeconds,
@@ -71,6 +101,7 @@ import {
   getMasterPreset,
   getPatch,
 } from "./dawSounds.ts";
+import { type Series, chopSeries, halfSeries, phaseOfStep, turnSeries } from "./dawTime.ts";
 import { type LearnedKey, type PitchTrack, type TuneParams, analysePitch, autoTune, learnKey, tuneCacheKey } from "./dawTune.ts";
 
 const LOOKAHEAD = 0.16;
@@ -181,6 +212,32 @@ function impulse(ctx: BaseAudioContext, type: ReverbType): AudioBuffer {
 }
 
 const curveCache = new Map<string, Float32Array<ArrayBuffer>>();
+
+/** Lo-fi: a staircase. At 0 the sound keeps 256 steps of loudness; at 1 it is down to 6. */
+function crushCurve(amount: number): Float32Array<ArrayBuffer> {
+  return stairCurve(crushSteps(amount));
+}
+
+/** A staircase with `steps` steps of loudness between full down and full up. */
+function stairCurve(steps: number): Float32Array<ArrayBuffer> {
+  const half = steps / 2;
+  const n = 8193;
+  const curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) curve[i] = Math.round(((i / (n - 1)) * 2 - 1) * half) / half;
+  return curve;
+}
+
+/** Cassette: what the tape does to one sample, for every level a sample can have. */
+function tapeCurve(age: number): Float32Array<ArrayBuffer> {
+  const key = `t${Math.round(clamp(age, 0, 1) * 100)}`;
+  const hit = curveCache.get(key);
+  if (hit) return hit;
+  const n = 2049;
+  const curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) curve[i] = tapeShape(age, (i / (n - 1)) * 2 - 1);
+  curveCache.set(key, curve);
+  return curve;
+}
 
 function driveCurve(amount: number): Float32Array<ArrayBuffer> {
   const key = `d${Math.round(clamp(amount, 0, 1) * 40)}`;
@@ -618,6 +675,30 @@ interface TrackChain {
   chorusWet: GainNode;
   chorusDepthL: GainNode;
   chorusDepthR: GainNode;
+  /** Lo-fi, phaser, tremolo and width (1.107.0) */
+  lofi: Slot;
+  lofiNodes: LofiNodes | null;
+  phaser: Slot;
+  phaserNodes: PhaserNodes | null;
+  tremGain: GainNode;
+  tremNodes: TremNodes | null;
+  /** the dry sound plus the chorus, and what leaves the effects for the timed ones: Width is added between the two */
+  fxSum: GainNode;
+  fxOut: GainNode;
+  widthNodes: WidthNodes | null;
+  /** Toy and Cassette (1.107.0): each a place in the chain with a straight-through path; their own nodes are built the first time a track switches them on. */
+  toy: Slot;
+  toyNodes: ToyNodes | null;
+  tape: Slot;
+  tapeNodes: TapeNodes | null;
+  /** Half Speed and Chop (1.107.0): the effects that keep time with the song. */
+  time: TimeNodes;
+  /** Compare (1.107.0): the rack's sound, the sound as it came in, and the feed to the reverbs. */
+  rackOut: GainNode;
+  rackDry: GainNode;
+  /** whether the dry path has been joined up yet (it is left out of the graph until Compare is first used) */
+  rackDryWired: boolean;
+  sendTap: GainNode;
   delay: DelayNode;
   delayFb: GainNode;
   delaySend: GainNode;
@@ -632,6 +713,87 @@ interface TrackChain {
   /** which parameters were automated last time the chain was set, to notice lanes appearing or going */
   autoKey: string;
   meter: Float32Array<ArrayBuffer>;
+}
+
+/** A place in the chain for an effect that most tracks never switch on: the sound goes straight through `dry` until the effect is built and feeds `wet`. */
+interface Slot {
+  from: AudioNode;
+  dry: GainNode;
+  wet: GainNode;
+  out: GainNode;
+}
+
+interface LofiNodes {
+  crush: WaveShaperNode;
+  tone: BiquadFilterNode;
+  /** which staircase is loaded, so it is only rebuilt when the amount changes */
+  key: number;
+}
+
+interface PhaserNodes {
+  /** how far the wave moves the stages, in cents */
+  depth: GainNode;
+  lfo: OscillatorNode;
+}
+
+interface TremNodes {
+  depth: GainNode;
+  lfo: OscillatorNode;
+}
+
+interface WidthNodes {
+  l: GainNode;
+  r: GainNode;
+}
+
+interface ToyNodes {
+  low: BiquadFilterNode;
+  peak: BiquadFilterNode;
+  top: BiquadFilterNode;
+}
+
+interface TapeNodes {
+  sat: WaveShaperNode;
+  satKey: number;
+  bump: BiquadFilterNode;
+  tone: BiquadFilterNode;
+  wow1: GainNode;
+  wow2: GainNode;
+  flutter: GainNode;
+  hiss: GainNode;
+}
+
+interface HalfNodes {
+  delay: DelayNode;
+  /** half a stretch, in seconds: what the lag wave is scaled by */
+  depth: GainNode;
+  /** the level of the slowed sound: silent while the lag comes back down */
+  level: GainNode;
+}
+
+interface TimeNodes {
+  /** what both effects take in, and where Half Speed's two branches rejoin the straight path */
+  src: AudioNode;
+  timeOut: GainNode;
+  /** 1 while Half Speed is not running: the sound as it is */
+  halfBypass: GainNode;
+  /** 1 while it is running; `halfMixDry` and `halfMixWet` then share the sound between as-it-is and slowed */
+  halfEngDry: GainNode;
+  halfEngWet: GainNode;
+  halfMixDry: GainNode;
+  halfMixWet: GainNode;
+  half: HalfNodes | null;
+  chopGain: GainNode;
+  /** how deep the gaps are */
+  chopAmt: GainNode;
+  /** 1 while Chop is running */
+  chopEng: GainNode;
+  /** the pattern's average level less one, so that with the pattern's wave on top the gain is the pattern itself */
+  chopBias: ConstantSourceNode | null;
+  /** every wave started for the clock, with the time it is to stop (Infinity while open-ended) */
+  waves: Map<OscillatorNode, number>;
+  /** what the running clock was started for; "" when it is not running */
+  key: string;
 }
 
 /** |x|: turns a signal into its size, for a level detector. */
@@ -760,6 +922,334 @@ function buildDeess(ctx: BaseAudioContext, input: AudioNode): DeessNodes {
   return { shelf, hp, pre, depth, tap, det: { from: input, to: level, wired: false } };
 }
 
+function slot(ctx: BaseAudioContext, from: AudioNode): Slot {
+  const dry = ctx.createGain();
+  const wet = ctx.createGain();
+  wet.gain.value = 0;
+  const out = ctx.createGain();
+  from.connect(dry);
+  dry.connect(out);
+  wet.connect(out);
+  return { from, dry, wet, out };
+}
+
+/** Lo-fi: a staircase shaper (fewer steps of loudness) and a darker top, like an old sampler. */
+function ensureLofi(chain: TrackChain, ctx: BaseAudioContext): LofiNodes {
+  if (chain.lofiNodes) return chain.lofiNodes;
+  const crush = ctx.createWaveShaper();
+  const tone = biquad(ctx, "lowpass", 12000, 0.5);
+  chain.lofi.from.connect(crush);
+  crush.connect(tone);
+  tone.connect(chain.lofi.wet);
+  chain.lofiNodes = { crush, tone, key: -1 };
+  return chain.lofiNodes;
+}
+
+/**
+ * Phaser: four all-pass stages swept together by one slow wave, beside the dry sound, so that notches
+ * travel through it. The wave moves each stage by the same musical distance (detune, in cents).
+ */
+function ensurePhaser(chain: TrackChain, ctx: BaseAudioContext): PhaserNodes {
+  if (chain.phaserNodes) return chain.phaserNodes;
+  const lfo = ctx.createOscillator();
+  lfo.frequency.value = 0.4;
+  const depth = ctx.createGain();
+  depth.gain.value = 0;
+  lfo.connect(depth);
+  let stage: AudioNode = chain.phaser.from;
+  for (const hz of PHASER_STAGES_HZ) {
+    const ap = biquad(ctx, "allpass", hz, PHASER_Q);
+    depth.connect(ap.detune);
+    stage.connect(ap);
+    stage = ap;
+  }
+  stage.connect(chain.phaser.wet);
+  lfo.start();
+  chain.phaserNodes = { depth, lfo };
+  return chain.phaserNodes;
+}
+
+/** Tremolo: a slow wave on the level itself. */
+function ensureTrem(chain: TrackChain, ctx: BaseAudioContext): TremNodes {
+  if (chain.tremNodes) return chain.tremNodes;
+  const lfo = ctx.createOscillator();
+  lfo.frequency.value = 5;
+  const depth = ctx.createGain();
+  depth.gain.value = 0;
+  lfo.connect(depth);
+  depth.connect(chain.tremGain.gain);
+  lfo.start();
+  chain.tremNodes = { depth, lfo };
+  return chain.tremNodes;
+}
+
+/**
+ * Width: a copy of the sound, 13 ms late, added to the left and taken from the right. The two copies are
+ * exact opposites, so on one speaker they cancel and the sound is what went in.
+ */
+function ensureWidth(chain: TrackChain, ctx: BaseAudioContext): WidthNodes {
+  if (chain.widthNodes) return chain.widthNodes;
+  const mono = monoIn(ctx.createGain());
+  const late = ctx.createDelay(0.05);
+  late.delayTime.value = 0.013;
+  const l = ctx.createGain();
+  const r = ctx.createGain();
+  l.gain.value = 0;
+  r.gain.value = 0;
+  const merge = ctx.createChannelMerger(2);
+  chain.fxSum.connect(mono);
+  mono.connect(late);
+  late.connect(l);
+  late.connect(r);
+  l.connect(merge, 0, 0);
+  r.connect(merge, 0, 1);
+  merge.connect(chain.fxOut);
+  chain.widthNodes = { l, r };
+  return chain.widthNodes;
+}
+
+/** Toy: only what a small plastic speaker lets through, ringing where it rings, through a chip with few steps of loudness. */
+function ensureToy(chain: TrackChain, ctx: BaseAudioContext): ToyNodes {
+  if (chain.toyNodes) return chain.toyNodes;
+  const low = biquad(ctx, "highpass", 450, 0.707);
+  const peak = biquad(ctx, "peaking", 1500, 1.6);
+  peak.gain.value = TOY_PEAK_DB;
+  const chip = ctx.createWaveShaper();
+  chip.curve = stairCurve(TOY_STEPS);
+  const top = biquad(ctx, "lowpass", 2900, 1.1);
+  const trim = ctx.createGain();
+  trim.gain.value = 0.62;
+  chain.toy.from.connect(low);
+  low.connect(peak);
+  peak.connect(chip);
+  chip.connect(top);
+  top.connect(trim);
+  trim.connect(chain.toy.wet);
+  chain.toyNodes = { low, peak, top };
+  return chain.toyNodes;
+}
+
+/**
+ * Cassette: the sound a little late through a delay whose length drifts (two slow waves) and flutters
+ * (a fast one), which is what bends the pitch; then the tape's rounding of peaks, the head's lift in
+ * the lows and the lost top. Hiss is noise as loud as the sound going in, so a silent track is silent.
+ */
+function ensureTape(chain: TrackChain, ctx: BaseAudioContext): TapeNodes {
+  if (chain.tapeNodes) return chain.tapeNodes;
+  const from = chain.tape.from;
+  const delay = ctx.createDelay(0.05);
+  delay.delayTime.value = TAPE_BASE_SEC;
+  const wave = (hz: number): GainNode => {
+    const o = ctx.createOscillator();
+    o.frequency.value = hz;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    o.connect(g);
+    g.connect(delay.delayTime);
+    o.start();
+    return g;
+  };
+  const wow1 = wave(TAPE_WOW_HZ[0]);
+  const wow2 = wave(TAPE_WOW_HZ[1]);
+  const flutter = wave(TAPE_FLUTTER_HZ);
+  const sat = ctx.createWaveShaper();
+  const bump = biquad(ctx, "lowshelf", 100, 0.707);
+  const tone = biquad(ctx, "lowpass", 12000, 0.5);
+  from.connect(delay);
+  delay.connect(sat);
+  sat.connect(bump);
+  bump.connect(tone);
+  tone.connect(chain.tape.wet);
+  const noise = ctx.createBufferSource();
+  noise.buffer = noiseBuffer(ctx);
+  noise.loop = true;
+  const hissLow = biquad(ctx, "highpass", 1800, 0.707);
+  const hissTop = biquad(ctx, "lowpass", 9000, 0.707);
+  const vca = ctx.createGain();
+  vca.gain.value = 0;
+  noise.connect(hissLow);
+  hissLow.connect(hissTop);
+  hissTop.connect(vca);
+  vca.connect(chain.tape.wet);
+  const abs = monoIn(ctx.createWaveShaper());
+  abs.curve = ABS_CURVE;
+  // slow enough that the hiss hangs on between words instead of chattering with them
+  const env = biquad(ctx, "lowpass", 2.5, FLAT_Q);
+  const hiss = ctx.createGain();
+  hiss.gain.value = 0;
+  from.connect(abs);
+  abs.connect(env);
+  env.connect(hiss);
+  hiss.connect(vca.gain);
+  noise.start();
+  chain.tapeNodes = { sat, satKey: -1, bump, tone, wow1, wow2, flutter, hiss };
+  return chain.tapeNodes;
+}
+
+/** Half Speed: a delay that can lag by half the longest stretch. Built on first use: it holds seconds of sound. */
+function ensureHalf(chain: TrackChain, ctx: BaseAudioContext): HalfNodes {
+  const tm = chain.time;
+  if (tm.half) return tm.half;
+  const delay = ctx.createDelay(HALF_MAX_LAG_SEC + 0.2);
+  delay.delayTime.value = 0;
+  const depth = ctx.createGain();
+  depth.gain.value = 0;
+  depth.connect(delay.delayTime);
+  const level = ctx.createGain();
+  level.gain.value = 0;
+  tm.src.connect(delay);
+  delay.connect(level);
+  level.connect(tm.halfEngWet);
+  tm.src.connect(tm.halfEngDry);
+  tm.halfMixDry.connect(tm.timeOut);
+  tm.halfMixWet.connect(tm.timeOut);
+  tm.half = { delay, depth, level };
+  return tm.half;
+}
+
+// ---------------------------------------------------------------------------
+// The clock: Half Speed and Chop are driven by waves that repeat once per stretch of song. A wave is
+// started where a stretch of playback starts (pressing play, the loop coming round, an export), turned
+// to the point of its cycle that the song position falls on, and stopped where that playback ends.
+
+const waveCache = new WeakMap<BaseAudioContext, Map<string, PeriodicWave>>();
+
+function waveOf(ctx: BaseAudioContext, s: Series): PeriodicWave {
+  const make = () => ctx.createPeriodicWave(s.real, s.imag, { disableNormalization: true });
+  if (!s.key) return make();
+  let mine = waveCache.get(ctx);
+  if (!mine) {
+    mine = new Map();
+    waveCache.set(ctx, mine);
+  }
+  const hit = mine.get(s.key);
+  if (hit) return hit;
+  if (mine.size > 24) mine.clear();
+  const w = make();
+  mine.set(s.key, w);
+  return w;
+}
+
+/** What a chain's clock depends on: when this changes while the song plays, its waves are started afresh. */
+function clockKey(fx: DawFx, bpm: number, beatsPerBar: number): string {
+  if (!fx.halfOn && !fx.chopOn) return "off";
+  return `${fx.halfOn ? fx.halfLen : "-"}|${fx.chopOn ? `${fx.chopPattern}:${Math.round(fx.chopSmooth * 40)}` : "-"}|${bpm}|${beatsPerBar}`;
+}
+
+/** Stop a chain's clock at `t`: both effects let the sound through untouched from there. */
+function clockStop(chain: TrackChain, t: number) {
+  const tm = chain.time;
+  for (const [o] of tm.waves) {
+    try {
+      o.stop(t);
+    } catch {
+      // never started
+    }
+    tm.waves.set(o, t);
+  }
+  const ease = (p: AudioParam, v: number) => {
+    p.cancelScheduledValues(t);
+    p.setTargetAtTime(v, t, 0.004);
+  };
+  ease(tm.halfBypass.gain, 1);
+  ease(tm.halfEngDry.gain, 0);
+  ease(tm.halfEngWet.gain, 0);
+  ease(tm.chopEng.gain, 0);
+  tm.key = "";
+}
+
+/**
+ * Start a chain's clock for playback that begins at context time `t` on song position `step`.
+ * Whatever was running stops at `t`; a later call for a later time (the loop coming round) takes over there.
+ */
+function clockStart(chain: TrackChain, ctx: BaseAudioContext, fx: DawFx, bpm: number, beatsPerBar: number, t: number, step: number) {
+  const tm = chain.time;
+  const now = ctx.currentTime;
+  for (const [o, until] of tm.waves) {
+    if (until < now) {
+      tm.waves.delete(o); // long over
+      continue;
+    }
+    if (until > t) {
+      try {
+        o.stop(t);
+      } catch {
+        // never started
+      }
+      tm.waves.set(o, t);
+    }
+  }
+  const sd = stepDurSec(bpm);
+  const run = (series: Series, hz: number, to: AudioNode | AudioParam) => {
+    const o = ctx.createOscillator();
+    o.setPeriodicWave(waveOf(ctx, series));
+    o.frequency.value = hz;
+    if (to instanceof AudioParam) o.connect(to);
+    else o.connect(to);
+    o.start(t);
+    o.onended = () => {
+      o.disconnect();
+      tm.waves.delete(o);
+    };
+    tm.waves.set(o, Number.POSITIVE_INFINITY);
+  };
+  const put = (p: AudioParam, v: number, when = t) => {
+    p.cancelScheduledValues(when);
+    p.setValueAtTime(v, when);
+  };
+  if (fx.halfOn) {
+    const h = ensureHalf(chain, ctx);
+    const win = halfWindowSec(fx.halfLen, bpm, beatsPerBar);
+    const u0 = phaseOfStep(step, win / sd);
+    const s = halfSeries(win);
+    put(h.delay.delayTime, (win / 2) * s.lag.mean);
+    put(h.depth.gain, win / 2);
+    put(h.level.gain, s.level.mean);
+    run(turnSeries(s.lag, u0), 1 / win, h.depth);
+    run(turnSeries(s.level, u0), 1 / win, h.level.gain);
+    if (u0 === 0) {
+      put(tm.halfBypass.gain, 0);
+      put(tm.halfEngDry.gain, 1);
+      put(tm.halfEngWet.gain, 1);
+    } else {
+      // The slowed sound is made of what has played since its stretch began. Part-way through one there
+      // is nothing yet to slow, so the track plays as it is until the next stretch begins.
+      const on = t + (1 - u0) * win;
+      const lead = Math.min(0.004, (on - t) / 2);
+      put(tm.halfBypass.gain, 1);
+      put(tm.halfEngDry.gain, 0);
+      put(tm.halfEngWet.gain, 0);
+      tm.halfBypass.gain.setValueAtTime(1, on - lead);
+      tm.halfBypass.gain.linearRampToValueAtTime(0, on);
+      tm.halfEngDry.gain.setValueAtTime(0, on - lead);
+      tm.halfEngDry.gain.linearRampToValueAtTime(1, on);
+      tm.halfEngWet.gain.setValueAtTime(1, on);
+    }
+  } else {
+    put(tm.halfBypass.gain, 1);
+    put(tm.halfEngDry.gain, 0);
+    put(tm.halfEngWet.gain, 0);
+  }
+  if (fx.chopOn) {
+    const pattern = chopPatternOf(fx.chopPattern);
+    const rowSteps = pattern.beats * STEPS_PER_BEAT;
+    const row = rowSteps * sd;
+    const s = chopSeries(pattern, row, chopSmoothSec(fx.chopSmooth));
+    if (!tm.chopBias) {
+      tm.chopBias = ctx.createConstantSource();
+      tm.chopBias.offset.value = 0;
+      tm.chopBias.connect(tm.chopAmt);
+      tm.chopBias.start();
+    }
+    put(tm.chopBias.offset, s.mean - 1);
+    run(turnSeries(s, phaseOfStep(step, rowSteps)), 1 / row, tm.chopAmt);
+    put(tm.chopEng.gain, 1);
+  } else {
+    put(tm.chopEng.gain, 0);
+  }
+  tm.key = clockKey(fx, bpm, beatsPerBar);
+}
+
 function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): TrackChain {
   const input = ctx.createGain();
   // The noise remover comes first, so everything after it works on the cleaned-up signal.
@@ -801,9 +1291,23 @@ function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): Track
   const filter = biquad(ctx, "lowpass", 18000, 0.707);
   drivePost.connect(filter);
 
+  // Lo-fi, Toy, Cassette and Phaser: four places in a row, each a straight path until a track switches
+  // its plugin on (ensureLofi, ensureToy, ensureTape, ensurePhaser). A track that never does pays for a
+  // few gains and nothing else.
+  const lofi = slot(ctx, filter);
+  const toy = slot(ctx, lofi.out);
+  const tape = slot(ctx, toy.out);
+  const phaser = slot(ctx, tape.out);
+
+  // Tremolo: a gain; the slow wave that moves it is made the first time it is wanted (ensureTrem).
+  const tremGain = ctx.createGain();
+  phaser.out.connect(tremGain);
+
   // Stereo chorus: two modulated delays panned apart, LFO in opposite phase.
+  // fxSum is the dry sound plus the chorus; fxOut adds the width to it and is what the sends and the fader take.
+  const fxSum = ctx.createGain();
   const fxOut = ctx.createGain();
-  filter.connect(fxOut);
+  tremGain.connect(fxSum);
   const chorusWet = ctx.createGain();
   chorusWet.gain.value = 0;
   const lfo = ctx.createOscillator();
@@ -824,14 +1328,44 @@ function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): Track
   pl.pan.value = -0.85;
   const pr = ctx.createStereoPanner();
   pr.pan.value = 0.85;
-  filter.connect(dl);
-  filter.connect(dr);
+  tremGain.connect(dl);
+  tremGain.connect(dr);
   dl.connect(pl);
   dr.connect(pr);
   pl.connect(chorusWet);
   pr.connect(chorusWet);
-  chorusWet.connect(fxOut);
+  chorusWet.connect(fxSum);
   lfo.start();
+
+  // Width joins here when a track first switches it on (ensureWidth).
+  fxSum.connect(fxOut);
+
+  // Half Speed and Chop keep time with the song, so their waves are started with it (clockStart) and the
+  // gains here only say how much of each there is. Until a clock runs the sound passes untouched.
+  const timeOut = ctx.createGain();
+  const halfBypass = ctx.createGain();
+  const halfEngDry = ctx.createGain();
+  halfEngDry.gain.value = 0;
+  const halfEngWet = ctx.createGain();
+  halfEngWet.gain.value = 0;
+  const halfMixDry = ctx.createGain();
+  halfMixDry.gain.value = 0;
+  const halfMixWet = ctx.createGain();
+  halfMixWet.gain.value = 1;
+  fxOut.connect(halfBypass);
+  halfBypass.connect(timeOut);
+  // (the two branches that share the sound between as-it-is and slowed are joined up by ensureHalf)
+  halfEngDry.connect(halfMixDry);
+  halfEngWet.connect(halfMixWet);
+  const chopGain = ctx.createGain();
+  timeOut.connect(chopGain);
+  const chopAmt = ctx.createGain();
+  chopAmt.gain.value = 0;
+  const chopEng = ctx.createGain();
+  chopEng.gain.value = 0;
+  chopAmt.connect(chopEng);
+  chopEng.connect(chopGain.gain);
+  const timed = chopGain;
 
   // Tempo delay with a damped feedback loop.
   const delaySend = ctx.createGain();
@@ -841,7 +1375,7 @@ function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): Track
   const delayFb = ctx.createGain();
   delayFb.gain.value = 0.35;
   const delayTone = biquad(ctx, "lowpass", 4200, 0.5);
-  fxOut.connect(delaySend);
+  timed.connect(delaySend);
   delaySend.connect(delay);
   delay.connect(delayTone);
   delayTone.connect(delayFb);
@@ -852,18 +1386,28 @@ function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): Track
   const panner = ctx.createStereoPanner();
   const analyser = ctx.createAnalyser();
   analyser.fftSize = 512;
-  fxOut.connect(volume);
-  delayTone.connect(volume);
+  // Compare: everything the rack makes goes through `rackOut`; `rackDry` is the sound as it came in.
+  // One of the two is up. The rack keeps running while it is not heard, so switching back is instant.
+  const rackOut = ctx.createGain();
+  const rackDry = ctx.createGain();
+  rackDry.gain.value = 0;
+  timed.connect(rackOut);
+  delayTone.connect(rackOut);
+  rackOut.connect(volume);
+  // (the dry path is joined up the first time Compare is used: see applyChainParams)
   volume.connect(autoVol);
   autoVol.connect(panner);
   panner.connect(dest);
   autoVol.connect(analyser);
+  // the reverbs are fed from here, so that they can be shut with the rack whatever a lane is doing to them
+  const sendTap = ctx.createGain();
+  autoVol.connect(sendTap);
 
   const sends = {} as Record<ReverbType, GainNode>;
   for (const type of REVERBS) {
     const s = ctx.createGain();
     s.gain.value = 0;
-    autoVol.connect(s);
+    sendTap.connect(s);
     s.connect(buses.reverb[type]);
     sends[type] = s;
   }
@@ -887,6 +1431,24 @@ function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): Track
     chorusWet,
     chorusDepthL,
     chorusDepthR,
+    lofi,
+    lofiNodes: null,
+    phaser,
+    phaserNodes: null,
+    tremGain,
+    tremNodes: null,
+    fxSum,
+    fxOut,
+    widthNodes: null,
+    toy,
+    toyNodes: null,
+    tape,
+    tapeNodes: null,
+    rackOut,
+    rackDry,
+    rackDryWired: false,
+    sendTap,
+    time: { src: fxOut, timeOut, halfBypass, halfEngDry, halfEngWet, halfMixDry, halfMixWet, half: null, chopGain, chopAmt, chopEng, chopBias: null, waves: new Map(), key: "" },
     delay,
     delayFb,
     delaySend,
@@ -980,7 +1542,7 @@ function autoRamp(chain: TrackChain, track: DawTrack, from: number, to: number, 
   }
 }
 
-function applyChainParams(chain: TrackChain, track: DawTrack, audible: boolean, bpm: number, ctx: BaseAudioContext, instant = false) {
+function applyChainParams(chain: TrackChain, track: DawTrack, audible: boolean, bpm: number, ctx: BaseAudioContext, instant = false, rackOff = false) {
   const t = ctx.currentTime;
   const tc = instant ? 0.0001 : 0.02;
   const set = (p: AudioParam, v: number) => {
@@ -988,6 +1550,15 @@ function applyChainParams(chain: TrackChain, track: DawTrack, audible: boolean, 
     else p.setTargetAtTime(v, t, tc);
   };
   const fx = track.fx;
+  // Compare: the track as it came in, with its fader and pan, and nothing of the rack
+  if (rackOff && !chain.rackDryWired) {
+    chain.input.connect(chain.rackDry);
+    chain.rackDry.connect(chain.volume);
+    chain.rackDryWired = true;
+  }
+  set(chain.rackOut.gain, rackOff ? 0 : 1);
+  set(chain.rackDry.gain, rackOff ? 1 : 0);
+  set(chain.sendTap.gain, rackOff ? 0 : 1);
   const auto = (id: AutoParam) => isAutomated(track, id);
   // An automated parameter belongs to its lane (autoPin / autoRamp); the knob is left out of it.
   set(chain.volume.gain, audible ? (auto("volume") ? 1 : faderGain(track.volume)) : 0);
@@ -1040,6 +1611,83 @@ function applyChainParams(chain: TrackChain, track: DawTrack, audible: boolean, 
   const filterOut = !auto("cutoff") && (!fx.filterOn || (fx.cutoff > 0.995 && fx.reso < 0.01));
   if (!auto("cutoff")) set(chain.filter.frequency, filterOut ? ctx.sampleRate * 0.49 : cutoffHz(fx.cutoff));
   set(chain.filter.Q, filterOut ? FLAT_Q : 0.707 + fx.reso * 12);
+  // The plugins below are built the first time a track switches them on. Off, the sound takes the
+  // straight path through their place in the chain, and nothing of theirs is running.
+  // Lo-fi: all of the sound goes through the staircase, which is rebuilt only when its amount has changed
+  if (fx.crushOn) {
+    const n = ensureLofi(chain, ctx);
+    const key = Math.round(fx.crushAmt * 200);
+    if (n.key !== key) {
+      n.key = key;
+      n.crush.curve = crushCurve(fx.crushAmt);
+    }
+    set(n.tone.frequency, Math.min(crushToneHz(fx.crushAmt), ctx.sampleRate * 0.49));
+  }
+  set(chain.lofi.dry.gain, fx.crushOn ? 0 : 1);
+  set(chain.lofi.wet.gain, fx.crushOn ? 1 : 0);
+  // Phaser: the dry sound beside the swept copy, the two scaled so that in step they come to what went in
+  if (fx.phaserOn) {
+    const n = ensurePhaser(chain, ctx);
+    set(n.depth.gain, 500 + fx.phaserAmt * 1500);
+    set(n.lfo.frequency, phaserRateHz(fx.phaserRate));
+  }
+  const phTrim = fx.phaserOn ? phaserTrim(fx.phaserAmt) : 1;
+  set(chain.phaser.dry.gain, phTrim);
+  set(chain.phaser.wet.gain, fx.phaserOn ? phaserWetOf(fx.phaserAmt) * phTrim : 0);
+  // Tremolo: dips from full level down by `trem`, never above full
+  const trem = fx.tremOn ? tremDip(fx.tremAmt) : 0;
+  if (fx.tremOn) {
+    const n = ensureTrem(chain, ctx);
+    set(n.depth.gain, trem / 2);
+    set(n.lfo.frequency, tremRateHz(fx.tremRate));
+  } else if (chain.tremNodes) {
+    set(chain.tremNodes.depth.gain, 0);
+  }
+  set(chain.tremGain.gain, 1 - trem / 2);
+  // Toy: built the first time it is switched on; off, the sound takes the straight path
+  if (fx.toyOn) {
+    const n = ensureToy(chain, ctx);
+    const top = ctx.sampleRate * 0.49;
+    set(n.low.frequency, toyLowHz(fx.toyTone));
+    set(n.peak.frequency, Math.min(toyPeakHz(fx.toyTone), top));
+    set(n.top.frequency, Math.min(toyTopHz(fx.toyTone), top));
+  }
+  const toy = toyMix(fx.toyAmt);
+  set(chain.toy.dry.gain, fx.toyOn ? toy.dry : 1);
+  set(chain.toy.wet.gain, fx.toyOn ? toy.wet : 0);
+  // Cassette: all of the sound goes through the tape
+  if (fx.tapeOn) {
+    const n = ensureTape(chain, ctx);
+    const satKey = Math.round(fx.tapeAge * 100);
+    if (n.satKey !== satKey) {
+      n.satKey = satKey;
+      n.sat.curve = tapeCurve(fx.tapeAge);
+    }
+    set(n.bump.gain, tapeBumpDb(fx.tapeAge));
+    set(n.tone.frequency, Math.min(tapeToneHz(fx.tapeAge), ctx.sampleRate * 0.49));
+    const wow = tapeWowSec(fx.tapeWobble);
+    set(n.wow1.gain, wow * 0.6);
+    set(n.wow2.gain, wow * 0.4);
+    set(n.flutter.gain, tapeFlutterSec(fx.tapeWobble));
+    set(n.hiss.gain, tapeHissGain(fx.tapeHiss));
+  }
+  set(chain.tape.dry.gain, fx.tapeOn ? 0 : 1);
+  set(chain.tape.wet.gain, fx.tapeOn ? 1 : 0);
+  // Half Speed and Chop: how much of each. When they run is the clock's business (clockStart).
+  const halfMix = clamp(fx.halfMix, 0, 1);
+  set(chain.time.halfMixDry.gain, 1 - halfMix);
+  set(chain.time.halfMixWet.gain, halfMix);
+  set(chain.time.chopAmt.gain, fx.chopOn ? chopDepth(fx.chopDepth) : 0);
+  // Width
+  if (fx.widthOn) {
+    const n = ensureWidth(chain, ctx);
+    const wide = widthSide(fx.widthAmt);
+    set(n.l.gain, wide);
+    set(n.r.gain, -wide);
+  } else if (chain.widthNodes) {
+    set(chain.widthNodes.l.gain, 0);
+    set(chain.widthNodes.r.gain, 0);
+  }
   set(chain.chorusWet.gain, fx.chorusOn ? 0.15 + fx.chorusAmt * 0.55 : 0);
   const depth = fx.chorusOn ? 0.0012 + fx.chorusAmt * 0.004 : 0;
   set(chain.chorusDepthL.gain, depth);
@@ -1469,6 +2117,8 @@ export class DawEngine {
   private buses: Buses | null = null;
   private clickOut: GainNode | null = null;
   private chains = new Map<string, TrackChain>();
+  /** tracks being heard without their rack (Compare) */
+  private rackOff = new Set<string>();
   private project: DawProject | null = null;
   /** decoded clips by clip id */
   readonly buffers = new Map<string, AudioBuffer>();
@@ -1587,7 +2237,8 @@ export class DawEngine {
       const key = autoKeyOf(track);
       const lanesChanged = key !== chain.autoKey;
       if (lanesChanged) autoRelease(chain, ctx.currentTime);
-      applyChainParams(chain, track, trackAudible(p.tracks, track), p.bpm, ctx, instant || fresh);
+      applyChainParams(chain, track, trackAudible(p.tracks, track), p.bpm, ctx, instant || fresh, this.rackOff.has(track.id));
+      if (this.playing && chain.time.key !== clockKey(track.fx, p.bpm, p.beatsPerBar)) this.reclock(chain, track);
       if (key && (!this.playing || lanesChanged)) autoPin(chain, track, this.positionSteps(), ctx.currentTime);
       chain.autoKey = key;
       if (track.kind === "drums") this.ensureKit(track.instrument);
@@ -1597,6 +2248,7 @@ export class DawEngine {
         chain.volume.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
         chain.panner.disconnect();
         this.chains.delete(id);
+        this.rackOff.delete(id);
       }
     }
     applyMaster(this.master, getMasterPreset(p.master.preset), p.master.volume, ctx, instant);
@@ -1653,6 +2305,53 @@ export class DawEngine {
   }
 
   /** Put every automated parameter where its lane says it is at `step`. */
+  /**
+   * Compare: hear a track as it came in, without its rack, until this is switched back. It is for
+   * listening only: it is not saved with the song, other people in the song do not hear it, and an
+   * export always has the effects.
+   */
+  setRackOff(trackId: string, off: boolean) {
+    if (off) this.rackOff.add(trackId);
+    else this.rackOff.delete(trackId);
+    this.syncGraph(false);
+  }
+
+  isRackOff(trackId: string): boolean {
+    return this.rackOff.has(trackId);
+  }
+
+  /** Song position at a context time, read off the anchors the way positionSteps reads it for now. */
+  private stepAtTime(t: number): number {
+    const p = this.project;
+    if (!p || this.anchors.length === 0) return this.restStep;
+    let a = this.anchors[0];
+    for (const b of this.anchors) if (b.time <= t) a = b;
+    return t <= a.time ? a.step : a.step + (t - a.time) / stepDurSec(p.bpm);
+  }
+
+  /** Start every track's Half Speed and Chop for playback that begins at `time` on `step`. */
+  private clockAt(step: number, time: number) {
+    const ctx = this.ctx;
+    const p = this.project;
+    if (!ctx || !p) return;
+    for (const track of p.tracks) {
+      const chain = this.chains.get(track.id);
+      if (chain) clockStart(chain, ctx, track.fx, p.bpm, p.beatsPerBar, time, step);
+    }
+  }
+
+  /** One of those effects was switched or changed (or the tempo was) while the song plays: start its waves afresh from where the song is. */
+  private reclock(chain: TrackChain, track: DawTrack) {
+    const ctx = this.ctx;
+    const p = this.project;
+    if (!ctx || !p || this.anchors.length === 0) return;
+    // not before the song starts rolling, when a count-in is still running
+    const from = Math.max(ctx.currentTime + 0.02, this.anchors[0].time);
+    clockStart(chain, ctx, track.fx, p.bpm, p.beatsPerBar, from, this.stepAtTime(from));
+    // a loop already scheduled to come round takes over at its own time, as it would have
+    for (const a of this.anchors) if (a.time > from) clockStart(chain, ctx, track.fx, p.bpm, p.beatsPerBar, a.time, a.step);
+  }
+
   private pinAutomation(step: number, at?: number) {
     const ctx = this.ctx;
     const p = this.project;
@@ -1691,6 +2390,7 @@ export class DawEngine {
     this.playing = true;
     this.pinAutomation(from);
     if (startTime > ctx.currentTime + 0.1) this.pinAutomation(from, startTime); // hold through a count-in
+    this.clockAt(from, startTime);
     for (const ev of audioCoveringStep(p, from, true)) this.fireAudio(ev, startTime);
     this.timer = window.setInterval(this.tick, TICK_MS);
     this.tick();
@@ -1721,6 +2421,7 @@ export class DawEngine {
         this.glidePrev.clear();
         this.schedStep = loop.start;
         this.pinAutomation(loop.start, tWrap);
+        this.clockAt(loop.start, tWrap);
         this.stopSources(tWrap);
         for (const ev of audioCoveringStep(p, loop.start, true)) this.fireAudio(ev, tWrap);
       }
@@ -1832,6 +2533,7 @@ export class DawEngine {
     this.stopSources(now);
     for (const v of this.voices) v.kill(now);
     this.voices.clear();
+    for (const chain of this.chains.values()) clockStop(chain, now);
     this.playing = false;
     this.prerollUntil = 0;
     this.anchors = [];
@@ -2409,6 +3111,7 @@ export class DawEngine {
       if (!trackAudible(p.tracks, track)) continue;
       const chain = buildChain(off, buses, master.input);
       applyChainParams(chain, track, true, p.bpm, off, true);
+      clockStart(chain, off, track.fx, p.bpm, p.beatsPerBar, lead, from);
       chains.set(track.id, chain);
       if (track.kind === "drums") {
         const id = getKit(track.instrument).id;
@@ -2478,13 +3181,15 @@ export class DawEngine {
  * rack does to the signal, so its effects can be measured (and are, in the
  * studio's tests). The reverbs are part of it.
  */
-export async function renderThroughRack(input: Float32Array, sampleRate: number, fx: DawFx, opts: { bpm?: number; tailSec?: number } = {}): Promise<Float32Array[]> {
+export async function renderThroughRack(input: Float32Array, sampleRate: number, fx: DawFx, opts: { bpm?: number; beatsPerBar?: number; tailSec?: number } = {}): Promise<Float32Array[]> {
   const frames = input.length + Math.ceil((opts.tailSec ?? 0) * sampleRate);
   const off = new OfflineAudioContext(2, Math.max(1, frames), sampleRate);
   const buses = buildBuses(off, off.destination);
   const chain = buildChain(off, buses, off.destination);
   const track: DawTrack = { ...createTrack("audio"), fx, volume: 0.8, pan: 0, mute: false, solo: false };
   applyChainParams(chain, track, true, opts.bpm ?? 120, off, true);
+  // the sound starts on the first beat of a bar
+  clockStart(chain, off, fx, opts.bpm ?? 120, opts.beatsPerBar ?? 4, 0, 0);
   const buf = new AudioBuffer({ length: input.length, numberOfChannels: 1, sampleRate });
   buf.copyToChannel(input as Float32Array<ArrayBuffer>, 0);
   const src = off.createBufferSource();

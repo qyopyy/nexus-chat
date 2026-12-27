@@ -3,11 +3,11 @@ export type Feature = { emoji: string; title: string; blurb: string; points: str
 
 export const FEATURES: Feature[] = [
   {
-    emoji: "🎄",
-    title: "Winter Christmas",
-    blurb: "Nexus dressed for the season — on by default, yours to switch off.",
-    points: ["Christmas theme with falling snow & twinkling lights", "Countdown to Dec 25 — tap for a snow burst", "Sleigh-bell sound FX on by default + welcome boss voice", "Female/Male/Robot voice types & UI sound packs", "GIF & MP4 (15s) profile backgrounds", "Back to Default any time — synced realtime across devices", "Christmas avatar decorations & animated usernames", "Use your V-Avatar as your profile picture", "Christmas Gifts Advent calendar: daily Premium days + unique rarity tokens with serial IDs (Apps)", "Admins can send unlimited Christmas presents — Premium days & tokens, audit-logged", "Pentagon Black-Red + Obsidian Black-Blue glow themes, 9 username animations & gradient name fills"],
-    color: "#e63946",
+    emoji: "🎆",
+    title: "New Year",
+    blurb: "Nexus counts down to midnight with you — on through the New Year, yours to switch off.",
+    points: ["A countdown to midnight on New Year's Eve, in your own time zone", "Big numbers for the last ten seconds, fireworks when it strikes", "Tap the countdown for fireworks any time", "New Year theme: midnight blue and old gold", "Female/Male/Robot voice types & UI sound packs", "GIF & MP4 (15s) profile backgrounds", "Back to Default any time — synced realtime across devices", "Use your V-Avatar as your profile picture", "Pentagon Black-Red + Obsidian Black-Blue glow themes, 9 username animations & gradient name fills"],
+    color: "#b7791f",
   },
   {
     emoji: "💬",
@@ -82,7 +82,7 @@ export const FEATURES: Feature[] = [
   {
     emoji: "🧰",
     title: "Nightly 20 — December 25",
-    blurb: "Twenty upgrades in one Christmas-night drop (1.87.0).",
+    blurb: "Twenty upgrades in one overnight drop (1.87.0).",
     points: ["Games: Nexus Sokoban, Slide Puzzle, Code Breaker & Tower of Hanoi", "Chat tools: Drafts Manager, Pin History & Quick Phrases", "Chat search by calendar date, with an exact-day on: filter", "Banner gradient editor, avatar frame shapes & profile share card", "Music: Polyrhythm Explorer, Lyric Sheet Transposer & Vinyl Side Planner", "Apps Dock with pinned favourites, Readable Font pack & settings backup"],
     color: "#7dd3fc",
   },

@@ -3,6 +3,8 @@
 // seed, so the sky is the same on every visit and can be tested. The painter
 // at the bottom only needs a 2D canvas context.
 
+import { toneColor } from "./dawLook.ts";
+
 /** A small, fast seeded generator (mulberry32): the same seed gives the same sky. */
 export function seeded(seed: number): () => number {
   let a = seed >>> 0;
@@ -177,7 +179,15 @@ export interface GalaxyCanvas {
 /** The colours of empty space, top to bottom. The first is also the page colour before the canvas is painted. */
 export const SPACE = ["#0c0622", "#07040f", "#05030b"] as const;
 
-const tintOf = (s: GalaxyStar) => STAR_TINTS[s.tint] ?? STAR_TINTS[0];
+/** How a theme re-tones the sky: degrees round the colour wheel, and how much colour is kept (dawLook.ts). */
+export interface SkyTone {
+  turn: number;
+  keep: number;
+}
+const PLAIN: SkyTone = { turn: 0, keep: 1 };
+
+/** The star tints as this tone paints them, worked out once per painting. */
+const tintsFor = (tone: SkyTone) => STAR_TINTS.map((t) => toneColor(t, tone));
 
 /**
  * The soft part of the sky: space itself, the nebula, the spiral's haze,
@@ -189,15 +199,18 @@ const tintOf = (s: GalaxyStar) => STAR_TINTS[s.tint] ?? STAR_TINTS[0];
  * Chrome, filling a full-size canvas with it was about two thirds of the
  * whole painting time.
  */
-export function paintNebula(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1): void {
+export function paintNebula(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1, tone: SkyTone = PLAIN): void {
+  const tints = tintsFor(tone);
+  const tintOf = (s: GalaxyStar) => tints[s.tint] ?? tints[0];
+  const t = (rgb: string) => toneColor(rgb, tone);
   const W = plan.w * scale;
   const H = plan.h * scale;
   g.globalCompositeOperation = "source-over";
   g.globalAlpha = 1;
   const sky = g.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, SPACE[0]);
-  sky.addColorStop(0.55, SPACE[1]);
-  sky.addColorStop(1, SPACE[2]);
+  sky.addColorStop(0, t(SPACE[0]));
+  sky.addColorStop(0.55, t(SPACE[1]));
+  sky.addColorStop(1, t(SPACE[2]));
   g.fillStyle = sky;
   g.fillRect(0, 0, W, H);
 
@@ -205,9 +218,10 @@ export function paintNebula(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1): void 
   g.globalCompositeOperation = "lighter";
   for (const c of plan.clouds) {
     const grad = g.createRadialGradient(c.x * scale, c.y * scale, 0, c.x * scale, c.y * scale, c.r * scale);
-    grad.addColorStop(0, `rgba(${c.color}, ${c.a})`);
-    grad.addColorStop(0.45, `rgba(${c.color}, ${(c.a * 0.42).toFixed(3)})`);
-    grad.addColorStop(1, `rgba(${c.color}, 0)`);
+    const cc = t(c.color);
+    grad.addColorStop(0, `rgba(${cc}, ${c.a})`);
+    grad.addColorStop(0.45, `rgba(${cc}, ${(c.a * 0.42).toFixed(3)})`);
+    grad.addColorStop(1, `rgba(${cc}, 0)`);
     g.fillStyle = grad;
     g.fillRect(0, 0, W, H);
   }
@@ -220,10 +234,10 @@ export function paintNebula(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1): void 
   g.rotate(d.tilt);
   g.scale(1, d.flat);
   const haze = g.createRadialGradient(0, 0, 0, 0, 0, R);
-  haze.addColorStop(0, "rgba(206, 180, 255, 0.34)");
-  haze.addColorStop(0.3, "rgba(150, 110, 255, 0.16)");
-  haze.addColorStop(0.7, "rgba(110, 70, 230, 0.06)");
-  haze.addColorStop(1, "rgba(110, 70, 230, 0)");
+  haze.addColorStop(0, `rgba(${t("206, 180, 255")}, 0.34)`);
+  haze.addColorStop(0.3, `rgba(${t("150, 110, 255")}, 0.16)`);
+  haze.addColorStop(0.7, `rgba(${t("110, 70, 230")}, 0.06)`);
+  haze.addColorStop(1, `rgba(${t("110, 70, 230")}, 0)`);
   g.fillStyle = haze;
   g.beginPath();
   g.arc(0, 0, R, 0, Math.PI * 2);
@@ -234,9 +248,9 @@ export function paintNebula(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1): void 
   g.rotate(d.tilt);
   g.scale(1, 0.72);
   const core = g.createRadialGradient(0, 0, 0, 0, 0, R * 0.2);
-  core.addColorStop(0, "rgba(255, 246, 255, 0.64)");
-  core.addColorStop(0.28, "rgba(232, 204, 255, 0.34)");
-  core.addColorStop(1, "rgba(180, 130, 255, 0)");
+  core.addColorStop(0, `rgba(${t("255, 246, 255")}, 0.64)`);
+  core.addColorStop(0.28, `rgba(${t("232, 204, 255")}, 0.34)`);
+  core.addColorStop(1, `rgba(${t("180, 130, 255")}, 0)`);
   g.fillStyle = core;
   g.beginPath();
   g.arc(0, 0, R * 0.2, 0, Math.PI * 2);
@@ -257,8 +271,8 @@ export function paintNebula(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1): void 
   g.globalCompositeOperation = "source-over";
   const far = Math.hypot(W, H) / 2;
   const edge = g.createRadialGradient(W / 2, H * 0.42, far * 0.35, W / 2, H * 0.42, far * 1.05);
-  edge.addColorStop(0, "rgba(5, 3, 11, 0)");
-  edge.addColorStop(1, "rgba(5, 3, 11, 0.58)");
+  edge.addColorStop(0, `rgba(${t("5, 3, 11")}, 0)`);
+  edge.addColorStop(1, `rgba(${t("5, 3, 11")}, 0.58)`);
   g.fillStyle = edge;
   g.fillRect(0, 0, W, H);
 }
@@ -267,7 +281,9 @@ export function paintNebula(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1): void 
  * The sharp part: every star, over a nebula that is already there. Stars
  * are points, so this one is painted at the screen's own pixels.
  */
-export function paintStars(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1): void {
+export function paintStars(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1, tone: SkyTone = PLAIN): void {
+  const tints = tintsFor(tone);
+  const tintOf = (s: GalaxyStar) => tints[s.tint] ?? tints[0];
   g.globalCompositeOperation = "lighter";
   const dot = (s: GalaxyStar) => {
     g.globalAlpha = s.a;
@@ -282,7 +298,7 @@ export function paintStars(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1): void {
   // One colour at a time, with each star's brightness as the canvas's own alpha, so the canvas is not
   // handed a new colour for every one of ten thousand stars. Light adds up the same in any order.
   for (let tint = 0; tint < STAR_TINTS.length; tint++) {
-    g.fillStyle = `rgb(${STAR_TINTS[tint]})`;
+    g.fillStyle = `rgb(${tints[tint]})`;
     for (const s of plan.arms) if ((STAR_TINTS[s.tint] ? s.tint : 0) === tint) dot(s);
     for (const s of plan.field) if ((STAR_TINTS[s.tint] ? s.tint : 0) === tint) dot(s);
   }
@@ -303,9 +319,9 @@ export function paintStars(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1): void {
 }
 
 /** The whole sky on one canvas, at one size: the nebula, then the stars. */
-export function paintGalaxy(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1): void {
-  paintNebula(g, plan, scale);
-  paintStars(g, plan, scale);
+export function paintGalaxy(g: GalaxyCanvas, plan: GalaxyPlan, scale = 1, tone: SkyTone = PLAIN): void {
+  paintNebula(g, plan, scale, tone);
+  paintStars(g, plan, scale, tone);
 }
 
 /** How much smaller than the sky the nebula is painted before it is stretched over it. */

@@ -252,7 +252,7 @@ export function SpotlightCard() {
           <div className="truncate text-[14px] font-extrabold">
             {spot.title} <span className="font-semibold text-sub">— {spot.artists}</span>
           </div>
-          <p className="text-[12px] leading-snug text-sub">{spotlightCredit(spot)} · The Christmas drop — send it to the biggest grinch you know.</p>
+          <p className="text-[12px] leading-snug text-sub">{spotlightCredit(spot)} · Fresh on Nexus — send it to someone who needs to hear it.</p>
         </div>
         <button
           className="rounded-md p-0.5 hover:bg-hover"

@@ -3,7 +3,7 @@
 /**
  * Seasonal slate part 2 (2026-12-23) — Christmas Photo Wall, Secret
  * Santa Reveal Room, New Year Countdown Party Room, 2027 Vision Board
- * and the Winter Sticker Pack Maker. Everything is device-local and
+ * and the Sticker Pack Maker (called the Winter Sticker Pack Maker until 1.107.0). Everything is device-local and
  * labelled as such; nothing here syncs between phones.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -793,7 +793,7 @@ export function StickerPackMaker({ onBack, mobile }: P) {
       return;
     }
     const emojis = pack.stickers.map((s) => FRAME_EMOJI[s.frame]).slice(0, 24);
-    const creation = makeCreation({ kind: "stickers", name: pack.name || "Winter Stickers", authorId: userId, authorName: myName, rank: myRank(), data: { emojis } });
+    const creation = makeCreation({ kind: "stickers", name: pack.name || "My Stickers", authorId: userId, authorName: myName, rank: myRank(), data: { emojis } });
     const token = creation ? creationMessageContent(creation) : null;
     if (!token) {
       toast("Pack is too big to fit a creation token — export the PNGs instead", "error");
@@ -803,7 +803,7 @@ export function StickerPackMaker({ onBack, mobile }: P) {
   };
 
   return (
-    <AppFrame title="Winter Sticker Pack Maker" Icon={StickerIcon} iconClass="text-[#7cc4ff]" mobile={mobile} onBack={onBack} wide>
+    <AppFrame title="Sticker Pack Maker" Icon={StickerIcon} iconClass="text-[#7cc4ff]" mobile={mobile} onBack={onBack} wide>
       <div className={cn(box, "flex flex-wrap items-center gap-2")}>
         <span className="text-sm font-semibold text-sub">Pack</span>
         <select value={pack.id} onChange={(e) => setCurId(e.target.value)} className={cn(smallField, "min-w-0 flex-1")}>
@@ -879,7 +879,7 @@ export function StickerPackMaker({ onBack, mobile }: P) {
               </div>
             );
           })}
-          {pack.stickers.length === 0 && <p className="col-span-full py-6 text-center text-sm text-sub">No stickers yet — add photos or drawings and give them winter frames.</p>}
+          {pack.stickers.length === 0 && <p className="col-span-full py-6 text-center text-sm text-sub">No stickers yet — add photos or drawings and give them frames.</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <button className={btn} disabled={pack.stickers.length === 0 || busy} onClick={() => void exportAll()}>
@@ -890,7 +890,7 @@ export function StickerPackMaker({ onBack, mobile }: P) {
           </button>
         </div>
         <p className="text-xs text-sub">
-          Sticker PNGs have a die-cut winter border with transparent corners. The creation token shares the pack as a Nexus <em>emoji</em> sticker creation (the existing [creation:…] format) — your photo stickers themselves travel as the exported PNG files. Packs are stored on this device.
+          Sticker PNGs have a die-cut border with transparent corners. The creation token shares the pack as a Nexus <em>emoji</em> sticker creation (the existing [creation:…] format) — your photo stickers themselves travel as the exported PNG files. Packs are stored on this device.
         </p>
       </div>
     </AppFrame>

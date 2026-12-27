@@ -201,8 +201,8 @@ test("Yeat style and Juice WRLD style are in the built-in voice presets", () => 
   assert.deepEqual(cleanFx(j), j);
   assert.deepEqual([y.tuneOn, y.tuneStyle, y.driveOn, y.delayDiv], [true, "hard", true, "1/8"]);
   assert.deepEqual([j.tuneOn, j.tuneStyle, j.driveOn, j.delayDiv], [true, "classic", false, "1/4"]);
-  assert.equal(FX_PRESETS.filter((p) => p.category === "Voice").length, 13);
-  assert.equal(FX_PRESETS.length, 28);
+  assert.equal(FX_PRESETS.filter((p) => p.category === "Voice").length, 19);
+  assert.equal(FX_PRESETS.length, 46);
   // No preset anywhere shares a name with another, so a list never shows two that look the same.
   const names = [...FX_PRESETS.map((p) => p.name), ...STUDIO_LIBRARY.map((p) => p.name)];
   assert.equal(new Set(names).size, names.length);

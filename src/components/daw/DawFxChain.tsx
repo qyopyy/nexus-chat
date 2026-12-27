@@ -16,19 +16,20 @@
 // (whole racks under a name) open from the bar on top; their browser is in
 // DawShare.tsx.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
-import { type DawFx, type DawTrack, type DelayDiv, type ReverbType, DELAY_DIVS, REVERB_TYPES, clamp, cutoffHz, deessHz, deessMaxCutDb, delaySteps, gateFadeSec, gateThresholdDb, isAutomated, lowCutHz, stepDurSec } from "@/lib/daw";
+import { type DawFx, type DawTrack, type DelayDiv, type ReverbType, DELAY_DIVS, REVERB_TYPES, clamp, crushSteps, crushToneHz, cutoffHz, deessHz, deessMaxCutDb, delaySteps, gateFadeSec, gateThresholdDb, isAutomated, lowCutHz, PHASER_Q, PHASER_STAGES_HZ, phaserRateHz, phaserTrim, phaserWet, stepDurSec, tremDip, tremRateHz, widthSide, type ChopPatternId, type HalfLen, CHOP_PATTERNS, HALF_LENS, TOY_PEAK_DB, chopPatternOf, chopSmoothSec, halfWindowSec, tapeBumpDb, tapeToneHz, tapeWobbleCents, toyLowHz, toyPeakHz, toyTopHz } from "@/lib/daw";
 import { driveShape, reverbSeconds } from "@/lib/dawEngine";
-import { EQ_BANDS, EQ_RANGE_DB, biquadCoeffs, echoLevels, eqResponseDb, filterResponseDb, graphFreqs, hzToX, lowCutKnob, magnitudeDb, xToHz } from "@/lib/dawEq";
+import { EQ_BANDS, EQ_RANGE_DB, biquadCoeffs, echoLevels, eqResponseDb, filterResponseDb, graphFreqs, hzToX, lowCutKnob, magnitudeDb, phaserResponseDb, xToHz } from "@/lib/dawEq";
 import { STUDIO_LIBRARY, userPresetRef } from "@/lib/dawPresets";
 import { FX_PRESETS } from "@/lib/dawSounds";
+import { chopLevelAt, halfEdges, halfLagAt } from "@/lib/dawTime";
 import { Sheet } from "./DawDialogs";
 import { PresetBrowser } from "./DawShare";
 import { Knob, Seg, Switch } from "./Knob";
 import { type Studio, useFrame } from "./dawUi";
 
-export type FxModuleId = "gate" | "eq" | "deess" | "comp" | "drive" | "filter" | "chorus" | "delay" | "reverb";
+export type FxModuleId = "gate" | "eq" | "deess" | "comp" | "drive" | "filter" | "lofi" | "toy" | "cassette" | "phaser" | "tremolo" | "chorus" | "width" | "halfspeed" | "chop" | "delay" | "reverb";
 
 interface FxModule {
   id: FxModuleId;
@@ -57,7 +58,15 @@ export const FX_MODULES: FxModule[] = [
   { id: "comp", name: "Compressor", what: "Evens out loud and quiet so every word sits at the same level.", on: (fx) => fx.compOn, active: (fx) => fx.compOn, toggle: (on) => ({ compOn: on }), remove: { compOn: false } },
   { id: "drive", name: "Drive", what: "Warmth at low settings, grit and a blown-out edge at high ones.", on: (fx) => fx.driveOn, active: (fx) => fx.driveOn, toggle: (on) => ({ driveOn: on }), remove: { driveOn: false } },
   { id: "filter", name: "Filter", what: "Rolls the top end off, with a resonant edge if you want one.", on: (fx) => fx.filterOn, active: (fx) => fx.filterOn && !filterOpen(fx), toggle: (on) => ({ filterOn: on }), remove: { filterOn: true, cutoff: 1, reso: 0 } },
+  { id: "lofi", name: "Lo-fi", what: "Fewer steps of loudness and a darker top, like an old sampler.", on: (fx) => fx.crushOn, active: (fx) => fx.crushOn, toggle: (on) => ({ crushOn: on }), remove: { crushOn: false } },
+  { id: "toy", name: "Toy", what: "The sound through the small plastic speaker of an old toy.", on: (fx) => fx.toyOn, active: (fx) => fx.toyOn, toggle: (on) => ({ toyOn: on }), remove: { toyOn: false } },
+  { id: "cassette", name: "Cassette", what: "A worn tape: darker, rounder, drifting in pitch, with hiss.", on: (fx) => fx.tapeOn, active: (fx) => fx.tapeOn, toggle: (on) => ({ tapeOn: on }), remove: { tapeOn: false } },
+  { id: "phaser", name: "Phaser", what: "Notches that sweep slowly through the sound.", on: (fx) => fx.phaserOn, active: (fx) => fx.phaserOn, toggle: (on) => ({ phaserOn: on }), remove: { phaserOn: false } },
+  { id: "tremolo", name: "Tremolo", what: "The level pulses, from a shimmer to a stutter.", on: (fx) => fx.tremOn, active: (fx) => fx.tremOn, toggle: (on) => ({ tremOn: on }), remove: { tremOn: false } },
   { id: "chorus", name: "Chorus", what: "Doubles the sound and spreads it wide.", on: (fx) => fx.chorusOn, active: (fx) => fx.chorusOn, toggle: (on) => ({ chorusOn: on }), remove: { chorusOn: false } },
+  { id: "width", name: "Width", what: "Spreads a sound across the speakers; in mono it is unchanged.", on: (fx) => fx.widthOn, active: (fx) => fx.widthOn, toggle: (on) => ({ widthOn: on }), remove: { widthOn: false } },
+  { id: "halfspeed", name: "Half Speed", what: "Plays the track at half speed, an octave down, in time with the song.", on: (fx) => fx.halfOn, active: (fx) => fx.halfOn, toggle: (on) => ({ halfOn: on }), remove: { halfOn: false } },
+  { id: "chop", name: "Chop", what: "Cuts the level to a rhythm: gates, stutters and a pumping swell.", on: (fx) => fx.chopOn, active: (fx) => fx.chopOn, toggle: (on) => ({ chopOn: on }), remove: { chopOn: false } },
   { id: "delay", name: "Delay", what: "Echoes in time with the song.", on: (fx) => fx.delayOn, active: (fx) => fx.delayOn, toggle: (on) => ({ delayOn: on }), remove: { delayOn: false } },
   { id: "reverb", name: "Reverb", what: "Puts the sound in a room, on a plate or in a hall.", on: (fx) => fx.reverbOn, active: (fx) => fx.reverbOn, toggle: (on) => ({ reverbOn: on }), remove: { reverbOn: false } },
 ];
@@ -137,6 +146,76 @@ function chorusPoints(fx: DawFx, phase: number): Pt[] {
   return Array.from({ length: 33 }, (_, i) => [i / 32, 0.5 + Math.sin((i / 32) * Math.PI * 4 + phase) * depth] as Pt);
 }
 
+/** Lo-fi: level in against level out. The staircase is the one the engine plays; past 64 steps it reads as a line. */
+function crushPoints(fx: DawFx): Pt[] {
+  const half = crushSteps(fx.crushAmt) / 2;
+  if (half > 32) return [[0, 0], [1, 1]];
+  const pts: Pt[] = [];
+  for (let k = -Math.ceil(half); k <= Math.ceil(half); k++) {
+    // the engine rounds to the nearest step: level k is held from half a step below it to half a step above
+    const y = clamp(0.5 + k / half / 2, 0, 1);
+    pts.push([clamp(0.5 + (k - 0.5) / half / 2, 0, 1), y], [clamp(0.5 + (k + 0.5) / half / 2, 0, 1), y]);
+  }
+  return pts;
+}
+
+/** Phaser: the level at each frequency with the sweep at its middle (+6 dB at the top of the picture, −30 dB at the bottom; it never goes above 0). */
+function phaserPoints(fx: DawFx, freqs: readonly number[]): Pt[] {
+  const wet = phaserWet(fx.phaserAmt);
+  const trim = phaserTrim(fx.phaserAmt);
+  return freqs.map((hz, i) => [i / (freqs.length - 1), clamp((phaserResponseDb(hz, wet, trim, PHASER_STAGES_HZ, PHASER_Q) + 30) / 36, 0, 1)] as Pt);
+}
+
+/** Tremolo: the level over a little time. Full level is the top of each pulse; the dip is its depth. */
+function tremPoints(fx: DawFx): Pt[] {
+  const dip = tremDip(fx.tremAmt);
+  const pulses = 1.5 + fx.tremRate * 4.5;
+  return Array.from({ length: 65 }, (_, i) => [i / 64, 0.06 + 0.88 * (1 - dip / 2 + (dip / 2) * Math.cos((i / 64) * Math.PI * 2 * pulses))] as Pt);
+}
+
+/** Width: one wave as the left speaker and the right speaker get it. The late copy is added to one and taken from the other. */
+function widthPoints(fx: DawFx, side: 1 | -1): Pt[] {
+  const wide = widthSide(fx.widthAmt);
+  return Array.from({ length: 49 }, (_, i) => {
+    const a = (i / 48) * Math.PI * 3;
+    return [i / 48, 0.5 + 0.2 * (Math.sin(a) + side * wide * Math.sin(a - 1.4))] as Pt;
+  });
+}
+
+/** Toy: what the little speaker lets through (+12 dB at the top of the picture, −30 dB at the bottom). */
+function toyPoints(fx: DawFx, freqs: readonly number[]): Pt[] {
+  const low = biquadCoeffs("highpass", toyLowHz(fx.toyTone), 48000, 0.707);
+  const peak = biquadCoeffs("peaking", toyPeakHz(fx.toyTone), 48000, 1.6, TOY_PEAK_DB);
+  const top = biquadCoeffs("lowpass", toyTopHz(fx.toyTone), 48000, 1.1);
+  return freqs.map((hz, i) => [i / (freqs.length - 1), clamp((magnitudeDb(low, hz, 48000) + magnitudeDb(peak, hz, 48000) + magnitudeDb(top, hz, 48000) + 30) / 42, 0, 1)] as Pt);
+}
+
+/** Cassette: the tape's tone: the lift in the lows and where the top end goes (+6 dB at the top of the picture, −30 dB at the bottom). */
+function tapePoints(fx: DawFx, freqs: readonly number[]): Pt[] {
+  const bump = biquadCoeffs("lowshelf", 100, 48000, 0.707, tapeBumpDb(fx.tapeAge));
+  const tone = biquadCoeffs("lowpass", tapeToneHz(fx.tapeAge), 48000, 0.5);
+  return freqs.map((hz, i) => [i / (freqs.length - 1), clamp((magnitudeDb(bump, hz, 48000) + magnitudeDb(tone, hz, 48000) + 30) / 36, 0, 1)] as Pt);
+}
+
+/** Half Speed: across, time; up, how far into the song the sound being heard is. Two stretches are drawn. */
+function halfPoints(fx: DawFx, bpm: number, beatsPerBar: number): Pt[] {
+  const { fly } = halfEdges(halfWindowSec(fx.halfLen, bpm, beatsPerBar));
+  const pts: Pt[] = [];
+  for (let w = 0; w < 2; w++) {
+    // heard = now − lag: the first half of the stretch, spread over all of it
+    pts.push([w / 2, w / 2], [(w + 1 - fly) / 2, w / 2 + (1 - fly - halfLagAt(1 - fly, fly) / 2) / 2]);
+  }
+  return pts;
+}
+
+/** Chop: the level across one row of the pattern, as it is played. */
+function chopPoints(fx: DawFx, bpm: number): Pt[] {
+  const pattern = chopPatternOf(fx.chopPattern);
+  const edge = clamp(chopSmoothSec(fx.chopSmooth) / (pattern.beats * (60 / Math.max(1, bpm))), 0.0015, 0.25);
+  const floor = 1 - clamp(fx.chopDepth, 0, 1);
+  return Array.from({ length: 193 }, (_, i) => [i / 192, 0.06 + 0.88 * (floor + (1 - floor) * chopLevelAt(pattern, i / 192, edge))] as Pt);
+}
+
 /** Reverb: how the tail fades over three seconds. */
 function reverbPoints(fx: DawFx): Pt[] {
   const rt = reverbSeconds(fx.reverbType);
@@ -164,7 +243,7 @@ function Bars({ levels, w, h }: { levels: readonly number[]; w: number; h: numbe
 }
 
 /** The small picture on a tile, and the plain picture in an editor that has no graph of its own. */
-function Picture({ id, fx, w, h, big }: { id: FxModuleId; fx: DawFx; w: number; h: number; big?: boolean }) {
+function Picture({ id, fx, w, h, big, bpm = 120, beatsPerBar = 4 }: { id: FxModuleId; fx: DawFx; w: number; h: number; big?: boolean; /** the song's tempo and bar, for the two effects that keep time */ bpm?: number; beatsPerBar?: number }) {
   const freqs = big ? EDIT_FREQS : TILE_FREQS;
   const pad = big ? 6 : 2;
   let body: React.ReactNode;
@@ -197,6 +276,34 @@ function Picture({ id, fx, w, h, big }: { id: FxModuleId; fx: DawFx; w: number; 
       <>
         <path d={pathOf(chorusPoints(fx, 0), w, h, pad)} className="dw-pic-line" />
         <path d={pathOf(chorusPoints(fx, 0.9 + fx.chorusAmt), w, h, pad)} className="dw-pic-line dw-pic-second" />
+      </>
+    );
+  else if (id === "lofi")
+    body = (
+      <>
+        <path d={`M${pad} ${h - pad}L${w - pad} ${pad}`} className="dw-pic-ref" />
+        <path d={pathOf(crushPoints(fx), w, h, pad)} className="dw-pic-line" />
+      </>
+    );
+  else if (id === "toy") body = <path d={pathOf(toyPoints(fx, freqs), w, h, pad)} className="dw-pic-line" />;
+  else if (id === "cassette") body = <path d={pathOf(tapePoints(fx, freqs), w, h, pad)} className="dw-pic-line" />;
+  else if (id === "halfspeed") {
+    const pts = halfPoints(fx, bpm, beatsPerBar);
+    body = (
+      <>
+        <path d={`M${pad} ${h - pad}L${w - pad} ${pad}`} className="dw-pic-ref" />
+        <path d={pathOf(pts.slice(0, 2), w, h, pad)} className="dw-pic-line" />
+        <path d={pathOf(pts.slice(2), w, h, pad)} className="dw-pic-line" />
+      </>
+    );
+  } else if (id === "chop") body = <path d={pathOf(chopPoints(fx, bpm), w, h, pad)} className="dw-pic-line" />;
+  else if (id === "phaser") body = <path d={pathOf(phaserPoints(fx, freqs), w, h, pad)} className="dw-pic-line" />;
+  else if (id === "tremolo") body = <path d={pathOf(tremPoints(fx), w, h, pad)} className="dw-pic-line" />;
+  else if (id === "width")
+    body = (
+      <>
+        <path d={pathOf(widthPoints(fx, 1), w, h, pad)} className="dw-pic-line" />
+        <path d={pathOf(widthPoints(fx, -1), w, h, pad)} className="dw-pic-line dw-pic-second" />
       </>
     );
   else if (id === "delay") body = <Bars levels={echoLevels(fx.delayAmt, fx.delayFb)} w={w} h={h} />;
@@ -402,6 +509,9 @@ export function FxChainPanel({ studio, track }: { studio: Studio; track: DawTrac
   const [kept, setKept] = useState<FxModuleId[]>([]);
   const [sel, setSel] = useState<FxModuleId | null>(active[0] ?? null);
   const [adding, setAdding] = useState(false);
+  // Compare lives in the engine (it is for listening, not part of the song); pressing it asks for a redraw
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const rackOff = studio.engine.isRackOff(track.id);
   const [presets, setPresets] = useState(false);
   const shown = FX_MODULES.filter((m) => active.includes(m.id) || kept.includes(m.id)).map((m) => m.id);
   const current = sel && shown.includes(sel) ? sel : (shown[0] ?? null);
@@ -443,7 +553,7 @@ export function FxChainPanel({ studio, track }: { studio: Studio; track: DawTrac
   const mod = current ? MODULE[current] : null;
 
   return (
-    <div className="dw-chain" style={{ ["--c" as string]: track.color }}>
+    <div className={`dw-chain${rackOff ? " is-compare" : ""}`} style={{ ["--c" as string]: track.color }}>
       <div className="dw-chain-bar">
         <button type="button" className="dw-chain-preset" onClick={() => setPresets(true)} aria-haspopup="dialog" aria-label={`Presets. This track: ${label}`} data-fx-presets="">
           <span className="dw-chain-preset-k">Preset</span>
@@ -451,8 +561,21 @@ export function FxChainPanel({ studio, track }: { studio: Studio; track: DawTrac
           <ChevronDown size={15} />
         </button>
         <span className="dw-chain-count" data-fx-count="">
-          {active.length === 0 ? "No effects on" : active.length === 1 ? "1 effect on" : `${active.length} effects on`}
+          {rackOff ? "Effects off" : active.length === 0 ? "No effects on" : active.length === 1 ? "1 effect on" : `${active.length} effects on`}
         </span>
+        <button
+          type="button"
+          className={`dw-chain-cmp${rackOff ? " is-on" : ""}`}
+          aria-pressed={rackOff}
+          disabled={active.length === 0 && !rackOff}
+          title={rackOff ? "You are hearing the track without its effects. Press again to bring them back." : "Hear the track without its effects. It is for listening only: the song and its export keep them."}
+          onClick={() => {
+            studio.engine.setRackOff(track.id, !rackOff);
+            redraw();
+          }}
+          data-fx-compare="">
+          Compare
+        </button>
       </div>
 
       <div className="dw-chain-row" role="tablist" aria-label={`Effects on ${track.name}, in the order the sound runs through them`}>
@@ -467,7 +590,7 @@ export function FxChainPanel({ studio, track }: { studio: Studio; track: DawTrac
               }}
               aria-label={m.short ? m.name : undefined}
               data-fx-tile={id} data-fx-on={on ? "1" : "0"}>
-              <Picture id={id} fx={fx} w={44} h={26} />
+              <Picture id={id} fx={fx} w={44} h={26} bpm={studio.project.bpm} beatsPerBar={studio.project.beatsPerBar} />
               <span className="dw-tile-name">{m.short ?? m.name}</span>
             </button>
           );
@@ -610,6 +733,145 @@ function Editor({ id, studio, track, set, flip }: { id: FxModuleId; studio: Stud
           <Knob label="Resonance" value={fx.reso} reset={0} disabled={off} onChange={(v) => set({ reso: v }, "fr")} format={pct} />
         </div>
         {laneCut ? <p className="dw-fxed-note">The cutoff follows its automation lane on the timeline.</p> : null}
+      </>
+    );
+  }
+  if (id === "lofi") {
+    const off = !fx.crushOn;
+    return (
+      <>
+        <div className="dw-fxed-split">
+          <Picture id="lofi" fx={fx} w={150} h={110} big />
+          <div className="dw-fxed-knobs">
+            <Knob label="Amount" value={fx.crushAmt} size={64} reset={0.45} disabled={off} onChange={(v) => set({ crushAmt: v }, "lo")} format={pct} />
+          </div>
+        </div>
+        <p className="dw-fxed-note">
+          {crushSteps(fx.crushAmt)} steps of loudness, top end rolled off at {hzText(crushToneHz(fx.crushAmt))}.
+        </p>
+      </>
+    );
+  }
+  if (id === "toy") {
+    const off = !fx.toyOn;
+    return (
+      <>
+        <Picture id="toy" fx={fx} w={320} h={96} big />
+        <div className="dw-fxed-knobs">
+          <Knob label="Amount" value={fx.toyAmt} reset={0.7} disabled={off} onChange={(v) => set({ toyAmt: v }, "ty")} format={pct} />
+          <Knob label="Size" value={fx.toyTone} reset={0.5} disabled={off} onChange={(v) => set({ toyTone: v }, "tt")} format={(v) => hzText(toyPeakHz(v))} />
+        </div>
+        <p className="dw-fxed-note">
+          The speaker rings at {hzText(toyPeakHz(fx.toyTone))} and lets nothing through below {hzText(toyLowHz(fx.toyTone))} or above {hzText(toyTopHz(fx.toyTone))}. Turn Size up for a smaller toy.
+        </p>
+      </>
+    );
+  }
+  if (id === "cassette") {
+    const off = !fx.tapeOn;
+    const cents = tapeWobbleCents(fx.tapeWobble);
+    return (
+      <>
+        <Picture id="cassette" fx={fx} w={320} h={96} big />
+        <div className="dw-fxed-knobs">
+          <Knob label="Age" value={fx.tapeAge} size={64} reset={0.5} disabled={off} onChange={(v) => set({ tapeAge: v }, "tg")} format={pct} />
+          <Knob label="Wobble" value={fx.tapeWobble} reset={0.4} disabled={off} onChange={(v) => set({ tapeWobble: v }, "tw")} format={pct} />
+          <Knob label="Hiss" value={fx.tapeHiss} reset={0.35} disabled={off} onChange={(v) => set({ tapeHiss: v }, "th")} format={pct} />
+        </div>
+        <p className="dw-fxed-note">
+          Age rounds off the loud peaks and takes the top end away above {hzText(tapeToneHz(fx.tapeAge))}. {fx.tapeWobble > 0.005 ? `The pitch drifts by up to ${cents < 10 ? cents.toFixed(1) : Math.round(cents)} cents.` : "The pitch holds still."} The hiss follows the sound, so a silent
+          track stays silent.
+        </p>
+      </>
+    );
+  }
+  if (id === "halfspeed") {
+    const off = !fx.halfOn;
+    const sec = halfWindowSec(fx.halfLen, studio.project.bpm, studio.project.beatsPerBar);
+    return (
+      <>
+        <div className="dw-fxed-split">
+          <Picture id="halfspeed" fx={fx} w={150} h={110} big bpm={studio.project.bpm} beatsPerBar={studio.project.beatsPerBar} />
+          <div className="dw-fxed-knobs">
+            <Knob label="Mix" value={fx.halfMix} size={64} reset={1} disabled={off} onChange={(v) => set({ halfMix: v }, "hm")} format={pct} />
+            <label className="dw-field dw-fx-select">
+              <span>Every</span>
+              <select className="dw-input dw-input-sm" value={fx.halfLen} disabled={off} onChange={(e) => flip({ halfLen: e.target.value as HalfLen })} data-fx-half-len="">
+                {HALF_LENS.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+        <p className="dw-fxed-note">
+          While the song plays, the first half of every {sec < 10 ? sec.toFixed(2) : sec.toFixed(1)} s is heard at half speed, an octave down, and then the next begins on the beat. Stopped, the track sounds as it is.
+        </p>
+      </>
+    );
+  }
+  if (id === "chop") {
+    const off = !fx.chopOn;
+    const pattern = chopPatternOf(fx.chopPattern);
+    return (
+      <>
+        <Picture id="chop" fx={fx} w={320} h={86} big bpm={studio.project.bpm} beatsPerBar={studio.project.beatsPerBar} />
+        <div className="dw-chop-pats" role="radiogroup" aria-label="Rhythm">
+          {CHOP_PATTERNS.map((c) => (
+            <button key={c.id} type="button" role="radio" aria-checked={fx.chopPattern === c.id} className={`dw-chip${fx.chopPattern === c.id ? " is-on" : ""}`} disabled={off} onClick={() => flip({ chopPattern: c.id as ChopPatternId })} data-fx-chop={c.id}>
+              {c.name}
+            </button>
+          ))}
+        </div>
+        <div className="dw-fxed-knobs">
+          <Knob label="Depth" value={fx.chopDepth} reset={1} disabled={off} onChange={(v) => set({ chopDepth: v }, "cd")} format={pct} />
+          <Knob label="Smooth" value={fx.chopSmooth} reset={0.3} disabled={off} onChange={(v) => set({ chopSmooth: v }, "cs")} format={(v) => `${chopSmoothSec(v) * 1000 < 10 ? (chopSmoothSec(v) * 1000).toFixed(1) : Math.round(chopSmoothSec(v) * 1000)} ms`} />
+        </div>
+        <p className="dw-fxed-note">{pattern.what} It keeps time with the song, so it runs while the song plays.</p>
+      </>
+    );
+  }
+  if (id === "phaser") {
+    const off = !fx.phaserOn;
+    return (
+      <>
+        <Picture id="phaser" fx={fx} w={320} h={96} big />
+        <div className="dw-fxed-knobs">
+          <Knob label="Depth" value={fx.phaserAmt} reset={0.5} disabled={off} onChange={(v) => set({ phaserAmt: v }, "pa")} format={pct} />
+          <Knob label="Rate" value={fx.phaserRate} reset={0.35} disabled={off} onChange={(v) => set({ phaserRate: v }, "pr")} format={(v) => `${phaserRateHz(v) < 1 ? phaserRateHz(v).toFixed(2) : phaserRateHz(v).toFixed(1)} Hz`} />
+        </div>
+        <p className="dw-fxed-note">The dips travel up and down through the sound, once every {(1 / phaserRateHz(fx.phaserRate)).toFixed(1)} s. Nothing gets louder than it went in.</p>
+      </>
+    );
+  }
+  if (id === "tremolo") {
+    const off = !fx.tremOn;
+    return (
+      <>
+        <Picture id="tremolo" fx={fx} w={320} h={86} big />
+        <div className="dw-fxed-knobs">
+          <Knob label="Depth" value={fx.tremAmt} reset={0.5} disabled={off} onChange={(v) => set({ tremAmt: v }, "ta")} format={pct} />
+          <Knob label="Rate" value={fx.tremRate} reset={0.45} disabled={off} onChange={(v) => set({ tremRate: v }, "tr")} format={(v) => `${tremRateHz(v).toFixed(1)} Hz`} />
+        </div>
+        <p className="dw-fxed-note">
+          {tremRateHz(fx.tremRate).toFixed(1)} pulses a second, each dipping to {Math.round((1 - tremDip(fx.tremAmt)) * 100)}% of full level.
+        </p>
+      </>
+    );
+  }
+  if (id === "width") {
+    const off = !fx.widthOn;
+    return (
+      <>
+        <div className="dw-fxed-split">
+          <Picture id="width" fx={fx} w={150} h={110} big />
+          <div className="dw-fxed-knobs">
+            <Knob label="Amount" value={fx.widthAmt} size={64} reset={0.5} disabled={off} onChange={(v) => set({ widthAmt: v }, "wi")} format={pct} />
+          </div>
+        </div>
+        <p className="dw-fxed-note">Wide on headphones and speakers; on one speaker the sound is exactly what went in.</p>
       </>
     );
   }

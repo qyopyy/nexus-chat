@@ -6,7 +6,9 @@ import { useApp, toast } from "@/store/app";
 import { useAppearance, setAppearance, resetAppearance } from "@/store/appearance";
 import { setPref, usePrefs } from "@/lib/prefs";
 import { BG_ANIMS, FONT_GROUPS, FONTS, THEME_GROUPS, THEMES, parseDiscordThemeCss, type ThemeColors } from "@/lib/theme";
-import { CHRISTMAS_THEME_ID, DEFAULT_THEME_ID, christmasCountdown, type SnowFx } from "@/lib/winter";
+import { DEFAULT_THEME_ID } from "@/lib/winter";
+import { NEWYEAR_THEME_ID, newYearState } from "@/lib/newYear";
+import { useNewYear } from "@/components/NewYearCountdownPill";
 import SoundSettings from "./SoundSettings";
 import { supabase, errorText } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
@@ -106,6 +108,8 @@ function Switch({ label, hint, checked, onChange }: { label: string; hint?: stri
 
 export default function AppearanceSection() {
   const t = useT();
+  const newYearFx = useNewYear((s) => s.fx);
+  const setNewYearFx = useNewYear((s) => s.setFx);
   const a = useAppearance((s) => s);
   const me = useApp((s) => s.userId);
   const welcomeSplash = usePrefs((s) => s.welcomeSplash !== false);
@@ -228,17 +232,17 @@ export default function AppearanceSection() {
         />
       </div>
 
-      <Label hint="On by default for the season. Pick any theme below — or go back to Default — and your choice sticks.">Winter Christmas 🎄</Label>
+      <Label hint="On through the New Year for anyone who had the festive look. Pick any theme below — or go back to Default — and your choice sticks.">New Year 🎆</Label>
       <div className="mb-8 rounded-xl border border-line bg-side/60 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-sm font-semibold">{christmasCountdown().label}</div>
+          <div className="text-sm font-semibold tabular-nums">{newYearState().label || t("See you next December")}</div>
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={() => setAppearance({ theme: CHRISTMAS_THEME_ID })}
-              className={cn("min-h-10 rounded-lg px-3 py-2 text-sm font-semibold", a.theme === CHRISTMAS_THEME_ID ? "bg-accent text-white" : "bg-hover text-sub hover:text-txt")}
+              onClick={() => setAppearance({ theme: NEWYEAR_THEME_ID })}
+              className={cn("min-h-10 rounded-lg px-3 py-2 text-sm font-semibold", a.theme === NEWYEAR_THEME_ID ? "bg-accent text-white" : "bg-hover text-sub hover:text-txt")}
             >
-              {t("Winter Christmas")}
+              {t("New Year")}
             </button>
             <button
               type="button"
@@ -249,25 +253,12 @@ export default function AppearanceSection() {
             </button>
           </div>
         </div>
-        <div className="mb-1 text-sm font-semibold text-txt">{t("Snow FX")}</div>
-        <div className="mb-2 text-xs text-sub">{t("Falling snow over Nexus. Pauses in hidden tabs and respects Reduce motion.")}</div>
-        <div className="mb-2 flex gap-2">
-          {([
-            { id: "off", label: "Off" },
-            { id: "light", label: "Light" },
-            { id: "heavy", label: "Heavy" },
-          ] as { id: SnowFx; label: string }[]).map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              onClick={() => setAppearance({ snowFx: o.id })}
-              className={cn("min-h-10 flex-1 rounded-lg px-3 py-2 text-sm font-semibold", a.snowFx === o.id ? "bg-accent text-white" : "bg-hover text-sub hover:text-txt")}
-            >
-              {t(o.label)}
-            </button>
-          ))}
-        </div>
-        <Switch label="Christmas lights" hint="Twinkling garland across the top while the Christmas theme is on." checked={a.christmasLights} onChange={(v) => setAppearance({ christmasLights: v })} />
+        <Switch
+          label="Countdown and fireworks"
+          hint="A countdown to midnight on New Year's Eve on every theme, big numbers for the last ten seconds, and fireworks when it strikes. Tap the countdown for fireworks any time. Fireworks respect Reduce motion and Data Saver."
+          checked={newYearFx}
+          onChange={setNewYearFx}
+        />
         <SoundSettings />
       </div>
 

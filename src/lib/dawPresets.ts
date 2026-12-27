@@ -101,7 +101,15 @@ export function rackModules(fx: DawFx): string[] {
   if (fx.compOn) out.push("Compressor");
   if (fx.driveOn) out.push("Drive");
   if (fx.filterOn && (fx.cutoff < d.cutoff - 0.005 || fx.reso > 0.01)) out.push("Filter");
+  if (fx.crushOn) out.push("Lo-fi");
+  if (fx.toyOn) out.push("Toy");
+  if (fx.tapeOn) out.push("Cassette");
+  if (fx.phaserOn) out.push("Phaser");
+  if (fx.tremOn) out.push("Tremolo");
   if (fx.chorusOn) out.push("Chorus");
+  if (fx.widthOn) out.push("Width");
+  if (fx.halfOn) out.push("Half Speed");
+  if (fx.chopOn) out.push("Chop");
   if (fx.delayOn) out.push("Delay");
   if (fx.reverbOn) out.push("Reverb");
   return out;

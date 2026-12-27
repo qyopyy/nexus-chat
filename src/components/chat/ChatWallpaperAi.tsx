@@ -9,7 +9,7 @@ import { toast } from "@/store/app";
 /** Generate a chat background with AI, preview it, then apply or save it. */
 export default function ChatWallpaperAi({ conversationId, onClose }: { conversationId: string; onClose: () => void }) {
   const [prompt, setPrompt] = useState("");
-  const [style, setStyle] = useState<string>("christmas");
+  const [style, setStyle] = useState<string>("newyear");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<File | null>(null);

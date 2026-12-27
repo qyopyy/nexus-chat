@@ -1,0 +1,177 @@
+name: Skypost iOS app (.ipa)
+
+# Standalone Skypost.ipa (bundle hu.qyopy.skypost.B44X8B76QR) — Sideloadly / AltStore.
+# Opens https://nexusproject.cc/skypost/app — Skypost, the three-lane sky
+# runner with Pip the puffin courier (three.js). Root.tsx keeps the
+# NexusSkypost user agent on /skypost/*.
+# Independent of the Nexus / 999 Studio / Gram / Drive / Snap / Link / Browser
+# IPA workflows. Modelled on daw-ipa.yml (2026-12-27, v1.107.0 batch).
+# The shell loads the game from the web, so the app is only useful once
+# /skypost/app is live on main; the game itself updates with every web
+# deploy, with no new IPA. The game asks for no permissions.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Skypost web entry URL (leave empty for production /skypost/app)"
+        required: false
+  push:
+    branches: [main]
+    paths:
+      - "mobile-skypost/**"
+      - ".github/workflows/skypost-ipa.yml"
+      - ".github/scripts/fix-ios-framework-ids.sh"
+  pull_request:
+    paths:
+      - "mobile-skypost/**"
+      - ".github/workflows/skypost-ipa.yml"
+      - ".github/scripts/fix-ios-framework-ids.sh"
+
+permissions:
+  contents: write
+
+jobs:
+  skypost-ipa:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: mobile-skypost
+    env:
+      SKYPOST_URL: ${{ github.event.inputs.url || vars.SKYPOST_URL || 'https://nexusproject.cc/skypost/app' }}
+      NEXUS_URL: ${{ github.event.inputs.url || vars.SKYPOST_URL || 'https://nexusproject.cc/skypost/app' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
+
+      - name: Create iOS project
+        run: |
+          echo "Skypost will open: $SKYPOST_URL"
+          npx cap add ios
+          npx cap sync ios
+          ls ios/App
+
+      - name: Icon and app settings
+        run: |
+          PLIST=ios/App/App/Info.plist
+          pb() { /usr/libexec/PlistBuddy -c "$1" "$PLIST" 2>/dev/null || true; }
+          pb "Set :CFBundleDisplayName Skypost"
+          pb "Add :CFBundleDisplayName string Skypost"
+          pb "Add :ITSAppUsesNonExemptEncryption bool false"
+          # a game: no status bar over the picture, and upright on iPhone (an iPad may turn)
+          pb "Add :UIStatusBarHidden bool true"
+          pb "Set :UIStatusBarHidden true"
+          pb "Add :UIViewControllerBasedStatusBarAppearance bool false"
+          pb "Set :UIViewControllerBasedStatusBarAppearance false"
+          pb "Delete :UISupportedInterfaceOrientations"
+          pb "Add :UISupportedInterfaceOrientations array"
+          pb "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationPortrait"
+          pb "Print :UISupportedInterfaceOrientations"
+          pb "Set :CFBundleShortVersionString 1.${GITHUB_RUN_NUMBER}"
+          pb "Add :CFBundleShortVersionString string 1.${GITHUB_RUN_NUMBER}"
+          pb "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}"
+          pb "Add :CFBundleVersion string ${GITHUB_RUN_NUMBER}"
+
+          test -f resources/icon-1024.png
+          ICONSET=ios/App/App/Assets.xcassets/AppIcon.appiconset
+          mkdir -p "$ICONSET"
+          cp resources/AppIcon.Contents.json "$ICONSET/Contents.json"
+          python3 - <<'PY'
+          import json, subprocess, sys
+          from pathlib import Path
+          src = Path("resources/icon-1024.png")
+          if not src.is_file():
+              sys.exit("missing resources/icon-1024.png")
+          iconset = Path("ios/App/App/Assets.xcassets/AppIcon.appiconset")
+          # Drop Capacitor/default placeholders so only our generated icons remain
+          for old in iconset.glob("*.png"):
+              old.unlink()
+          data = json.loads((iconset / "Contents.json").read_text())
+          for img in data["images"]:
+              w, h = img["size"].split("x")
+              scale = int(img["scale"].replace("x", ""))
+              px = int(round(float(w) * scale))
+              out = iconset / img["filename"]
+              subprocess.check_call(["sips", "-z", str(px), str(px), str(src), "--out", str(out)], stdout=subprocess.DEVNULL)
+              print(out.name, px)
+          missing = [i["filename"] for i in data["images"] if not (iconset / i["filename"]).is_file()]
+          if missing:
+              sys.exit(f"icon generation incomplete: {missing}")
+          print(f"AppIcon set ready ({len(data['images'])} sizes) from {src}")
+          PY
+          # Keep www splash/icon in sync for Cap web assets
+          cp resources/icon-1024.png www/icon-512.png 2>/dev/null || true
+          ls -la ios/App/App/Assets.xcassets/AppIcon.appiconset | head -30
+
+      - name: Build (unsigned)
+        run: |
+          cd ios/App
+          # Do NOT pass PRODUCT_BUNDLE_IDENTIFIER — it stamps every framework with the
+          # same id (Sideloadly DuplicateIdentifier). Capacitor appId sets the App target.
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          # SwiftPM sometimes leaves a half-written xcframework zip and then refuses to replace it.
+          set -o pipefail
+          ok=0
+          for attempt in 1 2 3; do
+            rm -rf "$PWD/build/App.xcarchive"
+            rm -rf "$HOME/Library/Caches/org.swift.swiftpm/artifacts" || true
+            if xcodebuild $TARGET -scheme App -configuration Release \
+              -sdk iphoneos -destination 'generic/platform=iOS' \
+              -archivePath "$PWD/build/App.xcarchive" archive \
+              CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+              MARKETING_VERSION="1.${GITHUB_RUN_NUMBER}" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+              | tail -40; then
+              ok=1
+              break
+            fi
+            echo "xcodebuild attempt ${attempt} failed"
+            sleep $((attempt * 20))
+          done
+          test "$ok" = 1
+          test -d build/App.xcarchive/Products/Applications/App.app
+
+      - name: Package IPA
+        run: |
+          cd ios/App
+          APP=build/App.xcarchive/Products/Applications/App.app
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier hu.qyopy.skypost.B44X8B76QR" "$APP/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string hu.qyopy.skypost.B44X8B76QR" "$APP/Info.plist"
+          # Confirm home-screen icon assets were compiled into the .app
+          if ! find "$APP" -iname '*AppIcon*' | head -5 | grep -q .; then
+            echo "::warning::No AppIcon assets found inside .app — icon may show blank on device"
+            find "$APP" -name '*.png' | head -20 || true
+          else
+            echo "AppIcon present in .app:"
+            find "$APP" -iname '*AppIcon*' | head -10
+          fi
+          bash "$GITHUB_WORKSPACE/.github/scripts/fix-ios-framework-ids.sh" "$APP"
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry ../../Skypost.ipa Payload
+          ls -lh ../../Skypost.ipa
+          unzip -l ../../Skypost.ipa | grep -i 'AppIcon\|Payload/App.app' | head -20
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Skypost-ipa
+          path: mobile-skypost/Skypost.ipa
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="skypost-ios-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" Skypost.ipa --repo "$GITHUB_REPOSITORY" \
+            --title "Skypost iOS build ${GITHUB_RUN_NUMBER}" \
+            --notes "Standalone **Skypost** IPA (bundle \`hu.qyopy.skypost.B44X8B76QR\`).
+
+          Install with Sideloadly / AltStore using your Apple ID.
+          Opens: ${SKYPOST_URL}
+
+          Separate from Nexus / 999 Studio / Gram / Drive / Snap / Link / Browser. The game updates on web deploy. Made with love by Nexus Project Team."

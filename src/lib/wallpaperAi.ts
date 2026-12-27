@@ -3,7 +3,7 @@
 export type WallpaperStyle = { id: string; label: string; emoji: string; prompt: string };
 
 export const WALLPAPER_STYLES: WallpaperStyle[] = [
-  { id: "christmas", label: "Christmas", emoji: "🎄", prompt: "cozy Christmas scene, falling snow, warm fairy lights, pine branches, deep green and red with gold glow" },
+  { id: "newyear", label: "New Year", emoji: "🎆", prompt: "fireworks over a city skyline at midnight, gold and deep blue, soft bokeh lights, festive and elegant" },
   { id: "neon", label: "Neon city", emoji: "🌃", prompt: "neon cyberpunk city at night, purple and cyan glow, rain reflections, cinematic" },
   { id: "nature", label: "Nature", emoji: "🌲", prompt: "serene misty forest at dawn, soft golden light through pine trees, calm and dreamy" },
   { id: "space", label: "Space", emoji: "🌌", prompt: "deep space nebula, violet and blue stars, soft cosmic clouds, ultra detailed" },

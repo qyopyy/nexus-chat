@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { DEFAULT_APPEARANCE } from "./theme.ts";
+import { DEFAULT_APPEARANCE, THEMES, THEME_GROUPS } from "./theme.ts";
+import { NEWYEAR_SEASON, NEWYEAR_THEME_ID } from "./newYear.ts";
 import {
   CHRISTMAS_THEME_ID,
   DEFAULT_THEME_ID,
@@ -14,40 +15,44 @@ import {
   themeChoicePatch,
 } from "./winter.ts";
 
-test("christmas theme is the default for new and existing users", () => {
-  const fresh = resolveAppearance(null);
-  assert.equal(fresh.theme, CHRISTMAS_THEME_ID);
-  assert.equal(fresh.snowFx, "light");
-  assert.equal(fresh.christmasLights, true);
-  assert.equal(fresh.christmasSound, true); // sound on by default now
-  assert.equal(resolveAppearance({ christmasSoundChoice: false }).christmasSound, false); // explicit off wins
+const IN_SEASON = new Date(2026, 11, 28, 12);
+const OUT_OF_SEASON = new Date(2027, 1, 10, 12);
 
-  // Existing user with a stored theme but no explicit choice this season:
-  // Christmas shows, other settings are preserved.
-  const existing = resolveAppearance({ theme: "sakura", font: "nunito", uiScale: 15 });
-  assert.equal(existing.theme, CHRISTMAS_THEME_ID);
-  assert.equal(existing.font, "nunito");
-  assert.equal(existing.uiScale, 15);
+test("the New Year theme is the seasonal default for whoever had the festive look", () => {
+  // a new user, and a user who never picked a theme: New Year through the season, their own theme after it
+  const fresh = resolveAppearance(null, IN_SEASON);
+  assert.equal(fresh.theme, NEWYEAR_THEME_ID);
+  assert.equal(resolveAppearance(null, OUT_OF_SEASON).theme, DEFAULT_APPEARANCE.theme);
+  const stored = { theme: "vinyl" };
+  assert.equal(resolveAppearance(stored, IN_SEASON).theme, NEWYEAR_THEME_ID);
+  assert.equal(resolveAppearance(stored, OUT_OF_SEASON).theme, "vinyl");
+  assert.deepEqual(stored, { theme: "vinyl" }, "the stored theme is never overwritten by the seasonal default");
+  // picked Christmas during the winter season: New Year now, and the default once the season is over (the Christmas theme is gone)
+  const festive = { theme: CHRISTMAS_THEME_ID, themeChoiceSeason: WINTER_SEASON };
+  assert.equal(resolveAppearance(festive, IN_SEASON).theme, NEWYEAR_THEME_ID);
+  assert.equal(resolveAppearance(festive, OUT_OF_SEASON).theme, DEFAULT_THEME_ID);
+  // picked another theme during the winter season: they chose not to have the festive look, and keep it
+  const optedOut = { theme: "vinyl", themeChoiceSeason: WINTER_SEASON };
+  assert.equal(resolveAppearance(optedOut, IN_SEASON).theme, "vinyl");
+  assert.equal(resolveAppearance(optedOut, OUT_OF_SEASON).theme, "vinyl");
+  // the edges of the season
+  assert.equal(resolveAppearance(null, new Date(2026, 11, 25, 23, 59)).theme, DEFAULT_APPEARANCE.theme);
+  assert.equal(resolveAppearance(null, new Date(2026, 11, 26)).theme, NEWYEAR_THEME_ID);
+  assert.equal(resolveAppearance(null, new Date(2027, 0, 2, 23, 59)).theme, NEWYEAR_THEME_ID);
+  assert.equal(resolveAppearance(null, new Date(2027, 0, 3)).theme, DEFAULT_APPEARANCE.theme);
 });
 
-test("explicit settings choice wins forever after", () => {
-  const current = resolveAppearance(null);
-  const back = themeChoicePatch("discord", current);
-  assert.equal(back.themeChoiceSeason, WINTER_SEASON);
-  assert.equal(back.snowFx, "off");
-  assert.equal(back.christmasLights, false);
-  const resolved = resolveAppearance({ ...current, ...back });
-  assert.equal(resolved.theme, "discord");
-  assert.equal(resolved.snowFx, "off");
-
-  const keep = themeChoicePatch(CHRISTMAS_THEME_ID, { ...current, snowFx: "off" });
-  assert.equal(keep.snowFx, "light");
-  assert.equal(resolveAppearance({ ...current, ...keep }).theme, CHRISTMAS_THEME_ID);
-
-  // Any existing theme choice also sticks.
-  const sakura = themeChoicePatch("sakura", current);
-  assert.equal(resolveAppearance({ ...current, ...sakura }).theme, "sakura");
-  assert.equal(DEFAULT_APPEARANCE.theme, "discord"); // plain default unchanged
+test("an explicit choice in the new season wins from then on", () => {
+  const current = resolveAppearance(null, IN_SEASON);
+  const leave = themeChoicePatch("vinyl", current);
+  assert.equal(leave.themeChoiceSeason, NEWYEAR_SEASON);
+  assert.equal(resolveAppearance({ ...current, ...leave }, IN_SEASON).theme, "vinyl");
+  // New Year picked on purpose stays after the season: it is a theme like any other
+  const stay = themeChoicePatch(NEWYEAR_THEME_ID, current);
+  assert.equal(resolveAppearance({ ...current, ...stay }, OUT_OF_SEASON).theme, NEWYEAR_THEME_ID);
+  // the retired Christmas id, from an old device or an old link, becomes New Year
+  assert.equal(themeChoicePatch(CHRISTMAS_THEME_ID, current).theme, NEWYEAR_THEME_ID);
+  assert.equal(resolveAppearance({ theme: CHRISTMAS_THEME_ID, themeChoiceSeason: NEWYEAR_SEASON }, OUT_OF_SEASON).theme, NEWYEAR_THEME_ID);
 });
 
 test("snow flake counts scale and cap", () => {
@@ -89,28 +94,34 @@ test("latest game_scores migration covers the 9 winter games and all registry id
   assert.match(sql, /not valid/);
 });
 
-test("snow + lights ON by default, explicit OFF sticks (theme-settings bug)", () => {
-  const fresh = resolveAppearance(null);
-  assert.equal(fresh.theme, CHRISTMAS_THEME_ID);
-  assert.equal(fresh.snowFx, "light");
-  assert.equal(fresh.christmasLights, true);
-  // Explicit OFF before ever picking a theme must survive resolve/reload.
-  const off = resolveAppearance({ snowFx: "off", snowFxChoice: "off", christmasLights: false, christmasLightsChoice: false });
-  assert.equal(off.snowFx, "off");
-  assert.equal(off.christmasLights, false);
-  assert.equal(off.theme, CHRISTMAS_THEME_ID);
-  // Explicit heavy/on also sticks.
-  const heavy = resolveAppearance({ snowFxChoice: "heavy", christmasLightsChoice: true });
-  assert.equal(heavy.snowFx, "heavy");
-  assert.equal(heavy.christmasLights, true);
+test("Christmas is packed away: snow, lights and the sleigh bells are off whatever was stored", () => {
+  const loud = { snowFx: "heavy" as const, snowFxChoice: "heavy" as const, christmasLights: true, christmasLightsChoice: true, christmasSound: true, christmasSoundChoice: true };
+  for (const now of [IN_SEASON, OUT_OF_SEASON]) {
+    const a = resolveAppearance(loud, now);
+    assert.equal(a.snowFx, "off");
+    assert.equal(a.christmasLights, false);
+    assert.equal(a.christmasSound, false);
+  }
+  assert.equal((THEMES as Record<string, unknown>)[CHRISTMAS_THEME_ID], undefined, "the Christmas theme is gone");
+  assert.ok(THEMES[NEWYEAR_THEME_ID], "the New Year theme took its place");
+  assert.deepEqual(THEME_GROUPS.find((g) => g.id === "seasonal")?.themes, [NEWYEAR_THEME_ID]);
+  // the script that paints before React runs follows the same rule
+  const boot = readFileSync(new URL("../components/ThemeBoot.tsx", import.meta.url), "utf8");
+  assert.match(boot, /NEWYEAR_SEASON/);
+  assert.match(boot, /m===11&&d>=26\)\|\|\(m===0&&d<=2/);
+  assert.match(boot, /a\.snowFx="off";a\.christmasLights=false;a\.christmasSound=false;/);
+  // and nothing mounts the Christmas overlay any more
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(layout, /ChristmasFx/);
+  assert.match(layout, /<NewYearFx \/>/);
 });
 
 test("theme choice patch stamps snow/lights choices", () => {
-  const current = resolveAppearance(null);
+  const current = resolveAppearance(null, IN_SEASON);
   const leave = themeChoicePatch(DEFAULT_THEME_ID, current);
   assert.equal(leave.snowFxChoice, "off");
   assert.equal(leave.christmasLightsChoice, false);
-  const back = resolveAppearance({ ...current, ...leave });
+  const back = resolveAppearance({ ...current, ...leave }, IN_SEASON);
   assert.equal(back.theme, DEFAULT_THEME_ID);
   assert.equal(back.snowFx, "off");
   const join = themeChoicePatch(CHRISTMAS_THEME_ID, back);

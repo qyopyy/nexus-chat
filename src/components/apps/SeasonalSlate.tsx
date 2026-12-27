@@ -63,7 +63,7 @@ function drawCard(canvas: HTMLCanvasElement, card: ThankYouCard) {
   ctx.fillText(footer, W / 2, H - 110);
   ctx.fillStyle = "rgba(255,255,255,0.55)";
   ctx.font = "28px system-ui, sans-serif";
-  ctx.fillText("Made with Nexus 🎄", W / 2, H - 64);
+  ctx.fillText("Made with Nexus", W / 2, H - 64);
 }
 
 export function ThankYouCards({ onBack, mobile }: P) {

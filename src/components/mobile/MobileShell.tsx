@@ -15,7 +15,7 @@ import MobileSpaces from "./MobileSpaces";
 import MobileMe from "./MobileMe";
 import MobileCallBar from "./MobileCallBar";
 import SiteNoticeBanner from "@/components/staff/SiteNoticeBanner";
-import ChristmasCountdownPill from "@/components/ChristmasCountdownPill";
+import NewYearCountdownPill from "@/components/NewYearCountdownPill";
 import ChannelLockGate from "@/components/space/ChannelLockGate";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { lazyHub } from "@/components/ui/lazyHub";
@@ -55,9 +55,9 @@ export default function MobileShell() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-rail">
       <SiteNoticeBanner />
-      {/* Christmas countdown sits IN the flow on mobile (1.49.0) — the
-          floating pill used to hover over the page headers. */}
-      <ChristmasCountdownPill variant="inline" />
+      {/* The seasonal countdown sits IN the flow on mobile (1.49.0; the New
+          Year one since 1.107.0) — a floating pill hovered over the page headers. */}
+      <NewYearCountdownPill variant="inline" />
       <div className="relative min-h-0 flex-1">
         {/* tab content stays mounted so scroll position survives opening a chat */}
         <div className={cn("absolute inset-0 transition-transform duration-300", inChat && !dx && "-translate-x-[22%]")} style={dx ? { transform: `translateX(${-22 + (dx / window.innerWidth) * 22}%)` } : undefined} aria-hidden={inChat}>

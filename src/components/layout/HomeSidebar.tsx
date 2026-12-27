@@ -27,7 +27,6 @@ import { emptySearchCopy, listPreviewAuthor } from "@/lib/hundred";
 import { CatchUpCard } from "@/components/round/DeskCards";
 import { ChecklistCard, FollowingCard, SpotlightCard, WelcomeServerCard } from "./HomeCards";
 import EmptyState from "@/components/ui/EmptyState";
-import LobbyGiftCard from "./LobbyGiftCard";
 import DraftVaultCard from "@/components/chat/DraftVaultCard";
 import NightlyChatTools from "@/components/chat/NightlyChatTools";
 import GlobalSearch from "@/components/chat/GlobalSearch";
@@ -537,7 +536,6 @@ export default function HomeSidebar() {
         </div>
 
         <div className="car-extra">
-          <LobbyGiftCard />
           <ChecklistCard />
           <WelcomeServerCard />
           <SpotlightCard />

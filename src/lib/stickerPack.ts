@@ -1,5 +1,5 @@
 /**
- * Winter Sticker Pack Maker (slate 2026-12-23) — turn photos/drawings
+ * Sticker Pack Maker (slate 2026-12-23; "Winter Sticker Pack Maker" until 1.107.0) — turn photos/drawings
  * into winter-framed stickers: each sticker exports as a PNG with a
  * thick white border (die-cut look) and optional caption text, plus a
  * pack manifest. Stickers can also be shared as a Nexus creation token
@@ -31,7 +31,7 @@ export const STICKER_FRAMES: { id: StickerFrame; name: string; ring: string; acc
   { id: "snow", name: "Snow drift", ring: "#ffffff", accent: "#7cc4ff" },
   { id: "frost", name: "Frost", ring: "#dff3ff", accent: "#3d7ea6" },
   { id: "pine", name: "Pine", ring: "#e9f5ec", accent: "#1e5c3f" },
-  { id: "candy", name: "Candy cane", ring: "#fff0f0", accent: "#d23b3b" },
+  { id: "candy", name: "Red stripe", ring: "#fff0f0", accent: "#d23b3b" },
 ];
 
 export function frameById(id: StickerFrame) {
@@ -45,7 +45,7 @@ export function stickerId(): string {
 }
 
 export function emptyPack(): StickerPack {
-  return { id: stickerId(), name: "My Winter Stickers", stickers: [], updatedAt: Date.now() };
+  return { id: stickerId(), name: "My Stickers", stickers: [], updatedAt: Date.now() };
 }
 
 /**

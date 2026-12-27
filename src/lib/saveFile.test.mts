@@ -47,15 +47,17 @@ test("save result messages explain the iOS second tap", () => {
 });
 
 test("wallpaper prompt: style, custom, readability guardrails", () => {
-  assert.ok(WALLPAPER_STYLES.some((s) => s.id === "christmas"));
-  const styled = buildWallpaperPrompt("", "christmas");
-  assert.match(styled, /Christmas/);
+  assert.ok(WALLPAPER_STYLES.some((s) => s.id === "newyear"));
+  assert.ok(!WALLPAPER_STYLES.some((s) => s.id === "christmas"), "the Christmas style went with the Christmas update");
+  const styled = buildWallpaperPrompt("", "newyear");
+  assert.match(styled, /fireworks/);
   assert.match(styled, /no text/);
   assert.match(styled, /readable/);
   const custom = buildWallpaperPrompt("snowy cabin", "neon");
   assert.match(custom, /snowy cabin/);
   assert.match(custom, /neon/);
-  assert.equal(validWallpaperRequest("", "christmas"), true);
+  assert.equal(validWallpaperRequest("", "newyear"), true);
+  assert.equal(validWallpaperRequest("", "christmas"), false);
   assert.equal(validWallpaperRequest("a beach", null), true);
   assert.equal(validWallpaperRequest("", "nope"), false);
   assert.equal(validWallpaperRequest(null, null), false);
