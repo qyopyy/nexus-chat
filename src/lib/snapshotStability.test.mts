@@ -136,6 +136,12 @@ function collectCallSites(): Record<string, string[]> {
  * update this list.
  */
 const ALLOWLIST: Record<string, string[]> = {
+  // 1.106.0: pendingSendsSnapshot returns the module queue array, whose
+  // identity changes only when the queue mutates (send/undo/flush assign
+  // a fresh array); the server snapshot is a module constant.
+  "src/components/chat/Composer.tsx": [
+    "useSyncExternalStore(subscribePendingSends, pendingSendsSnapshot, pendingSendsServerSnapshot)",
+  ],
   "src/components/chat/ChatHeader.tsx": [
     "useSyncExternalStore(subscribeChatPrivacy, () => isSeenHidden(conversationId), () => false)",
     "useSyncExternalStore(subscribeFollows, () => isFollowing(conversationId), () => false)",
@@ -170,7 +176,7 @@ const ALLOWLIST: Record<string, string[]> = {
 test("every useSyncExternalStore call site matches the reviewed allowlist", () => {
   const found = collectCallSites();
   const total = Object.values(found).reduce((n, calls) => n + calls.length, 0);
-  assert.equal(total, 13, `expected 13 reviewed call sites, found ${total} — re-review and update the allowlist`);
+  assert.equal(total, 14, `expected 14 reviewed call sites, found ${total} — re-review and update the allowlist`);
   assert.deepEqual(
     found,
     ALLOWLIST,

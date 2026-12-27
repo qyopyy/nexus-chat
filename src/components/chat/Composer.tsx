@@ -1,7 +1,9 @@
 "use client";
 
 import { usePrefs } from "@/lib/prefs";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { pendingSendsServerSnapshot, pendingSendsSnapshot, queuePendingSend, readUndoDelay, subscribePendingSends, undoPendingSend } from "@/lib/pendingSends";
+import { sanitizeUndoDelay, secondsLeft } from "@/lib/undoSend";
 import dynamic from "next/dynamic";
 import { Bold, Camera, Code, FileText, Italic, Link2, Mic, Paperclip, Pencil, Reply, SendHorizontal, Smile, Sparkles, SquareCode, Strikethrough, TextQuote, Timer, Type, Underline, Wand2, X } from "lucide-react";
 import { useApp, conversationTitle, toast } from "@/store/app";
@@ -49,6 +51,46 @@ const GifPicker = dynamic(() => import("./Gif").then((m) => m.GifPicker), { ssr:
 const ChatDesk = dynamic(() => import("./ChatDesk"), { ssr: false });
 const PolishSheet = dynamic(() => import("./PolishSheet"), { ssr: false });
 const PresetImageEdit = dynamic(() => import("../snap/PresetImageEdit"), { ssr: false });
+
+/**
+ * Undo-send pills (1.106.0): one per held message in this chat, with
+ * the countdown and the Undo button that hands the text back to the
+ * composer. Attachments, effects and commands are never held — they
+ * send immediately, and Settings → Chat says exactly that.
+ */
+function PendingSendPills({ conversationId, onRestore }: { conversationId: string; onRestore: (text: string) => void }) {
+  const pending = useSyncExternalStore(subscribePendingSends, pendingSendsSnapshot, pendingSendsServerSnapshot);
+  const [, setTick] = useState(0);
+  const mine = pending.filter((p) => p.conversationId === conversationId);
+  useEffect(() => {
+    if (!mine.length) return;
+    const t = setInterval(() => setTick((n) => n + 1), 250);
+    return () => clearInterval(t);
+  }, [mine.length]);
+  if (!mine.length) return null;
+  return (
+    <div className="mb-2 space-y-1.5">
+      {mine.map((p) => (
+        <div key={p.id} className="flex items-center gap-2 rounded-xl bg-accent/15 px-3 py-2 text-[13px] ring-1 ring-accent/25">
+          <Timer className="size-4 shrink-0 text-accent" />
+          <span className="min-w-0 flex-1 truncate">
+            Sending in {secondsLeft(p)}s — <span className="text-sub">{p.text}</span>
+          </span>
+          <button
+            type="button"
+            className="shrink-0 rounded-full bg-accent px-3 py-1 text-[12px] font-bold text-white transition hover:brightness-110"
+            onClick={() => {
+              const taken = undoPendingSend(p.id);
+              if (taken) onRestore(taken.text);
+            }}
+          >
+            Undo
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function Composer({
   conversationId,
@@ -327,24 +369,32 @@ export default function Composer({
     const isCmd = !file && /^\/[a-z][\w-]{0,30}\b/i.test(t);
     // `:name:` typed by hand → your custom emoji (personal first, then this server's / any server you're in)
     const outText = isCmd ? text : withCustomEmojis(text);
-    void sendMessage(conversationId, outText, file, withEffect, mode).then(() => {
-      if (!slowExempt) saveSlowmodeLast(conversationId, Date.now());
-      if (isCmd) {
-        // Music Bot: /play <YouTube|SoundCloud link> in a server channel is
-        // resolved + queued by the bot-queue route, then announced by the bot.
-        // Every other command (and /play without a link) goes to the bots
-        // edge function as before.
-        const music = parseMusicCommand(t);
-        const musicSpace = music?.name === "play" ? spaceIdForConversation(conversationId) : null;
-        if (music?.name === "play" && musicSpace) {
-          void queueMusicLink(musicSpace, music.url)
-            .then(({ track }) => runBotCommand(conversationId, "", "music-say", { track_id: track.id }))
-            .catch((e) => toast(e instanceof Error ? e.message : "Music Bot couldn't queue that link.", "error"));
-        } else {
-          void runBotCommand(conversationId, t);
+    const doSend = () => {
+      void sendMessage(conversationId, outText, file, withEffect, mode).then(() => {
+        if (!slowExempt) saveSlowmodeLast(conversationId, Date.now());
+        if (isCmd) {
+          // Music Bot: /play <YouTube|SoundCloud link> in a server channel is
+          // resolved + queued by the bot-queue route, then announced by the bot.
+          // Every other command (and /play without a link) goes to the bots
+          // edge function as before.
+          const music = parseMusicCommand(t);
+          const musicSpace = music?.name === "play" ? spaceIdForConversation(conversationId) : null;
+          if (music?.name === "play" && musicSpace) {
+            void queueMusicLink(musicSpace, music.url)
+              .then(({ track }) => runBotCommand(conversationId, "", "music-say", { track_id: track.id }))
+              .catch((e) => toast(e instanceof Error ? e.message : "Music Bot couldn't queue that link.", "error"));
+          } else {
+            void runBotCommand(conversationId, t);
+          }
         }
-      }
-    });
+      });
+    };
+    // Undo send (1.106.0): a plain text message (no attachment, effect,
+    // mode or command, not an edit) waits out the undo window in the
+    // module queue first. Everything else sends immediately, as before.
+    const undoDelay = sanitizeUndoDelay(readUndoDelay());
+    const held = !file && !withEffect && !mode && !isCmd && !editingId ? queuePendingSend(conversationId, outText, undoDelay, doSend) : null;
+    if (!held) doSend();
     setText("");
     try {
       localStorage.removeItem(`nexus.draft.${conversationId}`);
@@ -437,6 +487,13 @@ export default function Composer({
   return (
     <div className="composer shrink-0 border-t border-white/[.04] bg-wall/95 px-2 pt-1.5 pb-safe-2 backdrop-blur-md sm:px-6 sm:pb-3">
       <div className="mx-auto max-w-4xl">
+        <PendingSendPills
+          conversationId={conversationId}
+          onRestore={(txt) => {
+            setText(txt);
+            area.current?.focus();
+          }}
+        />
         {car && !editingId && (
           <div className="mb-2 flex flex-wrap gap-2">
             {["OK", "On my way", "Parked", "Call me"].map((phrase) => (

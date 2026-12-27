@@ -54,6 +54,7 @@ import { AudioEditor, PianoRoll, StepSequencer } from "./DawEditors";
 import { AutoPitchPanel } from "./DawAutoPitch";
 import { useStudioOpen } from "./DawGalaxy";
 import { FxPanel, LoopsPanel, LyricsPanel, MixerPanel } from "./DawPanels";
+import ChopPanel from "./DawChop";
 import { AddTrackDialog, ExportDialog, ShortcutsDialog, SongDialog, StudioMenu } from "./DawDialogs";
 import { Presence, ShareDialog } from "./DawShare";
 
@@ -123,6 +124,7 @@ const TABS: { id: PanelTab; label: string }[] = [
   { id: "fx", label: "Effects" },
   { id: "mixer", label: "Mixer" },
   { id: "loops", label: "Loops" },
+  { id: "chop", label: "Chop" },
   { id: "lyrics", label: "Lyrics" },
 ];
 
@@ -1353,6 +1355,8 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
               <MixerPanel studio={studio} />
             ) : shownTab === "loops" ? (
               <LoopsPanel studio={studio} />
+            ) : shownTab === "chop" ? (
+              <ChopPanel studio={studio} />
             ) : shownTab === "lyrics" ? (
               <LyricsPanel studio={studio} />
             ) : !selTrack ? (

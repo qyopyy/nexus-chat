@@ -158,6 +158,7 @@ export function KeysPanel({ studio, track }: { studio: Studio; track: DawTrack }
             <Knob label="Attack" value={knobs.attack} max={0.4} reset={0} onChange={(v) => setKnob({ attack: v })} format={(v) => `${Math.round(v * 1000)} ms`} />
             <Knob label="Release" value={knobs.release} min={0.05} max={2} reset={0.3} onChange={(v) => setKnob({ release: v })} format={(v) => `${v.toFixed(2)} s`} />
             <Knob label="Detune" value={knobs.detune} min={-50} max={50} reset={0} bipolar onChange={(v) => setKnob({ detune: Math.round(v) })} format={(v) => `${Math.round(v)} ct`} />
+            <Knob label="Glide" value={knobs.glide} reset={0} onChange={(v) => setKnob({ glide: v })} format={(v) => (v <= 0.01 ? "Off" : `${Math.round(v * 400)} ms`)} />
           </div>
           <div className="dw-keys-tools">
             <div className="dw-field dw-field-inline">

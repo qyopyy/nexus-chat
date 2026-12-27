@@ -325,6 +325,7 @@ export function merge3(base: DawProject, mine: DawProject, theirs: DawProject, o
     countIn: own ? mine.countIn : pick(base.countIn, mine.countIn, theirs.countIn),
     master: mergeKeys(base.master, mine.master, theirs.master),
     lyrics: mergeText(base.lyrics, mine.lyrics, theirs.lyrics),
+    sections: mine.sections ?? [],
     tracks: reuse(outTracks, mine.tracks, theirs.tracks),
     createdAt: Math.min(mine.createdAt, theirs.createdAt) || mine.createdAt,
     updatedAt: Math.max(mine.updatedAt, theirs.updatedAt),

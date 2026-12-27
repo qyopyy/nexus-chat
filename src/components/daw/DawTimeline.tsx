@@ -13,6 +13,7 @@ import {
   type AutoParam,
   type DawProject,
   type DawRegion,
+  type DawSection,
   type DawTrack,
   type GridId,
   type MidiRegion,
@@ -44,6 +45,7 @@ import {
   waveformPeaks,
 } from "@/lib/daw";
 import type { DawEngine } from "@/lib/dawEngine";
+import { nextSection, sectionStepRange } from "@/lib/dawSections";
 import { rackModules } from "@/lib/dawPresets";
 import { type Studio, autoLabel, meterFill, useFrame } from "./dawUi";
 
@@ -91,6 +93,7 @@ export default function DawTimeline({ studio }: { studio: Studio }) {
   const endDrag = useRef<(() => void) | null>(null);
   const justDragged = useRef(0);
   const [headW, setHeadW] = useState(208);
+  const [selSectionId, setSelSectionId] = useState<string | null>(null);
   const [menuTrackId, setMenuTrackId] = useState<string | null>(null);
   const [dropOver, setDropOver] = useState(false);
 
@@ -490,6 +493,115 @@ export default function DawTimeline({ studio }: { studio: Studio }) {
               <span className="dw-ruler-pos" ref={rulerPosRef} />
             </div>
           </div>
+
+          <div className="dw-sec-row">
+            <div className="dw-sec-corner">
+              <span className="dw-sec-title">Sections</span>
+              <button
+                type="button"
+                className="dw-ibtn dw-ibtn-sm"
+                aria-label="Add a song section"
+                title="Add a section (Intro, Verse, Hook…) after the last one"
+                onClick={() => {
+                  const s = nextSection(project.sections, project.lengthBars);
+                  if (!s) return studio.notify("No room for another section — make the song longer first", "error");
+                  studio.update((p) => ({ ...p, sections: [...p.sections, s] }));
+                  setSelSectionId(s.id);
+                }}
+              >
+                <Plus size={14} />
+              </button>
+            </div>
+            <div className="dw-sec-lane" style={{ width: total * px }}>
+              {project.sections.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`dw-sec${selSectionId === s.id ? " is-sel" : ""}`}
+                  style={{ left: s.startBar * barPx, width: Math.max(24, (s.endBar - s.startBar) * barPx), background: s.color }}
+                  onClick={() => setSelSectionId(selSectionId === s.id ? null : s.id)}
+                  title={`${s.name}: bars ${s.startBar + 1}–${s.endBar}. Tap to edit, or loop it from the editor below.`}
+                >
+                  {s.name}
+                </button>
+              ))}
+            </div>
+          </div>
+          {(() => {
+            const s = project.sections.find((x) => x.id === selSectionId);
+            if (!s) return null;
+            const patch = (fn: (sec: DawSection) => DawSection) =>
+              studio.update((p) => ({ ...p, sections: p.sections.map((x) => (x.id === s.id ? fn(x) : x)) }), `sec-${s.id}`);
+            return (
+              <div className="dw-sec-editrow">
+                <div className="dw-sec-edit" style={{ left: headW }}>
+                  <input
+                    className="dw-input dw-sec-name"
+                    value={s.name}
+                    maxLength={24}
+                    aria-label="Section name"
+                    onChange={(e) => patch((sec) => ({ ...sec, name: e.target.value }))}
+                  />
+                  <label className="dw-sec-bar">
+                    From bar
+                    <input
+                      type="number"
+                      min={1}
+                      max={project.lengthBars}
+                      value={s.startBar + 1}
+                      aria-label="Section start bar"
+                      onChange={(e) => {
+                        const v = Math.min(Math.max(1, Math.round(Number(e.target.value) || 1)), s.endBar);
+                        patch((sec) => ({ ...sec, startBar: v - 1 }));
+                      }}
+                    />
+                  </label>
+                  <label className="dw-sec-bar">
+                    To bar
+                    <input
+                      type="number"
+                      min={1}
+                      max={project.lengthBars}
+                      value={s.endBar}
+                      aria-label="Section end bar"
+                      onChange={(e) => {
+                        const v = Math.min(Math.max(s.startBar + 1, Math.round(Number(e.target.value) || s.endBar)), project.lengthBars);
+                        patch((sec) => ({ ...sec, endBar: v }));
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="dw-ibtn dw-ibtn-sm"
+                    title="Loop this section"
+                    onClick={() => {
+                      const r = sectionStepRange(s, spb);
+                      studio.update((p) => ({ ...p, loop: { on: true, start: r.from, end: r.to } }));
+                      studio.seek(r.from);
+                      studio.notify(`Looping ${s.name} (bars ${s.startBar + 1}–${s.endBar})`);
+                    }}
+                  >
+                    <Repeat size={14} /> Loop section
+                  </button>
+                  <button
+                    type="button"
+                    className="dw-ibtn dw-ibtn-sm"
+                    aria-label={`Delete section ${s.name}`}
+                    title="Delete section"
+                    onClick={() => {
+                      studio.update((p) => ({ ...p, sections: p.sections.filter((x) => x.id !== s.id) }));
+                      setSelSectionId(null);
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                  <button type="button" className="dw-ibtn dw-ibtn-sm" aria-label="Close section editor" onClick={() => setSelSectionId(null)}>
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
 
           {project.tracks.map((t) => {
             const selected = selTrack?.id === t.id;

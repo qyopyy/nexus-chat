@@ -49,6 +49,7 @@ import {
   gateThresholdDb,
   drumForPitch,
   encodeWav,
+  glideSeconds,
   isAutomated,
   lowCutHz,
   midiToFreq,
@@ -1177,6 +1178,7 @@ function startVoice(
   when: number,
   velocity: number,
   holdSec: number | null,
+  glide?: { fromFreq: number; sec: number },
 ): Voice {
   const freq = midiToFreq(midi);
   const vel = clamp(velocity, 0.05, 1);
@@ -1253,7 +1255,13 @@ function startVoice(
     o.type = def.wave;
     const f = freq * (def.ratio ?? 1);
     o.detune.value = (def.detune ?? 0) + knobs.detune;
-    if (patch.pitchEnv) {
+    if (glide && glide.sec > 0.005 && glide.fromFreq > 0) {
+      // 808-style slide: start on the previous note's pitch and ramp to
+      // this one. The patch's own pitch drop is skipped — the slide IS
+      // the pitch movement for this note.
+      o.frequency.setValueAtTime(glide.fromFreq * (def.ratio ?? 1), when);
+      o.frequency.exponentialRampToValueAtTime(f, when + glide.sec);
+    } else if (patch.pitchEnv) {
       o.frequency.setValueAtTime(f * Math.pow(2, patch.pitchEnv.semis / 12), when);
       o.frequency.exponentialRampToValueAtTime(f, when + patch.pitchEnv.time);
     } else {
@@ -1479,6 +1487,8 @@ export class DawEngine {
   private timer: number | null = null;
   private anchors: { time: number; step: number }[] = [];
   private schedStep = 0;
+  /** Last scheduled note per keys track, for 808 glide (pitch + end step). */
+  private glidePrev = new Map<string, { pitch: number; end: number }>();
   private prerollUntil = 0;
   private activeSources = new Set<ActiveSource>();
   private voices = new Set<Voice>();
@@ -1675,6 +1685,7 @@ export class DawEngine {
     }
     this.prerollUntil = startTime;
     this.anchors = [{ time: startTime, step: from }];
+    this.glidePrev.clear();
     this.schedStep = from;
     this.restStep = from;
     this.playing = true;
@@ -1707,6 +1718,7 @@ export class DawEngine {
       if (wrap && loop) {
         const tWrap = this.timeOfStep(loop.end);
         this.anchors.push({ time: tWrap, step: loop.start });
+        this.glidePrev.clear();
         this.schedStep = loop.start;
         this.pinAutomation(loop.start, tWrap);
         this.stopSources(tWrap);
@@ -1737,7 +1749,13 @@ export class DawEngine {
         const drum = drumForPitch(ev.pitch);
         if (drum) playDrum(ctx, chain, this.kits.get(getKit(track.instrument).id), drum, when, ev.velocity);
       } else {
-        this.trackVoice(startVoice(ctx, chain.input, getPatch(track.instrument), track.knobs, ev.pitch, when, ev.velocity, ev.length * sd));
+        const gSec = glideSeconds(track.knobs.glide);
+        const prev = this.glidePrev.get(ev.trackId);
+        // Glide only from a note that touches this one — a slide across
+        // a long silence would sound like a siren, not an 808.
+        const glide = gSec > 0.005 && prev && ev.step - prev.end <= 1 ? { fromFreq: midiToFreq(prev.pitch), sec: gSec } : undefined;
+        this.trackVoice(startVoice(ctx, chain.input, getPatch(track.instrument), track.knobs, ev.pitch, when, ev.velocity, ev.length * sd, glide));
+        this.glidePrev.set(ev.trackId, { pitch: ev.pitch, end: ev.step + ev.length });
       }
     }
     for (const ev of audio) this.fireAudio(ev, t0 + (ev.step - from) * sd);
@@ -2400,6 +2418,16 @@ export class DawEngine {
     const sd = stepDurSec(p.bpm);
     const timeOf = (step: number) => lead + (step - from) * sd;
     const { notes, audio } = collectEvents(p, from, to);
+    // Previous note per track (chronological), for 808 glide in the render.
+    const prevOf = new Map<(typeof notes)[number], { pitch: number; end: number }>();
+    {
+      const last = new Map<string, { pitch: number; end: number }>();
+      for (const ev of [...notes].sort((a, b) => a.step - b.step)) {
+        const prev = last.get(ev.trackId);
+        if (prev) prevOf.set(ev, prev);
+        last.set(ev.trackId, { pitch: ev.pitch, end: ev.step + ev.length });
+      }
+    }
     for (const ev of notes) {
       const chain = chains.get(ev.trackId);
       const track = p.tracks.find((t) => t.id === ev.trackId);
@@ -2408,7 +2436,10 @@ export class DawEngine {
         const drum = drumForPitch(ev.pitch);
         if (drum) playDrum(off, chain, kits.get(getKit(track.instrument).id), drum, timeOf(ev.step), ev.velocity);
       } else {
-        startVoice(off, chain.input, getPatch(track.instrument), track.knobs, ev.pitch, timeOf(ev.step), ev.velocity, ev.length * sd);
+        const gSec = glideSeconds(track.knobs.glide);
+        const prev = prevOf.get(ev);
+        const glide = gSec > 0.005 && prev && ev.step - prev.end <= 1 ? { fromFreq: midiToFreq(prev.pitch), sec: gSec } : undefined;
+        startVoice(off, chain.input, getPatch(track.instrument), track.knobs, ev.pitch, timeOf(ev.step), ev.velocity, ev.length * sd, glide);
       }
     }
     for (const track of p.tracks) {

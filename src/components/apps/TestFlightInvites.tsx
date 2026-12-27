@@ -1,12 +1,41 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Copy, ExternalLink, Mail, Pencil, Plane, RefreshCw, Share2, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Copy, ExternalLink, Mail, Pencil, Plane, QrCode, RefreshCw, Share2, Trash2 } from "lucide-react";
+import QRCode from "qrcode";
 import { supabase } from "@/lib/supabase";
 import { useApp, toast } from "@/store/app";
 import { roleRank } from "@/lib/theme";
-import { TF_APPS, betaUrl, normalizeTf, shareInvite, type TfApp, type TfLink } from "@/lib/testflight";
+import { TF_APPS, betaUrl, inviteBioText, normalizeTf, shareInvite, type TfApp, type TfLink } from "@/lib/testflight";
 import { cn } from "@/lib/utils";
+
+/** QR + copy-ready bio text for one invite link (1.106.0). The QR
+ *  encodes the real TestFlight URL, so a scan lands in TestFlight. */
+function InviteQr({ name, url }: { name: string; url: string }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    void QRCode.toCanvas(canvas, url, { width: 168, margin: 2, color: { dark: "#0b0f1a", light: "#ffffff" }, errorCorrectionLevel: "M" }).catch(() => undefined);
+  }, [url]);
+  const bio = inviteBioText(name, url);
+  return (
+    <div className="mt-2.5 flex flex-wrap items-start gap-3 rounded-xl bg-black/25 p-3">
+      <canvas ref={canvasRef} width={168} height={168} className="rounded-lg bg-white" role="img" aria-label={`QR code for the ${name} TestFlight invite`} />
+      <div className="min-w-52 flex-1">
+        <div className="mb-1 text-xs font-bold text-white/80">Put it in your bio</div>
+        <p className="mb-2 whitespace-pre-line rounded-lg bg-white/[.06] p-2 text-[11px] leading-relaxed text-white/75">{bio}</p>
+        <button
+          onClick={() => void navigator.clipboard.writeText(bio).then(() => toast("Bio text copied", "success")).catch(() => toast("Couldn't copy", "error"))}
+          className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-black hover:bg-white/90"
+        >
+          <Copy className="size-3.5" /> Copy bio text
+        </button>
+        <p className="mt-2 text-[11px] text-white/45">Point a phone camera at the code to open the invite.</p>
+      </div>
+    </div>
+  );
+}
 
 /** Apps tab card: share TestFlight invites with new testers. Admins paste the public links here. */
 export default function TestFlightInvites() {
@@ -16,6 +45,7 @@ export default function TestFlightInvites() {
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<TfApp | null>(null);
   const [draft, setDraft] = useState("");
+  const [qrApp, setQrApp] = useState<TfApp | null>(null);
 
   const load = useCallback(async () => {
     const { data } = await supabase.from("testflight_links").select("app,url,note,opens,updated_at");
@@ -92,6 +122,14 @@ export default function TestFlightInvites() {
                 </div>
                 {l && (
                   <>
+                    <button
+                      onClick={() => setQrApp(qrApp === a.id ? null : a.id)}
+                      className={cn("grid size-8 place-items-center rounded-full hover:bg-white/20", qrApp === a.id ? "bg-white/25" : "bg-white/10")}
+                      aria-label={`Show QR code for the ${a.name} invite`}
+                      aria-expanded={qrApp === a.id}
+                    >
+                      <QrCode className="size-4" />
+                    </button>
                     <button onClick={() => void copy(betaUrl(a.id))} className="grid size-8 place-items-center rounded-full bg-white/10 hover:bg-white/20" aria-label={`Copy ${a.name} invite`}>
                       <Copy className="size-4" />
                     </button>
@@ -116,6 +154,7 @@ export default function TestFlightInvites() {
                   </button>
                 )}
               </div>
+              {l && qrApp === a.id && <InviteQr name={a.name} url={l.url} />}
               {admin && editing === a.id && (
                 <form
                   onSubmit={(e) => {

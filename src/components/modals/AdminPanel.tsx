@@ -37,6 +37,7 @@ import {
 import { loadProfiles } from "@/lib/data";
 import { ROLE_INFO, roleRank, type SiteRole } from "@/lib/theme";
 import { openStaffDesk } from "@/lib/privileges";
+import { useStaffSurfacesHidden } from "@/lib/useDemoGate";
 import { cn } from "@/lib/utils";
 import { saveBlob } from "@/lib/saveFile";
 import Avatar from "@/components/ui/Avatar";
@@ -48,6 +49,9 @@ const EMPTY: string[] = [];
 
 export default function AdminPanel({ focusUser }: { focusUser: string | null }) {
   const me = useApp((s) => (s.userId ? s.profiles[s.userId] : undefined));
+  // Demo-account safety (1.106.0): the published demo account never
+  // reaches the Admin Panel, whatever role its profile carries.
+  const demoHidden = useStaffSurfacesHidden();
   const rank = roleRank(me?.site_role);
   const [tab, setTab] = useState<Tab>(focusUser ? "members" : "overview");
   const [jump, setJump] = useState<{ id: string; q: string; n: number } | null>(null);
@@ -56,6 +60,7 @@ export default function AdminPanel({ focusUser }: { focusUser: string | null }) 
     if (rank >= 2) void refreshReportBadge();
   }, [rank]);
 
+  if (demoHidden) return <p className="text-sub">The Admin Panel isn’t available on the demo account.</p>;
   if (rank < 2) return <p className="text-sub">Staff only.</p>;
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode; min: number }[] = [

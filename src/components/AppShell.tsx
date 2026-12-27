@@ -49,6 +49,7 @@ import SiteNoticeBanner from "./staff/SiteNoticeBanner";
 import ReportDialog from "./ui/ReportDialog";
 import TermsGate from "./ui/TermsGate";
 import UpdateReadyPill from "./ui/UpdateReadyPill";
+import PushPrimer from "./mobile/PushPrimer";
 import WhatsNew from "./ui/WhatsNew";
 import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import MaintenanceGate from "./MaintenanceGate";
@@ -387,6 +388,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         <ReportDialog />
         <TermsGate />
         <UpdateReadyPill />
+        <PushPrimer />
         <Modals />
         <Toasts />
         <GuideHost />
@@ -407,6 +409,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
         <ReportDialog />
         <TermsGate />
         <UpdateReadyPill />
+        <PushPrimer />
         <Modals />
         <Toasts />
         <GuideHost />
@@ -500,6 +503,7 @@ export default function AppShell({ userId, initialVideo, initialRelease, initial
       <ReportDialog />
         <TermsGate />
       <UpdateReadyPill />
+        <PushPrimer />
       <WhatsNew
         release={NEXUS_RELEASE}
         storageKey="nexus.seenRelease"
