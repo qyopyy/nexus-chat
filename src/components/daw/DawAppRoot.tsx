@@ -20,6 +20,7 @@ import { cloudExpected, cloudRemote, cloudStatus, getSynced, markSynced, serial,
 import { type SharedProject, fetchShared, isShared, joinProject, listShared, myName, presetByToken, removeMember } from "@/lib/dawShare";
 import { type SyncDevice, copyName, pushDelete, pushOne, syncAll } from "@/lib/dawSync";
 import { DawEngine } from "@/lib/dawEngine";
+import { DawScope } from "./DawGalaxy";
 import DawProjects, { type CloudState, type HomeNotice } from "./DawProjects";
 import { LinkedPresetSheet, usePresets } from "./DawShare";
 import DawStudio, { type CollabLink } from "./DawStudio";
@@ -40,7 +41,7 @@ export default function DawAppRoot() {
   }, []);
 
   return (
-    <div className="daw-scope" data-daw-theme="999">
+    <DawScope>
       {session === undefined ? (
         <div className="dw-splash">
           <Logo />
@@ -51,9 +52,10 @@ export default function DawAppRoot() {
       ) : (
         <DawApp key={session.user.id} userId={session.user.id} userEmail={session.user.email ?? ""} onSignOut={() => void supabase.auth.signOut()} />
       )}
-    </div>
+    </DawScope>
   );
 }
+
 
 function Logo() {
   return (

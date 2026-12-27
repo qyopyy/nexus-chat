@@ -52,6 +52,7 @@ import DawTimeline from "./DawTimeline";
 import { AudioPanel, KeysPanel, PadsPanel } from "./DawInstrument";
 import { AudioEditor, PianoRoll, StepSequencer } from "./DawEditors";
 import { AutoPitchPanel } from "./DawAutoPitch";
+import { useStudioOpen } from "./DawGalaxy";
 import { FxPanel, LoopsPanel, LyricsPanel, MixerPanel } from "./DawPanels";
 import { AddTrackDialog, ExportDialog, ShortcutsDialog, SongDialog, StudioMenu } from "./DawDialogs";
 import { Presence, ShareDialog } from "./DawShare";
@@ -157,6 +158,8 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
   const [selTrackId, setSelTrackId] = useState<string | null>(initial.tracks[0]?.id ?? null);
   const [selRegionIds, setSelRegionIds] = useState<string[]>([]);
   const [tab, setTab] = useState<PanelTab>(initial.tracks.length ? "instrument" : "loops");
+  // a song is open: the frame lifts its sky above Nexus-wide decorations and stills the stars
+  useStudioOpen();
   const [panelSize, setPanelSize] = useState<PanelSize>("half");
   const [playing, setPlaying] = useState(false);
   const [recording, setRecording] = useState(false);

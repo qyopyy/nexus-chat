@@ -1,5 +1,38 @@
 # Changelog
 
+## December 26, 2026 — 999 Studio in deep space: a purple galaxy behind everything, lit buttons, motion that answers a tap (1.104.0)
+
+Requested by Martin: "make the background galaxy purple and add better UI buttons and animations". Read as a request for 999 Studio, the app the last releases worked on (elsewhere in Nexus, "galaxy" is only an avatar decoration and two picture backdrops, none of them an app's background). No migration, no new dependency, no new secret, no iPhone shell rebuild.
+
+**The sky** (`DawGalaxy.tsx` and `dawGalaxy.ts`, both new). Behind every screen of the studio there is now a purple spiral galaxy: a tilted spiral with two arms, a bright middle and soft light along the arms, in a nebula of violet, indigo and magenta, with a field of stars around it. It is laid out from a fixed seed, so it is the same sky on every visit, and sized by the shorter side of the window, so a phone gets a whole galaxy and not a corner of one. It sits upper right: beside the heading of the projects screen, above the sign-in form, and behind the first rows of a song.
+- It is painted once into a canvas and stretched to cover the window. Nothing in the painting moves. The soft part (space, nebula, haze, glow) is painted at a quarter of the size and stretched, the stars at the screen's own pixels: under half the time of painting it all at full size. Measured in headless Chrome, which paints canvases in software: about 45 ms at iPhone size and about 115 ms for a large high-density window. It waits for an idle moment after the page opens; until then, and where a device has no canvas, the page shows the same space painted with plain gradients.
+- A turned phone or a much larger window gets a new sky. An address bar sliding away does not.
+- Two thin layers of stars twinkle over it on the projects and sign-in screens.
+- **In a song nothing moves behind the work.** While a song is open the studio's frame is marked `data-working` (`useStudioOpen`): the twinkle stops, and the sky moves above the Nexus-wide decorations (snow, garlands) and under the studio, so they cannot show through the studio's see-through parts. The studio's standing rule, that nothing may drift across a waveform or cost frames while you record, is kept.
+
+**The palette** (`daw.css`). Oxblood-black became deep violet: every surface, seam and text colour of the studio moved (the tokens at the top of `daw.css`), and the warm tints that were written out by hand moved with them (grid lines, overlays, the piano's keys). Two colours now do what one red did: **violet** (`--accent`) is the main thing to press (primary buttons, switches, the preset in use, the open tab) and **red** (`--signal`) is kept for what it means everywhere: record, the playhead, a clipped meter, mute. The studio lets the sky through where nothing scrolls under it: the arrangement, the top bar and the dock. Track heads, the ruler and the panel stay solid, because content scrolls beneath them. The installed app's theme and splash colour follow (`layout.tsx`, `daw.webmanifest`).
+
+**Buttons.** Every button is lit from above (a hairline of light on its top edge), rises a little under the pointer and gives way when pressed: text buttons, icon buttons, chips, the transport, the dock, effect tiles, AutoPitch styles and note keys, M and S, menu rows, pads. The primary button is filled violet with a soft glow; white on it measures 4.58 to 1 at its lightest and 5.93 to 1 at its darkest. Play is the brightest thing on the screen, and while the song plays a ring of light breathes round it. A switch's thumb overshoots a touch and settles.
+
+**Motion that answers a tap.**
+- Sheets slide up over a backdrop that fades in. Toasts rise.
+- A panel's parts arrive from just below when its tab opens, and the open tab gets a violet underline drawn in from the left.
+- A new effect lands in the chain. Tapping another tile brings that effect's editor in (the editor is keyed by its effect now, so it is a new one, not the old one with other knobs).
+- Nothing arrives twice: turning a knob, moving an EQ point, choosing a style or a key, muting a track or playing the song restarts none of it. That was checked by counting animation starts.
+- With "reduce motion" set on the device there is no twinkle, no arrival, no breathing ring and no press that moves. Colours still change and progress spinners still turn.
+
+**Found on the way.**
+- Making the studio see-through let the Christmas snow drift behind the arrangement. That is what the `data-working` layering fixes. Found on a screenshot.
+- To sit above the sky the projects screen was first given a layer of its own. That would have held a sheet opened there under the Nexus-wide snow instead of over it; it is positioned without a layer instead.
+- A sheet opened from a panel is `position: fixed` inside that panel, and whatever moves or fades around a fixed element takes it along and clips it. With the whole panel animated, a sheet opened in the first fifth of a second after switching tabs would have opened inside the panel. The panel's parts move, not the panel. A test now opens a sheet while the parts are still arriving.
+
+**Tests.** 2,222 in the suite (was 2,214): `dawGalaxy` 8 (new: the same sky from the same seed, a whole galaxy on a phone, more stars on a larger screen, odd sizes, what each painter draws and that it leaves the canvas as it found it, the canvas size, when to repaint). In Chrome at iPhone and computer size:
+- The look: 52 checks (the sky is painted, covers the window, is purple and dark enough to write on; its layering on the projects screen and in a song; sheets cover the window, also one opened from a panel and one opened from a sheet; the primary button's contrast; the play ring; reduced motion; a turned window gets a new sky).
+- Motion: 43 checks that each animation starts when its tap happens and at no other time.
+- The existing runs, on the new look: studio screens 54, presets end to end against a real Postgres 45, two people on one song 55, automation and AutoPitch on a take 17, piano-roll and step tools 22.
+
+**Not tested.** No physical iPhone and no Safari: the screenshots and runs are Chrome at iPhone size. How long the sky takes to paint on a real phone was not measured. The animations were checked by name, timing and their effect on layout, not watched on a device: whether they feel right is for a person to judge.
+
 ## December 26, 2026 — 999 Studio: the effect chain, a noise remover and a de-esser, AutoPitch with note keys, artist-style presets, presets brought in by recipe (1.103.0)
 
 Requested by Martin in two messages. The first, with a link to a BandLab preset: "Can you update 999 studio and also add users to be able to import their own Band-lab vocal presets and add nettspend and osamason presets by default in library and also add yeat and juice wrld style presets in ready". The second, with a screen recording of a phone vocal app (track list, a pitch tab with note buttons, an effect chain with an editor per effect, an EQ curve, a mixer): "Make the application style and UI and design one-to-one to this app and also add every feature it shows … Make it professional." What the recording shows was built into 999 Studio in 999 Studio's own design; the look of another app is not copied. No migration, no new dependency, no new secret, no iPhone shell rebuild.
