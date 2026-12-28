@@ -436,11 +436,12 @@ function Bin({ files, onClose, onRestore, onForGood }: { files: VaultFile[]; onC
   const [busy, setBusy] = useState(false);
   const picked = files.filter((f) => on.includes(f.id));
   const act = async (fn: (l: VaultFile[]) => Promise<void>) => {
+    const these = picked.length ? picked : files;
     setBusy(true);
-    await fn(picked.length ? picked : files);
+    await fn(these);
     setBusy(false);
     setSure(false);
-    setOn([]);
+    setOn((s) => s.filter((id) => !these.some((f) => f.id === id))); // what was picked meanwhile stays picked
     if (!picked.length || picked.length === files.length) onClose();
   };
   const n = picked.length || files.length;
