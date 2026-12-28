@@ -14,6 +14,7 @@ import { loadProfiles } from "./data";
 import { isMobileDevice, startAvatar, type AvatarEngine, type VAvatar } from "./vavatar";
 import { chatErrorText, mergeChat, nextFacing, type Facing } from "./liveCore";
 import { myRank } from "./admin";
+import { ephemeralTurnSync, primeTurnCredentials } from "./turnCreds";
 
 export type LiveQuality = "720p30" | "1080p30" | "1080p60" | "1440p30" | "2160p30" | "source";
 export type LiveSource = "camera" | "screen" | "both";
@@ -120,6 +121,14 @@ let liveAudioCtx: AudioContext | null = null;
 
 function iceServers(): RTCIceServer[] {
   const servers: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
+  // Ephemeral TURN credentials (1.110.0) supersede the static pair —
+  // see call.ts. Fire-and-forget prime; static fallback unchanged.
+  void primeTurnCredentials();
+  const ephemeral = ephemeralTurnSync();
+  if (ephemeral) {
+    servers.push({ urls: ephemeral.urls, username: ephemeral.username, credential: ephemeral.credential });
+    return servers;
+  }
   const turn = process.env.NEXT_PUBLIC_TURN_URL;
   if (turn) {
     servers.push({

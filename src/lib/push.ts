@@ -427,9 +427,9 @@ export async function sendTestNotification(): Promise<string> {
   await ensureWebPush(); // heal a dead subscription while we're here
   const reg = await navigator.serviceWorker.getRegistration("/");
   if (reg) {
-    await reg.showNotification(title, { body, icon: "/icon-512.png", badge: "/icon-512.png", tag: "nexus-test" });
+    await reg.showNotification(title, { body, icon: "/icon-1024.png", badge: "/icon-1024.png", tag: "nexus-test" });
     return "Test banner shown by the Nexus service worker. Server push uses this same display path.";
   }
-  new Notification(title, { body, icon: "/icon-512.png" });
+  new Notification(title, { body, icon: "/icon-1024.png" });
   return "Test banner shown.";
 }

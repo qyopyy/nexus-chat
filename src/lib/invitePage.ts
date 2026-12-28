@@ -40,7 +40,7 @@ export function renderInvitePage(preview: InvitePreview, origin: string) {
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 ${head}
-<link rel="icon" href="/icon-192.png"/>
+<link rel="icon" href="/icon-1024.png"/>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }

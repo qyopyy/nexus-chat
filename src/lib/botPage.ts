@@ -32,7 +32,7 @@ export function renderBotPage(bot: PublicBotPage, base: string) {
 <meta property="og:title" content="${escapeHtml(bot.name)}"/>
 <meta property="og:description" content="${escapeHtml(bot.description)}"/>
 <meta property="og:url" content="${link}"/>
-<link rel="icon" href="/icon-192.png"/>
+<link rel="icon" href="/icon-1024.png"/>
 <style>
 body{margin:0;font-family:ui-sans-serif,system-ui,sans-serif;background:#0b0d12;color:#f4f4f5;min-height:100vh;display:grid;place-items:center;padding:24px}
 .card{width:100%;max-width:440px;border-radius:28px;padding:28px;background:linear-gradient(160deg,${bot.color}33,#151821 55%);border:1px solid #ffffff14;box-shadow:0 24px 80px #0008}

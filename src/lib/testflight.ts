@@ -1,5 +1,6 @@
 /** TestFlight public invite links — shared as nexusproject.cc/beta (all apps) or /beta/<app> (one app). */
 import { SITE } from "./seo.ts";
+import { NEXUS_RELEASE, releaseHighlights } from "./releaseNotes.ts";
 
 export type TfApp = "nexus" | "wump" | "browser" | "link" | "tv";
 export type TfLink = { app: TfApp; url: string; note: string | null; opens: number; updated_at: string };
@@ -33,6 +34,23 @@ export const betaUrl = (app?: TfApp) => `${SITE.url}/beta${app ? `/${app}` : ""}
  *  honest about the beta, and ends with the link itself. */
 export function inviteBioText(appName: string, url: string): string {
   return `📱 Try ${appName} on iPhone before it hits the App Store — free beta on TestFlight:\n${url}\nTap the link, install TestFlight, hit Join. That's it.`;
+}
+
+/**
+ * "What to try in this build" for the invite card (nightly 2026-12-28):
+ * the current web version plus the release's own highlight titles, so
+ * a tester scanning the QR knows what this build is about before they
+ * install. The shell and the web version move independently — the
+ * label says "app version" for the shell testers install and lists
+ * what the current release highlights, without pretending the two
+ * numbers are the same thing.
+ */
+export function testerBrief(appName: string, shellLabel: string): { heading: string; lines: string[] } {
+  const highlights = releaseHighlights(NEXUS_RELEASE).map((i) => i.title);
+  return {
+    heading: `${appName} · ${shellLabel}`,
+    lines: [`New in the current release (v${NEXUS_RELEASE.version}):`, ...highlights.map((h) => `• ${h}`)],
+  };
 }
 
 /** native share sheet when there is one, otherwise copy */

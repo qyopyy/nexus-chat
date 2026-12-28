@@ -7,6 +7,7 @@ import { cleanTranslation, compileMatchers, fill, translateText, type Dict, type
 import { HU, EN_KEYS } from "./dict";
 import { chromeDict } from "./chrome";
 import { extraDict } from "./extraCache";
+import { guardRetry, loadGuardState, noteTranslateFailure, noteTranslateSuccess, saveGuardState, translateDown, translateDownMessage } from "../translateGuard";
 
 const LANG_KEY = "nx.lang";
 const CACHE = (c: string) => `nx.i18n.v1.${c}`;
@@ -18,8 +19,12 @@ type State = {
   matchers: Matcher[];
   busy: boolean;
   error: string | null;
+  /** Epoch ms until which translate fetches are paused by the failure guard (0 = not paused). */
+  downUntil: number;
   init: () => void;
   setLang: (code: string) => Promise<void>;
+  /** Manual retry from the language picker: clears the guard and fetches again now. */
+  retryTranslate: () => Promise<void>;
 };
 
 function dictFor(code: string): Dict {
@@ -50,6 +55,7 @@ export const useLang = create<State>((set, get) => ({
   matchers: [],
   busy: false,
   error: null,
+  downUntil: 0,
   init: () => {
     let code = "";
     try {
@@ -78,7 +84,14 @@ export const useLang = create<State>((set, get) => ({
     }
     const cached = dictFor(code);
     const chromeOnly = Object.keys(cached).length > 0 && Object.keys(cached).length <= Object.keys(chromeDict(code)).length + 2;
-    if (Object.keys(cached).length && !chromeOnly) return set({ lang: code, dict: cached, matchers: matchersFor(cached), busy: false, error: null });
+    if (Object.keys(cached).length && !chromeOnly) return set({ lang: code, dict: cached, matchers: matchersFor(cached), busy: false, error: null, downUntil: 0 });
+    // Failure guard (1.110.0): while the breaker is open, don't spend
+    // another request on an upstream that keeps answering 503 — say so
+    // plainly and let the Retry button (or the cooldown) reopen it.
+    const guard = loadGuardState();
+    if (translateDown(guard)) {
+      return set({ lang: code, dict: cached, matchers: matchersFor(cached), busy: false, error: translateDownMessage(guard), downUntil: guard.downUntil });
+    }
     set({ lang: code, dict: cached, matchers: matchersFor(cached), busy: true, error: null });
     try {
       const r = await fetch(`/api/translate?lang=${encodeURIComponent(code)}`);
@@ -87,20 +100,30 @@ export const useLang = create<State>((set, get) => ({
       const ai = cleanTranslation(ENID, j.dict);
       const merged = { ...chromeDict(code), ...ai };
       if (!r.ok || Object.keys(ai).length < 8) {
-        return set({ dict: Object.keys(merged).length ? merged : {}, matchers: matchersFor(merged), busy: false, error: Object.keys(merged).length ? null : (j.error ?? "Could not translate right now. Showing English.") });
+        const g = noteTranslateFailure();
+        const downMsg = translateDownMessage(g);
+        return set({ dict: Object.keys(merged).length ? merged : {}, matchers: matchersFor(merged), busy: false, downUntil: g.downUntil, error: downMsg ?? (Object.keys(merged).length ? null : (j.error ?? "Could not translate right now. Showing English.")) });
       }
+      noteTranslateSuccess();
       try {
         localStorage.setItem(CACHE(code), JSON.stringify(merged));
       } catch {
         /* storage full: it will be fetched again next time */
       }
-      set({ dict: merged, matchers: matchersFor(merged), busy: false, error: null });
+      set({ dict: merged, matchers: matchersFor(merged), busy: false, error: null, downUntil: 0 });
     } catch {
       if (get().lang === code) {
+        const g = noteTranslateFailure();
         const keep = dictFor(code);
-        set({ dict: keep, matchers: matchersFor(keep), busy: false, error: Object.keys(keep).length ? null : "No connection. Showing English." });
+        set({ dict: keep, matchers: matchersFor(keep), busy: false, downUntil: g.downUntil, error: translateDownMessage(g) ?? (Object.keys(keep).length ? null : "No connection. Showing English.") });
       }
     }
+  },
+  retryTranslate: async () => {
+    saveGuardState(guardRetry(loadGuardState()));
+    set({ downUntil: 0, error: null });
+    const code = get().lang;
+    if (!BUILTIN.includes(code)) await get().setLang(code);
   },
 }));
 

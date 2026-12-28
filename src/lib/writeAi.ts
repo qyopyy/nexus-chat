@@ -41,6 +41,28 @@ async function postWrite(body: Record<string, unknown>): Promise<{ status: numbe
 
 const UNAVAILABLE_MSG = "AI writing help isn't set up on this server yet — the on-device checker still works fully.";
 
+/**
+ * Readiness probe (1.110.0): GET /api/write answers { ready } so the UI
+ * can say up front that the AI modes aren't set up, instead of letting
+ * every tone button discover the 503 on click. Cached for the session
+ * (a server key change needs a redeploy anyway, which reloads the
+ * app). Mirrors speechTranslate's serverTranslateReady.
+ */
+let readyCache: { at: number; ready: boolean } | null = null;
+export async function writeAiReady(now = Date.now()): Promise<boolean> {
+  if (readyCache && now - readyCache.at < 10 * 60_000) return readyCache.ready;
+  let ready = false;
+  try {
+    const r = await fetch("/api/write", { headers: { accept: "application/json" } });
+    const j = (await r.json().catch(() => null)) as { ready?: unknown } | null;
+    ready = !!r.ok && j?.ready === true;
+  } catch {
+    ready = false;
+  }
+  readyCache = { at: now, ready };
+  return ready;
+}
+
 /** Ask the server AI to rewrite `text` in the given tone mode. */
 export async function rewriteWithAi(text: string, mode: Exclude<RewriteModeId, "fix">): Promise<AiRewriteResult> {
   const { status, json } = await postWrite({ mode, text });

@@ -38,6 +38,8 @@ import {
   FOUNDER_RANK,
 } from "@/lib/founderPowers";
 import { errorText, supabase } from "@/lib/supabase";
+import { checklistScore, launchChecklist, type ChecklistStatus } from "@/lib/launchChecklist";
+import type { UpstreamFlags } from "@/lib/upstreamHealth";
 import { toast, useApp } from "@/store/app";
 import Avatar from "@/components/ui/Avatar";
 import { VerifiedCheck } from "@/components/ui/NameTag";
@@ -78,6 +80,8 @@ export default function FounderPowers({ me, rank }: { me: string; rank: number }
           server RPCs, which re-check rank and write the audit log; timed suspensions lift themselves when they expire.
         </span>
       </p>
+
+      <LaunchChecklistCard />
 
       <section className={section}>
         <h3 className="font-semibold">Find a member</h3>
@@ -131,6 +135,80 @@ export default function FounderPowers({ me, rank }: { me: string; rank: number }
 
       {selected && <FounderUserCard key={selected.id} user={selected} me={me} onChanged={() => void search(query)} />}
     </div>
+  );
+}
+
+const CHECKLIST_TONE: Record<ChecklistStatus, string> = {
+  done: "bg-emerald-500/15 text-emerald-300",
+  waiting: "bg-amber-500/15 text-amber-300",
+  action: "bg-red-500/15 text-red-300",
+  info: "bg-white/10 text-sub",
+};
+const CHECKLIST_LABEL: Record<ChecklistStatus, string> = { done: "Clear", waiting: "Waiting", action: "Action needed", info: "Note" };
+
+/**
+ * Founder launch checklist (1.110.0) — what still stands between Nexus
+ * and a clean launch, in one card. Live facts (server key presence,
+ * TURN minting) come from the staff health route + the credentials
+ * probe; Apple/TestFlight facts can't be probed from here, so they
+ * carry their last-checked date in the row itself.
+ */
+function LaunchChecklistCard() {
+  const [flags, setFlags] = useState<UpstreamFlags | null>(null);
+  const [turnLive, setTurnLive] = useState(false);
+  useEffect(() => {
+    void (async () => {
+      try {
+        const { data: session } = await supabase.auth.getSession();
+        const token = session.session?.access_token;
+        const res = await fetch("/api/admin/health", { headers: token ? { Authorization: `Bearer ${token}` } : undefined }).catch(() => null);
+        if (res && res.ok) {
+          const j = (await res.json()) as { upstreams?: UpstreamFlags };
+          if (j.upstreams) setFlags(j.upstreams);
+        }
+      } catch {
+        /* the card renders with unknowns as not-ready */
+      }
+      try {
+        const r = await fetch("/api/turn-credentials", { headers: { accept: "application/json" } });
+        const j = (await r.json().catch(() => null)) as { configured?: unknown } | null;
+        setTurnLive(!!r.ok && j?.configured === true);
+      } catch {
+        setTurnLive(false);
+      }
+    })();
+  }, []);
+  const items = launchChecklist({
+    appStore: { state: "Waiting for Review", checkedOn: "2026-12-26" },
+    testflight: { publicLinkLive: true, buildLabel: "build 17" },
+    quota: { restrictionOn: "2027-01-08" },
+    upstreams: { anthropic: !!flags?.anthropic, cobalt: !!flags?.cobalt },
+    turnEphemeral: turnLive,
+    now: Date.now(),
+  });
+  const score = checklistScore(items);
+  return (
+    <section className={section}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="font-semibold">Launch checklist</h3>
+        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-sub">
+          {score.done} of {score.total} clear{score.actions ? ` · ${score.actions} action${score.actions === 1 ? "" : "s"} for you` : ""}
+        </span>
+      </div>
+      <ul className="mt-3 space-y-2.5">
+        {items.map((item) => (
+          <li key={item.id} className="flex gap-2.5 text-sm">
+            <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${CHECKLIST_TONE[item.status]}`}>{CHECKLIST_LABEL[item.status]}</span>
+            <div className="min-w-0">
+              <span className="font-semibold">{item.title}</span>
+              <div className="text-sub">{item.detail}</div>
+              {item.nextStep && <div className="text-xs text-sub">Next: {item.nextStep}</div>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-sub">Server facts refresh from the health route on open. The Apple row is dated — the daily App Store watch keeps it honest.</p>
+    </section>
   );
 }
 

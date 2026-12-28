@@ -3,14 +3,16 @@
 import { uiPhrase } from "./core";
 import { extraDict, saveExtra } from "./extraCache";
 import { useLang } from "./store";
+import { loadGuardState, noteTranslateFailure, noteTranslateSuccess, translateDown } from "../translateGuard";
 
 const pending = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 export function notePhrase(s: string) {
   const key = s.trim();
-  const { lang, dict } = useLang.getState();
+  const { lang, dict, downUntil } = useLang.getState();
   if (lang === "en" || !uiPhrase(key) || dict[key]) return;
+  if (downUntil > Date.now()) return; // breaker open: don't even queue
   pending.add(key);
   if (timer) return;
   timer = setTimeout(() => void flush(), 600);
@@ -34,18 +36,31 @@ async function flush() {
     if (pending.size) void flush();
     return;
   }
+  // Failure guard (1.110.0): while the breaker is open, leave the
+  // English text and stop re-asking — this flusher used to re-POST on
+  // every render and turned one missing API key into a 503/429 storm.
+  if (translateDown(loadGuardState())) return;
   try {
     const r = await fetch("/api/translate", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ lang, texts: missing }),
     });
-    const j = (await r.json()) as { dict?: Record<string, string> };
+    const j = (await r.json().catch(() => ({}))) as { dict?: Record<string, string> };
     const dict = j.dict && typeof j.dict === "object" ? j.dict : {};
+    if (!r.ok || !Object.keys(dict).length) {
+      const g = noteTranslateFailure();
+      useLang.setState({ downUntil: g.downUntil });
+      return; // phrases stay English; the guard's cooldown paces any retry
+    }
+    noteTranslateSuccess();
+    useLang.setState({ downUntil: 0 });
     saveExtra(lang, dict);
     merge(lang, dict);
   } catch {
-    /* leave the English text */
+    const g = noteTranslateFailure();
+    useLang.setState({ downUntil: g.downUntil });
+    return;
   }
   if (pending.size) timer = setTimeout(() => void flush(), 700);
 }

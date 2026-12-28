@@ -9,6 +9,7 @@ import { sendCommand } from "@/lib/phoneLink";
 import { myDevices } from "@/lib/locator";
 import { askGuide, placeForGuide, starter, type GuideAction, type GuideReply } from "@/lib/guideIndex";
 import { useLang, useT } from "@/lib/i18n/store";
+import { loadGuardState, noteTranslateFailure, noteTranslateSuccess, translateDown } from "@/lib/translateGuard";
 import { newestHandset } from "@/lib/phonePlugins";
 import { cn } from "@/lib/utils";
 import UiTranslator from "@/components/i18n/UiTranslator";
@@ -70,15 +71,29 @@ export default function GuideLauncher() {
 
 async function inLanguage(answer: string, question: string, lang: string) {
   if (lang === "en") return answer;
+  // Translate guard (1.110.0): the Guide's answers are written locally,
+  // only their translation rides the AI route. While that route is
+  // known-down, skip the call entirely and show the English answer —
+  // the Guide keeps working, quietly.
+  if (translateDown(loadGuardState())) return answer;
   try {
     const r = await fetch("/api/assistant", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ lang, question, answer }),
     });
+    if (!r.ok) {
+      noteTranslateFailure();
+      return answer;
+    }
     const j = (await r.json()) as { text?: string };
-    return typeof j.text === "string" && j.text.trim() ? j.text.trim() : answer;
+    if (typeof j.text === "string" && j.text.trim()) {
+      noteTranslateSuccess();
+      return j.text.trim();
+    }
+    return answer;
   } catch {
+    noteTranslateFailure();
     return answer;
   }
 }

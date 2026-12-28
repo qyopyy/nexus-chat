@@ -11,7 +11,7 @@ export const SITE = {
   ogImage: "/og-image.jpg",
   /** Full-size app icon */
   icon1024: "/icon-1024.png",
-  icon512: "/icon-512.png",
+  icon512: "/icon-1024.png",
   credit: "Made with ❤️ @qyopy",
   makers: { org: "Nexus Project", handle: "qyopy", url: "https://github.com/qyopyy" },
   /** Support / social */
