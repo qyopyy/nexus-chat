@@ -14,7 +14,7 @@ const IMG_CACHE = "nexus-storage-v1";
 const IMG_CACHE_MAX = 150;
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET") return;
+  if (req.method !== "GET" || req.destination !== "image" || req.headers.has("range")) return; // songs and videos ask for a piece at a time, which a cache can't hold
   let url;
   try {
     url = new URL(req.url);
