@@ -37,7 +37,7 @@ export function SongPill({ song, onOpen, onClear, recording }: { song: SnapSong 
   );
 }
 
-export default function SongSheet({ maxVideoSec, onUse, onClose }: { maxVideoSec: number; onUse: (s: SnapSong) => void; onClose: () => void }) {
+export default function SongSheet({ maxVideoSec, first, onUse, onClose }: { maxVideoSec: number; /** a file in Drive to open at once (999 Studio's "Film to it in Snap") */ first?: string | null; onUse: (s: SnapSong) => void; onClose: () => void }) {
   const [files, setFiles] = useState<VaultFile[] | null>(null);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -80,6 +80,16 @@ export default function SongSheet({ maxVideoSec, onUse, onClose }: { maxVideoSec
       if (!r?.ok) throw new Error("The song didn’t load. Check your connection and try again.");
       return r.arrayBuffer();
     });
+  const asked = useRef(first ?? null);
+  useEffect(() => {
+    if (!asked.current || !files) return;
+    const f = files.find((x) => x.id === asked.current);
+    asked.current = null;
+    if (f && isSong(f)) void fromDrive(f);
+    else setError("That song isn’t in your Drive any more. Pick another one.");
+    // once, when the list is there
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [files]);
   const fromPhone = (f: File | undefined) => {
     if (!f) return;
     if (!isSong({ mime: f.type || null, name: f.name })) return setError("That isn’t a song. Pick an MP3, M4A, WAV or FLAC.");

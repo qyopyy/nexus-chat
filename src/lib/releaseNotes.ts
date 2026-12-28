@@ -19,43 +19,47 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.109.1",
+  version: "1.110.0",
   items: [
     {
-      title: "Snap keeps every recording 📸",
-      body: "Videos recorded with Nexus Snap could disappear right after uploading, and photos could hang on Retrying upload, because their share link failed. Both are fixed: what you record stays in your gallery, and share links work again in Snap and Nexus Drive.",
+      title: "999 Studio: locked, private, and no account needed 🔒",
+      body: "Lock the app or a single song with Face ID, a PIN or a password. A locked song is encrypted on your device, and nobody opens it without you. You can use the whole studio without an account, and Privacy and security shows what it stores and deletes it.",
     },
     {
-      title: "Cutroom: a new player 🎧",
-      body: "The player follows you through Cutroom: Next and Previous work from every screen, the bar can be dragged, and there is shuffle, repeat, a queue, Stop after this track and speed from 0.5× to 2×. A track picks up where you left it. Pin a note to a moment in a track and jump back to it later.",
+      title: "999 Studio: your songs in Nexus Drive and Shield 360 ☁️",
+      body: "Save project files and exports straight into Nexus Drive and open them from there, or let a song keep its copy in Drive up to date. When a song is finished, Export has Protect in Shield 360.",
     },
     {
-      title: "999 Studio: a whole song in one file 📦",
-      body: "Save a song as a .999studio project file: the song and every recording in one file you can keep, send or move to another device. Open it with Open a project file, or drop it on your projects. Opening a file never replaces a song you already have.",
+      title: "999 Studio: lyrics that follow, and a video for your song 🎬",
+      body: "Read your lyrics in large type while you record: tap each line once when it starts, and they follow the song. Then make a video with your song, cover and lyrics, for TikTok, Reels, Shorts or YouTube.",
     },
     {
-      title: "999 Studio: back up every song",
-      body: "Back up all puts every song, recordings included, into one .999backup file; opening it brings them all back. A song's menu says when it was last saved as a file and how big the file will be, and a song that changed since is marked on its card.",
+      title: "Snap: a quick gallery, and songs in your videos 📸",
+      body: "The gallery opens at once and shows every snap. A deleted one can come back for 30 days. In Video, Add a song plays a track from Nexus Drive while you film, and its clean sound is in the video.",
     },
     {
-      title: "999 Studio: a new icon, and a place in Apps ✨",
-      body: "999 Studio is a tile in Apps now, with its iPhone app in the downloads list. Its new icon, three nines over the studio's violet sky, is on the iPhone app, the browser tab and your Home Screen.",
+      title: "999 Studio: better takes 🎤",
+      body: "Turn the loop on and record: every round is a take, and you pick the best one after. Make doubles and harmonies from a single take, and take the background noise out of it.",
     },
     {
-      title: "Cutroom: your cuts, easier to run",
-      body: "Search titles and notes, filter by who can open a cut, sort seven ways, and switch between a list and a grid of covers. Totals show your cuts, tracks and listens, and which cuts nobody has heard yet. Rename, pin or delete a cut from its menu.",
+      title: "999 Studio: beats that fit 🥁",
+      body: "Bring in a beat, and the song sets itself to its tempo and key. Or stretch the beat to your song: faster or slower, at the same pitch.",
     },
     {
-      title: "Cutroom: tracks you can organise",
-      body: "Sort and search inside a cut, move tracks into folders, write a note on a track, and select several to move or delete together. Uploads show which file is going up, and one file failing no longer stops the rest.",
+      title: "999 Studio: loud enough, not too loud",
+      body: "Export says how loud your mix is and can bring it to the level streaming services play, with the peaks held. FLAC, 24-bit and 48 kHz are there too.",
     },
     {
-      title: "Cutroom: share links with a name",
-      body: "Name a link after the person it is for, give it a password that is easy to read out, and choose when it stops working. Each link shows how often it was opened and listened to. Listens are grouped by day and can be downloaded as a spreadsheet.",
+      title: "Fixed: long recordings that never synced",
+      body: "One recording over 50 MB kept its whole song from reaching your account. It goes up as FLAC now, which sounds the same and takes less room.",
     },
     {
-      title: "999 Studio: sort and find your songs",
-      body: "Sort your projects by last changed, name, age or tempo; the order is remembered on the device. With more than five songs a search box appears, and typing a tempo there finds the songs at that speed.",
+      title: "Fixed: deleting your account",
+      body: "The account goes first now, and then all of its files. A mistyped name, or a server with members, no longer costs you your files.",
+    },
+    {
+      title: "Sign-in shows what works",
+      body: "The sign-in screens offer only the ways in that are switched on.",
     },
   ],
 };

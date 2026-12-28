@@ -6,7 +6,8 @@
 // account yet. The sheets built from them are in DawDriveSheets.tsx.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, CloudUpload, Copy, Link2, LogIn, X } from "lucide-react";
+import { Camera, Check, CloudUpload, Copy, Link2, LogIn, X } from "lucide-react";
+import { isSong } from "@/lib/snapSong";
 import { type DriveSave, type DriveSaved, isDriveCancel, linkToDriveFile, saveToDrive } from "@/lib/dawDrive";
 
 export interface DriveJob {
@@ -59,7 +60,12 @@ export function DriveProgress({ job }: { job: DriveJob }) {
 }
 
 /** The file is in Drive: where, and a link to it for whoever should hear it. */
+/** Inside the iPhone app of 999 Studio there is no Snap to open. */
+const inOwnApp = () => !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+
 export function DriveResult({ done, onDismiss }: { done: DriveSaved; onDismiss?: () => void }) {
+  /** a mix, not a video, a picture or a project file */
+  const filmable = isSong({ name: done.file.name, mime: done.file.mime ?? null });
   const [link, setLink] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "making" | "copied" | "manual">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +110,11 @@ export function DriveResult({ done, onDismiss }: { done: DriveSaved; onDismiss?:
           <button type="button" className="dw-btn dw-btn-sm" onClick={() => void make()} disabled={state === "making"}>
             <Link2 size={15} /> {state === "making" ? "Making a link…" : "Create a link to it"}
           </button>
+          {filmable && !inOwnApp() ? (
+            <a className="dw-btn dw-btn-sm" href={`/snap/app?song=${encodeURIComponent(done.file.id)}`} target="_blank" rel="noopener" data-drive-snap>
+              <Camera size={15} /> Film to it in Snap
+            </a>
+          ) : null}
           {onDismiss ? (
             <button type="button" className="dw-btn dw-btn-sm" onClick={onDismiss}>
               Done

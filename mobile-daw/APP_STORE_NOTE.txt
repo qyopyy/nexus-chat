@@ -28,9 +28,17 @@ What the build sets
   it with mobile-daw/scripts/make-icon.py. The signed workflow builds the
   icon set from this file; it does not use the Nexus icon.
 - Info.plist: mobile-daw/scripts/patch-ios-info-plist.py, used by both builds.
-  Microphone (recording vocals) and camera (only the system file menu's
-  "Take Photo or Video") purpose strings, dark interface, and
-  ITSAppUsesNonExemptEncryption = false (only iOS's own HTTPS).
+  Microphone (recording vocals), camera (only the system file menu's
+  "Take Photo or Video") and Face ID (opening the app or a locked song)
+  purpose strings, dark interface, and ITSAppUsesNonExemptEncryption = false
+  (see "Encryption" below).
+- The file types .999studio and .999backup, so Files and Mail offer
+  "Open in 999 Studio".
+- PrivacyInfo.xcprivacy (mobile-daw/native): no tracking, what is collected
+  and why, and the reasons for the system calls Apple asks about.
+- The native part mobile-daw/studio-vault: Face ID and Touch ID, the keychain,
+  a cover over the app in the app switcher, files opened from other apps, and
+  Sign in with Apple.
 - Version 1.<run number>, build <run number>, like the other signed apps.
 
 Still to do in App Store Connect before a public release
@@ -41,8 +49,34 @@ Still to do in App Store Connect before a public release
 - TestFlight: internal testers can install a build once Apple has processed it;
   external testers need Test Information and Apple's beta review.
 
-Not built yet
--------------
-- Opening a .999studio file from the Files app straight into 999 Studio. That
-  needs document types in Info.plist and native code that hands the file to
-  the page. In the app, Open a project file works through the file picker.
+Encryption (1.110.0)
+--------------------
+Locked songs are sealed with AES-256-GCM through Web Crypto, which in the app is
+the one built into iOS (WebKit). Nothing brings a cipher of its own. A PIN or
+password is turned into a key with Argon2id, which is a password hash, not a
+cipher. Apple's help page "Export compliance documentation for encryption" says
+that an app whose encryption is limited to what is in the operating system needs
+no documentation, which is why the key above stays false. It is a declaration by
+the account holder: read that page once and change the key in
+scripts/patch-ios-info-plist.py if you see it differently.
+
+Sign in with Apple (built, switched off)
+----------------------------------------
+The button shows by itself once Supabase says Apple is on. To switch it on:
+1. developer.apple.com > Identifiers > hu.qyopy.daw.B44X8B76QR: tick "Sign in
+   with Apple" and save. The next signed build makes a new profile with it, and
+   the build adds the entitlement when the profile has it.
+2. Supabase > Authentication > Sign In / Providers > Apple: switch it on and put
+   hu.qyopy.daw.B44X8B76QR under Client IDs. The app needs no secret key.
+3. On the website it needs a Services ID and a key as well. Until those exist
+   leave NEXT_PUBLIC_APPLE_WEB_SIGN_IN unset, and the button stays out of the
+   browser version.
+Apple also asks that an app which offers this revokes the person's token when
+they delete their account. That part is not built: it needs the key from step 3
+on the server. Build it before the button goes into a public release.
+
+Still to do on the native side
+------------------------------
+- Face ID, the app switcher's cover, opening a file and Sign in with Apple were
+  tested in a browser with a stand-in for the native part. The Swift code is
+  compiled by the build on GitHub; try each once on an iPhone from TestFlight.

@@ -331,6 +331,19 @@ export default function SnapCamera({
   /** the song that plays while a video is filmed (1.110.0) */
   const [song, setSong] = useState<SnapSong | null>(null);
   const [songOpen, setSongOpen] = useState(false);
+  /** 999 Studio sent someone here with a song of theirs: straight to video, with that song on the table */
+  const [songFirst, setSongFirst] = useState<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get("song");
+    if (!id) return;
+    q.delete("song");
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${q.size ? `?${q}` : ""}`);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return;
+    setMode("video");
+    setSongFirst(id);
+    setSongOpen(true);
+  }, []);
   const songMix = useRef<SongMix | null>(null);
   const [voice, setVoice] = useState(false);
   const [picker, setPicker] = useState(false);
@@ -2644,7 +2657,7 @@ export default function SnapCamera({
       )}
       {!shot && !recording && !avatarOn && (
         <div className="pointer-events-none absolute inset-x-3 z-30 space-y-2" style={{ top: "calc(env(safe-area-inset-top) + 64px)" }}>
-          <AutoTip tip={tip} enabled={prefs.showHints && !panel && !profileOpen && !peopleOpen && !tipsOpen && !settings} onMore={() => setTipsOpen(true)} />
+          <AutoTip tip={tip} enabled={prefs.showHints && !panel && !profileOpen && !peopleOpen && !tipsOpen && !settings && !songOpen && !song} onMore={() => setTipsOpen(true)} />
           <CameraNudge />
         </div>
       )}
@@ -2665,10 +2678,15 @@ export default function SnapCamera({
       {songOpen && (
         <SongSheet
           maxVideoSec={prefs.maxVideoSec}
-          onClose={() => setSongOpen(false)}
+          first={songFirst}
+          onClose={() => {
+            setSongOpen(false);
+            setSongFirst(null);
+          }}
           onUse={(x) => {
             setSong(x);
             setSongOpen(false);
+            setSongFirst(null);
           }}
         />
       )}

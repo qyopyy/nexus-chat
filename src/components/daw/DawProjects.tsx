@@ -57,6 +57,7 @@ import { SaveReady, Sheet } from "./DawDialogs";
 import { type DriveJob, DriveProgress, DriveResult, SignInNote, useDriveSave } from "./DawDrive";
 import { BackupSheet, DriveOpenSheet, DriveSongSheet } from "./DawDriveSheets";
 import { LookSheet } from "./DawLook";
+import { NewsCard } from "./DawNews";
 import { PrivacyLinks, PrivacySheet } from "./DawPrivacy";
 import { SafetySheet } from "./DawSafety";
 import { beatSettings } from "./DawTakeTools";
@@ -615,6 +616,7 @@ export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onL
         </div>
       ) : null}
 
+      {loading ? null : <NewsCard hasSongs={projects.length > 0} guest={guest} />}
       <section className="dw-start" aria-label="Start a song">
         <h1>What are you making today?</h1>
         <div className="dw-start-row">

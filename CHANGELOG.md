@@ -1,5 +1,73 @@
 # Changelog
 
+## December 28, 2026 — 999 Studio: private, in Nexus Drive and with new tools for vocals and beats; Snap: a quick gallery and songs in videos (1.110.0)
+
+One database update comes with it (`20270110000000_drive_links_studio_blocks_hardening.sql`). The apps work without it; what needs it is named below. `mobile-daw/**` changed, so merging builds the unsigned iPhone app. The signed one waits for `APPSTORE_STAMP.txt`.
+
+### 999 Studio: privacy, the way Apple asks for it
+
+Requested by Martin: "add privacy so Apple will allow it".
+
+- **Without an account.** "Continue without an account" opens the whole studio; songs stay on the device. Signing in later offers to take them along.
+- **Privacy and security**, in the studio's menu: what is stored on the device and in the account, removing recordings no song uses, removing everything the studio has, and deleting the account. Deleting a song now deletes its recordings from the account too; they used to stay.
+- **People.** Report a person, a song or a preset, and block someone, wherever other people show up. Names go through a filter. A contact address and the terms are one tap away.
+- **The iPhone build** carries a privacy manifest, purpose texts and the reasons for the system calls Apple asks about. Page counting leaves out invite codes, share tokens and file ids.
+
+### 999 Studio: locks
+
+Requested by Martin: "add face id protection and password protection and also add option to password protect a project file".
+
+- **Lock the app** with a six-digit PIN or a password, and Face ID or Touch ID where the device has it. Wrong tries wait longer each time. In the iPhone app the picture in the app switcher is covered.
+- **Lock a song.** The song and every recording are encrypted on the device (AES-256-GCM, a random key wrapped with Argon2id). It stays locked on other devices, in Nexus Drive and as a project file; Nexus can't open it. Without the PIN, the password or a device that keeps it behind Face ID, nobody can. Format: `docs/999studio-project-file.md`.
+- **Two-step verification** is asked for at sign-in. The studio's own sign-in used to skip it.
+- **Sign in with Apple** is built and shows up once it is switched on in Supabase (`mobile-daw/APP_STORE_NOTE.txt`).
+
+### 999 Studio and Nexus Drive
+
+Requested by Martin: "add integration with Nexus Drive to save the project files and waveform song exports there too and more".
+
+- Export and project files go to this device or to Nexus Drive, under `999 Studio/`. A song can keep a copy there that is brought up to date when you close it. Backups go there as well.
+- Open from Nexus Drive takes project files, backups and recordings. In Drive, a file's menu has Open in 999 Studio.
+- FLAC in 16 and 24 bits, 24-bit WAV, and the song's waveform as a picture.
+
+### 999 Studio: a finished song into Shield 360
+
+Requested by Martin: "add an ability to save the song u just made to nexus shield 360".
+
+- Export and the menu have Protect in Shield 360: renders the master, registers the song, puts the server's date on it, and can keep the project file with it as proof.
+
+### 999 Studio: new tools
+
+- **Beats you bring in.** An imported beat sets a new song to its tempo and key. The editor hears both for any recording, sets the song to them, or stretches the recording to the song at its own pitch.
+- **Takes round the loop.** Recording with the loop on keeps every round. Pick one in the editor; split the take, and each part can play another one.
+- **Doubles and harmonies** from one take, in the song's key, each on a track of its own.
+- **Background noise** out of a take, learned from the pauses between the words.
+- **The prompter:** lyrics in large type while you record. Tap each line once when it starts, and they follow the song. Times come in from and go out as `.lrc`.
+- **Song video:** a moving picture with your song, cover and lyrics, tall, square or wide, made on the device.
+- **Loudness.** Export says how loud a mix is (LUFS, true peak) and can bring it to −14, −11 or −9 LUFS with its peaks held under −1 dB. 48 kHz is a choice.
+- **Fixed: a recording over 50 MB kept its whole song from syncing.** It goes up as FLAC now, which is the same sound in less room. If it is still too large, the song syncs without it and says so.
+- **Fixed: AutoPitch's Octave style.** The voice an octave down stayed at the note that was sung.
+- A recording that is nowhere to be found says "Not on this device" instead of loading for ever.
+
+### Nexus Snap
+
+- **The gallery** makes a small picture of each snap once and keeps it on the device, so it opens at once and uses little data. It shows every snap; it stopped at the newest 300. No connection is called that, not "Nothing yet".
+- **Recently deleted.** A deleted snap can be undone at once, or restored for 30 days. The gallery used to delete for good at a single tap.
+- **Save** puts a snap into Photos or Files. The old Download opened the bare picture, and did nothing in the app.
+- **A song in a video,** from Nexus Drive (999 Studio's exports first) or the phone: pick where it starts, and it plays while you film. The file's own sound goes into the video, not the room's.
+- The gallery button shows your last snap. Two looks were both called Noir; one is Film noir.
+
+### Nexus
+
+- **Deleting an account** removed every file first and the account after. A mistyped name, a server with members or the owner's account ended it half way: files gone, account still there. The account goes first now, then all files, including eight kinds that were never cleaned up.
+- The sign-in screens offer only what is switched on. Apple, X, Discord, Spotify, TikTok and Instagram were shown without working.
+- **License.** `package.json` said MIT, which let anyone copy Nexus. The code is all rights reserved now (`LICENSE`), and the terms say so for the apps. 999 Studio and Snap refuse to run inside someone else's page.
+- Drive: tapping a `.999studio` file opens it in the studio. What has been in the trash for over 30 days is removed when the trash is opened, as Drive says it is.
+
+### The database update
+
+Drive links with a background; a link to a file in the trash opens nothing until it is restored (needs the update: today such links still work); blocks between people hold in 999 Studio's library and shared songs; the preview of a gift works; leftovers of hand-pasted functions are removed; functions that only signed-in people use can't be called without signing in. Applied twice to a copy built like the live database, with 31 checks.
+
 ## December 27, 2026 — Nexus Snap: recordings are never deleted over a share link, and share links work again (1.109.1)
 
 A fix for a bug that lost recordings. Web only: no migration, no new iPhone build (the apps load the site).
