@@ -10,6 +10,7 @@ import { supabase, isConfigured } from "@/lib/supabase";
 import { readDriveLink } from "@/lib/dawDriveRules";
 import { appleReady, signInWithApple } from "@/lib/dawNative";
 import { readStudioLink } from "@/lib/dawPresets";
+import { homeLink } from "@/lib/homeAddress";
 import { presetByToken } from "@/lib/dawShare";
 import { type MfaFactor, isSecurityKeyFactor, mfaAuthenticatePasskeyFactor, mfaChallengeAndVerify, mfaListFactors, mfaTrustThisDevice } from "@/lib/mfa";
 import { Switch } from "./Knob";
@@ -33,6 +34,22 @@ function AppleMark() {
         d="M16.365 12.73c-.03-2.02 1.65-2.99 1.73-3.04-.94-1.38-2.41-1.57-2.93-1.59-1.25-.13-2.44.74-3.07.74-.63 0-1.61-.72-2.65-.7-1.36.02-2.62.79-3.32 2.01-1.42 2.46-.36 6.1 1.02 8.1.67.98 1.48 2.08 2.53 2.04 1.02-.04 1.4-.66 2.63-.66 1.22 0 1.57.66 2.65.64 1.09-.02 1.79-1 2.46-1.98.77-1.13 1.09-2.23 1.11-2.29-.02-.01-2.13-.82-2.16-3.27zM14.35 6.8c.56-.68.94-1.62.83-2.56-.81.03-1.79.54-2.37 1.22-.52.6-.98 1.56-.85 2.48.9.07 1.83-.46 2.39-1.14z"
       />
     </svg>
+  );
+}
+
+/** Shown when the studio is served from an address that isn't ours (lib/homeAddress.ts). */
+export function DawElsewhere() {
+  return (
+    <div className="dw-signin">
+      <div className="dw-signin-card" data-elsewhere>
+        <Logo />
+        <h1 className="dw-second-title">This is a copy</h1>
+        <p>999 Studio lives at nexusproject.cc and in its own app. This page is somewhere else and doesn’t belong to Nexus, so don’t enter your password here.</p>
+        <a className="dw-btn dw-btn-primary dw-btn-big" href={homeLink("/daw/app")}>
+          Go to the real 999 Studio
+        </a>
+      </div>
+    </div>
   );
 }
 

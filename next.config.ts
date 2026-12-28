@@ -111,6 +111,14 @@ const nextConfig: NextConfig = {
       { source: "/:path*.woff2", headers: cdn(staticDay) },
       { source: "/:path*.webmanifest", headers: cdn(staticDay) },
       { source: "/api/profile/:path*", headers: cdn(twoHours) },
+      // the studio and the camera: other sites can't put them in a frame of theirs and pass them off as their own
+      ...["/daw/:path*", "/snap/:path*"].map((source) => ({
+        source,
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+        ],
+      })),
       // admin / distribution workspace: never framed by other sites (clickjacking)
       {
         source: "/distro/app/:path*",

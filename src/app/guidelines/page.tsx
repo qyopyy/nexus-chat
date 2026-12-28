@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 const SUPPORT_EMAIL = "owner@qyopy.hu";
 
 export default function GuidelinesPage() {
-  const updated = "December 22, 2026";
+  const updated = "December 28, 2026";
   return (
     <main className="h-full overflow-y-auto bg-[#0b0c0f] text-white/90">
       <div className="mx-auto max-w-3xl px-5 py-12 sm:px-8 sm:py-16">
@@ -106,6 +106,21 @@ export default function GuidelinesPage() {
                 .
               </li>
             </ul>
+          </section>
+
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold text-white">Our apps and what you make with them</h2>
+            <p>
+              What you make is yours: your songs, recordings, videos, pictures and messages. You give us only the permission it takes to store them and show them to the people you choose.
+            </p>
+            <p>
+              The apps are ours: Nexus Chat, 999 Studio, Nexus Snap and the rest, with their code, designs, names, icons and sounds. Use them as they are offered. Don&apos;t copy them, take them apart to rebuild them, run copies of them for other people,
+              get around their security, or collect data from them with automated tools. If you find a security problem, tell us at{" "}
+              <a className="text-white underline decoration-white/30 underline-offset-2" href={`mailto:${SUPPORT_EMAIL}`}>
+                {SUPPORT_EMAIL}
+              </a>{" "}
+              before anyone else, and we won&apos;t hold looking for it against you.
+            </p>
           </section>
 
           <section className="space-y-3">

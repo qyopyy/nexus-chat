@@ -34,12 +34,13 @@ import { type SyncDevice, copyName, pushDelete, pushOne, syncAll } from "@/lib/d
 import { DawEngine } from "@/lib/dawEngine";
 import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import { onFileOpened, takeOpenedFile } from "@/lib/dawNative";
+import { atHome } from "@/lib/homeAddress";
 import { mfaNeedsChallenge } from "@/lib/mfa";
 import { useDriveSave } from "./DawDrive";
 import { loadAutoDrive } from "./DawDriveSheets";
 import { DawScope } from "./DawGalaxy";
 import { AppLockGate, SongLockSheet, type SongLockJob, UnlockSheet } from "./DawLocks";
-import { DawSignIn, Logo, SecondStep } from "./DawSignIn";
+import { DawElsewhere, DawSignIn, Logo, SecondStep } from "./DawSignIn";
 import DawProjects, { type CloudState, type HomeNotice } from "./DawProjects";
 import { LinkedPresetSheet, usePresets } from "./DawShare";
 import DawStudio, { type CollabLink } from "./DawStudio";
@@ -67,6 +68,8 @@ const rememberGuest = (on: boolean) => {
 export default function DawAppRoot() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [guest, setGuest] = useState(false);
+  const [elsewhere, setElsewhere] = useState(false);
+  useEffect(() => setElsewhere(!atHome()), []);
   /** the account that is signed in, once it is known whether it asks for a second step on this device */
   const [second, setSecond] = useState<{ user: string; needed: boolean } | null>(null);
   const user = session?.user.id ?? null;
@@ -121,7 +124,9 @@ export default function DawAppRoot() {
 
   return (
     <DawScope>
-      {session === undefined || (session && second?.user !== session.user.id) ? (
+      {elsewhere ? (
+        <DawElsewhere />
+      ) : session === undefined || (session && second?.user !== session.user.id) ? (
         <div className="dw-splash">
           <Logo />
           <p className="dw-dim">Opening your studio…</p>

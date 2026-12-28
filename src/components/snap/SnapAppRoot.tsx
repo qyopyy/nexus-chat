@@ -5,6 +5,7 @@ import type { Session } from "@supabase/supabase-js";
 import { supabase, isConfigured } from "@/lib/supabase";
 import { startLiveUpdates } from "@/lib/liveUpdate";
 import { useRealtime } from "@/lib/realtime";
+import { atHome, homeLink } from "@/lib/homeAddress";
 import { mfaNeedsChallenge } from "@/lib/mfa";
 import { useApp } from "@/store/app";
 import { loadProfiles, refreshChatList } from "@/lib/data";
@@ -28,6 +29,9 @@ export default function SnapAppRoot() {
   useEffect(() => startLiveUpdates(), []);
   // incoming chat messages (voice replies) while Snap is the whole app
   useRealtime(userId && !needsMfa ? userId : null);
+
+  const [elsewhere, setElsewhere] = useState(false);
+  useEffect(() => setElsewhere(!atHome()), []);
 
   useEffect(() => {
     if (!isConfigured) return;
@@ -72,6 +76,18 @@ export default function SnapAppRoot() {
     </div>
   );
   if (!isConfigured) return <SetupScreen />;
+  if (elsewhere)
+    return (
+      <div className="grid h-full place-items-center bg-black px-6 text-center text-white">
+        <div className="max-w-sm">
+          <h1 className="text-xl font-bold">This is a copy</h1>
+          <p className="mt-2 text-sm text-white/70">Nexus Snap lives at nexusproject.cc and in its own app. This page is somewhere else and doesn’t belong to Nexus, so don’t enter your password here.</p>
+          <a className="mt-5 inline-flex min-h-11 items-center rounded-full bg-white px-5 text-sm font-bold text-black" href={homeLink("/snap/app")}>
+            Go to the real Nexus Snap
+          </a>
+        </div>
+      </div>
+    );
   if (session === undefined) return spinner;
   if (recovering && session) return <ResetPasswordScreen onDone={() => setRecovering(false)} />;
   if (!session)
