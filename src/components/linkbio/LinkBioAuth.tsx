@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, KeyRound, Lock, Mail, Sparkles, Ticket, User } from "lucide-react";
 import { supabase, errorText } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { linkbioInviteCheck, linkbioInviteRedeem } from "@/lib/linkbio";
 import { SOCIAL, signInWithSocial } from "@/lib/socialAuth";
+import { authProviders, offered, type AuthProviders } from "@/lib/authProviders";
 
 type Mode = "login" | "register";
 
@@ -23,6 +24,14 @@ export default function LinkBioAuth({ initialMode = "login" }: { initialMode?: M
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const honeypot = useRef<HTMLInputElement>(null);
+  const [providers, setProviders] = useState<AuthProviders | null | undefined>(undefined);
+  useEffect(() => {
+    let dead = false;
+    void authProviders().then((p) => !dead && setProviders(p));
+    return () => {
+      dead = true;
+    };
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -215,7 +224,7 @@ export default function LinkBioAuth({ initialMode = "login" }: { initialMode?: M
         </button>
         {mode === "login" && (
           <div className="mt-3 grid grid-cols-2 gap-2">
-            {SOCIAL.map((item) => (
+            {(providers === undefined ? [] : SOCIAL.filter((item) => offered(item.provider, providers))).map((item) => (
               <button
                 key={item.id}
                 type="button"

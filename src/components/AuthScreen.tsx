@@ -20,6 +20,7 @@ import {
 } from "@/lib/mfa";
 import { signInWithApple } from "@/lib/appleAuth";
 import { SOCIAL, signInWithSocial, type SocialId } from "@/lib/socialAuth";
+import { authProviders, offered, type AuthProviders } from "@/lib/authProviders";
 
 export type AuthMode = "login" | "register" | "forgot" | "mfa";
 
@@ -82,6 +83,16 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
   const [rememberDevice, setRememberDevice] = useState(true);
   const honeypot = useRef<HTMLInputElement>(null);
   const passkeysOk = webAuthnSupported();
+  // Only the ways in that are switched on for this Nexus (undefined: still asking, null: it could not be asked).
+  const [providers, setProviders] = useState<AuthProviders | null | undefined>(undefined);
+  useEffect(() => {
+    let dead = false;
+    void authProviders().then((p) => !dead && setProviders(p));
+    return () => {
+      dead = true;
+    };
+  }, []);
+  const social = providers === undefined ? [] : SOCIAL.filter((item) => item.id !== "apple" && offered(item.provider, providers));
 
   const activeMfa = mfaFactors.find((f) => f.id === mfaFactorId) || null;
   const mfaIsPasskey = activeMfa?.factor_type === "webauthn";
@@ -471,6 +482,7 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
                   Continue with passkey
                 </button>
               )}
+              {providers !== undefined && offered("apple", providers) ? (
               <button
                 type="button"
                 disabled={busy}
@@ -491,8 +503,9 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
                 </svg>
                 Continue with Apple
               </button>
+              ) : null}
               <div className="mt-2 grid grid-cols-2 gap-2">
-                {SOCIAL.map((item) => (
+                {social.map((item) => (
                   <button
                     key={item.id}
                     type="button"
@@ -510,7 +523,7 @@ export default function AuthScreen({ initialMode = "login" }: { initialMode?: Au
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-center text-[11px] leading-snug text-white/40">A first visit with any of these creates the Nexus account and sends you back to nexusproject.cc.</p>
+              {social.length ? <p className="mt-2 text-center text-[11px] leading-snug text-white/40">A first visit with any of these creates the Nexus account and sends you back to nexusproject.cc.</p> : null}
               <div className="mt-3 space-y-2">
                 <Field
                   icon={<User className="size-4" />}
