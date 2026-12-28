@@ -31,7 +31,7 @@ import { EMPTY_STREAK } from "./snapSocial.ts";
 const file = (over: Record<string, unknown> = {}) => ({ id: "f1", name: "snap-1.jpg", bytes: 100, created_at: "2026-12-20T10:00:00Z", mime: "image/jpeg", ...over });
 
 test("midnight looks resolve and pixel effects paint", () => {
-  assert.equal(trioLookByKey("noir")?.label, "Noir");
+  assert.equal(trioLookByKey("filmnoir")?.label, "Film noir");
   assert.equal(trioLookByKey("nope"), null);
   const px = new Uint8ClampedArray([100, 150, 200, 255, 100, 150, 200, 255]);
   applyTrioPixels(px, "duotone", 2);

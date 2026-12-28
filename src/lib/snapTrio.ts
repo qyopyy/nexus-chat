@@ -12,7 +12,7 @@ import type { PackLook } from "./snapPack.ts";
 // ---- 1 · Midnight look pack ---------------------------------------------------
 
 export const TRIO_LOOKS: PackLook[] = [
-  { key: "noir", label: "Noir", p: { gray: 0.85, con: 1.3, bri: 0.98 } },
+  { key: "filmnoir", label: "Film noir", p: { gray: 0.85, con: 1.3, bri: 0.98 } },
   { key: "ultraviolet", label: "Ultraviolet", p: { hue: 225, sat: 1.45, con: 1.12 } },
   { key: "vhs", label: "VHS", p: { sat: 1.3, con: 1.06, hue: -6, bri: 1.02 } },
   { key: "ember", label: "Ember", p: { sepia: 0.45, hue: -18, sat: 1.35 } },

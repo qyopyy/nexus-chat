@@ -140,6 +140,28 @@ export async function listVault() {
   return (data ?? []) as VaultFile[];
 }
 
+/**
+ * Everything in one Drive folder, newest first (1.110.0): all of it, a thousand at a time, and an error when it can't be read
+ * rather than an empty list. `trashed` asks for what is in the trash instead.
+ */
+export async function listVaultFolder(folder: string, trashed = false, max = 5000): Promise<VaultFile[]> {
+  const bin = await trashSupported();
+  if (trashed && !bin) return [];
+  const out: VaultFile[] = [];
+  for (let from = 0; from < max; from += 1000) {
+    let q = supabase.from("vault_files").select("*").eq("owner_id", me()).eq("folder", folder);
+    if (bin) q = trashed ? q.not("deleted_at", "is", null) : q.is("deleted_at", null);
+    const { data, error } = await q
+      .order(trashed ? "deleted_at" : "created_at", { ascending: false })
+      .order("id")
+      .range(from, Math.min(max, from + 1000) - 1);
+    if (error) throw new Error(errorText(error) || "Your Drive couldn't be read.");
+    out.push(...((data ?? []) as VaultFile[]));
+    if ((data ?? []).length < 1000) break;
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ trash
 let trashCol: boolean | null = null;
 let trashProbe: Promise<boolean> | null = null;
@@ -164,6 +186,32 @@ export async function listTrashed(): Promise<VaultFile[]> {
   if (!(await trashSupported())) return [];
   const { data } = await supabase.from("vault_files").select("*").eq("owner_id", me()).not("deleted_at", "is", null).order("deleted_at", { ascending: false }).limit(2000);
   return (data ?? []) as VaultFile[];
+}
+
+/** The same for many at once. False, with the reason on screen, when it didn't work: then nothing moved. */
+export async function setVaultTrashedMany(files: readonly VaultFile[], trashed: boolean): Promise<boolean> {
+  if (!files.length) return true;
+  const now = new Date().toISOString();
+  for (let i = 0; i < files.length; i += 100) {
+    const { error } = await supabase
+      .from("vault_files")
+      .update({ deleted_at: trashed ? now : null, updated_at: now })
+      .in("id", files.slice(i, i + 100).map((f) => f.id));
+    if (error) {
+      toast(errorText(error), "error");
+      return false;
+    }
+  }
+  return true;
+}
+
+/** What has been in the trash for longer than its thirty days goes, as Drive says it does. Returns what is left of the list. */
+export async function clearOverdueTrash(list: VaultFile[]): Promise<VaultFile[]> {
+  const { trashDaysLeft } = await import("./driveRound2");
+  const over = list.filter((f) => f.deleted_at && trashDaysLeft(f.deleted_at) <= 0);
+  if (!over.length || !(await removeVaultMany(over))) return list;
+  const gone = new Set(over.map((f) => f.id));
+  return list.filter((f) => !gone.has(f.id));
 }
 
 /** Move a file to the trash (or back out of it). Only call when trashSupported(). */

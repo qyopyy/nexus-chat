@@ -86,6 +86,8 @@ export async function sendSnapNow(id: string, onProgress?: (p: number) => void):
     await refresh();
     const r = await send(row, onProgress);
     if (r.ok) {
+      // its small picture for the gallery, while the file is still here
+      void import("./snapThumbs").then((m) => m.thumbFromFile(r.vault, row.blob)).catch(() => undefined);
       await delRow(id);
       doneListeners.forEach((f) => f(r));
     } else {

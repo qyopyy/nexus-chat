@@ -46,7 +46,7 @@ set search_path = ''
 as $$
 declare s public.vault_shares;
 begin
-  if not exists (select 1 from public.vault_files where id = p_file and owner_id = auth.uid()) then raise exception 'File not found'; end if;
+  if not exists (select 1 from public.vault_files where id = p_file and owner_id = auth.uid() and deleted_at is null) then raise exception 'File not found'; end if;
   if (select count(*) from public.vault_shares where owner_id = auth.uid() and not revoked) >= 500 then raise exception 'Too many share links — revoke some first'; end if;
   if not public.acetate_share_bg_ok(p_bg) then raise exception 'That background is not allowed'; end if;
   insert into public.vault_shares (file_id, owner_id, expires_at, max_downloads, pass_hash, allow_download, bg)
@@ -71,7 +71,8 @@ begin
   select * into s from public.vault_shares where token = p_token;
   if s.id is null or s.revoked then return json_build_object('ok', false, 'reason', 'missing'); end if;
   select * into f from public.vault_files where id = s.file_id;
-  if f.id is null then return json_build_object('ok', false, 'reason', 'missing'); end if;
+  -- A file in the trash is deleted as far as anyone else is concerned: its links open nothing until it is restored.
+  if f.id is null or f.deleted_at is not null then return json_build_object('ok', false, 'reason', 'missing'); end if;
   select coalesce(display_name, username) into who from public.profiles where id = s.owner_id;
   if s.expires_at is not null and s.expires_at < now() then return json_build_object('ok', false, 'reason', 'expired', 'name', f.name); end if;
   if s.max_downloads is not null and s.downloads >= s.max_downloads then return json_build_object('ok', false, 'reason', 'used_up', 'name', f.name); end if;

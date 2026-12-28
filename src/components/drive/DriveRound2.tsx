@@ -13,7 +13,7 @@ import {
 import { toast } from "@/store/app";
 import { cn } from "@/lib/utils";
 import {
-  fmtBytes, listShares, listTrashed, listVault, removeVault, revokeShare, setVaultTrashed, shareLink,
+  clearOverdueTrash, fmtBytes, listShares, listTrashed, listVault, removeVault, revokeShare, setVaultTrashed, shareLink,
   trashSupported, updateVault, uploadVault, vaultUrl, type VaultFile, type VaultShare,
 } from "@/lib/protect";
 import { cleanFolder, joinPath, playableKind } from "@/lib/driveFolders";
@@ -335,7 +335,7 @@ export function TrashTab({ onChanged }: { onChanged: () => void }) {
   const load = useCallback(async () => {
     const ok = await trashSupported();
     setReady(ok);
-    setItems(ok ? await listTrashed() : []);
+    setItems(ok ? await clearOverdueTrash(await listTrashed()) : []);
   }, []);
   useEffect(() => void load(), [load]);
   const restore = async (f: VaultFile) => {
