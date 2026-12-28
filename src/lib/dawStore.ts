@@ -248,7 +248,7 @@ export function getClipBlob(clipId: string): Promise<Blob | null> {
   );
 }
 
-/** Take recordings off this device now. The caller has made sure no song uses them. */
+/** Take recordings off this device now. The caller has made sure no song uses them (or see dropUnused). */
 export async function dropClips(ids: readonly string[]): Promise<void> {
   for (const id of ids) {
     freshClips.delete(id);
@@ -315,30 +315,8 @@ export function listClipIds(): Promise<string[]> {
  */
 export async function pruneClips(inMemory: DawProject[] = []): Promise<number> {
   const stored = await listClipIds(); // first: anything recorded after this line is not a candidate
-  const used = new Set<string>();
-  for (const p of inMemory) for (const id of projectClipIds(p)) used.add(id);
-  let rows: unknown[];
-  try {
-    rows = await run<unknown[]>(PROJECTS, "readonly", (s) => s.getAll() as IDBRequest<unknown[]>);
-  } catch {
-    return 0;
-  }
-  for (const row of rows) {
-    const p = sanitizeProject(row);
-    if (!p) return 0; // a project this build can't read may still own recordings: leave everything alone
-    for (const id of projectClipIds(p)) used.add(id);
-  }
-  // Work on a shared song that is still waiting to be uploaded owns its recordings too.
-  let waiting: unknown[];
-  try {
-    waiting = await metaValues(PENDING_PREFIX);
-  } catch {
-    return 0;
-  }
-  for (const entry of waiting) {
-    const local = sanitizeProject((entry as { local?: unknown } | null)?.local);
-    if (local) for (const id of projectClipIds(local)) used.add(id);
-  }
+  const used = await neededHere(inMemory);
+  if (!used) return 0;
   let removed = 0;
   for (const id of stored) {
     if (used.has(id) || freshClips.has(id)) continue;
@@ -346,6 +324,37 @@ export async function pruneClips(inMemory: DawProject[] = []): Promise<number> {
     removed += 1;
   }
   return removed;
+}
+
+/** Every recording a song on this device needs, whoever's song it is. Null when that can't be told: then nothing may be removed. */
+async function neededHere(inMemory: DawProject[]): Promise<Set<string> | null> {
+  const used = new Set<string>();
+  for (const p of inMemory) for (const id of projectClipIds(p)) used.add(id);
+  let rows: unknown[];
+  let waiting: unknown[];
+  try {
+    rows = await run<unknown[]>(PROJECTS, "readonly", (s) => s.getAll() as IDBRequest<unknown[]>);
+    waiting = await metaValues(PENDING_PREFIX);
+  } catch {
+    return null;
+  }
+  for (const row of rows) {
+    const p = sanitizeProject(row);
+    if (!p) return null; // a project this build can't read may still own recordings: leave everything alone
+    for (const id of projectClipIds(p)) used.add(id);
+  }
+  // Work on a shared song that is still waiting to be uploaded owns its recordings too.
+  for (const entry of waiting) {
+    const local = sanitizeProject((entry as { local?: unknown } | null)?.local);
+    if (local) for (const id of projectClipIds(local)) used.add(id);
+  }
+  return used;
+}
+
+/** Take recordings a song has let go of off this device now, except any that another song here uses, of this account or another. */
+export async function dropUnused(ids: readonly string[], inMemory: DawProject[]): Promise<void> {
+  const used = await neededHere(inMemory);
+  if (used) await dropClips(ids.filter((id) => !used.has(id)));
 }
 
 // ---------------------------------------------------------------------------

@@ -22,7 +22,7 @@ import { sealSong } from "@/lib/dawLock";
 import { merge3 } from "@/lib/dawCollab";
 import { createDemoProject } from "@/lib/dawLoops";
 import { type SharedPreset, readStudioLink } from "@/lib/dawPresets";
-import { GUEST_ID, clipsSettled, deleteProject, dropClips, getClipBlob, getMeta, guestSongs, loadPending, loadProjects, pruneClips, saveLastProjectId, savePending, saveProject, setMeta, takeOver, usingFallbackStorage } from "@/lib/dawStore";
+import { GUEST_ID, clipsSettled, deleteProject, dropClips, dropUnused, getClipBlob, getMeta, guestSongs, loadPending, loadProjects, pruneClips, saveLastProjectId, savePending, saveProject, setMeta, takeOver, usingFallbackStorage } from "@/lib/dawStore";
 import { clipsInUse, cloudAnswers, cloudExpected, cloudRemote, cloudStatus, codesStatus, forgetSent, getSynced, markSynced, removeCloudClips, serial, setSignedIn, sharingStatus, syncAllowed, takeTooLarge } from "@/lib/dawCloud";
 import { DriveError, driveFile, fetchFromDrive, songCopies } from "@/lib/dawDrive";
 import { copyState, readDriveLink } from "@/lib/dawDriveRules";
@@ -620,7 +620,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
       const used = new Set(projectsRef.current.flatMap((p) => projectClipIds(p)));
       const old = ids.filter((id) => !used.has(id));
       if (!old.length) return;
-      await dropClips(old).catch(() => undefined);
+      await dropUnused(old, projectsRef.current).catch(() => undefined);
       if (!guest) await setLeftInAccount(userId, [...new Set([...(await leftInAccount(userId)), ...old])]);
     },
     [guest, userId],
