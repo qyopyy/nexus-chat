@@ -701,7 +701,9 @@ button.dw-seq-label:hover { color: var(--bone); }
 .dw-form { display: flex; flex-direction: column; gap: 14px; }
 .dw-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px; align-items: start; }
 .dw-form-row .dw-seg, .dw-form-row .dw-input, .dw-form-row .dw-stepper { min-height: 40px; }
-.dw-form-row .dw-seg-opt { display: flex; align-items: center; }
+.dw-form-row .dw-seg-opt { display: flex; align-items: center; justify-content: center; flex: 1 1 auto; padding-inline: 8px; }
+@media (max-width: 389px) { .dw-form-row .dw-seg-opt { padding-inline: 4px; } }
+@media (max-width: 370px) { .dw-form-row:has(.dw-seg) { grid-template-columns: 1fr; } }
 .dw-tempo { display: flex; gap: 6px; }
 .dw-tempo-input { width: 86px; text-align: center; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .dw-add-list { display: flex; flex-direction: column; gap: 6px; }
@@ -1729,22 +1731,32 @@ button.dw-add:disabled { opacity: 0.45; }
 .dw-prompter-pad:active { filter: brightness(1.14); }
 .dw-studio:has(.dw-prompter) .dw-toasts { top: calc(66px + env(safe-area-inset-top)); bottom: auto; }
 @media (max-width: 380px) { .dw-prompter-foot .dw-prompter-timing { flex-basis: 100%; justify-content: center; } }
-@media (min-width: 900px) and (min-height: 521px) { .dw-prompter-lines { padding-left: 12vw; padding-right: 12vw; } .dw-prompter-line { max-width: 34ch; } }
+/* a big screen stands further away: a stand, a desk */
+@media (min-width: 760px) and (min-height: 521px) { .dw-prompter-lines { padding-left: 9vw; padding-right: 9vw; font-size: 48px; } [data-size="0"] .dw-prompter-lines { font-size: 35px; } [data-size="2"] .dw-prompter-lines { font-size: 62px; } [data-size="3"] .dw-prompter-lines { font-size: 80px; } .dw-prompter-line { max-width: 26ch; } .dw-prompter-part { font-size: 19px; } .dw-prompter-name { font-size: 16px; } .dw-prompter-name small { font-size: 13px; } }
 @media (max-height: 520px) { .dw-prompter-lines { padding-top: 8vh; } .dw-prompter-pad { min-height: 70px; } .dw-prompter-pad small { display: none; } .dw-prompter-foot { padding-top: 6px; } .dw-prompter-key.is-main { width: 54px; height: 54px; } }
 @media (prefers-reduced-motion: reduce) { .dw-prompter, .dw-prompter-key.is-rec.is-on { animation: none; } }
 
 /* The song video: how it looks, the part of the song that is in it, and the finished one. */
+.dw-video { --view: min(46dvh, 460px); }
 .dw-video-view { position: relative; display: grid; place-items: center; min-height: 180px; }
-.dw-video-view canvas, .dw-video-done { display: block; max-width: 100%; max-height: min(46dvh, 460px); border-radius: 14px; background: var(--ink); border: 1px solid var(--line); object-fit: contain; }
-.dw-video-view.is-tall canvas, .dw-video-done.is-tall { height: min(46dvh, 460px); aspect-ratio: 9 / 16; }
-.dw-video-view.is-square canvas, .dw-video-done.is-square { height: min(40dvh, 380px); aspect-ratio: 1; }
+.dw-video-view canvas, .dw-video-done { display: block; max-width: 100%; max-height: var(--view); border-radius: 14px; background: var(--ink); border: 1px solid var(--line); object-fit: contain; }
+.dw-video-view.is-tall canvas, .dw-video-done.is-tall { height: var(--view); aspect-ratio: 9 / 16; }
+.dw-video-view.is-square canvas, .dw-video-done.is-square { height: calc(var(--view) * .86); aspect-ratio: 1; }
 .dw-video-view.is-wide canvas, .dw-video-done.is-wide { width: 100%; height: auto; aspect-ratio: 16 / 9; }
 .dw-video-done { margin: 0 auto; }
 .dw-video-view .dw-busy { position: absolute; }
-.dw-video-play { position: absolute; bottom: 14px; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: rgba(8, 4, 18, .62); color: #fff; border: 1px solid rgba(255, 255, 255, .28); backdrop-filter: blur(6px); }
-.is-square .dw-video-play, .is-wide .dw-video-play { right: 14px; }
+.dw-video-play { --d: min(54px, calc(var(--view) * .16)); position: absolute; bottom: calc(var(--view) * .025); display: grid; place-items: center; width: var(--d); height: var(--d); border-radius: 50%; background: rgba(8, 4, 18, .62); color: #fff; border: 1px solid rgba(255, 255, 255, .28); backdrop-filter: blur(6px); }
+.is-square .dw-video-play, .is-wide .dw-video-play { --d: 46px; right: 14px; bottom: 14px; }
 .dw-video-play:active { transform: scale(.94); }
 .dw-video-art { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+/* a phone on its side: the picture beside its settings, and it stays in view while they scroll */
+@media (max-height: 520px) and (min-width: 640px) {
+  .dw-sheet:has(.dw-video) { max-width: 780px; max-height: 96dvh; }
+  .dw-video { --view: 72dvh; }
+  .dw-video:has(> .dw-video-view) { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: 18px; align-items: start; align-content: start; }
+  .dw-video:has(> .dw-video-view) > * { grid-column: 2; min-width: 0; }
+  .dw-video:has(> .dw-video-view) > .dw-video-view { grid-column: 1; grid-row: 1 / span 20; position: sticky; top: 0; }
+}
 .dw-video-art .dw-btn { cursor: pointer; }
 .dw-clipwave { display: flex; align-items: center; gap: 1px; height: 58px; padding: 0 2px; border-radius: 10px; background: var(--rail); border: 1px solid var(--line); touch-action: none; cursor: grab; }
 .dw-clipwave:active { cursor: grabbing; }

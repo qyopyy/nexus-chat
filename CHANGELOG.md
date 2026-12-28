@@ -9,7 +9,7 @@ One database update comes with it (`20270110000000_drive_links_studio_blocks_har
 Requested by Martin: "add privacy so Apple will allow it".
 
 - **Without an account.** "Continue without an account" opens the whole studio; songs stay on the device. Signing in later offers to take them along.
-- **Privacy and security**, in the studio's menu: what is stored on the device and in the account, removing recordings no song uses, removing everything the studio has, and deleting the account. Deleting a song now deletes its recordings from the account too; they used to stay.
+- **Privacy and security**, in the studio's menu: what is stored on the device and in the account, removing recordings no song uses, removing everything the studio has, and deleting the account. Deleting a song now deletes its recordings from the account too; they used to stay. A lost phone can be signed out from here: Sign out everywhere else ends every other sign-in of the account.
 - **People.** Report a person, a song or a preset, and block someone, wherever other people show up. Names go through a filter. A contact address and the terms are one tap away.
 - **The iPhone build** carries a privacy manifest, purpose texts and the reasons for the system calls Apple asks about. Page counting leaves out invite codes, share tokens and file ids.
 

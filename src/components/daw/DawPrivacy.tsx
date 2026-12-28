@@ -7,12 +7,13 @@
 // starts keeping something new, it belongs here and in /privacy.
 
 import { useCallback, useEffect, useState } from "react";
-import { Ban, Database, Eye, ExternalLink, Mic, Smartphone, Trash2, UserX } from "lucide-react";
+import { Ban, Database, Eye, ExternalLink, LogOut, Mic, MonitorSmartphone, Smartphone, Trash2, UserX } from "lucide-react";
 import { setSyncAllowed, syncAllowed } from "@/lib/dawCloud";
 import { type AccountUsage, CONTACT, accountUsage, clearAccount, deleteNexusAccount, deletionCheck, removeUnused } from "@/lib/dawPrivacy";
 import { formatBytes } from "@/lib/dawProjectFile";
 import { type Blocked, listBlocked, unblockPerson } from "@/lib/dawSafety";
 import { type DeviceUsage, deviceUsage, wipeAccount } from "@/lib/dawStore";
+import { supabase } from "@/lib/supabase";
 import { Sheet } from "./DawDialogs";
 import { AppLockSection } from "./DawLocks";
 import { Switch } from "./Knob";
@@ -38,6 +39,34 @@ export function PrivacyLinks({ onOpen }: { onOpen?: () => void }) {
         Community guidelines
       </a>
     </span>
+  );
+}
+
+/** A lost phone, a borrowed computer: every other sign-in of this account ends (1.110.0). */
+function OtherSignIns() {
+  const [state, setState] = useState<"idle" | "busy" | "done" | "failed">("idle");
+  const go = async () => {
+    setState("busy");
+    const { error } = await supabase.auth.signOut({ scope: "others" });
+    setState(error ? "failed" : "done");
+  };
+  return (
+    <section>
+      <h3>
+        <MonitorSmartphone size={17} /> Your other devices
+      </h3>
+      <p>Lost a phone, or signed in on someone else’s computer? Sign out everywhere else at once. This device stays signed in.</p>
+      {state === "done" ? (
+        <p className="dw-privacy-now" role="status">
+          Done. Your other devices have to sign in again, at the latest in about an hour.
+        </p>
+      ) : (
+        <button type="button" className="dw-btn dw-btn-sm" onClick={() => void go()} disabled={state === "busy"} data-sign-out-others>
+          <LogOut size={15} /> {state === "busy" ? "Signing them out…" : "Sign out everywhere else"}
+        </button>
+      )}
+      {state === "failed" ? <p className="dw-error">That didn’t go through. Check your connection and try again.</p> : null}
+    </section>
   );
 }
 
@@ -156,6 +185,8 @@ export function PrivacySheet({
             <p>{guest ? "Nothing. You are using the studio without an account, so your songs never leave this device unless you export them." : "Nothing until you sign in. You can use the studio without an account, and then your songs never leave the device unless you export them."}</p>
           )}
         </section>
+
+        {account && userId ? <OtherSignIns /> : null}
 
         <section>
           <h3>

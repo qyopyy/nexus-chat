@@ -23,7 +23,7 @@ export const NEXUS_RELEASE: ReleaseNote = {
   items: [
     {
       title: "999 Studio: locked, private, and no account needed 🔒",
-      body: "Lock the app or a single song with Face ID, a PIN or a password. A locked song is encrypted on your device, and nobody opens it without you. You can use the whole studio without an account, and Privacy and security shows what it stores and deletes it.",
+      body: "Lock the app or a single song with Face ID, a PIN or a password. A locked song is encrypted on your device, and nobody opens it without you. You can use the whole studio without an account, and Privacy and security shows what it stores, deletes it, and signs out your other devices.",
     },
     {
       title: "999 Studio: your songs in Nexus Drive and Shield 360 ☁️",
