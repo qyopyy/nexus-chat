@@ -151,12 +151,12 @@ export type LossyFree = "wav16" | "wav24" | "flac16" | "flac24" | "mp3";
  * known to the byte; MP3 is 320 kbit/s; FLAC depends on the music, so it is
  * only called too large when even a very well-packed one would be.
  */
-export function fitsInDrive(format: LossyFree, seconds: number, max = DRIVE_FILE_MAX): { fits: boolean; about: number; instead: LossyFree | null } {
+export function fitsInDrive(format: LossyFree, seconds: number, max = DRIVE_FILE_MAX, rate = 44100): { fits: boolean; about: number; instead: LossyFree | null } {
   const about =
-    format === "mp3" ? Math.round((seconds * 320_000) / 8) : format === "wav16" || format === "wav24" ? wavBytes(seconds, format === "wav24" ? 24 : 16) : Math.round(wavBytes(seconds, format === "flac24" ? 24 : 16) * 0.35);
+    format === "mp3" ? Math.round((seconds * 320_000) / 8) : format === "wav16" || format === "wav24" ? wavBytes(seconds, format === "wav24" ? 24 : 16, rate) : Math.round(wavBytes(seconds, format === "flac24" ? 24 : 16, rate) * 0.35);
   if (about <= max) return { fits: true, about, instead: null };
   const next: LossyFree | null = format === "wav24" ? "flac24" : format === "wav16" ? "flac16" : format === "flac24" ? "flac16" : format === "flac16" ? "mp3" : null;
-  return { fits: false, about, instead: next && fitsInDrive(next, seconds, max).fits ? next : format === "mp3" ? null : "mp3" };
+  return { fits: false, about, instead: next && fitsInDrive(next, seconds, max, rate).fits ? next : format === "mp3" ? null : "mp3" };
 }
 
 /** Said when a finished file turns out too large for Drive. */

@@ -8,10 +8,11 @@
 // song's waveform joined the list.
 
 import { useEffect, useRef, useState } from "react";
-import { AudioWaveform, Check, ChevronRight, CloudUpload, Copy, Download, Drum, FileAudio, FileMusic, Guitar, Keyboard, Layers, LockKeyhole, LogIn, LogOut, MicVocal, Music, Package, Palette, Piano, Send, Settings, Share2, ShieldCheck, ShieldPlus, Users, X } from "lucide-react";
+import { AudioWaveform, Check, ChevronRight, CloudUpload, Copy, Download, Drum, FileAudio, FileMusic, Gauge, Guitar, Keyboard, Layers, LockKeyhole, LogIn, LogOut, MicVocal, Music, Package, Palette, Piano, Send, Settings, Share2, ShieldCheck, ShieldPlus, Users, X } from "lucide-react";
 import { type DawProject, MAX_BARS, MIN_BARS, MIN_BPM, MAX_BPM, NOTE_NAMES, SCALES, SCALE_IDS, type ScaleId, clampBpm, contentEndStep, encodeWav, keyLabel, stepsPerBar, stepsToSec } from "@/lib/daw";
 import type { DriveSaved } from "@/lib/dawDrive";
 import { type DriveWhat, fitsInDrive } from "@/lib/dawDriveRules";
+import { LOUDNESS_TARGETS, type Loudness, type LoudnessTarget, loudnessTarget, loudnessText, measureLoudness, toLoudness } from "@/lib/dawLoudness";
 import { type ExportFormat, type ExportRange, type FileKind, FORMAT_INFO, bitsOf, encodeAudio, exportRange, formatOf, kindOf, safeFileName, zipStore } from "@/lib/dawExport";
 import { PICTURE_H, PICTURE_W, drawPicture, waveBars } from "@/lib/dawPicture";
 import { PROJECT_FILE_EXT, formatBytes, writeProjectFile } from "@/lib/dawProjectFile";
@@ -305,9 +306,11 @@ export function SongDialog({ studio, onClose }: { studio: Studio; onClose: () =>
 // ---------------------------------------------------------------------------
 // Export / share / publish
 
-type Busy = null | "render" | "encode" | "upload" | "stems" | "bundle" | "picture";
+type Busy = null | "render" | "level" | "measure" | "encode" | "upload" | "stems" | "bundle" | "picture";
 const BUSY_TEXT: Record<Exclude<Busy, null>, string> = {
   render: "Rendering the mix…",
+  level: "Setting the loudness…",
+  measure: "Listening to how loud it is…",
   encode: "Encoding…",
   upload: "Uploading to Cutroom…",
   stems: "Rendering stems…",
@@ -325,6 +328,27 @@ const loadDest = (): Dest => {
     return "device";
   }
 };
+/** The other two choices the sheet remembers on the device: how loud, and how many samples a second. */
+const LOUD_KEY = "daw999.exportLoud";
+const RATE_KEY = "daw999.exportRate";
+const RATES = [44100, 48000] as const;
+type Rate = (typeof RATES)[number];
+const remembered = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+const remember = (key: string, value: string) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* picked again next time */
+  }
+};
+const channelsOf = (b: AudioBuffer): Float32Array[] => Array.from({ length: Math.min(2, b.numberOfChannels) }, (_, c) => b.getChannelData(c));
+
 /** what the renderer adds around the song: a breath before it and the tail of its reverb (DawEngine.render) */
 const RENDER_PAD_SEC = 2.52;
 
@@ -369,6 +393,19 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
   const [ratio, setRatio] = useState<number | null>(null);
   const [inDrive, setInDrive] = useState<DriveSaved | null>(null);
   const [needs, setNeeds] = useState<string | null>(null);
+  const [loud, setLoudState] = useState<LoudnessTarget>(() => loudnessTarget(remembered(LOUD_KEY)));
+  const [rate, setRateState] = useState<Rate>(() => (remembered(RATE_KEY) === "48000" ? 48000 : 44100));
+  /** what the last mix measured, and what came of it */
+  const [level, setLevel] = useState<{ project: DawProject; range: ExportRange; mix: Loudness; file: { target: string; is: Loudness; limited: number } | null } | null>(null);
+  const setLoud = (id: string) => {
+    const t = loudnessTarget(id);
+    setLoudState(t);
+    remember(LOUD_KEY, t.id);
+  };
+  const setRate = (r: Rate) => {
+    setRateState(r);
+    remember(RATE_KEY, String(r));
+  };
   const drive = useDriveSave(userId);
   const toDrive = dest === "drive" && isConfigured;
   const setDest = (d: Dest) => {
@@ -389,7 +426,7 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
   // A WAV's size is known before it is rendered: say so now, not after a minute of rendering.
   const span = exportRange(project, range);
   const seconds = stepsToSec(span.to - span.from, project.bpm) + RENDER_PAD_SEC;
-  const fit = toDrive && !studio.guest ? fitsInDrive(format, seconds) : null;
+  const fit = toDrive && !studio.guest ? fitsInDrive(format, seconds, undefined, rate) : null;
   /** nothing can be saved to a Drive that needs an account first */
   const blocked = toDrive && studio.guest;
 
@@ -413,19 +450,45 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
   const preset = getMasterPreset(project.master.preset);
 
   // The last mix is kept while the sheet is open: a WAV, an MP3 and the picture of one song are rendered once.
-  const mix = useRef<{ project: DawProject; range: ExportRange; buffer: AudioBuffer } | null>(null);
+  const mix = useRef<{ project: DawProject; range: ExportRange; rate: Rate; buffer: AudioBuffer; loud: { target: string; buffer: AudioBuffer } | null } | null>(null);
   const rendered = async (): Promise<AudioBuffer> => {
-    if (mix.current && mix.current.project === project && mix.current.range === range) return mix.current.buffer;
+    if (mix.current && mix.current.project === project && mix.current.range === range && mix.current.rate === rate) return mix.current.buffer;
     mix.current = null; // let go of the old one before the new one is made
     setBusy("render");
     const { from, to } = exportRange(project, range);
-    const buffer = await engine.render(project, { fromStep: from, toStep: to });
-    mix.current = { project, range, buffer };
+    const buffer = await engine.render(project, { fromStep: from, toStep: to, sampleRate: rate });
+    mix.current = { project, range, rate, buffer, loud: null };
     return buffer;
   };
 
-  const mixdown = async (fmt: ExportFormat): Promise<{ blob: Blob; seconds: number }> => {
+  /** The mix at the loudness that was asked for (dawLoudness.ts). */
+  const levelled = async (): Promise<AudioBuffer> => {
     const buffer = await rendered();
+    if (loud.lufs === null) return buffer;
+    const kept = mix.current;
+    if (kept?.loud?.target === loud.id) return kept.loud.buffer;
+    if (kept) kept.loud = null;
+    setBusy("level");
+    setRatio(0);
+    const made = await toLoudness(channelsOf(buffer), buffer.sampleRate, loud.lufs, { onProgress: setRatio });
+    setRatio(null);
+    if (!made) return buffer;
+    setLevel({ project, range, mix: made.before, file: { target: loud.id, is: made.after, limited: made.limited } });
+    const out = engine.makeBuffer(made.channels, buffer.sampleRate);
+    if (kept) kept.loud = { target: loud.id, buffer: out };
+    return out;
+  };
+
+  const measure = () =>
+    run(async () => {
+      const buffer = await rendered();
+      setBusy("measure");
+      const is = await measureLoudness(channelsOf(buffer), buffer.sampleRate, { onProgress: setRatio });
+      if (is) setLevel({ project, range, mix: is, file: null });
+    });
+
+  const mixdown = async (fmt: ExportFormat): Promise<{ blob: Blob; seconds: number }> => {
+    const buffer = await levelled();
     setBusy("encode");
     const tags = { TITLE: project.name, BPM: String(project.bpm), KEY: keyLabel(project.root, project.scale), ENCODER: "999 Studio" };
     const blob = await encodeAudio(buffer, fmt, { tags, onProgress: setRatio });
@@ -487,7 +550,7 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
       const tracks = project.tracks.filter((t) => t.regions.length > 0);
       for (let i = 0; i < tracks.length; i++) {
         setStemNo(i + 1);
-        const buffer = await engine.render(project, { fromStep: from, toStep: to, soloTrackId: tracks[i].id, raw: true });
+        const buffer = await engine.render(project, { fromStep: from, toStep: to, soloTrackId: tracks[i].id, raw: true, sampleRate: rate });
         const wav = encodeWav([buffer.getChannelData(0), buffer.getChannelData(1)], buffer.sampleRate, 24);
         files.push({ name: `${String(i + 1).padStart(2, "0")} ${safeFileName(tracks[i].name, "Track")}.wav`, data: wav });
       }
@@ -525,6 +588,8 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
 
   const working = !!busy || !!drive.job;
   const kind = kindOf(format);
+  // a measurement belongs to the song as it was: after a change it is measured again
+  const shown = level && level.project === project && level.range === range ? level : null;
   return (
     <Sheet title="Export" onClose={working ? () => undefined : onClose} wide>
       <div className="dw-form">
@@ -608,7 +673,54 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
             </select>
           </label>
         </div>
-        <small className="dw-dim">{preset.blurb} What you hear in the studio is what gets exported.</small>
+        <small className="dw-dim">{preset.blurb}</small>
+        <div className="dw-form-row">
+          <label className="dw-field">
+            <span>Loudness, LUFS</span>
+            <select className="dw-input" value={loud.id} onChange={(e) => setLoud(e.target.value)} data-export-loud>
+              {LOUDNESS_TARGETS.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="dw-field">
+            <span>Sample rate</span>
+            <Seg<string>
+              value={String(rate)}
+              onChange={(r) => setRate(r === "48000" ? 48000 : 44100)}
+              label="Samples a second"
+              options={[
+                { id: "44100", label: "44.1 kHz" },
+                { id: "48000", label: "48 kHz" },
+              ]}
+            />
+          </div>
+        </div>
+        <small className="dw-dim">
+          {loud.blurb}
+          {loud.lufs !== null ? " Peaks stay under −1 dB." : ""} {rate === 48000 ? "48 kHz is what video uses." : "44.1 kHz is what music releases use."}
+        </small>
+        {shown ? (
+          <p className="dw-level" data-export-level>
+            <Gauge size={16} />
+            <span>
+              This mix measures {loudnessText(shown.mix)}.
+              {shown.file && shown.file.target === loud.id ? (
+                <>
+                  {" "}
+                  The file: <b>{loudnessText(shown.file.is)}</b>
+                  {loud.lufs !== null && loud.lufs - shown.file.is.lufs > 0.3 ? ". More would only flatten it: turn down what peaks the most, often the kick or the 808." : shown.file.limited > 5 ? `. Its loudest hits were held back by ${Math.round(shown.file.limited)} dB, so listen to it once.` : "."}
+                </>
+              ) : null}
+            </span>
+          </p>
+        ) : (
+          <button type="button" className="dw-btn dw-btn-sm dw-level-go" onClick={measure} disabled={working || empty} data-export-measure>
+            <Gauge size={15} /> How loud is this mix?
+          </button>
+        )}
 
         {pending && !working ? (
           <SaveReady file={pending} onSaved={() => setPending(null)} onNotify={studio.notify} />
@@ -637,7 +749,7 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
         {busy ? (
           <p className="dw-busy" role="status">
             <span className="dw-spinner" />
-            {busy === "stems" && stemNo ? `${BUSY_TEXT.stems} (${stemNo})` : busy === "encode" && ratio !== null ? `${BUSY_TEXT.encode} ${Math.round(ratio * 100)}%` : BUSY_TEXT[busy]}
+            {busy === "stems" && stemNo ? `${BUSY_TEXT.stems} (${stemNo})` : (busy === "encode" || busy === "level" || busy === "measure") && ratio !== null ? `${BUSY_TEXT[busy]} ${Math.round(ratio * 100)}%` : BUSY_TEXT[busy]}
           </p>
         ) : null}
         {drive.job ? <DriveProgress job={drive.job} /> : null}
