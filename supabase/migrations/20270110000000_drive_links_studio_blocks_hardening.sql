@@ -1,8 +1,8 @@
 -- 1.110.0: Drive links with a background, blocks that hold in 999 Studio, and fewer doors open to people who aren't
 -- signed in. Idempotent. NOT applied automatically: run it in the SQL editor or with `supabase db push`.
 --
--- Until it is applied everything in the apps works as before. Links to Drive files are made without their background,
--- and a block is kept by 999 Studio itself instead of by the database.
+-- Until it is applied everything in the apps works as before. Links to Drive files are made without their background, a
+-- block is kept by 999 Studio itself instead of by the database, and what a deleted account put into chats stays.
 
 -- ============================================================================
 -- 1. Drive share links

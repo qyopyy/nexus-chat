@@ -14,6 +14,16 @@ const cdn = (value: string) => [
   { key: "Vercel-CDN-Cache-Control", value },
 ];
 
+/**
+ * Where people sign in and work: these pages only show inside our own (1.110.0). Another site can't put a frame around
+ * one, pass it off as its own app, or lay its buttons over ours. Public pages and share links are not in the list.
+ */
+const appPages = ["/", "/login", "/register", "/link-device", "/daw/:path*", "/snap/:path*", "/drive/:path*", "/cloud/:path*", "/distro/:path*", "/admin/:path*", "/panel/:path*"];
+const ourFramesOnly = [
+  { key: "X-Frame-Options", value: "SAMEORIGIN" }, // for browsers too old for the rule below
+  { key: "Content-Security-Policy", value: "frame-ancestors 'self' https://nexusproject.cc https://*.nexusproject.cc" },
+];
+
 const nextConfig: NextConfig = {
   // Dedicated config so a stray tsconfig.json at the repo root (e.g. from another project's upload) can't break the build.
   typescript: { tsconfigPath: "tsconfig.nexus.json" },
@@ -111,29 +121,7 @@ const nextConfig: NextConfig = {
       { source: "/:path*.woff2", headers: cdn(staticDay) },
       { source: "/:path*.webmanifest", headers: cdn(staticDay) },
       { source: "/api/profile/:path*", headers: cdn(twoHours) },
-      // the studio and the camera: other sites can't put them in a frame of theirs and pass them off as their own
-      ...["/daw/:path*", "/snap/:path*"].map((source) => ({
-        source,
-        headers: [
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
-        ],
-      })),
-      // admin / distribution workspace: never framed by other sites (clickjacking)
-      {
-        source: "/distro/app/:path*",
-        headers: [
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
-        ],
-      },
-      {
-        source: "/distro/app",
-        headers: [
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
-        ],
-      },
+      ...appPages.map((source) => ({ source, headers: ourFramesOnly })),
     ];
   },
 };

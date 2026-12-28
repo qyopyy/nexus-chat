@@ -59,14 +59,14 @@ Requested by Martin: "add an ability to save the song u just made to nexus shiel
 
 ### Nexus
 
-- **Deleting an account** removed every file first and the account after. A mistyped name, a server with members or the owner's account ended it half way: files gone, account still there. The account goes first now, then all files, including eight kinds that were never cleaned up.
+- **Deleting an account** removed every file first and the account after. A mistyped name, a server with members or the owner's account ended it half way: files gone, account still there. The account goes first now, then all files, including eight kinds that were never cleaned up. What the person put into chats is found by Storage's own record of who uploaded it, because a forwarded message carries somebody else's file. That list needs the update; until then those files stay.
 - The sign-in screens offer only what is switched on. Apple, X, Discord, Spotify, TikTok and Instagram were shown without working.
-- **License.** `package.json` said MIT, which let anyone copy Nexus. The code is all rights reserved now (`LICENSE`), and the terms say so for the apps. 999 Studio and Snap refuse to run inside someone else's page.
+- **License.** `package.json` said MIT, which let anyone copy Nexus. The code is all rights reserved now (`LICENSE`), and the terms say so for the apps. 999 Studio and Snap don't run from someone else's address, and no page where people sign in or work can be shown inside another site (`frame-ancestors`).
 - Drive: tapping a `.999studio` file opens it in the studio. What has been in the trash for over 30 days is removed when the trash is opened, as Drive says it is.
 
 ### The database update
 
-Drive links with a background; a link to a file in the trash opens nothing until it is restored (needs the update: today such links still work); blocks between people hold in 999 Studio's library and shared songs; the preview of a gift works; leftovers of hand-pasted functions are removed; functions that only signed-in people use can't be called without signing in. Applied twice to a copy built like the live database, with 31 checks.
+Drive links with a background; a link to a file in the trash opens nothing until it is restored (needs the update: today such links still work); blocks between people hold in 999 Studio's library and shared songs; the preview of a gift works; leftovers of hand-pasted functions are removed; functions that only signed-in people use can't be called without signing in. When an account is deleted, its files in chats can be found. Applied twice to a copy built like the live database, with 35 checks.
 
 ## December 27, 2026 — Nexus Snap: recordings are never deleted over a share link, and share links work again (1.109.1)
 
