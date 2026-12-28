@@ -1,5 +1,5 @@
-// 999 Studio — export (2.0): mixdown encoding (WAV 16/24-bit, MP3), the
-// zip writer/reader behind stems, and the project bundles of before 1.109.0
+// 999 Studio — export (2.0): mixdown encoding (WAV and FLAC in 16 or 24 bits,
+// MP3), the zip writer/reader behind stems, and the project bundles of before 1.109.0
 // (a zip of the project + its recordings). Bundles are still read, so old
 // backups open; the studio now writes project files (dawProjectFile.ts).
 // Nothing here touches the DOM, so the zip, bundle and naming code is unit
@@ -8,12 +8,20 @@
 
 import { type DawProject, contentEndStep, encodeWav, parseProjectsBundle, projectClipIds, serializeProject, stepsPerBar } from "./daw.ts";
 
-export type ExportFormat = "wav16" | "wav24" | "mp3";
+export type ExportFormat = "wav16" | "wav24" | "flac16" | "flac24" | "mp3";
 export type ExportRange = "song" | "loop";
+
+/** The format in two choices: the kind of file, and how many bits (MP3 has none to pick). */
+export type FileKind = "wav" | "flac" | "mp3";
+export const kindOf = (f: ExportFormat): FileKind => (f === "mp3" ? "mp3" : f.startsWith("flac") ? "flac" : "wav");
+export const bitsOf = (f: ExportFormat): 16 | 24 => (f.endsWith("24") ? 24 : 16);
+export const formatOf = (kind: FileKind, bits: 16 | 24): ExportFormat => (kind === "mp3" ? "mp3" : (`${kind}${bits}` as ExportFormat));
 
 export const FORMAT_INFO: Record<ExportFormat, { label: string; ext: string; mime: string; blurb: string }> = {
   wav16: { label: "WAV 16-bit", ext: "wav", mime: "audio/wav", blurb: "CD quality. The safe choice for uploads and distribution." },
   wav24: { label: "WAV 24-bit", ext: "wav", mime: "audio/wav", blurb: "Extra headroom for sending to a mixing or mastering engineer." },
+  flac16: { label: "FLAC 16-bit", ext: "flac", mime: "audio/flac", blurb: "The CD-quality WAV in about two thirds of the room, with nothing lost." },
+  flac24: { label: "FLAC 24-bit", ext: "flac", mime: "audio/flac", blurb: "The 24-bit WAV in less room, with nothing lost. Good for long songs in Nexus Drive." },
   mp3: { label: "MP3 320 kbps", ext: "mp3", mime: "audio/mpeg", blurb: "Small file for messages and quick shares." },
 };
 
@@ -70,9 +78,14 @@ export async function encodeMp3(channels: Float32Array[], sampleRate: number, kb
   return new Blob(parts as BlobPart[], { type: "audio/mpeg" });
 }
 
-export async function encodeAudio(buffer: AudioBuffer, format: ExportFormat): Promise<Blob> {
+/** @param opts tags go into a FLAC (title, tempo…); onProgress hears 0..1 where the encoder can tell */
+export async function encodeAudio(buffer: AudioBuffer, format: ExportFormat, opts: { tags?: Record<string, string>; onProgress?: (ratio: number) => void } = {}): Promise<Blob> {
   const channels = channelsOf(buffer);
   if (format === "mp3") return encodeMp3(channels, buffer.sampleRate, 320);
+  if (kindOf(format) === "flac") {
+    const { encodeFlac } = await import("./dawFlac.ts");
+    return new Blob((await encodeFlac(channels, buffer.sampleRate, bitsOf(format), opts)) as BlobPart[], { type: "audio/flac" });
+  }
   const wav = encodeWav(channels, buffer.sampleRate, format === "wav24" ? 24 : 16);
   return new Blob([wav.buffer as ArrayBuffer], { type: "audio/wav" });
 }

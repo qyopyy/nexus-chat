@@ -496,7 +496,19 @@ export function psola(x: Float32Array, out: Float32Array, sampleRate: number, ma
       ts += right;
     }
   }
-  for (let k = 0; k < n; k++) out[k] += (wsum[k] > 1e-3 ? y[k] / wsum[k] : x[k]) * mix;
+  const last = marks.pos[m - 1];
+  for (let k = 0; k < n; k++) {
+    const w = wsum[k];
+    if (k < marks.pos[0] || k > last) {
+      out[k] += (w > 1e-3 ? y[k] / w : x[k]) * mix; // the ends lie under half a grain: they are the take itself
+      continue;
+    }
+    // Grains that overlap add up to more than one and are brought back to it. Pulled apart, for a lower note, they leave a
+    // dip between them, and that dip is the lower note: filling it up again (as this did until 1.111.0) gave back the
+    // note that was sung, so a voice an octave down stayed where it was.
+    const dip = Math.min(1, Math.max(0, (0.995 - w) / 0.1));
+    out[k] += (y[k] / (w + Math.max(0, 1 - w) * dip * dip * (3 - 2 * dip))) * mix;
+  }
 }
 
 export interface TuneResult {
@@ -539,6 +551,80 @@ export async function autoTune(channels: readonly Float32Array[], sampleRate: nu
     if (opts.signal?.aborted) return null;
   }
   return { channels: out, voiced: track.f0.length ? voicedFrames / track.f0.length : 0, track, target: ratios.target };
+}
+
+// ---------------------------------------------------------------------------
+// Harmonies and doubles made from one take (1.111.0)
+
+export interface HarmonyVoice {
+  /** scale steps away from the sung note: 2 is a third above, 4 a fifth above, -2 a third below, 7 and -7 an octave, 0 the same note */
+  steps: number;
+  /** cents beside the note, so it doesn't melt into the lead */
+  cents: number;
+  /** seconds it comes in after the lead */
+  lateSec: number;
+  /** cents it wanders by, slowly, as a second take would */
+  drift: number;
+  /** the same number wanders the same way */
+  seed: number;
+}
+
+/**
+ * Pitch ratios for a voice that sings along `steps` of the scale away. `scale` needs seven notes for the steps to mean
+ * what a musician means by them (dawPro.chordScale gives them for the five-note ones).
+ */
+export function harmonyRatios(track: PitchTrack, root: number, scale: readonly number[], voice: HarmonyVoice): Float32Array {
+  const n = track.f0.length;
+  // The lead's own correction decides which note is sung; a harmony is held to it more firmly than a lead would be.
+  const { lead, target } = tuneRatios(track, { root, scale, strength: 0.9, speedSec: 0.045, style: "natural" });
+  const out = new Float32Array(n).fill(1);
+  const notes = allowedNotes(root, scale);
+  const alpha = 1 - Math.exp(-track.hop / 0.03);
+  let extra = 0;
+  let gap = 1e9;
+  const phase = voice.seed * 1.7;
+  for (let k = 0; k < n; k++) {
+    if (track.f0[k] <= 0 || target[k] <= 0) {
+      gap++;
+      continue;
+    }
+    const at = nearestIndex(notes, target[k]);
+    const to = Math.max(0, Math.min(notes.length - 1, at + voice.steps));
+    const want = notes[to] - notes[at];
+    // a new note starts on its interval; inside one, the interval glides
+    extra = gap > 5 ? want : extra + (want - extra) * alpha;
+    gap = 0;
+    const t = k * track.hop;
+    const wander = (voice.drift * (Math.sin(t * 2.1 + phase) + 0.6 * Math.sin(t * 5.3 + phase * 2.3))) / 1.6;
+    out[k] = lead[k] * Math.pow(2, (extra + (voice.cents + wander) / 100) / 12);
+  }
+  return out;
+}
+
+/**
+ * Sing along with a take: one mono recording per voice, as long as the take plus how late the voice comes in. The take is
+ * listened to once for all of them. Null when stopped, an empty list when there is no pitch to sing along with.
+ */
+export async function harmonize(channels: readonly Float32Array[], sampleRate: number, root: number, scale: readonly number[], voices: readonly HarmonyVoice[], opts: TuneOptions = {}): Promise<Float32Array[] | null> {
+  const mono = downmix(channels);
+  const factor = Math.max(1, Math.round(sampleRate / ANALYSIS_RATE));
+  const dec = decimate(mono, factor);
+  const progress = opts.onProgress;
+  const track = await detectPitch(dec, sampleRate / factor, { ...opts, onProgress: progress ? (f) => progress(f * 0.5) : undefined });
+  if (opts.signal?.aborted) return null;
+  if (!track.f0.some((f) => f > 0)) return [];
+  const marks = await pitchMarks(mono, dec, factor, sampleRate, track, { ...opts, onProgress: progress ? (f) => progress(0.5 + f * 0.2) : undefined });
+  const out: Float32Array[] = [];
+  for (let v = 0; v < voices.length; v++) {
+    if (opts.signal?.aborted) return null;
+    const late = Math.max(0, Math.round(voices[v].lateSec * sampleRate));
+    const dst = new Float32Array(mono.length + late);
+    psola(mono, dst.subarray(late), sampleRate, marks, track, harmonyRatios(track, root, scale, voices[v]));
+    out.push(dst);
+    progress?.(0.7 + (0.3 * (v + 1)) / voices.length);
+    if (opts.tick) await opts.tick();
+  }
+  return out;
 }
 
 /** A short key for caching: two takes tuned with the same key sound the same. */

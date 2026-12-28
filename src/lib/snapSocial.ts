@@ -144,8 +144,8 @@ export const TIPS: Tip[] = [
     key: "video",
     icon: "🎬",
     title: "Video",
-    lead: "Short clips with sound, up to the length you set in Settings.",
-    steps: ["Switch to Video above the shutter.", "Tap the round button to start, tap again to stop.", "Allow the microphone once and the clip records sound.", "Use the flash tool as a torch for dark scenes."],
+    lead: "Short clips with sound, up to the length you set in Settings. Video is above the shutter.",
+    steps: ["Tap the round button to start, tap again to stop.", "Tap Add a song to film to a track of yours: it plays while you film.", "Allow the microphone once and the clip records sound.", "Use the flash tool as a torch for dark scenes."],
     pro: "Move slowly. Walk heel to toe and the clip stays smooth.",
   },
   {

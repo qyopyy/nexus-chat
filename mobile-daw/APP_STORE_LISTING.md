@@ -1,7 +1,8 @@
 # 999 Studio: App Store listing (draft)
 
-A draft for App Store Connect. Nothing here has been entered yet. Every line is true of the app
-as it is in Nexus 1.109.0; change the wording freely, but keep it to what the app does.
+A draft for App Store Connect. The version 1.0 text of 1.109.0 was entered there; the lines marked
+new below belong to 1.111.0, so enter them once that version is live. Every line is true of the app
+as it is in Nexus 1.111.0; change the wording freely, but keep it to what the app does.
 
 ## App Information
 
@@ -32,8 +33,12 @@ MAKE THE BEAT
 
 RECORD AND TUNE
 • Record vocals or an instrument onto audio tracks
+• Go round a loop and keep every round as a take, then pick the best one (new)
+• Read your lyrics in large type while you record; they follow the song (new)
 • AutoPitch tunes a take to the key of the song
-• Noise remover and de-esser clean up a vocal
+• Doubles and harmonies from a single take (new)
+• Take the background noise out of a recording; noise remover and de-esser for the mix
+• Bring in a beat and the song sets itself to its tempo and key, or stretch the beat to your song (new)
 
 MIX
 • An effect chain on every track: an EQ curve you drag, compressor, drive, filter, chorus, delay and reverb
@@ -47,14 +52,20 @@ WORK TOGETHER
 • Everyone works in the same song at the same time
 
 KEEP AND SHARE
-• Export WAV, MP3, stems or MIDI
+• Export WAV, FLAC, MP3, stems or MIDI, at the loudness streaming services play (new: FLAC, 24-bit, 48 kHz, loudness)
+• Make a video with your song, your cover and your lyrics (new)
 • Save a song as one project file with every recording inside, or back up all your songs in one file
+• Save to and open from Nexus Drive (new)
 • Every song keeps its last 10 saves
+
+YOURS ALONE
+• Lock the app or a single song with Face ID, a PIN or a password. A locked song is encrypted on your iPhone (new)
+• See what is stored and delete it, or your whole account, inside the app (new)
 
 MAKE IT YOURS
 • 26 themes, and five animation styles to pick from
 
-999 Studio needs a Nexus account and an internet connection.
+999 Studio works without an account. A free Nexus account adds your songs on every device, working together and Nexus Drive. The app needs an internet connection to start.
 
 **Keywords** (100 max)
 
@@ -85,12 +96,18 @@ Make a song from a style sketch, record a vocal and tune it with AutoPitch, add 
 These are declarations by the account holder, so they are not filled in for you. What the app does, as far as the code shows:
 
 - **Age rating.** People can share with other people: songs worked on together, a preset library that everyone can read, invite links, and publishing a song to Cutroom. There are no ads, no purchases and no gambling in the studio.
-- **App Privacy.** The studio uses a Nexus account (email, user id). Songs, recordings and presets are stored in your Nexus account's cloud when you sync, work together or publish. The website loads Vercel's page analytics. The microphone is used only while recording.
+- **App Privacy.** Suggested answers, the same as in the build's privacy manifest (`mobile-daw/native/PrivacyInfo.xcprivacy`):
+  - Used to track you: nothing.
+  - Collected and linked to the person, for app functionality, and only with an account: email address, name (the display name others see), user ID, audio data (recordings of songs kept in the account, in Nexus Drive or worked on together), other user content (songs, lyrics, presets, reports).
+  - Collected and not linked: product interaction (page views, counted by Vercel's analytics without cookies), for analytics.
+  - Without an account, songs and recordings stay on the device. The microphone is used only while recording.
 - **Content rights, price and availability.**
-- **App Review sign-in.** The studio opens only when signed in, so App Review needs a demo account that you create and enter under App Review Information.
+- **App Review sign-in.** The studio opens without an account since 1.111.0 ("Continue without an account"), so App Review can use most of it at once. For syncing, working together and Nexus Drive, a demo account that you create and enter under App Review Information still helps.
+- **Encryption.** See "Encryption" in `APP_STORE_NOTE.txt`.
 
 ## Before a public release
 
 - Screenshots: at least one set for a 6.9-inch iPhone, and a 13-inch iPad set, because the build runs on iPad too.
 - A build: the signed workflow uploads one (see APP_STORE_NOTE.txt).
-- App Review often turns down apps that are a website in a shell (guideline 4.2). 999 Studio loads the studio from nexusproject.cc. TestFlight for your own team needs no review.
+- Reporting and blocking people, a contact address, terms and deleting the account are in the app since 1.111.0 (guidelines 1.2 and 5.1.1).
+- App Review often turns down apps that are a website in a shell (guideline 4.2). What speaks for this one: Face ID, the keychain, project files opened from Files, and working without an account. 999 Studio loads the studio from nexusproject.cc. TestFlight for your own team needs no review.

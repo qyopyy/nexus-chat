@@ -1,0 +1,26 @@
+Copyright (c) 2026 qyopy (MA Beats / 3.5 - mxteen) and Nexus Project. All rights reserved.
+
+This repository holds the source code, designs, artwork, sounds and texts of
+Nexus Chat, 999 Studio, Nexus Snap and the other Nexus apps ("the Software").
+
+The Software is proprietary. Being able to read it here is not a license.
+Without prior written permission from the copyright holder you may not
+
+  - copy, modify, merge, publish, distribute, sublicense or sell the Software
+    or any part of it, or build another product or service from it;
+  - host, run or offer the Software, or a changed version of it, for others;
+  - use its names, logos, icons, artwork or sounds;
+  - remove or change this notice or other notices of ownership.
+
+Using the Nexus apps and websites as they are offered is covered by their own
+terms (https://nexusproject.cc/guidelines).
+
+Parts written by others (for example the packages listed in package.json, and
+files that carry a notice of their own) stay under the licenses of their
+authors. Nothing here takes away rights those licenses give you.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+Asking for permission: owner@qyopy.hu

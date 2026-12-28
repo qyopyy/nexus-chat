@@ -5,7 +5,7 @@ import { Camera, ChartColumn, ChevronLeft, Download, Film, FlaskConical, Grid3x3
 import { NexusPet } from "@/components/pet/NexusPet";
 import { toast, useApp, conversationTitle, openModal } from "@/store/app";
 import { sendMessage } from "@/lib/data";
-import { removeVault, vaultUrl, type VaultFile, type VaultShare } from "@/lib/protect";
+import { vaultUrl, type VaultFile, type VaultShare } from "@/lib/protect";
 import { ensureLiveTested, estimateBytes, liveMode, startLiveSnap, type LiveSnap } from "@/lib/snapLive";
 import { TusUnsupported } from "@/lib/tusLive";
 import SnapUploadCard from "./SnapUploadCard";
@@ -65,6 +65,7 @@ import SnapAvatarStage, { type AvatarHandle } from "./SnapAvatarStage";
 import SnapAsk from "./SnapAsk";
 import SnapCameraPresets from "./SnapCameraPresets";
 import SnapGallery from "./SnapGallery";
+import SongSheet, { SongPill } from "./SnapSong";
 import SnapShareSheet from "./SnapShareSheet";
 import { roundPosition, sendText, snapNote, type GridStyle, type SnapPrefs } from "@/lib/snapPrefs";
 import { getPrefs, setLastGeo, setPrefs, usePrefs } from "@/lib/snapPrefsStore";
@@ -77,6 +78,9 @@ import { DIGITAL_ZOOM, clampZoom, digitalCrop, easeZoom, wheelFactor } from "@/l
 import { isIOSDevice, streamIsDead } from "@/lib/snapDevice";
 import { constraintLadder, effectiveQualityKey, isCompactHeight, isLevel, pinchDistance, pinchZoom, rollFromGravity, tapToVideoPoint, upgradeTo, type DeviceInfo } from "@/lib/snapDevice";
 import { shutterClick, timerBeep } from "@/lib/snapAudio";
+import { deleteSnaps, latestSnap } from "@/lib/snapBin";
+import { type SongMix, type SnapSong, mixSong } from "@/lib/snapSongAudio";
+import { snapThumb, thumbFromFile } from "@/lib/snapThumbs";
 import SnapSettings from "./SnapSettings";
 import SnapLive from "./SnapLive";
 import SnapProfile from "./SnapProfile";
@@ -324,6 +328,23 @@ export default function SnapCamera({
   const account = useApp(s => s.userId);
   const [asking, setAsking] = useState(false);
   const [gallery, setGallery] = useState(false);
+  /** the song that plays while a video is filmed (1.111.0) */
+  const [song, setSong] = useState<SnapSong | null>(null);
+  const [songOpen, setSongOpen] = useState(false);
+  /** 999 Studio sent someone here with a song of theirs: straight to video, with that song on the table */
+  const [songFirst, setSongFirst] = useState<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get("song");
+    if (!id) return;
+    q.delete("song");
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${q.size ? `?${q}` : ""}`);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return;
+    setMode("video");
+    setSongFirst(id);
+    setSongOpen(true);
+  }, []);
+  const songMix = useRef<SongMix | null>(null);
   const [voice, setVoice] = useState(false);
   const [picker, setPicker] = useState(false);
   const [toUser, setToUser] = useState(false);
@@ -916,6 +937,7 @@ export default function SnapCamera({
   }, []);
 
   useEffect(() => () => stop(), [stop]);
+  useEffect(() => () => songMix.current?.stop(), []);
   useEffect(
     () => () => {
       if (shot) URL.revokeObjectURL(shot.url);
@@ -1121,6 +1143,7 @@ export default function SnapCamera({
         geoRef.current = geo;
         setLastGeo(geo);
         const r = await l.finish({ durationMs: ms, note: snapNote(geo), expiryHours: expiry, maxDownloads: pr.maxDownloads || null, download: pr.linkDownload });
+        if (spare) void thumbFromFile(r.vault, spare).catch(() => undefined);
         if (!live()) return;
         const url = await vaultUrl(r.vault);
         setShot((s) => (s ? { ...s, url: url ?? "" } : s));
@@ -1199,6 +1222,17 @@ export default function SnapCamera({
         toast("Effects and ratio apply to photos only on this browser.");
       }
     }
+    if (song) {
+      const mix = mixSong(source, song);
+      if (mix) {
+        songMix.current = mix;
+        source = mix.stream;
+      } else toast("The song can’t be played on this device. Recording without it.", "error");
+    }
+    const noSong = () => {
+      songMix.current?.stop();
+      songMix.current = null;
+    };
     let rec: MediaRecorder;
     try {
       rec = new MediaRecorder(source, fmt ? { mimeType: fmt.mime, videoBitsPerSecond: q.videoBps, audioBitsPerSecond: 510_000 } : { videoBitsPerSecond: q.videoBps, audioBitsPerSecond: 510_000 });
@@ -1207,6 +1241,7 @@ export default function SnapCamera({
         rec = new MediaRecorder(source);
       } catch {
         cancelAnimationFrame(rafRef.current);
+        noSong();
         micRef.current?.();
         micRef.current = null;
         toast("Couldn't start recording on this device.", "error");
@@ -1236,6 +1271,7 @@ export default function SnapCamera({
         if (!(e instanceof TusUnsupported)) {
           // a real answer from the server (for example: storage full). Don't record something that can't be saved.
           cancelAnimationFrame(rafRef.current);
+          noSong();
           micRef.current?.();
           micRef.current = null;
           toast(e instanceof Error ? e.message : "Couldn't start the upload.", "error");
@@ -1280,6 +1316,7 @@ export default function SnapCamera({
       if (tickRef.current) clearInterval(tickRef.current);
       tickRef.current = null;
       recRef.current = null;
+      noSong();
       micRef.current?.();
       micRef.current = null;
       const ms = Date.now() - t0;
@@ -1300,6 +1337,8 @@ export default function SnapCamera({
       finish(new File([blob], recName, { type: mime }), true, ms);
     };
     recRef.current = rec;
+    // the song and the video begin together
+    rec.onstart = () => songMix.current?.start();
     rec.start(1000);
     setRecMs(0);
     if (prefsRef.current.haptics) {
@@ -1314,7 +1353,7 @@ export default function SnapCamera({
       setRecMs(ms);
       if (ms >= prefsRef.current.maxVideoSec * 1000) stopRecording();
     }, 250);
-  }, [avatarOn, avatarReady, ready, effect, ratio, ratioDef.r, q.videoH, q.videoBps, fx.css, facing, finish, finishLive, stopRecording, isIos]);
+  }, [avatarOn, avatarReady, ready, effect, ratio, ratioDef.r, q.videoH, q.videoBps, fx.css, facing, finish, finishLive, stopRecording, isIos, song]);
 
   const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const run = useCallback(async () => {
@@ -1612,6 +1651,19 @@ export default function SnapCamera({
     };
   }, []);
 
+  // The gallery button shows your last snap, as the phone's own camera does. Looked up again when the gallery closes.
+  const [lastPic, setLastPic] = useState<string | null>(null);
+  useEffect(() => {
+    if (gallery) return;
+    let live = true;
+    void latestSnap()
+      .then((f) => (f ? snapThumb(f) : null))
+      .then((u) => live && setLastPic(u), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [gallery, saved]);
+
   const retake = () => {
     saveSeq.current++; // an upload still running no longer touches the screen
     geoRef.current = null;
@@ -1631,8 +1683,11 @@ export default function SnapCamera({
       return;
     }
     setDelArmed(false);
-    if (saved) await removeVault(saved.vault).catch(() => undefined);
-    toast("Deleted from your vault");
+    if (saved) {
+      const r = await deleteSnaps([saved.vault]).catch(() => ({ done: false, canUndo: false }));
+      if (!r.done) return; // it says why itself, and the snap stays on screen
+      toast(r.canUndo ? "Deleted. It stays in Recently deleted for 30 days." : "Deleted");
+    } else toast("Deleted");
     retake();
   };
 
@@ -1952,6 +2007,11 @@ export default function SnapCamera({
                 <button type="button" onClick={() => setTarget(null)} aria-label={`Stop sending to ${target.username}`} className="absolute left-1/2 top-2 z-[8] -translate-x-1/2 whitespace-nowrap rounded-full bg-emerald-400 px-3 py-1 text-[11px] font-extrabold text-black">
                   To @{target.username} ✕
                 </button>
+              )}
+              {mode === "video" && !panel && (
+                <span className={cn("absolute left-1/2 z-[8] flex max-w-[58%] -translate-x-1/2", target ? "top-12" : "top-2")}>
+                  <SongPill song={song} recording={recording} onOpen={() => setSongOpen(true)} onClear={() => setSong(null)} />
+                </span>
               )}
               {!avatarOn && prefs.cameraBadge && <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/50 px-2 py-0.5 text-[10px] font-bold">{facing === "user" ? "FRONT" : "BACK"}</span>}
               {noMic && mode === "video" && (
@@ -2398,8 +2458,13 @@ export default function SnapCamera({
             )}
 
             <div className={cn("flex items-center justify-between", compact ? "mb-1" : "mb-2", prefs.leftHanded && "flex-row-reverse")}>
-              <button type="button" onClick={() => setGallery(true)} disabled={recording} aria-label="Gallery" className="grid size-12 place-items-center rounded-2xl bg-white/10 hover:bg-white/20 disabled:opacity-40">
-                <Images className="size-6" />
+              <button type="button" onClick={() => setGallery(true)} disabled={recording} aria-label="Gallery" className="grid size-12 place-items-center overflow-hidden rounded-2xl bg-white/10 ring-white/30 hover:bg-white/20 disabled:opacity-40 data-[last]:ring-2" data-last={lastPic ? "" : undefined}>
+                {lastPic ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={lastPic} alt="" className="size-full object-cover" />
+                ) : (
+                  <Images className="size-6" />
+                )}
               </button>
               {mode === "photo" ? (
                 <button type="button" onClick={shoot} disabled={avatarOn ? !avatarReady : !ready} aria-label={recording ? "Stop recording" : countdown !== null ? "Cancel timer" : trioPrefs.handsFree ? "Start hands-free video" : "Take photo"} className={cn("grid place-items-center rounded-full border-4 transition active:scale-90 disabled:opacity-40", recording ? "border-rose-500" : "border-white", shutterOuter)}>
@@ -2592,7 +2657,7 @@ export default function SnapCamera({
       )}
       {!shot && !recording && !avatarOn && (
         <div className="pointer-events-none absolute inset-x-3 z-30 space-y-2" style={{ top: "calc(env(safe-area-inset-top) + 64px)" }}>
-          <AutoTip tip={tip} enabled={prefs.showHints && !panel && !profileOpen && !peopleOpen && !tipsOpen && !settings} onMore={() => setTipsOpen(true)} />
+          <AutoTip tip={tip} enabled={prefs.showHints && !panel && !profileOpen && !peopleOpen && !tipsOpen && !settings && !songOpen && !song} onMore={() => setTipsOpen(true)} />
           <CameraNudge />
         </div>
       )}
@@ -2610,6 +2675,21 @@ export default function SnapCamera({
         />
       )}
       {voice && <SnapVoice onClose={() => setVoice(false)} chatId={chatId} />}
+      {songOpen && (
+        <SongSheet
+          maxVideoSec={prefs.maxVideoSec}
+          first={songFirst}
+          onClose={() => {
+            setSongOpen(false);
+            setSongFirst(null);
+          }}
+          onUse={(x) => {
+            setSong(x);
+            setSongOpen(false);
+            setSongFirst(null);
+          }}
+        />
+      )}
       {gallery && <SnapGallery onClose={() => setGallery(false)} expiry={expiry} chatId={chatId} onAttachFile={onAttach ? attachAndClose : undefined} />}
     </div>
   );

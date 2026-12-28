@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deflateRawSync } from "node:zlib";
 import { createAudioRegion, createProject, createTrack, exportProjectsBundle, serializeProject } from "./daw.ts";
-import { BUNDLE_EXT, FORMAT_INFO, buildBundle, crc32, exportRange, readBundle, safeFileName, unzip, zipStore } from "./dawExport.ts";
+import { BUNDLE_EXT, type ExportFormat, FORMAT_INFO, bitsOf, buildBundle, crc32, exportRange, formatOf, kindOf, readBundle, safeFileName, unzip, zipStore } from "./dawExport.ts";
 
 const text = (s: string) => new TextEncoder().encode(s);
 const str = (d: Uint8Array) => new TextDecoder().decode(d);
@@ -182,7 +182,13 @@ test("exportRange covers the whole song, or the loop when asked", () => {
 });
 
 test("every export format names a real extension and mime type", () => {
-  assert.deepEqual(Object.keys(FORMAT_INFO).sort(), ["mp3", "wav16", "wav24"]);
+  assert.deepEqual(Object.keys(FORMAT_INFO).sort(), ["flac16", "flac24", "mp3", "wav16", "wav24"]);
   assert.equal(FORMAT_INFO.mp3.mime, "audio/mpeg");
   assert.equal(FORMAT_INFO.wav24.ext, "wav");
+});
+
+test("a format is a kind of file and a number of bits, both ways", () => {
+  for (const f of Object.keys(FORMAT_INFO) as ExportFormat[]) assert.equal(formatOf(kindOf(f), bitsOf(f)), f);
+  assert.equal(formatOf("mp3", 24), "mp3");
+  assert.equal(FORMAT_INFO.flac24.ext, "flac");
 });

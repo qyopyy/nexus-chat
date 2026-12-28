@@ -23,7 +23,8 @@
     "url": "git+https://github.com/qyopyy/nexus-chat.git"
   },
   "author": "qyopyy (MA Beats / 3.5 - mxteen)",
-  "license": "MIT",
+  "license": "UNLICENSED",
+  "private": true,
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.4",
     "@types/node": "^22.19.21",

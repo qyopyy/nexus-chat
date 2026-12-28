@@ -1,7 +1,7 @@
 # The 999 Studio project file (`.999studio`)
 
 One file that holds a whole song: the arrangement, the mix, the lyrics, and every recording and imported
-sound it plays. Added in Nexus 1.109.0. The code is in `src/lib/dawProjectFile.ts`; its tests are in
+sound it plays. Added in Nexus 1.109.0; locked songs in 1.111.0. The code is in `src/lib/dawProjectFile.ts`; its tests are in
 `src/lib/dawProjectFile.test.mts`.
 
 | | |
@@ -9,7 +9,7 @@ sound it plays. Added in Nexus 1.109.0. The code is in `src/lib/dawProjectFile.t
 | Extension | `.999studio` |
 | Type | `application/vnd.nexus.999studio+zip` |
 | Format name | `999-studio-project` |
-| Version written | 1 |
+| Version written | 1; 2 for a locked song |
 
 ## Why it is built this way
 
@@ -69,11 +69,50 @@ The `DawProject` of `src/lib/daw.ts` as JSON. On opening it goes through `saniti
 every stored song goes through, so a song from an older studio is brought up to date and anything out of
 range is put right.
 
+New in 1.111.0, and ignored by older studios:
+
+- `lyricTimes`: when each sung line of `lyrics` begins, in steps of the grid (sixteenth notes), or `null` for a line
+  without a time. Empty lines and headings such as `[Hook]` are not counted.
+- `takes` on an audio region: `{ "at": [0, 8, 16], "on": 1 }`, where each go of a recording made round a loop begins,
+  in seconds, and which one plays. `offset` and `dur` already describe the one that plays.
+
 ### `audio/…`
 
 The original bytes of each recording or imported file. The extension follows the type: `wav`, `mp3`, `m4a`,
 `aac`, `ogg`, `webm`, `flac`, `aif`, `caf`, or `bin` when the type is not known. Paths use only letters,
 digits, `_` and `-` whatever the clip id was.
+
+## Locked songs (1.111.0)
+
+A song with a PIN or a password is sealed on the device, and its project file holds only the sealed song:
+
+- `manifest.json` has `"formatVersion": 2` and `"minReaderVersion": 2`, so a studio older than 1.111.0 says it needs an
+  update instead of opening an empty song. The summary under `song` still has the name, tempo and key, which the
+  songs screen shows as well; `audio` entries carry no names.
+- `project.json` has `tracks: []`, no lyrics and a `lock`:
+
+```json
+"lock": {
+  "v": 1,
+  "kind": "pin",
+  "tag": "24 random characters that belong to this lock",
+  "kdf": { "alg": "argon2id", "m": 32768, "t": 3, "p": 1, "salt": "…" },
+  "wrapped": "the song's key, sealed with the key made from the PIN or password",
+  "doc": "the song itself, sealed",
+  "clips": ["ids of its recordings"]
+}
+```
+
+- The song's key is 32 random bytes. It is sealed with a key that Argon2id makes from the PIN or password (32 MB of
+  memory, three passes), so changing the PIN seals the key again and leaves the song as it is.
+- Everything is sealed with AES-256-GCM by the browser's own Web Crypto. What a piece belongs to is sealed with it: the
+  key to the `tag`, the song to the `tag`, a recording to the `tag` and its own id. A piece moved into another song, or
+  changed by one bit, does not open.
+- `doc` is the song's JSON, packed with deflate before it is sealed.
+- Each recording is stored as `999SEAL1`, a 12-byte nonce and the sealed bytes, under a new id.
+
+There is no way back into a locked song without its PIN, its password, or a device that keeps its key behind Face ID.
+Nexus does not have the key.
 
 ## Opening a file
 

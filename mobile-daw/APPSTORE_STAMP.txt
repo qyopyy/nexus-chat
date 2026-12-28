@@ -1,4 +1,4 @@
-999 Studio signed App Store / TestFlight build 2026-12-27 first upload (v1.109.0)
+999 Studio signed App Store / TestFlight build 2026-12-28: Face ID, locked songs, opening project files (v1.111.0)
 
 Changing this file on main starts the signed build of 999 Studio and uploads it to
 App Store Connect (see .github/workflows/ipa-appstore-apps.yml). Change the line above

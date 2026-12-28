@@ -200,34 +200,15 @@ export async function saveNotifPrefs(userId: string, p: NotifPrefs) {
 }
 
 /**
- * Full in-app account deletion (Apple 5.1.1(v) / Google):
- *  1. storage objects first — via the protected /api/account/delete route
- *     (service role; removes the caller's objects from every user bucket),
- *     falling back to deleting their Drive files client-side;
- *  2. the delete_my_account RPC — verifies the typed username, refuses
- *     owner/staff edge cases, deletes owned empty servers, then deletes the
- *     auth.users row, which cascades the profile and all user-owned rows;
- *  3. sign out everywhere on this device + wipe local state.
+ * Full in-app account deletion (Apple 5.1.1(v) / Google): the account, then its files (lib/accountDelete.ts), then this
+ * device is signed out and its local state wiped.
  */
 export async function deleteMyAccount(confirmUsername: string) {
   try {
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (token) {
-      const res = await fetch("/api/account/delete", { method: "POST", headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
-      if (!res?.ok) {
-        // fallback: remove this account's Drive (Vault) files with its own session
-        const { listVault, removeVaultMany } = await import("./protect");
-        const files = await listVault().catch(() => []);
-        if (files.length) await removeVaultMany(files).catch(() => false);
-      }
-    }
-  } catch {
-    /* storage cleanup is best-effort; the RPC below is the point of no return */
-  }
-  const { error } = await supabase.rpc("delete_my_account", { p_confirm: confirmUsername });
-  if (error) {
-    toast(errorText(error), "error");
+    const { deleteAccount } = await import("./accountDelete");
+    await deleteAccount(confirmUsername);
+  } catch (e) {
+    toast(errorText(e), "error");
     return false;
   }
   await supabase.auth.signOut().catch(() => undefined);

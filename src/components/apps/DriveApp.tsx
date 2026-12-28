@@ -43,6 +43,7 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  SlidersVertical,
   Share2,
   Tag,
   Trash2,
@@ -71,6 +72,7 @@ const saveRecents = (list: string[]) => {
     /* ignore */
   }
 };
+import { driveLink, studioOpens } from "@/lib/dawDriveRules";
 import { recordLocalActivity } from "@/lib/driveActivity";
 import { buildCoverMap, isHiddenDriveFile } from "@/lib/driveCovers";
 import { deleteCoverFor } from "@/lib/driveCoverActions";
@@ -741,6 +743,8 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
     else setPlayCover(null);
   };
   const openFile = (f: VaultFile) => {
+    // a song from 999 Studio has nothing to show here: it opens where it was made
+    if (/\.999(studio|backup)$/i.test(f.name)) return window.location.assign(driveLink(f.id));
     // Trio: remember the open for the Jump-back-in shelf (device-local).
     const next = pushRecentOpen(loadRecentOpens(), f.id);
     saveRecentOpens(next);
@@ -778,8 +782,13 @@ export default function DriveApp({ onBack, mobile }: { onBack: () => void; mobil
 
   /** Every row action lives in this one ⋯ menu (1.57.0). */
   const menuItems = (f: VaultFile): DriveMenuItem[] => {
+    // 999 Studio opens its own project files and backups, and any recording as a new song (1.111.0)
+    const studio = studioOpens(f.name, f.mime);
+    const inStudio: DriveMenuItem = { icon: <SlidersVertical className="size-4" />, label: studio === "audio" ? "Use in 999 Studio" : "Open in 999 Studio", onClick: () => window.location.assign(driveLink(f.id)) };
     const items: DriveMenuItem[] = [
+      ...(studio && studio !== "audio" ? [inStudio] : []),
       { icon: <Play className="size-4" />, label: "Open / play", onClick: () => openFile(f) },
+      ...(studio === "audio" ? [inStudio] : []),
       { icon: <Info className="size-4" />, label: "Details", onClick: () => setDetailsFor(f) },
       { icon: <Download className="size-4" />, label: "Download", onClick: () => void dl(f) },
       { icon: <Mail className="size-4" />, label: "Email a copy", onClick: () => setEmailFor(f) },

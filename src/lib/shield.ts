@@ -464,7 +464,7 @@ export const DOC_KINDS: { id: DocKind; label: string }[] = [
   { id: "other", label: "Other" },
 ];
 export const DOC_ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.txt,.rtf,.odt,application/pdf,image/*";
-const DOC_MAX = 25 * 1024 * 1024;
+export const DOC_MAX = 25 * 1024 * 1024;
 
 export async function listDocs(workId: string) {
   const { data } = await supabase.from("shield_docs").select("*").eq("work_id", workId).order("created_at", { ascending: false });
@@ -512,12 +512,13 @@ async function putVaultOriginal(basePath: string, file: File, onProgress?: (rati
   }
 }
 
-export async function uploadDoc(workId: string, file: File, kind: DocKind) {
+/** @param owner whose song it is, where Nexus itself isn't running (999 Studio); otherwise the account that is open */
+export async function uploadDoc(workId: string, file: File, kind: DocKind, owner?: string) {
   if (file.size > DOC_MAX) {
     toast("Documents can be up to 25 MB", "error");
     return null;
   }
-  const me = useApp.getState().userId!;
+  const me = owner ?? useApp.getState().userId!;
   const safe = file.name.replace(/[^\w.\-]+/g, "_").slice(-120);
   const path = `${me}/${workId}/docs/${crypto.randomUUID().slice(0, 8)}-${safe}`;
   try {
@@ -686,9 +687,9 @@ async function fingerprintForRegister(file: File, onStep: (s: RegisterStep) => v
 }
 
 /** fingerprint the whole song, keep the original in the owner-only vault, lock it */
-export async function registerWork(file: File, meta: { title: string; artist?: string; isrc?: string; upc?: string; docs?: { file: File; kind: DocKind }[]; unlock_at?: string | null; allow_users?: string[]; keepFile: boolean; block_where?: string[]; credits?: Credit[] }, onStep: (s: RegisterStep) => void) {
+export async function registerWork(file: File, meta: { title: string; artist?: string; isrc?: string; upc?: string; docs?: { file: File; kind: DocKind }[]; unlock_at?: string | null; allow_users?: string[]; keepFile: boolean; block_where?: string[]; credits?: Credit[]; /** see uploadDoc */ owner?: string }, onStep: (s: RegisterStep) => void) {
   if (file.size > SHIELD_FILE_MAX) throw new Error(`Each song can be up to ${SHIELD_FILE_MAX_LABEL}`);
-  const me = useApp.getState().userId!;
+  const me = meta.owner ?? useApp.getState().userId!;
   onStep({ step: "Reading audio…", p: 0.02 });
   const hash = await sha256(file).catch(() => null);
   onStep({ step: "Fingerprinting…", p: 0.1 });
@@ -731,7 +732,7 @@ export async function registerWork(file: File, meta: { title: string; artist?: s
   }
   for (const d of meta.docs ?? []) {
     onStep({ step: `Attaching ${d.file.name}…`, p: 0.98 });
-    await uploadDoc(w.id, d.file, d.kind);
+    await uploadDoc(w.id, d.file, d.kind, meta.owner);
   }
   if (meta.keepFile) {
     onStep({ step: "Registering with ACRCloud…", p: 0.99 });

@@ -28,6 +28,7 @@ import {
 } from "@/lib/daw";
 import { DRUM_KITS, getKit, getPatch } from "@/lib/dawSounds";
 import { Knob, Seg, Stepper, Switch } from "./Knob";
+import { BeatTool, CleanTool, HarmonyTool, TakePicker } from "./DawTakeTools";
 import { type Studio, dbLabel, useFrame } from "./dawUi";
 import { RollTools, SeqTools } from "./DawProTools";
 
@@ -823,7 +824,7 @@ export function AudioEditor({ studio, track, region }: { studio: Studio; track: 
         <input className="dw-input dw-take-name" value={region.name} maxLength={60} onChange={(e) => set({ name: e.target.value }, "take-name")} aria-label="Take name" />
         <span className="dw-dim">
           {lenSec.toFixed(2)} s at bar {Math.floor(region.start / stepsPerBar(project)) + 1}
-          {region.offset > 0.005 || region.dur < region.srcDur - 0.005 ? `, trimmed from ${region.srcDur.toFixed(2)} s` : ""}
+          {region.takes ? `, take ${region.takes.on + 1} of ${region.takes.at.length}` : region.offset > 0.005 || region.dur < region.srcDur - 0.005 ? `, trimmed from ${region.srcDur.toFixed(2)} s` : ""}
         </span>
       </div>
       <div className="dw-take-wave" ref={wrapRef}>
@@ -831,6 +832,7 @@ export function AudioEditor({ studio, track, region }: { studio: Studio; track: 
         <div className="dw-take-play" ref={playRef} />
         {!buf ? <span className="dw-take-missing">This recording isn’t on this device yet.</span> : null}
       </div>
+      <TakePicker studio={studio} track={track} region={region} />
       <div className="dw-take-ctl">
         <div className="dw-knob-row">
           <Knob label="Gain" value={region.gain} min={0} max={2} reset={1} onChange={(v) => set({ gain: v }, "take-gain")} format={(v) => `${dbLabel(v)} dB`} />
@@ -871,6 +873,11 @@ export function AudioEditor({ studio, track, region }: { studio: Studio; track: 
             <Trash2 size={14} /> Delete
           </button>
         </div>
+      </div>
+      <div className="dw-take-tools">
+        <CleanTool key={`c${region.clipId}`} studio={studio} region={region} buffer={buf} />
+        <HarmonyTool key={`h${region.id}`} studio={studio} track={track} region={region} buffer={buf} />
+        <BeatTool key={`b${region.id}`} studio={studio} region={region} buffer={buf} />
       </div>
       <p className="dw-hint">Trim by dragging the take’s edges on the timeline. Edits never change the recording itself, so undo always brings it back.</p>
     </div>

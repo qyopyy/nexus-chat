@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPage() {
-  const updated = "December 22, 2026";
+  const updated = "December 28, 2026";
   return (
     <main className="h-full overflow-y-auto bg-[#0b0c0f] text-white/90">
       <div className="mx-auto max-w-3xl px-5 py-12 sm:px-8 sm:py-16">
@@ -93,6 +93,36 @@ export default function PrivacyPage() {
             <p>We do not sell your personal information.</p>
           </section>
 
+          <section id="999-studio" className="space-y-3">
+            <h2 className="text-lg font-semibold text-white">999 Studio</h2>
+            <ul className="list-disc space-y-2 pl-5">
+              <li>
+                <span className="text-white/90">Without an account</span> your songs, recordings, presets and settings stay on your device. We don&apos;t receive them.
+              </li>
+              <li>
+                <span className="text-white/90">With a Nexus account</span> they are also kept in your account, so they open on your other devices. You can switch that off under Privacy and security, and delete what is there.
+              </li>
+              <li>
+                <span className="text-white/90">The microphone</span> is on only while you record. What it hears becomes a take in your song and is used for nothing else.
+              </li>
+              <li>
+                <span className="text-white/90">Other people</span> see a song only when you invite them, show a join code or send a link. They then see all of it and your Nexus name. A preset you put in the library shows your Nexus name to everyone.
+              </li>
+              <li>
+                <span className="text-white/90">Nexus Drive, Cutroom and Shield 360</span> receive a song only when you send it there. Shield 360 keeps the master in your private vault, and a fingerprint of how the song sounds, so it can be recognised on Nexus.
+              </li>
+              <li>
+                <span className="text-white/90">Locks.</span> A locked song is encrypted with a key made from your PIN or password. We don&apos;t have that key and can&apos;t open the song or recover a forgotten one. Face ID and Touch ID are checked by your device. We never receive your face or fingerprint.
+              </li>
+              <li>
+                <span className="text-white/90">Page views</span> are counted without cookies (the page, country and kind of device) and are not tied to you. Invite and share links are left out of it. There is no advertising and no tracking across other apps or websites.
+              </li>
+              <li>
+                <span className="text-white/90">Deleting.</span> Under Privacy and security you can delete what is on the device, everything 999 Studio has in your account, or the whole Nexus account.
+              </li>
+            </ul>
+          </section>
+
           <section className="space-y-3">
             <h2 className="text-lg font-semibold text-white">Sharing</h2>
             <p>We share data only as needed to operate Nexus, including:</p>
@@ -114,9 +144,9 @@ export default function PrivacyPage() {
               <li>Turn Live location off anytime in Wump</li>
               <li>Control notification permissions in system settings</li>
               <li>
-                Delete your account in the app: Settings → My Account → Delete account. That
-                removes your profile and uploaded files, deletes your sign-in, and signs you out
-                everywhere.
+                Delete your account in the app: Settings → My Account → Delete account, or in 999
+                Studio under Privacy and security. That deletes your sign-in and your profile,
+                removes your uploaded files, and signs you out everywhere.
               </li>
               <li>
                 Request access, correction, or deletion of your account data by emailing{" "}

@@ -9,7 +9,8 @@ import { supabase, errorText } from "./supabase";
 import { useApp, toast } from "@/store/app";
 import { fingerprint, cleanFolder } from "./driveFolders";
 import { beginUploadBusy } from "./updateGate";
-import { tusUpload, tusCancel, makeMeter, TusAbort, type TusReq, type TusRes } from "./driveTus";
+import { tusUpload, tusCancel, makeMeter, TusAbort } from "./driveTus";
+import { authHeaders, resumableEndpoint, xhrTransport } from "./driveNet";
 import { guessVaultKind, probeMediaDuration, vaultUsage, vaultIsUnlimited, fmtBytes, type VaultFile } from "./protect";
 
 const BUCKET = "user-vault";
@@ -59,24 +60,8 @@ export function forgetUnfinished(key: string) {
 }
 
 // ------------------------------------------------------------------ network
-export const resumableEndpoint = () => `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/upload/resumable`;
-export async function authHeaders(): Promise<Record<string, string>> {
-  const { data } = await supabase.auth.getSession();
-  return { Authorization: `Bearer ${data.session?.access_token ?? ""}`, apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "" };
-}
-export const xhrTransport = (r: TusReq): Promise<TusRes> =>
-  new Promise((resolve, reject) => {
-    const x = new XMLHttpRequest();
-    x.open(r.method, r.url);
-    for (const [k, v] of Object.entries(r.headers)) x.setRequestHeader(k, v);
-    if (r.onProgress) x.upload.onprogress = (e) => e.lengthComputable && r.onProgress!(e.loaded);
-    x.onload = () => resolve({ status: x.status, header: (n) => x.getResponseHeader(n) });
-    x.onerror = () => resolve({ status: 0, header: () => null });
-    x.ontimeout = () => resolve({ status: 0, header: () => null });
-    x.onabort = () => reject(new DOMException("aborted", "AbortError"));
-    r.signal?.addEventListener("abort", () => x.abort(), { once: true });
-    x.send(r.body ?? null);
-  });
+// The requests themselves live in driveNet.ts: 999 Studio saves to Drive without loading this store.
+export { authHeaders, resumableEndpoint, xhrTransport };
 
 // ------------------------------------------------------------------ store
 type S = {

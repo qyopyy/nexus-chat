@@ -12,6 +12,8 @@
 // Time unit: the STEP — a 16th note. Positions and lengths are steps and
 // may be fractional (32nds, triplets, unquantized recordings).
 
+import { type SongLock, readLock } from "./dawLock.ts";
+import { type LyricTimes, cleanTimes } from "./dawLyrics.ts";
 import { sanitizeSections, type DawSection } from "./dawSections.ts";
 
 export type { DawSection };
@@ -642,6 +644,15 @@ export interface AudioRegion {
   /** Semitones, applied by resampling — pitch and length change together. */
   transpose: number;
   reverse: boolean;
+  /** Sung round a loop, a recording holds several goes at the same part (1.111.0). Missing for an ordinary one. */
+  takes?: RegionTakes;
+}
+
+export interface RegionTakes {
+  /** where each go begins in the recording, seconds */
+  at: number[];
+  /** the one that plays */
+  on: number;
 }
 
 export type DawRegion = MidiRegion | AudioRegion;
@@ -852,10 +863,14 @@ export interface DawProject {
   master: DawMaster;
   tracks: DawTrack[];
   lyrics: string;
+  /** when each sung line begins, in steps (1.111.0, dawLyrics.ts); missing until lines were timed */
+  lyricTimes?: LyricTimes;
   /** Named song sections over the bar timeline (1.106.0, dawSections.ts). */
   sections: DawSection[];
   createdAt: number;
   updatedAt: number;
+  /** The song is locked (1.111.0, dawLock.ts): everything but its name and tempo is sealed in here, and `tracks` is empty. */
+  lock?: SongLock;
 }
 
 export function stepsPerBar(p: Pick<DawProject, "beatsPerBar">): number {
@@ -1032,6 +1047,35 @@ export function createAudioRegion(start: number, clipId: string, srcDur: number,
     transpose: 0,
     reverse: false,
   };
+}
+
+/**
+ * What a recording made round a loop holds: how many goes, and how long the recording is to be for all of them to be whole.
+ * The last one counts when enough of it was sung; the moment it takes to press stop doesn't.
+ */
+export function goesIn(seconds: number, round: number): { count: number; whole: number; seconds: number } {
+  if (!(round > 0) || !(seconds > 0)) return { count: 1, whole: 0, seconds };
+  const whole = Math.floor(seconds / round + 0.004);
+  if (whole === 0) return { count: 1, whole: 0, seconds };
+  const count = whole + (seconds - whole * round >= round * 0.35 ? 1 : 0);
+  return { count, whole, seconds: count * round };
+}
+
+/** The same place on the timeline, played by another go. Trims stay as they are. */
+export function pickTake(r: AudioRegion, i: number): AudioRegion {
+  const t = r.takes;
+  if (!t || t.at[i] === undefined || i === t.on) return r;
+  const by = (t.at[i] - t.at[t.on]) * (r.reverse ? -1 : 1);
+  const offset = clamp(r.offset + by, 0, Math.max(0, r.srcDur - MIN_AUDIO_SEC));
+  return { ...r, offset, dur: Math.min(r.dur, r.srcDur - offset), takes: { ...t, on: i } };
+}
+
+function sanitizeTakes(raw: unknown, srcDur: number): RegionTakes | undefined {
+  const t = raw as Partial<RegionTakes> | null | undefined;
+  if (!t || !Array.isArray(t.at)) return undefined;
+  const at = t.at.filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v < srcDur).slice(0, 100);
+  if (at.length < 2 || at.length !== Math.min(100, t.at.length)) return undefined;
+  return { at, on: clamp(Math.round(num(t.on, 0)), 0, at.length - 1) };
 }
 
 export function createNote(pitch: number, start: number, length = 1, velocity = 0.85): DawNote {
@@ -1404,6 +1448,7 @@ function sanitizeRegion(raw: unknown, kind: TrackKind): DawRegion | null {
     const srcDur = Math.max(MIN_AUDIO_SEC, num(r.srcDur, num(r.dur, 1)));
     const offset = clamp(num(r.offset, 0), 0, Math.max(0, srcDur - MIN_AUDIO_SEC));
     const dur = clamp(num(r.dur, srcDur), MIN_AUDIO_SEC, srcDur - offset);
+    const takes = sanitizeTakes(r.takes, srcDur);
     return {
       id,
       type: "audio",
@@ -1418,6 +1463,7 @@ function sanitizeRegion(raw: unknown, kind: TrackKind): DawRegion | null {
       fadeOut: clamp(num(r.fadeOut, 0), 0, 30),
       transpose: clamp(Math.round(num(r.transpose, 0)), -24, 24),
       reverse: !!r.reverse,
+      ...(takes ? { takes } : {}),
     };
   }
   if (kind === "audio") return null;
@@ -1578,8 +1624,20 @@ export function sanitizeProject(raw: unknown): DawProject | null {
     createdAt: num(r.createdAt, Date.now()),
     updatedAt: num(r.updatedAt, Date.now()),
   };
+  const lock = readLock(r.lock);
+  if (lock) return { ...project, tracks: [], sections: [], lyrics: "", lock }; // what is in it is only in the seal
+  const lyricTimes = cleanTimes(r.lyricTimes);
+  if (lyricTimes) project.lyricTimes = lyricTimes;
   return fitLength(project, isV1 ? 0 : 2);
 }
+
+/**
+ * How a song is written where an older 999 Studio may read it: the device's storage and the account (1.111.0). An older
+ * one would take a locked song for an empty one, and save that over it. Wrapped like this it has no id at the top, which
+ * every version answers by leaving the row alone.
+ */
+export const wrapStored = (p: DawProject): Record<string, unknown> => (p.lock ? { locked: p } : { ...p });
+export const unwrapStored = (raw: unknown): unknown => (raw && typeof raw === "object" && "locked" in raw ? (raw as { locked: unknown }).locked : raw);
 
 export function serializeProject(p: DawProject): string {
   return JSON.stringify(p);
@@ -1649,6 +1707,7 @@ export function parseProjectsBundle(json: string): { projects: DawProject[]; ski
 
 /** Every clip id a project references (for storage clean-up and cloud sync). */
 export function projectClipIds(p: DawProject): string[] {
+  if (p.lock) return [...p.lock.clips];
   const ids = new Set<string>();
   for (const t of p.tracks) for (const r of t.regions) if (r.type === "audio") ids.add(r.clipId);
   return [...ids];

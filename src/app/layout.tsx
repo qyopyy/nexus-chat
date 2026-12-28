@@ -11,7 +11,7 @@ import AppearanceSync from "@/components/AppearanceSync";
 import SoundBoot from "@/components/SoundBoot";
 import CarBoot from "@/components/car/CarBoot";
 import { CarNotice } from "@/components/car/CarChrome";
-import { Analytics } from "@vercel/analytics/next";
+import SafeAnalytics from "@/components/SafeAnalytics";
 import { SITE } from "@/lib/seo";
 import "./globals.css";
 
@@ -125,7 +125,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ScaleBoot />
         <ScrollBoot />
         <PerfBoot />
-        <Analytics />
+        <SafeAnalytics />
         <TvHint />
         <CarNotice />
       </body>

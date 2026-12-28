@@ -38,6 +38,9 @@ import {
   stepsToSec,
   uid,
   unrollMidi,
+  encodeWav,
+  goesIn,
+  pickTake,
 } from "@/lib/daw";
 import { type CollabHost, type CollabState, type Peer, CollabSession, merge3, sameSong, undoMerge } from "@/lib/dawCollab";
 import { type DawEngine, tuneParamsFor } from "@/lib/dawEngine";
@@ -45,20 +48,26 @@ import { tuneCacheKey } from "@/lib/dawTune";
 import { getLoop, loopFitsTrack, loopRegion, loopTrack } from "@/lib/dawLoops";
 import { fxFromPreset, starterFxPreset } from "@/lib/dawSounds";
 import { scrollIntoRow, tabDirection, tabInk } from "@/lib/dawLook";
-import { type DawSettings, type PendingWork, getClipBlob, loadSettings, putClipBlob, saveSettings } from "@/lib/dawStore";
-import { fetchCloudClip } from "@/lib/dawCloud";
+import { type DawSettings, type PendingWork, GUEST_ID, clipShelf, loadSettings, putClipBlob, saveSettings } from "@/lib/dawStore";
+import { clipsFrom, fetchCloudClip } from "@/lib/dawCloud";
 import { collabCloud } from "@/lib/dawShare";
-import { type AddTrackOptions, type DialogId, type PanelTab, type PresetsApi, type Studio, isTypingTarget, useFrame } from "./dawUi";
+import { beatSettings } from "./DawTakeTools";
+import { type AddTrackOptions, type DialogId, type MadeTake, type PanelTab, type PresetsApi, type Studio, isTypingTarget, useFrame } from "./dawUi";
 import DawTimeline from "./DawTimeline";
 import { AudioPanel, KeysPanel, PadsPanel } from "./DawInstrument";
 import { AudioEditor, PianoRoll, StepSequencer } from "./DawEditors";
 import { AutoPitchPanel } from "./DawAutoPitch";
 import { useDawLook, useStudioOpen } from "./DawGalaxy";
+import { DriveSongSheet } from "./DawDriveSheets";
 import { LookSheet } from "./DawLook";
+import { PrivacySheet } from "./DawPrivacy";
 import { FxPanel, LoopsPanel, LyricsPanel, MixerPanel } from "./DawPanels";
 import ChopPanel from "./DawChop";
 import { AddTrackDialog, ExportDialog, ShortcutsDialog, SongDialog, StudioMenu } from "./DawDialogs";
 import { Presence, ShareDialog } from "./DawShare";
+import { ShieldSheet } from "./DawShield";
+import { Prompter } from "./DawPrompter";
+import { VideoSheet } from "./DawVideo";
 
 /** A song that is worked on live with other people (dawCollab). */
 export interface CollabLink {
@@ -77,8 +86,11 @@ interface Props {
   engine: DawEngine;
   /** persist an edit (debounced by the studio) */
   onSave: (p: DawProject) => void;
-  /** @param saved with a live session: resolves true once everything is uploaded */
-  onExit: (saved?: Promise<boolean>) => void;
+  /**
+   * @param saved with a live session: resolves true once everything is uploaded
+   * @param away a locked song closed itself because the studio was in the background for a long time
+   */
+  onExit: (saved?: Promise<boolean>, away?: boolean) => void;
   userId: string;
   userEmail: string;
   onSignOut: () => void;
@@ -95,6 +107,14 @@ interface Props {
   onPending: (work: PendingWork | null) => void;
   onLeave: () => Promise<void>;
   onKeepCopy: (p: DawProject) => void;
+  /** the song is locked (1.111.0): what its recordings are sealed with. Never changes while the song is open. */
+  seal: { key: Uint8Array; tag: string } | null;
+  /** said once when the song opens */
+  hello?: string | null;
+  /** the song as it goes into a file: for a locked one, its sealed record */
+  toPack: (p: DawProject) => Promise<DawProject>;
+  /** open the sheet that locks the song, or changes its lock. Null for someone else's song. */
+  onLock: (() => void) | null;
 }
 
 /** One undo step: the song right before and right after it. */
@@ -116,7 +136,13 @@ interface AudioTake {
   kind: "audio";
   trackId: string;
   startStep: number;
+  /** going round a loop: how long one round is, in seconds, and the loop and tempo it was measured with */
+  round: { sec: number; key: string } | null;
 }
+const roundKey = (p: DawProject) => `${p.loop.on}:${p.loop.start}:${p.loop.end}:${p.bpm}`;
+
+/** how long a locked song stays open while the studio is in the background */
+const LOCKED_AWAY_MS = 15 * 60_000;
 
 const TABS: { id: PanelTab; label: string }[] = [
   { id: "instrument", label: "Instrument" },
@@ -147,7 +173,8 @@ function findRegion(p: DawProject, regionId: string): { track: DawTrack; region:
   return null;
 }
 
-export default function DawStudio({ project: initial, engine, onSave, onExit, userId, userEmail, onSignOut, presets, myName, collab, onGoLive, onSynced, onPending, onLeave, onKeepCopy }: Props) {
+export default function DawStudio({ project: initial, engine, onSave, onExit, userId, userEmail, onSignOut, presets, myName, collab, onGoLive, onSynced, onPending, onLeave, onKeepCopy, seal, hello, toPack, onLock }: Props) {
+  const [clips] = useState(() => clipShelf(seal));
   const [project, setProject] = useState<DawProject>(initial);
   const projectRef = useRef(project);
   const hist = useRef<{ past: Step[]; future: Step[]; key: string; at: number }>({ past: [], future: [], key: "", at: 0 });
@@ -179,6 +206,8 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
   const [dialog, setDialog] = useState<DialogId | null>(null);
   const [settings, setSettingsState] = useState<DawSettings>(() => loadSettings());
   const [buffersVersion, setBuffersVersion] = useState(0);
+  /** recordings that are neither on this device nor in the account */
+  const [absent, setAbsent] = useState<ReadonlySet<string>>(() => new Set());
   const [tuneTick, setTuneTick] = useState(0);
   const [toasts, setToasts] = useState<{ id: number; text: string; kind: "info" | "error" }[]>([]);
   const [isTouch] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches);
@@ -363,11 +392,18 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
   const notify = useCallback((text: string, kind: "info" | "error" = "info") => {
     const id = ++toastSeq.current;
     setToasts((list) => [...list.slice(-2), { id, text, kind }]);
-    window.setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), kind === "error" ? 5200 : 2600);
+    // long enough to read it
+    window.setTimeout(() => setToasts((list) => list.filter((t) => t.id !== id)), Math.max(kind === "error" ? 5200 : 2600, text.length * 60));
   }, []);
 
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
+  const saidHello = useRef(false);
+  useEffect(() => {
+    if (!hello || saidHello.current) return;
+    saidHello.current = true;
+    notifyRef.current(hello);
+  }, [hello]);
 
   // -- engine wiring -------------------------------------------------------
 
@@ -409,26 +445,32 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         if (engine.buffers.has(id) || clipsLoading.current.has(id)) continue;
         clipsLoading.current.add(id);
         try {
-          let blob = await getClipBlob(id);
+          let blob = await clips.get(id);
           if (!blob) {
-            blob = await fetchCloudClip(clipFolder, id);
-            if (blob) void putClipBlob(id, blob).catch(() => undefined);
+            const theirs = await fetchCloudClip(clipFolder, id);
+            if (theirs) void putClipBlob(id, theirs).catch(() => undefined); // kept as it came: a sealed one stays sealed
+            blob = await clips.open(id, theirs);
           }
           if (!blob) {
             missing += 1;
+            if (mounted.current) setAbsent((s) => new Set(s).add(id));
             continue;
           }
           await engine.loadClip(id, blob);
-          if (mounted.current) setBuffersVersion((n) => n + 1);
+          if (mounted.current) {
+            setBuffersVersion((n) => n + 1);
+            setAbsent((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : s));
+          }
         } catch {
           missing += 1;
+          if (mounted.current) setAbsent((s) => new Set(s).add(id));
         } finally {
           clipsLoading.current.delete(id);
         }
       }
       return missing;
     },
-    [clipFolder, engine],
+    [clipFolder, clips, engine],
   );
 
   useEffect(() => {
@@ -565,7 +607,9 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     if (!take) return;
     const endStep = engine.positionSteps();
     if (take.kind === "audio") {
-      const rec = engine.endCapture();
+      // The loop or the tempo was changed on the way round: then the rounds aren't equal, and it is one long take.
+      const round = take.round && take.round.key === roundKey(projectRef.current) ? take.round.sec : null;
+      const rec = engine.endCapture(round ? (heard) => goesIn(heard, round).seconds : undefined);
       engine.closeInput();
       stopTransport();
       if (!rec) {
@@ -573,11 +617,17 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         return;
       }
       const clipId = uid("clp");
-      void putClipBlob(clipId, rec.wav).catch(() => notify("This take couldn't be stored on the device. Export it before you close the studio.", "error"));
+      void clips.put(clipId, rec.wav).catch(() => notify("This take couldn't be stored on the device. Export it before you close the studio.", "error"));
       engine.setClip(clipId, rec.buffer);
       const track = projectRef.current.tracks.find((t) => t.id === take.trackId);
       const n = (track?.regions.length ?? 0) + 1;
-      const region = createAudioRegion(take.startStep, clipId, rec.durationSec, `Take ${n}`);
+      const goes = round ? goesIn(rec.heardSec, round) : null;
+      let region = createAudioRegion(take.startStep, clipId, rec.durationSec, `Take ${n}`);
+      if (round && goes && goes.whole > 0) {
+        // Several goes in one recording. The last whole one plays; the others are a tap away in the editor.
+        region = { ...region, dur: Math.min(round, rec.durationSec), fadeIn: 0.004, fadeOut: 0.004 };
+        if (goes.count > 1) region = pickTake({ ...region, takes: { at: Array.from({ length: goes.count }, (_, i) => i * round), on: 0 } }, goes.whole - 1);
+      }
       let home = take.trackId;
       update((p) => {
         if (p.tracks.some((t) => t.id === take.trackId)) return fitLength({ ...p, tracks: p.tracks.map((t) => (t.id === take.trackId ? { ...t, regions: [...t.regions, region] } : t)) });
@@ -589,6 +639,10 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       });
       setBuffersVersion((v) => v + 1);
       select(home, [region.id]);
+      if (region.takes) {
+        openTab("editor");
+        notify(`${region.takes.at.length} takes. Pick the best one in the editor.`);
+      }
       if (home !== take.trackId) notify("The track you were recording on was removed meanwhile. Your take is on a new track.");
       return;
     }
@@ -669,10 +723,13 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         openTab("instrument");
         return;
       }
-      const t0 = engine.start(punch, { countIn: p.countIn && !wasPlaying, hold: true });
+      const around = settingsRef.current.loopTakes && p.loop.on && p.loop.end - p.loop.start >= 4;
+      const from = around ? p.loop.start : punch;
+      const round = around ? stepsToSec(p.loop.end - p.loop.start, p.bpm) : null;
+      const t0 = engine.start(from, { countIn: p.countIn && !wasPlaying, hold: !around });
       engine.beginCapture(t0 + engine.latencyEstimate() + settingsRef.current.latencyMs / 1000);
-      takeRef.current = { kind: "audio", trackId: track.id, startStep: punch };
-      setTakeInfo({ kind: "audio", trackId: track.id, startStep: punch });
+      takeRef.current = { kind: "audio", trackId: track.id, startStep: from, round: round ? { sec: round, key: roundKey(p) } : null };
+      setTakeInfo({ kind: "audio", trackId: track.id, startStep: from, round });
     } else {
       engine.start(punch, { countIn: p.countIn && !wasPlaying, hold: true });
       takeRef.current = { kind: "midi", trackId: track.id, startStep: punch, notes: [], open: new Map() };
@@ -827,6 +884,9 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       if (!files.length) return;
       engine.ensure();
       let target = trackId ? (projectRef.current.tracks.find((t) => t.id === trackId && t.kind === "audio")?.id ?? null) : null;
+      // A beat brought into a song with nothing in it yet: the song takes over its tempo and key.
+      const empty = projectRef.current.tracks.every((t) => !t.regions.length);
+      let beat: AudioBuffer | null = null;
       let placed = 0;
       for (const file of files) {
         if (file.size > 200 * 1024 * 1024) {
@@ -842,7 +902,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         }
         const clipId = uid("clp");
         engine.setClip(clipId, buffer);
-        void putClipBlob(clipId, file).catch(() => undefined);
+        void clips.put(clipId, file).catch(() => undefined);
         const name = file.name.replace(/\.[^.]+$/, "").slice(0, 40) || "Audio";
         const at = floorStep(engine.positionSteps(), 1);
         const region = createAudioRegion(at, clipId, buffer.duration, name);
@@ -860,10 +920,70 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         }
         select(target, [region.id]);
         placed += 1;
+        if (!beat || buffer.duration > beat.duration) beat = buffer;
       }
       if (placed > 0) setBuffersVersion((v) => v + 1);
+      if (!empty || !beat || beat.duration < 8) return;
+      const before = projectRef.current;
+      const got = await beatSettings(beat);
+      const now = projectRef.current;
+      // Meanwhile someone may have set the tempo by hand, or started to play something in: then it stays theirs.
+      if (!got || !mounted.current || now.bpm !== before.bpm || now.root !== before.root || now.scale !== before.scale || now.tracks.some((t) => t.regions.some((r) => r.type === "midi"))) return;
+      update((prev) => fitLength({ ...prev, ...got.set }));
+      notify(`The song is set to ${got.line}, as the recording sounds. Undo puts it back.`);
     },
     [engine, notify, select, update],
+  );
+
+  const addTakes = useCallback(
+    (takes: MadeTake[]) => {
+      if (!takes.length) return;
+      engine.ensure();
+      const made = takes.map((take) => {
+        const clipId = uid("clp");
+        const buffer = engine.makeBuffer([take.samples], take.sampleRate);
+        engine.setClip(clipId, buffer);
+        void clips.put(clipId, new Blob([encodeWav([take.samples], take.sampleRate, 24) as BlobPart], { type: "audio/wav" })).catch(() => notify("That sound couldn't be stored on the device.", "error"));
+        return { take, clipId, seconds: buffer.duration };
+      });
+      update((p) => {
+        const used = new Set(p.tracks.map((t) => t.color));
+        const tracks = [...p.tracks];
+        let below = tracks.findIndex((t) => t.id === takes[0].like);
+        for (const { take, clipId, seconds } of made) {
+          const like = p.tracks.find((t) => t.id === take.like);
+          const track = createTrack("audio", tracks.length, take.track.slice(0, 40));
+          track.color = TRACK_COLORS.find((c) => !used.has(c)) ?? track.color;
+          used.add(track.color);
+          if (like) track.fx = { ...like.fx, tuneOn: false }; // it was sung in tune already
+          track.pan = take.pan;
+          track.volume = Math.min(1, (like?.volume ?? 0.8) * take.level * 1.25);
+          const region = createAudioRegion(take.region.start, clipId, seconds, take.name);
+          track.regions = [{ ...region, gain: take.region.gain, fadeIn: take.region.fadeIn, fadeOut: take.region.fadeOut, transpose: take.region.transpose, reverse: take.region.reverse }];
+          tracks.splice(++below, 0, track);
+        }
+        return fitLength({ ...p, tracks });
+      });
+      setBuffersVersion((v) => v + 1);
+    },
+    [clips, engine, notify, update],
+  );
+
+  const swapSound = useCallback(
+    (clipId: string, channels: Float32Array[], sampleRate: number, scale = 1) => {
+      const id = uid("clp");
+      const srcDur = channels[0].length / sampleRate;
+      const moved = (r: AudioRegion): AudioRegion => {
+        if (scale === 1) return { ...r, clipId: id };
+        const offset = Math.min(r.offset * scale, Math.max(0, srcDur - 0.05));
+        return { ...r, clipId: id, srcDur, offset, dur: Math.min(r.dur * scale, srcDur - offset), ...(r.takes ? { takes: { ...r.takes, at: r.takes.at.map((t) => t * scale) } } : {}) };
+      };
+      engine.setClip(id, engine.makeBuffer(channels, sampleRate));
+      void clips.put(id, new Blob([encodeWav(channels, sampleRate, 24) as BlobPart], { type: "audio/wav" })).catch(() => notify("That sound couldn't be stored on the device.", "error"));
+      update((p) => fitLength({ ...p, tracks: p.tracks.map((t) => (t.regions.some((r) => r.type === "audio" && r.clipId === clipId) ? { ...t, regions: t.regions.map((r) => (r.type === "audio" && r.clipId === clipId ? moved(r) : r)) } : t)) }));
+      setBuffersVersion((v) => v + 1);
+    },
+    [clips, engine, notify, update],
   );
 
   const addLoop = useCallback(
@@ -1184,6 +1304,20 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     project,
     engine,
     userId,
+    guest: userId === GUEST_ID,
+    signIn: () => {
+      flushSave();
+      onSignOut();
+    },
+    locked: seal !== null,
+    openLock: onLock
+      ? () => {
+          setDialog(null);
+          onLock();
+        }
+      : null,
+    toPack: () => toPack(projectRef.current),
+    getClip: clipsFrom(clipFolder),
     presets,
     share: {
       role: collab?.role ?? "owner",
@@ -1222,6 +1356,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     openDialog: setDialog,
     notify,
     buffersVersion,
+    absent,
     tune: (trackId) => engine.tuneState(trackId),
     tuneTick,
     addTrack,
@@ -1230,6 +1365,8 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     moveTrack,
     addPattern,
     importAudio,
+    addTakes,
+    swapSound,
     addLoop,
     splitSelected,
     duplicateSelected,
@@ -1237,13 +1374,29 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     keyScope,
   };
 
-  const exit = () => {
+  const exit = (away = false) => {
     if (takeRef.current) finishRecording();
     flushSave();
     // a live session uploads what is pending and says goodbye; whoever opens the projects screen waits for that
     const session = sessionRef.current;
-    onExit(session ? session.stop() : undefined);
+    onExit(session ? session.stop() : undefined, away);
   };
+  const exitRef = useRef(exit);
+  exitRef.current = exit;
+  // A locked song doesn't stay open for whoever picks the device up later. Never in the middle of a recording.
+  useEffect(() => {
+    if (!seal) return;
+    let left = 0;
+    const onVisible = () => {
+      if (document.visibilityState === "hidden") left = Date.now();
+      else {
+        if (left && Date.now() - left > LOCKED_AWAY_MS && !takeRef.current) exitRef.current(true);
+        left = 0;
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [seal]);
 
   const editorRegion = selRegion && selTrack && selTrack.regions.some((r) => r.id === selRegion.id) ? selRegion : null;
   const h = hist.current;
@@ -1297,7 +1450,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     <div className="dw-studio" data-panel={panelSize} data-recording={recording ? "true" : undefined}>
       <header className="dw-top">
         <div className="dw-top-left">
-          <button type="button" className="dw-ibtn" onClick={exit} aria-label="Back to projects">
+          <button type="button" className="dw-ibtn" onClick={() => exit()} aria-label="Back to projects">
             <ArrowLeft size={19} />
           </button>
           <input
@@ -1470,13 +1623,18 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       {dialog === "export" ? <ExportDialog studio={studio} userId={userId} onClose={() => setDialog(null)} /> : null}
       {dialog === "keys" ? <ShortcutsDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "look" ? <LookSheet onClose={() => setDialog(null)} /> : null}
+      {dialog === "drive" ? <DriveSongSheet project={project} userId={userId} toPack={studio.toPack} onClose={() => setDialog(null)} /> : null}
+      {dialog === "prompter" ? <Prompter studio={studio} recError={recError} onClose={() => setDialog(null)} /> : null}
+      {dialog === "video" ? <VideoSheet studio={studio} name={studio.guest ? "" : myName} onClose={() => setDialog(null)} /> : null}
+      {dialog === "shield" ? <ShieldSheet studio={studio} name={studio.guest ? "" : myName} onClose={() => setDialog(null)} /> : null}
+      {dialog === "privacy" ? <PrivacySheet userId={userId} guest={studio.guest} manage={false} onClose={() => setDialog(null)} /> : null}
       {dialog === "share" ? <ShareDialog studio={studio} onClose={() => setDialog(null)} /> : null}
       {dialog === "menu" ? (
         <StudioMenu
           studio={studio}
           userEmail={userEmail}
           onClose={() => setDialog(null)}
-          onExit={exit}
+          onExit={() => exit()}
           onSignOut={() => {
             flushSave();
             onSignOut();

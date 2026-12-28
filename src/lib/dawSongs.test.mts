@@ -67,4 +67,5 @@ test("the size line before saving or sharing a project file", () => {
   assert.equal(fileSizeLine(0, 0, 0, fmt), "No recordings.");
   assert.equal(fileSizeLine(1, 4e6, 0, fmt), "1 recording, about 4 MB.");
   assert.equal(fileSizeLine(3, 12e6, 2, fmt), "3 recordings, about 12 MB. 2 not on this device.");
+  assert.equal(fileSizeLine(3, 12e6, 2, fmt, true), "3 recordings, about 12 MB. 2 more from your account.", "with an account they are fetched when the file is made");
 });

@@ -5,7 +5,8 @@
 // state so playback never re-renders the tree), and small helpers.
 
 import { useEffect, useRef } from "react";
-import { type AutoParam, type DawFx, type DawProject, type DawRegion, type DawTrack, type TrackKind, cutoffHz } from "@/lib/daw";
+import { type AudioRegion, type AutoParam, type DawFx, type DawProject, type DawRegion, type DawTrack, type TrackKind, cutoffHz } from "@/lib/daw";
+import type { PictureColors } from "@/lib/dawPicture";
 import type { CollabState, Peer } from "@/lib/dawCollab";
 import { type DawEngine, faderGain } from "@/lib/dawEngine";
 import type { UserPreset } from "@/lib/dawPresets";
@@ -14,7 +15,7 @@ import type { DawSettings } from "@/lib/dawStore";
 import { isIosLike, saveBlob } from "@/lib/saveFile";
 
 export type PanelTab = "instrument" | "tune" | "editor" | "fx" | "mixer" | "loops" | "lyrics" | "chop";
-export type DialogId = "add" | "song" | "export" | "keys" | "menu" | "share" | "look";
+export type DialogId = "add" | "song" | "export" | "keys" | "menu" | "share" | "look" | "drive" | "privacy" | "shield" | "video" | "prompter";
 
 /** Where the person's own presets are kept: only on this device, or level with their Nexus account. */
 export type PresetCloud = "local" | "synced" | "offline";
@@ -30,6 +31,8 @@ export interface PresetsApi {
   remove: (id: string) => void;
   /** Line up with the account now. */
   refresh: () => void;
+  /** The book on the device was changed from outside: read it again. */
+  reload: () => void;
 }
 
 /** Working on this song with other people (dawCollab.ts). */
@@ -59,11 +62,40 @@ export interface AddTrackOptions {
   fxPreset?: string;
 }
 
+/** A sound the studio made from a recording (harmonies, doubles). */
+export interface MadeTake {
+  /** what the new track is called */
+  track: string;
+  /** what the sound on it is called */
+  name: string;
+  samples: Float32Array;
+  sampleRate: number;
+  /** the track whose effects it gets, and below which it goes */
+  like: string;
+  /** the take it was made from: it plays at the same place, with the same fades and pitch */
+  region: AudioRegion;
+  pan: number;
+  /** 0..1, against the take's own track */
+  level: number;
+}
+
 export interface Studio {
   project: DawProject;
   engine: DawEngine;
-  /** the signed-in Nexus account */
+  /** the signed-in Nexus account, or dawStore.GUEST_ID */
   userId: string;
+  /** used without an account: nothing that needs one is offered as if it worked */
+  guest: boolean;
+  /** Save the song and go to the sign-in screen. */
+  signIn: () => void;
+  /** the song is encrypted with a PIN or password */
+  locked: boolean;
+  /** Lock the song, or change its lock. Null where that is not this person's to do. */
+  openLock: (() => void) | null;
+  /** The song as it goes into a file: a locked one stays sealed. */
+  toPack: () => Promise<DawProject>;
+  /** a recording of this song as it is stored, for a file: from this device, or else from the account it is in */
+  getClip: (id: string) => Promise<Blob | null>;
   share: ShareView;
   presets: PresetsApi;
   settings: DawSettings;
@@ -84,7 +116,7 @@ export interface Studio {
   playing: boolean;
   recording: boolean;
   /** the take being recorded right now (drawn live on the timeline) */
-  take: { trackId: string; startStep: number; kind: "audio" | "midi" } | null;
+  take: { trackId: string; startStep: number; kind: "audio" | "midi"; /** seconds of one round, when it goes round the loop */ round?: number | null } | null;
   togglePlay: () => void;
   seek: (step: number) => void;
   toggleRecord: () => void;
@@ -99,6 +131,8 @@ export interface Studio {
   notify: (text: string, kind?: "info" | "error") => void;
   /** bumps when clip buffers finish decoding so waveforms redraw */
   buffersVersion: number;
+  /** recordings that couldn't be found anywhere: they stay silent */
+  absent: ReadonlySet<string>;
   /** AutoPitch progress for a track (re-read when `tuneTick` changes) */
   tune: (trackId: string) => { on: boolean; busy: boolean; progress: number; ready: number; total: number };
   tuneTick: number;
@@ -109,6 +143,13 @@ export interface Studio {
   moveTrack: (trackId: string, dir: -1 | 1) => void;
   addPattern: (trackId: string, atStep?: number) => void;
   importAudio: (files: File[], trackId?: string | null) => Promise<void>;
+  /** Put sounds made from a take on tracks of their own, below the take's track and with its effects. One undo step. */
+  addTakes: (takes: MadeTake[]) => void;
+  /**
+   * Put another sound in the place of a recording, wherever the song uses it. One undo step; the old one is kept.
+   * `scale`: how much longer the new one is, so trims and takes stay where they were in the music.
+   */
+  swapSound: (clipId: string, channels: Float32Array[], sampleRate: number, scale?: number) => void;
   addLoop: (loopId: string) => void;
   splitSelected: () => void;
   duplicateSelected: () => void;
@@ -209,6 +250,17 @@ export async function deliverFile(blob: Blob, name: string): Promise<"saved" | "
   const result = await saveBlob(blob, name);
   if (result === "ready" || result === "cancelled") return result;
   return "saved";
+}
+
+/** The colours and the typeface of the theme the studio is wearing, for the pictures and videos it makes. */
+export function studioLook(): { colors: PictureColors; font: string } {
+  const scope = document.querySelector(".daw-scope");
+  const look = getComputedStyle(scope ?? document.documentElement);
+  const color = (name: string, fallback: string) => look.getPropertyValue(name).trim() || fallback;
+  return {
+    colors: { ink: color("--ink", "#07040f"), deck: color("--groove-2", "#2b1b57"), text: color("--bone", "#f2edff"), dim: color("--ash", "#b5a9d8"), accent: color("--accent", "#7c4dff"), accentText: color("--accent-text", "#b79bff") },
+    font: getComputedStyle(scope ?? document.body).fontFamily || "sans-serif",
+  };
 }
 
 /** Hand a file to the system share sheet where the browser has one. False when it could not be shared. */

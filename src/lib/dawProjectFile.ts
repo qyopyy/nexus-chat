@@ -31,8 +31,8 @@ export const PROJECT_FILE_MIME = "application/vnd.nexus.999studio+zip";
 export const PROJECT_FILE_FORMAT = "999-studio-project";
 /** The version this build writes. */
 export const PROJECT_FILE_VERSION = 1;
-/** The newest "minReaderVersion" this build can open. */
-export const PROJECT_FILE_READS = 1;
+/** The newest "minReaderVersion" this build can open. 2 is a locked song (1.111.0). */
+export const PROJECT_FILE_READS = 2;
 
 /** Upper bounds a file must stay inside to be opened. They keep a broken or hostile file from eating the device. */
 export const PROJECT_FILE_LIMITS = {
@@ -408,7 +408,8 @@ export async function writeProjectFile(project: DawProject, opts: WriteProjectFi
   const manifest: ProjectFileManifest = {
     format: PROJECT_FILE_FORMAT,
     formatVersion: PROJECT_FILE_VERSION,
-    minReaderVersion: 1,
+    // an older studio would open a locked song as an empty one: it is told to update instead
+    minReaderVersion: project.lock ? 2 : 1,
     app: { name: "999 Studio", version: opts.appVersion ?? "" },
     savedAt,
     song: {
@@ -813,6 +814,7 @@ export async function importProjectFile(
         tick(item.bytes);
         continue;
       }
+      if (opened.project.lock) throw new ProjectFileError("damaged", "This locked song can't be opened next to the one that is here. Delete the other copy first.");
       target = newId("clip"); // the id is taken by a different sound: leave that one alone
     }
     let blob: Blob;
