@@ -8,7 +8,7 @@
 // song's waveform joined the list.
 
 import { useEffect, useRef, useState } from "react";
-import { AudioWaveform, Check, CloudUpload, Copy, Download, Drum, FileAudio, FileMusic, Guitar, Keyboard, Layers, LockKeyhole, LogIn, LogOut, MicVocal, Music, Package, Palette, Piano, Send, Settings, Share2, ShieldCheck, Users, X } from "lucide-react";
+import { AudioWaveform, Check, ChevronRight, CloudUpload, Copy, Download, Drum, FileAudio, FileMusic, Guitar, Keyboard, Layers, LockKeyhole, LogIn, LogOut, MicVocal, Music, Package, Palette, Piano, Send, Settings, Share2, ShieldCheck, ShieldPlus, Users, X } from "lucide-react";
 import { type DawProject, MAX_BARS, MIN_BARS, MIN_BPM, MAX_BPM, NOTE_NAMES, SCALES, SCALE_IDS, type ScaleId, clampBpm, contentEndStep, encodeWav, keyLabel, stepsPerBar, stepsToSec } from "@/lib/daw";
 import type { DriveSaved } from "@/lib/dawDrive";
 import { type DriveWhat, fitsInDrive } from "@/lib/dawDriveRules";
@@ -662,6 +662,17 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
           </div>
         ) : null}
 
+        {isConfigured && studio.share.role === "owner" ? (
+          <button type="button" className="dw-shield-row" onClick={() => studio.openDialog("shield")} disabled={working || empty} data-export-shield>
+            <ShieldPlus size={22} />
+            <span>
+              <strong>Finished? Protect it in Shield 360</strong>
+              <small>Registers the song to you with today’s date, and blocks anyone else from posting it on Nexus.</small>
+            </span>
+            <ChevronRight size={18} />
+          </button>
+        ) : null}
+
         <div className="dw-export-more">
           <button type="button" className="dw-add" onClick={stems} disabled={working || empty || blocked}>
             <Music size={20} />
@@ -787,6 +798,11 @@ export function StudioMenu({ studio, userEmail, onClose, onExit, onSignOut, canU
         {!studio.guest && isConfigured ? (
           <button type="button" onClick={() => studio.openDialog("drive")} data-menu-drive>
             <CloudUpload size={17} /> Save to Nexus Drive
+          </button>
+        ) : null}
+        {isConfigured && studio.share.role === "owner" ? (
+          <button type="button" onClick={() => studio.openDialog("shield")} data-menu-shield>
+            <ShieldPlus size={17} /> Protect in Shield 360
           </button>
         ) : null}
         {studio.openLock ? (

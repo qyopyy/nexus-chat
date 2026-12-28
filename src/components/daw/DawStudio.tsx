@@ -61,6 +61,7 @@ import { FxPanel, LoopsPanel, LyricsPanel, MixerPanel } from "./DawPanels";
 import ChopPanel from "./DawChop";
 import { AddTrackDialog, ExportDialog, ShortcutsDialog, SongDialog, StudioMenu } from "./DawDialogs";
 import { Presence, ShareDialog } from "./DawShare";
+import { ShieldSheet } from "./DawShield";
 
 /** A song that is worked on live with other people (dawCollab). */
 export interface CollabLink {
@@ -1516,6 +1517,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       {dialog === "keys" ? <ShortcutsDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "look" ? <LookSheet onClose={() => setDialog(null)} /> : null}
       {dialog === "drive" ? <DriveSongSheet project={project} userId={userId} toPack={studio.toPack} onClose={() => setDialog(null)} /> : null}
+      {dialog === "shield" ? <ShieldSheet studio={studio} name={studio.guest ? "" : myName} onClose={() => setDialog(null)} /> : null}
       {dialog === "privacy" ? <PrivacySheet userId={userId} guest={studio.guest} manage={false} onClose={() => setDialog(null)} /> : null}
       {dialog === "share" ? <ShareDialog studio={studio} onClose={() => setDialog(null)} /> : null}
       {dialog === "menu" ? (

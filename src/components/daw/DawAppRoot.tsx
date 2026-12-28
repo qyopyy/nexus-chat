@@ -33,11 +33,13 @@ import { type SharedProject, fetchShared, isShared, joinByCode, joinProject, lis
 import { type SyncDevice, copyName, pushDelete, pushOne, syncAll } from "@/lib/dawSync";
 import { DawEngine } from "@/lib/dawEngine";
 import { NEXUS_RELEASE } from "@/lib/releaseNotes";
+import { onFileOpened, takeOpenedFile } from "@/lib/dawNative";
+import { mfaNeedsChallenge } from "@/lib/mfa";
 import { useDriveSave } from "./DawDrive";
 import { loadAutoDrive } from "./DawDriveSheets";
 import { DawScope } from "./DawGalaxy";
 import { AppLockGate, SongLockSheet, type SongLockJob, UnlockSheet } from "./DawLocks";
-import { PrivacyLinks, PrivacySheet } from "./DawPrivacy";
+import { DawSignIn, Logo, SecondStep } from "./DawSignIn";
 import DawProjects, { type CloudState, type HomeNotice } from "./DawProjects";
 import { LinkedPresetSheet, usePresets } from "./DawShare";
 import DawStudio, { type CollabLink } from "./DawStudio";
@@ -65,6 +67,23 @@ const rememberGuest = (on: boolean) => {
 export default function DawAppRoot() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [guest, setGuest] = useState(false);
+  /** the account that is signed in, once it is known whether it asks for a second step on this device */
+  const [second, setSecond] = useState<{ user: string; needed: boolean } | null>(null);
+  const user = session?.user.id ?? null;
+  useEffect(() => {
+    if (!user) {
+      setSecond(null);
+      return;
+    }
+    let dead = false;
+    mfaNeedsChallenge().then(
+      (needed) => !dead && setSecond({ user, needed }),
+      () => !dead && setSecond({ user, needed: false }), // it is read from the session on the device: no answer means no second step
+    );
+    return () => {
+      dead = true;
+    };
+  }, [user]);
 
   // A link to a song, a preset or a Drive file needs an account: then the sign-in screen comes first, which says so.
   useEffect(() => {
@@ -102,11 +121,13 @@ export default function DawAppRoot() {
 
   return (
     <DawScope>
-      {session === undefined ? (
+      {session === undefined || (session && second?.user !== session.user.id) ? (
         <div className="dw-splash">
           <Logo />
           <p className="dw-dim">Opening your studio…</p>
         </div>
+      ) : session && second?.needed ? (
+        <SecondStep email={session.user.email ?? "Your account"} onDone={() => setSecond({ user: session.user.id, needed: false })} onOther={() => void supabase.auth.signOut({ scope: "local" })} />
       ) : session ? (
         <AppLockGate key={session.user.id} onForgot={forgotLock}>
           <DawApp userId={session.user.id} userEmail={session.user.email ?? ""} onSignOut={() => void supabase.auth.signOut({ scope: "local" })} />
@@ -134,15 +155,6 @@ export default function DawAppRoot() {
   );
 }
 
-
-function Logo() {
-  return (
-    <div className="dw-logo" aria-label="999 Studio">
-      <span className="dw-logo-999">999</span>
-      <span className="dw-logo-word">Studio</span>
-    </div>
-  );
-}
 
 /**
  * The app: project list + studio, for a signed-in account or (GUEST_ID) without one; then `onSignOut` leads to the
@@ -470,6 +482,23 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
       }
     })();
   }, [guest, openShared, say, userEmail, userId]);
+
+  // A project file opened from Files, Mail or AirDrop in the iPhone app.
+  useEffect(() => {
+    const take = async () => {
+      try {
+        const file = await takeOpenedFile((done, total) => setOpening(`Opening the file… ${Math.round((done / total) * 100)}%`));
+        if (!file) return;
+        if (openIdRef.current) say(`${file.name} is waiting on the projects screen.`);
+        setIncoming(file);
+      } catch (e) {
+        say(e instanceof Error && e.message ? e.message : "That file couldn’t be opened.", true);
+      } finally {
+        setOpening(null);
+      }
+    };
+    return onFileOpened(() => void take());
+  }, [say]);
 
   const pushNow = useCallback(
     (id: string) => {
@@ -974,78 +1003,5 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
         />
       ) : null}
     </>
-  );
-}
-
-function DawSignIn({ onGuest }: { onGuest: () => void }) {
-  const [reading, setReading] = useState(false);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Arriving through a share link: say what is waiting on the other side of the sign-in.
-  const [waiting, setWaiting] = useState<string | null>(null);
-  useEffect(() => {
-    const asked = readStudioLink(window.location.search);
-    if (readDriveLink(window.location.search)) setWaiting("Sign in to open the file from your Nexus Drive.");
-    if (asked.join) setWaiting("Sign in to join the song you were invited to.");
-    else if (asked.preset && isConfigured) {
-      setWaiting("Sign in to add the preset you were sent.");
-      presetByToken(asked.preset).then(
-        (p) => {
-          if (p) setWaiting(`Sign in to add “${p.name}”, a preset by ${p.ownerName}.`);
-        },
-        () => undefined,
-      );
-    }
-  }, []);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    if (!isConfigured) {
-      setError("Sign-in isn't set up on this deployment.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    setBusy(false);
-    if (err) setError(err.message === "Invalid login credentials" ? "That email and password don't match a Nexus account." : err.message);
-    // success: the auth listener in DawAppRoot swaps the screen
-  };
-
-  return (
-    <div className="dw-signin">
-      <div className="dw-signin-card">
-        <Logo />
-        <p className="dw-signin-sub">Record, beat-make and mix. Then finish it on your phone.</p>
-        {waiting ? <p className="dw-notice dw-signin-waiting">{waiting}</p> : null}
-        <form onSubmit={submit} className="dw-signin-form">
-          <label className="dw-field">
-            <span>Email</span>
-            <input className="dw-input" type="email" autoComplete="email" placeholder="you@nexusproject.cc" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </label>
-          <label className="dw-field">
-            <span>Password</span>
-            <input className="dw-input" type="password" autoComplete="current-password" placeholder="Your Nexus password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          </label>
-          {error ? <p className="dw-error">{error}</p> : null}
-          <button className="dw-btn dw-btn-primary dw-btn-big" type="submit" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in with Nexus"}
-          </button>
-        </form>
-        <p className="dw-dim dw-signin-note">Use the same account as Nexus Chat. New here? Create your account in Nexus first, then come back.</p>
-        <div className="dw-signin-guest">
-          <button type="button" className="dw-btn dw-btn-big" onClick={onGuest} data-guest>
-            Continue without an account
-          </button>
-          <p className="dw-dim">Everything that makes music works. Your songs stay on this device, and you can sign in later and take them with you.</p>
-        </div>
-        <PrivacyLinks onOpen={() => setReading(true)} />
-        <p className="dw-credit">Made with love by Nexus Project Team</p>
-      </div>
-      {reading ? <PrivacySheet userId={null} guest={false} manage={false} onClose={() => setReading(false)} /> : null}
-    </div>
   );
 }

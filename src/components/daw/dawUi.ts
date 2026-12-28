@@ -14,7 +14,7 @@ import type { DawSettings } from "@/lib/dawStore";
 import { isIosLike, saveBlob } from "@/lib/saveFile";
 
 export type PanelTab = "instrument" | "tune" | "editor" | "fx" | "mixer" | "loops" | "lyrics" | "chop";
-export type DialogId = "add" | "song" | "export" | "keys" | "menu" | "share" | "look" | "drive" | "privacy";
+export type DialogId = "add" | "song" | "export" | "keys" | "menu" | "share" | "look" | "drive" | "privacy" | "shield";
 
 /** Where the person's own presets are kept: only on this device, or level with their Nexus account. */
 export type PresetCloud = "local" | "synced" | "offline";

@@ -1673,6 +1673,25 @@ button.dw-add:disabled { opacity: 0.45; }
 .dw-reasons label { display: flex; align-items: center; gap: 10px; min-height: 42px; border-top: 1px solid var(--line-soft); font-size: 14px; }
 .dw-reasons input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
 
+/* Shield 360: the one row in Export that isn't a file. */
+.dw-shield-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 13px 14px; border-radius: 13px; text-align: left; background: linear-gradient(100deg, rgba(var(--glow), 0.24), rgba(var(--glow), 0.08)); border: 1px solid var(--line-hi); transition: background-color 120ms, transform 90ms ease-out; }
+.dw-shield-row > svg { flex: none; color: var(--accent-text); }
+.dw-shield-row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dw-shield-row strong { font-size: 14px; font-weight: 700; }
+.dw-shield-row small { font-size: 12px; color: var(--ash); }
+.dw-shield-row:active:not(:disabled) { transform: scale(0.99); }
+.dw-shield-row:disabled { opacity: 0.5; }
+.dw-shield-behind { color: var(--amber); font-weight: 600; }
+.dw-shield .dw-published p:first-child svg { flex: none; }
+
+/* Apple's button: its colours and proportions are Apple's to choose. */
+.dw-apple { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; border-radius: 11px; background: #fff; color: #000; font-size: 17px; font-weight: 600; font-family: -apple-system, "SF Pro Text", system-ui, sans-serif; }
+.dw-apple svg { display: inline; margin-top: -2px; }
+.dw-apple:active:not(:disabled) { background: #e8e8ea; }
+.dw-apple:disabled { opacity: 0.6; }
+.dw-second-title { font-size: 22px; font-weight: 700; }
+.dw-second-code { font-size: 26px; font-weight: 700; letter-spacing: 0.34em; text-align: center; font-variant-numeric: tabular-nums; min-height: 56px; }
+
 /* Locks (1.110.0). The PIN is entered on the pads the drums are played on. */
 .dw-lock-behind { display: contents; }
 .dw-lock-behind[data-covered] > * { visibility: hidden; }

@@ -8,6 +8,7 @@ import {
   PROJECT_FILE_FORMAT,
   PROJECT_FILE_LIMITS,
   PROJECT_FILE_MIME,
+  PROJECT_FILE_READS,
   PROJECT_FILE_VERSION,
   ProjectFileError,
   type ProjectFileErrorCode,
@@ -492,7 +493,7 @@ test("a file from a newer studio asks for an update; one that still allows this 
   const { project } = song();
   const build = (over: Record<string, unknown>) => new Blob([rawZip([{ name: "mimetype", data: enc(PROJECT_FILE_MIME) }, { name: "manifest.json", data: manifestOf(over) }, { name: "project.json", data: enc(serializeProject(project)) }]) as BlobPart]);
 
-  const tooNew = build({ formatVersion: 3, minReaderVersion: 2 });
+  const tooNew = build({ formatVersion: 3, minReaderVersion: PROJECT_FILE_READS + 1 });
   assert.equal(await codeOf(() => openProjectFile(tooNew)), "newer");
   await assert.rejects(() => openProjectFile(tooNew), /newer 999 Studio.*Update/);
   assert.equal(await codeOf(() => importProjectFile(tooNew, deviceWith())), "newer");
@@ -610,7 +611,7 @@ test("the manifest is cleaned: junk dropped, text cut to size, nothing pointing 
   for (const notOurs of [null, 7, "text", [], {}, { format: "999-studio" }, { format: PROJECT_FILE_FORMAT.toUpperCase() }]) {
     assert.throws(() => cleanManifest(notOurs), (err: unknown) => err instanceof ProjectFileError && err.code === "not-a-project");
   }
-  assert.throws(() => cleanManifest({ format: PROJECT_FILE_FORMAT, minReaderVersion: 2 }), (err: unknown) => err instanceof ProjectFileError && err.code === "newer");
+  assert.throws(() => cleanManifest({ format: PROJECT_FILE_FORMAT, minReaderVersion: PROJECT_FILE_READS + 1 }), (err: unknown) => err instanceof ProjectFileError && err.code === "newer");
 });
 
 test("a manifest that lists a recording wrongly cannot make the reader hand out something else", async () => {
