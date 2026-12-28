@@ -59,6 +59,7 @@ import { BackupSheet, DriveOpenSheet, DriveSongSheet } from "./DawDriveSheets";
 import { LookSheet } from "./DawLook";
 import { PrivacyLinks, PrivacySheet } from "./DawPrivacy";
 import { SafetySheet } from "./DawSafety";
+import { beatSettings } from "./DawTakeTools";
 import { JoinCodeSheet } from "./DawShare";
 import { type PendingFile, deliverFile, isIosDevice } from "./dawUi";
 
@@ -102,7 +103,7 @@ interface Props {
   onOpenShared: (ref: SharedProject) => void;
   /** Use someone's six-digit code. Answers with what to tell the person when it did not work, or null when their song is opening. */
   onJoinCode: (code: string) => Promise<string | null>;
-  onCreate: (p: DawProject, open?: boolean) => void;
+  onCreate: (p: DawProject, open?: boolean, hello?: string) => void;
   onUpdate: (p: DawProject) => void;
   onDelete: (id: string) => void;
   onSignOut: () => void;
@@ -265,6 +266,7 @@ export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onL
     try {
       const first = files[0].name.replace(/\.[^.]+$/, "").slice(0, 50) || "Imported audio";
       const p = createProject(nextName(projects, first), 120, 9, "minor");
+      let heard: Awaited<ReturnType<typeof beatSettings>> = null;
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
         let buffer: AudioBuffer;
@@ -281,8 +283,16 @@ export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onL
         track.color = TRACK_COLORS[i % TRACK_COLORS.length];
         track.regions = [createAudioRegion(0, clipId, buffer.duration, name)];
         p.tracks.push(track);
+        // The song takes over the tempo and key of the beat among them, so the grid, the click and AutoPitch fit it.
+        if (!heard?.sure && i < 4 && buffer.duration >= 8) {
+          setBusy("Listening to the beat…");
+          const got = await beatSettings(buffer);
+          if (got && (!heard || got.sure)) heard = got;
+          setBusy("Reading audio…");
+        }
       }
-      onCreate(fitLength(p), true);
+      if (heard) Object.assign(p, heard.set);
+      onCreate(fitLength(p), true, heard ? `The song is set to ${heard.line}, as the recording sounds.` : undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : "That file couldn't be imported.");
     } finally {

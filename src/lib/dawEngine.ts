@@ -2754,6 +2754,13 @@ export class DawEngine {
     return buffer;
   }
 
+  /** Samples made by the studio itself (harmonies, doubles) as something the engine can play. */
+  makeBuffer(channels: readonly Float32Array[], sampleRate: number): AudioBuffer {
+    const buffer = this.ensure().createBuffer(channels.length, Math.max(1, channels[0].length), sampleRate);
+    channels.forEach((c, i) => buffer.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+    return buffer;
+  }
+
   setClip(clipId: string, buffer: AudioBuffer) {
     this.buffers.set(clipId, buffer);
     this.reversed.delete(clipId);

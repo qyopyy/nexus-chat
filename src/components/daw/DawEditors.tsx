@@ -28,6 +28,7 @@ import {
 } from "@/lib/daw";
 import { DRUM_KITS, getKit, getPatch } from "@/lib/dawSounds";
 import { Knob, Seg, Stepper, Switch } from "./Knob";
+import { BeatTool, HarmonyTool } from "./DawTakeTools";
 import { type Studio, dbLabel, useFrame } from "./dawUi";
 import { RollTools, SeqTools } from "./DawProTools";
 
@@ -871,6 +872,10 @@ export function AudioEditor({ studio, track, region }: { studio: Studio; track: 
             <Trash2 size={14} /> Delete
           </button>
         </div>
+      </div>
+      <div className="dw-take-tools">
+        <HarmonyTool key={`h${region.id}`} studio={studio} track={track} region={region} buffer={buf} />
+        <BeatTool key={`b${region.id}`} studio={studio} region={region} buffer={buf} />
       </div>
       <p className="dw-hint">Trim by dragging the take’s edges on the timeline. Edits never change the recording itself, so undo always brings it back.</p>
     </div>

@@ -206,6 +206,8 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
   const unlockedRef = useRef<OpenSong | null>(null);
   /** a locked song someone wants to open: its PIN or password is being asked for */
   const [asking, setAsking] = useState<DawProject | null>(null);
+  /** what the studio says when it opens the song just made (the tempo it was set to) */
+  const [hello, setHello] = useState<{ id: string; text: string } | null>(null);
   /** the song whose lock is being set, changed or taken off. `shared`: null while that is being looked up. */
   const [locking, setLocking] = useState<{ id: string; shared: boolean | null } | null>(null);
 
@@ -778,8 +780,9 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
   );
 
   const create = useCallback(
-    (p: DawProject, open = true) => {
+    (p: DawProject, open = true, hello?: string) => {
       persist(p);
+      setHello(hello ? { id: p.id, text: hello } : null);
       if (open && p.lock) setAsking(p);
       else if (open) {
         saveLastProjectId(p.id);
@@ -897,6 +900,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
       engine={engine}
       onSave={unlocked?.id === open.id ? persistSealed : persist}
       seal={unlocked?.id === open.id ? { key: unlocked.key, tag: unlocked.head.tag } : null}
+      hello={hello?.id === open.id ? hello.text : null}
       toPack={async (p) => {
         const now = unlockedRef.current;
         return now?.id === p.id ? sealSong(now.head, now.key, p) : p;

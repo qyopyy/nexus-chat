@@ -5,7 +5,7 @@
 // state so playback never re-renders the tree), and small helpers.
 
 import { useEffect, useRef } from "react";
-import { type AutoParam, type DawFx, type DawProject, type DawRegion, type DawTrack, type TrackKind, cutoffHz } from "@/lib/daw";
+import { type AudioRegion, type AutoParam, type DawFx, type DawProject, type DawRegion, type DawTrack, type TrackKind, cutoffHz } from "@/lib/daw";
 import type { CollabState, Peer } from "@/lib/dawCollab";
 import { type DawEngine, faderGain } from "@/lib/dawEngine";
 import type { UserPreset } from "@/lib/dawPresets";
@@ -59,6 +59,23 @@ export interface AddTrackOptions {
   name?: string;
   instrument?: string;
   fxPreset?: string;
+}
+
+/** A sound the studio made from a recording (harmonies, doubles). */
+export interface MadeTake {
+  /** what the new track is called */
+  track: string;
+  /** what the sound on it is called */
+  name: string;
+  samples: Float32Array;
+  sampleRate: number;
+  /** the track whose effects it gets, and below which it goes */
+  like: string;
+  /** the take it was made from: it plays at the same place, with the same fades and pitch */
+  region: AudioRegion;
+  pan: number;
+  /** 0..1, against the take's own track */
+  level: number;
 }
 
 export interface Studio {
@@ -121,6 +138,8 @@ export interface Studio {
   moveTrack: (trackId: string, dir: -1 | 1) => void;
   addPattern: (trackId: string, atStep?: number) => void;
   importAudio: (files: File[], trackId?: string | null) => Promise<void>;
+  /** Put sounds made from a take on tracks of their own, below the take's track and with its effects. One undo step. */
+  addTakes: (takes: MadeTake[]) => void;
   addLoop: (loopId: string) => void;
   splitSelected: () => void;
   duplicateSelected: () => void;
