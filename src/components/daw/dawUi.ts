@@ -143,6 +143,8 @@ export interface Studio {
   importAudio: (files: File[], trackId?: string | null) => Promise<void>;
   /** Put sounds made from a take on tracks of their own, below the take's track and with its effects. One undo step. */
   addTakes: (takes: MadeTake[]) => void;
+  /** Put another sound in the place of a recording, wherever the song uses it. One undo step; the old one is kept. */
+  swapSound: (clipId: string, channels: Float32Array[], sampleRate: number) => void;
   addLoop: (loopId: string) => void;
   splitSelected: () => void;
   duplicateSelected: () => void;

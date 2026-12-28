@@ -1743,7 +1743,7 @@ button.dw-add:disabled { opacity: 0.45; }
 
 /* What can be made from a recording, or heard in it: two boxes under the take. */
 .dw-take-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-@media (min-width: 900px) and (min-height: 521px) { .dw-take-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+@media (min-width: 900px) and (min-height: 521px) { .dw-take-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; } }
 .dw-take-tool { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; padding: 12px; border-radius: 12px; background: var(--rail); border: 1px solid var(--line); font-size: 13px; }
 .dw-take-tool h4 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; font-weight: 700; }
 .dw-take-tool h4 svg { color: var(--accent-text); flex: none; }

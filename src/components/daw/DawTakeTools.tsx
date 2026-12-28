@@ -5,9 +5,10 @@
 // harmonies or doubles from a take (dawBeat.ts, dawTune.harmonize).
 
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Layers, MicVocal } from "lucide-react";
+import { AudioLines, Layers, MicVocal, Wind } from "lucide-react";
 import { type AudioRegion, type DawProject, type DawTrack, SCALES, clampBpm, fitLength, keyLabel, pickTake } from "@/lib/daw";
 import { type BeatInfo, readBeat } from "@/lib/dawBeat";
+import { cleanTake } from "@/lib/dawClean";
 import { chordScale } from "@/lib/dawPro";
 import { type HarmonyVoice, harmonize } from "@/lib/dawTune";
 import type { Studio } from "./dawUi";
@@ -149,6 +150,64 @@ export function BeatTool({ studio, region, buffer }: { studio: Studio; region: A
           </button>
         </>
       )}
+    </section>
+  );
+}
+
+const STRENGTHS = [
+  { id: "light", label: "A little", amount: 0.15 },
+  { id: "medium", label: "Medium", amount: 0.55 },
+  { id: "strong", label: "A lot", amount: 1 },
+] as const;
+
+/** Take the room, the fan and the hiss out of a take (dawClean.ts). */
+export function CleanTool({ studio, region, buffer }: { studio: Studio; region: AudioRegion; buffer: AudioBuffer | undefined }) {
+  const [how, setHow] = useState<(typeof STRENGTHS)[number]["id"]>("medium");
+  const [busy, setBusy] = useState<number | null>(null);
+  const stop = useRef({ aborted: false });
+  useEffect(() => {
+    const mine = stop.current;
+    return () => {
+      mine.aborted = true;
+      stop.current = { aborted: false };
+    };
+  }, [region.clipId]);
+  const clean = async () => {
+    if (!buffer || busy !== null) return;
+    const signal = stop.current;
+    setBusy(0);
+    try {
+      const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, c) => buffer.getChannelData(c));
+      const got = await cleanTake(channels, buffer.sampleRate, { amount: STRENGTHS.find((s) => s.id === how)?.amount ?? 0.55, signal, onProgress: (f) => !signal.aborted && setBusy(f) });
+      if (signal.aborted) return;
+      if (!got.result) {
+        if (got.why === "none") studio.notify("There is no steady background noise between the words here, so nothing was changed.");
+        return;
+      }
+      studio.swapSound(region.clipId, got.result.channels, buffer.sampleRate);
+      studio.notify(`The background is ${Math.round(got.result.less)} dB lower. Undo brings the take back as it was.`);
+    } catch {
+      studio.notify("That didn’t work with this take. Try a shorter one.", "error");
+    } finally {
+      if (!signal.aborted) setBusy(null);
+    }
+  };
+  return (
+    <section className="dw-take-tool" data-clean-tool>
+      <h4>
+        <Wind size={15} /> Background noise
+      </h4>
+      <p className="dw-dim">For a voice take: turns down the room, a fan or the phone’s hiss. It learns the noise from the pauses between your words.</p>
+      <div className="dw-chips" role="radiogroup" aria-label="How much">
+        {STRENGTHS.map((s) => (
+          <button key={s.id} type="button" role="radio" aria-checked={how === s.id} className={`dw-chip${how === s.id ? " is-on" : ""}`} disabled={busy !== null} onClick={() => setHow(s.id)}>
+            {s.label}
+          </button>
+        ))}
+      </div>
+      <button type="button" className="dw-btn dw-btn-sm" onClick={() => void clean()} disabled={!buffer || busy !== null} data-clean-go>
+        {busy !== null ? `Cleaning… ${Math.round(busy * 100)}%` : "Clean it up"}
+      </button>
     </section>
   );
 }

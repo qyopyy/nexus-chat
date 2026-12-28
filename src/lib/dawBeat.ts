@@ -39,6 +39,21 @@ const LISTEN_SEC = 100;
 
 const nap = () => new Promise<void>((r) => setTimeout(r, 0));
 
+/** the turns an FFT of a size needs, worked out once */
+const turns = new Map<number, { re: Float32Array; im: Float32Array }>();
+function turnsOf(n: number): { re: Float32Array; im: Float32Array } {
+  let t = turns.get(n);
+  if (!t) {
+    t = { re: new Float32Array(n >> 1), im: new Float32Array(n >> 1) };
+    for (let k = 0; k < n >> 1; k++) {
+      t.re[k] = Math.cos((-2 * Math.PI * k) / n);
+      t.im[k] = Math.sin((-2 * Math.PI * k) / n);
+    }
+    turns.set(n, t);
+  }
+  return t;
+}
+
 /** In-place radix-2 FFT. */
 export function fft(re: Float32Array, im: Float32Array): void {
   const n = re.length;
@@ -47,24 +62,30 @@ export function fft(re: Float32Array, im: Float32Array): void {
     for (; j & bit; bit >>= 1) j ^= bit;
     j ^= bit;
     if (i < j) {
-      [re[i], re[j]] = [re[j], re[i]];
-      [im[i], im[j]] = [im[j], im[i]];
+      const a = re[i];
+      re[i] = re[j];
+      re[j] = a;
+      const b = im[i];
+      im[i] = im[j];
+      im[j] = b;
     }
   }
+  const t = turnsOf(n);
   for (let len = 2; len <= n; len <<= 1) {
-    const ang = (-2 * Math.PI) / len;
     const half = len >> 1;
-    for (let k = 0; k < half; k++) {
-      const wr = Math.cos(ang * k);
-      const wi = Math.sin(ang * k);
-      for (let i = k; i < n; i += len) {
-        const j = i + half;
+    const by = n / len;
+    for (let i = 0; i < n; i += len) {
+      for (let k = 0, w = 0; k < half; k++, w += by) {
+        const wr = t.re[w];
+        const wi = t.im[w];
+        const p = i + k;
+        const j = p + half;
         const xr = re[j] * wr - im[j] * wi;
         const xi = re[j] * wi + im[j] * wr;
-        re[j] = re[i] - xr;
-        im[j] = im[i] - xi;
-        re[i] += xr;
-        im[i] += xi;
+        re[j] = re[p] - xr;
+        im[j] = im[p] - xi;
+        re[p] += xr;
+        im[p] += xi;
       }
     }
   }

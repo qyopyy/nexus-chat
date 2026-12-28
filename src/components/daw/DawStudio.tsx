@@ -969,6 +969,17 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     [clips, engine, notify, update],
   );
 
+  const swapSound = useCallback(
+    (clipId: string, channels: Float32Array[], sampleRate: number) => {
+      const id = uid("clp");
+      engine.setClip(id, engine.makeBuffer(channels, sampleRate));
+      void clips.put(id, new Blob([encodeWav(channels, sampleRate, 24) as BlobPart], { type: "audio/wav" })).catch(() => notify("That sound couldn't be stored on the device.", "error"));
+      update((p) => ({ ...p, tracks: p.tracks.map((t) => (t.regions.some((r) => r.type === "audio" && r.clipId === clipId) ? { ...t, regions: t.regions.map((r) => (r.type === "audio" && r.clipId === clipId ? { ...r, clipId: id } : r)) } : t)) }));
+      setBuffersVersion((v) => v + 1);
+    },
+    [clips, engine, notify, update],
+  );
+
   const addLoop = useCallback(
     (loopId: string) => {
       const def = getLoop(loopId);
@@ -1348,6 +1359,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     addPattern,
     importAudio,
     addTakes,
+    swapSound,
     addLoop,
     splitSelected,
     duplicateSelected,
