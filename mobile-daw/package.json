@@ -1,1 +1,22 @@
-{"dependencies":{"@capacitor/android":"^8.6.0","@capacitor/core":"^8.6.0","@capacitor/haptics":"^8.0.2","@capacitor/ios":"^8.6.0"},"description":"Standalone 999 Studio iOS/Android shell (Capacitor). Loads /daw/app live: the dark-red pocket DAW — drums, keys, piano roll, mixer, effects and vocal takes.","devDependencies":{"@capacitor/cli":"^8.6.0","typescript":"^5.9.3"},"name":"nexus-daw-mobile","private":true,"scripts":{"open:android":"npx cap open android","open:ios":"npx cap open ios","sync":"npx cap sync"},"version":"1.0.0"}
+{
+  "name": "nexus-daw-mobile",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Standalone 999 Studio iPhone and Android shell (Capacitor). Loads /daw/app live: record, make beats, mix. studio-vault is its own small plugin for what a web page cannot do on an iPhone (Face ID, opening project files, Sign in with Apple).",
+  "scripts": {
+    "open:android": "npx cap open android",
+    "open:ios": "npx cap open ios",
+    "sync": "npx cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.0",
+    "@capacitor/core": "^8.6.0",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/ios": "^8.6.0",
+    "studio-vault": "file:./studio-vault"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.0",
+    "typescript": "^5.9.3"
+  }
+}
