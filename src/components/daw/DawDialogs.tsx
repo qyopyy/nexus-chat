@@ -8,7 +8,7 @@
 // song's waveform joined the list.
 
 import { useEffect, useRef, useState } from "react";
-import { AudioWaveform, Check, ChevronRight, CloudUpload, Copy, Download, Drum, FileAudio, FileMusic, Gauge, Guitar, Keyboard, Layers, LockKeyhole, LogIn, LogOut, MicVocal, Music, Package, Palette, Piano, Send, Settings, Share2, ShieldCheck, ShieldPlus, Users, X } from "lucide-react";
+import { AudioWaveform, Check, ChevronRight, Clapperboard, CloudUpload, Copy, Download, Drum, FileAudio, FileMusic, Gauge, Guitar, Keyboard, Layers, LockKeyhole, LogIn, LogOut, MicVocal, Music, Package, Palette, Piano, Send, Settings, Share2, ShieldCheck, ShieldPlus, Users, X } from "lucide-react";
 import { type DawProject, MAX_BARS, MIN_BARS, MIN_BPM, MAX_BPM, NOTE_NAMES, SCALES, SCALE_IDS, type ScaleId, clampBpm, contentEndStep, encodeWav, keyLabel, stepsPerBar, stepsToSec } from "@/lib/daw";
 import type { DriveSaved } from "@/lib/dawDrive";
 import { type DriveWhat, fitsInDrive } from "@/lib/dawDriveRules";
@@ -25,7 +25,7 @@ import { isConfigured } from "@/lib/supabase";
 import { DriveProgress, DriveResult, SignInNote, useDriveSave } from "./DawDrive";
 import { DriveOpenSheet } from "./DawDriveSheets";
 import { Seg, Stepper, Switch } from "./Knob";
-import { type PendingFile, type Studio, deliverFile, isIosDevice, shareFile } from "./dawUi";
+import { type PendingFile, type Studio, deliverFile, isIosDevice, shareFile, studioLook } from "./dawUi";
 
 export function Sheet({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   const scrim = useRef<HTMLDivElement>(null);
@@ -359,9 +359,7 @@ async function songPicture(project: DawProject, buffer: AudioBuffer): Promise<Bl
   canvas.height = PICTURE_H;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("This browser can’t draw the picture.");
-  const look = getComputedStyle(document.querySelector(".daw-scope") ?? document.documentElement);
-  const color = (name: string, fallback: string) => look.getPropertyValue(name).trim() || fallback;
-  const font = getComputedStyle(document.querySelector(".daw-scope") ?? document.body).fontFamily || "sans-serif";
+  const { colors, font } = studioLook();
   // the last seconds are only the reverb dying away: drawn, they are a row of dots
   const length = Math.max(1, Math.round((buffer.duration - RENDER_PAD_SEC + 0.25) * buffer.sampleRate));
   const channels = [buffer.getChannelData(0).subarray(0, length), buffer.getChannelData(buffer.numberOfChannels > 1 ? 1 : 0).subarray(0, length)];
@@ -370,7 +368,7 @@ async function songPicture(project: DawProject, buffer: AudioBuffer): Promise<Bl
     project,
     waveBars(channels, 140),
     Math.max(0, buffer.duration - RENDER_PAD_SEC),
-    { ink: color("--ink", "#07040f"), deck: color("--groove-2", "#2b1b57"), text: color("--bone", "#f2edff"), dim: color("--ash", "#b5a9d8"), accent: color("--accent", "#7c4dff"), accentText: color("--accent-text", "#b79bff") },
+    colors,
     font,
   );
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
@@ -786,6 +784,13 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
         ) : null}
 
         <div className="dw-export-more">
+          <button type="button" className="dw-add" onClick={() => studio.openDialog("video")} disabled={working || empty} data-daw-export="video">
+            <Clapperboard size={20} />
+            <span>
+              <strong>Song video</strong>
+              <small>A moving picture with your song, for TikTok, Reels, Shorts and YouTube.</small>
+            </span>
+          </button>
           <button type="button" className="dw-add" onClick={stems} disabled={working || empty || blocked}>
             <Music size={20} />
             <span>

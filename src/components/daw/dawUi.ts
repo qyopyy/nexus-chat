@@ -6,6 +6,7 @@
 
 import { useEffect, useRef } from "react";
 import { type AudioRegion, type AutoParam, type DawFx, type DawProject, type DawRegion, type DawTrack, type TrackKind, cutoffHz } from "@/lib/daw";
+import type { PictureColors } from "@/lib/dawPicture";
 import type { CollabState, Peer } from "@/lib/dawCollab";
 import { type DawEngine, faderGain } from "@/lib/dawEngine";
 import type { UserPreset } from "@/lib/dawPresets";
@@ -14,7 +15,7 @@ import type { DawSettings } from "@/lib/dawStore";
 import { isIosLike, saveBlob } from "@/lib/saveFile";
 
 export type PanelTab = "instrument" | "tune" | "editor" | "fx" | "mixer" | "loops" | "lyrics" | "chop";
-export type DialogId = "add" | "song" | "export" | "keys" | "menu" | "share" | "look" | "drive" | "privacy" | "shield";
+export type DialogId = "add" | "song" | "export" | "keys" | "menu" | "share" | "look" | "drive" | "privacy" | "shield" | "video";
 
 /** Where the person's own presets are kept: only on this device, or level with their Nexus account. */
 export type PresetCloud = "local" | "synced" | "offline";
@@ -240,6 +241,17 @@ export async function deliverFile(blob: Blob, name: string): Promise<"saved" | "
   const result = await saveBlob(blob, name);
   if (result === "ready" || result === "cancelled") return result;
   return "saved";
+}
+
+/** The colours and the typeface of the theme the studio is wearing, for the pictures and videos it makes. */
+export function studioLook(): { colors: PictureColors; font: string } {
+  const scope = document.querySelector(".daw-scope");
+  const look = getComputedStyle(scope ?? document.documentElement);
+  const color = (name: string, fallback: string) => look.getPropertyValue(name).trim() || fallback;
+  return {
+    colors: { ink: color("--ink", "#07040f"), deck: color("--groove-2", "#2b1b57"), text: color("--bone", "#f2edff"), dim: color("--ash", "#b5a9d8"), accent: color("--accent", "#7c4dff"), accentText: color("--accent-text", "#b79bff") },
+    font: getComputedStyle(scope ?? document.body).fontFamily || "sans-serif",
+  };
 }
 
 /** Hand a file to the system share sheet where the browser has one. False when it could not be shared. */

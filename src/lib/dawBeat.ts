@@ -40,7 +40,7 @@ const LISTEN_SEC = 100;
 const nap = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** In-place radix-2 FFT. */
-function fft(re: Float32Array, im: Float32Array): void {
+export function fft(re: Float32Array, im: Float32Array): void {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i++) {
     let bit = n >> 1;

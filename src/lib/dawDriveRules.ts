@@ -10,7 +10,7 @@ import { LIVE_STORAGE_OBJECT_MAX, formatStorageSize } from "./storageLimit.ts";
 
 export const DRIVE_HOME = "999 Studio";
 
-export type DriveWhat = "project" | "backup" | "mix" | "stems" | "midi" | "picture";
+export type DriveWhat = "project" | "backup" | "mix" | "stems" | "midi" | "picture" | "video";
 
 /** Where each kind of file goes. */
 export const DRIVE_FOLDER: Record<DriveWhat, string> = {
@@ -20,16 +20,18 @@ export const DRIVE_FOLDER: Record<DriveWhat, string> = {
   stems: `${DRIVE_HOME}/Stems`,
   midi: `${DRIVE_HOME}/Exports`,
   picture: `${DRIVE_HOME}/Exports`,
+  video: `${DRIVE_HOME}/Videos`,
 };
 
 /** What Drive files it under (the kinds vault_files accepts). */
-export const DRIVE_KIND: Record<DriveWhat, "file" | "mix" | "stem" | "artwork"> = {
+export const DRIVE_KIND: Record<DriveWhat, "file" | "mix" | "stem" | "artwork" | "video"> = {
   project: "file",
   backup: "file",
   mix: "mix",
   stems: "stem",
   midi: "file",
   picture: "artwork",
+  video: "video",
 };
 
 export interface DriveEntry {
@@ -171,6 +173,8 @@ export function tooLargeText(name: string, bytes: number, what: DriveWhat, max =
       return `${head} Export a shorter range, or save the stems to this device.`;
     case "mix":
       return `${head} Pick a smaller format, or save it to this device.`;
+    case "video":
+      return `${head} Film a shorter part, or save it to this device.`;
     default:
       return `${head} Save it to this device instead.`;
   }

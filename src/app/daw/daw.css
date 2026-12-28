@@ -1673,6 +1673,25 @@ button.dw-add:disabled { opacity: 0.45; }
 .dw-reasons label { display: flex; align-items: center; gap: 10px; min-height: 42px; border-top: 1px solid var(--line-soft); font-size: 14px; }
 .dw-reasons input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
 
+/* The song video: how it looks, the part of the song that is in it, and the finished one. */
+.dw-video-view { position: relative; display: grid; place-items: center; min-height: 180px; }
+.dw-video-view canvas, .dw-video-done { display: block; max-width: 100%; max-height: min(46dvh, 460px); border-radius: 14px; background: var(--ink); border: 1px solid var(--line); object-fit: contain; }
+.dw-video-view.is-tall canvas, .dw-video-done.is-tall { height: min(46dvh, 460px); aspect-ratio: 9 / 16; }
+.dw-video-view.is-square canvas, .dw-video-done.is-square { height: min(40dvh, 380px); aspect-ratio: 1; }
+.dw-video-view.is-wide canvas, .dw-video-done.is-wide { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.dw-video-done { margin: 0 auto; }
+.dw-video-view .dw-busy { position: absolute; }
+.dw-video-play { position: absolute; bottom: 14px; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: rgba(8, 4, 18, .62); color: #fff; border: 1px solid rgba(255, 255, 255, .28); backdrop-filter: blur(6px); }
+.is-square .dw-video-play, .is-wide .dw-video-play { right: 14px; }
+.dw-video-play:active { transform: scale(.94); }
+.dw-video-art { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.dw-video-art .dw-btn { cursor: pointer; }
+.dw-clipwave { display: flex; align-items: center; gap: 1px; height: 58px; padding: 0 2px; border-radius: 10px; background: var(--rail); border: 1px solid var(--line); touch-action: none; cursor: grab; }
+.dw-clipwave:active { cursor: grabbing; }
+.dw-clipwave i { flex: 1; min-width: 1px; border-radius: 2px; background: var(--ash); opacity: .32; pointer-events: none; }
+.dw-clipwave i.is-in { background: var(--accent-text); opacity: 1; }
+.dw-link-btn { margin-left: auto; font-weight: 600; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+
 /* How loud the mix is, in the export sheet. */
 .dw-level { display: flex; gap: 9px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--rail); border: 1px solid var(--line); font-size: 13px; line-height: 1.45; }
 .dw-level svg { flex: none; margin-top: 1px; color: var(--accent-text); }
