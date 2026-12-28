@@ -5,20 +5,23 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clapperboard, CloudUpload, Download, ImagePlus, Pause, Play, RotateCcw, Share2, X } from "lucide-react";
-import { contentEndStep } from "@/lib/daw";
+import { contentEndStep, stepsToSec } from "@/lib/daw";
 import { exportRange, safeFileName } from "@/lib/dawExport";
 import { type WaveBar, clock, waveBars } from "@/lib/dawPicture";
 import { CLIPS, type LookId, type ShapeId, VIDEO_LOOKS, VIDEO_SHAPES, type VideoLayers, type VideoMotion, type VideoScene, clipOf, drawVideoFrame, paintLayers, planVideo, readMotion, shapeOf } from "@/lib/dawVideo";
+import { lyricLines } from "@/lib/dawLyrics";
 import { VideoStopped, canFilm, filmVideo } from "@/lib/dawVideoRecord";
 import { hookStart } from "@/lib/snapSong";
 import { isConfigured } from "@/lib/supabase";
 import { SaveReady, Sheet } from "./DawDialogs";
 import { DriveProgress, DriveResult, useDriveSave } from "./DawDrive";
 import type { DriveSaved } from "@/lib/dawDrive";
-import { Seg } from "./Knob";
+import { Seg, Switch } from "./Knob";
 import { type PendingFile, type Studio, deliverFile, isIosDevice, shareFile, studioLook } from "./dawUi";
 
 const BARS = 96;
+/** the breath the renderer leaves before a song (DawEngine.render) */
+const RENDER_LEAD_SEC = 0.02;
 type Mix = { buffer: AudioBuffer; bars: WaveBar[]; hook: number };
 type Art = { url: string; source: HTMLImageElement; w: number; h: number };
 
@@ -39,6 +42,15 @@ export function VideoSheet({ studio, name, onClose }: { studio: Studio; /** the 
   const [title, setTitle] = useState(project.name);
   const [artist, setArtist] = useState(name);
   const [art, setArt] = useState<Art | null>(null);
+  /** the lines that have a time, in seconds of the mix */
+  const lyrics = useMemo(() => {
+    const words = lyricLines(project.lyrics).filter((l) => l.sung !== null);
+    return words.flatMap((l) => {
+      const at = project.lyricTimes?.[l.sung as number];
+      return at == null ? [] : [{ at: RENDER_LEAD_SEC + stepsToSec(at, project.bpm), text: l.text }];
+    });
+  }, [project.lyrics, project.lyricTimes, project.bpm]);
+  const [words, setWords] = useState(lyrics.length > 0);
   const [scene, setScene] = useState<{ scene: VideoScene; layers: VideoLayers } | null>(null);
   const [motion, setMotion] = useState<{ key: string; motion: VideoMotion } | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -114,7 +126,7 @@ export function VideoSheet({ studio, name, onClose }: { studio: Studio; /** the 
       if (dead) return;
       const { colors, font } = studioLook();
       const s: VideoScene = {
-        plan: planVideo(shape, look, !!art),
+        plan: planVideo(shape, look, !!art, words && lyrics.length > 0),
         look,
         colors,
         font,
@@ -124,6 +136,7 @@ export function VideoSheet({ studio, name, onClose }: { studio: Studio; /** the 
         motion: motion.motion,
         sound: { data: mix.buffer.getChannelData(0), rate: mix.buffer.sampleRate, from: clip.from },
         seconds: clip.seconds,
+        lyrics: words ? lyrics : undefined,
       };
       setScene({ scene: s, layers: paintLayers(s, offscreen) });
     });
@@ -131,7 +144,7 @@ export function VideoSheet({ studio, name, onClose }: { studio: Studio; /** the 
       dead = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mix, motion, clipKey, shape, look, art, title, artist]);
+  }, [mix, motion, clipKey, shape, look, art, title, artist, words, lyrics]);
 
   const quiet = () => {
     try {
@@ -328,6 +341,17 @@ export function VideoSheet({ studio, name, onClose }: { studio: Studio; /** the 
                 <small className="dw-dim">Your cover, for example. It moves with the bass.</small>
               )}
             </div>
+            {lyrics.length ? (
+              <label className="dw-check">
+                <Switch on={words} onChange={(on) => filming === null && setWords(on)} label="Show the lyrics" />
+                <span>
+                  Show the lyrics
+                  <small>Each line when it is sung, as you timed it in the prompter.</small>
+                </span>
+              </label>
+            ) : project.lyrics.trim() ? (
+              <p className="dw-dim">Want the lyrics in the video? Time them once in Lyrics, Prompter.</p>
+            ) : null}
             {filming !== null ? (
               <div className="dw-drive-job" role="status" data-video-job>
                 <Clapperboard size={17} />

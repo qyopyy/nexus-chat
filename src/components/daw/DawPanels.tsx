@@ -6,8 +6,8 @@
 // follow the song's key and tempo) and the Lyrics pad. The Instrument tab
 // lives in DawInstrument.tsx and the editors in DawEditors.tsx.
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Drum, Piano, Play, Plus, Square } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Drum, FileText, Piano, Play, Plus, ScrollText, Square } from "lucide-react";
 import { type DawTrack, isAutomated, keyLabel } from "@/lib/daw";
 import { faderGain, masterGain } from "@/lib/dawEngine";
 import { type LoopDef, type LoopKind, LOOPS, LOOP_KINDS, LOOP_PACKS, loopNotes, loopSoundName } from "@/lib/dawLoops";
@@ -16,7 +16,9 @@ import { MASTER_PRESETS, getMasterPreset } from "@/lib/dawSounds";
 import { rackModules } from "@/lib/dawPresets";
 import { FxChainPanel } from "./DawFxChain";
 import { Fader, Knob } from "./Knob";
-import { type Studio, dbLabel, meterFill, panLabel, useFrame } from "./dawUi";
+import { fromLrc, retime, sungCount, timedCount, toLrc } from "@/lib/dawLyrics";
+import { safeFileName } from "@/lib/dawExport";
+import { deliverFile, type Studio, dbLabel, meterFill, panLabel, useFrame } from "./dawUi";
 
 // ---------------------------------------------------------------------------
 // Mixer
@@ -227,6 +229,15 @@ export function LyricsPanel({ studio }: { studio: Studio }) {
   const text = studio.project.lyrics;
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const lines = text.trim() ? text.split("\n").filter((l) => l.trim()).length : 0;
+  const sung = sungCount(text);
+  const timed = timedCount(studio.project.lyricTimes, sung);
+  const tagged = useMemo(() => (/\[\d/.test(text) ? fromLrc(text, studio.project.bpm) : null), [text, studio.project.bpm]);
+  const saveLrc = async () => {
+    const lrc = toLrc(text, studio.project.lyricTimes, studio.project.bpm, { title: studio.project.name });
+    if (!lrc) return;
+    const name = `${safeFileName(studio.project.name)}.lrc`;
+    if ((await deliverFile(new Blob([lrc], { type: "text/plain" }), name)) === "saved") studio.notify(`Saved ${name}`);
+  };
   const pad = useRef<HTMLTextAreaElement | null>(null);
   const typed = useRef(text);
   // When someone else's lines arrive while I am writing, my caret stays where I was writing
@@ -266,7 +277,8 @@ export function LyricsPanel({ studio }: { studio: Studio }) {
         onChange={(e) => {
           typed.current = e.target.value;
           remember(e.currentTarget);
-          studio.update((p) => ({ ...p, lyrics: e.target.value }), "lyrics");
+          const after = e.target.value;
+          studio.update((p) => ({ ...p, lyrics: after, lyricTimes: retime(p.lyrics, after, p.lyricTimes) }), "lyrics");
         }}
         onSelect={(e) => remember(e.currentTarget)}
         onBlur={() => {
@@ -275,9 +287,28 @@ export function LyricsPanel({ studio }: { studio: Studio }) {
         spellCheck
         aria-label="Lyrics and notes"
       />
-      <p className="dw-hint">
-        {words} word{words === 1 ? "" : "s"}, {lines} line{lines === 1 ? "" : "s"}
-      </p>
+      {tagged ? (
+        <div className="dw-privacy-row">
+          <p>There are times written in this text. The studio can use them, so the words follow the song.</p>
+          <button type="button" className="dw-btn dw-btn-sm" onClick={() => studio.update((p) => ({ ...p, lyrics: tagged.text, lyricTimes: tagged.times }))} data-lyrics-lrc>
+            Use them
+          </button>
+        </div>
+      ) : null}
+      <div className="dw-lyrics-foot">
+        <button type="button" className="dw-btn dw-btn-sm dw-btn-primary" onClick={() => studio.openDialog("prompter")} disabled={!sung} data-lyrics-prompter>
+          <ScrollText size={15} /> Prompter
+        </button>
+        {timed ? (
+          <button type="button" className="dw-btn dw-btn-sm" onClick={() => void saveLrc()} title="The words with their times, for players and lyrics services">
+            <FileText size={15} /> Save as .lrc
+          </button>
+        ) : null}
+        <span className="dw-dim">
+          {words} word{words === 1 ? "" : "s"}, {lines} line{lines === 1 ? "" : "s"}
+          {timed ? `, ${timed === sung ? "all" : timed} timed` : ""}
+        </span>
+      </div>
     </div>
   );
 }

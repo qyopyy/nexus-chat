@@ -126,11 +126,42 @@ export interface VideoPlan {
   piece: Box;
   /** the picture that was added; round in a ring */
   picture: Box | null;
+  /** title and artist */
   text: Box & { align: "left" | "center" };
+  /** the line that is being sung, when the video shows the lyrics */
+  lyric: (Box & { align: "left" | "center" }) | null;
 }
 
-/** Where everything goes, for a shape, a look and with or without a picture. */
-export function planVideo(shape: ShapeId, look: LookId, hasPicture: boolean): VideoPlan {
+/** Where everything goes, for a shape, a look, with or without a picture and lyrics. */
+export function planVideo(shape: ShapeId, look: LookId, hasPicture: boolean, lyrics = false): VideoPlan {
+  const plan = planPlain(shape, look, hasPicture);
+  if (!lyrics) return plan;
+  // The words of the song take the place of the title, larger; the title goes to the top.
+  const { w, h } = plan;
+  const shrink = (b: Box, k: number, cy: number): Box => ({ x: b.x + (b.w * (1 - k)) / 2, y: cy - (b.h * k) / 2, w: b.w * k, h: b.h * k });
+  if (shape === "wide") {
+    const right = plan.text.align === "left";
+    if (!right) return { ...plan, piece: shrink(plan.piece, 0.86, h * 0.42), text: { x: w * 0.12, y: h * 0.055, w: w * 0.76, h: h * 0.11, align: "center" }, lyric: { x: w * 0.08, y: h * 0.68, w: w * 0.84, h: h * 0.22, align: "center" } };
+    const x = plan.text.x;
+    const width = w * 0.93 - x;
+    if (look === "ring") return { ...plan, text: { x, y: h * 0.17, w: width, h: h * 0.14, align: "left" }, lyric: { x, y: h * 0.4, w: width, h: h * 0.36, align: "left" } };
+    return { ...plan, text: { x, y: h * 0.12, w: width, h: h * 0.13, align: "left" }, piece: { ...plan.piece, y: h * 0.31, h: h * 0.2 }, lyric: { x, y: h * 0.57, w: width, h: h * 0.3, align: "left" } };
+  }
+  const tall = shape === "tall";
+  const text = { x: w * 0.11, y: h * (tall ? 0.076 : 0.035), w: w * 0.78, h: h * (tall ? 0.064 : 0.1), align: "center" as const };
+  const lyric = { x: w * 0.07, y: h * (tall ? 0.638 : 0.755), w: w * 0.86, h: h * (tall ? 0.14 : 0.19), align: "center" as const };
+  if (tall) return { ...plan, text, lyric, picture: look !== "ring" && plan.picture ? shrink(plan.picture, 0.9, h * 0.337) : plan.picture };
+  if (look !== "ring" && plan.picture) return { ...plan, text, lyric, picture: shrink(plan.picture, 0.8, h * 0.325), piece: { ...plan.piece, y: h * 0.53, h: h * 0.18 } };
+  const k = look === "ring" ? 0.8 : 0.92;
+  return { ...plan, text, lyric, piece: shrink(plan.piece, k, h * 0.44), picture: plan.picture ? shrink(plan.picture, k, h * 0.44) : null };
+}
+
+function planPlain(shape: ShapeId, look: LookId, hasPicture: boolean): VideoPlan {
+  const plan = place(shape, look, hasPicture);
+  return { ...plan, lyric: null };
+}
+
+function place(shape: ShapeId, look: LookId, hasPicture: boolean): Omit<VideoPlan, "lyric"> {
   const { w, h } = shapeOf(shape);
   const box = (cx: number, cy: number, bw: number, bh: number): Box => ({ x: cx - bw / 2, y: cy - bh / 2, w: bw, h: bh });
   if (shape === "wide") {
@@ -172,6 +203,22 @@ export interface VideoScene {
   /** the sound, one channel, for the wave */
   sound: { data: Float32Array; rate: number; from: number };
   seconds: number;
+  /** the lines and when each begins, in seconds of the song; drawn where the plan has a place for them */
+  lyrics?: readonly { at: number; text: string }[];
+}
+
+/** Without a next line, one stays this long. */
+const LINE_STAYS = 7;
+/** The line on screen at a moment of the song and how much of it shows, 0..1. Null between lines. */
+export function lyricAt(lyrics: readonly { at: number; text: string }[] | undefined, sec: number): { index: number; show: number } | null {
+  if (!lyrics?.length) return null;
+  let i = -1;
+  while (i + 1 < lyrics.length && lyrics[i + 1].at <= sec) i++;
+  if (i < 0) return null;
+  const age = sec - lyrics[i].at;
+  const left = LINE_STAYS - age;
+  if (left <= 0) return null;
+  return { index: i, show: Math.min(1, age / 0.16 + 0.12, left / 0.4) };
 }
 
 /** The parts that don't change from frame to frame, painted once. */
@@ -179,6 +226,8 @@ export interface VideoLayers {
   sky: CanvasImageSource;
   words: CanvasImageSource;
   stars: Float32Array;
+  /** each line of the lyrics, broken and sized to fit */
+  lines: { rows: string[]; px: number }[];
 }
 
 const seeded = (seed: number) => () => {
@@ -260,7 +309,21 @@ export function paintLayers(s: VideoScene, canvas: (w: number, h: number) => { s
     stars[i + 2] = rnd();
     stars[i + 3] = rnd() * Math.PI * 2;
   }
-  return { sky: sky.source, words: words.source, stars };
+  const sung: VideoLayers["lines"] = [];
+  const box = s.plan.lyric;
+  if (box) {
+    for (const l of s.lyrics ?? []) {
+      let size = Math.round(Math.min(box.h * 0.44, s.plan.w * 0.082));
+      let rows: string[] = [];
+      for (; size > 28; size -= 3) {
+        x.font = `800 ${size}px ${s.font}`;
+        rows = fitTitle(l.text, (v) => x.measureText(v).width <= box.w * 0.98, size < s.plan.w * 0.05 ? 3 : 2);
+        if (rows.length * size * 1.16 <= box.h && !rows.join("").endsWith("…")) break;
+      }
+      sung.push({ rows, px: size });
+    }
+  }
+  return { sky: sky.source, words: words.source, stars, lines: sung };
 }
 
 /** Draw the frame at `t` seconds into the clip. */
@@ -342,7 +405,7 @@ export function drawVideoFrame(g: Ctx, s: VideoScene, layers: VideoLayers, t: nu
       g.fill();
       g.globalAlpha = 1;
       g.clip();
-      line(g, s, t, cx - r, cy, r * 2, r * 0.62, paint, Math.max(5, r * 0.028));
+      scope(g, s, t, cx - r, cy, r * 2, r * 0.62, paint, Math.max(5, r * 0.028));
       g.restore();
     }
   } else if (s.look === "bars") {
@@ -363,9 +426,9 @@ export function drawVideoFrame(g: Ctx, s: VideoScene, layers: VideoLayers, t: nu
     g.fill();
   } else {
     g.globalAlpha = 0.28;
-    line(g, s, t - 0.045, p.piece.x, cy, p.piece.w, p.piece.h * 0.5, paint, Math.max(5, p.piece.w * 0.008));
+    scope(g, s, t - 0.045, p.piece.x, cy, p.piece.w, p.piece.h * 0.5, paint, Math.max(5, p.piece.w * 0.008));
     g.globalAlpha = 1;
-    line(g, s, t, p.piece.x, cy, p.piece.w, p.piece.h * 0.5, paint, Math.max(7, p.piece.w * 0.012));
+    scope(g, s, t, p.piece.x, cy, p.piece.w, p.piece.h * 0.5, paint, Math.max(7, p.piece.w * 0.012));
   }
 
   if (s.picture && p.picture) {
@@ -385,10 +448,28 @@ export function drawVideoFrame(g: Ctx, s: VideoScene, layers: VideoLayers, t: nu
 
   // there from the first frame: that one becomes the still picture of the post
   g.drawImage(layers.words, p.text.x, p.text.y);
+  const line = p.lyric && lyricAt(s.lyrics, s.sound.from + t);
+  if (line && p.lyric) {
+    const b = p.lyric;
+    const { rows, px } = layers.lines[line.index];
+    g.font = `800 ${px}px ${s.font}`;
+    g.textAlign = b.align;
+    g.textBaseline = "alphabetic";
+    g.fillStyle = c.text;
+    g.globalAlpha = line.show;
+    const high = rows.length * px * 1.16;
+    let y = b.y + (b.align === "center" ? (b.h - high) / 2 : 0) + px * 0.9 + (1 - line.show) * px * 0.22;
+    for (const row of rows) {
+      g.fillText(row, b.align === "center" ? b.x + b.w / 2 : b.x, y);
+      y += px * 1.16;
+    }
+    g.globalAlpha = 1;
+  }
   // how far the clip is
-  const barW = p.text.align === "left" ? p.text.w * 0.6 : p.w * 0.36;
-  const bx = p.text.align === "left" ? p.text.x : (p.w - barW) / 2;
-  const by = p.text.y + p.text.h + p.h * 0.012;
+  const under = p.lyric ?? p.text;
+  const barW = under.align === "left" ? under.w * 0.6 : p.w * 0.36;
+  const bx = under.align === "left" ? under.x : (p.w - barW) / 2;
+  const by = under.y + under.h + p.h * 0.012;
   g.fillStyle = c.text;
   g.globalAlpha = 0.22;
   g.beginPath();
@@ -402,7 +483,7 @@ export function drawVideoFrame(g: Ctx, s: VideoScene, layers: VideoLayers, t: nu
 }
 
 /** The wave itself, as a scope shows it: held still by starting where it crosses zero going up. */
-function line(g: Ctx, s: VideoScene, t: number, x: number, cy: number, w: number, half: number, paint: CanvasGradient, width: number): void {
+function scope(g: Ctx, s: VideoScene, t: number, x: number, cy: number, w: number, half: number, paint: CanvasGradient, width: number): void {
   const { data, rate, from } = s.sound;
   const span = Math.floor(rate * 0.028);
   let at = Math.floor((from + Math.max(0, t)) * rate);

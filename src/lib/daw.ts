@@ -13,6 +13,7 @@
 // may be fractional (32nds, triplets, unquantized recordings).
 
 import { type SongLock, readLock } from "./dawLock.ts";
+import { type LyricTimes, cleanTimes } from "./dawLyrics.ts";
 import { sanitizeSections, type DawSection } from "./dawSections.ts";
 
 export type { DawSection };
@@ -853,6 +854,8 @@ export interface DawProject {
   master: DawMaster;
   tracks: DawTrack[];
   lyrics: string;
+  /** when each sung line begins, in steps (1.110.0, dawLyrics.ts); missing until lines were timed */
+  lyricTimes?: LyricTimes;
   /** Named song sections over the bar timeline (1.106.0, dawSections.ts). */
   sections: DawSection[];
   createdAt: number;
@@ -1583,6 +1586,8 @@ export function sanitizeProject(raw: unknown): DawProject | null {
   };
   const lock = readLock(r.lock);
   if (lock) return { ...project, tracks: [], sections: [], lyrics: "", lock }; // what is in it is only in the seal
+  const lyricTimes = cleanTimes(r.lyricTimes);
+  if (lyricTimes) project.lyricTimes = lyricTimes;
   return fitLength(project, isV1 ? 0 : 2);
 }
 
