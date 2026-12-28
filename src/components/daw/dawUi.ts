@@ -129,6 +129,8 @@ export interface Studio {
   notify: (text: string, kind?: "info" | "error") => void;
   /** bumps when clip buffers finish decoding so waveforms redraw */
   buffersVersion: number;
+  /** recordings that couldn't be found anywhere: they stay silent */
+  absent: ReadonlySet<string>;
   /** AutoPitch progress for a track (re-read when `tuneTick` changes) */
   tune: (trackId: string) => { on: boolean; busy: boolean; progress: number; ready: number; total: number };
   tuneTick: number;

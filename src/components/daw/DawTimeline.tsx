@@ -734,7 +734,7 @@ export default function DawTimeline({ studio }: { studio: Studio }) {
                           {r.name}
                           {r.type === "audio" && r.transpose ? ` ${r.transpose > 0 ? "+" : ""}${r.transpose}st` : ""}
                         </span>
-                        <RegionArt region={r} project={project} width={w} engine={engine} version={studio.buffersVersion} />
+                        <RegionArt region={r} project={project} width={w} engine={engine} version={studio.buffersVersion} absent={studio.absent} />
                         {isSel ? (
                           <>
                             <span className="dw-rgn-h" onPointerDown={(e) => onRegionDown(e, t, r, "l")} />
@@ -961,7 +961,7 @@ function AutoLane({ studio, track, param, px, width, grid }: { studio: Studio; t
 // ---------------------------------------------------------------------------
 // Region artwork (notes / waveform) on a canvas
 
-function RegionArt({ region, project, width, engine, version }: { region: DawRegion; project: DawProject; width: number; engine: DawEngine; version: number }) {
+function RegionArt({ region, project, width, engine, version, absent }: { region: DawRegion; project: DawProject; width: number; engine: DawEngine; version: number; absent: ReadonlySet<string> }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const bpm = project.bpm;
 
@@ -1051,7 +1051,7 @@ function RegionArt({ region, project, width, engine, version }: { region: DawReg
   return (
     <>
       <canvas ref={ref} className="dw-rgn-art" />
-      {missing ? <span className="dw-rgn-missing">Loading audio…</span> : null}
+      {missing ? <span className="dw-rgn-missing">{region.type === "audio" && absent.has(region.clipId) ? "Not on this device" : "Loading audio…"}</span> : null}
     </>
   );
 }

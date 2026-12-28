@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase, isConfigured } from "@/lib/supabase";
+import { tooLargeNote } from "@/lib/dawBigClip";
 import { type DawProject, projectClipIds, serializeProject, uid } from "@/lib/daw";
 import { signedInAgain, markForgot } from "@/lib/dawAppLock";
 import { facePut } from "@/lib/dawFace";
@@ -22,7 +23,7 @@ import { merge3 } from "@/lib/dawCollab";
 import { createDemoProject } from "@/lib/dawLoops";
 import { type SharedPreset, readStudioLink } from "@/lib/dawPresets";
 import { GUEST_ID, clipsSettled, deleteProject, dropClips, getClipBlob, getMeta, guestSongs, loadPending, loadProjects, pruneClips, saveLastProjectId, savePending, saveProject, setMeta, takeOver, usingFallbackStorage } from "@/lib/dawStore";
-import { clipsInUse, cloudAnswers, cloudExpected, cloudRemote, cloudStatus, codesStatus, getSynced, markSynced, removeCloudClips, serial, setSignedIn, sharingStatus, syncAllowed } from "@/lib/dawCloud";
+import { clipsInUse, cloudAnswers, cloudExpected, cloudRemote, cloudStatus, codesStatus, getSynced, markSynced, removeCloudClips, serial, setSignedIn, sharingStatus, syncAllowed, takeTooLarge } from "@/lib/dawCloud";
 import { DriveError, driveFile, fetchFromDrive, songCopies } from "@/lib/dawDrive";
 import { copyState, readDriveLink } from "@/lib/dawDriveRules";
 import { joinProblem } from "@/lib/dawJoinCode";
@@ -208,6 +209,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
   const [asking, setAsking] = useState<DawProject | null>(null);
   /** what the studio says when it opens the song just made (the tempo it was set to) */
   const [hello, setHello] = useState<{ id: string; text: string } | null>(null);
+  const tellRef = useRef<() => void>(() => undefined);
   /** the song whose lock is being set, changed or taken off. `shared`: null while that is being looked up. */
   const [locking, setLocking] = useState<{ id: string; shared: boolean | null } | null>(null);
 
@@ -297,6 +299,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
         const res = await serial(() => syncAll(sides.cloud, sides.device));
         if (res.deferred > 0) syncWanted.current = true;
         setCloud(res.failed > 0 ? "offline" : "synced");
+        tellRef.current();
         if (res.failed === 0 && res.deferred === 0) void tidyRef.current(true);
         void refreshShared();
       } catch {
@@ -374,6 +377,17 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
   // -- songs shared with me -------------------------------------------------
 
   const say = useCallback((text: string, error = false) => setNotice({ text, error }), []);
+
+  /** After an upload: a recording that is too large for the account stays here, and the person is told once which song it is in. */
+  const tellTooLarge = useCallback(() => {
+    const big = new Map(takeTooLarge().map((b) => [b.id, b.bytes]));
+    if (!big.size) return;
+    for (const p of projectsRef.current) {
+      const its = projectClipIds(p).filter((id) => big.has(id));
+      if (its.length) return say(tooLargeNote(p.name, big.get(its[0]) as number, its.length));
+    }
+  }, [say]);
+  tellRef.current = tellTooLarge;
 
   /** Open someone else's song as a collaborator: the cloud's version, plus anything this device still holds from an interrupted visit. */
   const openShared = useCallback(
@@ -524,6 +538,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
       }).then(
         () => {
           setCloud("synced");
+          tellRef.current();
           void tidyRef.current(false);
         },
         () => setCloud("offline"),

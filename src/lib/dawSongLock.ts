@@ -6,12 +6,17 @@
 // removed, so stopping halfway leaves a song that opens.
 
 import { type DawProject, type DawRegion, projectClipIds, sanitizeProject, uid } from "./daw";
+import { asFlac } from "./dawBigClip";
 import { fetchCloudClip } from "./dawCloud";
+import { LIVE_STORAGE_OBJECT_MAX } from "./storageLimit";
 import { faceDrop } from "./dawFace";
 import { clearSnapshots } from "./dawHistory";
 import { type LockHead, type LockKind, changeSecret, isSealed, newLock, openClip, openSong, sealClip, sealSong } from "./dawLock";
 import { loadTries, writeTries } from "./dawAppLock";
 import { dropClips, getClipBlob, getMeta, putClipBlob, setMeta } from "./dawStore";
+
+/** what one file in the account may be, less what the seal adds */
+const SEALED_MAX = LIVE_STORAGE_OBJECT_MAX - 4096;
 
 /** A locked song while it is open: the song, and what is needed to seal it again. */
 export interface OpenSong {
@@ -71,10 +76,12 @@ export async function sealUp(p: DawProject, kind: LockKind, secret: string, fold
       continue;
     }
     const id = uid("clp");
-    const sealed = await sealClip(key, lock.tag, id, blob);
+    // Sealed, it can't be made smaller any more: one too large for the account becomes a FLAC first, bit for bit the same.
+    const keep = blob.size > SEALED_MAX ? ((await asFlac(blob, SEALED_MAX, true).catch(() => null)) ?? blob) : blob;
+    const sealed = await sealClip(key, lock.tag, id, keep);
     await putClipBlob(id, sealed);
     const back = await getClipBlob(id);
-    if (!back || !(await same(await openClip(key, lock.tag, id, back), blob))) {
+    if (!back || !(await same(await openClip(key, lock.tag, id, back), keep))) {
       await dropClips([...to.values(), id]);
       throw new Error("One of the recordings couldn’t be encrypted on this device. Nothing was changed.");
     }

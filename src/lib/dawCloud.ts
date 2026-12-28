@@ -13,6 +13,7 @@
 import { errorText, isConfigured, supabase } from "@/lib/supabase";
 import { type DawProject, projectClipIds, sanitizeProject as sanitize, unwrapStored, wrapStored } from "@/lib/daw";
 import { getClipBlob, getMeta, setMeta } from "@/lib/dawStore";
+import { LIVE_STORAGE_OBJECT_MAX } from "@/lib/storageLimit";
 import { type CloudProbe, type CloudRemote, type RemoteInfo, classifyProbe } from "@/lib/dawSync";
 
 /** A row of the account → its song, whether or not it is wrapped (daw.wrapStored). */
@@ -181,23 +182,60 @@ export async function markSynced(userId: string, id: string, updatedAt: number |
   await setMeta(syncedKey(userId), map);
 }
 
+const bigKey = (folder: string) => `clipsTooLarge:${folder}`;
+let stayed: { id: string; bytes: number }[] = [];
+/** The recordings that turned out too large for the account since this was last asked, to tell the person. */
+export function takeTooLarge(): { id: string; bytes: number }[] {
+  const out = stayed;
+  stayed = [];
+  return out;
+}
+
+/** What goes up for a recording: itself, or a lossless FLAC of it when it is larger than one file may be. Null when that is too large as well. */
+async function sendable(blob: Blob): Promise<Blob | null> {
+  if (blob.size <= LIVE_STORAGE_OBJECT_MAX) return blob;
+  const { asFlac } = await import("./dawBigClip");
+  return asFlac(blob, LIVE_STORAGE_OBJECT_MAX).catch(() => null);
+}
+/** The storage's answer to a file that is larger than it takes. */
+const isTooLarge = (error: unknown): boolean => {
+  const e = error as { statusCode?: string | number; status?: number; message?: string };
+  return String(e.statusCode ?? e.status ?? "") === "413" || /maximum allowed size|payload too large|entity too large/i.test(e.message ?? "");
+};
+
 /**
  * Send the recordings this device holds to a folder of the audio bucket:
  * the account's own, or — for a song someone shared — its owner's, where a
- * collaborator may add files but never replace one.
+ * collaborator may add files but never replace one. One that is too large
+ * stays here, and doesn't keep the song it is in from syncing (1.110.0).
  */
 export async function uploadClips(folder: string, ids: string[], replace = true): Promise<void> {
   if (ids.length === 0) return;
   const done = new Set((await getMeta<string[]>(clipKey(folder))) ?? []);
+  const big = (await getMeta<Record<string, number>>(bigKey(folder))) ?? {};
+  const stays = async (id: string, bytes: number) => {
+    big[id] = bytes;
+    stayed.push({ id, bytes });
+    await setMeta(bigKey(folder), big);
+  };
   let changed = false;
   try {
     for (const id of ids) {
-      if (done.has(id)) continue;
+      if (done.has(id) || big[id]) continue;
       const blob = await getClipBlob(id); // one of a locked song goes up sealed
       if (!blob) continue; // not on this device — it either came from the cloud or is gone; nothing to send
-      const type = AUDIO_TYPES.has(blob.type) ? blob.type : "application/octet-stream";
-      const body = blob.type === type ? blob : blob.slice(0, blob.size, type);
+      const send = await sendable(blob);
+      if (!send) {
+        await stays(id, blob.size);
+        continue;
+      }
+      const type = AUDIO_TYPES.has(send.type) ? send.type : "application/octet-stream";
+      const body = send.type === type ? send : send.slice(0, send.size, type);
       const { error } = await supabase.storage.from(BUCKET).upload(`${folder}/${id}`, body, { contentType: type, upsert: replace, cacheControl: "31536000" });
+      if (error && isTooLarge(error)) {
+        await stays(id, blob.size);
+        continue;
+      }
       if (error && !(!replace && isAlreadyThere(error))) throw new Error(errorText(error));
       done.add(id);
       changed = true;

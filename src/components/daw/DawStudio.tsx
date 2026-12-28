@@ -201,6 +201,8 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
   const [dialog, setDialog] = useState<DialogId | null>(null);
   const [settings, setSettingsState] = useState<DawSettings>(() => loadSettings());
   const [buffersVersion, setBuffersVersion] = useState(0);
+  /** recordings that are neither on this device nor in the account */
+  const [absent, setAbsent] = useState<ReadonlySet<string>>(() => new Set());
   const [tuneTick, setTuneTick] = useState(0);
   const [toasts, setToasts] = useState<{ id: number; text: string; kind: "info" | "error" }[]>([]);
   const [isTouch] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches);
@@ -446,12 +448,17 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
           }
           if (!blob) {
             missing += 1;
+            if (mounted.current) setAbsent((s) => new Set(s).add(id));
             continue;
           }
           await engine.loadClip(id, blob);
-          if (mounted.current) setBuffersVersion((n) => n + 1);
+          if (mounted.current) {
+            setBuffersVersion((n) => n + 1);
+            setAbsent((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : s));
+          }
         } catch {
           missing += 1;
+          if (mounted.current) setAbsent((s) => new Set(s).add(id));
         } finally {
           clipsLoading.current.delete(id);
         }
@@ -1311,6 +1318,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     openDialog: setDialog,
     notify,
     buffersVersion,
+    absent,
     tune: (trackId) => engine.tuneState(trackId),
     tuneTick,
     addTrack,
