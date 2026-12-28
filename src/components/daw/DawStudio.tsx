@@ -49,7 +49,7 @@ import { getLoop, loopFitsTrack, loopRegion, loopTrack } from "@/lib/dawLoops";
 import { fxFromPreset, starterFxPreset } from "@/lib/dawSounds";
 import { scrollIntoRow, tabDirection, tabInk } from "@/lib/dawLook";
 import { type DawSettings, type PendingWork, GUEST_ID, clipShelf, loadSettings, putClipBlob, saveSettings } from "@/lib/dawStore";
-import { fetchCloudClip } from "@/lib/dawCloud";
+import { clipsFrom, fetchCloudClip } from "@/lib/dawCloud";
 import { collabCloud } from "@/lib/dawShare";
 import { beatSettings } from "./DawTakeTools";
 import { type AddTrackOptions, type DialogId, type MadeTake, type PanelTab, type PresetsApi, type Studio, isTypingTarget, useFrame } from "./dawUi";
@@ -1317,6 +1317,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         }
       : null,
     toPack: () => toPack(projectRef.current),
+    getClip: clipsFrom(clipFolder),
     presets,
     share: {
       role: collab?.role ?? "owner",

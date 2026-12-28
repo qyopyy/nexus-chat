@@ -19,8 +19,7 @@ import { PROJECT_FILE_EXT, formatBytes, writeProjectFile } from "@/lib/dawProjec
 import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import { MASTER_PRESETS, getMasterPreset, getPatch, kitName, patchName } from "@/lib/dawSounds";
 import { encodeMidi, midiTracks } from "@/lib/dawPro";
-import { getClipBlob } from "@/lib/dawStore";
-import { publishToCutroom } from "@/lib/dawCloud";
+import { leftOutNote, publishToCutroom } from "@/lib/dawCloud";
 import { isConfigured } from "@/lib/supabase";
 import { DriveProgress, DriveResult, SignInNote, useDriveSave } from "./DawDrive";
 import { DriveOpenSheet } from "./DawDriveSheets";
@@ -559,9 +558,10 @@ export function ExportDialog({ studio, userId, onClose }: { studio: Studio; user
   const projectFile = () =>
     run(async () => {
       setBusy("bundle");
-      const written = await writeProjectFile(await studio.toPack(), { getClip: getClipBlob, appVersion: NEXUS_RELEASE.version });
+      const written = await writeProjectFile(await studio.toPack(), { getClip: studio.getClip, appVersion: NEXUS_RELEASE.version });
       const gone = written.manifest.missing.length;
-      await hand(written.blob, written.name, `Saved ${written.name} (${formatBytes(written.blob.size)})${gone ? `. ${gone} recording${gone === 1 ? " was" : "s were"} not on this device and ${gone === 1 ? "is" : "are"} not in it` : ""}`, "project", { song: { id: project.id, version: project.updatedAt } });
+      await hand(written.blob, written.name, `Saved ${written.name} (${formatBytes(written.blob.size)})${gone ? `. ${leftOutNote(gone, "file")}` : ""}`, "project", gone ? {} : { song: { id: project.id, version: project.updatedAt } }); // without a recording it doesn't replace an earlier copy in Drive
+      if (gone && toDrive) studio.notify(leftOutNote(gone, "file"), "error");
     });
 
   // A General MIDI program per instrument category, so the file opens with a fitting sound elsewhere.

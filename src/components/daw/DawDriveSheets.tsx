@@ -9,7 +9,8 @@ import type { DawProject } from "@/lib/daw";
 import { type DriveSaved, fetchFromDrive, isDriveCancel, listDrive, songCopies } from "@/lib/dawDrive";
 import { type DriveEntry, type StudioFile, ago, copyLine, copyState, openable } from "@/lib/dawDriveRules";
 import { BACKUP_FILE_EXT, PROJECT_FILE_EXT, formatBytes, writeProjectFile } from "@/lib/dawProjectFile";
-import { getClipBlob, getMeta, setMeta } from "@/lib/dawStore";
+import { clipsFrom, leftOutNote } from "@/lib/dawCloud";
+import { getMeta, setMeta } from "@/lib/dawStore";
 import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import { Sheet } from "./DawDialogs";
 import { DriveProgress, DriveResult, useDriveSave } from "./DawDrive";
@@ -201,14 +202,16 @@ export function DriveSongSheet({ project, userId, toPack, onClose }: { project: 
     setDone(null);
     setPacking(true);
     try {
-      const written = await writeProjectFile(toPack ? await toPack() : project, { getClip: getClipBlob, appVersion: NEXUS_RELEASE.version });
+      const written = await writeProjectFile(toPack ? await toPack() : project, { getClip: clipsFrom(userId), appVersion: NEXUS_RELEASE.version });
       setPacking(false);
-      const saved = await save({ blob: written.blob, name: written.name, what: "project", title: project.name, song: { id: project.id, version: project.updatedAt } });
+      const gone = written.manifest.missing.length;
+      // One that lacks a recording never takes the place of an earlier copy: that may have it.
+      const beside = gone > 0 && !!copy;
+      const saved = await save({ blob: written.blob, name: written.name, what: "project", title: project.name, song: beside ? undefined : { id: project.id, version: project.updatedAt } });
       if (!saved) return;
       setDone(saved);
-      setCopy(saved.file);
-      const gone = written.manifest.missing.length;
-      if (gone) setNote(`${gone} recording${gone === 1 ? " was" : "s were"} not on this device, so ${gone === 1 ? "it is" : "they are"} not in the file.`);
+      if (!beside) setCopy(saved.file);
+      if (gone) setNote(`${leftOutNote(gone, "file")}${beside ? " Your earlier copy is still there beside it." : ""}`);
     } catch (e) {
       setError(said(e, "The song couldn’t be saved to Nexus Drive. Try again."));
     } finally {

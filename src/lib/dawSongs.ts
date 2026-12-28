@@ -97,8 +97,8 @@ export function fileSavedLine(song: SongLike, saved: FileSaved | undefined, now:
 }
 
 /** How big a song's project file will be: its recordings plus a little for the song itself. */
-export function fileSizeLine(recordings: number, bytes: number, missing: number, fmt: (n: number) => string): string {
+export function fileSizeLine(recordings: number, bytes: number, missing: number, fmt: (n: number) => string, account = false): string {
   const parts = [recordings === 0 ? "No recordings" : `${recordings} recording${recordings === 1 ? "" : "s"}, about ${fmt(bytes)}`];
-  if (missing) parts.push(`${missing} not on this device`);
+  if (missing) parts.push(account ? `${missing} more from your account` : `${missing} not on this device`);
   return parts.join(". ") + ".";
 }

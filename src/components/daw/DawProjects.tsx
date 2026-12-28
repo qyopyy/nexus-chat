@@ -50,6 +50,7 @@ import {
 } from "@/lib/dawProjectFile";
 import { type FileSavedMap, type SongSort, SONG_SORTS, fileSavedLine, fileSizeLine, fileState, filterSongs, markFileSaved, parseFileSaved, parseSongSort, sortSongs } from "@/lib/dawSongs";
 import { NEXUS_RELEASE } from "@/lib/releaseNotes";
+import { clipsFrom, leftOutNote } from "@/lib/dawCloud";
 import { getClipBlob, getMeta, putClipBlob, setMeta } from "@/lib/dawStore";
 import type { DriveSaved } from "@/lib/dawDrive";
 import { isConfigured } from "@/lib/supabase";
@@ -143,7 +144,7 @@ function savedNote(w: WrittenProjectFile): string {
   const gone = w.manifest.missing.length;
   return (
     `${w.name} (${formatBytes(w.blob.size)}) holds the song${n ? ` and its ${plural(n, "recording")}` : ""}. Open it in 999 Studio on any device.` +
-    (gone ? ` ${plural(gone, "recording")} ${gone === 1 ? "wasn't" : "weren't"} on this device, so ${gone === 1 ? "it is" : "they are"} not in the file.` : "")
+    (gone ? ` ${leftOutNote(gone, "file")}` : "")
   );
 }
 
@@ -235,7 +236,7 @@ export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onL
           have += 1;
         } else missing += 1;
       }
-      if (live) setMenuSize(fileSizeLine(have, bytes, missing, formatBytes));
+      if (live) setMenuSize(fileSizeLine(have, bytes, missing, formatBytes, !guest && cloud !== "local"));
     })();
     return () => {
       live = false;
@@ -427,7 +428,7 @@ export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onL
   /** The song and every recording it uses, packed into one .999studio file. */
   const pack = (p: DawProject) =>
     writeProjectFile(p, {
-      getClip: getClipBlob,
+      getClip: clipsFrom(userId),
       appVersion: NEXUS_RELEASE.version,
       onProgress: (done, total) => setBusy(total > 0 ? `Packing the project… ${Math.round((done / total) * 100)}%` : "Packing the project…"),
     });
@@ -458,23 +459,24 @@ export default function DawProjects({ userId, guest, waiting, onTakeWaiting, onL
     setBusy("Packing the backup…");
     try {
       const written = await writeBackupFile(projects, {
-        getClip: getClipBlob,
+        getClip: clipsFrom(userId),
         appVersion: NEXUS_RELEASE.version,
         onSong: (i, total, name) => setBusy(`Packing ${i + 1} of ${total}: ${name}…`),
       });
+      const missing = written.manifest.songs.reduce((n, x) => n + x.missing, 0);
       if (to === "drive") {
         setBusy(null);
         const kept = await drive.save({ blob: written.blob, name: written.name, what: "backup", title: `${plural(projects.length, "song")} from 999 Studio` });
         if (kept) setInDrive(kept);
+        if (kept && missing) setNote(leftOutNote(missing, "backup"));
         return;
       }
       const saved = (await deliverFile(written.blob, written.name)) === "saved";
       setPending(saved ? null : { blob: written.blob, name: written.name });
       const recordings = written.manifest.songs.reduce((n, x) => n + x.recordings, 0);
-      const missing = written.manifest.songs.reduce((n, x) => n + x.missing, 0);
       setNote(
         `${written.name} (${formatBytes(written.blob.size)}) holds ${plural(projects.length, "song")}${recordings ? ` and ${plural(recordings, "recording")}` : ""}. Open it in 999 Studio on any device to bring them all back.` +
-          (missing ? ` ${plural(missing, "recording")} ${missing === 1 ? "wasn't" : "weren't"} on this device, so ${missing === 1 ? "it is" : "they are"} not in the backup.` : ""),
+          (missing ? ` ${leftOutNote(missing, "backup")}` : ""),
       );
       rememberSaved(projects);
     } catch (err) {

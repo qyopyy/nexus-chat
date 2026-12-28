@@ -94,6 +94,8 @@ export interface Studio {
   openLock: (() => void) | null;
   /** The song as it goes into a file: a locked one stays sealed. */
   toPack: () => Promise<DawProject>;
+  /** a recording of this song as it is stored, for a file: from this device, or else from the account it is in */
+  getClip: (id: string) => Promise<Blob | null>;
   share: ShareView;
   presets: PresetsApi;
   settings: DawSettings;

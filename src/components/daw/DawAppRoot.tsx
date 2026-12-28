@@ -22,8 +22,8 @@ import { sealSong } from "@/lib/dawLock";
 import { merge3 } from "@/lib/dawCollab";
 import { createDemoProject } from "@/lib/dawLoops";
 import { type SharedPreset, readStudioLink } from "@/lib/dawPresets";
-import { GUEST_ID, clipsSettled, deleteProject, dropClips, dropUnused, getClipBlob, getMeta, guestSongs, loadPending, loadProjects, pruneClips, saveLastProjectId, savePending, saveProject, setMeta, takeOver, usingFallbackStorage } from "@/lib/dawStore";
-import { clipsInUse, cloudAnswers, cloudExpected, cloudRemote, cloudStatus, codesStatus, forgetSent, getSynced, markSynced, removeCloudClips, serial, setSignedIn, sharingStatus, syncAllowed, takeTooLarge } from "@/lib/dawCloud";
+import { GUEST_ID, clipsSettled, deleteProject, dropClips, dropUnused, getMeta, guestSongs, loadPending, loadProjects, pruneClips, saveLastProjectId, savePending, saveProject, setMeta, takeOver, usingFallbackStorage } from "@/lib/dawStore";
+import { clipsFrom, clipsInUse, cloudAnswers, cloudExpected, cloudRemote, cloudStatus, codesStatus, forgetSent, getSynced, leftOutNote, markSynced, removeCloudClips, serial, setSignedIn, sharingStatus, syncAllowed, takeTooLarge } from "@/lib/dawCloud";
 import { DriveError, driveFile, fetchFromDrive, songCopies } from "@/lib/dawDrive";
 import { copyState, readDriveLink } from "@/lib/dawDriveRules";
 import { joinProblem } from "@/lib/dawJoinCode";
@@ -844,7 +844,9 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
       try {
         const [copy] = await songCopies(userId, id);
         if (copyState(copy, p.updatedAt) === "current") return;
-        const written = await writeProjectFile(p, { getClip: getClipBlob, appVersion: NEXUS_RELEASE.version });
+        const written = await writeProjectFile(p, { getClip: clipsFrom(userId), appVersion: NEXUS_RELEASE.version });
+        const gone = written.manifest.missing.length;
+        if (gone && copy) return say(`The copy of “${p.name}” in your Nexus Drive stays as it is. ${leftOutNote(gone, "new file")}`, true); // the earlier one may have it
         const saved = await saveDrive({ blob: written.blob, name: written.name, what: "project", title: p.name, song: { id: p.id, version: p.updatedAt } });
         if (saved) say(`“${p.name}” is up to date in your Nexus Drive.`);
       } catch (e) {

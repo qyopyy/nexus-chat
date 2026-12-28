@@ -12,7 +12,7 @@
 
 import { errorText, isConfigured, supabase } from "@/lib/supabase";
 import { type DawProject, projectClipIds, sanitizeProject as sanitize, unwrapStored, wrapStored } from "@/lib/daw";
-import { getClipBlob, getMeta, setMeta } from "@/lib/dawStore";
+import { getClipBlob, getMeta, putClipBlob, setMeta } from "@/lib/dawStore";
 import { LIVE_STORAGE_OBJECT_MAX } from "@/lib/storageLimit";
 import { type CloudProbe, type CloudRemote, type RemoteInfo, classifyProbe } from "@/lib/dawSync";
 
@@ -385,6 +385,24 @@ export async function fetchCloudClip(folder: string, clipId: string): Promise<Bl
     return null;
   }
 }
+
+/**
+ * Where a project file or a backup gets its recordings (1.110.0): this device, or else the account's folder, and then they
+ * stay here. A song made on another device and not opened on this one yet used to be packed without them.
+ */
+export const clipsFrom =
+  (folder: string) =>
+  async (id: string): Promise<Blob | null> => {
+    const here = await getClipBlob(id);
+    if (here) return here;
+    const theirs = await fetchCloudClip(folder, id);
+    if (theirs) await putClipBlob(id, theirs).catch(() => undefined);
+    return theirs;
+  };
+
+/** What is said about recordings that a file had to do without. */
+export const leftOutNote = (gone: number, file: string): string =>
+  `${gone === 1 ? "One recording is" : `${gone} recordings are`} not in the ${file}: ${gone === 1 ? "it isn’t" : "they aren’t"} on this device${isSignedIn() ? `, and your account couldn’t send ${gone === 1 ? "it" : "them"}` : ""}.`;
 
 /** Is a recording in the account? "unknown" when that couldn't be asked. Without an account there is nowhere else it could be. */
 export async function clipInCloud(folder: string, clipId: string): Promise<"yes" | "no" | "unknown"> {

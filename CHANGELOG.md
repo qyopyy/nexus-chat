@@ -29,6 +29,7 @@ Requested by Martin: "add integration with Nexus Drive to save the project files
 - Export and project files go to this device or to Nexus Drive, under `999 Studio/`. A song can keep a copy there that is brought up to date when you close it. Backups go there as well.
 - Open from Nexus Drive takes project files, backups and recordings. In Drive, a file's menu has Open in 999 Studio.
 - FLAC in 16 and 24 bits, 24-bit WAV, and the song's waveform as a picture.
+- **Fixed: files without their recordings.** A project file or backup made on a device that had not opened the song yet left its recordings out. They are fetched from the account now. A file that still lacks one says so, and never takes the place of a fuller copy in Drive.
 
 ### 999 Studio: a finished song into Shield 360
 

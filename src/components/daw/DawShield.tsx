@@ -12,7 +12,6 @@ import { exportRange } from "@/lib/dawExport";
 import { writeProjectFile } from "@/lib/dawProjectFile";
 import { type Protected, protectSong, shieldEntries, shieldError, shieldRoom } from "@/lib/dawShield";
 import { type ShieldEntry, shieldState } from "@/lib/dawShieldRules";
-import { getClipBlob } from "@/lib/dawStore";
 import { NEXUS_RELEASE } from "@/lib/releaseNotes";
 import { Sheet } from "./DawDialogs";
 import { SignInNote } from "./DawDrive";
@@ -71,7 +70,7 @@ export function ShieldSheet({ studio, name, onClose }: { studio: Studio; /** the
       const { from, to } = exportRange(project, "song");
       const mix = await engine.render(project, { fromStep: from, toStep: to });
       setStep({ text: "Packing the project file…", share: null });
-      const file = withFile ? (await writeProjectFile(await studio.toPack(), { getClip: getClipBlob, appVersion: NEXUS_RELEASE.version })).blob : null;
+      const file = withFile ? (await writeProjectFile(await studio.toPack(), { getClip: studio.getClip, appVersion: NEXUS_RELEASE.version })).blob : null;
       const got = await protectSong({ userId, project, artist: artist.trim().slice(0, 120), mix, projectFile: file, onStep: (text, share) => alive.current && setStep({ text, share }) });
       if (!alive.current) return;
       setDone(got);
