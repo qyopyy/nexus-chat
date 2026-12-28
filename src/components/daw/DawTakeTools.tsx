@@ -5,8 +5,8 @@
 // harmonies or doubles from a take (dawBeat.ts, dawTune.harmonize).
 
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, MicVocal } from "lucide-react";
-import { type AudioRegion, type DawProject, type DawTrack, SCALES, clampBpm, fitLength, keyLabel } from "@/lib/daw";
+import { AudioLines, Layers, MicVocal } from "lucide-react";
+import { type AudioRegion, type DawProject, type DawTrack, SCALES, clampBpm, fitLength, keyLabel, pickTake } from "@/lib/daw";
 import { type BeatInfo, readBeat } from "@/lib/dawBeat";
 import { chordScale } from "@/lib/dawPro";
 import { type HarmonyVoice, harmonize } from "@/lib/dawTune";
@@ -31,6 +31,42 @@ export async function beatSettings(buffer: AudioBuffer): Promise<{ set: Partial<
     line: [tempo ? `${tempo} bpm` : null, key ? keyLabel(key.root, key.scale) : null].filter(Boolean).join(", "),
     sure: !!tempo,
   };
+}
+
+/** The goes of a recording made round a loop: tap one to hear it in the song. */
+export function TakePicker({ studio, track, region }: { studio: Studio; track: DawTrack; region: AudioRegion }) {
+  const takes = region.takes;
+  if (!takes) return null;
+  const pick = (i: number) => {
+    studio.updateRegion(track.id, region.id, (r) => (r.type === "audio" ? pickTake(r, i) : r));
+    // heard at once: what is playing goes on with the new one, and a stopped song starts at the take
+    window.setTimeout(() => {
+      if (studio.recording) return;
+      if (studio.engine.playing) studio.seek(studio.engine.positionSteps());
+      else {
+        studio.seek(region.start);
+        studio.togglePlay();
+      }
+    }, 60);
+  };
+  return (
+    <section className="dw-take-tool dw-takes" data-take-picker>
+      <h4>
+        <Layers size={15} /> {takes.at.length} takes
+      </h4>
+      <div className="dw-chips" role="radiogroup" aria-label="Which take plays">
+        {takes.at.map((_, i) => (
+          <button key={i} type="button" role="radio" aria-checked={i === takes.on} className={`dw-chip${i === takes.on ? " is-on" : ""}`} onClick={() => pick(i)} data-take={i + 1}>
+            Take {i + 1}
+          </button>
+        ))}
+      </div>
+      <p className="dw-dim">Tap one to hear it in the song. Split this at the playhead, and each part can play another take.</p>
+      <button type="button" className="dw-btn dw-btn-sm" onClick={() => studio.updateRegion(track.id, region.id, (r) => (r.type === "audio" ? { ...r, takes: undefined } : r))}>
+        Keep only take {takes.on + 1}
+      </button>
+    </section>
+  );
 }
 
 export function BeatTool({ studio, region, buffer }: { studio: Studio; region: AudioRegion; buffer: AudioBuffer | undefined }) {

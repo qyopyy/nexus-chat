@@ -305,6 +305,7 @@ export function AudioPanel({ studio, track, recError }: { studio: Studio; track:
   });
 
   const armed = recording && studio.take?.trackId === track.id;
+  const rounds = studio.settings.loopTakes && project.loop.on && project.loop.end - project.loop.start >= 4;
 
   return (
     <div className="dw-inst dw-inst-audio">
@@ -316,7 +317,11 @@ export function AudioPanel({ studio, track, recError }: { studio: Studio; track:
           <p className="dw-rec-title">{armed ? "Recording…" : `Record on ${track.name}`}</p>
           <p className="dw-dim">
             {armed
-              ? "Press stop to keep the take. It lands on the timeline where you started."
+              ? studio.take?.round
+                ? "Go round as often as you like. Every round is a take, and you pick the best one after."
+                : "Press stop to keep the take. It lands on the timeline where you started."
+              : rounds
+                ? `The loop is on: the take starts where the loop does${project.countIn ? ", after a one-bar count-in" : ""}, and every round is another take.`
               : `The take starts at the playhead${project.countIn ? " after a one-bar count-in" : ""}. Use headphones so the mic doesn't hear the song.`}
           </p>
           <div className="dw-inmeter" aria-hidden="true">
@@ -351,6 +356,13 @@ export function AudioPanel({ studio, track, recError }: { studio: Studio; track:
           <span>
             Count-in
             <small>One bar of clicks before the take starts.</small>
+          </span>
+        </label>
+        <label className="dw-check">
+          <Switch on={studio.settings.loopTakes} onChange={(on) => studio.setSettings({ loopTakes: on })} label="Takes round the loop" />
+          <span>
+            Takes round the loop
+            <small>With the loop on, recording goes round it and keeps every round as a take.</small>
           </span>
         </label>
         <label className="dw-check">

@@ -583,10 +583,12 @@ export interface DawSettings {
   typing: boolean;
   /** quantize recorded notes to this grid ("off" keeps the performance) */
   recQuantize: string;
+  /** recording with the loop on goes round it, and every round is a take (1.110.0) */
+  loopTakes: boolean;
 }
 
 export function defaultSettings(): DawSettings {
-  return { latencyMs: 0, grid: "1/4", zoom: 10, typing: false, recQuantize: "1/16" };
+  return { latencyMs: 0, grid: "1/4", zoom: 10, typing: false, recQuantize: "1/16", loopTakes: true };
 }
 
 export function loadSettings(): DawSettings {
@@ -601,6 +603,7 @@ export function loadSettings(): DawSettings {
       zoom: typeof r.zoom === "number" && Number.isFinite(r.zoom) ? Math.min(64, Math.max(2, r.zoom)) : d.zoom,
       typing: !!r.typing,
       recQuantize: typeof r.recQuantize === "string" ? r.recQuantize : d.recQuantize,
+      loopTakes: r.loopTakes !== false,
     };
   } catch {
     return d;

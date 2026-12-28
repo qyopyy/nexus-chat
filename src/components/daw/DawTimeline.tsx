@@ -160,7 +160,10 @@ export default function DawTimeline({ studio }: { studio: Studio }) {
           if (g) {
             g.clearRect(0, 0, cw, ch);
             g.fillStyle = "rgba(255,255,255,0.92)";
-            const peaks = engine.recordPeaks;
+            // going round a loop, only this round is drawn: the one before is a take of its own already
+            const all = engine.recordPeaks;
+            const perRound = take.round ? take.round / engine.recordPeakSec : 0;
+            const peaks = perRound ? all.slice(Math.floor(Math.floor(all.length / 2 / perRound) * perRound) * 2) : all;
             const perPair = (engine.recordPeakSec / stepDurSec(project.bpm)) * px * (cw / w);
             const mid = ch / 2;
             for (let i = 0; i < peaks.length; i += 2) {

@@ -39,6 +39,8 @@ import {
   uid,
   unrollMidi,
   encodeWav,
+  goesIn,
+  pickTake,
 } from "@/lib/daw";
 import { type CollabHost, type CollabState, type Peer, CollabSession, merge3, sameSong, undoMerge } from "@/lib/dawCollab";
 import { type DawEngine, tuneParamsFor } from "@/lib/dawEngine";
@@ -134,7 +136,10 @@ interface AudioTake {
   kind: "audio";
   trackId: string;
   startStep: number;
+  /** going round a loop: how long one round is, in seconds, and the loop and tempo it was measured with */
+  round: { sec: number; key: string } | null;
 }
+const roundKey = (p: DawProject) => `${p.loop.on}:${p.loop.start}:${p.loop.end}:${p.bpm}`;
 
 /** how long a locked song stays open while the studio is in the background */
 const LOCKED_AWAY_MS = 15 * 60_000;
@@ -602,7 +607,9 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     if (!take) return;
     const endStep = engine.positionSteps();
     if (take.kind === "audio") {
-      const rec = engine.endCapture();
+      // The loop or the tempo was changed on the way round: then the rounds aren't equal, and it is one long take.
+      const round = take.round && take.round.key === roundKey(projectRef.current) ? take.round.sec : null;
+      const rec = engine.endCapture(round ? (heard) => goesIn(heard, round).seconds : undefined);
       engine.closeInput();
       stopTransport();
       if (!rec) {
@@ -614,7 +621,13 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       engine.setClip(clipId, rec.buffer);
       const track = projectRef.current.tracks.find((t) => t.id === take.trackId);
       const n = (track?.regions.length ?? 0) + 1;
-      const region = createAudioRegion(take.startStep, clipId, rec.durationSec, `Take ${n}`);
+      const goes = round ? goesIn(rec.heardSec, round) : null;
+      let region = createAudioRegion(take.startStep, clipId, rec.durationSec, `Take ${n}`);
+      if (round && goes && goes.whole > 0) {
+        // Several goes in one recording. The last whole one plays; the others are a tap away in the editor.
+        region = { ...region, dur: Math.min(round, rec.durationSec), fadeIn: 0.004, fadeOut: 0.004 };
+        if (goes.count > 1) region = pickTake({ ...region, takes: { at: Array.from({ length: goes.count }, (_, i) => i * round), on: 0 } }, goes.whole - 1);
+      }
       let home = take.trackId;
       update((p) => {
         if (p.tracks.some((t) => t.id === take.trackId)) return fitLength({ ...p, tracks: p.tracks.map((t) => (t.id === take.trackId ? { ...t, regions: [...t.regions, region] } : t)) });
@@ -626,6 +639,10 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       });
       setBuffersVersion((v) => v + 1);
       select(home, [region.id]);
+      if (region.takes) {
+        openTab("editor");
+        notify(`${region.takes.at.length} takes. Pick the best one in the editor.`);
+      }
       if (home !== take.trackId) notify("The track you were recording on was removed meanwhile. Your take is on a new track.");
       return;
     }
@@ -706,10 +723,13 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         openTab("instrument");
         return;
       }
-      const t0 = engine.start(punch, { countIn: p.countIn && !wasPlaying, hold: true });
+      const around = settingsRef.current.loopTakes && p.loop.on && p.loop.end - p.loop.start >= 4;
+      const from = around ? p.loop.start : punch;
+      const round = around ? stepsToSec(p.loop.end - p.loop.start, p.bpm) : null;
+      const t0 = engine.start(from, { countIn: p.countIn && !wasPlaying, hold: !around });
       engine.beginCapture(t0 + engine.latencyEstimate() + settingsRef.current.latencyMs / 1000);
-      takeRef.current = { kind: "audio", trackId: track.id, startStep: punch };
-      setTakeInfo({ kind: "audio", trackId: track.id, startStep: punch });
+      takeRef.current = { kind: "audio", trackId: track.id, startStep: from, round: round ? { sec: round, key: roundKey(p) } : null };
+      setTakeInfo({ kind: "audio", trackId: track.id, startStep: from, round });
     } else {
       engine.start(punch, { countIn: p.countIn && !wasPlaying, hold: true });
       takeRef.current = { kind: "midi", trackId: track.id, startStep: punch, notes: [], open: new Map() };

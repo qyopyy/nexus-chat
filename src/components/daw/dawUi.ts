@@ -114,7 +114,7 @@ export interface Studio {
   playing: boolean;
   recording: boolean;
   /** the take being recorded right now (drawn live on the timeline) */
-  take: { trackId: string; startStep: number; kind: "audio" | "midi" } | null;
+  take: { trackId: string; startStep: number; kind: "audio" | "midi"; /** seconds of one round, when it goes round the loop */ round?: number | null } | null;
   togglePlay: () => void;
   seek: (step: number) => void;
   toggleRecord: () => void;

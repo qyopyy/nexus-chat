@@ -2083,6 +2083,8 @@ export interface RecordedTake {
   buffer: AudioBuffer;
   wav: Blob;
   durationSec: number;
+  /** how long was sung, before it was made to fit */
+  heardSec: number;
 }
 
 /** What AutoPitch should do on a track, or null when it is off (or the track isn't audio). */
@@ -2912,7 +2914,8 @@ export class DawEngine {
   }
 
   /** Stop capturing and return the take (null when nothing was recorded). */
-  endCapture(): RecordedTake | null {
+  /** @param fit how long the recording is to be, from how long it is: longer is filled with silence, shorter is cut */
+  endCapture(fit?: (seconds: number) => number): RecordedTake | null {
     const ctx = this.ctx;
     this.capturing = false;
     if (!ctx || this.chunkFrames < ctx.sampleRate * 0.05) {
@@ -2920,11 +2923,14 @@ export class DawEngine {
       this.chunkFrames = 0;
       return null;
     }
-    const buffer = ctx.createBuffer(1, this.chunkFrames, ctx.sampleRate);
+    const heard = this.chunkFrames / ctx.sampleRate;
+    const frames = fit ? Math.max(1, Math.round(fit(heard) * ctx.sampleRate)) : this.chunkFrames;
+    const buffer = ctx.createBuffer(1, frames, ctx.sampleRate);
     const out = buffer.getChannelData(0);
     let off = 0;
     for (const c of this.chunks) {
-      out.set(c, off);
+      if (off >= frames) break;
+      out.set(off + c.length > frames ? c.subarray(0, frames - off) : c, off);
       off += c.length;
     }
     this.chunks = [];
@@ -2937,7 +2943,7 @@ export class DawEngine {
       out[out.length - 1 - i] *= g;
     }
     const wav = new Blob([encodeWav([out], ctx.sampleRate, 16).buffer as ArrayBuffer], { type: "audio/wav" });
-    return { buffer, wav, durationSec: buffer.duration };
+    return { buffer, wav, durationSec: buffer.duration, heardSec: heard };
   }
 
   /** Release the microphone. */
