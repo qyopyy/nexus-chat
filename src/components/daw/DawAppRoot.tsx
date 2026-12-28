@@ -29,7 +29,7 @@ import { copyState, readDriveLink } from "@/lib/dawDriveRules";
 import { joinProblem } from "@/lib/dawJoinCode";
 import { writeProjectFile } from "@/lib/dawProjectFile";
 import { blockedIds, withoutBlocked } from "@/lib/dawSafety";
-import { type OpenSong, forgetTraces, leftInAccount, openRecord, sealUp, setLeftInAccount, setSongFace, songFace, unseal, withNewSecret } from "@/lib/dawSongLock";
+import { type OpenSong, forgetTraces, gather, leftInAccount, openRecord, sealUp, setLeftInAccount, setSongFace, songFace, unseal, withNewSecret } from "@/lib/dawSongLock";
 import { type SharedProject, fetchShared, isShared, joinByCode, joinProject, listShared, loadBook, myName, presetByToken, removeMember, saveBook } from "@/lib/dawShare";
 import { type SyncDevice, copyName, pushDelete, pushOne, syncAll } from "@/lib/dawSync";
 import { DawEngine } from "@/lib/dawEngine";
@@ -40,7 +40,7 @@ import { mfaNeedsChallenge } from "@/lib/mfa";
 import { useDriveSave } from "./DawDrive";
 import { loadAutoDrive } from "./DawDriveSheets";
 import { DawScope } from "./DawGalaxy";
-import { AppLockGate, SongLockSheet, type SongLockJob, UnlockSheet } from "./DawLocks";
+import { AppLockGate, type LockProblem, SongLockSheet, type SongLockJob, UnlockSheet } from "./DawLocks";
 import { DawElsewhere, DawSignIn, Logo, SecondStep } from "./DawSignIn";
 import DawProjects, { type CloudState, type HomeNotice } from "./DawProjects";
 import { LinkedPresetSheet, usePresets } from "./DawShare";
@@ -733,7 +733,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
 
   /** Lock a song, change its PIN or password, or take the lock off. Answers with what went wrong, or null. */
   const doLock = useCallback(
-    async (id: string, job: SongLockJob, step: (text: string) => void): Promise<string | null> => {
+    async (id: string, job: SongLockJob, step: (text: string) => void): Promise<LockProblem | null> => {
       const inStudio = openIdRef.current === id;
       try {
         if (job.do === "change") {
@@ -747,6 +747,14 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
           if (open?.id === id && next.lock) unlockedRef.current = { ...open, head: { ...open.head, kind: next.lock.kind, kdf: next.lock.kdf, wrapped: next.lock.wrapped } };
           pushNow(id);
           return null;
+        }
+        const before = projectsRef.current.find((x) => x.id === id);
+        const lost = before ? await gather(before, userId, step) : 0;
+        if (lost && job.do === "remove" && !job.anyway) {
+          return {
+            anyway: true,
+            text: `${lost === 1 ? "One of its recordings is" : `${lost} of its recordings are`} neither on this device nor in your account. If another of your devices has ${lost === 1 ? "it" : "them"}, take the lock off there. Taken off here, ${lost === 1 ? "that recording" : "those recordings"} can’t be opened any more.`,
+          };
         }
         step("Saving the song…");
         if (inStudio) await putAway();
@@ -763,7 +771,7 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
           }
         };
         if (job.do === "lock") {
-          const done = await sealUp(rec, job.kind, job.secret, userId, step);
+          const done = await sealUp(rec, job.kind, job.secret, step);
           await store(done.record);
           await forgetTraces(id, null);
           await dropOld(done.old);
@@ -779,9 +787,9 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
         if (!rec.lock) return "That song isn’t locked any more.";
         const tag = rec.lock.tag;
         const open = await openRecord(rec, job.open.key); // as it is stored now, with what the studio saved last
-        const done = await unseal(open, userId, step);
+        const done = await unseal(open, step);
         await store(done.record);
-        await forgetTraces(id, tag);
+        await forgetTraces(id, projectsRef.current.some((x) => x.id !== id && x.lock?.tag === tag) ? null : tag); // a copy of it may still be locked
         await dropOld(done.old);
         pushNow(id);
         if (inStudio) {

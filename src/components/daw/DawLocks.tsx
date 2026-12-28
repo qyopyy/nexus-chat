@@ -555,10 +555,12 @@ export function UnlockSheet({ record, reason, onOpen, onClose }: { record: DawPr
   );
 }
 
-export type SongLockJob = { do: "lock"; kind: LockKind; secret: string; /** also open it with Face ID on this device */ face: boolean } | { do: "change"; kind: LockKind; secret: string; open: OpenSong } | { do: "remove"; open: OpenSong };
+export type SongLockJob = { do: "lock"; kind: LockKind; secret: string; /** also open it with Face ID on this device */ face: boolean } | { do: "change"; kind: LockKind; secret: string; open: OpenSong } | { do: "remove"; open: OpenSong; /** although a recording of it is nowhere to be found */ anyway?: boolean };
+/** What went wrong. With `anyway`, the person may still go on, knowing it. */
+export type LockProblem = string | { text: string; anyway: true };
 
 /** Lock a song, or change or remove its lock. `onJob` does it and answers with what went wrong, or null. */
-export function SongLockSheet({ record: now, shared, onJob, onClose }: { record: DawProject; /** other people are on it: it can't be locked until they are not */ shared: boolean | null; onJob: (job: SongLockJob, step: (text: string) => void) => Promise<string | null>; onClose: (note?: string) => void }) {
+export function SongLockSheet({ record: now, shared, onJob, onClose }: { record: DawProject; /** other people are on it: it can't be locked until they are not */ shared: boolean | null; onJob: (job: SongLockJob, step: (text: string) => void) => Promise<LockProblem | null>; onClose: (note?: string) => void }) {
   const [record] = useState(now); // as it was when the sheet opened: locking it changes the record under us
   const face = useFace();
   const [withFace, setWithFace] = useState(true);
@@ -568,6 +570,7 @@ export function SongLockSheet({ record: now, shared, onJob, onClose }: { record:
   const [mode, setMode] = useState<"menu" | "change" | "remove">("menu");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [anyway, setAnyway] = useState(false);
   const [byFace, setByFace] = useState<boolean | null>(null);
   useEffect(() => void songFaces().then((l) => setByFace(l.includes(tag))), [tag]);
   const run = async (job: SongLockJob, done: string) => {
@@ -575,7 +578,8 @@ export function SongLockSheet({ record: now, shared, onJob, onClose }: { record:
     setError(null);
     const problem = await onJob(job, setBusy);
     setBusy(null);
-    if (problem) setError(problem);
+    setAnyway(typeof problem === "object" && problem !== null);
+    if (problem) setError(typeof problem === "string" ? problem : problem.text);
     else onClose(done);
   };
   const setFace = async (on: boolean) => {
@@ -639,9 +643,15 @@ export function SongLockSheet({ record: now, shared, onJob, onClose }: { record:
               </p>
             ) : null}
             {error ? <p className="dw-error">{error}</p> : null}
-            <button type="button" className="dw-btn dw-btn-primary" disabled={!!busy} onClick={() => void run({ do: "remove", open }, `“${record.name}” is not locked any more.`)}>
-              Take the lock off
-            </button>
+            {anyway ? (
+              <button type="button" className="dw-btn dw-btn-danger" disabled={!!busy} onClick={() => void run({ do: "remove", open, anyway: true }, `“${record.name}” is not locked any more.`)} data-lock-anyway>
+                Take it off anyway
+              </button>
+            ) : (
+              <button type="button" className="dw-btn dw-btn-primary" disabled={!!busy} onClick={() => void run({ do: "remove", open }, `“${record.name}” is not locked any more.`)}>
+                Take the lock off
+              </button>
+            )}
             <button type="button" className="dw-btn" disabled={!!busy} onClick={() => setMode("menu")}>
               Keep it locked
             </button>

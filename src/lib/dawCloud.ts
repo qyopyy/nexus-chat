@@ -386,6 +386,20 @@ export async function fetchCloudClip(folder: string, clipId: string): Promise<Bl
   }
 }
 
+/** Is a recording in the account? "unknown" when that couldn't be asked. Without an account there is nowhere else it could be. */
+export async function clipInCloud(folder: string, clipId: string): Promise<"yes" | "no" | "unknown"> {
+  const state = folder ? await probeCloud(true) : "off";
+  if (state === "off") return "no";
+  if (state !== "on") return "unknown";
+  try {
+    const { data, error } = await supabase.storage.from(BUCKET).list(folder, { search: clipId, limit: 100 });
+    if (error || !data) return "unknown";
+    return data.some((f) => f.name === clipId) ? "yes" : "no";
+  } catch {
+    return "unknown";
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Publish a mixdown to Cutroom (the Nexus music space) and get a share link
 

@@ -7,7 +7,7 @@
 
 import { type DawProject, type DawRegion, projectClipIds, sanitizeProject, uid } from "./daw";
 import { asFlac } from "./dawBigClip";
-import { fetchCloudClip } from "./dawCloud";
+import { clipInCloud, fetchCloudClip } from "./dawCloud";
 import { LIVE_STORAGE_OBJECT_MAX } from "./storageLimit";
 import { faceDrop } from "./dawFace";
 import { clearSnapshots } from "./dawHistory";
@@ -53,6 +53,26 @@ const same = async (a: Blob, b: Blob): Promise<boolean> => {
   return x.every((n, i) => n === y[i]);
 };
 
+/**
+ * Bring every recording of a song onto this device, as it is stored, before its lock changes: one that stays behind would
+ * be left readable, or sealed under a key that no longer exists. Returns how many are nowhere to be found. Throws when
+ * the account may have one and can't be reached.
+ */
+export async function gather(p: DawProject, folder: string, onStep: (text: string) => void): Promise<number> {
+  const absent: string[] = [];
+  for (const id of projectClipIds(p)) {
+    if (await getClipBlob(id)) continue;
+    onStep("Fetching its recordings…");
+    const blob = await fetchCloudClip(folder, id);
+    if (blob) await putClipBlob(id, blob);
+    else absent.push(id);
+  }
+  for (const id of absent) {
+    if ((await clipInCloud(folder, id)) !== "no") throw new Error("Some of its recordings are only in your Nexus account, and it can’t be reached right now. Check your connection and try again. Nothing was changed.");
+  }
+  return absent.length;
+}
+
 export interface Relocked {
   record: DawProject;
   /** recordings the record no longer uses: to be removed once the record is stored */
@@ -61,8 +81,8 @@ export interface Relocked {
   missing: number;
 }
 
-/** Seal a song and its recordings under a new key. Nothing is removed yet. */
-export async function sealUp(p: DawProject, kind: LockKind, secret: string, folder: string, onStep: (text: string) => void): Promise<Relocked & { open: OpenSong }> {
+/** Seal a song and its recordings (see gather) under a new key. Nothing is removed yet. */
+export async function sealUp(p: DawProject, kind: LockKind, secret: string, onStep: (text: string) => void): Promise<Relocked & { open: OpenSong }> {
   onStep("Making a key…");
   const { lock, key } = await newLock(kind, secret, (f) => onStep(`Making a key… ${Math.round(f * 100)}%`));
   const ids = projectClipIds(p);
@@ -70,7 +90,7 @@ export async function sealUp(p: DawProject, kind: LockKind, secret: string, fold
   let missing = 0;
   for (let i = 0; i < ids.length; i++) {
     onStep(`Encrypting recording ${i + 1} of ${ids.length}…`);
-    const blob = (await getClipBlob(ids[i])) ?? (await fetchCloudClip(folder, ids[i]));
+    const blob = await getClipBlob(ids[i]);
     if (!blob) {
       missing += 1;
       continue;
@@ -98,14 +118,14 @@ export async function sealUp(p: DawProject, kind: LockKind, secret: string, fold
   return { record, open, old: [...to.keys()], missing };
 }
 
-/** Take the lock off: the song and its recordings, readable again under new names. Nothing is removed yet. */
-export async function unseal(opened: OpenSong, folder: string, onStep: (text: string) => void): Promise<Relocked> {
+/** Take the lock off: the song and its recordings (see gather), readable again under new names. Nothing is removed yet. */
+export async function unseal(opened: OpenSong, onStep: (text: string) => void): Promise<Relocked> {
   const ids = projectClipIds(opened.project);
   const to = new Map<string, string>();
   let missing = 0;
   for (let i = 0; i < ids.length; i++) {
     onStep(`Opening recording ${i + 1} of ${ids.length}…`);
-    const blob = (await getClipBlob(ids[i])) ?? (await fetchCloudClip(folder, ids[i]));
+    const blob = await getClipBlob(ids[i]);
     if (!blob) {
       missing += 1;
       continue;
