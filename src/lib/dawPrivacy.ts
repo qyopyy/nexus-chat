@@ -5,6 +5,7 @@
 // studio has, or the account itself. What is on the device is dawStore's
 // business (deviceUsage, wipeAccount).
 
+import { deleteAccount } from "@/lib/accountDelete";
 import { projectClipIds } from "@/lib/daw";
 import { cloudAnswers, clipsInUse, removeCloudClips, sanitizeProject, sharingStatus } from "@/lib/dawCloud";
 import { wipeAccount } from "@/lib/dawStore";
@@ -111,28 +112,13 @@ export async function deletionCheck(userId: string): Promise<{ username: string;
   return { username, email: data.user.email ?? "", hasPassword: providers.includes("email") };
 }
 
-/**
- * Delete the Nexus account, the way Settings → My Account does it in Nexus
- * Chat: the stored files first (they can only be reached while the account
- * still exists), then the account, then what is on this device.
- */
+/** Delete the Nexus account, the way Settings → My Account does it in Nexus Chat, then what is on this device. */
 export async function deleteNexusAccount(userId: string, who: { username: string; email: string; hasPassword: boolean }, password: string): Promise<void> {
   if (who.hasPassword) {
     const { error } = await supabase.auth.signInWithPassword({ email: who.email, password });
     if (error) throw new Error(/invalid login/i.test(error.message) ? "That password is not right. Nothing was deleted." : `${error.message}. Nothing was deleted.`);
   }
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (token) {
-    // Best effort, like in Nexus Chat: the database call below is the point of no return.
-    const res = await fetch("/api/account/delete", { method: "POST", headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
-    if (!res?.ok) await clearAccount(userId).catch(() => undefined);
-  }
-  const { error } = await supabase.rpc("delete_my_account", { p_confirm: who.username });
-  if (error) {
-    const e = error as { code?: string; message?: string };
-    throw new Error(e.code === "P0001" && e.message ? e.message : "The account couldn’t be deleted. Check your connection and try again.");
-  }
+  await deleteAccount(who.username);
   await wipeAccount(userId).catch(() => undefined);
   await supabase.auth.signOut().catch(() => undefined);
   try {
