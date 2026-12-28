@@ -1,4 +1,4 @@
-// 999 Studio — FLAC encoder (1.110.0).
+// 999 Studio — FLAC encoder (1.111.0).
 //
 // The same samples as the studio's WAV export in about half the bytes, with
 // nothing lost: decode the FLAC and you have that WAV's audio, sample for

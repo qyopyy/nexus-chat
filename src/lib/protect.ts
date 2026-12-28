@@ -141,7 +141,7 @@ export async function listVault() {
 }
 
 /**
- * Everything in one Drive folder, newest first (1.110.0): all of it, a thousand at a time, and an error when it can't be read
+ * Everything in one Drive folder, newest first (1.111.0): all of it, a thousand at a time, and an error when it can't be read
  * rather than an empty list. `trashed` asks for what is in the trash instead.
  */
 export async function listVaultFolder(folder: string, trashed = false, max = 5000): Promise<VaultFile[]> {

@@ -1,4 +1,4 @@
-// 999 Studio (1.110.0) — a moving picture for a song, to post where songs need a video. What a frame looks like at a time is
+// 999 Studio (1.111.0) — a moving picture for a song, to post where songs need a video. What a frame looks like at a time is
 // worked out here, from the sound itself, so the preview and the finished file are the same. The recording is
 // dawVideoRecord.ts, the screen DawVideo.tsx. The parts with numbers are pure and tested; drawing takes a canvas.
 

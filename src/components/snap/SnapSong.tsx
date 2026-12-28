@@ -1,6 +1,6 @@
 "use client";
 
-// Snap (1.110.0): choose a song for a video. From Nexus Drive (what you made in 999 Studio first) or from the phone; pick
+// Snap (1.111.0): choose a song for a video. From Nexus Drive (what you made in 999 Studio first) or from the phone; pick
 // where it starts on its waveform, hear it, decide whether your voice stays in, and it plays while you film.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

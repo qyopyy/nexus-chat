@@ -7,7 +7,7 @@ so the two cannot drift apart. Without this file the signed build falls back to
 mobile/scripts/patch-ios-info-plist.py, which writes the Nexus purpose strings (location, Bluetooth,
 speech recognition) and background modes into an app that uses none of them.
 
-1.110.0: Face ID (the lock of the app and of a song), .999studio and .999backup files open in the
+1.111.0: Face ID (the lock of the app and of a song), .999studio and .999backup files open in the
 app, the privacy manifest goes into the app, and the Sign in with Apple entitlement is added when,
 and only when, the provisioning profile of a signed build allows it.
 

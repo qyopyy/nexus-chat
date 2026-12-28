@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio (1.110.0) — a finished song into Nexus Shield 360: its
+// 999 Studio (1.111.0) — a finished song into Nexus Shield 360: its
 // fingerprint is registered, the master is kept in the private vault, and
 // the entry is sealed with the server's date. The song's project file goes
 // with it as proof: whoever made a song has its tracks. From then on Nexus

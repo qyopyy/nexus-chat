@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio (1.110.0) — "Protect in Shield 360": the finished song, straight
+// 999 Studio (1.111.0) — "Protect in Shield 360": the finished song, straight
 // from the studio into Nexus Shield 360 (lib/dawShield.ts). Reached from the
 // studio menu and from Export.
 

@@ -1,6 +1,6 @@
 "use client";
 
-// Small pictures of your snaps, made once and kept on this device (1.110.0). Until now the gallery loaded every photo in full
+// Small pictures of your snaps, made once and kept on this device (1.111.0). Until now the gallery loaded every photo in full
 // and every video's beginning just to fill a tile a finger wide: slow, and a lot of data on a phone. A tile now gets a square
 // of about 20 KB. A snap you just took gets its small picture from the camera's own file, so nothing is downloaded for it.
 

@@ -2,7 +2,7 @@
 
 // 999 Studio — app root for /daw/app (2.0).
 // Opens on the Nexus Supabase session (the same account as Nexus Chat), or
-// without an account (1.110.0): then everything stays on the device and
+// without an account (1.111.0): then everything stays on the device and
 // belongs to GUEST_ID until someone signs in and takes it with them. Owns
 // the project list: device storage first, cloud sync on top when the
 // deployment has it switched on (see dawCloud.cloudStatus).

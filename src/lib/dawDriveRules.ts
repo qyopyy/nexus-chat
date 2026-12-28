@@ -1,4 +1,4 @@
-// 999 Studio and Nexus Drive (1.110.0) — the rules, with no network and no DOM
+// 999 Studio and Nexus Drive (1.111.0) — the rules, with no network and no DOM
 // so they are unit tested. dawDrive.ts carries them out, DawDrive.tsx shows them.
 //
 // Everything the studio saves goes under one folder, "999 Studio". A song's

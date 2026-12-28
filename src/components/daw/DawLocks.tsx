@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio (1.110.0) — everything about locks that has a screen: the lock
+// 999 Studio (1.111.0) — everything about locks that has a screen: the lock
 // of the app (AppLockGate, AppLockSection), the lock of one song
 // (SongLockSheet) and the way into a locked song (UnlockSheet). What they do
 // is in dawAppLock.ts, dawSongLock.ts and dawFace.ts.

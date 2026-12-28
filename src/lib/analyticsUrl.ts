@@ -1,4 +1,4 @@
-// What page counting is told about an address (1.110.0). A Nexus link can be a
+// What page counting is told about an address (1.111.0). A Nexus link can be a
 // secret in itself: whoever has it is on the song, in the room or in the file.
 // Those parts are taken out before anything is sent to the page counter
 // (Vercel Web Analytics); the page is still counted.

@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio (1.110.0) — what the studio holds about a person in their Nexus
+// 999 Studio (1.111.0) — what the studio holds about a person in their Nexus
 // account, and taking it out again: recordings no song uses, everything the
 // studio has, or the account itself. What is on the device is dawStore's
 // business (deviceUsage, wipeAccount).
@@ -18,7 +18,7 @@ export interface AccountUsage {
   recordings: number;
   bytes: number;
   presets: number;
-  /** recordings that no song points at any more (of songs deleted before 1.110.0, or of takes that were cut) */
+  /** recordings that no song points at any more (of songs deleted before 1.111.0, or of takes that were cut) */
   unused: { ids: string[]; bytes: number };
 }
 

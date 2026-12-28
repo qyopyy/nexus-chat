@@ -1,6 +1,6 @@
 "use client";
 
-// The page counter (Vercel Web Analytics), told where someone is but never the secret in the address (1.110.0).
+// The page counter (Vercel Web Analytics), told where someone is but never the secret in the address (1.111.0).
 
 import { Analytics } from "@vercel/analytics/next";
 import { analyticsUrl } from "@/lib/analyticsUrl";

@@ -1,4 +1,4 @@
-// 999 Studio (1.110.0) — taking the background out of a take: the room, a fan, the hiss of a phone. The quiet moments between
+// 999 Studio (1.111.0) — taking the background out of a take: the room, a fan, the hiss of a phone. The quiet moments between
 // the words say what the noise sounds like, pitch by pitch; everything that isn't clearly louder than that is turned down.
 // The recording itself is left alone, the cleaned one is a new sound. No Web Audio: this runs in the tests too.
 

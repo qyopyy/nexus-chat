@@ -19,7 +19,7 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.110.0",
+  version: "1.111.0",
   items: [
     {
       title: "999 Studio: locked, private, and no account needed 🔒",

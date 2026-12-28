@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio (1.110.0) — "Song video": a moving picture with your song, made on the device, to post where a song needs a
+// 999 Studio (1.111.0) — "Song video": a moving picture with your song, made on the device, to post where a song needs a
 // video. What a frame looks like is lib/dawVideo.ts, the filming lib/dawVideoRecord.ts.
 
 import { useEffect, useMemo, useRef, useState } from "react";

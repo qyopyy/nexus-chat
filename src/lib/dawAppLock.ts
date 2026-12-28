@@ -1,4 +1,4 @@
-// 999 Studio (1.110.0) — the lock of the app on this device: a PIN or a
+// 999 Studio (1.111.0) — the lock of the app on this device: a PIN or a
 // password, with Face ID beside it, asked for when the studio opens and when
 // it comes back after a while. It keeps other people who hold the device out
 // of the studio. It does not encrypt the songs: that is what locking a song

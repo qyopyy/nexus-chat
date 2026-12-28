@@ -1,4 +1,4 @@
-// 999 Studio (1.110.0) — lyrics that know when they are sung. The times are kept with the song, one for each line, in steps of
+// 999 Studio (1.111.0) — lyrics that know when they are sung. The times are kept with the song, one for each line, in steps of
 // its grid, so they follow a change of tempo. The prompter, the lyrics in a song video and the .lrc file all read them here.
 
 /** a step is a sixteenth note (the same as daw.stepsToSec; daw.ts reads this file, so this file doesn't read that one) */

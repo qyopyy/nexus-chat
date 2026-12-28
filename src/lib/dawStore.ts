@@ -92,7 +92,7 @@ function run<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore)
 // is what 1.x showed that person anyway.
 
 /**
- * The studio without an account (1.110.0): what is made that way belongs to
+ * The studio without an account (1.111.0): what is made that way belongs to
  * this id on the device, is never sent anywhere, and can be taken into an
  * account later (takeOver).
  */
@@ -257,7 +257,7 @@ export async function dropClips(ids: readonly string[]): Promise<void> {
 }
 
 /**
- * The recordings of one open song, as sound (1.110.0). For a locked song they are opened on the way out of storage and
+ * The recordings of one open song, as sound (1.111.0). For a locked song they are opened on the way out of storage and
  * sealed on the way in, with the key that only the open song has, so nothing readable is ever stored. Everything else
  * (sync, project files, backups) uses getClipBlob and putClipBlob and moves them sealed.
  */
@@ -450,7 +450,7 @@ export async function loadPending(userId: string, ownerId: string, projectId: st
 }
 
 // ---------------------------------------------------------------------------
-// An account's data on this device as a whole (1.110.0): how much there is,
+// An account's data on this device as a whole (1.111.0): how much there is,
 // removing it, and taking over what was made before signing in.
 
 export interface WipePlan {
@@ -592,7 +592,7 @@ export interface DawSettings {
   typing: boolean;
   /** quantize recorded notes to this grid ("off" keeps the performance) */
   recQuantize: string;
-  /** recording with the loop on goes round it, and every round is a take (1.110.0) */
+  /** recording with the loop on goes round it, and every round is a take (1.111.0) */
   loopTakes: boolean;
 }
 

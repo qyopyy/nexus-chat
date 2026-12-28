@@ -2,7 +2,7 @@
 
 // 999 Studio — the way in: email and password, Apple where that is switched
 // on, or no account at all; and the second step for accounts that have one
-// (1.110.0: before, the studio signed in with the password alone).
+// (1.111.0: before, the studio signed in with the password alone).
 
 import { useCallback, useEffect, useState } from "react";
 import { Fingerprint } from "lucide-react";

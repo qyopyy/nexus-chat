@@ -1,4 +1,4 @@
-// 999 Studio — what is new, said once on the projects screen to people who used the studio before (1.110.0). The studio is an
+// 999 Studio — what is new, said once on the projects screen to people who used the studio before (1.111.0). The studio is an
 // app of its own on the iPhone, so Nexus's release notes don't reach everybody who uses it.
 
 export interface NewsItem {
@@ -10,7 +10,7 @@ export interface NewsItem {
 }
 
 /** Changes with each release that has something to say here. */
-export const NEWS_ID = "1.110";
+export const NEWS_ID = "1.111";
 export const NEWS: NewsItem[] = [
   { icon: "words", title: "Prompter", text: "Your lyrics in large type while you record. Tap each line once, and they follow the song.", where: "Lyrics, Prompter" },
   { icon: "takes", title: "Takes round the loop", text: "Record with the loop on: every round is a take, and you pick the best one.", where: "Turn the loop on, then record" },

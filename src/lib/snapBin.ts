@@ -1,6 +1,6 @@
 "use client";
 
-// Deleting snaps (1.110.0): they go to Nexus Drive's trash and can come back for thirty days. Until now the gallery deleted for
+// Deleting snaps (1.111.0): they go to Nexus Drive's trash and can come back for thirty days. Until now the gallery deleted for
 // good, at a single tap. One place for the gallery, the camera and the bin, so they all do the same thing.
 
 import { clearOverdueTrash, listVaultFolder, removeVaultMany, setVaultTrashedMany, trashSupported, type VaultFile } from "@/lib/protect";

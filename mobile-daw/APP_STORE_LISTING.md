@@ -1,8 +1,8 @@
 # 999 Studio: App Store listing (draft)
 
 A draft for App Store Connect. The version 1.0 text of 1.109.0 was entered there; the lines marked
-new below belong to 1.110.0, so enter them once that version is live. Every line is true of the app
-as it is in Nexus 1.110.0; change the wording freely, but keep it to what the app does.
+new below belong to 1.111.0, so enter them once that version is live. Every line is true of the app
+as it is in Nexus 1.111.0; change the wording freely, but keep it to what the app does.
 
 ## App Information
 
@@ -102,12 +102,12 @@ These are declarations by the account holder, so they are not filled in for you.
   - Collected and not linked: product interaction (page views, counted by Vercel's analytics without cookies), for analytics.
   - Without an account, songs and recordings stay on the device. The microphone is used only while recording.
 - **Content rights, price and availability.**
-- **App Review sign-in.** The studio opens without an account since 1.110.0 ("Continue without an account"), so App Review can use most of it at once. For syncing, working together and Nexus Drive, a demo account that you create and enter under App Review Information still helps.
+- **App Review sign-in.** The studio opens without an account since 1.111.0 ("Continue without an account"), so App Review can use most of it at once. For syncing, working together and Nexus Drive, a demo account that you create and enter under App Review Information still helps.
 - **Encryption.** See "Encryption" in `APP_STORE_NOTE.txt`.
 
 ## Before a public release
 
 - Screenshots: at least one set for a 6.9-inch iPhone, and a 13-inch iPad set, because the build runs on iPad too.
 - A build: the signed workflow uploads one (see APP_STORE_NOTE.txt).
-- Reporting and blocking people, a contact address, terms and deleting the account are in the app since 1.110.0 (guidelines 1.2 and 5.1.1).
+- Reporting and blocking people, a contact address, terms and deleting the account are in the app since 1.111.0 (guidelines 1.2 and 5.1.1).
 - App Review often turns down apps that are a website in a shell (guideline 4.2). What speaks for this one: Face ID, the keychain, project files opened from Files, and working without an account. 999 Studio loads the studio from nexusproject.cc. TestFlight for your own team needs no review.

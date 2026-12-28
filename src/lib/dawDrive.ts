@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio and Nexus Drive (1.110.0) — the network side. The rules (folders,
+// 999 Studio and Nexus Drive (1.111.0) — the network side. The rules (folders,
 // names, which file is which song's copy, what fits) are in dawDriveRules.ts.
 //
 // A file is stored exactly as the studio made it: the Drive app's own uploader

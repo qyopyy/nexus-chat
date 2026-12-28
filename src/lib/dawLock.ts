@@ -1,4 +1,4 @@
-// 999 Studio (1.110.0) — locked songs. A locked song is encrypted, not hidden:
+// 999 Studio (1.111.0) — locked songs. A locked song is encrypted, not hidden:
 // its notes, mix, lyrics and every recording are sealed with a random 256-bit
 // key (AES-256-GCM), and that key is wrapped with one made from the person's
 // PIN or password (Argon2id, lib/passCrypto.ts). What is stored on the device,

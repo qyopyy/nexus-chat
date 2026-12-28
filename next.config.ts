@@ -15,7 +15,7 @@ const cdn = (value: string) => [
 ];
 
 /**
- * Where people sign in and work: these pages only show inside our own (1.110.0). Another site can't put a frame around
+ * Where people sign in and work: these pages only show inside our own (1.111.0). Another site can't put a frame around
  * one, pass it off as its own app, or lay its buttons over ours. Public pages and share links are not in the list.
  */
 const appPages = ["/", "/login", "/register", "/link-device", "/daw/:path*", "/snap/:path*", "/drive/:path*", "/cloud/:path*", "/distro/:path*", "/admin/:path*", "/panel/:path*"];

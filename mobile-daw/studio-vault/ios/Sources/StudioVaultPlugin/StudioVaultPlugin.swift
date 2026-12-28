@@ -5,7 +5,7 @@ import LocalAuthentication
 import Security
 import UIKit
 
-/// What the 999 Studio web app cannot do by itself on an iPhone (1.110.0). The app loads its screens from
+/// What the 999 Studio web app cannot do by itself on an iPhone (1.111.0). The app loads its screens from
 /// nexusproject.cc; they call this as `Capacitor.Plugins.StudioVault`.
 ///
 /// - Secrets behind Face ID or Touch ID. They are in the Keychain of this device, bound to the faces or fingers

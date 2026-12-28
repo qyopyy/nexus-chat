@@ -1,4 +1,4 @@
-// The files that go with a Nexus account when it is deleted (1.110.0). Used
+// The files that go with a Nexus account when it is deleted (1.111.0). Used
 // by the server route (/api/account/delete) and, where that is not set up,
 // by the app itself. No imports, so it is unit tested.
 

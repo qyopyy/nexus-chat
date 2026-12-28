@@ -328,7 +328,7 @@ export default function SnapCamera({
   const account = useApp(s => s.userId);
   const [asking, setAsking] = useState(false);
   const [gallery, setGallery] = useState(false);
-  /** the song that plays while a video is filmed (1.110.0) */
+  /** the song that plays while a video is filmed (1.111.0) */
   const [song, setSong] = useState<SnapSong | null>(null);
   const [songOpen, setSongOpen] = useState(false);
   /** 999 Studio sent someone here with a song of theirs: straight to video, with that song on the table */

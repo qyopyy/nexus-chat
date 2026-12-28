@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio (1.110.0) — filming the song video: the picture is drawn while the song plays, and the browser's own recorder
+// 999 Studio (1.111.0) — filming the song video: the picture is drawn while the song plays, and the browser's own recorder
 // keeps both. It takes as long as the clip is. No server, no upload: the file is made on the device.
 
 import { pickVideoMime } from "@/lib/snap";

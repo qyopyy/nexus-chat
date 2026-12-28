@@ -1,7 +1,7 @@
 # The 999 Studio project file (`.999studio`)
 
 One file that holds a whole song: the arrangement, the mix, the lyrics, and every recording and imported
-sound it plays. Added in Nexus 1.109.0; locked songs in 1.110.0. The code is in `src/lib/dawProjectFile.ts`; its tests are in
+sound it plays. Added in Nexus 1.109.0; locked songs in 1.111.0. The code is in `src/lib/dawProjectFile.ts`; its tests are in
 `src/lib/dawProjectFile.test.mts`.
 
 | | |
@@ -69,7 +69,7 @@ The `DawProject` of `src/lib/daw.ts` as JSON. On opening it goes through `saniti
 every stored song goes through, so a song from an older studio is brought up to date and anything out of
 range is put right.
 
-New in 1.110.0, and ignored by older studios:
+New in 1.111.0, and ignored by older studios:
 
 - `lyricTimes`: when each sung line of `lyrics` begins, in steps of the grid (sixteenth notes), or `null` for a line
   without a time. Empty lines and headings such as `[Hook]` are not counted.
@@ -82,11 +82,11 @@ The original bytes of each recording or imported file. The extension follows the
 `aac`, `ogg`, `webm`, `flac`, `aif`, `caf`, or `bin` when the type is not known. Paths use only letters,
 digits, `_` and `-` whatever the clip id was.
 
-## Locked songs (1.110.0)
+## Locked songs (1.111.0)
 
 A song with a PIN or a password is sealed on the device, and its project file holds only the sealed song:
 
-- `manifest.json` has `"formatVersion": 2` and `"minReaderVersion": 2`, so a studio older than 1.110.0 says it needs an
+- `manifest.json` has `"formatVersion": 2` and `"minReaderVersion": 2`, so a studio older than 1.111.0 says it needs an
   update instead of opening an empty song. The summary under `song` still has the name, tempo and key, which the
   songs screen shows as well; `audio` entries carry no names.
 - `project.json` has `tracks: []`, no lyrics and a `lock`:

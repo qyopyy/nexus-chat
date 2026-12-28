@@ -3,7 +3,7 @@
 // 999 Studio — sheets and dialogs: add track, song settings, export /
 // share / publish, keyboard shortcuts and the studio menu.
 //
-// 1.110.0: everything the Export sheet makes goes to this device or to
+// 1.111.0: everything the Export sheet makes goes to this device or to
 // Nexus Drive, whichever is picked at the top. FLAC and a picture of the
 // song's waveform joined the list.
 

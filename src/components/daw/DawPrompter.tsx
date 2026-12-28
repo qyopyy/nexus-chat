@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio (1.110.0) — the prompter: the song's lyrics in large type while you record. Tap each line once when it starts
+// 999 Studio (1.111.0) — the prompter: the song's lyrics in large type while you record. Tap each line once when it starts
 // (or bring an .lrc) and from then on they follow the song. The rules are in lib/dawLyrics.ts.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";

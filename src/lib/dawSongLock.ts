@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio (1.110.0) — locking a song, opening it, and taking the lock off
+// 999 Studio (1.111.0) — locking a song, opening it, and taking the lock off
 // again: the steps around the format in dawLock.ts. The order in them is the
 // point. The sealed song is written and read back before anything readable is
 // removed, so stopping halfway leaves a song that opens.

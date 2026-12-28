@@ -1,6 +1,6 @@
-// 999 Studio (1.110.0) — recordings larger than one file in the account may be (50 MB). A WAV of three and a half minutes in
+// 999 Studio (1.111.0) — recordings larger than one file in the account may be (50 MB). A WAV of three and a half minutes in
 // 24-bit stereo already is. It goes up as FLAC, which is the same sound in about half the room; the device keeps the WAV.
-// Until 1.110.0 such a recording failed, and the song it is in never reached the account at all.
+// Until 1.111.0 such a recording failed, and the song it is in never reached the account at all.
 
 import { encodeFlac } from "./dawFlac.ts";
 

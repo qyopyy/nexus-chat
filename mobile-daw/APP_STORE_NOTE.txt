@@ -49,7 +49,7 @@ Still to do in App Store Connect before a public release
 - TestFlight: internal testers can install a build once Apple has processed it;
   external testers need Test Information and Apple's beta review.
 
-Encryption (1.110.0)
+Encryption (1.111.0)
 --------------------
 Locked songs are sealed with AES-256-GCM through Web Crypto, which in the app is
 the one built into iOS (WebKit). Nothing brings a cipher of its own. A PIN or

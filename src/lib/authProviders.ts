@@ -1,4 +1,4 @@
-// Which ways of signing in are switched on for this Nexus (1.110.0). The
+// Which ways of signing in are switched on for this Nexus (1.111.0). The
 // sign-in screens used to offer all of them, and a button for one that is
 // off could only answer "provider is not enabled". This asks the sign-in
 // server itself, once per visit.

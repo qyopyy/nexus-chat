@@ -41,7 +41,7 @@ test("it survives being stored, and an older studio is not shown an empty song",
   const locked = await sealSong(made.lock, made.key, song());
   assert.deepEqual(parseProject(serializeProject(locked)), locked);
   const row = JSON.parse(JSON.stringify(wrapStored(locked)));
-  assert.equal(row.id, undefined); // what every version before 1.110.0 answers with "not a song"
+  assert.equal(row.id, undefined); // what every version before 1.111.0 answers with "not a song"
   assert.equal(row.tracks, undefined);
   assert.deepEqual(sanitizeProject(unwrapStored(row)), locked);
   const plain = song();

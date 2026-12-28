@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio (1.110.0) — the "New" card on the projects screen and the list behind it (lib/dawNews.ts).
+// 999 Studio (1.111.0) — the "New" card on the projects screen and the list behind it (lib/dawNews.ts).
 
 import { useState } from "react";
 import { AudioLines, ChevronRight, Clapperboard, CloudUpload, Gauge, Layers, LockKeyhole, MicVocal, ScrollText, ShieldPlus, Sparkles, X } from "lucide-react";

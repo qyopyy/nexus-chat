@@ -1605,7 +1605,7 @@ button.dw-add:disabled { opacity: 0.45; }
 .dw-mix-resets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 
 /* ==========================================================================
-   Nexus Drive, privacy, and the studio without an account (1.110.0)
+   Nexus Drive, privacy, and the studio without an account (1.111.0)
    ========================================================================== */
 
 /* Two ways in below the start cards: from Drive, and with a code. */
@@ -1797,7 +1797,7 @@ button.dw-add:disabled { opacity: 0.45; }
 .dw-second-title { font-size: 22px; font-weight: 700; }
 .dw-second-code { font-size: 26px; font-weight: 700; letter-spacing: 0.34em; text-align: center; font-variant-numeric: tabular-nums; min-height: 56px; }
 
-/* Locks (1.110.0). The PIN is entered on the pads the drums are played on. */
+/* Locks (1.111.0). The PIN is entered on the pads the drums are played on. */
 .dw-lock-behind { display: contents; }
 .dw-lock-behind[data-covered] > * { visibility: hidden; }
 .dw-lock-screen { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; overflow-y: auto; padding: max(20px, env(safe-area-inset-top, 0px)) 20px max(20px, env(safe-area-inset-bottom, 0px)); background: radial-gradient(120% 70% at 50% 0%, var(--space-0), var(--space-1) 55%, var(--space-2)); }

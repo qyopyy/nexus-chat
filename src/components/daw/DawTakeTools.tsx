@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio (1.110.0) — two tools for a recording, in its editor: listen
+// 999 Studio (1.111.0) — two tools for a recording, in its editor: listen
 // for the tempo and key of a beat and set the song to them, and sing
 // harmonies or doubles from a take (dawBeat.ts, dawTune.harmonize).
 

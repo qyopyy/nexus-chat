@@ -1,6 +1,6 @@
 "use client";
 
-// Playing a song into a Snap video (1.110.0): unpack it, listen to a part of it, and mix it into what the recorder gets. The
+// Playing a song into a Snap video (1.111.0): unpack it, listen to a part of it, and mix it into what the recorder gets. The
 // song goes into the video straight from the file, not through the microphone, so it sounds as it was made.
 
 import { songSpan } from "@/lib/snapSong";

@@ -504,7 +504,7 @@ export function psola(x: Float32Array, out: Float32Array, sampleRate: number, ma
       continue;
     }
     // Grains that overlap add up to more than one and are brought back to it. Pulled apart, for a lower note, they leave a
-    // dip between them, and that dip is the lower note: filling it up again (as this did until 1.110.0) gave back the
+    // dip between them, and that dip is the lower note: filling it up again (as this did until 1.111.0) gave back the
     // note that was sung, so a voice an octave down stayed where it was.
     const dip = Math.min(1, Math.max(0, (0.995 - w) / 0.1));
     out[k] += (y[k] / (w + Math.max(0, 1 - w) * dip * dip * (3 - 2 * dip))) * mix;
@@ -554,7 +554,7 @@ export async function autoTune(channels: readonly Float32Array[], sampleRate: nu
 }
 
 // ---------------------------------------------------------------------------
-// Harmonies and doubles made from one take (1.110.0)
+// Harmonies and doubles made from one take (1.111.0)
 
 export interface HarmonyVoice {
   /** scale steps away from the sung note: 2 is a third above, 4 a fifth above, -2 a third below, 7 and -7 an octave, 0 the same note */

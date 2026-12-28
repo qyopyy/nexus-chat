@@ -31,7 +31,7 @@ const hintKey = (userId: string) => `daw999.cloud.${userId}`;
 const syncKey = (userId: string) => `daw999.sync.${userId}`;
 
 /**
- * Is there an account behind the studio right now? Without one (1.110.0: it
+ * Is there an account behind the studio right now? Without one (1.111.0: it
  * can be used without signing in) nothing here asks the network anything:
  * every status is "off", which every screen already knows how to be.
  */
@@ -41,7 +41,7 @@ export function setSignedIn(on: boolean): void {
 }
 export const isSignedIn = () => signedIn && isConfigured;
 
-/** The person's own switch (1.110.0): keep this device's songs in step with the account? On until they turn it off. */
+/** The person's own switch (1.111.0): keep this device's songs in step with the account? On until they turn it off. */
 export function syncAllowed(userId: string): boolean {
   try {
     return localStorage.getItem(syncKey(userId)) !== "0";
@@ -208,7 +208,7 @@ const isTooLarge = (error: unknown): boolean => {
  * Send the recordings this device holds to a folder of the audio bucket:
  * the account's own, or — for a song someone shared — its owner's, where a
  * collaborator may add files but never replace one. One that is too large
- * stays here, and doesn't keep the song it is in from syncing (1.110.0).
+ * stays here, and doesn't keep the song it is in from syncing (1.111.0).
  */
 export async function uploadClips(folder: string, ids: string[], replace = true): Promise<void> {
   if (ids.length === 0) return;
@@ -348,7 +348,7 @@ export function cloudRemote(userId: string): CloudRemote<DawProject> {
       const { error } = await mine().upsert({ owner_id: userId, id, name: "", data: {}, updated_ms: at, deleted_at: new Date(at).toISOString() }, { onConflict: "owner_id,id" });
       if (error) throw new Error(errorText(error));
       deleted.add(id);
-      // Deleting a song deletes its recordings from the account too (1.110.0; they used to stay in storage), except
+      // Deleting a song deletes its recordings from the account too (1.111.0; they used to stay in storage), except
       // the ones another of the account's songs still uses, such as a duplicate of this one.
       const song = sanitizeProject((before.data as { data?: unknown } | null)?.data);
       const its = song ? projectClipIds(song) : [];
@@ -387,7 +387,7 @@ export async function fetchCloudClip(folder: string, clipId: string): Promise<Bl
 }
 
 /**
- * Where a project file or a backup gets its recordings (1.110.0): this device, or else the account's folder, and then they
+ * Where a project file or a backup gets its recordings (1.111.0): this device, or else the account's folder, and then they
  * stay here. A song made on another device and not opened on this one yet used to be packed without them.
  */
 export const clipsFrom =

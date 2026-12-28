@@ -1,9 +1,9 @@
 "use client";
 
-// 999 Studio (1.110.0) — the rest of what the iPhone app's own plugin
+// 999 Studio (1.111.0) — the rest of what the iPhone app's own plugin
 // (mobile-daw/studio-vault) does for the studio: a project file someone opens
 // from Files, Mail or AirDrop, and Sign in with Apple. Face ID is in
-// dawFace.ts. In a browser, or in an app from before 1.110.0, all of this
+// dawFace.ts. In a browser, or in an app from before 1.111.0, all of this
 // answers "not here".
 
 import { b64, unb64 } from "@/lib/passCrypto";

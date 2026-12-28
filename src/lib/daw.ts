@@ -644,7 +644,7 @@ export interface AudioRegion {
   /** Semitones, applied by resampling — pitch and length change together. */
   transpose: number;
   reverse: boolean;
-  /** Sung round a loop, a recording holds several goes at the same part (1.110.0). Missing for an ordinary one. */
+  /** Sung round a loop, a recording holds several goes at the same part (1.111.0). Missing for an ordinary one. */
   takes?: RegionTakes;
 }
 
@@ -863,13 +863,13 @@ export interface DawProject {
   master: DawMaster;
   tracks: DawTrack[];
   lyrics: string;
-  /** when each sung line begins, in steps (1.110.0, dawLyrics.ts); missing until lines were timed */
+  /** when each sung line begins, in steps (1.111.0, dawLyrics.ts); missing until lines were timed */
   lyricTimes?: LyricTimes;
   /** Named song sections over the bar timeline (1.106.0, dawSections.ts). */
   sections: DawSection[];
   createdAt: number;
   updatedAt: number;
-  /** The song is locked (1.110.0, dawLock.ts): everything but its name and tempo is sealed in here, and `tracks` is empty. */
+  /** The song is locked (1.111.0, dawLock.ts): everything but its name and tempo is sealed in here, and `tracks` is empty. */
   lock?: SongLock;
 }
 
@@ -1632,7 +1632,7 @@ export function sanitizeProject(raw: unknown): DawProject | null {
 }
 
 /**
- * How a song is written where an older 999 Studio may read it: the device's storage and the account (1.110.0). An older
+ * How a song is written where an older 999 Studio may read it: the device's storage and the account (1.111.0). An older
  * one would take a locked song for an empty one, and save that over it. Wrapped like this it has no id at the top, which
  * every version answers by leaving the row alone.
  */

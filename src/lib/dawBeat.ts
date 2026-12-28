@@ -1,4 +1,4 @@
-// 999 Studio (1.110.0) — what a beat is: its tempo, where its first beat
+// 999 Studio (1.111.0) — what a beat is: its tempo, where its first beat
 // lies, and its key, worked out from the sound alone. So a beat someone
 // brings in can set the song: the grid, the metronome, AutoPitch and the
 // loops then fit it. No DOM and no Web Audio, so it is unit tested; it runs

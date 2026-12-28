@@ -107,7 +107,7 @@ interface Props {
   onPending: (work: PendingWork | null) => void;
   onLeave: () => Promise<void>;
   onKeepCopy: (p: DawProject) => void;
-  /** the song is locked (1.110.0): what its recordings are sealed with. Never changes while the song is open. */
+  /** the song is locked (1.111.0): what its recordings are sealed with. Never changes while the song is open. */
   seal: { key: Uint8Array; tag: string } | null;
   /** said once when the song opens */
   hello?: string | null;

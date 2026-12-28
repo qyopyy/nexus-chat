@@ -1,4 +1,4 @@
-// 999 Studio (1.110.0) — people and what they publish: a name check before a
+// 999 Studio (1.111.0) — people and what they publish: a name check before a
 // preset goes public, reporting, and blocking. The same block list and the
 // same report queue as Nexus Chat (block_user, file_report2), so blocking
 // someone here blocks them there, and staff see studio reports with the rest.

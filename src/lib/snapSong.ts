@@ -1,4 +1,4 @@
-// A song behind a Snap video (1.110.0): which files count as songs, where the clip starts, how it is said. Pure: no DOM, no
+// A song behind a Snap video (1.111.0): which files count as songs, where the clip starts, how it is said. Pure: no DOM, no
 // network. What plays and records it is snapSongAudio.ts, the screen is SnapSong.tsx.
 
 export interface SongFile {

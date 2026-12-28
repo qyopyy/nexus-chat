@@ -1,4 +1,4 @@
-// 999 Studio (1.110.0) — what is remembered on the device about songs in
+// 999 Studio (1.111.0) — what is remembered on the device about songs in
 // Shield 360, and what each plan allows. Pure, so it is unit tested.
 
 export interface ShieldEntry {

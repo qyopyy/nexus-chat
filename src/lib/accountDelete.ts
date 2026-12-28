@@ -1,6 +1,6 @@
 "use client";
 
-// Deleting a Nexus account, for every app that offers it (1.110.0). The
+// Deleting a Nexus account, for every app that offers it (1.111.0). The
 // account goes first and its files after that. It used to be the other way
 // round, so a mistyped username, or a server that still had members, left
 // the account in place with all of its files gone.

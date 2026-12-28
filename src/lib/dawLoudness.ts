@@ -1,4 +1,4 @@
-// 999 Studio — how loud a mix is, and bringing it to a level (1.110.0).
+// 999 Studio — how loud a mix is, and bringing it to a level (1.111.0).
 //
 // Loudness is measured the way streaming services and broadcasters do it (ITU-R BS.1770: K-weighting, 400 ms blocks,
 // silence and quiet parts gated out), the peak is the "true" one between the samples. Getting louder than the peaks allow

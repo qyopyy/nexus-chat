@@ -19,7 +19,7 @@ export const maxDuration = 300;
  * 2. Only when that has worked, their files are removed from Storage, which
  *    SQL can't reach.
  *
- * The order matters. Until 1.110.0 the files went first, so when step 1 then
+ * The order matters. Until 1.111.0 the files went first, so when step 1 then
  * said no, the account stayed and everything in it was gone.
  *
  * The caller is known only from their verified token, and files are found by
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
 
   const body = (await req.json().catch(() => null)) as { confirm?: unknown } | null;
   const confirm = typeof body?.confirm === "string" ? body.confirm.slice(0, 100) : null;
-  // A page from before 1.110.0 asks for the files first and deletes the account itself afterwards. Whether that will
+  // A page from before 1.111.0 asks for the files first and deletes the account itself afterwards. Whether that will
   // work isn't known here, so nothing is removed.
   if (confirm === null) return json({ ok: true, removed: 0, perBucket: {} });
 

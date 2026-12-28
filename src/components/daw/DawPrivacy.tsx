@@ -1,6 +1,6 @@
 "use client";
 
-// 999 Studio (1.110.0) — Privacy and security: what the studio keeps and where,
+// 999 Studio (1.111.0) — Privacy and security: what the studio keeps and where,
 // who can see it, and the switches and buttons that change that, down to
 // deleting the account. Reached from the sign-in screen, the projects
 // screen and the studio menu. What it says has to stay true: when the studio
@@ -42,7 +42,7 @@ export function PrivacyLinks({ onOpen }: { onOpen?: () => void }) {
   );
 }
 
-/** A lost phone, a borrowed computer: every other sign-in of this account ends (1.110.0). */
+/** A lost phone, a borrowed computer: every other sign-in of this account ends (1.111.0). */
 function OtherSignIns() {
   const [state, setState] = useState<"idle" | "busy" | "done" | "failed">("idle");
   const go = async () => {

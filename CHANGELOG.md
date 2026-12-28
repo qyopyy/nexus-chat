@@ -1,6 +1,6 @@
 # Changelog
 
-## December 28, 2026 — 999 Studio: private, in Nexus Drive and with new tools for vocals and beats; Snap: a quick gallery and songs in videos (1.110.0)
+## December 28, 2026 — 999 Studio: private, in Nexus Drive and with new tools for vocals and beats; Snap: a quick gallery and songs in videos (1.111.0)
 
 One database update comes with it (`20270110000000_drive_links_studio_blocks_hardening.sql`). The apps work without it; what needs it is named below. `mobile-daw/**` changed, so merging builds the unsigned iPhone app. The signed one waits for `APPSTORE_STAMP.txt`.
 

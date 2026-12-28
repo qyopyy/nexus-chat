@@ -1,4 +1,4 @@
--- 1.110.0: Drive links with a background, blocks that hold in 999 Studio, and fewer doors open to people who aren't
+-- 1.111.0: Drive links with a background, blocks that hold in 999 Studio, and fewer doors open to people who aren't
 -- signed in. Idempotent. NOT applied automatically: run it in the SQL editor or with `supabase db push`.
 --
 -- Until it is applied everything in the apps works as before. Links to Drive files are made without their background, a

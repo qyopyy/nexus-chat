@@ -5,7 +5,7 @@
 // file or delete projects. Where projects live (this device vs. the Nexus
 // account) is always stated, never implied.
 //
-// 1.110.0: opens songs and sounds from Nexus Drive and saves songs and
+// 1.111.0: opens songs and sounds from Nexus Drive and saves songs and
 // backups there, works without an account, and has Privacy and security.
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -109,7 +109,7 @@ interface Props {
   onUpdate: (p: DawProject) => void;
   onDelete: (id: string) => void;
   onSignOut: () => void;
-  /** lock a song, or change its lock (1.110.0) */
+  /** lock a song, or change its lock (1.111.0) */
   onLock: (id: string) => void;
 }
 

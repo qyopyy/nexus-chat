@@ -1,4 +1,4 @@
-// 999 Studio (1.110.0) — a picture of a song: its waveform, name, tempo, key
+// 999 Studio (1.111.0) — a picture of a song: its waveform, name, tempo, key
 // and length on a card in the studio's colours, as a PNG to post or to use as
 // a cover sketch. The maths is separate from the drawing so it is unit tested.
 

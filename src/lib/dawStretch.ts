@@ -1,4 +1,4 @@
-// 999 Studio (1.110.0) — playing a recording faster or slower without changing its pitch: a beat of 93 in a song of 100. The
+// 999 Studio (1.111.0) — playing a recording faster or slower without changing its pitch: a beat of 93 in a song of 100. The
 // sound is laid out again in pieces of a twentieth of a second, each taken from the place near its own where it joins the
 // one before most smoothly (WSOLA). No Web Audio: this runs in the tests too.
 
