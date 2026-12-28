@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { attachmentPath, sweepAccount, type FileStore } from "@/lib/accountFiles";
+import { sweepAccount, type FileStore } from "@/lib/accountFiles";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,22 +51,17 @@ export async function POST(req: Request) {
 
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  // Chat attachments and Space music lie in folders of the conversation and the Space. Once the account is gone nothing
-  // says any more which of them were theirs, so they are looked up now.
-  const attachments = new Set<string>();
-  for (let from = 0; from < 100_000; from += 1000) {
-    const { data } = await db.from("messages").select("attachment_url").eq("author_id", uid).not("attachment_url", "is", null).order("id").range(from, from + 999);
-    for (const row of (data ?? []) as { attachment_url: unknown }[]) {
-      const path = attachmentPath(row.attachment_url);
-      if (path) attachments.add(path);
-    }
-    if (!data || data.length < 1000) break;
-  }
+  // Chat attachments and Space music lie in folders of the conversation and the Space. Which of them were theirs only
+  // Storage's own record says (a forwarded message carries somebody else's file), so it is asked while there still is
+  // an account to ask as.
+  const own = await asUser.rpc("my_attachment_files");
+  const attachments = Array.isArray(own.data) ? own.data.filter((p): p is string => typeof p === "string") : [];
 
   const { error } = await asUser.rpc("delete_my_account", { p_confirm: confirm });
   if (error) return json({ error: error.code === "P0001" ? error.message : "The account couldn’t be deleted. Try again in a moment. Nothing was removed." }, 409);
 
-  const swept = await sweepAccount(db.storage as unknown as FileStore, uid, { attachments: [...attachments] });
+  const swept = await sweepAccount(db.storage as unknown as FileStore, uid, { attachments });
+  if (own.error) console.error(`account ${uid} was deleted; its files in chats stay, because they could not be listed: ${own.error.message}`);
   if (swept.left) console.error(`account ${uid} was deleted, but ${swept.left} of its files are still in Storage`);
   return json({ ok: true, deleted: true, ...swept });
 }

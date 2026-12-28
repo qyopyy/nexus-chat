@@ -223,7 +223,29 @@ drop trigger if exists daw_block_parts on public.user_blocks;
 create trigger daw_block_parts after insert on public.user_blocks for each row execute function public.daw_block_parts();
 
 -- ============================================================================
--- 4. Doors that were open for no reason
+-- 4. Files in chats, when an account is deleted
+--
+-- They lie in folders of the conversation, so a path doesn't say whose file it is, and a message is no proof either: a
+-- forwarded one carries somebody else's. Storage itself remembers who uploaded what. The server asks for this list as
+-- the person who is leaving, just before the account goes, and removes those files after it.
+
+create or replace function public.my_attachment_files()
+returns text[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(array_agg(o.name), '{}')
+    from storage.objects o
+   where o.bucket_id = 'attachments'
+     and o.owner_id = (select auth.uid())::text
+$$;
+revoke all on function public.my_attachment_files() from public, anon;
+grant execute on function public.my_attachment_files() to authenticated;
+
+-- ============================================================================
+-- 5. Doors that were open for no reason
 
 -- Names columns the table doesn't have, so it can only fail. The phone link uses nexus_handset_bg_report.
 drop function if exists public.nexus_report_handset_status(uuid, text, integer, timestamptz, text, text, integer, double precision, double precision, text, text, text);

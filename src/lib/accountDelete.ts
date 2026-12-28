@@ -20,8 +20,8 @@ export async function deleteAccount(confirm: string): Promise<void> {
   const answer = (await res?.json().catch(() => null)) as { deleted?: boolean; error?: string } | null;
   if (res?.ok && answer?.deleted) return;
   if (res?.status === 409) throw new Error(answer?.error || GENERAL);
-  if (!res) {
-    // No answer at all: it may have been done all the same.
+  if (!res || res.status >= 500) {
+    // No answer, or the server gave up on the way (removing many files takes a while): it may have been done all the same.
     const { error } = await supabase.auth.getUser(token);
     if (error && /not.?found|does not exist/i.test(`${error.code ?? ""} ${error.message}`)) return;
   }

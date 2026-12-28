@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { type FileStore, attachmentPath, filesUnder, sweepAccount } from "./accountFiles.ts";
+import { type FileStore, filesUnder, sweepAccount } from "./accountFiles.ts";
 
 const ME = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
@@ -48,13 +48,4 @@ test("only a whole account id is ever used as a folder", async () => {
   for (const bad of ["", "*", "..", ME.slice(0, 8)]) assert.equal((await sweepAccount(store, bad)).removed, 0);
   assert.equal(store.files.gram.size, 2);
   assert.deepEqual(await filesUnder(store, "gram", ME), [`${ME}/p.jpg`]);
-});
-
-test("where an attachment is", () => {
-  assert.equal(attachmentPath("sb://attachments/35edc306/a photo.jpg"), "35edc306/a photo.jpg");
-  assert.equal(attachmentPath("https://x.supabase.co/storage/v1/object/sign/attachments/35edc306/a%20photo.jpg?token=t"), "35edc306/a photo.jpg");
-  assert.equal(attachmentPath("https://media.example.com/cat.gif"), null);
-  assert.equal(attachmentPath("sb://attachments/../secret"), null);
-  assert.equal(attachmentPath("sb://user-vault/x/y"), null);
-  assert.equal(attachmentPath(null), null);
 });

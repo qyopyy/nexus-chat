@@ -31,22 +31,6 @@ export interface FileStore {
   };
 }
 
-/** Where a chat attachment is, from what its message stores: sb://attachments/… or a full link. Null when it is somewhere else. */
-export function attachmentPath(url: unknown): string | null {
-  if (typeof url !== "string") return null;
-  const m = /^sb:\/\/attachments\/(.+)$/.exec(url) ?? /^https:\/\/[^/]+\/storage\/v1\/object\/(?:public|sign|authenticated)\/attachments\/([^?#]+)/.exec(url);
-  if (!m) return null;
-  let path = m[1];
-  if (!url.startsWith("sb:")) {
-    try {
-      path = decodeURIComponent(path);
-    } catch {
-      return null;
-    }
-  }
-  return path.split("/").some((p) => p === "" || p === "." || p === "..") ? null : path;
-}
-
 const PAGE = 500;
 
 /** Every file under `folder`, however deep and however many. */
