@@ -245,13 +245,15 @@ function Pick({ song, maxVideoSec, onBack, onUse }: { song: { title: string; buf
           className="flex-1 accent-white"
         />
       </label>
-      <label className="flex items-center gap-3 rounded-2xl bg-white/5 px-4 py-3">
+      <button type="button" role="switch" aria-checked={voice} onClick={() => setVoice(!voice)} className="flex w-full items-center gap-3 rounded-2xl bg-white/5 px-4 py-3 text-left" data-song-voice>
         <span className="min-w-0 flex-1">
           <b className="block text-sm">Record my voice too</b>
-          <span className="text-xs text-white/60">{voice ? "Wear headphones, or the microphone hears the song a second time." : "Off: only the song is in the video, as clean as the file."}</span>
+          <span className="block text-xs leading-snug text-white/60">{voice ? "Wear headphones, or the microphone hears the song a second time." : "Off: only the song is in the video, as clean as the file."}</span>
         </span>
-        <input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} className="size-5 accent-white" data-song-voice />
-      </label>
+        <span className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${voice ? "bg-emerald-500" : "bg-white/20"}`}>
+          <span className={`absolute left-0.5 top-0.5 size-5 rounded-full bg-white transition-transform ${voice ? "translate-x-4" : ""}`} />
+        </span>
+      </button>
       <button
         type="button"
         onClick={() => {

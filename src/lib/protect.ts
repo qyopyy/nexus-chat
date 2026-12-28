@@ -192,12 +192,15 @@ export async function listTrashed(): Promise<VaultFile[]> {
 export async function setVaultTrashedMany(files: readonly VaultFile[], trashed: boolean): Promise<boolean> {
   if (!files.length) return true;
   const now = new Date().toISOString();
-  for (let i = 0; i < files.length; i += 100) {
-    const { error } = await supabase
+  const move = (from: number, bin: boolean) =>
+    supabase
       .from("vault_files")
-      .update({ deleted_at: trashed ? now : null, updated_at: now })
-      .in("id", files.slice(i, i + 100).map((f) => f.id));
+      .update({ deleted_at: bin ? now : null, updated_at: now })
+      .in("id", files.slice(from, from + 100).map((f) => f.id));
+  for (let i = 0; i < files.length; i += 100) {
+    const { error } = await move(i, trashed);
     if (error) {
+      for (let k = 0; k < i; k += 100) await move(k, !trashed); // the hundreds before this one go back
       toast(errorText(error), "error");
       return false;
     }

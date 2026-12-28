@@ -23,7 +23,7 @@ import { merge3 } from "@/lib/dawCollab";
 import { createDemoProject } from "@/lib/dawLoops";
 import { type SharedPreset, readStudioLink } from "@/lib/dawPresets";
 import { GUEST_ID, clipsSettled, deleteProject, dropClips, getClipBlob, getMeta, guestSongs, loadPending, loadProjects, pruneClips, saveLastProjectId, savePending, saveProject, setMeta, takeOver, usingFallbackStorage } from "@/lib/dawStore";
-import { clipsInUse, cloudAnswers, cloudExpected, cloudRemote, cloudStatus, codesStatus, getSynced, markSynced, removeCloudClips, serial, setSignedIn, sharingStatus, syncAllowed, takeTooLarge } from "@/lib/dawCloud";
+import { clipsInUse, cloudAnswers, cloudExpected, cloudRemote, cloudStatus, codesStatus, forgetSent, getSynced, markSynced, removeCloudClips, serial, setSignedIn, sharingStatus, syncAllowed, takeTooLarge } from "@/lib/dawCloud";
 import { DriveError, driveFile, fetchFromDrive, songCopies } from "@/lib/dawDrive";
 import { copyState, readDriveLink } from "@/lib/dawDriveRules";
 import { joinProblem } from "@/lib/dawJoinCode";
@@ -253,11 +253,14 @@ export function DawApp({ userId, userEmail, onSignOut }: { userId: string; userE
   );
 
   const removeLocal = useCallback(
-    (id: string): Promise<void> => {
+    async (id: string): Promise<void> => {
+      const song = projectsRef.current.find((p) => p.id === id);
       setList(projectsRef.current.filter((p) => p.id !== id));
-      return deleteProject(id);
+      await deleteProject(id);
+      // Its recordings leave the account with it. A copy of it that only this device has must send them again.
+      if (song && !guest) await forgetSent(userId, projectClipIds(song)).catch(() => undefined);
     },
-    [setList],
+    [guest, setList, userId],
   );
 
   // The two sides of the sync engine (dawSync.ts): Supabase, and this device's live list.

@@ -182,7 +182,8 @@ export async function markSynced(userId: string, id: string, updatedAt: number |
   await setMeta(syncedKey(userId), map);
 }
 
-const bigKey = (folder: string) => `clipsTooLarge:${folder}`;
+/** Kept per limit: the day files may be larger, they are tried again. */
+const bigKey = (folder: string) => `clipsTooLarge:${folder}:${LIVE_STORAGE_OBJECT_MAX}`;
 let stayed: { id: string; bytes: number }[] = [];
 /** The recordings that turned out too large for the account since this was last asked, to tell the person. */
 export function takeTooLarge(): { id: string; bytes: number }[] {
@@ -292,7 +293,8 @@ export async function removeCloudClips(userId: string, ids: readonly string[]): 
   await forgetSent(userId, ids);
 }
 
-async function forgetSent(folder: string, ids: readonly string[]): Promise<void> {
+/** These recordings left the account (or may have, with a song deleted elsewhere): the next song that uses one sends it again. */
+export async function forgetSent(folder: string, ids: readonly string[]): Promise<void> {
   const sent = await getMeta<string[]>(clipKey(folder));
   if (!sent?.length) return;
   const gone = new Set(ids);

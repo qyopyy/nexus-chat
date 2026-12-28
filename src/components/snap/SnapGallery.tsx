@@ -341,7 +341,7 @@ export default function SnapGallery({ onClose, expiry, chatId, onAttachFile }: {
             <Trash2 className="size-5 shrink-0 text-white/60" />
             <span className="min-w-0 flex-1">
               <b className="block text-sm">Recently deleted</b>
-              <span className="text-xs text-white/50">Snaps stay here for 30 days before they are gone.</span>
+              <span className="block text-xs leading-snug text-white/50">Kept for 30 days, then gone for good.</span>
             </span>
             <span className="text-sm tabular-nums text-white/60">{bin.length}</span>
             <ChevronRight className="size-4 text-white/40" />
