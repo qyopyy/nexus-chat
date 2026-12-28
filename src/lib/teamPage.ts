@@ -31,7 +31,7 @@ function shell(title: string, desc: string, origin: string, code: string, body: 
 <meta property="og:url" content="${esc(url)}"/>
 <meta name="twitter:card" content="summary"/>
 <meta name="robots" content="noindex"/>
-<link rel="icon" href="/icon-192.png"/>
+<link rel="icon" href="/icon-1024.png"/>
 <style>
 *{box-sizing:border-box;margin:0}body{min-height:100dvh;display:grid;place-items:center;background:#0b0b0f;color:#f4f2ff;font:15px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif;padding:20px}
 .card{width:100%;max-width:400px;background:#14161c;border:1px solid rgba(255,255,255,.09);border-radius:24px;overflow:hidden;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5)}

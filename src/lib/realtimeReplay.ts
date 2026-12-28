@@ -1,6 +1,21 @@
 /**
  * PROTOTYPE — Supabase Realtime Replay for Nexus Chat. DO NOT SHIP AS-IS.
  *
+ * DECISION (2026-12-28, nightly review-week batch): PARKED. The
+ * user-facing goal — catching up on missed chat messages after a
+ * reconnect — is already served in production by the reconnect resync
+ * in realtime.ts (on SUBSCRIBED after a drop, the open conversation
+ * refetches from public.messages) plus windowed history pagination.
+ * Replay would only add backlog for ephemeral Broadcast signals
+ * (typing / live / five), whose value is low and which the client
+ * already sweeps. The two hard gates remain open and unmet: (1) the
+ * realtime.messages RLS coverage of the `persistence` extension has
+ * never been verified against the live database, and (2) no live
+ * round-trip has ever run. PR #433 stays unmerged; this module stays
+ * fenced and imported nowhere. Reopen only with Martin's decision plus
+ * a live two-client verification — see
+ * docs/realtime-replay-readiness.md ("Decision — 2026-12-28").
+ *
  * Purpose: prove that a user who joins or reconnects to a conversation can
  * catch up on up to 100 missed Broadcast messages, using Supabase Realtime
  * Replay on the existing PRIVATE per-conversation Broadcast channel

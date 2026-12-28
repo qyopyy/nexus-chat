@@ -59,3 +59,56 @@ export function ringDash(fraction: number, radius = 26): { circumference: number
   const f = Math.min(1, Math.max(0, fraction));
   return { circumference: c, offset: c * (1 - f) };
 }
+
+/* ── Reviewer / demo-account tour (nightly 2026-12-28) ────────────────
+ * The shared demo account (the one in the App Store review notes)
+ * shouldn't get the new-user tour — it should get a guided path to
+ * exactly what a reviewer needs to verify: chatting, reporting and
+ * blocking (Guideline 1.2), and in-app account deletion (5.1.1(v)).
+ * These steps can't be auto-detected from account signals (a reviewer
+ * "trying report" leaves no profile trace), so progress is tracked by
+ * visits on this device — honestly labelled as an exploration guide,
+ * not an achievement checklist.
+ */
+
+export type DemoStep = {
+  id: string;
+  title: string;
+  body: string;
+  cta: string;
+  target: FirstStep["target"] | "settings";
+};
+
+export const DEMO_STEPS: DemoStep[] = [
+  { id: "chat", title: "Try a conversation", body: "Open any channel or DM and send a message — editing, replies, reactions and voice notes all work.", cta: "Open chats", target: "chats" },
+  { id: "report", title: "Report & block", body: "Long-press any message → Report, and open any profile to Block. Reports go to a staff moderation queue (Guideline 1.2).", cta: "Try it in a chat", target: "chats" },
+  { id: "call", title: "Make a voice call", body: "Voice and video calls run over WebRTC with screen share, voice effects and a low-bandwidth mode.", cta: "Open chats", target: "chats" },
+  { id: "delete", title: "Account deletion", body: "Settings → My Account → Delete account permanently deletes an account and its data, in the app (Guideline 5.1.1(v)). Please don't complete it on this shared demo account.", cta: "View in Settings", target: "settings" },
+];
+
+export type DemoTourState = {
+  done: number;
+  total: number;
+  fraction: number;
+  complete: boolean;
+  current: DemoStep | null;
+  steps: { step: DemoStep; done: boolean }[];
+};
+
+/** Demo tour progress from the set of step ids visited on this device. */
+export function demoTourState(visited: readonly string[] | null | undefined): DemoTourState {
+  const seen = new Set(visited ?? []);
+  const steps = DEMO_STEPS.map((step) => ({ step, done: seen.has(step.id) }));
+  const done = steps.filter((s) => s.done).length;
+  const total = steps.length;
+  const current = steps.find((s) => !s.done)?.step ?? null;
+  return { done, total, fraction: total === 0 ? 1 : done / total, complete: done === total, current, steps };
+}
+
+export const DEMO_TOUR_KEY = "nexus.demoTour.visited.v1";
+
+export function parseVisited(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const ids = new Set(DEMO_STEPS.map((s) => s.id));
+  return raw.filter((x): x is string => typeof x === "string" && ids.has(x));
+}

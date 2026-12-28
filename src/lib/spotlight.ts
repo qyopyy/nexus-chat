@@ -65,3 +65,40 @@ export function spotlightVisible(release: SpotlightRelease, dismissedId: string 
 export function spotlightCredit(release: SpotlightRelease): string {
   return `${release.artists} · from “${release.album}”`;
 }
+
+/* ── Week-2 rotation (nightly 2026-12-28) ─────────────────────────────
+ * A 14-day spotlight with one frozen message goes stale by day 8.
+ * The copy now rotates: week 1 is the launch push, week 2 leans on
+ * the karaoke clip and asks for a share instead of a first listen.
+ * Art treatment follows the same split (the card tints its accent).
+ */
+
+export type SpotlightVariant = {
+  week: 1 | 2;
+  kicker: string;
+  line: string;
+  /** Accent the card tints with this week (hex). */
+  accent: string;
+  /** Show the "make a karaoke clip" prompt after playing (week 2). */
+  clipPrompt: boolean;
+};
+
+export function spotlightVariant(release: SpotlightRelease, now = Date.now()): SpotlightVariant {
+  const d = daysSinceRelease(release, now);
+  if (d >= 7) {
+    return {
+      week: 2,
+      kicker: "Spotlight · Week 2",
+      line: "Still spinning — clip your favourite 15 seconds with the karaoke share clip and send it on.",
+      accent: "#f472b6",
+      clipPrompt: true,
+    };
+  }
+  return {
+    week: 1,
+    kicker: "New release · Spotlight",
+    line: "Fresh on Nexus — send it to someone who needs to hear it.",
+    accent: "#4ade80",
+    clipPrompt: false,
+  };
+}

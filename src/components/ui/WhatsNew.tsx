@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { releaseHasMore, releaseHighlights, type ReleaseNote } from "@/lib/releaseNotes";
+import { LAUNCH_CARD_KEY, launchCardDismissed, launchCardFor } from "@/lib/launchCard";
 
 /**
  * One-time sheet for a release, plus a window event so Settings can open it again.
@@ -23,6 +24,26 @@ export default function WhatsNew({
 }) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // Launch card (1.110.0): Nexus-only, dismissed on its own key so
+  // closing the card never swallows the release notes themselves.
+  const card = launchCardFor(release);
+  const [cardGone, setCardGone] = useState<boolean>(() => {
+    try {
+      return launchCardDismissed(localStorage.getItem(LAUNCH_CARD_KEY), card);
+    } catch {
+      return false;
+    }
+  });
+  const dismissCard = () => {
+    if (card) {
+      try {
+        localStorage.setItem(LAUNCH_CARD_KEY, card.id);
+      } catch {
+        /* private mode */
+      }
+    }
+    setCardGone(true);
+  };
 
   useEffect(() => {
     try {
@@ -82,6 +103,18 @@ export default function WhatsNew({
             </li>
           ))}
         </ul>
+        {card && !cardGone && (
+          <div className="relative mt-4 rounded-2xl bg-accent/10 p-3.5 ring-1 ring-accent/30">
+            <button type="button" onClick={dismissCard} aria-label="Dismiss launch card" className="absolute top-2 right-2 rounded-md px-1.5 py-0.5 text-sm text-sub hover:bg-white/10">
+              ✕
+            </button>
+            <p className="pr-6 font-semibold">{card.title}</p>
+            <p className="mt-0.5 text-sm text-sub">{card.body}</p>
+            <a href={card.href} target="_blank" rel="noreferrer" className="mt-2.5 inline-block rounded-full bg-accent px-4 py-2 text-sm font-bold text-white">
+              {card.cta}
+            </a>
+          </div>
+        )}
         <div className="mt-5 space-y-2">
           {hasMore && !expanded && (
             <button

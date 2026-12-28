@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SPOTLIGHT_RELEASE, daysSinceRelease, spotlightCredit, spotlightVisible } from "./spotlight.ts";
+import { SPOTLIGHT_RELEASE, daysSinceRelease, spotlightCredit, spotlightVariant, spotlightVisible } from "./spotlight.ts";
 
 const dec25 = Date.parse("2026-12-25T12:00:00Z");
 
@@ -26,4 +26,15 @@ test("day math and credit line", () => {
   assert.equal(daysSinceRelease(SPOTLIGHT_RELEASE, dec25), 0);
   assert.equal(daysSinceRelease(SPOTLIGHT_RELEASE, dec25 + 3 * 86_400_000), 3);
   assert.equal(spotlightCredit(SPOTLIGHT_RELEASE), "kicsiden, Martin & mxteen · from “psychoman”");
+});
+
+test("week 2 rotation swaps the copy, accent and clip prompt", () => {
+  const w1 = spotlightVariant(SPOTLIGHT_RELEASE, dec25 + 2 * 86_400_000);
+  assert.equal(w1.week, 1);
+  assert.equal(w1.clipPrompt, false);
+  const w2 = spotlightVariant(SPOTLIGHT_RELEASE, dec25 + 9 * 86_400_000);
+  assert.equal(w2.week, 2);
+  assert.equal(w2.clipPrompt, true);
+  assert.notEqual(w2.accent, w1.accent);
+  assert.match(w2.line, /karaoke/);
 });

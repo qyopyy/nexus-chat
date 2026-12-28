@@ -28,6 +28,8 @@ import { activePingSim, qualityBandForRtt, simulatedRttMs } from "./pingSim";
 import { nextSilenceState, rememberLastGoodMic, silenceRecoveryDone, silenceRecoveryDue, type SilenceState } from "./inputDetect";
 import { loadJSON, saveJSON } from "./utils";
 import { allowBurst } from "./callFlood";
+import { ephemeralTurnSync, primeTurnCredentials } from "./turnCreds";
+import { coachStep, emptyCoachState, type CoachState } from "./callCoach";
 import { announceCallLink } from "./callVoice";
 import { readCallLink } from "./callLink";
 import { sfx, startRing, stopRing } from "./sounds";
@@ -182,6 +184,8 @@ type CallState = {
   screenMutes: Record<string, boolean>;
   /** per-participant connection quality from RTC stats (1.44.0) */
   peerStats: Record<string, PeerStat>;
+  /** call quality coach (1.110.0): a one-time-per-peer suggestion when a connection stays bad */
+  coachHint: { peerId: string; message: string } | null;
   /** the selected mic has produced ~no signal for a while while it should be live (1.44.0) */
   micSilent: boolean;
   /** live mic track settings (sample rate / channels) for the detected-input display */
@@ -273,6 +277,7 @@ export const useCall = create<CallState>(() => ({
   screenVolumes: {},
   screenMutes: {},
   peerStats: {},
+  coachHint: null,
   micSilent: false,
   micTrackInfo: null,
   settings: DEFAULT_SETTINGS,
@@ -380,6 +385,17 @@ function iceServers(): RTCIceServer[] {
     ...(relayOnly() ? [] : [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }]),
     ...turnIce,
   ];
+  // Ephemeral TURN credentials (1.110.0): when the server mints
+  // short-lived credentials (TURN_SECRET + coturn use_auth_secret),
+  // they supersede the static pair below. Priming is fire-and-forget —
+  // the first connection of a session may still use the static config,
+  // exactly as before; nothing here can make calls worse.
+  void primeTurnCredentials();
+  const ephemeral = ephemeralTurnSync();
+  if (ephemeral) {
+    servers.push({ urls: ephemeral.urls, username: ephemeral.username, credential: ephemeral.credential });
+    return servers;
+  }
   const turn = process.env.NEXT_PUBLIC_TURN_URL;
   if (turn) {
     servers.push({
@@ -595,6 +611,8 @@ function attachMicToPeers() {
 let micRequest = 0;
 /** silent-mic watchdog state (inputDetect.nextSilenceState) */
 let silenceState: SilenceState = { silentSince: null, warned: false, recovered: false };
+/** call quality coach streaks — per call, reset whenever a call starts or ends */
+let coachState: CoachState = emptyCoachState();
 /** Mic and camera requests started in the tap, before the first await, so iOS still treats them as a gesture. */
 let armedMic: Promise<void> | null = null;
 let armedCam: Promise<MediaStream> | null = null;
@@ -2122,6 +2140,7 @@ export async function leaveCall() {
     screenVolumes: {},
     screenMutes: {},
     peerStats: {},
+    coachHint: null,
     micSilent: false,
     micTrackInfo: null,
     watch: null,
@@ -2129,6 +2148,7 @@ export async function leaveCall() {
     layout: get().layout,
   });
   silenceState = { silentSince: null, warned: false, recovered: false };
+  coachState = emptyCoachState();
   watchRev = 0;
   watchBy = "";
   playRev = 0;
@@ -2467,6 +2487,15 @@ export function toggleScreenMute(id: string) {
   applyPeerVolume(id);
 }
 
+/** Call quality coach actions (1.110.0): apply = turn low-bandwidth mode on; dismiss = hide the hint (it won't re-fire for that peer this call). */
+export function applyCoachHint() {
+  set({ coachHint: null });
+  void updateSettings({ lowBandwidth: true });
+}
+export function dismissCoachHint() {
+  set({ coachHint: null });
+}
+
 export async function updateSettings(patch: Partial<VoiceSettings>) {
   const prev = get().settings;
   const settings = { ...prev, ...patch };
@@ -2752,6 +2781,8 @@ async function sampleCallQuality() {
   if (get().status === "idle" || !peers.size) {
     if (get().callQuality !== null || get().callPingMs !== null) set({ callQuality: null, callPingMs: null });
     if (Object.keys(get().peerStats).length) set({ peerStats: {} });
+    if (get().coachHint) set({ coachHint: null });
+    coachState = emptyCoachState();
     return;
   }
   let loss = 0;
@@ -2801,6 +2832,11 @@ async function sampleCallQuality() {
       return !o || o.rttMs !== s.rttMs || o.lossPct !== s.lossPct || o.jitterMs !== s.jitterMs;
     });
   if (statsChanged) set({ peerStats: nextPeerStats });
+  // Call quality coach (1.110.0): sustained bad stats for one peer →
+  // one suggestion per call (turn on low-bandwidth mode), never a nag loop.
+  const stepped = coachStep(coachState, nextPeerStats, { lowBandwidth: get().settings.lowBandwidth });
+  coachState = stepped.state;
+  if (stepped.advice && !get().coachHint) set({ coachHint: stepped.advice });
   // High-Ping Tester (1.45.0): keep my broadcast chip in sync even when
   // there are no peer samples to fold in (run started/expired mid-call).
   announcePingTest();

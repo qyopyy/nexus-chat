@@ -11,8 +11,27 @@
  */
 
 import { useEffect, useState } from "react";
-import { staffSurfacesHidden } from "./demoAccount.ts";
+import { isDemoEmail, staffSurfacesHidden } from "./demoAccount.ts";
 import { supabase } from "./supabase.ts";
+
+/** True while the signed-in account is the shared demo account (1.110.0: drives the reviewer tour on Home). */
+export function useIsDemoAccount(): boolean {
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (alive) setDemo(isDemoEmail(data.session?.user?.email));
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+      setDemo(isDemoEmail(s?.user?.email));
+    });
+    return () => {
+      alive = false;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+  return demo;
+}
 
 export function useStaffSurfacesHidden(): boolean {
   const [hidden, setHidden] = useState(false);

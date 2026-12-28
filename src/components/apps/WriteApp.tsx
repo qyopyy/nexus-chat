@@ -18,7 +18,7 @@ import {
   type WriteHistoryEntry,
   type WriteIssue,
 } from "@/lib/writeCheck";
-import { reviewWithAi, rewriteWithAi, type AiReviewIssue } from "@/lib/writeAi";
+import { reviewWithAi, rewriteWithAi, writeAiReady, type AiReviewIssue } from "@/lib/writeAi";
 import { templateText, WRITE_TEMPLATES } from "@/lib/writeTemplates";
 import { cn } from "@/lib/utils";
 import { usePrefs } from "@/lib/prefs";
@@ -206,6 +206,20 @@ export default function WriteApp({ onBack, mobile }: { onBack: () => void; mobil
 
   const diff = useMemo(() => (result ? diffWords(result.source, result.text) : null), [result]);
   const aiReady = text.trim().length > 0 && text.length <= 6000;
+  // Server AI probe (1.110.0): null = still asking, false = not set up
+  // on this server. AI modes disable up front with an explanation
+  // instead of failing one click at a time; on-device modes never gate.
+  const [serverAi, setServerAi] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    void writeAiReady().then((ready) => {
+      if (live) setServerAi(ready);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const aiDown = serverAi === false;
 
   return (
     <AppFrame title="Nexus Write" Icon={SpellCheck} iconClass="text-[#57f287]" mobile={mobile} onBack={onBack} wide>
@@ -382,20 +396,21 @@ export default function WriteApp({ onBack, mobile }: { onBack: () => void; mobil
             <button
               key={m.id}
               onClick={() => void runRewrite(m.id)}
-              disabled={!aiReady || !!busy}
-              title={m.blurb}
+              disabled={!aiReady || !!busy || (m.ai && aiDown)}
+              title={m.ai && aiDown ? "AI isn't set up on this server yet" : m.blurb}
               className="rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold hover:bg-white/15 disabled:opacity-40"
             >
               {busy === m.id ? "Working…" : m.label}{m.ai ? "" : " · on-device"}
             </button>
           ))}
-          <button onClick={() => void runReview()} disabled={!aiReady || !!busy} className="rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold hover:bg-white/15 disabled:opacity-40">
+          <button onClick={() => void runReview()} disabled={!aiReady || !!busy || aiDown} title={aiDown ? "AI isn't set up on this server yet" : undefined} className="rounded-full bg-white/10 px-3 py-1.5 text-sm font-semibold hover:bg-white/15 disabled:opacity-40">
             {busy === "review" ? "Reviewing…" : "AI deep review"}
           </button>
         </div>
-        <button onClick={() => void polishMessage()} disabled={!aiReady || !!busy} className="flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-sm font-semibold text-white disabled:opacity-40">
+        <button onClick={() => void polishMessage()} disabled={!aiReady || !!busy || aiDown} title={aiDown ? "AI isn't set up on this server yet" : undefined} className="flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-sm font-semibold text-white disabled:opacity-40">
           <Sparkles className="size-4" /> {busy === "polish" ? "Polishing…" : "Polish my message"}
         </button>
+        {aiDown && <p className="text-xs text-sub">AI tones and the deep review aren't set up on this server yet — that's a server key the founder adds, not something you broke. Everything on-device (grammar fix, checks, templates) works fully.</p>}
         {text.length > 6000 && <p className="text-xs text-amber-300">AI help works on texts up to 6,000 characters — the on-device checker has no limit.</p>}
         {aiNote && <p className="rounded-xl bg-black/20 px-3 py-2 text-sm text-sub">{aiNote}</p>}
         {result && diff && (

@@ -193,7 +193,7 @@ async function show(title: string, body: string) {
   try {
     const reg = await navigator.serviceWorker?.getRegistration?.();
     if (reg?.showNotification) {
-      await reg.showNotification(title, { body, tag: "snap-daily", icon: "/icon-192.png" });
+      await reg.showNotification(title, { body, tag: "snap-daily", icon: "/icon-1024.png" });
       return;
     }
   } catch {

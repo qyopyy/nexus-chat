@@ -15,6 +15,7 @@ import { roleRank } from "./theme";
 import { normalizeHandle, rankFriendMatches, type FriendCandidate, type FriendMatch } from "./friendFind";
 import { userIdFor } from "./usernames";
 import { isScreenCaptureName } from "./contentId";
+import { cacheEvictions } from "./messageCache";
 import { prefs } from "./prefs";
 import type { ChatListItem, Conversation, Friendship, Message, Profile, Reaction, Space, SpaceMember } from "./types";
 
@@ -23,7 +24,14 @@ const PAGE = 50;
 /** Last page of each chat, so opening it again paints before the network answers. */
 const messageCache = new Map<string, { messages: Message[]; hasMore: boolean }>();
 function rememberMessages(convId: string, messages: Message[], hasMore: boolean) {
+  // Refresh recency (delete + set moves the key to the newest end),
+  // then trim to the newest conversations (1.110.0) — the cache used
+  // to grow without bound across a long session. The conversation
+  // being remembered is never evicted; an evicted chat refetches its
+  // newest page on open, the same query a cold open makes.
+  messageCache.delete(convId);
   messageCache.set(convId, { messages: messages.filter((m) => !m.pending), hasMore });
+  for (const key of cacheEvictions([...messageCache.keys()], convId)) messageCache.delete(key);
 }
 const set = useApp.setState;
 const get = useApp.getState;
@@ -773,8 +781,22 @@ export async function sendMessage(convId: string, content: string, file?: File |
       const largeReadyImage = webImage && file.size > 20 * 1024 * 1024;
       const alreadySmall = webImage && file.size > 0 && file.size <= 900_000 && /jpeg|jpg|webp/i.test(`${file.type} ${file.name}`);
       if (/^image\//.test(file.type) || /\.(jpe?g|png|webp|heic|heif|avif|gif)$/i.test(file.name)) {
-        if (((hd && webImage) || largeReadyImage || alreadySmall) && !overLiveStorageCap(file.size)) {
-          /* small or original-quality photos upload as they are — recompressing them is slower than sending */
+        if (((hd && webImage) || alreadySmall) && !overLiveStorageCap(file.size)) {
+          /* small or original-quality photos upload as they are — recompressing them is slower than sending.
+             HD is an explicit user setting and always wins: originals stay originals. */
+        } else if (largeReadyImage && !overLiveStorageCap(file.size)) {
+          // 1.110.0: a >20 MB web image used to skip compression entirely
+          // ("slower than sending") — but at 2048px it becomes a few
+          // hundred KB, which is faster to send AND far cheaper to
+          // store under the org's quota pressure. Only-if-smaller, and
+          // a failed shrink falls through to the original bytes.
+          const { shrinkImageFile } = await import("./imageShrink");
+          const shrunkImg = await shrinkImageFile(file);
+          if (shrunkImg) {
+            upload = shrunkImg;
+            contentType = shrunkImg.type || "image/webp";
+            name = shrunkImg.name.replace(/[^\w.\-]+/g, "_");
+          }
         } else if (!/^image\/gif$/i.test(file.type) && !/\.gif$/i.test(file.name)) {
           const { compressImage } = await import("./compressMedia");
           // HD: HEIC/other formats still become JPEG (so everyone can see them) but at near-full resolution

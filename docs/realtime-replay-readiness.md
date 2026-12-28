@@ -145,3 +145,36 @@ broadcast handler with `meta.replayed === true` (and a `meta.id`).
   covers bans for the persistence extension too).
 - Regression: full existing suite plus the prototype tests; production build;
   on-device check that the un-flipped prototype changes nothing.
+
+---
+
+## Decision — 2026-12-28 (nightly "Review-week hardening" batch)
+
+**Parked.** The prototype stays fenced on main (`REPLAY_PROTOTYPE_ENABLED =
+false`, imported nowhere) and PR #433 stays unmerged. Rationale, verified
+against the current codebase on 2026-12-28:
+
+- **The user-facing goal is already covered without Replay.** Missed *chat
+  messages* are database rows, and production already resyncs them: when the
+  main realtime channel resubscribes after a reconnect, `src/lib/realtime.ts`
+  refetches the open conversation (`loadMessages`, "Reconnect resync",
+  1.31.0), and older history pages in on demand. That is option (a) in
+  "Channel choice" above, and it works today.
+- **What Replay would add is the low-value half.** The prototyped path covers
+  only the Broadcast *signals* (typing / live / five) — ephemeral events the
+  client already sweeps within seconds. No user-visible gap was identified
+  that replaying them would close.
+- **The hard gates are still open.** The `realtime.messages` RLS coverage of
+  the `persistence` extension has never been verified against the live
+  database, and no live two-client round-trip has ever run. Both need a live
+  Supabase session and, if the policies fall short, a migration — which needs
+  Martin's separate explicit approval either way.
+- **The version floor is now guarded by a test.** `realtimeReplay.test.mts`
+  asserts the installed supabase-js stays at or above 2.119.0 (the `persist`
+  floor), so a future downgrade fails CI instead of silently breaking a
+  future rollout.
+
+**Reopen when:** Martin decides the signal backlog (or a persisted-Broadcast
+message path) is worth it, AND a live verification session can run the
+two-client round-trip + RLS checks listed under "Testing still to do". Until
+then, no code changes here — the fence is the feature.
