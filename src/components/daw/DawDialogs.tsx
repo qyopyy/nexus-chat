@@ -239,7 +239,7 @@ export function SongDialog({ studio, onClose }: { studio: Studio; onClose: () =>
             </button>
           </div>
           <small className="dw-dim">
-            {MIN_BPM}–{MAX_BPM} bpm. Notes and loops follow the tempo; recordings keep their real speed.
+            {MIN_BPM}–{MAX_BPM} bpm. Notes and loops follow the tempo. A recording keeps its own speed until you stretch it, in its editor.
           </small>
         </div>
         <div className="dw-form-row">

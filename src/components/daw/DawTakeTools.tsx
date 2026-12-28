@@ -10,6 +10,7 @@ import { type AudioRegion, type DawProject, type DawTrack, SCALES, clampBpm, fit
 import { type BeatInfo, readBeat } from "@/lib/dawBeat";
 import { cleanTake } from "@/lib/dawClean";
 import { chordScale } from "@/lib/dawPro";
+import { fitRatio, stretch } from "@/lib/dawStretch";
 import { type HarmonyVoice, harmonize } from "@/lib/dawTune";
 import type { Studio } from "./dawUi";
 
@@ -107,6 +108,26 @@ export function BeatTool({ studio, region, buffer }: { studio: Studio; region: A
   const half = even(bpm ? bpm / 2 : null);
   const twice = even(bpm ? bpm * 2 : null);
   const { project } = studio;
+  // The other way round: the recording is played to the song's tempo, at its own pitch.
+  const fit = bpm ? fitRatio(bpm, project.bpm) : null;
+  const canStretch = !!fit && Math.abs(fit.ratio - 1) > 0.002 && !!buffer;
+  const [stretching, setStretching] = useState<number | null>(null);
+  const toSong = async () => {
+    if (!fit || !buffer || stretching !== null) return;
+    const signal = stop.current;
+    setStretching(0);
+    try {
+      const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, c) => buffer.getChannelData(c));
+      const out = await stretch(channels, buffer.sampleRate, fit.ratio, { signal, onProgress: (f) => !signal.aborted && setStretching(f) });
+      if (!out || signal.aborted) return;
+      studio.swapSound(region.clipId, out, buffer.sampleRate, fit.ratio);
+      studio.notify(`It runs at ${project.bpm} bpm with the song now, at its own pitch. Undo puts it back.`);
+    } catch {
+      studio.notify("That didn’t work with this recording. Try a shorter one.", "error");
+    } finally {
+      if (!signal.aborted) setStretching(null);
+    }
+  };
   const fits = (!bpm || project.bpm === clampBpm(bpm)) && (!key || (project.root === key.root && project.scale === key.scale));
   return (
     <section className="dw-take-tool" data-beat-tool>
@@ -122,8 +143,13 @@ export function BeatTool({ studio, region, buffer }: { studio: Studio; region: A
             </p>
             <div className="dw-take-actions">
               {!fits ? (
-                <button type="button" className="dw-btn dw-btn-sm dw-btn-primary" onClick={() => set(1)} data-beat-use>
+                <button type="button" className="dw-btn dw-btn-sm dw-btn-primary" onClick={() => set(1)} disabled={stretching !== null} data-beat-use>
                   Set the song to it
+                </button>
+              ) : null}
+              {canStretch ? (
+                <button type="button" className="dw-btn dw-btn-sm" onClick={() => void toSong()} disabled={stretching !== null} title="Faster or slower, at the same pitch" data-beat-stretch>
+                  {stretching !== null ? `Stretching… ${Math.round(stretching * 100)}%` : `Stretch it to ${project.bpm} bpm`}
                 </button>
               ) : null}
               {half ? (
@@ -144,7 +170,7 @@ export function BeatTool({ studio, region, buffer }: { studio: Studio; region: A
         )
       ) : (
         <>
-          <p className="dw-dim">For a beat you brought in: hear its tempo and key, and set the song to them. The grid, the metronome, AutoPitch and the loops then fit it.</p>
+          <p className="dw-dim">For a beat you brought in: hear its tempo and key, and set the song to them, so the grid, the click, AutoPitch and the loops fit it. Or stretch it to the song.</p>
           <button type="button" className="dw-btn dw-btn-sm" onClick={() => void listen()} disabled={!buffer || busy} data-beat-listen>
             {busy ? "Listening…" : "Listen for them"}
           </button>

@@ -970,11 +970,17 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
   );
 
   const swapSound = useCallback(
-    (clipId: string, channels: Float32Array[], sampleRate: number) => {
+    (clipId: string, channels: Float32Array[], sampleRate: number, scale = 1) => {
       const id = uid("clp");
+      const srcDur = channels[0].length / sampleRate;
+      const moved = (r: AudioRegion): AudioRegion => {
+        if (scale === 1) return { ...r, clipId: id };
+        const offset = Math.min(r.offset * scale, Math.max(0, srcDur - 0.05));
+        return { ...r, clipId: id, srcDur, offset, dur: Math.min(r.dur * scale, srcDur - offset), ...(r.takes ? { takes: { ...r.takes, at: r.takes.at.map((t) => t * scale) } } : {}) };
+      };
       engine.setClip(id, engine.makeBuffer(channels, sampleRate));
       void clips.put(id, new Blob([encodeWav(channels, sampleRate, 24) as BlobPart], { type: "audio/wav" })).catch(() => notify("That sound couldn't be stored on the device.", "error"));
-      update((p) => ({ ...p, tracks: p.tracks.map((t) => (t.regions.some((r) => r.type === "audio" && r.clipId === clipId) ? { ...t, regions: t.regions.map((r) => (r.type === "audio" && r.clipId === clipId ? { ...r, clipId: id } : r)) } : t)) }));
+      update((p) => fitLength({ ...p, tracks: p.tracks.map((t) => (t.regions.some((r) => r.type === "audio" && r.clipId === clipId) ? { ...t, regions: t.regions.map((r) => (r.type === "audio" && r.clipId === clipId ? moved(r) : r)) } : t)) }));
       setBuffersVersion((v) => v + 1);
     },
     [clips, engine, notify, update],
