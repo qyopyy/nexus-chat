@@ -192,7 +192,7 @@ export function PrivacySheet({
           <h3>
             <Mic size={17} /> Microphone
           </h3>
-          <p>It is on only while you record. What it hears becomes a take in your song and goes nowhere else. You can take the permission back in your device’s settings.</p>
+          <p>It is on while you record and while Hear myself is on, and at no other time. What you record becomes a take in your song. While you only hear yourself, nothing is kept. None of it goes anywhere else. You can take the permission back in your device’s settings.</p>
         </section>
 
         <section>

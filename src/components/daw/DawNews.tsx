@@ -3,11 +3,11 @@
 // 999 Studio (1.111.0) — the "New" card on the projects screen and the list behind it (lib/dawNews.ts).
 
 import { useState } from "react";
-import { AudioLines, ChevronRight, Clapperboard, CloudUpload, Gauge, Layers, LockKeyhole, MicVocal, ScrollText, ShieldPlus, Sparkles, X } from "lucide-react";
-import { NEWS, type NewsItem, newsSeen, newsWaiting } from "@/lib/dawNews";
+import { AudioLines, ChevronRight, Clapperboard, CloudUpload, Gauge, Headphones, Layers, LockKeyhole, Mic, MicVocal, ScrollText, ShieldPlus, Sparkles, X } from "lucide-react";
+import { NEWS, NEWS_LINE, type NewsItem, newsSeen, newsWaiting } from "@/lib/dawNews";
 import { Sheet } from "./DawDialogs";
 
-const ICONS: Record<NewsItem["icon"], typeof Layers> = { words: ScrollText, takes: Layers, clean: MicVocal, beat: AudioLines, video: Clapperboard, loud: Gauge, lock: LockKeyhole, drive: CloudUpload, shield: ShieldPlus };
+const ICONS: Record<NewsItem["icon"], typeof Layers> = { hear: Headphones, tune: AudioLines, level: Mic, words: ScrollText, takes: Layers, clean: MicVocal, beat: AudioLines, video: Clapperboard, loud: Gauge, lock: LockKeyhole, drive: CloudUpload, shield: ShieldPlus };
 const shelf = () => (typeof localStorage === "undefined" ? null : localStorage);
 
 export function NewsCard({ hasSongs, guest }: { hasSongs: boolean; guest: boolean }) {
@@ -25,7 +25,7 @@ export function NewsCard({ hasSongs, guest }: { hasSongs: boolean; guest: boolea
           <Sparkles size={18} />
           <span>
             <b>New in 999 Studio</b>
-            <small>A prompter, takes round the loop, song videos, locks and more</small>
+            <small>{NEWS_LINE}</small>
           </span>
           <ChevronRight size={17} />
         </button>

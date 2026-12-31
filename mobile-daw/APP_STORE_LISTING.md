@@ -87,7 +87,7 @@ beat maker,daw,recording,vocals,pitch,music studio,mixer,piano roll,drum pads,80
 
 **What to Test**
 
-Make a song from a style sketch, record a vocal and tune it with AutoPitch, add an effect, and export it. Save the song as a project file and open that file again. Turn the phone on its side and check that nothing is cut off. Invite a second tester with a six-digit code and edit the same song together.
+Put headphones on and switch on Hear myself: sing with the beat stopped and playing, and change presets while you do. Make a song from a style sketch, record a vocal and tune it with AutoPitch, add an effect, and export it. Save the song as a project file and open that file again. Turn the phone on its side and check that nothing is cut off. Invite a second tester with a six-digit code and edit the same song together.
 
 **Feedback email**: yours to choose.
 
@@ -100,7 +100,7 @@ These are declarations by the account holder, so they are not filled in for you.
   - Used to track you: nothing.
   - Collected and linked to the person, for app functionality, and only with an account: email address, name (the display name others see), user ID, audio data (recordings of songs kept in the account, in Nexus Drive or worked on together), other user content (songs, lyrics, presets, reports).
   - Collected and not linked: product interaction (page views, counted by Vercel's analytics without cookies), for analytics.
-  - Without an account, songs and recordings stay on the device. The microphone is used only while recording.
+  - Without an account, songs and recordings stay on the device. The microphone is used only while recording and while Hear myself is on; what is heard in Hear myself isn't kept.
 - **Content rights, price and availability.**
 - **App Review sign-in.** The studio opens without an account since 1.111.0 ("Continue without an account"), so App Review can use most of it at once. For syncing, working together and Nexus Drive, a demo account that you create and enter under App Review Information still helps.
 - **Encryption.** See "Encryption" in `APP_STORE_NOTE.txt`.

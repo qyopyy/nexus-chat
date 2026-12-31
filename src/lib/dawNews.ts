@@ -2,7 +2,7 @@
 // app of its own on the iPhone, so Nexus's release notes don't reach everybody who uses it.
 
 export interface NewsItem {
-  icon: "lock" | "words" | "takes" | "clean" | "beat" | "video" | "loud" | "drive" | "shield";
+  icon: "hear" | "tune" | "takes" | "level" | "lock" | "words" | "clean" | "beat" | "video" | "loud" | "drive" | "shield";
   title: string;
   text: string;
   /** the way there */
@@ -10,17 +10,14 @@ export interface NewsItem {
 }
 
 /** Changes with each release that has something to say here. */
-export const NEWS_ID = "1.111";
+export const NEWS_ID = "1.112";
+/** What the card says before it is opened. */
+export const NEWS_LINE = "Hear yourself live, with AutoPitch, beat or no beat";
 export const NEWS: NewsItem[] = [
-  { icon: "words", title: "Prompter", text: "Your lyrics in large type while you record. Tap each line once, and they follow the song.", where: "Lyrics, Prompter" },
-  { icon: "takes", title: "Takes round the loop", text: "Record with the loop on: every round is a take, and you pick the best one.", where: "Turn the loop on, then record" },
-  { icon: "clean", title: "Less noise, more voices", text: "Take the background noise out of a take, and make doubles and harmonies from it.", where: "Tap a recording, Editor" },
-  { icon: "beat", title: "Beats that fit", text: "A beat you bring in sets the song to its tempo and key, or is stretched to your song.", where: "Import audio, or tap a recording, Editor" },
-  { icon: "video", title: "A video for your song", text: "With your cover and your lyrics, for TikTok, Reels, Shorts and YouTube.", where: "Export, Song video" },
-  { icon: "loud", title: "Loudness, FLAC and 48 kHz", text: "See how loud a mix is, and export it at the level streaming services play.", where: "Export" },
-  { icon: "lock", title: "Locks", text: "Face ID, a PIN or a password for the app, or for a single song. A locked song is encrypted.", where: "Menu, Lock this song, or Privacy and security" },
-  { icon: "drive", title: "Nexus Drive", text: "Save songs and exports there and open them from there.", where: "Menu, Save to Nexus Drive" },
-  { icon: "shield", title: "Shield 360", text: "Register a finished song to you, with a dated seal.", where: "Menu, Protect in Shield 360" },
+  { icon: "hear", title: "Hear myself", text: "Your voice through the effects, live, with the beat or without it. Headphones on first.", where: "The headphones beside the metronome" },
+  { icon: "tune", title: "AutoPitch as you sing", text: "It works on your live voice now, so a preset sounds the way your take will.", where: "Hear myself on, then Effects, Preset" },
+  { icon: "takes", title: "Presets while a take plays", text: "Pick another preset and the take goes over to it where it is, without starting again.", where: "Effects, Preset" },
+  { icon: "level", title: "Microphone level", text: "Too quiet? The studio says so and raises it. With several microphones, pick the one to use.", where: "A voice track, Instrument" },
 ];
 
 const KEY = "daw999.news";

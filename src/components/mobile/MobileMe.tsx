@@ -350,7 +350,7 @@ export default function MobileMe() {
         <button
           onClick={async () => {
             await leaveCall();
-            await supabase.auth.signOut();
+            await supabase.auth.signOut({ scope: "local" });
           }}
           className="flex w-full items-center justify-center gap-2 py-3.5 text-[16px] font-semibold text-[#ff6b6b] active:bg-white/[.06]"
         >

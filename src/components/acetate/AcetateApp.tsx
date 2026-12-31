@@ -428,7 +428,7 @@ export default function AcetateApp() {
             </Link>
           )}
           <Link href="/defend" className="text-xs text-[#7ee0c6]">Defender</Link>
-          <button type="button" onClick={() => void supabase.auth.signOut()} className="text-xs text-[#a3988c]">
+          <button type="button" onClick={() => void supabase.auth.signOut({ scope: "local" })} className="text-xs text-[#a3988c]">
             Sign out
           </button>
         </div>

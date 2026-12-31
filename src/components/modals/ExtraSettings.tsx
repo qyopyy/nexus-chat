@@ -243,8 +243,9 @@ export function DeleteAccountBlock() {
                     const { data } = await supabase.auth.getUser();
                     const email = data.user?.email;
                     if (!email) throw new Error("Couldn't verify your account — sign in again and retry.");
-                    const { error } = await supabase.auth.signInWithPassword({ email, password });
-                    if (error) throw new Error("That password didn't match — account not deleted.");
+                    const { checkPassword } = await import("@/lib/passwordCheck");
+                    const answer = await checkPassword(email, password);
+                    if (!answer.ok) throw new Error(answer.wrong ? "That password didn't match. Your account was not deleted." : `${answer.message}. Your account was not deleted.`);
                   }
                   await deleteMyAccount(typed.trim());
                 } catch (e) {

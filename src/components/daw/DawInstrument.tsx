@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FileAudio, Keyboard as KeyboardIcon, Plug, ScrollText, Square } from "lucide-react";
 import { type DawTrack, DRUMS, NOTE_NAMES, PAD_LAYOUT, SCALES, clamp, isInScale, noteName, pitchForDrum } from "@/lib/daw";
 import { DRUM_KITS, PATCH_CATEGORIES, SYNTH_PATCHES, getKit, getPatch } from "@/lib/dawSounds";
+import { HearBar, MicOptions } from "./DawHear";
 import { Knob, Stepper, Switch } from "./Knob";
 import { type Studio, meterFill, useFrame } from "./dawUi";
 
@@ -330,6 +331,7 @@ export function AudioPanel({ studio, track, recError }: { studio: Studio; track:
           </div>
         </div>
       </div>
+      <HearBar studio={studio} track={track} big />
       {project.lyrics.trim() && !armed ? (
         <button type="button" className="dw-btn dw-btn-sm dw-rec-lyrics" onClick={() => studio.openDialog("prompter")} data-rec-prompter>
           <ScrollText size={15} /> Read the lyrics while you record
@@ -337,20 +339,6 @@ export function AudioPanel({ studio, track, recError }: { studio: Studio; track:
       ) : null}
       {recError ? <p className="dw-error">{recError}</p> : null}
       <div className="dw-rec-opts">
-        <label className="dw-check">
-          <Switch
-            on={track.monitor}
-            onChange={(on) => {
-              studio.updateTrack(track.id, (t) => ({ ...t, monitor: on }));
-              if (engine.inputOpen) engine.setMonitor(on ? track.id : null);
-            }}
-            label="Monitor through effects"
-          />
-          <span>
-            Hear yourself through the effects
-            <small>Headphones only. On speakers it feeds back.</small>
-          </span>
-        </label>
         <label className="dw-check">
           <Switch on={project.countIn} onChange={(on) => studio.update((p) => ({ ...p, countIn: on }))} label="Count-in" />
           <span>
@@ -379,6 +367,7 @@ export function AudioPanel({ studio, track, recError }: { studio: Studio; track:
             <small>If takes land late against the beat, raise this. It is remembered for this device.</small>
           </span>
         </div>
+        <MicOptions studio={studio} />
       </div>
       <div className="dw-rec-import">
         <button type="button" className="dw-btn" onClick={() => fileRef.current?.click()}>

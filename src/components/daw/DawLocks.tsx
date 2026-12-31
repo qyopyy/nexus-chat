@@ -5,7 +5,7 @@
 // (SongLockSheet) and the way into a locked song (UnlockSheet). What they do
 // is in dawAppLock.ts, dawSongLock.ts and dawFace.ts.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useEffect, useRef, useState } from "react";
 import { Delete, Eye, EyeOff, LockKeyhole, LockKeyholeOpen, ScanFace } from "lucide-react";
 import type { DawProject } from "@/lib/daw";
 import { type AppLock, LOCK_AFTER, loadTries, makeAppLock, opensApp, readAppLock, relocks, saveAppLock, writeTries } from "@/lib/dawAppLock";
@@ -233,6 +233,9 @@ function NewSecret({ busy, error, onDone, forSong }: { busy: string | null; erro
 
 const APP_FACE = "app";
 
+/** The app lock is down in front of the studio, which goes on living behind it. Nothing may listen or make a sound meanwhile. */
+export const AppCovered = createContext(false);
+
 /**
  * Keeps the studio shut until the PIN, password or face is given: when it opens, and when it was away longer than chosen.
  * Until the first time it is opened nothing of the studio is on the page at all.
@@ -279,7 +282,7 @@ export function AppLockGate({ children, onForgot }: { children: React.ReactNode;
     <>
       {opened ? (
         <div className="dw-lock-behind" inert={covered} data-covered={covered || undefined}>
-          {children}
+          <AppCovered.Provider value={covered}>{children}</AppCovered.Provider>
         </div>
       ) : null}
       {covered && lock ? (

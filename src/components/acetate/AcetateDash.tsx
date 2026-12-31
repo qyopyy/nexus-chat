@@ -783,7 +783,7 @@ function AccountSheet(props: {
           <Link href="/contact" className="block rounded-2xl px-3 py-3" style={{ background: "var(--ac-card)" }}>Contact support</Link>
           {props.admin && <Link href="/admin" className="block rounded-2xl px-3 py-3" style={{ background: "var(--ac-card)" }}>Admin desk</Link>}
           {props.admin && <Link href="/acetate/admin" className="block rounded-2xl px-3 py-3" style={{ background: "var(--ac-card)" }}>Acetate premium grants</Link>}
-          <button type="button" className="block w-full rounded-2xl px-3 py-3 text-left" style={{ background: "var(--ac-card)" }} onClick={() => void supabase.auth.signOut()}>Sign out</button>
+          <button type="button" className="block w-full rounded-2xl px-3 py-3 text-left" style={{ background: "var(--ac-card)" }} onClick={() => void supabase.auth.signOut({ scope: "local" })}>Sign out</button>
         </div>
       </div>
     </div>

@@ -1839,3 +1839,58 @@ button.dw-add:disabled { opacity: 0.45; }
 .dw-card-meta svg { vertical-align: -2px; }
 @media (max-height: 620px) and (orientation: landscape) { .dw-lock-pad { height: 44px; } .dw-lock-box { gap: 8px; } .dw-lock-box .dw-logo { display: none; } }
 @media (prefers-reduced-motion: reduce) { .dw-lock-dots.is-bad { animation: none; } .dw-lock-pad, .dw-lock-dots i { transition: none; } }
+
+/* ---------------------------------------------------------------------------
+   Hear myself (1.112.0): DawHear.tsx. The gauge round the headphones fills with the level of the
+   microphone (--lv, 0 to 1, set every frame), so it is plain that the studio hears you, and how loud. */
+.dw-hear { flex: none; display: flex; flex-direction: column; background: var(--rail); border: 1px solid var(--line); border-radius: 12px; transition: border-color 220ms ease, background-color 220ms ease, box-shadow 220ms ease; }
+.dw-hear.is-on { background: color-mix(in srgb, var(--accent) 16%, var(--rail)); border-color: var(--accent); box-shadow: 0 6px 26px -16px rgba(var(--glow), 0.9); }
+.dw-hear-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 6px 12px 6px 7px; text-align: left; border-radius: 12px; }
+.dw-hear-ring { --lv: 0; position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--groove); color: var(--ash); transition: background-color 220ms ease, color 220ms ease; }
+.dw-hear-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 225deg, var(--accent-text) calc(var(--lv) * 270deg), var(--line) 0 270deg, transparent 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); }
+.dw-hear.is-on .dw-hear-ring { background: var(--accent); color: #fff; }
+.dw-hear.is-on .dw-hear-ring::before { background: conic-gradient(from 225deg, #fff calc(var(--lv) * 270deg), color-mix(in srgb, var(--accent) 60%, var(--ink)) 0 270deg, transparent 0); }
+.dw-hear-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.dw-hear-copy strong { font-size: 13px; font-weight: 700; color: var(--bone); }
+.dw-hear-copy small { font-size: 12px; color: var(--ash); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dw-hear-note { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 52px; height: 26px; padding: 0 9px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 60%, transparent); color: var(--accent-text); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dw-hear-note > span { min-width: 2ch; text-align: center; color: var(--bone); }
+.dw-hear-hint { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--ash); }
+.dw-hear-hint .dw-btn { flex: none; }
+.dw-hear.is-big .dw-hear-btn { gap: 14px; padding: 12px 14px 12px 12px; }
+.dw-hear.is-big .dw-hear-ring { width: 46px; height: 46px; }
+.dw-hear.is-big .dw-hear-copy strong { font-size: 15px; }
+.dw-hear.is-big .dw-hear-copy small { font-size: 13px; white-space: normal; }
+/* above a list of presets it stays in sight while the list goes by underneath */
+.dw-sheet .dw-hear { position: sticky; top: 0; z-index: 2; box-shadow: 0 10px 18px -12px var(--space-2); }
+.dw-hear-ibtn { --lv: 0; }
+.dw-hear-ibtn.is-on { background: var(--accent); color: #fff; box-shadow: 0 0 0 calc(var(--lv) * 4px) rgba(var(--glow), 0.45); }
+.dw-hear-ibtn.is-on:hover:not(:disabled) { background: var(--accent-hi); color: #fff; }
+.dw-hear-ibtn.is-opening { color: var(--accent-text); animation: dw-hear-wait 0.9s ease-in-out infinite alternate; }
+@keyframes dw-hear-wait { from { opacity: 0.45; } to { opacity: 1; } }
+.dw-pc.is-live { box-shadow: 0 0 0 2px var(--bone), 0 0 20px -2px var(--c); transform: translateY(-2px); }
+.dw-hear-ask { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 8px 4px; text-align: center; }
+.dw-hear-ask-icon { display: grid; place-items: center; width: 76px; height: 76px; margin-bottom: 4px; border-radius: 50%; color: #fff; background: linear-gradient(180deg, var(--accent-hi), var(--accent-lo)); box-shadow: 0 0 0 8px rgba(var(--glow), 0.14), 0 14px 40px -12px rgba(var(--glow), 0.9); }
+.dw-hear-ask-title { font-size: 17px; font-weight: 700; }
+.dw-hear-ask .dw-dim { max-width: 42ch; }
+.dw-mic-pick { max-width: 340px; }
+/* three toggles beside the readout: on a phone it leaves out the seconds, on the narrowest also its line and a little air */
+@media (max-width: 479px) {
+  .dw-sub .dw-readout-time, .dw-sub .dw-readout-sig { display: none; }
+}
+@media (max-width: 374px) {
+  .dw-sub { gap: 6px; }
+  .dw-sub .dw-readout { gap: 6px; padding-inline: 9px; }
+  .dw-sub .dw-readout-pos { min-width: 50px; font-size: 15px; }
+  .dw-sub .dw-readout-sep { display: none; }
+  .dw-sub .dw-readout-val { font-size: 12px; }
+  .dw-sub-toggles { gap: 2px; }
+  .dw-sub-toggles .dw-ibtn { width: 34px; }
+}
+@media (min-width: 900px) and (min-height: 521px) {
+  .dw-chain > .dw-hear, .dw-ap > .dw-hear { width: min(560px, 100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dw-hear-ibtn.is-opening { animation: none; }
+  .dw-pc.is-live { transform: none; }
+}

@@ -205,7 +205,7 @@ function MeRow() {
             <button
               onClick={async () => {
                 await leaveCall();
-                await supabase.auth.signOut();
+                await supabase.auth.signOut({ scope: "local" });
               }}
               className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-dnd hover:bg-dnd hover:text-white"
             >

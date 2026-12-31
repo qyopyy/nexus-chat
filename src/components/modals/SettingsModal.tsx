@@ -190,7 +190,7 @@ function MobileSettingsHome({ isStaff, isAdmin, onPick }: { isStaff: boolean; is
           onClick={async () => {
             closeModal();
             await leaveCall();
-            await supabase.auth.signOut();
+            await supabase.auth.signOut({ scope: "local" });
           }}
           className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-side font-semibold text-[#ff6b6b] active:bg-white/[.06]"
         >
@@ -289,7 +289,7 @@ export default function SettingsModal({ initial }: { initial: string | null }) {
             onClick={async () => {
               closeModal();
               await leaveCall();
-              await supabase.auth.signOut();
+              await supabase.auth.signOut({ scope: "local" });
             }}
             className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-dnd hover:bg-hover"
           >

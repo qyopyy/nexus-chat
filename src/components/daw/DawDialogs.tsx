@@ -866,6 +866,7 @@ const SHORTCUTS: [string, string][] = [
   ["R", "Record on the selected track"],
   ["L", "Loop on / off"],
   ["K", "Metronome on / off"],
+  ["H", "Hear myself on / off"],
   ["← →", "Move the playhead by one grid step"],
   ["S", "Split the selected region at the playhead"],
   ["Ctrl/⌘ D", "Duplicate the selection"],

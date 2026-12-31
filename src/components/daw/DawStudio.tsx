@@ -44,6 +44,7 @@ import {
 } from "@/lib/daw";
 import { type CollabHost, type CollabState, type Peer, CollabSession, merge3, sameSong, undoMerge } from "@/lib/dawCollab";
 import { type DawEngine, tuneParamsFor } from "@/lib/dawEngine";
+import { micProblem } from "@/lib/dawHear";
 import { tuneCacheKey } from "@/lib/dawTune";
 import { getLoop, loopFitsTrack, loopRegion, loopTrack } from "@/lib/dawLoops";
 import { fxFromPreset, starterFxPreset } from "@/lib/dawSounds";
@@ -58,6 +59,7 @@ import { AudioPanel, KeysPanel, PadsPanel } from "./DawInstrument";
 import { AudioEditor, PianoRoll, StepSequencer } from "./DawEditors";
 import { AutoPitchPanel } from "./DawAutoPitch";
 import { useDawLook, useStudioOpen } from "./DawGalaxy";
+import { HearSheet, HearToggle, useHear } from "./DawHear";
 import { DriveSongSheet } from "./DawDriveSheets";
 import { LookSheet } from "./DawLook";
 import { PrivacySheet } from "./DawPrivacy";
@@ -398,6 +400,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
 
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
+  const finishRef = useRef<() => void>(() => undefined);
   const saidHello = useRef(false);
   useEffect(() => {
     if (!hello || saidHello.current) return;
@@ -405,12 +408,24 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     notifyRef.current(hello);
   }, [hello]);
 
+  // -- hear myself ---------------------------------------------------------
+
+  const hear = useHear({ engine, project, selTrack, recordingOn: takeInfo?.kind === "audio" ? takeInfo.trackId : null, settings, setSettings, notify, ask: () => setDialog("hear") });
+  const hearRef = useRef(hear);
+  hearRef.current = hear;
+
   // -- engine wiring -------------------------------------------------------
 
   useEffect(() => {
     engine.setProject(projectRef.current);
     engine.setPosition(0);
     engine.onAutoStop = () => setPlaying(false);
+    engine.onInputLost = () => {
+      hearRef.current.lost();
+      const recorded = takeRef.current?.kind === "audio";
+      if (recorded) finishRef.current(); // what was sung so far is kept
+      notifyRef.current(recorded ? "The microphone was disconnected. Your take is kept up to there." : "The microphone was disconnected, so Hear myself is off.", "error");
+    };
     mounted.current = true;
     const onHide = () => {
       if (document.visibilityState === "hidden") {
@@ -427,6 +442,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", flushSave);
       engine.onAutoStop = null;
+      engine.onInputLost = null;
       engine.stop();
       engine.allNotesOff();
       engine.stopPreview();
@@ -610,7 +626,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       // The loop or the tempo was changed on the way round: then the rounds aren't equal, and it is one long take.
       const round = take.round && take.round.key === roundKey(projectRef.current) ? take.round.sec : null;
       const rec = engine.endCapture(round ? (heard) => goesIn(heard, round).seconds : undefined);
-      engine.closeInput();
+      engine.releaseInput();
       stopTransport();
       if (!rec) {
         notify("Nothing was recorded. Check the microphone and try again.", "error");
@@ -693,6 +709,8 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     if (newId) select(take.trackId, [newId]);
   }, [engine, notify, select, stopTransport, update]);
 
+  finishRef.current = finishRecording;
+
   const toggleRecord = useCallback(async () => {
     if (takeRef.current) {
       finishRecording();
@@ -710,16 +728,9 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     const punch = engine.positionSteps();
     if (track.kind === "audio") {
       try {
-        await engine.openInput(track.monitor ? track.id : null);
+        await engine.openInput();
       } catch (err) {
-        const name = (err as { name?: string } | null)?.name ?? "";
-        setRecError(
-          name === "NotAllowedError" || name === "SecurityError"
-            ? "Microphone access is blocked. Allow the microphone for Nexus in your browser or iPhone settings, then press record again."
-            : name === "NotFoundError"
-              ? "No microphone was found. Plug one in (or connect headphones with a mic) and press record again."
-              : "The microphone couldn't be opened. Close other apps using it and try again.",
-        );
+        setRecError(micProblem(err, "press record again"));
         openTab("instrument");
         return;
       }
@@ -1198,6 +1209,9 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
         case "k":
           L.update((prev) => ({ ...prev, metronome: !prev.metronome }));
           break;
+        case "h":
+          if (!e.repeat && hearRef.current.trackId) hearRef.current.toggle();
+          break;
         case "a":
           if (track) L.updateTrack(track.id, (t) => ({ ...t, autoLane: t.autoLane ? "" : "volume" }));
           break;
@@ -1296,7 +1310,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
   }, [engine]);
   useEffect(() => {
     if (!tuneSig.replace(/\|/g, "")) return;
-    const t = window.setTimeout(() => void engine.ensureTuned(projectRef.current), 350);
+    const t = window.setTimeout(() => void engine.ensureTuned(projectRef.current), 120);
     return () => clearTimeout(t);
   }, [engine, tuneSig, buffersVersion]);
 
@@ -1351,6 +1365,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
     seek,
     toggleRecord: () => void toggleRecord(),
     playNote,
+    hear,
     midi: { supported: midiSupported, connected: midiOn, connect: () => void connectMidi() },
     openTab,
     openDialog: setDialog,
@@ -1423,6 +1438,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
 
   const toggles = (
     <>
+      <HearToggle studio={studio} />
       <button
         type="button"
         className={`dw-ibtn${project.metronome ? " is-on" : ""}`}
@@ -1624,6 +1640,7 @@ export default function DawStudio({ project: initial, engine, onSave, onExit, us
       {dialog === "keys" ? <ShortcutsDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "look" ? <LookSheet onClose={() => setDialog(null)} /> : null}
       {dialog === "drive" ? <DriveSongSheet project={project} userId={userId} toPack={studio.toPack} onClose={() => setDialog(null)} /> : null}
+      {dialog === "hear" ? <HearSheet studio={studio} onClose={() => setDialog(null)} /> : null}
       {dialog === "prompter" ? <Prompter studio={studio} recError={recError} onClose={() => setDialog(null)} /> : null}
       {dialog === "video" ? <VideoSheet studio={studio} name={studio.guest ? "" : myName} onClose={() => setDialog(null)} /> : null}
       {dialog === "shield" ? <ShieldSheet studio={studio} name={studio.guest ? "" : myName} onClose={() => setDialog(null)} /> : null}

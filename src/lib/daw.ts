@@ -693,7 +693,7 @@ export interface DawTrack {
   /** keys: synth patch id · drums: kit id · audio: "" */
   instrument: string;
   knobs: DawSynthKnobs;
-  /** audio: hear the mic through this track's effects while recording */
+  /** audio: the monitor switch as it was until 1.112.0. Hear myself took its place, and is the person's, not the song's. Kept, so songs and project files read the same everywhere. */
   monitor: boolean;
   /** Automation: per parameter, breakpoints over the song. A parameter with points follows them instead of its knob. */
   auto: Partial<Record<AutoParam, AutoPoint[]>>;

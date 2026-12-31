@@ -211,7 +211,7 @@ export async function deleteMyAccount(confirmUsername: string) {
     toast(errorText(e), "error");
     return false;
   }
-  await supabase.auth.signOut().catch(() => undefined);
+  await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith("nexus") || k.startsWith("sb-")) localStorage.removeItem(k);
   } catch {

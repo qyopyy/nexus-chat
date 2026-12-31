@@ -330,3 +330,50 @@ test("learnKey: the key of a melody, from the time spent on each note", () => {
   assert.ok(sung([60, 64], 0.5).f0.length * 0.008 < LEARN_KEY_MIN_SEC);
   assert.equal(learnKey([]), null);
 });
+
+// ---------------------------------------------------------------------------
+// Listening once, tuning as often as the settings change (1.112.0)
+
+import { hearTake, tuneTake } from "./dawTune.ts";
+
+test("a take is listened to once, and tuned from that the same as in one go", async () => {
+  const rate = 44100;
+  const x = new Float32Array(rate * 2);
+  let phase = 0;
+  for (let i = 0; i < x.length; i++) {
+    const t = i / rate;
+    phase += (t < 1 ? 200 : 236) / rate;
+    for (let h = 1; h < 9; h++) x[i] += (Math.sin(2 * Math.PI * phase * h) / h) * (t % 1 < 0.8 ? 0.15 : 0);
+  }
+  const heard = await hearTake([x], rate);
+  assert.ok(heard && heard.marks && heard.voiced > 0.6);
+  for (const style of ["hard", "natural", "octave"] as const) {
+    const params: TuneParams = { root: 9, scale: [0, 2, 3, 5, 7, 8, 10], strength: 1, speedSec: style === "natural" ? 0.1 : 0, style };
+    const again = await tuneTake([x], rate, heard, params);
+    const whole = await autoTune([x], rate, params);
+    assert.deepEqual(again!.channels[0], whole!.channels[0], style);
+  }
+});
+
+test("a take without a voice in it comes back as it is", async () => {
+  const quiet = new Float32Array(22050);
+  const heard = await hearTake([quiet], 44100);
+  assert.deepEqual({ marks: heard!.marks, voiced: heard!.voiced }, { marks: null, voiced: 0 });
+  const params: TuneParams = { root: 0, scale: null, strength: 1, speedSec: 0, style: "hard" };
+  assert.deepEqual((await tuneTake([quiet], 44100, heard!, params))!.channels[0], quiet);
+});
+
+test("tuning lets the page breathe, reports how far it is, and stops when it is called off", async () => {
+  const rate = 44100;
+  const x = Float32Array.from({ length: rate * 8 }, (_, i) => 0.3 * Math.sin((2 * Math.PI * 190 * i) / rate) + 0.1 * Math.sin((2 * Math.PI * 380 * i) / rate));
+  const params: TuneParams = { root: 0, scale: null, strength: 1, speedSec: 0, style: "hard" };
+  const heard = (await hearTake([x], rate))!;
+  let breaths = 0;
+  const seen: number[] = [];
+  await tuneTake([x], rate, heard, params, { tick: () => void breaths++, onProgress: (f) => seen.push(f) });
+  assert.ok(breaths > 4, `${breaths} pauses in eight seconds of sound`);
+  assert.ok(seen.every((f, i) => f >= (seen[i - 1] ?? 0) && f <= 1) && seen.at(-1) === 1);
+  const signal = { aborted: false };
+  assert.equal(await tuneTake([x], rate, heard, params, { signal, tick: () => void (signal.aborted = true) }), null);
+  assert.equal(await hearTake([x], rate, { signal: { aborted: true } }), null);
+});
