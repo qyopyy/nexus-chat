@@ -2,7 +2,7 @@
 
 ## December 31, 2026 — 999 Studio: hear yourself live, AutoPitch included, with or without the beat; signing in to one Nexus app no longer signs you out of the others (1.112.0)
 
-No database change. `mobile-daw/**` changed (the text iOS shows when it asks for the microphone), so merging builds the unsigned iPhone app. The signed one waits for `APPSTORE_STAMP.txt`.
+No database change of its own; the update that came with 1.111.0 was applied on December 31, 2026. `mobile-daw/**` changed (the text iOS shows when it asks for the microphone), so merging builds the unsigned iPhone app. `APPSTORE_STAMP.txt` changed too, which starts the signed one and uploads it to TestFlight.
 
 ### 999 Studio: Hear myself
 
