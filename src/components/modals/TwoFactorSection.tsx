@@ -170,7 +170,7 @@ export default function TwoFactorSection() {
           <div className="text-sm font-bold">Two-factor authentication</div>
         </div>
         <p className="mb-3 text-xs text-sub">
-          Protect your account with Authy (or Google Authenticator / 1Password), a passkey, or a hardware security key like a Flipper Zero or YubiKey. Existing accounts can turn it on here any time.
+          Protect your account with Authy (or Google Authenticator / 1Password), a passkey, or a hardware security key like a Flipper Zero or YubiKey. Existing accounts can turn it on here any time.{any2fa ? "" : " Your other devices are signed out once when you do."} Each Nexus app then asks for the code once and stays signed in.
         </p>
 
         {loading ? (

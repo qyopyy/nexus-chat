@@ -763,7 +763,7 @@ document.addEventListener('click', async (event) => {
       case 'auth-mode': openAuth(target.dataset.mode); break;
       case 'signout':
         if (await mayLeave()) {
-          const { error } = await client.auth.signOut(); if (error) throw error;
+          const { error } = await client.auth.signOut({ scope: 'local' }); if (error) throw error;
           state.user = null; state.dirty = false; state.draft = null; state.view = 'campaigns'; render(); await loadCampaigns();
         } break;
       case 'filter': state.filter = target.dataset.filter; state.page = 1; render(); await loadCampaigns(); break;

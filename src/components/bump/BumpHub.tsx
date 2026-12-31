@@ -1103,7 +1103,7 @@ export default function BumpHub({
               onFocusChange={setFocusFriend}
               onUpgradePlus={() => setTab("plus")}
               onEditProfile={() => setTab("profile")}
-              onQuit={() => void supabase.auth.signOut()}
+              onQuit={() => void supabase.auth.signOut({ scope: "local" })}
               onNudge={(id, kind) => sendNudge(id, kind, false)}
               nudgeBurst={nudgeBurst}
               openPin={mapPin}
@@ -1582,7 +1582,7 @@ export default function BumpHub({
             {edge && (
               <div className="flex justify-end gap-2">
                 <a href="https://nexusproject.cc" className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold">Nexus</a>
-                <button type="button" onClick={() => void supabase.auth.signOut()} className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold">Sign out</button>
+                <button type="button" onClick={() => void supabase.auth.signOut({ scope: "local" })} className="rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold">Sign out</button>
               </div>
             )}
             <WumpYouCard />

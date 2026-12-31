@@ -12,8 +12,7 @@ import { appleReady, signInWithApple } from "@/lib/dawNative";
 import { readStudioLink } from "@/lib/dawPresets";
 import { homeLink } from "@/lib/homeAddress";
 import { presetByToken } from "@/lib/dawShare";
-import { type MfaFactor, isSecurityKeyFactor, mfaAuthenticatePasskeyFactor, mfaChallengeAndVerify, mfaListFactors, mfaTrustThisDevice } from "@/lib/mfa";
-import { Switch } from "./Knob";
+import { type MfaFactor, isSecurityKeyFactor, mfaAuthenticatePasskeyFactor, mfaChallengeAndVerify, mfaListFactors } from "@/lib/mfa";
 import { PrivacyLinks, PrivacySheet } from "./DawPrivacy";
 
 export function Logo() {
@@ -152,12 +151,11 @@ const howOf = (f: MfaFactor): { title: string; what: string } =>
       ? { title: "Security key", what: "Plug in your security key or hold it to the device." }
       : { title: "Passkey", what: "Confirm with the passkey you added to your account." };
 
-/** The password was right, and this account asks for one more thing on a device it doesn't know. */
+/** The password was right, and this account has a second step. It is asked for once, when you sign in to this app (see lib/mfaRule.ts). */
 export function SecondStep({ email, onDone, onOther }: { email: string; onDone: () => void; onOther: () => void }) {
   const [factors, setFactors] = useState<MfaFactor[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [code, setCode] = useState("");
-  const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -182,7 +180,6 @@ export function SecondStep({ email, onDone, onOther }: { email: string; onDone: 
     setError(null);
     const good = byCode ? await mfaChallengeAndVerify(factor.id, code) : await mfaAuthenticatePasskeyFactor(factor.id, isSecurityKeyFactor(factor));
     if (good) {
-      if (remember) await mfaTrustThisDevice();
       onDone();
       return;
     }
@@ -204,7 +201,7 @@ export function SecondStep({ email, onDone, onOther }: { email: string; onDone: 
           }}
         >
           <p className="dw-dim">
-            {email} asks for a second step on a new device. {factor ? howOf(factor).what : "Looking it up…"}
+            {email} uses two-step sign-in. {factor ? howOf(factor).what : "Looking it up…"}
           </p>
           {factors && factors.length > 1 ? (
             <label className="dw-field">
@@ -231,13 +228,9 @@ export function SecondStep({ email, onDone, onOther }: { email: string; onDone: 
               <input className="dw-input dw-second-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="000000" autoFocus data-second-code />
             </label>
           ) : null}
-          <label className="dw-check">
-            <Switch on={remember} label="Don’t ask again on this device for 30 days" onChange={setRemember} />
-            <span>
-              Don’t ask again on this device for 30 days
-              <small>Leave this off on a device that isn’t yours.</small>
-            </span>
-          </label>
+          <p className="dw-dim" data-code-once>
+            You only do this once here. 999 Studio then stays signed in until you sign out of it, and your other Nexus apps stay signed in too.
+          </p>
           {error ? <p className="dw-error">{error}</p> : null}
           {factors && !factors.length ? (
             <button type="button" className="dw-btn dw-btn-primary dw-btn-big" onClick={() => void load()}>

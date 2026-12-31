@@ -80,7 +80,7 @@ function Keypad({ onOpen }: { onOpen: () => void }) {
     // the lock lives on this device only: signing out removes it, then you sign in again
     savePin(null);
     setPrefs({ appLock: false });
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     onOpen();
   };
 

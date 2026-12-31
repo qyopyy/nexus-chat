@@ -107,7 +107,7 @@ export default function BannedScreen({ profile }: { profile: Profile }) {
             {appealMsg && <p className="mt-2 text-center text-sm text-white/70">{appealMsg}</p>}
           </div>
         )}
-        <button onClick={() => void supabase.auth.signOut()} className="mt-6 rounded-xl bg-white/10 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/20">
+        <button onClick={() => void supabase.auth.signOut({ scope: "local" })} className="mt-6 rounded-xl bg-white/10 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/20">
           Log out
         </button>
       </div>

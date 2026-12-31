@@ -12,6 +12,7 @@ import { Lock, RefreshCw } from "lucide-react";
 import { supabase, isConfigured } from "@/lib/supabase";
 import { pendingUpdateBuild, reloadToUpdate, startLiveUpdates } from "@/lib/liveUpdate";
 import { mfaNeedsChallenge } from "@/lib/mfa";
+import { checkPassword } from "@/lib/passwordCheck";
 import { useApp } from "@/store/app";
 import { loadProfiles, refreshChatList } from "@/lib/data";
 import AuthScreen, { ResetPasswordScreen } from "@/components/AuthScreen";
@@ -92,10 +93,10 @@ export default function DriveAppRoot() {
     if (!email || !lockPw) return;
     setLockBusy(true);
     setLockErr("");
-    const { error } = await supabase.auth.signInWithPassword({ email, password: lockPw });
+    const answer = await checkPassword(email, lockPw).catch(() => ({ ok: false as const, wrong: false }));
     setLockBusy(false);
-    if (error) {
-      setLockErr("That password didn't work — try again.");
+    if (!answer.ok) {
+      setLockErr(answer.wrong ? "That password didn't work. Try again." : "Your password couldn't be checked. Check your connection and try again.");
       return;
     }
     setLockPw("");
@@ -215,7 +216,7 @@ export default function DriveAppRoot() {
             {lockBusy ? "Checking…" : "Unlock"}
           </button>
           <button
-            onClick={() => void supabase.auth.signOut()}
+            onClick={() => void supabase.auth.signOut({ scope: "local" })}
             className="mt-2 w-full rounded-full bg-side py-2.5 text-sm font-semibold text-sub"
           >
             Sign out instead

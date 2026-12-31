@@ -75,7 +75,7 @@ export default function UntitledHub({ mobile, standalone }: { mobile?: boolean; 
 
       <PlayerBar onHeight={onHeight} />
 
-      <ConfirmSheet open={leaving} title="Sign out of Cutroom?" body="Your cuts stay in your account. Notes, pins and where you left each track stay on this device." confirmLabel="Sign out" onConfirm={() => supabase.auth.signOut()} onClose={() => setLeaving(false)} testId="cut-signout-sheet" />
+      <ConfirmSheet open={leaving} title="Sign out of Cutroom?" body="Your cuts stay in your account. Notes, pins and where you left each track stay on this device." confirmLabel="Sign out" onConfirm={() => supabase.auth.signOut({ scope: "local" })} onClose={() => setLeaving(false)} testId="cut-signout-sheet" />
     </div>
   );
 }

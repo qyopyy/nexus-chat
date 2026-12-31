@@ -616,7 +616,7 @@ async function finishSensitive(command: PhoneCommand, allow: boolean) {
     await resolveCommand(command.id, "done");
     const userId = useApp.getState().userId;
     if (userId) await supabase.from("nexus_handsets").delete().eq("user_id", userId).eq("device_id", thisDeviceId());
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return;
   }
   if (command.kind === "camera") {

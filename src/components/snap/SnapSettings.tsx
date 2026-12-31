@@ -7,8 +7,6 @@ import { vaultLimitLabel, vaultUsage, fmtBytes } from "@/lib/protect";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/store/app";
 import { checkForUpdateNow } from "@/lib/liveUpdate";
-import { mfaForgetThisDevice, mfaTrustedUntil } from "@/lib/mfa";
-import { trustUntilLabel } from "@/lib/mfaTrust";
 import { GRID_STYLES, hashPin, validPin, type SnapPrefs } from "@/lib/snapPrefs";
 import { clearSnapLocalData, getPin, resetPrefs, savePin, setPrefs, usePrefs } from "@/lib/snapPrefsStore";
 import { cn } from "@/lib/utils";
@@ -23,10 +21,6 @@ export default function SnapSettings({ onClose }: { onClose: () => void }) {
   const [pinText, setPinText] = useState("");
   const [armed, setArmed] = useState<"" | "signout" | "clear" | "reset">("");
   const [busy, setBusy] = useState(false);
-  const [trustedUntil, setTrustedUntil] = useState<number | null>(null);
-  useEffect(() => {
-    void mfaTrustedUntil().then(setTrustedUntil);
-  }, []);
 
   const set = <K extends keyof SnapPrefs>(k: K, v: SnapPrefs[K]) => setPrefs({ [k]: v } as Partial<SnapPrefs>);
 
@@ -96,7 +90,7 @@ export default function SnapSettings({ onClose }: { onClose: () => void }) {
   const signOut = async () => {
     savePin(null);
     set("appLock", false);
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
   };
 
   return (
@@ -174,18 +168,6 @@ export default function SnapSettings({ onClose }: { onClose: () => void }) {
                 Cancel
               </button>
             </div>
-          )}
-          {trustedUntil && (
-            <Button
-              onClick={() =>
-                void mfaForgetThisDevice().then(() => {
-                  setTrustedUntil(null);
-                  toast("This device will ask for your 2FA code again");
-                })
-              }
-            >
-              Forget this device for 2FA (remembered until {trustUntilLabel(trustedUntil)})
-            </Button>
           )}
           <p className="px-1 text-xs text-white/45">Photos you take are saved without camera metadata. Location is only used if you turn it on above and is never stored by Snap itself.</p>
         </Group>

@@ -461,7 +461,7 @@ function Workspace() {
             <button onClick={() => go("settings")} className="flex h-9 w-full items-center gap-2 px-2 text-left text-[14px] hover:bg-[var(--dx-active)]">
               <Settings className="size-4" /> Settings
             </button>
-            <button onClick={() => void supabase.auth.signOut()} className="flex h-9 w-full items-center gap-2 px-2 text-left text-[14px] text-[#ff7b7b] hover:bg-[var(--dx-active)]">
+            <button onClick={() => void supabase.auth.signOut({ scope: "local" })} className="flex h-9 w-full items-center gap-2 px-2 text-left text-[14px] text-[#ff7b7b] hover:bg-[var(--dx-active)]">
               <LogOut className="size-4" /> Sign out
             </button>
           </div>

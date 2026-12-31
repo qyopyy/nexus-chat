@@ -9,6 +9,7 @@ import { deleteAccount } from "@/lib/accountDelete";
 import { projectClipIds } from "@/lib/daw";
 import { cloudAnswers, clipsInUse, removeCloudClips, sanitizeProject, sharingStatus } from "@/lib/dawCloud";
 import { wipeAccount } from "@/lib/dawStore";
+import { checkPassword } from "@/lib/passwordCheck";
 import { errorText, supabase } from "@/lib/supabase";
 
 export const CONTACT = "owner@qyopy.hu";
@@ -115,12 +116,12 @@ export async function deletionCheck(userId: string): Promise<{ username: string;
 /** Delete the Nexus account, the way Settings → My Account does it in Nexus Chat, then what is on this device. */
 export async function deleteNexusAccount(userId: string, who: { username: string; email: string; hasPassword: boolean }, password: string): Promise<void> {
   if (who.hasPassword) {
-    const { error } = await supabase.auth.signInWithPassword({ email: who.email, password });
-    if (error) throw new Error(/invalid login/i.test(error.message) ? "That password is not right. Nothing was deleted." : `${error.message}. Nothing was deleted.`);
+    const answer = await checkPassword(who.email, password);
+    if (!answer.ok) throw new Error(answer.wrong ? "That password is not right. Nothing was deleted." : `${answer.message}. Nothing was deleted.`);
   }
   await deleteAccount(who.username);
   await wipeAccount(userId).catch(() => undefined);
-  await supabase.auth.signOut().catch(() => undefined);
+  await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith("nexus") || k.startsWith("sb-")) localStorage.removeItem(k);
   } catch {

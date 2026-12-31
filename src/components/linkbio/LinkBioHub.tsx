@@ -204,7 +204,7 @@ export default function LinkBioHub({
         {standalone && (
           <button
             type="button"
-            onClick={() => void supabase.auth.signOut()}
+            onClick={() => void supabase.auth.signOut({ scope: "local" })}
             className="grid size-9 place-items-center rounded-full hover:bg-white/10"
             title="Log out"
           >
