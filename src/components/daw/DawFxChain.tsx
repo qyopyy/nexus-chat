@@ -25,6 +25,7 @@ import { STUDIO_LIBRARY, userPresetRef } from "@/lib/dawPresets";
 import { FX_PRESETS } from "@/lib/dawSounds";
 import { chopLevelAt, halfEdges, halfLagAt } from "@/lib/dawTime";
 import { Sheet } from "./DawDialogs";
+import { HearBar } from "./DawHear";
 import { PresetBrowser } from "./DawShare";
 import { Knob, Seg, Switch } from "./Knob";
 import { type Studio, useFrame } from "./dawUi";
@@ -554,6 +555,7 @@ export function FxChainPanel({ studio, track }: { studio: Studio; track: DawTrac
 
   return (
     <div className={`dw-chain${rackOff ? " is-compare" : ""}`} style={{ ["--c" as string]: track.color }}>
+      {track.kind === "audio" ? <HearBar studio={studio} track={track} /> : null}
       <div className="dw-chain-bar">
         <button type="button" className="dw-chain-preset" onClick={() => setPresets(true)} aria-haspopup="dialog" aria-label={`Presets. This track: ${label}`} data-fx-presets="">
           <span className="dw-chain-preset-k">Preset</span>
@@ -644,6 +646,7 @@ export function FxChainPanel({ studio, track }: { studio: Studio; track: DawTrac
 
       {presets ? (
         <Sheet title={`Presets for ${track.name}`} onClose={() => setPresets(false)}>
+          {track.kind === "audio" ? <HearBar studio={studio} track={track} /> : null}
           <PresetBrowser studio={studio} track={track} clean={clean} />
         </Sheet>
       ) : null}

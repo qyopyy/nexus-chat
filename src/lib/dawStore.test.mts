@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createAudioRegion, createProject, createTrack } from "./daw.ts";
-import { GUEST_ID, defaultSettings, loadSettings, planWipe, rowOwner, visibleTo } from "./dawStore.ts";
+import { GUEST_ID, cleanSettings, defaultSettings, loadSettings, planWipe, rowOwner, visibleTo } from "./dawStore.ts";
 
 test("stored projects belong to the account that saved them", () => {
   assert.equal(rowOwner({ id: "p", owner: "user-a" }), "user-a");
@@ -50,4 +50,20 @@ test("work waiting for someone else's song keeps its recordings unless it is thi
 test("with a song it cannot read on the device, only recordings known to be this account's go", () => {
   const rows = [song("a1", "user-a", ["c1"]), { owner: "user-b", tracks: "damaged" }];
   assert.deepEqual(planWipe(rows, [], ["c1", "maybe-theirs"], "user-a").clips, ["c1"]);
+});
+
+test("settings are read back safely, whatever is stored", () => {
+  assert.deepEqual(cleanSettings(null), defaultSettings());
+  assert.deepEqual(cleanSettings("x"), defaultSettings());
+  const s = cleanSettings({ zoom: 900, micDb: 80.4, micId: 5, hearOk: "yes", latencyMs: Number.NaN, loopTakes: false, grid: "1/8" });
+  assert.deepEqual([s.zoom, s.micDb, s.micId, s.hearOk, s.latencyMs, s.loopTakes, s.grid], [64, 30, "", false, 0, false, "1/8"]);
+});
+
+test("a timing trim set before 1.112.0 loses the 16 ms the studio adds itself now, once", () => {
+  assert.equal(cleanSettings({ latencyMs: 60 }).latencyMs, 45);
+  assert.equal(cleanSettings({ latencyMs: 15 }).latencyMs, 0);
+  assert.equal(cleanSettings({ latencyMs: 0 }).latencyMs, 0, "none was set: takes land better by themselves");
+  const once = cleanSettings({ latencyMs: 60 });
+  assert.equal(cleanSettings(JSON.parse(JSON.stringify(once))).latencyMs, 45, "not again the next time");
+  assert.equal(cleanSettings({ latencyMs: -95 }).latencyMs, -100);
 });

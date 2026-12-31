@@ -29,8 +29,8 @@ ROOT = Path(__file__).resolve().parents[1]
 STRING_KEYS = {
     "CFBundleDisplayName": "999 Studio",
     "CFBundleName": "999 Studio",
-    # Recording onto an audio track.
-    "NSMicrophoneUsageDescription": "999 Studio uses the microphone only when you record vocals onto an audio track.",
+    # Recording onto an audio track, and hearing yourself through its effects (nothing of that is kept).
+    "NSMicrophoneUsageDescription": "999 Studio uses the microphone when you record a take, and while Hear myself is on so you can hear your voice through the effects.",
     # Off until someone turns it on under Privacy and security, or for one locked song.
     "NSFaceIDUsageDescription": "Opens 999 Studio or a locked song with your face, if you turn that on.",
     # The studio never opens the camera. iOS's own file menu offers "Take Photo or Video" when you

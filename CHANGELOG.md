@@ -1,5 +1,39 @@
 # Changelog
 
+## December 31, 2026 — 999 Studio: hear yourself live, AutoPitch included, with or without the beat; signing in to one Nexus app no longer signs you out of the others (1.112.0)
+
+No database change. `mobile-daw/**` changed (the text iOS shows when it asks for the microphone), so merging builds the unsigned iPhone app. The signed one waits for `APPSTORE_STAMP.txt`.
+
+### 999 Studio: Hear myself
+
+Requested by Martin: "fixing to hear myself when the beat is not playing like in BandLab and hear myself feature because when I adjust my presets the voice is not working properly".
+
+- **It works at any time.** Until now the microphone was open only while recording, so the switch did nothing while the song stood still. Hear myself opens it when you want it and keeps it on: song playing or not, while presets, effects and tracks change, while a take is recorded. It is given back when it is switched off, when the studio is left and when the app goes to the background.
+- **Its own channel strip**, set the way the track's is. Mute, solo, volume lanes and the takes on the track don't get in its way. It goes past the master channel, which would hold the voice back for another 16 ms.
+- **It follows the track you sing on.** A look at the drums, the mixer or an imported beat doesn't move it. Tapping the bar on another audio track does.
+- **AutoPitch on the live voice** (`public/daw/tuner-worklet.js`). Every preset with AutoPitch left the live voice untuned before. The live tuner follows the same rules as the one for takes and adds half a vocal period of delay, about 2 to 5 ms. The AutoPitch tab lights up the note you are on.
+- **Where it is.** The headphones beside the metronome (H on a keyboard), and a bar on the voice track's Instrument, AutoPitch and Effects tabs and above its presets.
+- **Looked after.** The first time it asks for headphones. A squealing speaker switches it off. It says when a voice comes in too quietly and raises the microphone, when headphones are pulled out, and when Bluetooth makes it late. The microphone can be picked where there are several.
+- `DawTrack.monitor` isn't used any more. It stays in the format, so older songs and project files read the same.
+
+### 999 Studio: takes
+
+- **Presets change while a take plays.** A take kept the tuning it had started with until playback was started again. It goes over to the new one where it is now, and keeps the old one until the new one is ready instead of dropping back to untuned.
+- **Tuning again is about four times quicker.** Listening to a take doesn't depend on the settings, so it is done once (`hearTake`, `tuneTake` in `dawTune.ts`; the result is the same, sample for sample). The work is cut into slices everywhere, so it no longer holds up playback.
+- **Fixed: a tuning that never came.** Going to another preset and straight back could leave a take untuned until the next change.
+- **Fixed: a preset with Drive made the voice jump out** for a moment when it was picked. Drive's curve was swapped while it sounded. It has two lanes now, and the new setting fades in on the silent one.
+- **Fixed: 16 milliseconds.** The master channel holds the song back by that much. The metronome didn't wait for it, and recording didn't count it, so clicks came early and takes landed late. A timing trim set by hand loses 16 ms once, so those takes stay where they were.
+
+### Signing in
+
+Requested by Martin: "when I log in to 999 Studio TestFlight app it automatically kicks me out from Nexus app".
+
+- **Why.** The code step offered to remember a device for 30 days, ticked from the start. A sign-in that skipped the code that way stays at Supabase's lower level, and Supabase ends all of an account's lower-level sessions when a code is entered anywhere. 1.111.0 made 999 Studio ask for the code, so signing in there ended Nexus.
+- **Now** every app asks for the code once and stays signed in until you sign out of it. "Remember this device" is gone (`src/lib/mfaRule.ts` says why).
+- **Signing out ends the app you are in**, not every app and device. Two buttons still end more, and say so: Sign out everywhere, and Sign out everywhere else in 999 Studio.
+- **Passwords that are only checked** (Drive's lock, deleting an account) are checked beside the session (`src/lib/passwordCheck.ts`). They used to replace it with one that hadn't passed the second step.
+- `src/lib/signOut.test.mts` keeps all of this from coming back.
+
 ## December 28, 2026 — 999 Studio: private, in Nexus Drive and with new tools for vocals and beats; Snap: a quick gallery and songs in videos (1.111.0)
 
 One database update comes with it (`20270110000000_drive_links_studio_blocks_hardening.sql`). The apps work without it; what needs it is named below. `mobile-daw/**` changed, so merging builds the unsigned iPhone app. The signed one waits for `APPSTORE_STAMP.txt`.

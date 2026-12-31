@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPage() {
-  const updated = "December 28, 2026";
+  const updated = "December 31, 2026";
   return (
     <main className="h-full overflow-y-auto bg-[#0b0c0f] text-white/90">
       <div className="mx-auto max-w-3xl px-5 py-12 sm:px-8 sm:py-16">
@@ -103,7 +103,7 @@ export default function PrivacyPage() {
                 <span className="text-white/90">With a Nexus account</span> they are also kept in your account, so they open on your other devices. You can switch that off under Privacy and security, and delete what is there.
               </li>
               <li>
-                <span className="text-white/90">The microphone</span> is on only while you record. What it hears becomes a take in your song and is used for nothing else.
+                <span className="text-white/90">The microphone</span> is on while you record, and while Hear myself is on. What you record becomes a take in your song. While you only hear yourself, nothing is kept. It is used for nothing else.
               </li>
               <li>
                 <span className="text-white/90">Other people</span> see a song only when you invite them, show a join code or send a link. They then see all of it and your Nexus name. A preset you put in the library shows your Nexus name to everyone.

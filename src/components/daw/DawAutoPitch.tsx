@@ -10,11 +10,12 @@
 // note, be any key picked here (without changing the song), or be learned
 // from what is sung on the track.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AudioLines, Ear, Layers, Mic2, Minus, Plus, Sparkles, Waves } from "lucide-react";
 import { type DawFx, type DawTrack, type ScaleId, type TuneStyle, NOTE_NAMES, SCALES, SCALE_IDS, TUNE_STYLES, keyLabel, notesMask, tunePitchClasses, tuneSpeedSec } from "@/lib/daw";
+import { HearBar } from "./DawHear";
 import { Knob, Switch } from "./Knob";
-import type { Studio } from "./dawUi";
+import { type Studio, useFrame } from "./dawUi";
 
 const STYLE_ICON: Record<TuneStyle, React.ReactNode> = {
   natural: <Waves size={18} />,
@@ -66,9 +67,21 @@ export function AutoPitchPanel({ studio, track }: { studio: Studio; track: DawTr
   const named = everyNote ? null : (fits ?? keyOf(allowed, project.root, project.scale));
   const off = !fx.tuneOn;
 
+  // While you hear yourself, the key you are being pulled to lights up.
+  const live = studio.hear.state === "on" && studio.engine.hearTunes;
+  const panel = useRef<HTMLDivElement | null>(null);
+  const lit = useRef(-1);
+  useFrame(() => {
+    const midi = Math.round(studio.engine.liveNote);
+    const pc = midi > 0 ? midi % 12 : -1;
+    if (pc === lit.current) return;
+    lit.current = pc;
+    panel.current?.querySelectorAll("[data-note]").forEach((el) => el.classList.toggle("is-live", el.getAttribute("data-note") === String(pc)));
+  }, live && fx.tuneOn);
+
   let status = style.blurb;
   if (fx.tuneOn) {
-    if (!hasTakes) status = "Record or import a take and it is tuned as soon as it lands.";
+    if (!hasTakes) status = live ? "You hear it on your voice as you sing." : "Switch on Hear myself to hear it on your voice now, or record a take.";
     else if (state.busy) status = `Tuning… ${Math.round(state.progress * 100)}%`;
     else if (state.total > 0) status = `${state.total === 1 ? "The take is" : `${state.total} takes are`} tuned to ${everyNote ? "the nearest note" : named ? keyLabel(named.root, named.scale) : `${allowed.length} notes`}.`;
   }
@@ -124,7 +137,8 @@ export function AutoPitchPanel({ studio, track }: { studio: Studio; track: DawTr
   };
 
   return (
-    <div className={`dw-ap${off ? " is-off" : ""}`} style={{ ["--c" as string]: track.color }}>
+    <div ref={panel} className={`dw-ap${off ? " is-off" : ""}`} style={{ ["--c" as string]: track.color }}>
+      <HearBar studio={studio} track={track} />
       <header className="dw-ap-head">
         <Switch on={fx.tuneOn} onChange={(on) => flip({ tuneOn: on })} label="AutoPitch on" />
         <div className="dw-ap-headcopy">

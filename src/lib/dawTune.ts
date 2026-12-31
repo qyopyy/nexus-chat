@@ -14,7 +14,12 @@
 //                      Where the ratio is 1 the output is the input, sample
 //                      for sample, so breaths and consonants pass untouched.
 //
-// It works on a finished recording, not on the live microphone.
+// Steps 1 and 3 listen to the take and don't depend on any setting: that is
+// hearTake, done once per take. Steps 2 and 4 are tuneTake, done again every
+// time a setting or a preset changes.
+//
+// It works on a finished recording. The live microphone ("Hear myself") has a
+// tuner of its own that follows the same rules: public/daw/tuner-worklet.js.
 
 import type { TuneStyle } from "./daw.ts";
 
@@ -72,39 +77,60 @@ export function downmix(channels: readonly Float32Array[]): Float32Array {
   return out;
 }
 
+/** Work that is done a piece at a time: run it dry in one go, or with `inSlices` let the page breathe in between. */
+type Work = Generator<number, void, undefined>;
+
+function atOnce(work: Work): void {
+  while (!work.next().done) {
+    /* on to the next piece */
+  }
+}
+
+/** False when it was called off. `from` and `to` are where this work begins and ends on the progress of the whole. */
+async function inSlices(work: Work, opts: TuneOptions, from = 0, to = 1): Promise<boolean> {
+  for (;;) {
+    const step = work.next();
+    if (step.done) return !opts.signal?.aborted;
+    opts.onProgress?.(from + (to - from) * step.value);
+    if (opts.tick) await opts.tick();
+    if (opts.signal?.aborted) return false;
+  }
+}
+
+function* decimation(x: Float32Array, d: number, out: Float32Array): Work {
+  const n = x.length;
+  const end = out.length * d;
+  const a = 0.977; // one-pole high-pass around 40 Hz at the analysis rate
+  const mean = new Float32Array(d); // the last d values of the first running mean
+  let acc = 0;
+  let sum = 0;
+  let px = 0;
+  let py = 0;
+  for (let i = 0; i < end; i++) {
+    acc += x[i];
+    if (i >= d) acc -= x[i - d];
+    const slot = i % d;
+    const gone = mean[slot];
+    mean[slot] = acc / d;
+    sum += mean[slot];
+    if (i >= d) sum -= gone;
+    if (slot === d - 1) {
+      const o = (i - slot) / d;
+      out[o] = sum / d;
+      const v = out[o];
+      py = a * (py + v - px);
+      px = v;
+      out[o] = py;
+    }
+    if ((i & 0x3ffff) === 0x3ffff) yield i / n;
+  }
+}
+
 /** Whole-number decimation with a triangular low-pass (two running means), plus a DC/rumble block. */
 export function decimate(x: Float32Array, factor: number): Float32Array {
   const d = Math.max(1, Math.round(factor));
-  const n = Math.floor(x.length / d);
-  const out = new Float32Array(n);
-  if (d === 1) {
-    out.set(x.subarray(0, n));
-  } else {
-    // first running mean of length d, sampled so the second mean can run on the fly
-    const mean = new Float32Array(x.length);
-    let acc = 0;
-    for (let i = 0; i < x.length; i++) {
-      acc += x[i];
-      if (i >= d) acc -= x[i - d];
-      mean[i] = acc / d;
-    }
-    acc = 0;
-    for (let i = 0, o = 0; i < x.length && o < n; i++) {
-      acc += mean[i];
-      if (i >= d) acc -= mean[i - d];
-      if (i % d === d - 1) out[o++] = acc / d;
-    }
-  }
-  // one-pole high-pass around 40 Hz at the analysis rate
-  const a = 0.977;
-  let px = 0;
-  let py = 0;
-  for (let i = 0; i < n; i++) {
-    const v = out[i];
-    py = a * (py + v - px);
-    px = v;
-    out[i] = py;
-  }
+  const out = new Float32Array(Math.floor(x.length / d));
+  atOnce(decimation(x, d, out));
   return out;
 }
 
@@ -463,6 +489,10 @@ export async function pitchMarks(mono: Float32Array, dec: Float32Array, factor: 
  * into `out` at that gain (used for the lead and for a second voice).
  */
 export function psola(x: Float32Array, out: Float32Array, sampleRate: number, marks: PitchMarks, track: PitchTrack, ratios: Float32Array, mix = 1): void {
+  atOnce(grains(x, out, sampleRate, marks, track, ratios, mix));
+}
+
+function* grains(x: Float32Array, out: Float32Array, sampleRate: number, marks: PitchMarks, track: PitchTrack, ratios: Float32Array, mix: number): Work {
   const n = x.length;
   const m = marks.pos.length;
   if (m < 2) {
@@ -474,7 +504,9 @@ export function psola(x: Float32Array, out: Float32Array, sampleRate: number, ma
   let ts = marks.pos[0];
   let i = 0;
   const unv = Math.max(8, Math.round(sampleRate * UNVOICED_SEC));
+  let laid = 0;
   while (ts < n) {
+    if (++laid % 256 === 0) yield (0.9 * ts) / n;
     while (i + 1 < m && Math.abs(marks.pos[i + 1] - ts) <= Math.abs(marks.pos[i] - ts)) i++;
     const centre = marks.pos[i];
     const left = i > 0 ? centre - marks.pos[i - 1] : i + 1 < m ? marks.pos[i + 1] - centre : unv;
@@ -498,6 +530,7 @@ export function psola(x: Float32Array, out: Float32Array, sampleRate: number, ma
   }
   const last = marks.pos[m - 1];
   for (let k = 0; k < n; k++) {
+    if ((k & 0x3ffff) === 0x3ffff) yield 0.9 + (0.1 * k) / n;
     const w = wsum[k];
     if (k < marks.pos[0] || k > last) {
       out[k] += (w > 1e-3 ? y[k] / w : x[k]) * mix; // the ends lie under half a grain: they are the take itself
@@ -511,6 +544,32 @@ export function psola(x: Float32Array, out: Float32Array, sampleRate: number, ma
   }
 }
 
+/** What AutoPitch hears in a take, whatever it is set to: where the voice has a pitch, which one, and where each period of it begins. */
+export interface HeardTake {
+  track: PitchTrack;
+  /** null when there is no clear pitch anywhere in it */
+  marks: PitchMarks | null;
+  /** share of the take that had a clear pitch, 0..1 */
+  voiced: number;
+}
+
+/** Listen to a take. Null when it was called off. */
+export async function hearTake(channels: readonly Float32Array[], sampleRate: number, opts: TuneOptions = {}): Promise<HeardTake | null> {
+  const mono = downmix(channels);
+  const factor = Math.max(1, Math.round(sampleRate / ANALYSIS_RATE));
+  const dec = new Float32Array(Math.floor(mono.length / factor));
+  if (!(await inSlices(decimation(mono, factor, dec), opts, 0, 0.05))) return null;
+  const progress = opts.onProgress;
+  const track = await detectPitch(dec, sampleRate / factor, { ...opts, onProgress: progress ? (f) => progress(0.05 + f * 0.7) : undefined });
+  if (opts.signal?.aborted) return null;
+  let frames = 0;
+  for (let k = 0; k < track.f0.length; k++) if (track.f0[k] > 0) frames++;
+  if (!frames) return { track, marks: null, voiced: 0 };
+  const marks = await pitchMarks(mono, dec, factor, sampleRate, track, { ...opts, onProgress: progress ? (f) => progress(0.75 + f * 0.25) : undefined });
+  if (opts.signal?.aborted) return null;
+  return { track, marks, voiced: frames / track.f0.length };
+}
+
 export interface TuneResult {
   channels: Float32Array[];
   /** share of the take that had a clear pitch, 0..1 */
@@ -521,36 +580,35 @@ export interface TuneResult {
   target: Float32Array;
 }
 
-/** Tune a recording. Resolves with null when aborted. Channels share one set of marks, so stereo stays in phase. */
-export async function autoTune(channels: readonly Float32Array[], sampleRate: number, params: TuneParams, opts: TuneOptions = {}): Promise<TuneResult | null> {
-  const mono = downmix(channels);
-  const factor = Math.max(1, Math.round(sampleRate / ANALYSIS_RATE));
-  const dec = decimate(mono, factor);
-  const rate = sampleRate / factor;
-  const progress = opts.onProgress;
-  const track = await detectPitch(dec, rate, { ...opts, onProgress: progress ? (f) => progress(f * 0.6) : undefined });
-  if (opts.signal?.aborted) return null;
-  let voicedFrames = 0;
-  for (let k = 0; k < track.f0.length; k++) if (track.f0[k] > 0) voicedFrames++;
+/** Tune a take that has been listened to. Null when it was called off. Channels share one set of marks, so stereo stays in phase. */
+export async function tuneTake(channels: readonly Float32Array[], sampleRate: number, heard: HeardTake, params: TuneParams, opts: TuneOptions = {}): Promise<TuneResult | null> {
+  const { track, marks, voiced } = heard;
   const ratios = tuneRatios(track, params);
-  if (voicedFrames === 0) {
-    return { channels: channels.map((c) => c.slice()), voiced: 0, track, target: ratios.target };
-  }
-  const marks = await pitchMarks(mono, dec, factor, sampleRate, track, { ...opts, onProgress: progress ? (f) => progress(0.6 + f * 0.25) : undefined });
-  if (opts.signal?.aborted) return null;
+  if (!marks) return { channels: channels.map((c) => c.slice()), voiced, track, target: ratios.target };
   const out: Float32Array[] = [];
   const secondGain = params.style === "duet" ? 0.5 : 0.6;
   const leadGain = ratios.second ? 0.85 : 1;
-  for (let c = 0; c < channels.length; c++) {
-    const dst = new Float32Array(channels[c].length);
-    psola(channels[c], dst, sampleRate, marks, track, ratios.lead, leadGain);
-    if (ratios.second) psola(channels[c], dst, sampleRate, marks, track, ratios.second, secondGain * leadGain);
+  const passes = channels.length * (ratios.second ? 2 : 1);
+  let pass = 0;
+  for (const x of channels) {
+    const dst = new Float32Array(x.length);
+    if (!(await inSlices(grains(x, dst, sampleRate, marks, track, ratios.lead, leadGain), opts, pass / passes, (pass + 1) / passes))) return null;
+    pass++;
+    if (ratios.second) {
+      if (!(await inSlices(grains(x, dst, sampleRate, marks, track, ratios.second, secondGain * leadGain), opts, pass / passes, (pass + 1) / passes))) return null;
+      pass++;
+    }
     out.push(dst);
-    progress?.(0.85 + (0.15 * (c + 1)) / channels.length);
-    if (opts.tick) await opts.tick();
-    if (opts.signal?.aborted) return null;
   }
-  return { channels: out, voiced: track.f0.length ? voicedFrames / track.f0.length : 0, track, target: ratios.target };
+  opts.onProgress?.(1);
+  return { channels: out, voiced, track, target: ratios.target };
+}
+
+/** Listen to a recording and tune it, in one go. Null when it was called off. */
+export async function autoTune(channels: readonly Float32Array[], sampleRate: number, params: TuneParams, opts: TuneOptions = {}): Promise<TuneResult | null> {
+  const progress = opts.onProgress;
+  const heard = await hearTake(channels, sampleRate, { ...opts, onProgress: progress ? (f) => progress(f * 0.8) : undefined });
+  return heard && tuneTake(channels, sampleRate, heard, params, { ...opts, onProgress: progress ? (f) => progress(0.8 + f * 0.2) : undefined });
 }
 
 // ---------------------------------------------------------------------------

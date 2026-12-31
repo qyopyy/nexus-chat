@@ -102,7 +102,7 @@ import {
   getPatch,
 } from "./dawSounds.ts";
 import { type Series, chopSeries, halfSeries, phaseOfStep, turnSeries } from "./dawTime.ts";
-import { type LearnedKey, type PitchTrack, type TuneParams, analysePitch, autoTune, learnKey, tuneCacheKey } from "./dawTune.ts";
+import { type HeardTake, type LearnedKey, type PitchTrack, type TuneParams, analysePitch, hearTake, learnKey, tuneCacheKey, tuneTake } from "./dawTune.ts";
 
 const LOOKAHEAD = 0.16;
 const TICK_MS = 25;
@@ -668,9 +668,8 @@ interface TrackChain {
   comp: DynamicsCompressorNode;
   compDry: GainNode;
   compWet: GainNode;
-  drivePre: GainNode;
-  shaper: WaveShaperNode;
-  drivePost: GainNode;
+  drive: Slot;
+  driveNodes: DriveNodes | null;
   filter: BiquadFilterNode;
   chorusWet: GainNode;
   chorusDepthL: GainNode;
@@ -709,7 +708,8 @@ interface TrackChain {
   analyser: AnalyserNode;
   sends: Record<ReverbType, GainNode>;
   open: OpenVoice[];
-  driveKey: string;
+  /** the waves, noise and constants in it that run by themselves: see dropChain */
+  runs: AudioScheduledSourceNode[];
   /** which parameters were automated last time the chain was set, to notice lanes appearing or going */
   autoKey: string;
   meter: Float32Array<ArrayBuffer>;
@@ -721,6 +721,25 @@ interface Slot {
   dry: GainNode;
   wet: GainNode;
   out: GainNode;
+}
+
+interface DriveLane {
+  pre: GainNode;
+  shaper: WaveShaperNode;
+  post: GainNode;
+  up: GainNode;
+  /** which curve is loaded, -1 for none */
+  key: number;
+}
+
+/**
+ * Drive has two lanes and one of them sounds. A curve can only be swapped in one go, and the levels around it have to
+ * change with it, so another amount is set up on the lane that is silent and then brought up while the other goes
+ * down. Swapping it in place, as until 1.111.0, let the voice jump out for a moment when a preset was picked.
+ */
+interface DriveNodes {
+  lanes: [DriveLane, DriveLane];
+  at: 0 | 1;
 }
 
 interface LofiNodes {
@@ -933,6 +952,26 @@ function slot(ctx: BaseAudioContext, from: AudioNode): Slot {
   return { from, dry, wet, out };
 }
 
+function ensureDrive(chain: TrackChain, ctx: BaseAudioContext): DriveNodes {
+  if (chain.driveNodes) return chain.driveNodes;
+  const lane = (): DriveLane => {
+    const pre = ctx.createGain();
+    const shaper = ctx.createWaveShaper();
+    shaper.oversample = "2x";
+    const post = ctx.createGain();
+    const up = ctx.createGain();
+    up.gain.value = 0;
+    chain.drive.from.connect(pre);
+    pre.connect(shaper);
+    shaper.connect(post);
+    post.connect(up);
+    up.connect(chain.drive.wet);
+    return { pre, shaper, post, up, key: -1 };
+  };
+  chain.driveNodes = { lanes: [lane(), lane()], at: 0 };
+  return chain.driveNodes;
+}
+
 /** Lo-fi: a staircase shaper (fewer steps of loudness) and a darker top, like an old sampler. */
 function ensureLofi(chain: TrackChain, ctx: BaseAudioContext): LofiNodes {
   if (chain.lofiNodes) return chain.lofiNodes;
@@ -965,6 +1004,7 @@ function ensurePhaser(chain: TrackChain, ctx: BaseAudioContext): PhaserNodes {
   }
   stage.connect(chain.phaser.wet);
   lfo.start();
+  chain.runs.push(lfo);
   chain.phaserNodes = { depth, lfo };
   return chain.phaserNodes;
 }
@@ -979,6 +1019,7 @@ function ensureTrem(chain: TrackChain, ctx: BaseAudioContext): TremNodes {
   lfo.connect(depth);
   depth.connect(chain.tremGain.gain);
   lfo.start();
+  chain.runs.push(lfo);
   chain.tremNodes = { depth, lfo };
   return chain.tremNodes;
 }
@@ -1047,6 +1088,7 @@ function ensureTape(chain: TrackChain, ctx: BaseAudioContext): TapeNodes {
     o.connect(g);
     g.connect(delay.delayTime);
     o.start();
+    chain.runs.push(o);
     return g;
   };
   const wow1 = wave(TAPE_WOW_HZ[0]);
@@ -1082,6 +1124,7 @@ function ensureTape(chain: TrackChain, ctx: BaseAudioContext): TapeNodes {
   env.connect(hiss);
   hiss.connect(vca.gain);
   noise.start();
+  chain.runs.push(noise);
   chain.tapeNodes = { sat, satKey: -1, bump, tone, wow1, wow2, flutter, hiss };
   return chain.tapeNodes;
 }
@@ -1240,6 +1283,7 @@ function clockStart(chain: TrackChain, ctx: BaseAudioContext, fx: DawFx, bpm: nu
       tm.chopBias.offset.value = 0;
       tm.chopBias.connect(tm.chopAmt);
       tm.chopBias.start();
+      chain.runs.push(tm.chopBias);
     }
     put(tm.chopBias.offset, s.mean - 1);
     run(turnSeries(s, phaseOfStep(step, rowSteps)), 1 / row, tm.chopAmt);
@@ -1280,16 +1324,11 @@ function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): Track
   comp.connect(compWet);
   compWet.connect(compOut);
 
-  const drivePre = ctx.createGain();
-  const shaper = ctx.createWaveShaper();
-  shaper.oversample = "2x";
-  const drivePost = ctx.createGain();
-  compOut.connect(drivePre);
-  drivePre.connect(shaper);
-  shaper.connect(drivePost);
+  // Drive: a place with a straight path through it, like the four below; it is built when a track first switches it on (ensureDrive).
+  const drive = slot(ctx, compOut);
 
   const filter = biquad(ctx, "lowpass", 18000, 0.707);
-  drivePost.connect(filter);
+  drive.out.connect(filter);
 
   // Lo-fi, Toy, Cassette and Phaser: four places in a row, each a straight path until a track switches
   // its plugin on (ensureLofi, ensureToy, ensureTape, ensurePhaser). A track that never does pays for a
@@ -1424,9 +1463,8 @@ function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): Track
     comp,
     compDry,
     compWet,
-    drivePre,
-    shaper,
-    drivePost,
+    drive,
+    driveNodes: null,
     filter,
     chorusWet,
     chorusDepthL,
@@ -1458,7 +1496,7 @@ function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): Track
     analyser,
     sends,
     open: [],
-    driveKey: "",
+    runs: [lfo],
     autoKey: "",
     meter: new Float32Array(analyser.fftSize),
   };
@@ -1466,6 +1504,21 @@ function buildChain(ctx: BaseAudioContext, buses: Buses, dest: AudioNode): Track
 
 // ---------------------------------------------------------------------------
 // Automation: a lane with points takes its parameter over from the knob.
+
+/** Take a channel strip out for good. What runs by itself in it is stopped, or it would go on being worked out unheard. */
+function dropChain(chain: TrackChain) {
+  for (const n of [...chain.runs, ...chain.time.waves.keys()]) {
+    try {
+      n.stop();
+    } catch {
+      /* never started, or over already */
+    }
+    n.disconnect();
+  }
+  chain.input.disconnect();
+  chain.panner.disconnect();
+  chain.sendTap.disconnect();
+}
 
 interface AutoTarget {
   param: AudioParam;
@@ -1598,13 +1651,30 @@ function applyChainParams(chain: TrackChain, track: DawTrack, audible: boolean, 
   set(chain.compWet.gain, fx.compOn ? 1 : 0);
   set(chain.comp.threshold, compThreshold);
   set(chain.comp.ratio, compRatio);
-  const driveKey = fx.driveOn ? `d${Math.round(fx.driveAmt * 40)}` : "";
-  if (driveKey !== chain.driveKey) {
-    chain.shaper.curve = fx.driveOn ? driveCurve(fx.driveAmt) : null;
-    chain.driveKey = driveKey;
+  // Drive. A small turn of the knob moves the lane that sounds; a jump, as from one preset to another, goes to the other lane.
+  if (fx.driveOn) {
+    const d = ensureDrive(chain, ctx);
+    const key = Math.round(fx.driveAmt * 40);
+    let lane = d.lanes[d.at];
+    const fresh = lane.key < 0;
+    if (!fresh && Math.abs(key - lane.key) > 2) {
+      d.at = d.at === 0 ? 1 : 0;
+      lane = d.lanes[d.at];
+    }
+    const moves = !fresh && lane.key >= 0 && Math.abs(key - lane.key) <= 2;
+    if (lane.key !== key) {
+      lane.key = key;
+      lane.shaper.curve = driveCurve(fx.driveAmt);
+    }
+    // a lane that isn't heard yet is ready before it comes up
+    const put = (q: AudioParam, v: number) => (moves ? set(q, v) : q.setValueAtTime(v, t));
+    put(lane.pre.gain, DRIVE_PRE(fx.driveAmt));
+    put(lane.post.gain, driveTrim(fx.driveAmt));
+    if (instant || fresh) for (const l of d.lanes) l.up.gain.setValueAtTime(l === lane ? 1 : 0, t);
+    else for (const l of d.lanes) set(l.up.gain, l === lane ? 1 : 0);
   }
-  set(chain.drivePre.gain, fx.driveOn ? DRIVE_PRE(fx.driveAmt) : 1);
-  set(chain.drivePost.gain, fx.driveOn ? driveTrim(fx.driveAmt) : 1);
+  set(chain.drive.dry.gain, fx.driveOn ? 0 : 1);
+  set(chain.drive.wet.gain, fx.driveOn ? 1 : 0);
   // A lane on the cutoff keeps driving the filter; the switch only bypasses the knobs. Open (or off),
   // the filter is parked at the top of what the context can carry with no bump under it: until
   // 1.103.0 an "open" filter sat at 18 kHz and lifted the top octave by a decibel or so.
@@ -1703,6 +1773,22 @@ function applyChainParams(chain: TrackChain, track: DawTrack, audible: boolean, 
 
 /** Output limiter threshold in dBFS. */
 const LIMIT_DB = -1.5;
+
+/**
+ * How late a sound leaves the master channel, in seconds: its two compressors look 6 ms ahead each, and the filters of
+ * the oversampled clipper hold on to 192 samples. Measured on whole mixes in Chrome (1.112.0): 16 ms at 48 kHz.
+ */
+export function masterDelaySec(sampleRate: number): number {
+  return 0.012 + 192 / sampleRate;
+}
+
+/**
+ * How much louder the master channel makes a voice, for the live voice that doesn't go through it. Its compressor adds
+ * make-up gain that a voice at a singing level gets about half of (measured across the presets: 0.44 to 0.57).
+ */
+export function liveVoiceGain(preset: Pick<MasterPreset, "threshold" | "ratio" | "push">, volume: number): number {
+  return dbToGain(0.5 * (autoMakeupDb(preset.threshold, preset.ratio) + preset.push)) * masterGain(volume);
+}
 
 interface MasterChain {
   input: GainNode;
@@ -2000,6 +2086,16 @@ interface ActiveSource {
   gain: GainNode;
 }
 
+/** A take that is sounding, or about to: what is played from where, so it can be changed for another version of itself on the way. */
+interface PlayingTake extends ActiveSource {
+  trackId: string;
+  region: AudioRegion;
+  buf: AudioBuffer;
+  /** context time it starts at, and how far into the region that is */
+  when: number;
+  skipSec: number;
+}
+
 function startAudioRegion(
   ctx: BaseAudioContext,
   chain: TrackChain,
@@ -2117,6 +2213,9 @@ export class DawEngine {
   private ctx: AudioContext | null = null;
   private master: MasterChain | null = null;
   private buses: Buses | null = null;
+  /** what the master channel feeds: the speakers, or the place where the live voice joins it (joinUp) */
+  private out: GainNode | null = null;
+  private join: GainNode | null = null;
   private clickOut: GainNode | null = null;
   private chains = new Map<string, TrackChain>();
   /** tracks being heard without their rack (Compare) */
@@ -2127,6 +2226,10 @@ export class DawEngine {
   private reversed = new Map<string, AudioBuffer>();
   /** AutoPitch results by `${clipId}|${tune key}` */
   private tuned = new Map<string, AudioBuffer>();
+  /** the last finished tuning of each take on a track, by `${trackId}|${clipId}`: it plays on until the next one is ready */
+  private lastTuned = new Map<string, string>();
+  /** what AutoPitch hears in a clip, whatever it is set to: listened to once, by clip id */
+  private heard = new Map<string, HeardTake>();
   private tuneJobs = new Map<string, TuneJob>();
   private tuneQueue: Promise<void> = Promise.resolve();
   /** fired when a take starts, progresses or finishes tuning (for the "Tuning…" line) */
@@ -2142,7 +2245,7 @@ export class DawEngine {
   /** Last scheduled note per keys track, for 808 glide (pitch + end step). */
   private glidePrev = new Map<string, { pitch: number; end: number }>();
   private prerollUntil = 0;
-  private activeSources = new Set<ActiveSource>();
+  private activeSources = new Set<PlayingTake>();
   private voices = new Set<Voice>();
   private liveVoices = new Map<string, Voice>();
   /** keep rolling past the end of the song (recording) and ignore the loop */
@@ -2150,14 +2253,28 @@ export class DawEngine {
   /** fired when playback reaches the end of the song on its own */
   onAutoStop: (() => void) | null = null;
 
-  // input / recording
+  // the microphone: open while something wants it
   private stream: MediaStream | null = null;
+  private wants = new Set<"record" | "hear">();
+  private opening: Promise<void> | null = null;
   private inputNode: MediaStreamAudioSourceNode | null = null;
+  /** how loud the microphone comes in: everything that listens to it is behind this */
+  private micGain: GainNode | null = null;
+  private micLevel = 1;
+  private micId = "";
   private worklet: AudioWorkletNode | null = null;
   private processor: ScriptProcessorNode | null = null;
-  private monitorGain: GainNode | null = null;
   private inputAnalyser: AnalyserNode | null = null;
-  private inputMeter: Float32Array<ArrayBuffer> = new Float32Array(512);
+  /** the microphone was taken away: unplugged, or another app has it */
+  onInputLost: (() => void) | null = null;
+  // hear myself: microphone, AutoPitch, then a channel strip of its own with the effects of the track
+  private hear: { trackId: string; chain: TrackChain; gate: GainNode; out: GainNode; tuner: AudioWorkletNode | null; tuneKey: string } | null = null;
+  private hearFor: string | null = null;
+  private tunerReady: Promise<boolean> | null = null;
+  /** the note the live voice is being pulled to right now (MIDI), 0 when there is none */
+  liveNote = 0;
+  private inputMeter: Float32Array<ArrayBuffer> = new Float32Array(2048);
+  private inputBands: Float32Array<ArrayBuffer> = new Float32Array(0);
   private workletReady: Promise<boolean> | null = null;
   private capturing = false;
   private captureFrom = 0; // ctx time of take time-zero
@@ -2185,11 +2302,18 @@ export class DawEngine {
     const AC = window.AudioContext || (window as LegacyWindow).webkitAudioContext!;
     const ctx = new AC({ latencyHint: "interactive" });
     this.ctx = ctx;
-    this.master = buildMaster(ctx, ctx.destination);
+    this.out = ctx.createGain();
+    this.out.connect(ctx.destination);
+    this.master = buildMaster(ctx, this.out);
     this.buses = buildBuses(ctx, this.master.input);
     this.clickOut = ctx.createGain();
     this.clickOut.gain.value = 0.9;
-    this.clickOut.connect(ctx.destination);
+    // The clicks don't go through the master, so they wait as long as it holds the song back: until 1.112.0 they came
+    // 16 ms before the beat they count.
+    const wait = ctx.createDelay(0.1);
+    wait.delayTime.value = masterDelaySec(ctx.sampleRate);
+    this.clickOut.connect(wait);
+    wait.connect(ctx.destination);
     this.setAudioSession("playback");
     if (this.project) this.syncGraph(true);
     return ctx;
@@ -2223,6 +2347,7 @@ export class DawEngine {
       this.anchors = [{ time: this.ctx.currentTime, step: pos }];
     }
     this.syncGraph(false);
+    this.refreshTakes();
   }
 
   private syncGraph(instant: boolean) {
@@ -2248,11 +2373,12 @@ export class DawEngine {
     for (const [id, chain] of this.chains) {
       if (!p.tracks.some((t) => t.id === id)) {
         chain.volume.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
-        chain.panner.disconnect();
+        window.setTimeout(() => dropChain(chain), 120);
         this.chains.delete(id);
         this.rackOff.delete(id);
       }
     }
+    this.syncHear(false);
     applyMaster(this.master, getMasterPreset(p.master.preset), p.master.volume, ctx, instant);
   }
 
@@ -2339,6 +2465,7 @@ export class DawEngine {
     for (const track of p.tracks) {
       const chain = this.chains.get(track.id);
       if (chain) clockStart(chain, ctx, track.fx, p.bpm, p.beatsPerBar, time, step);
+      if (this.hear?.trackId === track.id) clockStart(this.hear.chain, ctx, track.fx, p.bpm, p.beatsPerBar, time, step);
     }
   }
 
@@ -2483,14 +2610,22 @@ export class DawEngine {
     }
   }
 
-  /** The audio a region plays: the AutoPitch version when its track asks for one and it is ready, else the take as recorded. */
-  private bufferFor(p: DawProject, trackId: string, region: AudioRegion, ctx: BaseAudioContext): AudioBuffer | null {
+  /**
+   * The audio a region plays: the AutoPitch version when its track asks for one and it is ready, else the take as
+   * recorded. While you listen (`live`), a take whose tuning was just changed keeps the one it had until the new one is
+   * ready, so changing presets never drops the voice back to untuned in between. An export never does that.
+   */
+  private bufferFor(p: DawProject, trackId: string, region: AudioRegion, ctx: BaseAudioContext, live = false): AudioBuffer | null {
     const raw = this.buffers.get(region.clipId);
     if (!raw) return null;
     const track = p.tracks.find((t) => t.id === trackId);
     const params = track ? tuneParamsFor(p, track) : null;
-    const tunedKey = params ? `${region.clipId}|${tuneCacheKey(params)}` : "";
-    const tuned = tunedKey ? this.tuned.get(tunedKey) : undefined;
+    let tunedKey = params ? `${region.clipId}|${tuneCacheKey(params)}` : "";
+    let tuned = tunedKey ? this.tuned.get(tunedKey) : undefined;
+    if (live && params && !tuned) {
+      tunedKey = this.lastTuned.get(`${trackId}|${region.clipId}`) ?? "";
+      tuned = this.tuned.get(tunedKey);
+    }
     const buf = tuned ?? raw;
     if (!region.reverse) return buf;
     const revKey = tuned ? tunedKey : region.clipId;
@@ -2504,13 +2639,58 @@ export class DawEngine {
 
   private fireAudio(ev: AudioEvent, when: number) {
     const ctx = this.ctx;
-    const chain = this.chainFor(ev.trackId);
-    const buf = ctx && this.project ? this.bufferFor(this.project, ev.trackId, ev.region, ctx) : null;
-    if (!ctx || !chain || !buf) return;
-    const active = startAudioRegion(ctx, chain, buf, ev.region, Math.max(when, ctx.currentTime), ev.skipSec);
+    const buf = ctx && this.project ? this.bufferFor(this.project, ev.trackId, ev.region, ctx, true) : null;
+    if (ctx && buf) this.playTake(ev.trackId, ev.region, buf, Math.max(when, ctx.currentTime), ev.skipSec);
+  }
+
+  /** @param ease seconds it takes to come in, when it takes over from another version of itself */
+  private playTake(trackId: string, region: AudioRegion, buf: AudioBuffer, when: number, skipSec: number, ease = 0) {
+    const ctx = this.ctx;
+    const chain = this.chainFor(trackId);
+    if (!ctx || !chain) return;
+    const active = startAudioRegion(ctx, chain, buf, region, when, skipSec);
     if (!active) return;
-    this.activeSources.add(active);
-    active.src.onended = () => this.activeSources.delete(active);
+    if (ease > 0) {
+      const over = ctx.createGain();
+      over.gain.setValueAtTime(0, when);
+      over.gain.linearRampToValueAtTime(1, when + ease);
+      active.gain.disconnect();
+      active.gain.connect(over);
+      over.connect(chain.input);
+    }
+    const take: PlayingTake = { ...active, trackId, region, buf, when, skipSec };
+    this.activeSources.add(take);
+    active.src.onended = () => this.activeSources.delete(take);
+  }
+
+  /** Takes that are sounding change over to the tuning they should have by now, right where they are. */
+  private refreshTakes() {
+    const ctx = this.ctx;
+    const p = this.project;
+    if (!ctx || !p || !this.playing) return;
+    const now = ctx.currentTime + 0.012;
+    for (const a of [...this.activeSources]) {
+      const buf = this.bufferFor(p, a.trackId, a.region, ctx, true);
+      if (!buf || buf === a.buf) continue;
+      const begun = a.when < now;
+      const at = begun ? now : a.when;
+      const ease = begun ? 0.025 : 0;
+      this.activeSources.delete(a);
+      a.src.onended = null;
+      try {
+        if (begun) {
+          a.gain.gain.cancelScheduledValues(at);
+          a.gain.gain.setTargetAtTime(0, at, ease / 3);
+          a.src.stop(at + ease * 2);
+        } else {
+          a.src.stop();
+          a.gain.disconnect();
+        }
+      } catch {
+        /* over already */
+      }
+      this.playTake(a.trackId, a.region, buf, at, a.skipSec + (at - a.when), ease);
+    }
   }
 
   private stopSources(at: number) {
@@ -2539,6 +2719,7 @@ export class DawEngine {
     this.playing = false;
     this.prerollUntil = 0;
     this.anchors = [];
+    this.hearClock();
   }
 
   /** Stop and leave the playhead where it is. */
@@ -2706,7 +2887,9 @@ export class DawEngine {
   /** Post-fader peak of a track, 0..1+. */
   getLevel(trackId: string): number {
     const chain = this.chains.get(trackId);
-    return chain ? DawEngine.peakOf(chain.analyser, chain.meter) : 0;
+    const level = chain ? DawEngine.peakOf(chain.analyser, chain.meter) : 0;
+    const live = this.hear?.trackId === trackId ? this.hear.chain : null;
+    return live ? Math.max(level, DawEngine.peakOf(live.analyser, live.meter)) : level;
   }
 
   /**
@@ -2714,7 +2897,7 @@ export class DawEngine {
    * dB (0 = not at all). For the meters in the effect editors.
    */
   getDynamics(trackId: string): { gate: number; deess: number; comp: number } {
-    const chain = this.chains.get(trackId);
+    const chain = this.hear?.trackId === trackId ? this.hear.chain : this.chains.get(trackId);
     if (!chain) return { gate: 0, deess: 0, comp: 0 };
     const mean = (tap: AnalyserNode) => {
       const buf = chain.meter.length >= tap.fftSize ? chain.meter : new Float32Array(tap.fftSize);
@@ -2743,6 +2926,15 @@ export class DawEngine {
     return this.inputAnalyser ? DawEngine.peakOf(this.inputAnalyser, this.inputMeter) : 0;
   }
 
+  /** What the microphone hears right now, in dB per band of `bandHz`. Null while it is closed. */
+  getInputSpectrum(): { db: Float32Array; bandHz: number } | null {
+    const an = this.inputAnalyser;
+    if (!an) return null;
+    if (this.inputBands.length !== an.frequencyBinCount) this.inputBands = new Float32Array(an.frequencyBinCount);
+    an.getFloatFrequencyData(this.inputBands);
+    return { db: this.inputBands, bandHz: this.sampleRate / an.fftSize };
+  }
+
   // -- clips ---------------------------------------------------------------
 
   async decode(data: ArrayBuffer): Promise<AudioBuffer> {
@@ -2766,10 +2958,12 @@ export class DawEngine {
   setClip(clipId: string, buffer: AudioBuffer) {
     this.buffers.set(clipId, buffer);
     this.reversed.delete(clipId);
+    this.heard.delete(clipId);
   }
 
   dropClip(clipId: string) {
     this.buffers.delete(clipId);
+    this.heard.delete(clipId);
     for (const map of [this.reversed, this.tuned]) for (const key of [...map.keys()]) if (key === clipId || key.startsWith(`${clipId}|`)) map.delete(key);
   }
 
@@ -2779,8 +2973,14 @@ export class DawEngine {
     return !!this.stream;
   }
 
-  /** Estimated round-trip latency (output + input) in seconds. */
+  /** How late the song is heard, and what is sung to it comes in, in seconds: the master channel, the way out and the way in. */
   latencyEstimate(): number {
+    const ctx = this.ctx;
+    return ctx ? masterDelaySec(ctx.sampleRate) + this.deviceLatency() : 0;
+  }
+
+  /** The way from the microphone to your ears and the device's share of it, as far as the browser tells. */
+  deviceLatency(): number {
     const ctx = this.ctx;
     if (!ctx) return 0;
     const out = (ctx.baseLatency || 0) + ((ctx as AudioContext & { outputLatency?: number }).outputLatency || 0);
@@ -2794,29 +2994,89 @@ export class DawEngine {
     return clamp(out + inp, 0, 0.5);
   }
 
-  /** Ask for the microphone and start metering it. Throws when permission is denied. */
-  async openInput(monitorTrackId: string | null = null): Promise<void> {
-    const ctx = this.ensure();
-    if (this.stream) {
-      this.setMonitor(monitorTrackId);
-      return;
+  /** Which microphone to use ("" = the one the system would pick) and how loud it comes in. For the next time it opens, and now if it is open. */
+  setMic(id: string, db: number) {
+    this.micLevel = dbToGain(clamp(db, -24, 36));
+    if (this.micGain && this.ctx) this.micGain.gain.setTargetAtTime(this.micLevel, this.ctx.currentTime, 0.02);
+    if (id === this.micId) return;
+    this.micId = id;
+    if (!this.stream || this.capturing) return;
+    // another microphone while it is open: hang up and dial again
+    const hear = this.hearFor;
+    const record = this.wants.has("record");
+    this.shutInput();
+    if (record) void this.openInput().catch(() => this.onInputLost?.());
+    if (hear) void this.hearOn(hear).catch(() => this.onInputLost?.());
+  }
+
+  /** What the open microphone calls itself, and its id. */
+  get micInfo(): { id: string; label: string } | null {
+    const track = this.stream?.getAudioTracks()[0];
+    if (!track) return null;
+    let id = "";
+    try {
+      id = track.getSettings().deviceId ?? "";
+    } catch {
+      /* not told */
     }
+    return { id, label: track.label };
+  }
+
+  /** Ask for the microphone, to record. Throws when permission is denied. Give it back with releaseInput. */
+  async openInput(): Promise<void> {
+    await this.want("record");
+  }
+
+  /** Recording is over: the microphone closes, unless you are still hearing yourself through it. */
+  releaseInput() {
+    this.capturing = false;
+    this.wants.delete("record");
+    if (!this.wants.size) this.shutInput();
+  }
+
+  private async want(what: "record" | "hear"): Promise<void> {
+    this.ensure();
+    this.wants.add(what);
+    try {
+      if (this.opening || !this.stream) await (this.opening ??= this.openMic().finally(() => (this.opening = null)));
+    } catch (err) {
+      this.wants.delete(what);
+      throw err;
+    }
+    // called off again while the browser was still asking
+    if (!this.wants.size) this.shutInput();
+  }
+
+  private async openMic(): Promise<void> {
+    const ctx = this.ensure();
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't record audio.");
     this.setAudioSession("play-and-record");
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 1 } },
-    });
+    const how: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 1 } };
+    let stream: MediaStream;
+    try {
+      // "ideal": when that microphone isn't plugged in any more, another one is better than none
+      stream = await navigator.mediaDevices.getUserMedia({ audio: this.micId ? { ...how, deviceId: { ideal: this.micId } } : how });
+    } catch (err) {
+      this.setAudioSession("playback");
+      throw err;
+    }
     this.stream = stream;
+    stream.getAudioTracks()[0]?.addEventListener("ended", () => {
+      if (this.stream !== stream) return;
+      this.closeInput();
+      this.onInputLost?.();
+    });
     if (ctx.state !== "running") await ctx.resume().catch(() => undefined);
     const input = ctx.createMediaStreamSource(stream);
     this.inputNode = input;
+    const level = ctx.createGain();
+    level.gain.value = this.micLevel;
+    input.connect(level);
+    this.micGain = level;
     this.inputAnalyser = ctx.createAnalyser();
-    this.inputAnalyser.fftSize = 512;
-    input.connect(this.inputAnalyser);
-    this.monitorGain = ctx.createGain();
-    this.monitorGain.gain.value = 0;
-    input.connect(this.monitorGain);
-    this.setMonitor(monitorTrackId);
+    this.inputAnalyser.fftSize = 2048;
+    this.inputAnalyser.smoothingTimeConstant = 0;
+    level.connect(this.inputAnalyser);
 
     const sink = ctx.createGain();
     sink.gain.value = 0;
@@ -2830,11 +3090,11 @@ export class DawEngine {
           () => false,
         );
       }
-      if (await this.workletReady) {
+      if ((await this.workletReady) && this.stream === stream) {
         try {
           const node = new AudioWorkletNode(ctx, "daw-recorder", { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: "explicit" });
           node.port.onmessage = (e: MessageEvent<{ frame: number; data: Float32Array }>) => onBlock(e.data.frame, e.data.data);
-          input.connect(node);
+          level.connect(node);
           node.connect(sink);
           this.worklet = node;
           viaWorklet = true;
@@ -2843,6 +3103,7 @@ export class DawEngine {
         }
       }
     }
+    if (this.stream !== stream) return; // closed again meanwhile
     if (!viaWorklet) {
       // Older WebViews: fall back to the (deprecated but universal) script processor.
       const size = 4096;
@@ -2851,29 +3112,192 @@ export class DawEngine {
         const data = new Float32Array(e.inputBuffer.getChannelData(0));
         onBlock(Math.round((ctx.currentTime - size / ctx.sampleRate) * ctx.sampleRate), data);
       };
-      input.connect(proc);
+      level.connect(proc);
       proc.connect(sink);
       this.processor = proc;
     }
     this.recordPeakSec = (viaWorklet ? 2048 : 4096) / ctx.sampleRate;
   }
 
-  /** Route the mic through a track's effects (headphones!) or mute monitoring with null. */
-  setMonitor(trackId: string | null) {
-    const ctx = this.ctx;
-    if (!ctx || !this.monitorGain) return;
+  // -- hear myself ------------------------------------------------------------
+
+  /**
+   * Hear the microphone through a track's effects from now on, until hearOff: with the song playing or not, while you
+   * change presets, while you record. It has a channel strip of its own, set the way the track's is set, so a muted
+   * track, another one on solo, a volume lane or the takes that are playing don't get in its way.
+   * Throws when the microphone can't be had.
+   */
+  async hearOn(trackId: string): Promise<void> {
+    if (this.hear) return this.hearThrough(trackId);
+    this.hearFor = trackId;
     try {
-      this.monitorGain.disconnect();
-    } catch {
-      /* not connected */
+      await this.want("hear");
+    } catch (err) {
+      this.hearFor = null;
+      throw err;
     }
-    const chain = trackId ? this.chainFor(trackId) : null;
-    if (chain) {
-      this.monitorGain.connect(chain.input);
-      this.monitorGain.gain.setTargetAtTime(1, ctx.currentTime, 0.02);
-    } else {
-      this.monitorGain.gain.setTargetAtTime(0, ctx.currentTime, 0.02);
+    const ctx = this.ctx;
+    if (!ctx || !this.hearFor) return;
+    if (!this.tunerReady) {
+      this.tunerReady =
+        ctx.audioWorklet && typeof AudioWorkletNode !== "undefined"
+          ? ctx.audioWorklet.addModule("/daw/tuner-worklet.js?v=1").then(
+              () => true,
+              () => {
+                this.tunerReady = null; // it didn't load: no AutoPitch this time, and another try the next
+                return false;
+              },
+            )
+          : Promise.resolve(false);
     }
+    const canTune = await this.tunerReady;
+    const mic = this.micGain;
+    if (!this.hearFor || !mic || !this.buses || !this.master || this.hear) return;
+    // Past the master channel, which would hold the voice back for another 16 ms. Only its reverb goes through there.
+    const out = ctx.createGain();
+    out.gain.value = 0;
+    out.connect(this.joinUp(ctx));
+    const chain = buildChain(ctx, this.buses, out);
+    const gate = ctx.createGain();
+    gate.gain.value = 0;
+    gate.gain.setTargetAtTime(1, ctx.currentTime + 0.02, 0.02);
+    let tuner: AudioWorkletNode | null = null;
+    if (canTune) {
+      try {
+        tuner = new AudioWorkletNode(ctx, "daw-tuner", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: "explicit" });
+        tuner.port.onmessage = (e: MessageEvent<{ note: number }>) => {
+          this.liveNote = e.data.note;
+        };
+        const broken = tuner;
+        tuner.onprocessorerror = () => {
+          // it fell over: better untuned than silent
+          const h = this.hear;
+          if (h?.tuner !== broken) return;
+          h.tuner = null;
+          this.liveNote = 0;
+          broken.disconnect();
+          this.micGain?.connect(h.gate);
+        };
+      } catch {
+        tuner = null;
+      }
+    }
+    if (tuner) mic.connect(tuner);
+    (tuner ?? mic).connect(gate);
+    gate.connect(chain.input);
+    this.hear = { trackId: this.hearFor, chain, gate, out, tuner, tuneKey: "" };
+    this.syncHear(true);
+  }
+
+  /**
+   * Where the live voice meets the song. The song alone never goes over full scale (its master sees to that); the two
+   * together can, so while you hear yourself both pass a clipper that rounds the peaks off and holds nothing back.
+   */
+  private joinUp(ctx: AudioContext): GainNode {
+    if (this.join) return this.join;
+    const join = ctx.createGain();
+    join.gain.value = 0.5; // the input scale of the curve
+    const round = ctx.createWaveShaper();
+    round.curve = softClipCurve();
+    join.connect(round);
+    round.connect(ctx.destination);
+    this.out?.disconnect();
+    this.out?.connect(join);
+    this.join = join;
+    return join;
+  }
+
+  /** The track whose effects you hear yourself through, or null when that is off. */
+  get hearing(): string | null {
+    return this.hear?.trackId ?? null;
+  }
+
+  /** Whether AutoPitch can work on the live voice in this browser. */
+  get hearTunes(): boolean {
+    return !!this.hear?.tuner;
+  }
+
+  /** Another track is being worked on: hear yourself through that one. */
+  hearThrough(trackId: string) {
+    if (this.hearFor) this.hearFor = trackId;
+    if (!this.hear || this.hear.trackId === trackId) return;
+    this.hear.trackId = trackId;
+    this.syncHear(false);
+  }
+
+  /** Stop hearing yourself. The microphone closes, unless it is recording: a moment later, so the voice fades instead of clicking off, or `now`. */
+  hearOff(now = false) {
+    this.hearFor = null;
+    this.wants.delete("hear");
+    this.dropHear();
+    if (this.wants.size) return;
+    if (now || !this.stream) this.shutInput();
+    else
+      window.setTimeout(() => {
+        if (!this.wants.size) this.shutInput();
+      }, 60);
+  }
+
+  private dropHear() {
+    const h = this.hear;
+    const ctx = this.ctx;
+    this.hear = null;
+    this.liveNote = 0;
+    if (!h || !ctx) return;
+    // out in a moment, echoes and all, rather than cut off
+    h.gate.gain.setTargetAtTime(0, ctx.currentTime, 0.008);
+    h.chain.volume.gain.setTargetAtTime(0, ctx.currentTime + 0.05, 0.06);
+    window.setTimeout(() => {
+      h.tuner?.port.postMessage("stop");
+      h.tuner?.disconnect();
+      h.gate.disconnect();
+      dropChain(h.chain);
+      h.out.disconnect();
+      if (this.hear || !this.join) return;
+      // nobody is singing along any more: the song goes straight out again
+      this.join.disconnect();
+      this.join = null;
+      this.out?.disconnect();
+      this.out?.connect(ctx.destination);
+    }, 450);
+  }
+
+  /** Set the live strip the way its track is set now. */
+  private syncHear(instant: boolean) {
+    const h = this.hear;
+    const ctx = this.ctx;
+    const p = this.project;
+    const track = p?.tracks.find((t) => t.id === h?.trackId);
+    if (!h || !ctx || !p || !track) return;
+    // The knobs, not the lanes: a lane says where the song is, and this is you, now.
+    applyChainParams(h.chain, { ...track, auto: {} }, true, p.bpm, ctx, instant, this.rackOff.has(track.id));
+    const gain = liveVoiceGain(getMasterPreset(p.master.preset), p.master.volume);
+    if (instant) h.out.gain.setValueAtTime(gain, ctx.currentTime);
+    else h.out.gain.setTargetAtTime(gain, ctx.currentTime, 0.03);
+    const params = tuneParamsFor(p, track);
+    const key = params ? tuneCacheKey(params) : "off";
+    if (key !== h.tuneKey) {
+      h.tuneKey = key;
+      h.tuner?.port.postMessage(params ? { on: true, ...params } : { on: false });
+      if (!params) this.liveNote = 0;
+    }
+    if (h.chain.time.key !== clockKey(track.fx, p.bpm, p.beatsPerBar) && !(h.chain.time.key === "" && clockKey(track.fx, p.bpm, p.beatsPerBar) === "off")) this.hearClock();
+  }
+
+  /** Half Speed and Chop keep time with the song. While it stands still they keep the same time by themselves, so a preset with one of them sounds like itself. */
+  private hearClock() {
+    const h = this.hear;
+    const ctx = this.ctx;
+    const p = this.project;
+    const track = p?.tracks.find((t) => t.id === h?.trackId);
+    if (!h || !ctx || !p || !track) return;
+    if (this.playing && this.anchors.length) {
+      this.reclock(h.chain, track);
+      return;
+    }
+    // A twentieth of a second before a bar begins: then Half Speed eases in instead of cutting the voice off.
+    const barSteps = p.beatsPerBar * STEPS_PER_BEAT;
+    clockStart(h.chain, ctx, track.fx, p.bpm, p.beatsPerBar, ctx.currentTime + 0.02, barSteps * 16 - 0.05 / stepDurSec(p.bpm));
   }
 
   private onInputBlock(frame: number, data: Float32Array) {
@@ -2946,15 +3370,22 @@ export class DawEngine {
     return { buffer, wav, durationSec: buffer.duration, heardSec: heard };
   }
 
-  /** Release the microphone. */
+  /** Release the microphone, whatever it was open for. */
   closeInput() {
+    this.wants.clear();
+    this.hearFor = null;
+    this.shutInput();
+  }
+
+  private shutInput() {
     this.capturing = false;
+    this.dropHear();
     try {
       this.worklet?.port.postMessage("stop");
       this.worklet?.disconnect();
       this.processor?.disconnect();
       this.inputNode?.disconnect();
-      this.monitorGain?.disconnect();
+      this.micGain?.disconnect();
     } catch {
       /* already torn down */
     }
@@ -2962,9 +3393,9 @@ export class DawEngine {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     this.inputNode = null;
+    this.micGain = null;
     this.worklet = null;
     this.processor = null;
-    this.monitorGain = null;
     this.inputAnalyser = null;
     this.setAudioSession("playback");
   }
@@ -2989,6 +3420,23 @@ export class DawEngine {
     return wanted;
   }
 
+  /** Note which finished tuning every take has now, for the time after the next change until that one is ready. */
+  private settleTuned(p: DawProject) {
+    const slots = new Set<string>();
+    for (const track of p.tracks) {
+      const params = tuneParamsFor(p, track);
+      if (!params) continue;
+      const key = tuneCacheKey(params);
+      for (const r of track.regions) {
+        if (r.type !== "audio") continue;
+        const slot = `${track.id}|${r.clipId}`;
+        slots.add(slot);
+        if (this.tuned.has(`${r.clipId}|${key}`)) this.lastTuned.set(slot, `${r.clipId}|${key}`);
+      }
+    }
+    for (const slot of [...this.lastTuned.keys()]) if (!slots.has(slot)) this.lastTuned.delete(slot);
+  }
+
   /**
    * Tune every take whose track has AutoPitch on (and that isn't tuned with
    * these settings yet). Work runs one take at a time in short slices so the
@@ -2998,14 +3446,19 @@ export class DawEngine {
   async ensureTuned(p: DawProject | null = this.project): Promise<void> {
     if (!p) return;
     const wanted = this.tuneWanted(p);
+    this.settleTuned(p);
     for (const [key, job] of this.tuneJobs) if (!wanted.has(key)) job.signal.aborted = true;
     const waits: Promise<void>[] = [];
     for (const [key, w] of wanted) {
       if (this.tuned.has(key)) continue;
-      waits.push((this.tuneJobs.get(key) ?? this.startTune(key, w.clipId, w.params)).done);
+      // One that was called off and is wanted again after all (there and back between two presets) has to start over.
+      const job = this.tuneJobs.get(key);
+      waits.push((job && !job.signal.aborted ? job : this.startTune(key, w.clipId, w.params)).done);
     }
-    // keep a few results nobody wants right now (switching a style back is instant), drop the rest
-    const spare = [...this.tuned.keys()].filter((k) => !wanted.has(k));
+    // keep a few results nobody wants right now (switching a style back is instant) and the ones still playing until
+    // the next is ready, drop the rest
+    const playing = new Set(this.lastTuned.values());
+    const spare = [...this.tuned.keys()].filter((k) => !wanted.has(k) && !playing.has(k));
     for (const k of spare.slice(0, Math.max(0, spare.length - 4))) {
       this.tuned.delete(k);
       this.reversed.delete(k);
@@ -3020,23 +3473,31 @@ export class DawEngine {
       if (job.signal.aborted || !raw) return;
       const channels = Array.from({ length: raw.numberOfChannels }, (_, c) => raw.getChannelData(c));
       let last = performance.now();
-      const res = await autoTune(channels, raw.sampleRate, params, {
-        signal: job.signal,
-        onProgress: (f) => {
-          job.progress = f;
-        },
-        tick: async () => {
-          if (performance.now() - last < 14) return;
-          await new Promise<void>((resolve) => setTimeout(resolve, 0));
-          last = performance.now();
-          this.onTuneChange?.();
-        },
-      });
+      const tick = async () => {
+        if (performance.now() - last < 14) return;
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        last = performance.now();
+        this.onTuneChange?.();
+      };
+      // Listening to a take is most of the work, and what is heard doesn't depend on the settings: it is kept, so the
+      // next preset is there several times sooner. It is also finished when this tuning is no longer wanted meanwhile,
+      // because the one that replaced it needs the same.
+      let heard = this.heard.get(clipId) ?? null;
+      const known = !!heard;
+      if (!heard) {
+        heard = await hearTake(channels, raw.sampleRate, { tick, onProgress: (f) => (job.progress = f * 0.8) });
+        if (!heard || this.buffers.get(clipId) !== raw) return;
+        this.heard.set(clipId, heard);
+      }
+      if (job.signal.aborted) return;
+      const res = await tuneTake(channels, raw.sampleRate, heard, params, { signal: job.signal, tick, onProgress: (f) => (job.progress = known ? f : 0.8 + f * 0.2) });
       if (!res || job.signal.aborted) return;
       const buf = new AudioBuffer({ length: raw.length, numberOfChannels: raw.numberOfChannels, sampleRate: raw.sampleRate });
       res.channels.forEach((data, c) => buf.copyToChannel(data as Float32Array<ArrayBuffer>, c));
       this.tuned.set(key, buf);
       this.reversed.delete(key);
+      if (this.project) this.settleTuned(this.project);
+      this.refreshTakes();
     };
     job.done = this.tuneQueue = this.tuneQueue
       .then(run)
@@ -3067,6 +3528,13 @@ export class DawEngine {
       const raw = this.buffers.get(r.clipId);
       if (!raw) continue;
       seen.add(r.clipId);
+      const known = this.heard.get(r.clipId);
+      if (known) {
+        pitches.push(known.track);
+        sec += raw.duration;
+        if (sec >= 120) break;
+        continue;
+      }
       const channels = Array.from({ length: raw.numberOfChannels }, (_, c) => raw.getChannelData(c));
       pitches.push(
         await analysePitch(channels, raw.sampleRate, {

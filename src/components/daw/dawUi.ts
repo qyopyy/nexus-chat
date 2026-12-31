@@ -15,7 +15,7 @@ import type { DawSettings } from "@/lib/dawStore";
 import { isIosLike, saveBlob } from "@/lib/saveFile";
 
 export type PanelTab = "instrument" | "tune" | "editor" | "fx" | "mixer" | "loops" | "lyrics" | "chop";
-export type DialogId = "add" | "song" | "export" | "keys" | "menu" | "share" | "look" | "drive" | "privacy" | "shield" | "video" | "prompter";
+export type DialogId = "add" | "song" | "export" | "keys" | "menu" | "share" | "look" | "drive" | "privacy" | "shield" | "video" | "prompter" | "hear";
 
 /** Where the person's own presets are kept: only on this device, or level with their Nexus account. */
 export type PresetCloud = "local" | "synced" | "offline";
@@ -33,6 +33,25 @@ export interface PresetsApi {
   refresh: () => void;
   /** The book on the device was changed from outside: read it again. */
   reload: () => void;
+}
+
+/** Hear myself: the live voice through the effects of a voice track (DawHear.tsx). */
+export interface HearHandle {
+  state: "off" | "opening" | "on";
+  /** the voice track it goes through, or would; null when the song has none */
+  trackId: string | null;
+  /** From a tap. The first time on a device it asks about headphones. With a track, it is about that one: on somewhere else, it moves here. */
+  toggle: (trackId?: string) => void;
+  start: () => void;
+  stop: () => void;
+  /** the microphone went away by itself */
+  lost: () => void;
+  /** the voice comes in too quietly: how many dB would do, 0 when it is fine */
+  quiet: number;
+  /** Raise the microphone by that. */
+  raise: () => void;
+  /** you hear yourself late, and by how much (0 ms: the browser doesn't tell) */
+  late: { ms: number; wireless: boolean } | null;
 }
 
 /** Working on this song with other people (dawCollab.ts). */
@@ -122,6 +141,8 @@ export interface Studio {
   toggleRecord: () => void;
   /** Sound a note on a track now; while recording on that track it is also captured. */
   playNote: (trackId: string, pitch: number, on: boolean, velocity?: number) => void;
+
+  hear: HearHandle;
 
   /** hardware MIDI keyboards (Web MIDI; not available on iPhone) */
   midi: { supported: boolean; connected: boolean; connect: () => void };

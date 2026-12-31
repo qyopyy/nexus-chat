@@ -582,7 +582,7 @@ export async function takeOver(userId: string): Promise<DawProject[]> {
 // Device settings (not part of a project: they describe this device and this user's hands)
 
 export interface DawSettings {
-  /** extra record-latency trim in ms on top of what the browser reports */
+  /** extra record-latency trim in ms on top of what the browser reports and the studio adds itself */
   latencyMs: number;
   /** snap grid for the arrangement */
   grid: string;
@@ -594,28 +594,49 @@ export interface DawSettings {
   recQuantize: string;
   /** recording with the loop on goes round it, and every round is a take (1.111.0) */
   loopTakes: boolean;
+  /** which microphone to use, "" for the one the system picks, and how much louder it comes in, in dB (1.112.0) */
+  micId: string;
+  micDb: number;
+  /** the word about headphones was read, so Hear myself goes on straight away (1.112.0) */
+  hearOk: boolean;
+  /** what the studio adds to the record latency by itself: 2 = the master channel's 16 ms are in it (1.112.0) */
+  timing: number;
 }
 
 export function defaultSettings(): DawSettings {
-  return { latencyMs: 0, grid: "1/4", zoom: 10, typing: false, recQuantize: "1/16", loopTakes: true };
+  return { latencyMs: 0, grid: "1/4", zoom: 10, typing: false, recQuantize: "1/16", loopTakes: true, micId: "", micDb: 0, hearOk: false, timing: 2 };
+}
+
+/** The settings as they were stored, whatever is in there. */
+export function cleanSettings(raw: unknown): DawSettings {
+  const d = defaultSettings();
+  if (!raw || typeof raw !== "object") return d;
+  const r = raw as Partial<Record<keyof DawSettings, unknown>>;
+  const num = (v: unknown, lo: number, hi: number, or: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or);
+  let latencyMs = num(r.latencyMs, -100, 400, d.latencyMs);
+  // A trim set by ear before 1.112.0 was making up for the master channel too. The studio does that itself now, so it
+  // comes off here and takes keep landing where they did. (In fives, the way the stepper counts.)
+  if (latencyMs !== 0 && r.timing !== 2) latencyMs = Math.max(-100, Math.round((latencyMs - 16) / 5) * 5) || 0;
+  return {
+    latencyMs,
+    grid: typeof r.grid === "string" ? r.grid : d.grid,
+    zoom: num(r.zoom, 2, 64, d.zoom),
+    typing: !!r.typing,
+    recQuantize: typeof r.recQuantize === "string" ? r.recQuantize : d.recQuantize,
+    loopTakes: r.loopTakes !== false,
+    micId: typeof r.micId === "string" && r.micId.length < 200 ? r.micId : "",
+    micDb: Math.round(num(r.micDb, -12, 30, 0)),
+    hearOk: r.hearOk === true,
+    timing: 2,
+  };
 }
 
 export function loadSettings(): DawSettings {
-  const d = defaultSettings();
   try {
     const raw = localStorage.getItem(LS_SETTINGS);
-    if (!raw) return d;
-    const r = JSON.parse(raw) as Partial<DawSettings>;
-    return {
-      latencyMs: typeof r.latencyMs === "number" && Number.isFinite(r.latencyMs) ? Math.min(400, Math.max(-100, r.latencyMs)) : d.latencyMs,
-      grid: typeof r.grid === "string" ? r.grid : d.grid,
-      zoom: typeof r.zoom === "number" && Number.isFinite(r.zoom) ? Math.min(64, Math.max(2, r.zoom)) : d.zoom,
-      typing: !!r.typing,
-      recQuantize: typeof r.recQuantize === "string" ? r.recQuantize : d.recQuantize,
-      loopTakes: r.loopTakes !== false,
-    };
+    return cleanSettings(raw ? JSON.parse(raw) : null);
   } catch {
-    return d;
+    return defaultSettings();
   }
 }
 

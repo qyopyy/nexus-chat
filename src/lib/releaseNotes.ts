@@ -19,47 +19,31 @@ export function releaseHasMore(release: ReleaseNote): boolean {
 
 export const NEXUS_RELEASE: ReleaseNote = {
   app: "Nexus",
-  version: "1.111.0",
+  version: "1.112.0",
   items: [
     {
-      title: "999 Studio: locked, private, and no account needed 🔒",
-      body: "Lock the app or a single song with Face ID, a PIN or a password. A locked song is encrypted on your device, and nobody opens it without you. You can use the whole studio without an account, and Privacy and security shows what it stores, deletes it, and signs out your other devices.",
+      title: "999 Studio: hear yourself, with or without the beat 🎧",
+      body: "Put headphones on and switch on Hear myself. You hear your voice through the effects at once, also while the song stands still, and it stays on while you play, record and try presets.",
     },
     {
-      title: "999 Studio: your songs in Nexus Drive and Shield 360 ☁️",
-      body: "Save project files and exports straight into Nexus Drive and open them from there, or let a song keep its copy in Drive up to date. When a song is finished, Export has Protect in Shield 360.",
+      title: "999 Studio: AutoPitch on your live voice 🎤",
+      body: "Presets with AutoPitch, such as Juice WRLD style or Hard Tune Trap, tune you while you sing. The AutoPitch tab lights up the note you are on.",
     },
     {
-      title: "999 Studio: lyrics that follow, and a video for your song 🎬",
-      body: "Read your lyrics in large type while you record: tap each line once when it starts, and they follow the song. Then make a video with your song, cover and lyrics, for TikTok, Reels, Shorts or YouTube.",
+      title: "Fixed: 999 Studio signed you out of Nexus 🔑",
+      body: "On an account with two-step sign-in, entering the code in one Nexus app could end the others. Now each app asks for the code once and stays signed in, and signing out of one leaves the rest alone.",
     },
     {
-      title: "Snap: a quick gallery, and songs in your videos 📸",
-      body: "The gallery opens at once and shows every snap. A deleted one can come back for 30 days. In Video, Add a song plays a track from Nexus Drive while you film, and its clean sound is in the video.",
+      title: "999 Studio: presets change while a take plays",
+      body: "A take goes over to its new sound right where it is. It doesn’t start again, and it doesn’t drop back to untuned while the new tuning is worked out.",
     },
     {
-      title: "999 Studio: better takes 🎤",
-      body: "Turn the loop on and record: every round is a take, and you pick the best one after. Make doubles and harmonies from a single take, and take the background noise out of it.",
+      title: "999 Studio: microphone level",
+      body: "The studio says when your voice comes in too quietly and raises it with one tap. With more than one microphone you can pick which one it uses.",
     },
     {
-      title: "999 Studio: beats that fit 🥁",
-      body: "Bring in a beat, and the song sets itself to its tempo and key. Or stretch the beat to your song: faster or slower, at the same pitch.",
-    },
-    {
-      title: "999 Studio: loud enough, not too loud",
-      body: "Export says how loud your mix is and can bring it to the level streaming services play, with the peaks held. FLAC, 24-bit and 48 kHz are there too.",
-    },
-    {
-      title: "Fixed: long recordings that never synced",
-      body: "One recording over 50 MB kept its whole song from reaching your account. It goes up as FLAC now, which sounds the same and takes less room.",
-    },
-    {
-      title: "Fixed: deleting your account",
-      body: "The account goes first now, and then all of its files. A mistyped name, or a server with members, no longer costs you your files.",
-    },
-    {
-      title: "Sign-in shows what works",
-      body: "The sign-in screens offer only the ways in that are switched on.",
+      title: "Fixed: an early metronome and late takes",
+      body: "The metronome came 16 milliseconds before the beat, and takes landed 16 milliseconds after it. Both are in time now. A timing trim you set by hand was adjusted to match.",
     },
   ],
 };
